@@ -419,6 +419,10 @@ impl Machine for NoSession {
         Ok(Presence::Nobody)
     }
 
+    fn signed_in(&self) -> crate::platform::os_updates::windows::Reading<usize> {
+        Ok(0)
+    }
+
     fn is_server(&self) -> crate::platform::os_updates::windows::Reading<Option<bool>> {
         Ok(Some(false))
     }

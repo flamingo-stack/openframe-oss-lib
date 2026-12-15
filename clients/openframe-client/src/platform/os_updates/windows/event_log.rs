@@ -1,6 +1,8 @@
+use std::time::{Duration, Instant};
+
 use chrono::{DateTime, SecondsFormat, Utc};
 use windows::core::{w, Error, HSTRING};
-use windows::Win32::Foundation::ERROR_NO_MORE_ITEMS;
+use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, ERROR_TIMEOUT};
 use windows::Win32::System::EventLog::{
     EvtClose, EvtCreateRenderContext, EvtNext, EvtQuery, EvtQueryChannelPath,
     EvtQueryForwardDirection, EvtQueryReverseDirection, EvtRender, EvtRenderContextUser,
@@ -18,23 +20,41 @@ const BUGCHECK_REPORT: (&str, u32) = ("Microsoft-Windows-WER-SystemErrorReportin
 const POWER_LOSS: (&str, u32) = ("Microsoft-Windows-Kernel-Power", 41);
 const APP_CRASH: (&str, u32) = ("Application Error", 1000);
 /// A crash loop must not make one read unbounded; past it the oldest events are left out.
-const MAX_EVENTS: usize = 10_000;
+const MAX_EVENTS: usize = 1_000;
 const BATCH: usize = 64;
-/// A stopped or hung EventLog service must not hold the reader forever.
-const NEXT_TIMEOUT_MS: u32 = 30_000;
 const FILETIME_UNIX_EPOCH_SECS: i64 = 11_644_473_600;
 
 /// Events newest first: the time, and what the event says when it was asked for.
 type Events<T> = Vec<(DateTime<Utc>, Option<T>)>;
 
-/// Blocking.
-pub fn read_failures(since: DateTime<Utc>) -> Failures {
+/// Blocking, for about `limit`: what is not read by then is an error of its own list.
+pub fn read_failures(since: DateTime<Utc>, limit: Duration) -> Failures {
+    let until = Instant::now() + limit;
     let since = since.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let power_losses = newest(SYSTEM, &query(POWER_LOSS, &since), Detail::BugcheckCode);
-    let bugcheck_reports = newest(SYSTEM, &query(BUGCHECK_REPORT, &since), Detail::Nothing);
-    let app_crashes = newest(APPLICATION, &query(APP_CRASH, &since), Detail::Program);
-    let system_since = whole_since(SYSTEM, &[capped(&power_losses), capped(&bugcheck_reports)]);
-    let application_since = whole_since(APPLICATION, &[capped(&app_crashes)]);
+    let power_losses = newest(
+        SYSTEM,
+        &query(POWER_LOSS, &since),
+        Detail::BugcheckCode,
+        until,
+    );
+    let bugcheck_reports = newest(
+        SYSTEM,
+        &query(BUGCHECK_REPORT, &since),
+        Detail::Nothing,
+        until,
+    );
+    let app_crashes = newest(
+        APPLICATION,
+        &query(APP_CRASH, &since),
+        Detail::Program,
+        until,
+    );
+    let system_since = whole_since(
+        SYSTEM,
+        &[capped(&power_losses), capped(&bugcheck_reports)],
+        until,
+    );
+    let application_since = whole_since(APPLICATION, &[capped(&app_crashes)], until);
     let losses: Reading<Vec<(DateTime<Utc>, Option<u32>)>> = power_losses.map(|events| {
         events
             .into_iter()
@@ -106,8 +126,15 @@ impl Value {
 }
 
 /// Up to `MAX_EVENTS` events, newest first, so a cap leaves out the oldest.
-fn newest(log: &str, xpath: &str, detail: Detail) -> Reading<Events<Value>> {
-    read(log, xpath, MAX_EVENTS, EvtQueryReverseDirection.0, detail)
+fn newest(log: &str, xpath: &str, detail: Detail, until: Instant) -> Reading<Events<Value>> {
+    read(
+        log,
+        xpath,
+        MAX_EVENTS,
+        EvtQueryReverseDirection.0,
+        detail,
+        until,
+    )
 }
 
 /// The oldest kept event of a count the cap cut.
@@ -119,10 +146,21 @@ fn capped<T>(events: &Reading<Events<T>>) -> Option<DateTime<Utc>> {
         .and_then(|events| events.last().map(|(at, _)| *at))
 }
 
-fn whole_since(log: &str, capped: &[Option<DateTime<Utc>>]) -> Reading<Option<DateTime<Utc>>> {
-    let oldest = read(log, "*", 1, EvtQueryForwardDirection.0, Detail::Nothing)?
-        .first()
-        .map(|(at, _)| *at);
+fn whole_since(
+    log: &str,
+    capped: &[Option<DateTime<Utc>>],
+    until: Instant,
+) -> Reading<Option<DateTime<Utc>>> {
+    let oldest = read(
+        log,
+        "*",
+        1,
+        EvtQueryForwardDirection.0,
+        Detail::Nothing,
+        until,
+    )?
+    .first()
+    .map(|(at, _)| *at);
     Ok(whole_from(oldest, capped))
 }
 
@@ -150,6 +188,7 @@ fn read(
     limit: usize,
     direction: u32,
     detail: Detail,
+    until: Instant,
 ) -> Reading<Events<Value>> {
     let failed = |step: &'static str| {
         move |error: Error| ReadError {
@@ -190,7 +229,13 @@ fn read(
         while events.len() < limit {
             let mut batch = [0isize; BATCH];
             let mut returned = 0u32;
-            match EvtNext(results.0, &mut batch, NEXT_TIMEOUT_MS, 0, &mut returned) {
+            // A hung EventLog service must not hold the reader either.
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(failed("EvtNext")(ERROR_TIMEOUT.into()));
+            }
+            let left = u32::try_from(left.as_millis()).unwrap_or(u32::MAX - 1);
+            match EvtNext(results.0, &mut batch, left, 0, &mut returned) {
                 Ok(()) if returned == 0 => break,
                 Ok(()) => {}
                 Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,

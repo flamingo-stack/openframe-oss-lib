@@ -424,9 +424,11 @@ impl OsUpdater {
         matches!(self.machine.presence(), Ok(Presence::Active))
     }
 
-    /// A device the agent cannot tell is not a server counts as one.
-    pub fn is_workstation(&self) -> bool {
+    /// Whether the user at the device may restart it: never a server, and not under someone else,
+    /// whose programs the restart would close. What the agent cannot tell counts against it.
+    pub fn user_may_restart(&self) -> bool {
         matches!(self.machine.is_server(), Ok(Some(false)))
+            && matches!(self.machine.signed_in(), Ok(0 | 1))
     }
 
     fn nobody_signed_in(&self) -> Result<(), RestartError> {

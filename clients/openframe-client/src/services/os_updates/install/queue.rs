@@ -263,6 +263,24 @@ impl InstallQueue {
         Ok(())
     }
 
+    /// The prompt owed, if any, is asked anew: the restart it brought was not made.
+    pub fn ask_again(&self) -> Result<()> {
+        let mut state = self.state()?;
+        if state.saved.prompt.is_none() {
+            return Ok(());
+        }
+        self.change(&mut state, |saved| {
+            if let Some(prompt) = &mut saved.prompt {
+                prompt.event_id = None;
+                prompt.sent = false;
+                prompt.seen_at = None;
+            }
+        })?;
+        drop(state);
+        self.changed.notify_one();
+        Ok(())
+    }
+
     pub fn forced(&self) -> Option<ForcedRestart> {
         self.state().ok()?.saved.forced.clone()
     }

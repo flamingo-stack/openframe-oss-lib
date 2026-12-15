@@ -67,6 +67,8 @@ pub struct InstallWorker {
     results: Sink,
     /// The results of the next command that could not be kept for sending yet.
     unsent: Arc<Mutex<Option<Unsent>>>,
+    /// The backend refuses the agent, as for a deleted device: Windows is left alone then.
+    suspended: Arc<dyn Fn() -> bool + Send + Sync>,
     /// When Windows was last asked whether a waiting prompt still holds.
     prompt_checked: Arc<Mutex<Option<Instant>>>,
     /// Windows has said since the agent started whether the prompt it left is still owed.
@@ -121,6 +123,7 @@ enum Restart {
 }
 
 impl InstallWorker {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         queue: Arc<InstallQueue>,
         updater: Arc<OsUpdater>,
@@ -128,6 +131,7 @@ impl InstallWorker {
         publisher: NatsMessagePublisher,
         store: Arc<ResultStore>,
         flush: Arc<Notify>,
+        suspended: Arc<dyn Fn() -> bool + Send + Sync>,
         wake_chat: Arc<dyn Fn() + Send + Sync>,
     ) -> Self {
         Self {
@@ -139,6 +143,7 @@ impl InstallWorker {
                 Arc::new(publisher),
             ),
             unsent: Arc::default(),
+            suspended,
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
             restart_grace: RESTART_GRACE,
@@ -168,6 +173,9 @@ impl InstallWorker {
     }
 
     async fn step(&self) -> Then {
+        if (self.suspended)() {
+            return Then::Wait(RETRY);
+        }
         match self.updater.hang() {
             Some(Hang::AgentRestarts) => return Then::WaitForRestart,
             Some(Hang::Stays) => {
@@ -280,6 +288,10 @@ impl InstallWorker {
             }
         } else {
             warn!(%request_id, "The forced restart waited too long or Windows started since: it is dropped");
+            // The chat took the prompt down for it, and the backend asks no more.
+            if let Err(e) = self.queue.ask_again() {
+                error!("Cannot write down that the user is asked again: {e:#}");
+            }
         }
         if let Err(e) = self.queue.drop_forced(&forced) {
             error!("Cannot write down that the forced restart is over: {e:#}");
@@ -552,7 +564,7 @@ impl InstallWorker {
             machine_id: current.machine_id.clone(),
             at: clock.now.to_rfc3339_opts(SecondsFormat::Millis, true),
             state: OsUpdateRestartState::Asked,
-            restart_now: Some(self.updater.is_workstation()),
+            restart_now: Some(self.updater.user_may_restart()),
         };
         let mut next = current.clone();
         // The chat starts first: one message then, which the stream keeps once.

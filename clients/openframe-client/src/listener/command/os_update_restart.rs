@@ -3,7 +3,7 @@ use std::sync::Arc;
 use chrono::Utc;
 use sysinfo::System;
 use tokio::time::Duration;
-use tracing::info;
+use tracing::{error, info};
 
 use super::{Begin, CommandHandler, Outcome};
 use crate::models::{
@@ -57,10 +57,16 @@ impl OsUpdateRestartHandler {
             }
             Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
             | Err(RestartError::NotNeeded) => Outcome::Done,
-            Ok(RestartAnswer::ShutdownScheduled) => {
-                Outcome::Failed("another shutdown is already scheduled".to_string())
+            refused => {
+                // The chat took the prompt down for it, and the backend asks no more.
+                if let Err(e) = self.queue.ask_again() {
+                    error!("Cannot write down that the user is asked again: {e:#}");
+                }
+                Outcome::Failed(match refused {
+                    Ok(_) => "another shutdown is already scheduled".to_string(),
+                    Err(error) => format!("not restarted: {error:?}"),
+                })
             }
-            Err(error) => Outcome::Failed(format!("not restarted: {error:?}")),
         }
     }
 }

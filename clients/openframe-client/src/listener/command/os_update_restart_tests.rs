@@ -177,6 +177,33 @@ async fn ask_owes_the_prompt_again_and_restarts_nothing() {
 }
 
 #[tokio::test]
+async fn the_user_is_asked_again_after_a_restart_windows_refused() {
+    let machine = Arc::new(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
+        ..server(RebootPending::Yes)
+    });
+    let handler = handler(&machine, &InProgress::default());
+    let owed = Prompt {
+        machine_id: "m".into(),
+        request_id: "r-1".into(),
+        event_id: None,
+        sent: false,
+        seen_at: None,
+    };
+    let shown = Prompt {
+        event_id: Some("e-1".into()),
+        sent: true,
+        seen_at: Some(Utc::now()),
+        ..owed.clone()
+    };
+    handler.queue.set_prompt(Some(shown)).unwrap();
+
+    handler.restart(&command(None)).await;
+
+    assert_eq!(handler.queue.prompt(), Some(owed));
+}
+
+#[tokio::test]
 async fn a_restart_that_is_refused_fails_its_delivery() {
     let managed_by_someone_else = server(RebootPending::Yes);
     managed_by_someone_else.session.world().gate.manageability = Manageability::NotManageable {

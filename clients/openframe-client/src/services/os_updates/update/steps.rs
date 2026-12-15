@@ -6,7 +6,7 @@ use tracing::{info, warn};
 use super::plan::{next_batch, screen, Candidate, Screened};
 use super::{InstallOutcome, InstallReport, InstallResult, Skip, UpdateError, UpdateState};
 use crate::platform::os_updates::windows::{
-    Attempt, Found, Installation, Manageability, NotManageableReason, OperationResult,
+    Attempt, Found, Installation, Manageability, NotManageableReason, OperationResult, ReadError,
     RebootPending, Source, UpdateId, UpdateSession, WU_E_INSTALL_NOT_ALLOWED,
     WU_E_OPERATIONINPROGRESS, WU_E_UH_NEEDANOTHERDOWNLOAD,
 };
@@ -62,18 +62,11 @@ pub(super) fn install(
             Screened::Candidate(candidate) => (!candidate.downloaded).then_some(candidate.id),
         })
         .collect();
-    if !missing.is_empty() {
-        let downloaded = session.find(&missing, Source::Online).and_then(|online| {
-            let found: Vec<UpdateId> = online.into_iter().map(|found| found.id).collect();
-            if found.is_empty() {
-                return Ok(Vec::new());
-            }
-            session.download(&found)
-        });
-        if let Err(error) = downloaded {
-            warn!(?error, "Windows did not download the updates");
-        }
-    }
+    let not_downloaded = if missing.is_empty() {
+        HashMap::new()
+    } else {
+        download(session, &missing)
+    };
 
     let mut installed = false;
     let mut restart_required = false;
@@ -102,7 +95,8 @@ pub(super) fn install(
                     outcomes.insert(id.clone(), outcome);
                 }
                 Screened::Candidate(candidate) if !candidate.downloaded => {
-                    outcomes.insert(candidate.id, InstallOutcome::NeedsDownload);
+                    let why = not_downloaded.get(&candidate.id).copied();
+                    outcomes.insert(candidate.id, why.unwrap_or(InstallOutcome::NeedsDownload));
                 }
                 Screened::Candidate(candidate) => candidates.push(candidate),
             }
@@ -253,6 +247,50 @@ pub(super) fn states(
 
 fn of<'a>(found: &'a [Found], id: &UpdateId) -> Option<&'a Found> {
     found.iter().find(|found| &found.id == id)
+}
+
+/// Why each of `missing` that stays without a download has none, as far as Windows says.
+fn download(
+    session: &mut dyn UpdateSession,
+    missing: &[UpdateId],
+) -> HashMap<UpdateId, InstallOutcome> {
+    let failed = |hresult: i32| InstallOutcome::Failed { hresult };
+    let all_failed = |error: ReadError| -> HashMap<UpdateId, InstallOutcome> {
+        warn!(?error, "Windows did not download the updates");
+        let Some(hresult) = error.hresult else {
+            return HashMap::new();
+        };
+        missing
+            .iter()
+            .map(|id| (id.clone(), failed(hresult)))
+            .collect()
+    };
+    let online: Vec<UpdateId> = match session.find(missing, Source::Online) {
+        Ok(online) => online.into_iter().map(|found| found.id).collect(),
+        Err(error) => return all_failed(error),
+    };
+    let mut why: HashMap<UpdateId, InstallOutcome> = missing
+        .iter()
+        .filter(|id| !online.contains(id))
+        .map(|id| (id.clone(), InstallOutcome::Skipped(Skip::NoLongerOffered)))
+        .collect();
+    if online.is_empty() {
+        return why;
+    }
+    match session.download(&online) {
+        Ok(attempts) => why.extend(
+            attempts
+                .into_iter()
+                .filter(|(_, attempt)| attempt.hresult < 0)
+                .map(|(id, attempt)| (id, failed(attempt.hresult))),
+        ),
+        Err(error) => {
+            let gone = why;
+            why = all_failed(error);
+            why.extend(gone);
+        }
+    }
+    why
 }
 
 fn outcome(attempt: Attempt) -> InstallOutcome {

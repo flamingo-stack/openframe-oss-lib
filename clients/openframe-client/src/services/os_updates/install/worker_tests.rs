@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 
@@ -157,6 +158,7 @@ impl Device {
             clock,
             results: Sink::Memory(published.clone()),
             unsent: Arc::default(),
+            suspended: Arc::new(|| false),
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
             restart_grace: Duration::ZERO,
@@ -1374,6 +1376,82 @@ async fn an_order_that_comes_during_an_install_does_not_restart_for_it() {
     assert_eq!(device.worker.queue.forced(), None);
     device.step().await;
     assert_eq!(device.restarts(), 0);
+}
+
+#[tokio::test]
+async fn an_agent_the_backend_refuses_neither_installs_nor_restarts() {
+    let mut device = Device::new(world(restart_first()));
+    device.accept("r-1", &[LCU], in_an_hour());
+    device.worker.queue.force(forced(Utc::now())).unwrap();
+    let refused = Arc::new(AtomicBool::new(true));
+    let suspended = refused.clone();
+    device.worker.suspended = Arc::new(move || suspended.load(Ordering::Relaxed));
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!((device.installs(), device.restarts()), (0, 0));
+
+    refused.store(false, Ordering::Relaxed);
+    device.step().await;
+    assert_eq!(
+        device.restarts(),
+        1,
+        "it goes on once the backend takes it back"
+    );
+}
+
+#[tokio::test]
+async fn a_user_is_asked_again_once_the_restart_they_chose_is_dropped() {
+    let device = Device::new(someone_at(world(restart_first())));
+    let answered = Prompt {
+        event_id: Some("e-1".into()),
+        sent: true,
+        seen_at: Some(Utc::now()),
+        ..owed("r-1")
+    };
+    device.worker.queue.set_prompt(Some(answered)).unwrap();
+    let old = forced(Utc::now() - TimeDelta::hours(3));
+    device.worker.queue.force(old).unwrap();
+
+    device.step().await;
+
+    let asked = device.asked();
+    assert_eq!(asked.len(), 1);
+    assert_ne!(asked[0].event_id, "e-1");
+}
+
+#[tokio::test]
+async fn nobody_may_restart_under_another_signed_in_user() {
+    for (signed_in, may) in [(Ok(1), true), (Ok(2), false), (Err(error(-1)), false)] {
+        let device = Device::new(FakeMachine {
+            signed_in: Some(signed_in),
+            ..someone_at(world(restart_first()))
+        });
+        device.worker.queue.set_prompt(Some(owed("r-1"))).unwrap();
+
+        device.step().await;
+
+        assert_eq!(device.asked()[0].restart_now, Some(may));
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_asked_before_the_chat_had_time_to_start() {
+    let mut device = Device::new(someone_at(world(restart_first())));
+    device.worker.queue.set_prompt(Some(owed("r-1"))).unwrap();
+    device.worker.chat_start = Duration::from_millis(300);
+    let woken = Arc::new(Mutex::new(None));
+    let at = woken.clone();
+    device.worker.wake_chat = Arc::new(move || *at.lock().unwrap() = Some(Instant::now()));
+
+    let first_asked = async {
+        while device.published.lock().unwrap().prompts.is_empty() {
+            sleep(Duration::from_millis(5)).await;
+        }
+        Instant::now()
+    };
+    let (_, asked_at) = tokio::join!(device.step(), first_asked);
+
+    assert!(asked_at - woken.lock().unwrap().unwrap() >= Duration::from_millis(300));
 }
 
 #[tokio::test]

@@ -10,7 +10,7 @@ pub(crate) use macos::{is_login_user, session_user, user_homes};
 
 #[cfg(windows)]
 pub(crate) use self::windows::{
-    launch_app_in_session, launch_in_user_session, presence, session_user, user_homes,
+    launch_app_in_session, launch_in_user_session, presence, session_user, signed_in, user_homes,
 };
 
 /// Who is at the device, from the least to the most present.

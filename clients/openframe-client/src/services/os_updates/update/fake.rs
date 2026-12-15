@@ -13,6 +13,8 @@ use crate::platform::os_updates::windows::{
 pub(crate) const LCU: &str = "11111111-2222-3333-4444-555555555555:200";
 pub(crate) const SSU: &str = "22222222-2222-3333-4444-555555555555:7";
 pub(crate) const NET: &str = "33333333-2222-3333-4444-555555555555:3";
+/// What Windows answers for a download the disk has no room for.
+pub(crate) const DISK_FULL: i32 = 0x8007_0070_u32 as i32;
 
 pub(crate) fn id(text: &str) -> UpdateId {
     text.parse().unwrap()
@@ -196,7 +198,21 @@ impl UpdateSession for FakeSession {
         {
             found.update.is_downloaded = !fails.contains(&found.id);
         }
-        Ok(ids.iter().map(|id| (id.clone(), succeeded())).collect())
+        Ok(ids
+            .iter()
+            .map(|id| {
+                let attempt = if fails.contains(id) {
+                    Attempt {
+                        result: Some(OperationResult::Failed),
+                        hresult: DISK_FULL,
+                        reboot_required: false,
+                    }
+                } else {
+                    succeeded()
+                };
+                (id.clone(), attempt)
+            })
+            .collect())
     }
 
     fn install(&mut self, ids: &[UpdateId]) -> Reading<Installation> {
@@ -253,6 +269,8 @@ pub(crate) struct FakeMachine {
     pub(crate) panics: bool,
     /// What each read of who is signed in answers, the last one from then on; empty: nobody.
     pub(crate) presence: Mutex<Vec<Reading<Presence>>>,
+    /// `None`: one.
+    pub(crate) signed_in: Option<Reading<usize>>,
     /// `None`: a workstation.
     pub(crate) server: Option<Reading<Option<bool>>>,
 }
@@ -271,6 +289,10 @@ impl Machine for FakeMachine {
     fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartFailure> {
         self.restart.lock().unwrap().push(grace);
         self.restart_answer.unwrap_or(Ok(RestartAnswer::Started))
+    }
+
+    fn signed_in(&self) -> Reading<usize> {
+        self.signed_in.clone().unwrap_or(Ok(1))
     }
 
     fn is_server(&self) -> Reading<Option<bool>> {
