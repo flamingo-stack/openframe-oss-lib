@@ -91,6 +91,8 @@ public class FleetMdmClient {
     private static final String KEY_FIELD = "key";
     private static final String KEY_UPDATED_AT_FIELD = "updated_at";
     private static final String KEY_PROTECTOR_ID_FIELD = "key_protector_id";
+    private static final String MDM_FIELD = "mdm";
+    private static final String WINDOWS_MDM_ENABLED_FIELD = "windows_enabled_and_configured";
     private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
     private static final String APPLIED_HOSTS_FIELD = "hosts";
     private static final String ADDED_HOSTS_FIELD = "added";
@@ -358,6 +360,27 @@ public class FleetMdmClient {
             throw new FleetMdmException("Fleet answered the disk encryption change without the \"" + field + "\" count");
         }
         return value.asLong();
+    }
+
+    public boolean isWindowsMdmEnabled() {
+        String action = "read whether Windows MDM is on in Fleet";
+        HttpResponse<String> response = call(action, () -> sendRequest(CONFIG_URL, HTTP_GET, null));
+        checkResponse(response, action);
+        return windowsMdmEnabled(response.body());
+    }
+
+    private static boolean windowsMdmEnabled(String body) {
+        JsonNode enabled;
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            enabled = root.path(MDM_FIELD).path(WINDOWS_MDM_ENABLED_FIELD);
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered its config with unreadable JSON");
+        }
+        if (!enabled.isBoolean()) {
+            throw new FleetMdmException("Fleet answered its config without \"mdm." + WINDOWS_MDM_ENABLED_FIELD + "\"");
+        }
+        return enabled.booleanValue();
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {
