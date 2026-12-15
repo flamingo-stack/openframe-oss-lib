@@ -2,12 +2,13 @@ use anyhow::{Context, Result};
 use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::AsyncWriteExt;
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::time::{timeout, Duration};
 use tracing::{info, warn};
 
 use super::{EarlyExit, LaunchedUpdater, UpdaterParams};
 use crate::config::update_config::{BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS};
+use crate::platform::process_command::tokio_command;
 use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
 use crate::platform::{get_powershell_path, run_script_from_stdin};
 
@@ -29,7 +30,7 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         .try_clone()
         .context("Failed to clone updater output handle")?;
 
-    let mut command = Command::new(&ps_path);
+    let mut command = tokio_command(&ps_path);
     command.stdin(Stdio::piped()).stdout(stdout).stderr(stderr);
     command
         .arg("-ExecutionPolicy")
@@ -37,8 +38,7 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         .arg("-NoProfile")
         .arg("-NonInteractive")
         .arg("-Command")
-        .arg(script_invocation(&params))
-        .creation_flags(0x08000000); // CREATE_NO_WINDOW
+        .arg(script_invocation(&params));
     let mut child = command
         .spawn()
         .context("Failed to spawn PowerShell updater")?;
