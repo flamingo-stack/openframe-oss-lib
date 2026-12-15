@@ -8,6 +8,7 @@ import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.repository.agent.AgentTokenKeyRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.RsaPems;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,7 +62,7 @@ class AgentTokenKeyServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AgentTokenKeyService(keyRepository, encryptionService, tenantIdProvider, keyGenerator, KEPT_THROUGH_THIS_TEST);
+        service = new AgentTokenKeyService(keyRepository, encryptionService, tenantIdProvider, keyGenerator, kept(KEPT_THROUGH_THIS_TEST));
     }
 
     @Test
@@ -176,7 +177,7 @@ class AgentTokenKeyServiceTest {
     void signingKey_askedAgainAfterItsLifetimeInMemory_readAndDecryptedAgain() throws JOSEException {
         // setup
         AgentTokenKeyService forgetful =
-                new AgentTokenKeyService(keyRepository, encryptionService, tenantIdProvider, keyGenerator, NOT_KEPT);
+                new AgentTokenKeyService(keyRepository, encryptionService, tenantIdProvider, keyGenerator, kept(NOT_KEPT));
         AgentTokenKey stored = stored(KEY, ENCRYPTED);
         AgentTokenKey storedLater = stored(OTHER_KEY, OTHER_ENCRYPTED);
         String privatePem = RsaPems.pem(KEY.toRSAPrivateKey());
@@ -282,6 +283,64 @@ class AgentTokenKeyServiceTest {
     }
 
     @Test
+    void verificationKey_keyIdOfTheSigningKeyHeldInMemory_answeredWithoutAskingTheStore() throws JOSEException {
+        // setup
+        AgentTokenKey stored = stored(KEY, ENCRYPTED);
+        String privatePem = RsaPems.pem(KEY.toRSAPrivateKey());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(keyRepository.findFirstByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(Optional.of(stored));
+        when(encryptionService.decrypt(ENCRYPTED, CONTEXT)).thenReturn(privatePem);
+        service.signingKey();
+
+        // execution
+        RSAPublicKey verificationKey = service.verificationKey(KEY_ID);
+
+        // verifications
+        assertThat(verificationKey).isEqualTo(KEY.toRSAPublicKey());
+        verify(keyRepository, never()).findByTenantIdAndKeyIdAndActiveTrue(TENANT_ID, KEY_ID);
+    }
+
+    @Test
+    void verificationKey_anotherKeyIdThanTheSigningKeyHeldInMemory_readFromTheStore() throws JOSEException {
+        // setup
+        AgentTokenKey stored = stored(KEY, ENCRYPTED);
+        AgentTokenKey other = stored(OTHER_KEY, OTHER_ENCRYPTED);
+        String privatePem = RsaPems.pem(KEY.toRSAPrivateKey());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(keyRepository.findFirstByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(Optional.of(stored));
+        when(encryptionService.decrypt(ENCRYPTED, CONTEXT)).thenReturn(privatePem);
+        when(keyRepository.findByTenantIdAndKeyIdAndActiveTrue(TENANT_ID, OTHER_KEY_ID)).thenReturn(Optional.of(other));
+        service.signingKey();
+
+        // execution
+        RSAPublicKey verificationKey = service.verificationKey(OTHER_KEY_ID);
+
+        // verifications
+        assertThat(verificationKey).isEqualTo(OTHER_KEY.toRSAPublicKey());
+    }
+
+    @Test
+    void verificationKey_signingKeyNoLongerHeldInMemory_readFromTheStore() throws JOSEException {
+        // setup
+        AgentTokenKeyService forgetful =
+                new AgentTokenKeyService(keyRepository, encryptionService, tenantIdProvider, keyGenerator, kept(NOT_KEPT));
+        AgentTokenKey stored = stored(KEY, ENCRYPTED);
+        String privatePem = RsaPems.pem(KEY.toRSAPrivateKey());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(keyRepository.findFirstByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(Optional.of(stored));
+        when(encryptionService.decrypt(ENCRYPTED, CONTEXT)).thenReturn(privatePem);
+        when(keyRepository.findByTenantIdAndKeyIdAndActiveTrue(TENANT_ID, KEY_ID)).thenReturn(Optional.of(stored));
+        forgetful.signingKey();
+
+        // execution
+        RSAPublicKey verificationKey = forgetful.verificationKey(KEY_ID);
+
+        // verifications
+        assertThat(verificationKey).isEqualTo(KEY.toRSAPublicKey());
+        verify(keyRepository).findByTenantIdAndKeyIdAndActiveTrue(TENANT_ID, KEY_ID);
+    }
+
+    @Test
     void verificationKey_keyIdThisTenantDoesNotHave_refused() {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
@@ -292,6 +351,12 @@ class AgentTokenKeyServiceTest {
 
         // verifications
         assertThat(refusal).hasMessage("Unknown signing key");
+    }
+
+    private static AgentTokenProperties kept(Duration signingKeyCacheTtl) {
+        AgentTokenProperties properties = new AgentTokenProperties();
+        properties.getSigningKey().setCacheTtl(signingKeyCacheTtl);
+        return properties;
     }
 
     private static AgentTokenKey stored(RSAKey key, String privateEncrypted) throws JOSEException {

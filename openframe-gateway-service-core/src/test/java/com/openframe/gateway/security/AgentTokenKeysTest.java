@@ -7,6 +7,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.reactive.repository.agent.ReactiveAgentTokenKeyRepository;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.RsaPems;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -67,7 +68,7 @@ class AgentTokenKeysTest {
     @Test
     void of_keyTheTenantHas_thatKeyWithoutItsPrivatePart() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> stored = Flux.just(stored(KEY), stored(OTHER_KEY));
         when(keyRepository.findByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(stored);
@@ -84,7 +85,7 @@ class AgentTokenKeysTest {
     @Test
     void of_keyIdTheTenantDoesNotHave_nothing() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> stored = Flux.just(stored(KEY));
         when(keyRepository.findByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(stored);
@@ -99,7 +100,7 @@ class AgentTokenKeysTest {
     @Test
     void of_keyIdOfAnotherTenant_nothing() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> storedForTheOwner = Flux.just(stored(KEY));
         Flux<AgentTokenKey> storedForTheOther = Flux.just(stored(OTHER_KEY));
@@ -118,7 +119,7 @@ class AgentTokenKeysTest {
     @Test
     void of_knownKeyAskedTwice_storeReadOnce() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, AT_ONCE, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, AT_ONCE, READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> stored = Flux.just(stored(KEY));
         when(keyRepository.findByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(stored);
@@ -135,7 +136,7 @@ class AgentTokenKeysTest {
     @Test
     void of_unknownKeyAskedAgainBeforeTheReloadInterval_storeNotReadAgain() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> stored = Flux.just(stored(KEY));
         when(keyRepository.findByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(stored);
@@ -152,7 +153,7 @@ class AgentTokenKeysTest {
     @Test
     void of_unknownKeyAfterTheReloadInterval_storeReadAgainAndAKeyAddedSinceFound() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, AT_ONCE, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, AT_ONCE, READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> storedAtFirst = Flux.just(stored(KEY));
         Flux<AgentTokenKey> storedLater = Flux.just(stored(KEY), stored(OTHER_KEY));
@@ -173,7 +174,7 @@ class AgentTokenKeysTest {
     @Test
     void of_storeFails_sameFailurePassedOnAndTheNextCallReadsAgain() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         IllegalStateException storeDown = new IllegalStateException("store is down");
         Flux<AgentTokenKey> failing = Flux.error(storeDown);
@@ -196,7 +197,7 @@ class AgentTokenKeysTest {
     @Test
     void of_secondRequestWhileTheFirstReadIsRunning_storeReadOnceForBoth() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, AT_ONCE, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, AT_ONCE, READ_TIMEOUT));
         stubDatabase();
         Sinks.Many<AgentTokenKey> storeAnswer = Sinks.many().replay().all();
         Flux<AgentTokenKey> stored = storeAnswer.asFlux();
@@ -218,7 +219,7 @@ class AgentTokenKeysTest {
     @Test
     void of_firstRequestGivenUpWhileTheReadIsRunning_sameReadServesTheNext() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, AT_ONCE, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, AT_ONCE, READ_TIMEOUT));
         stubDatabase();
         Sinks.Many<AgentTokenKey> storeAnswer = Sinks.many().replay().all();
         Flux<AgentTokenKey> stored = storeAnswer.asFlux();
@@ -240,7 +241,7 @@ class AgentTokenKeysTest {
     @Test
     void of_knownKeyAfterTheCacheLifetime_storeReadAgain() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, AT_ONCE, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(AT_ONCE, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> storedAtFirst = Flux.just(stored(KEY));
         Flux<AgentTokenKey> storedLater = Flux.empty();
@@ -260,7 +261,7 @@ class AgentTokenKeysTest {
     @Test
     void of_askedAgainRightWhenTheReadFails_storeReadAgain() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         Sinks.Many<AgentTokenKey> failingAnswer = Sinks.many().replay().all();
         Flux<AgentTokenKey> failing = failingAnswer.asFlux();
@@ -284,7 +285,7 @@ class AgentTokenKeysTest {
     @Test
     void of_callerWithAReactorContext_storeReadWithThatContext() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         stubDatabase();
         AgentTokenKey storedKey = stored(KEY);
         Flux<AgentTokenKey> storeOfTheCallersContext =
@@ -303,7 +304,7 @@ class AgentTokenKeysTest {
     @Test
     void of_sameTenantAskedUnderAnotherDatabase_readForThatDatabaseAndTheFirstAnswerKept() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, READ_TIMEOUT));
         Mono<MongoDatabase> databaseOfTheCallersContext =
                 Mono.deferContextual(context -> Mono.just(context.<MongoDatabase>get(CALLERS_DATABASE)));
         Flux<AgentTokenKey> storedInTheFirst = Flux.just(stored(KEY));
@@ -332,7 +333,7 @@ class AgentTokenKeysTest {
     @Test
     void of_storeDoesNotAnswerInTime_failsAndTheNextCallReadsAgain() throws JOSEException {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE, SHORT_READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, NOT_DURING_THIS_TEST, SHORT_READ_TIMEOUT));
         stubDatabase();
         Flux<AgentTokenKey> silent = Flux.never();
         Flux<AgentTokenKey> stored = Flux.just(stored(KEY));
@@ -357,7 +358,7 @@ class AgentTokenKeysTest {
     @ValueSource(strings = {"", " "})
     void of_tokenNamesNoKey_nothingAndStoreNotRead(String keyId) {
         // setup
-        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, CACHE_TTL, AT_ONCE, CACHE_MAX_SIZE, READ_TIMEOUT);
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, databaseFactory, settings(CACHE_TTL, AT_ONCE, READ_TIMEOUT));
 
         // execution
         List<JWK> found = keys.of(TENANT_ID, keyId).collectList().block(TIMEOUT);
@@ -365,6 +366,16 @@ class AgentTokenKeysTest {
         // verifications
         assertThat(found).isEmpty();
         verifyNoInteractions(keyRepository, databaseFactory);
+    }
+
+    private static AgentTokenProperties settings(Duration cacheTtl, Duration unknownKeyReloadAfter, Duration readTimeout) {
+        AgentTokenProperties properties = new AgentTokenProperties();
+        AgentTokenProperties.Keys keys = properties.getKeys();
+        keys.setCacheTtl(cacheTtl);
+        keys.setUnknownKeyReloadAfter(unknownKeyReloadAfter);
+        keys.setCacheMaxSize(CACHE_MAX_SIZE);
+        keys.setReadTimeout(readTimeout);
+        return properties;
     }
 
     private void stubDatabase() {

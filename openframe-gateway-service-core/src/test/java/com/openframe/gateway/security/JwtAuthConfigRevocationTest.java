@@ -88,11 +88,10 @@ class JwtAuthConfigRevocationTest {
 
         registry = new RevokedKeyRegistry(Duration.ofHours(1));
         LoadingCache<String, ReactiveAuthenticationManager> cache = config.issuerManagersCache(
-                new ReactiveJwtAuthenticationConverter(), jwtConfig, issuerUrlProvider, registry,
-                agentTokenIssuers, mock(AgentTokenKeys.class));
+                new ReactiveJwtAuthenticationConverter(), jwtConfig, issuerUrlProvider, registry);
         TokenRevocationChecker revocationOff = new TokenRevocationChecker(null, null, null, false, Duration.ofSeconds(10), 100L);
         resolver = config.jwtIssuerAuthenticationManagerResolver(cache, jwtConfig, issuerUrlProvider, revocationOff,
-                agentTokenIssuers, new AgentTokenProperties());
+                agentTokenIssuers, new AgentTokenProperties(), mock(TenantKeyAuthentication.class));
     }
 
     @AfterEach

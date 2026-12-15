@@ -7,8 +7,8 @@ import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.reactive.repository.agent.ReactiveAgentTokenKeyRepository;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.RsaPems;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.ReactiveMongoDatabaseFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -37,14 +37,14 @@ public class AgentTokenKeys {
 
     public AgentTokenKeys(ReactiveAgentTokenKeyRepository keyRepository,
                           ReactiveMongoDatabaseFactory databaseFactory,
-                          @Value("${openframe.security.agent-token.keys.cache-ttl:10m}") Duration cacheTtl,
-                          @Value("${openframe.security.agent-token.keys.unknown-key-reload-after:30s}") Duration unknownKeyReloadAfter,
-                          @Value("${openframe.security.agent-token.keys.cache-max-size:10000}") long cacheMaxSize,
-                          @Value("${openframe.security.agent-token.keys.read-timeout:2s}") Duration readTimeout) {
+                          AgentTokenProperties properties) {
+        AgentTokenProperties.Keys settings = properties.getKeys();
+        long cacheMaxSize = settings.getCacheMaxSize();
+        Duration cacheTtl = settings.getCacheTtl();
         this.keyRepository = keyRepository;
         this.databaseFactory = databaseFactory;
-        this.unknownKeyReloadAfter = unknownKeyReloadAfter;
-        this.readTimeout = readTimeout;
+        this.unknownKeyReloadAfter = settings.getUnknownKeyReloadAfter();
+        this.readTimeout = settings.getReadTimeout();
         AsyncCache<String, AgentTokenKeySet> cache = Caffeine.newBuilder()
                 .maximumSize(cacheMaxSize)
                 .expireAfterWrite(cacheTtl)

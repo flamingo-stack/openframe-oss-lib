@@ -9,9 +9,9 @@ import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.repository.agent.AgentTokenKeyRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.RsaPems;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.stereotype.Service;
@@ -40,7 +40,9 @@ public class AgentTokenKeyService {
                                 EncryptionService encryptionService,
                                 TenantIdProvider tenantIdProvider,
                                 AgentTokenKeyGenerator keyGenerator,
-                                @Value("${openframe.security.agent-token.signing-key.cache-ttl:5m}") Duration signingKeyCacheTtl) {
+                                AgentTokenProperties properties) {
+        AgentTokenProperties.SigningKey settings = properties.getSigningKey();
+        Duration signingKeyCacheTtl = settings.getCacheTtl();
         this.keyRepository = keyRepository;
         this.encryptionService = encryptionService;
         this.tenantIdProvider = tenantIdProvider;

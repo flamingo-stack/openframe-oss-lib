@@ -5,8 +5,6 @@ import com.openframe.gateway.security.revocation.RevokedKeyValidator;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
-import com.nimbusds.jose.jwk.JWK;
-import com.nimbusds.jwt.SignedJWT;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
 import com.openframe.security.jwt.AgentTokenIssuers;
 import com.openframe.security.jwt.AgentTokenProperties;
@@ -32,7 +30,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtRea
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.http.client.PrematureCloseException;
@@ -98,9 +95,7 @@ public class JwtAuthConfig {
             ReactiveJwtAuthenticationConverter converter,
             JwtConfig jwtConfig,
             IssuerUrlProvider issuerUrlProvider,
-            RevokedKeyRegistry revokedKeyRegistry,
-            AgentTokenIssuers agentTokenIssuers,
-            AgentTokenKeys agentTokenKeys) {
+            RevokedKeyRegistry revokedKeyRegistry) {
 
         WebClient discoveryClient = discoveryWebClient();
 
@@ -118,10 +113,6 @@ public class JwtAuthConfig {
                         m.setJwtAuthenticationConverter(converter);
                         return m;
                     }
-                    if (agentTokenIssuers.isOfTenant(issuer)) {
-                        String tenantId = agentTokenIssuers.tenantIdOf(issuer);
-                        return tenantKeyManager(issuer, tenantId, agentTokenKeys, converter);
-                    }
 
                     var dec = NimbusReactiveJwtDecoder.withIssuerLocation(issuer)
                             .webClient(discoveryClient)
@@ -138,23 +129,10 @@ public class JwtAuthConfig {
                 });
     }
 
-    private static ReactiveAuthenticationManager tenantKeyManager(String issuer,
-                                                                  String tenantId,
-                                                                  AgentTokenKeys agentTokenKeys,
-                                                                  ReactiveJwtAuthenticationConverter converter) {
-        NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder
-                .withJwkSource(token -> keysNamedBy(token, tenantId, agentTokenKeys))
-                .build();
-        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(issuer);
-        decoder.setJwtValidator(validator);
-        JwtReactiveAuthenticationManager manager = new JwtReactiveAuthenticationManager(decoder);
-        manager.setJwtAuthenticationConverter(converter);
-        return manager;
-    }
-
-    private static Flux<JWK> keysNamedBy(SignedJWT token, String tenantId, AgentTokenKeys agentTokenKeys) {
-        String keyId = token.getHeader().getKeyID();
-        return agentTokenKeys.of(tenantId, keyId);
+    private static ReactiveAuthenticationManager tenantKeyManager(TenantKeyAuthentication tenantKeyAuthentication,
+                                                                  TokenRevocationChecker tokenRevocationChecker) {
+        return authentication -> tenantKeyAuthentication.authenticate(authentication)
+                .flatMap(authenticated -> rejectRevoked(authenticated, tokenRevocationChecker));
     }
 
     private static boolean isAccepted(String issuer,
@@ -249,8 +227,10 @@ public class JwtAuthConfig {
             IssuerUrlProvider issuerUrlProvider,
             TokenRevocationChecker tokenRevocationChecker,
             AgentTokenIssuers agentTokenIssuers,
-            AgentTokenProperties agentTokenProperties) {
+            AgentTokenProperties agentTokenProperties,
+            TenantKeyAuthentication tenantKeyAuthentication) {
 
+        ReactiveAuthenticationManager tenantKeyManager = tenantKeyManager(tenantKeyAuthentication, tokenRevocationChecker);
         Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder()
                 .maximumSize(maximumSize)
                 .expireAfterWrite(discoveryFailureTtl)
@@ -262,6 +242,9 @@ public class JwtAuthConfig {
             boolean accepted = isAccepted(issuer, jwtConfig, agentTokenProperties, agentTokenIssuers, issuerUrlProvider);
             if (!accepted) {
                 return Mono.empty();
+            }
+            if (agentTokenIssuers.isOfTenant(issuer)) {
+                return Mono.just(tenantKeyManager);
             }
             if (unreachableIssuers.getIfPresent(issuer) != null) {
                 return Mono.error(new AuthenticationServiceException("JWT issuer is unreachable: " + issuer));
