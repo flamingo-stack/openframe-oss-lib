@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataTable, type ColumnDef } from '../components/ui/data-table';
-import { GRID_SCROLLER_CLASS } from '../components/ui/data-table/data-table-grid';
+import { GRID_ROOT_CLASS, GRID_SCROLLER_CLASS } from '../components/ui/data-table/data-table-grid';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
 
 /**
@@ -46,6 +46,13 @@ function rootPinRight(container: HTMLElement): string {
   return container.querySelector<HTMLElement>('[data-grid-root]')?.style.getPropertyValue('--dt-pin-r') ?? '';
 }
 
+/** The left and right edge shades: as wide as the root's `--dt-edge-shade`, the width the padding leaves for them. */
+function sideShades(container: HTMLElement): HTMLElement[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>('[data-grid-gradient="left"], [data-grid-gradient="right"]'),
+  );
+}
+
 function expectPadded(scroller: HTMLElement) {
   expect(scroller).toHaveClass(...GRID_SCROLLER_CLASS.split(' '));
 }
@@ -60,6 +67,8 @@ describe('grid table: focus is never left under a pinned column', () => {
     expect(scrollers(container, '[data-grid-root]')).toHaveLength(2);
     expect(rootPinRight(container)).not.toBe('');
     for (const scroller of found) expectPadded(scroller);
+    expect(sideShades(container).length).toBeGreaterThan(0);
+    for (const shade of sideShades(container)) expect(shade).toHaveClass('w-[var(--dt-edge-shade)]');
   });
 
   it('pads the one scroller of a fixed-height table', () => {
@@ -74,7 +83,9 @@ describe('grid table: focus is never left under a pinned column', () => {
   it('leaves room for the edge shade beside each pin', () => {
     expect(GRID_SCROLLER_CLASS).toContain('var(--dt-pin-l)');
     expect(GRID_SCROLLER_CLASS).toContain('var(--dt-pin-r)');
-    expect(GRID_SCROLLER_CLASS).toContain('2.5rem');
+    expect(GRID_SCROLLER_CLASS).toContain('var(--dt-edge-shade)');
+    // One width for the shade and the padding beside the pins: the root states it, the gradient reads it.
+    expect(GRID_ROOT_CLASS).toContain('[--dt-edge-shade:');
   });
 });
 
