@@ -2,7 +2,7 @@
 
 import { createElement, type ReactNode, useEffect, useState } from 'react';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
-import { LoadingScope, useLoadingScope } from '../ui/loading-scope';
+import { useLoadingScope, LoadingWhen } from '../ui/loading-scope';
 import { ProductScreenFrame, type ProductScreenFrameProps } from '../ui/product-screen-frame';
 import { PRODUCT_SCREEN_LOADERS } from './registry';
 import { PRODUCT_SCREEN_LABELS, type ProductScreenKey } from './screen-keys';
@@ -111,9 +111,9 @@ function ScreenLoading({ screen, compact }: { screen: ProductScreenKey; compact:
   // Always in a loading scope: before the frame is measured (its scope) and while the screen's code downloads (the
   // Suspense fallback) the view is drawn the SAME way, so the first paint and the fallback are one loading state.
   return (
-    <LoadingScope bare>
+    <LoadingWhen loading>
       {Loading ? <Loading compact={compact} /> : <UnifiedSkeleton className="h-full w-full" />}
-    </LoadingScope>
+    </LoadingWhen>
   );
 }
 
