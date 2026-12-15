@@ -66,6 +66,12 @@ fn homes_are_the_user_accounts_with_a_profile_path() {
 }
 
 #[test]
+fn a_session_that_ended_does_not_count_and_one_that_cannot_be_read_is_not_taken_for_one() {
+    assert_eq!(presence_in(u32::MAX - 1), Presence::Nobody);
+    assert!(!session_ended(&ERROR_ACCESS_DENIED.into()));
+}
+
+#[test]
 fn a_session_counts_by_its_user_its_state_and_its_lock() {
     let user: Vec<u16> = "denys\0".encode_utf16().collect();
     let none = [0u16; 21];
