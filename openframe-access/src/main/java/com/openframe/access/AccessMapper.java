@@ -104,10 +104,15 @@ public class AccessMapper {
         }
         Map<Area, Level> levels = new EnumMap<>(Area.class);
         levels.putAll(base.asMap());
-        stored.forEach((areaName, levelName) -> knownLevel(areaName, levelName).ifPresentOrElse(
-                known -> levels.put(known.getKey(), known.getValue()),
-                () -> log.debug("Skipping stored level {}={} unknown to this lib", areaName, levelName)));
+        stored.forEach((areaName, levelName) -> putKnownLevel(levels, areaName, levelName));
         return AccessLevels.of(levels);
+    }
+
+    /** Puts a stored area and level into {@code levels} when this lib knows both; otherwise skips it. */
+    private static void putKnownLevel(Map<Area, Level> levels, String areaName, String levelName) {
+        Optional<Map.Entry<Area, Level>> known = knownLevel(areaName, levelName);
+        known.ifPresentOrElse(entry -> levels.put(entry.getKey(), entry.getValue()),
+                () -> log.debug("Skipping stored level {}={} unknown to this lib", areaName, levelName));
     }
 
     /** The area and level a stored pair names, when this lib knows both and the area has that level. */
