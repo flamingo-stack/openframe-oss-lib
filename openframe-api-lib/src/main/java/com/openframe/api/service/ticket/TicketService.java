@@ -52,6 +52,7 @@ import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.authentication.AuthPrincipal;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
@@ -448,7 +449,7 @@ public class TicketService {
     @Transactional
     @Audited(action = TICKET_UPDATE, targetId = "#ticketId",
             details = {"externalSystem=#externalRef.system", "externalId=#externalRef.externalId"})
-    public Ticket setExternalRef(AuthPrincipal principal, @NotBlank String ticketId, @NotNull TicketExternalRef externalRef) {
+    public Ticket setExternalRef(AuthPrincipal principal, @NotBlank String ticketId, @NotNull @Valid TicketExternalRef externalRef) {
         validateAdminAccess(principal);
         Ticket ticket = getById(ticketId);
         if (externalRef.equals(ticket.getExternalRef())) {
