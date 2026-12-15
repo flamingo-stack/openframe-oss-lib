@@ -100,7 +100,8 @@ public class SsoOidcUserService implements OAuth2UserService<OidcUserRequest, Oi
                         if (!cfg.isAutoProvisionUsers()) {
                             return;
                         }
-                        if (isEmailAllowedByDomains(cfg.getAllowedDomains(), email)) {
+                        List<String> allowedDomains = ssoConfigService.effectiveAllowedDomains(cfg);
+                        if (isEmailAllowedByDomains(allowedDomains, email)) {
                             provisionOrRefresh(tenantId, email, normalizedEmail, user, provider, pictureUrl);
                         }
                     }, () -> {
@@ -200,7 +201,8 @@ public class SsoOidcUserService implements OAuth2UserService<OidcUserRequest, Oi
         boolean provisionable = ssoConfigService.getSSOConfig(tenantId, provider)
                 .filter(SSOPerTenantConfig::isEnabled)
                 .filter(SSOPerTenantConfig::isAutoProvisionUsers)
-                .map(cfg -> isEmailAllowedByDomains(cfg.getAllowedDomains(), normalizedEmail))
+                .map(ssoConfigService::effectiveAllowedDomains)
+                .map(allowedDomains -> isEmailAllowedByDomains(allowedDomains, normalizedEmail))
                 .orElse(false);
         if (!provisionable) {
             return java.util.Optional.empty();
