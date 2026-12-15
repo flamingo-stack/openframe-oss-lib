@@ -459,6 +459,24 @@ async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps
 }
 
 #[tokio::test]
+async fn an_agent_suspended_meanwhile_starts_no_batch_and_restarts_nothing() {
+    let mut agent = agent(with_offered_lcu());
+    Arc::get_mut(&mut agent.updater).unwrap().suspended = Arc::new(|| true);
+
+    let installed = agent.updater.install(vec![id(LCU)], false, None).await;
+    assert!(matches!(installed, Err(UpdateError::Busy)));
+    assert_eq!(agent.installs_seen(), 0);
+
+    agent.machine.session.world().gate.reboot_pending = RebootPending::Yes;
+    let restarted = agent
+        .updater
+        .restart_unattended(Duration::ZERO, || true)
+        .await;
+    assert_eq!(restarted, Err(RestartError::Busy));
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn the_agents_own_restart_far_ahead_is_not_taken_for_someone_elses() {
     let agent = agent(FakeMachine {
         restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),

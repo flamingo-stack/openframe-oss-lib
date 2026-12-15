@@ -17,7 +17,8 @@ pub struct OsUpdateRestartStatusMessage {
     pub machine_id: String,
     pub at: String,
     pub state: OsUpdateRestartState,
-    /// With `Asked`: whether the user may restart from the prompt; never on a server.
+    /// With `Asked`: whether the user may restart from the prompt; not on a server, nor while
+    /// someone else is signed in too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart_now: Option<bool>,
 }
