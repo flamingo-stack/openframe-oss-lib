@@ -44,7 +44,9 @@ export interface TicketReplyComposerProps {
  *   - the typed draft + staged files survive a FAILED send: `handleSend`
  *     returns `false`, so `ChatInput` keeps the text and we only `clear()` the
  *     attachments on success;
- *   - close does NOT collapse the drawer (no `onActionCollapsed`).
+ *   - close does NOT collapse the drawer (no `onActionCollapsed`);
+ *   - the resolution note survives a FAILED close (Cancel keeps it too) and
+ *     is cleared once the close went through or the note was posted.
  *
  * `disabled={supportSystemDown}` is the only flag that drives the "Connection
  * lost…" placeholder. The `+` attach gate stays `!supportSystemDown` (same gate
@@ -81,8 +83,11 @@ export function TicketReplyComposer({
 
   const confirmClose = async () => {
     setCloseDialogOpen(false);
-    await onClose(ticketRef, resolution.trim() || undefined);
-    setResolution('');
+    const { closed, noteSent } = await onClose(ticketRef, resolution.trim() || undefined);
+    // A failed close keeps the note for the retry (CU-17tkuw6edpq), the way
+    // `ChatInput` keeps a failed reply — unless the note is already in the
+    // conversation, where a retry would post it twice.
+    if (closed || noteSent) setResolution('');
     // Intentionally NO `onActionCollapsed()` — collapsing the drawer after a
     // close dismisses the ticket the user is working on (PR #1053). The
     // optimistic in-place status update keeps the row mounted with the new

@@ -88,11 +88,62 @@ describe('fitBreadcrumbs', () => {
     expect(trail(139)).toEqual({ parents: [text('Kn..'), text('Do..')], current: text('Print…'), step: 5 });
   });
 
-  it('past step 5 the current page shrinks under its own ellipsis, never below nothing', () => {
-    const narrow = trail(80);
-    expect(narrow.step).toBe(5);
-    expect(clipWidth(narrow.current)).toBeCloseTo(24, 1);
-    expect(clipWidth(trail(0).current)).toBe(0);
+  // CU-17tkuw6egnh: below step 5 a trail of two parents folds the page's own parent, so the page keeps 5 characters.
+  // The module never folds. One "…" (10px) stands for the folded run, with its separator and gaps (26px).
+  it("6. past step 5 folds the page's own parent, never the module, the page at 5 characters", () => {
+    const folded: CrumbFit = { kind: 'folded' };
+    expect(trail(116).step).toBe(5);
+    expect(trail(115)).toEqual({ parents: [text('Kn..'), folded], current: text('Print…'), step: 6 });
+    expect(trail(98)).toEqual({ parents: [text('Kn..'), folded], current: text('Print…'), step: 6 });
+  });
+
+  it('6. with nothing left to fold the page shrinks to its first letter + "…", then is not drawn', () => {
+    const narrow = trail(97);
+    expect(narrow.parents).toEqual([text('Kn..'), { kind: 'folded' }]);
+    expect(clipWidth(narrow.current)).toBeCloseTo(59, 1);
+    // "Kn.." (28) + "…" (10) + two crumbs' separators and gaps (52) = 90 of the 52 + budget px.
+    expect(trail(58).current).toEqual(text('P…'));
+    expect(trail(57)).toEqual({ parents: [text('Kn..'), { kind: 'folded' }], current: { kind: 'hidden' }, step: 6 });
+    expect(trail(0).current).toEqual({ kind: 'hidden' });
+  });
+
+  it('6. never folds a single parent, and leaves a trail without parents to its page alone', () => {
+    const one = (available: number) =>
+      fitBreadcrumbs({ parents: ['Scripts'], current: 'Run Script', available, gap: GAP, separator: '/', measure });
+    // Step 5: "Sc.." (28) + 26 + "Run S…" (60) = 114.
+    expect(one(114).step).toBe(5);
+    expect(one(113)).toEqual({ parents: [text('Sc..')], current: { kind: 'clip', width: 59 }, step: 5 });
+    expect(one(74).current).toEqual(text('R…'));
+    expect(one(73)).toEqual({ parents: [text('Sc..')], current: { kind: 'hidden' }, step: 5 });
+    const none = (available: number) =>
+      fitBreadcrumbs({ parents: [], current: 'Run Script', available, gap: GAP, separator: '/', measure });
+    expect(none(59)).toEqual({ parents: [], current: { kind: 'clip', width: 59 }, step: 5 });
+    expect(none(19).current).toEqual({ kind: 'hidden' });
+  });
+
+  it('6. the squeezed column of CU-17tkuw6egnh: a 91px row draws "Sc.. / …", a 133px one "Sc.. / … / Run S…"', () => {
+    // DM Sans Medium 16px, measured on QA; other labels 9px a character.
+    const dmSans: Record<string, number> = {
+      '/': 6.4,
+      '…': 9.7,
+      'Sc..': 25.6,
+      'Li..': 19.5,
+      'Run S…': 51.6,
+      'Run Script': 77.7,
+    };
+    const fit = (row: number) =>
+      fitBreadcrumbs({
+        parents: ['Scripts', 'List pending macOS updates'],
+        current: 'Run Script',
+        available: row - 1,
+        gap: GAP,
+        separator: '/',
+        measure: label => dmSans[label] ?? Array.from(label).length * 9,
+      });
+    // The module never folds: "Sc.." (25.6) + "…" (9.7) + two crumbs' "/" and gaps (44.8) leave 9.9px, under "R…".
+    expect(fit(91)).toEqual({ parents: [text('Sc..'), { kind: 'folded' }], current: { kind: 'hidden' }, step: 6 });
+    // 80.1 + "Run S…" (51.6) = 131.7.
+    expect(fit(133)).toEqual({ parents: [text('Sc..'), { kind: 'folded' }], current: text('Run S…'), step: 6 });
   });
 
   it('runs the same ladder over six levels', () => {
@@ -166,23 +217,31 @@ describe('fitBreadcrumbs', () => {
       expect(fit.current).toEqual(text('Print…'));
     });
 
-    it("keeps the first parent and the page's own, then shrinks the page under its ellipsis", () => {
-      const fit = fitBreadcrumbs({
-        parents: SEVEN,
-        current: 'Printer offline guide',
-        available: 150,
-        gap: GAP,
-        separator: '/',
-        measure,
-      });
-      expect(fit.step).toBe(6);
-      expect(fit.parents[0]).toEqual(text('Kn..'));
-      expect(fit.parents.slice(1, 6)).toEqual([folded, folded, folded, folded, folded]);
-      expect(fit.parents[6]).toEqual(text('Fl..'));
-      expect(fit.current.kind).toBe('clip');
+    it("with every middle parent folded folds the page's own parent, never the module (CU-17tkuw6egnh)", () => {
+      const fit = (available: number) =>
+        fitBreadcrumbs({
+          parents: SEVEN,
+          current: 'Printer offline guide',
+          available,
+          gap: GAP,
+          separator: '/',
+          measure,
+        });
+      // "…" + "Kn.." + "Fl..": 3 crumbs (78px) + 10 + 56 + "Print…" (60) = 204.
+      expect(fit(204).parents[0]).toEqual(text('Kn..'));
+      expect(fit(204).parents.slice(1, 6)).toEqual([folded, folded, folded, folded, folded]);
+      // "Kn.." + "…": 2 crumbs (52px) + 28 + 10 + "Print…" (60) = 150.
+      const own = fit(203);
+      expect(own.parents).toEqual([text('Kn..'), folded, folded, folded, folded, folded, folded]);
+      expect(own.current).toEqual(text('Print…'));
+      expect(fit(150).current).toEqual(text('Print…'));
+      expect(fit(149).current.kind).toBe('clip');
+      expect(fit(110).current).toEqual(text('P…'));
+      expect(fit(109).current).toEqual({ kind: 'hidden' });
+      expect(fit(109).parents[0]).toEqual(text('Kn..'));
     });
 
-    it('stays at step 5 while the page keeps its 5 characters, and with no middle parent to fold', () => {
+    it('stays at step 5 while the page keeps its 5 characters', () => {
       const six = ['Knowledge Base', 'Engineering', 'Platform', 'Runbooks', 'Printers', 'Office'];
       expect(
         fitBreadcrumbs({
@@ -194,16 +253,6 @@ describe('fitBreadcrumbs', () => {
           measure,
         }).step,
       ).toBe(5);
-      const two = fitBreadcrumbs({
-        parents: ['Knowledge Base', 'Docs'],
-        current: 'Printer offline guide',
-        available: 0,
-        gap: GAP,
-        separator: '/',
-        measure,
-      });
-      expect(two.step).toBe(5);
-      expect(two.parents.every(parent => parent.kind !== 'folded')).toBe(true);
     });
   });
 });
