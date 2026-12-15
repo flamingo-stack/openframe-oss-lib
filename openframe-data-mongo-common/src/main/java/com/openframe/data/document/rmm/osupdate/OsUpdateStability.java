@@ -10,6 +10,7 @@ import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -24,8 +25,11 @@ import java.util.List;
         def = "{'tenantId': 1, 'machineId': 1, 'identifier': 1, 'installedAt': 1}",
         unique = true)
 @CompoundIndex(name = "tenant_identifier", def = "{'tenantId': 1, 'identifier': 1}")
-@CompoundIndex(name = "tenant_os_version", def = "{'tenantId': 1, 'osVersion': 1}")
+@CompoundIndex(name = "tenant_os_version_installed", def = "{'tenantId': 1, 'osVersion': 1, 'installedAt': -1}")
 public class OsUpdateStability implements TenantScoped {
+
+    // Kept this long after its window closes, then removed by the TTL index on closesAt.
+    public static final Duration RETENTION = Duration.ofDays(180);
 
     @Id
     private String id;

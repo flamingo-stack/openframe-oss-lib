@@ -4,6 +4,7 @@ import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
 import lombok.Getter;
@@ -116,6 +117,7 @@ public class MongoIndexConfig implements SmartLifecycle {
                 .named("os_update_devices_ttl")
                 .partial(installedOnly);
         ensureTtlIndex(OsUpdateOnDevice.class, osUpdateOnDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
+        ensureTtlIndex(OsUpdateStability.class, "os_update_stabilities_ttl", "closesAt", OsUpdateStability.RETENTION);
 
         // Drop stale 'name' unique index from tags collection (legacy schema)
         dropStaleIndex("tags", "name");

@@ -120,19 +120,20 @@ class DeviceOsReportFacadeTest {
     }
 
     @Test
-    void applyReport_stabilityRefreshBreaks_reportStillApplied() {
+    void applyReport_stabilityRefreshBreaks_reportStillAppliedAndFailureCounted() {
         // setup
         DeviceOsReport deviceOsReport = stubParsedReport(true);
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
-        doThrow(new IllegalStateException("mongo down"))
-                .when(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+        IllegalStateException stabilityFailure = new IllegalStateException("mongo down");
+        doThrow(stabilityFailure).when(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
 
         // execution
         DeviceOsReportOutcome outcome = facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
 
         // verifications
         assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
+        verify(deviceOsReportMetrics).recordStabilityFailed(stabilityFailure);
     }
 
     @Test

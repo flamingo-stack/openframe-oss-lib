@@ -71,12 +71,14 @@ public class DeviceOsReportFacade {
         return DeviceOsReportOutcome.APPLIED;
     }
 
-    // WARNING: the stability of updates is an extra of the report: its failure must not lose the report.
+    // WARNING: the stability of updates is an extra of the report: its failure must not lose the report. Nothing is
+    // lost for good: each report computes the stability again from the device's logs.
     private void refreshStability(String machineId, DeviceOsReport deviceOsReport, Instant receivedAt) {
         try {
             osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
         } catch (RuntimeException stabilityFailure) {
-            log.warn("OS update stability of machineId={} not refreshed", machineId, stabilityFailure);
+            log.error("OS update stability of machineId={} not refreshed", machineId, stabilityFailure);
+            deviceOsReportMetrics.recordStabilityFailed(stabilityFailure);
         }
     }
 

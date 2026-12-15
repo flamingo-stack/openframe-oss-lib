@@ -12,6 +12,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.data.service.TenantIdProvider;
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -40,20 +41,24 @@ public class OsUpdateTenantStabilityService {
     private final OsUpdateStabilityProperties osUpdateStabilityProperties;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
+    private final OsUpdateTenantStabilityMetrics osUpdateTenantStabilityMetrics;
 
     // The stability of each update across the devices that installed it, each device by its latest install of it.
     // An update no device rated has NONE.
     public Map<String, OsUpdateTenantStability> findTenantStabilities(Collection<String> identifiers) {
+        Timer.Sample started = osUpdateTenantStabilityMetrics.start();
         String tenantId = tenantIdProvider.getTenantId();
         List<OsUpdateStability> stabilities =
-                osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(tenantId, identifiers);
+                osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(tenantId, identifiers);
         Map<String, List<OsUpdateStability>> devicesByIdentifier = new HashMap<>(toLatestPerDevice(stabilities));
         Map<String, Map<String, Double>> togetherSharesByIdentifier = new HashMap<>();
         for (String identifier : identifiers) {
             List<OsUpdateStability> devices = devicesOf(devicesByIdentifier, identifier);
             togetherSharesByIdentifier.put(identifier, findTogetherShares(devices));
         }
-        devicesByIdentifier.putAll(findTogetherDevices(tenantId, identifiers, togetherSharesByIdentifier));
+        List<OsUpdateStability> togetherStabilities =
+                findTogetherStabilities(tenantId, identifiers, togetherSharesByIdentifier);
+        devicesByIdentifier.putAll(toLatestPerDevice(togetherStabilities));
         Instant now = Instant.now();
         Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier = new HashMap<>();
         for (String identifier : identifiers) {
@@ -62,6 +67,8 @@ public class OsUpdateTenantStabilityService {
                     toTenantStability(identifier, togetherShares, devicesByIdentifier, now);
             tenantStabilityByIdentifier.put(identifier, tenantStability);
         }
+        int loadedRecords = stabilities.size() + togetherStabilities.size();
+        osUpdateTenantStabilityMetrics.recordComputed(started, loadedRecords);
         return tenantStabilityByIdentifier;
     }
 
@@ -117,8 +124,8 @@ public class OsUpdateTenantStabilityService {
                         (first, second) -> first, LinkedHashMap::new));
     }
 
-    // The devices of the updates installed together with the page's ones, for their titles and to tell them apart.
-    private Map<String, List<OsUpdateStability>> findTogetherDevices(
+    // The installs of the updates installed together with the page's ones, for their titles and to tell them apart.
+    private List<OsUpdateStability> findTogetherStabilities(
             String tenantId, Collection<String> identifiers, Map<String, Map<String, Double>> sharesByIdentifier) {
         List<String> togetherIdentifiers = sharesByIdentifier.values().stream()
                 .flatMap(togetherShares -> togetherShares.keySet().stream())
@@ -126,11 +133,9 @@ public class OsUpdateTenantStabilityService {
                 .distinct()
                 .toList();
         if (togetherIdentifiers.isEmpty()) {
-            return Map.of();
+            return List.of();
         }
-        List<OsUpdateStability> togetherStabilities =
-                osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(tenantId, togetherIdentifiers);
-        return toLatestPerDevice(togetherStabilities);
+        return osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(tenantId, togetherIdentifiers);
     }
 
     private OsUpdateTenantStability toTenantStability(String identifier, Map<String, Double> togetherShares,

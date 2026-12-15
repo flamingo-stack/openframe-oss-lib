@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -327,7 +328,8 @@ class OsUpdateStabilityServiceTest {
                 .unexpectedShutdownsPerDay(0.25)
                 .appCrashesPerDay(2.0)
                 .build();
-        when(osUpdateStabilityRepository.averageOwnBaselines(TENANT_ID, OS_VERSION, 7.0)).thenReturn(List.of(peers));
+        when(osUpdateStabilityRepository.averageOwnBaselines(TENANT_ID, OS_VERSION, 7.0, 1000))
+                .thenReturn(List.of(peers));
         Instant twoDaysBefore = INSTALLED_AT.minus(Duration.ofDays(2));
         DeviceOsStabilityReport stabilityReport = DeviceOsStabilityReport.builder()
                 .since(twoDaysBefore)
@@ -348,6 +350,29 @@ class OsUpdateStabilityServiceTest {
                         OsStabilityBaseline::getUnexpectedShutdownsPerDay, OsStabilityBaseline::getAppCrashesPerDay,
                         OsStabilityBaseline::isFromPeers)
                 .containsExactly(2.0, 0.5, 0.25, 2.0, true);
+    }
+
+    @Test
+    void applyReport_twoInstallsWithShortLogs_peersAskedOnce() {
+        // setup
+        Instant twoDaysBefore = INSTALLED_AT.minus(Duration.ofDays(2));
+        DeviceOsStabilityReport stabilityReport = DeviceOsStabilityReport.builder()
+                .since(twoDaysBefore)
+                .blueScreens(List.of())
+                .unexpectedShutdowns(List.of())
+                .appCrashesSince(twoDaysBefore)
+                .appCrashes(List.of())
+                .build();
+        Instant dotnetInstalledAt = INSTALLED_AT.plus(Duration.ofMinutes(10));
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT),
+                install(DOTNET_IDENTIFIER, DOTNET_TITLE, dotnetInstalledAt)), stabilityReport);
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(15)));
+
+        // verifications
+        verify(osUpdateStabilityRepository, times(1)).averageOwnBaselines(TENANT_ID, OS_VERSION, 7.0, 1000);
+        assertThat(saved()).hasSize(2);
     }
 
     @Test

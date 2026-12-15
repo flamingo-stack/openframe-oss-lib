@@ -31,6 +31,9 @@ public class OsUpdateStabilityProperties {
     private int baselineDays = 30;
     // A device with fewer days of its own logs before the install is compared with the devices of its OS version.
     private int minBaselineDays = 7;
+    // Its peers' rates are averaged over the newest installs of that many records: 2-3 per device and month, so
+    // a few hundred devices.
+    private int peerBaselineInstalls = 1000;
     // Updates installed within it of each other are installed together: Windows applies them with one restart.
     private Duration sameInstallGap = Duration.ofHours(6);
     // An update is a problem when this share of its rated devices got worse, and at least problemMinDevices...

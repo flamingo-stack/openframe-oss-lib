@@ -17,6 +17,7 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.util.function.SingletonSupplier;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -72,11 +74,14 @@ public class OsUpdateStabilityService {
         List<OsUpdateStability> openStabilities = stabilityByInstall.values().stream()
                 .filter(stability -> OPEN_STATUSES.contains(stability.getStatus()))
                 .toList();
+        // One install after another of the same report would ask the same peers.
+        DeviceOsState deviceOsState = deviceOsReport.getDeviceOsState();
+        Supplier<OsStabilityBaseline> peerBaseline = SingletonSupplier.of(() -> findPeerBaseline(deviceOsState));
         List<OsUpdateStability> newStabilities = installBatches.stream()
                 .flatMap(installBatch -> installBatch.getOsInstalls().stream())
                 .filter(osInstall -> !stabilityByInstall.containsKey(InstallKey.of(osInstall)))
                 .filter(osInstall -> isWithinAfterInstallDays(osInstall, receivedAt))
-                .map(osInstall -> open(osInstall, deviceOsReport))
+                .map(osInstall -> open(osInstall, deviceOsReport, peerBaseline))
                 .toList();
         List<OsUpdateStability> refreshedStabilities = Stream.concat(openStabilities.stream(), newStabilities.stream())
                 .toList();
@@ -150,7 +155,8 @@ public class OsUpdateStabilityService {
     }
 
 
-    private OsUpdateStability open(DeviceOsUpdateHistoryEntry osInstall, DeviceOsReport deviceOsReport) {
+    private OsUpdateStability open(DeviceOsUpdateHistoryEntry osInstall, DeviceOsReport deviceOsReport,
+                                   Supplier<OsStabilityBaseline> peerBaseline) {
         DeviceOsState deviceOsState = deviceOsReport.getDeviceOsState();
         DeviceOsStabilityReport stabilityReport = deviceOsReport.getStabilityReport();
         Instant installedAt = toMillis(osInstall.getInstalledAt());
@@ -165,7 +171,7 @@ public class OsUpdateStabilityService {
                 .title(osInstall.getTitle())
                 .installedTogether(List.of())
                 .installedAt(installedAt)
-                .baseline(toBaseline(deviceOsState, stabilityReport, installedAt))
+                .baseline(toBaseline(stabilityReport, installedAt, peerBaseline))
                 .windowsIndexBefore(stabilityReport.getWindowsIndex())
                 .status(OsUpdateStabilityStatus.COLLECTING)
                 .reasons(List.of())
@@ -174,17 +180,17 @@ public class OsUpdateStabilityService {
 
     // The device's own rates over baselineDays before the install. A log that covers too few of them gives the
     // rates of the devices of the same OS version instead.
-    private OsStabilityBaseline toBaseline(DeviceOsState deviceOsState, DeviceOsStabilityReport stabilityReport,
-                                           Instant installedAt) {
+    private OsStabilityBaseline toBaseline(DeviceOsStabilityReport stabilityReport, Instant installedAt,
+                                           Supplier<OsStabilityBaseline> peerBaseline) {
         Instant from = installedAt.minus(Duration.ofDays(osUpdateStabilityProperties.getBaselineDays()));
         double systemDays = osStabilityFailureWindowCounter.coveredDays(stabilityReport.getSince(), from, installedAt);
         double applicationDays =
                 osStabilityFailureWindowCounter.coveredDays(stabilityReport.getAppCrashesSince(), from, installedAt);
         boolean ownSystemLog = systemDays >= osUpdateStabilityProperties.getMinBaselineDays();
         boolean ownApplicationLog = applicationDays >= osUpdateStabilityProperties.getMinBaselineDays();
-        OsStabilityBaseline peerBaseline = ownSystemLog && ownApplicationLog
+        OsStabilityBaseline peers = ownSystemLog && ownApplicationLog
                 ? NO_FAILURES
-                : findPeerBaseline(deviceOsState);
+                : peerBaseline.get();
         Instant since = stabilityReport.getSince();
         Instant appCrashesSince = stabilityReport.getAppCrashesSince();
         return OsStabilityBaseline.builder()
@@ -194,13 +200,13 @@ public class OsUpdateStabilityService {
                 .applicationDays(applicationDays)
                 .blueScreensPerDay(ownSystemLog
                         ? ownRate(stabilityReport.getBlueScreens(), since, from, installedAt)
-                        : peerBaseline.getBlueScreensPerDay())
+                        : peers.getBlueScreensPerDay())
                 .unexpectedShutdownsPerDay(ownSystemLog
                         ? ownRate(stabilityReport.getUnexpectedShutdowns(), since, from, installedAt)
-                        : peerBaseline.getUnexpectedShutdownsPerDay())
+                        : peers.getUnexpectedShutdownsPerDay())
                 .appCrashesPerDay(ownApplicationLog
                         ? ownRate(crashTimes(stabilityReport), appCrashesSince, from, installedAt)
-                        : peerBaseline.getAppCrashesPerDay())
+                        : peers.getAppCrashesPerDay())
                 .fromPeers(!ownSystemLog || !ownApplicationLog)
                 .build();
     }
@@ -220,8 +226,9 @@ public class OsUpdateStabilityService {
             return NO_FAILURES;
         }
         double minBaselineDays = osUpdateStabilityProperties.getMinBaselineDays();
+        int peerBaselineInstalls = osUpdateStabilityProperties.getPeerBaselineInstalls();
         return osUpdateStabilityRepository
-                .averageOwnBaselines(deviceOsState.getTenantId(), osVersion, minBaselineDays)
+                .averageOwnBaselines(deviceOsState.getTenantId(), osVersion, minBaselineDays, peerBaselineInstalls)
                 .stream()
                 .findFirst()
                 .orElse(NO_FAILURES);

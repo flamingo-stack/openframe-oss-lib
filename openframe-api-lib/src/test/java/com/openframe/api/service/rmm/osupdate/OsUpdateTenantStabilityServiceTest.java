@@ -14,6 +14,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReasonType;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.data.service.TenantIdProvider;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,12 +45,15 @@ class OsUpdateTenantStabilityServiceTest {
     @Mock private OsUpdateStabilityRepository osUpdateStabilityRepository;
     @Mock private TenantIdProvider tenantIdProvider;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     private OsUpdateTenantStabilityService osUpdateTenantStabilityService;
 
     @BeforeEach
     void setUp() {
         osUpdateTenantStabilityService = new OsUpdateTenantStabilityService(osUpdateStabilityRepository,
-                new OsUpdateStabilityProperties(), new OsUpdateResponseMapper(), tenantIdProvider);
+                new OsUpdateStabilityProperties(), new OsUpdateResponseMapper(), tenantIdProvider,
+                new OsUpdateTenantStabilityMetrics(meterRegistry));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
     }
 
@@ -63,7 +67,7 @@ class OsUpdateTenantStabilityServiceTest {
                 rated("m3", CUMULATIVE, 6.5, 0, 0.0),
                 rated("m4", CUMULATIVE, 4.0, 1, 0.0),
                 collecting("m5", Instant.now().plus(Duration.ofDays(3))));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, identifiers))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, identifiers))
                 .thenReturn(stabilities);
 
         // execution
@@ -82,6 +86,10 @@ class OsUpdateTenantStabilityServiceTest {
                 .build();
         assertThat(found).isEqualTo(Map.of(
                 CUMULATIVE, expected, DOTNET, OsUpdateTenantStability.NONE));
+        assertThat(meterRegistry.get("openframe.rmm.os_update.tenant_stability.records").summary().totalAmount())
+                .isEqualTo(5.0);
+        assertThat(meterRegistry.get("openframe.rmm.os_update.tenant_stability.duration").timer().count())
+                .isEqualTo(1L);
     }
 
     @Test
@@ -90,7 +98,7 @@ class OsUpdateTenantStabilityServiceTest {
         List<OsUpdateStability> stabilities = List.of(
                 collecting("m1", Instant.now().minus(Duration.ofDays(1))),
                 collecting("m2", Instant.now().plus(Duration.ofDays(1))));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
 
         // execution
@@ -109,7 +117,7 @@ class OsUpdateTenantStabilityServiceTest {
         OsUpdateStability earlier = rated(MACHINE_ID, CUMULATIVE, 3.0, 0, 0.0);
         OsUpdateStability latest = rated(MACHINE_ID, CUMULATIVE, 9.0, 0, 0.0);
         latest.setInstalledAt(INSTALLED_AT.plus(Duration.ofDays(20)));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(List.of(earlier, latest));
 
         // execution
@@ -129,7 +137,7 @@ class OsUpdateTenantStabilityServiceTest {
             stabilities.add(rated("m" + device, CUMULATIVE, 10.0, 0, 0.0));
         }
         stabilities.add(rated("m9", CUMULATIVE, 5.0, 0, 0.0));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
 
         // execution
@@ -150,7 +158,7 @@ class OsUpdateTenantStabilityServiceTest {
         for (int device = 1; device < 10; device++) {
             stabilities.add(rated("m" + device, CUMULATIVE, 10.0, 0, 0.01));
         }
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
 
         // execution
@@ -169,7 +177,7 @@ class OsUpdateTenantStabilityServiceTest {
                 rated("m1", CUMULATIVE, 8.0, 1, 0.01),
                 rated("m2", CUMULATIVE, 8.0, 1, 0.01),
                 rated("m3", CUMULATIVE, 8.0, 0, 0.01));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
 
         // execution
@@ -190,7 +198,7 @@ class OsUpdateTenantStabilityServiceTest {
                 rated("m1", CUMULATIVE, 8.0, 1, 1.0),
                 rated("m2", CUMULATIVE, 8.0, 1, 1.0),
                 rated("m3", CUMULATIVE, 8.0, 0, 1.0));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
 
         // execution
@@ -213,9 +221,10 @@ class OsUpdateTenantStabilityServiceTest {
                 rated("m4", CUMULATIVE, 10.0, 0, 0.0));
         OsUpdateStability dotnet = rated("m1", DOTNET, 10.0, 0, 0.0, CUMULATIVE);
         dotnet.setTitle(DOTNET_TITLE);
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(DOTNET, SERVICING_STACK)))
+        List<String> togetherIdentifiers = List.of(DOTNET, SERVICING_STACK);
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, togetherIdentifiers))
                 .thenReturn(List.of(dotnet));
 
         // execution
@@ -239,9 +248,9 @@ class OsUpdateTenantStabilityServiceTest {
         List<OsUpdateStability> dotnets = List.of(
                 rated("m1", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
                 rated("m2", DOTNET, 4.0, 0, 0.0, CUMULATIVE));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(DOTNET)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(DOTNET)))
                 .thenReturn(dotnets);
 
         // execution
@@ -266,9 +275,9 @@ class OsUpdateTenantStabilityServiceTest {
                 rated("m2", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
                 rated("m5", DOTNET, 4.0, 0, 0.0),
                 rated("m6", DOTNET, 4.0, 0, 0.0));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(DOTNET)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(DOTNET)))
                 .thenReturn(dotnets);
 
         // execution
@@ -292,9 +301,9 @@ class OsUpdateTenantStabilityServiceTest {
                 rated("m1", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
                 rated("m2", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
                 rated("m3", DOTNET, 4.0, 0, 0.0, CUMULATIVE));
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(CUMULATIVE)))
                 .thenReturn(stabilities);
-        when(osUpdateStabilityRepository.findByTenantIdAndIdentifierIn(TENANT_ID, List.of(DOTNET)))
+        when(osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(TENANT_ID, List.of(DOTNET)))
                 .thenReturn(dotnets);
 
         // execution
