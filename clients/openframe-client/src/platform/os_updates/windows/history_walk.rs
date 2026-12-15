@@ -113,8 +113,9 @@ impl HistoryKeep {
         };
         let inside = date.is_none_or(|date| date >= self.oldest);
         if inside && date.is_some() {
-            self.past_run = 0;
-            self.past_window = 0;
+            if self.past_run > 0 {
+                self.forget_past();
+            }
         } else if !inside || self.past_run > 0 {
             self.past_run += 1;
             self.past_window += u32::from(!matches!(row, Row::Definition(_)));
@@ -126,6 +127,20 @@ impl HistoryKeep {
         }
         let found = self.os_install_kept && (self.past_run >= PAST_WINDOW_RUN || self.cut);
         !found && self.past_window < PAST_WINDOW_LIMIT
+    }
+
+    /// The rows before the window so far were dated by a wrong clock, an OS install among them too.
+    fn forget_past(&mut self) {
+        self.past_run = 0;
+        self.past_window = 0;
+        let oldest = self.oldest;
+        let in_window = |entry: &HistoryEntry| entry.date.is_none_or(|date| date >= oldest);
+        self.window.entries.retain(in_window);
+        self.os_install_kept = self
+            .window
+            .entries
+            .iter()
+            .any(|entry| is_os_install(entry) && entry.date.is_some());
     }
 
     fn keep(&mut self, entry: HistoryEntry, inside: bool) {
