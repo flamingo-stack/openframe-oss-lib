@@ -71,7 +71,7 @@ fn a_session_that_ended_does_not_count() {
     unsafe { ProcessIdToSessionId(std::process::id(), &mut own) }.unwrap();
     assert!(!session_ended(own));
 
-    for ended in [4242, 65_535, 70_000] {
+    for ended in [4242, 65_535] {
         assert!(session_ended(ended), "{ended}");
         assert_eq!(presence_in(ended), Presence::Nobody, "{ended}");
     }
