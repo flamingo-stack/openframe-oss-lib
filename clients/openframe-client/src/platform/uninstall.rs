@@ -232,10 +232,10 @@ pub async fn remove_directory_with_retry(path: &Path, max_retries: u32) -> Resul
 /// Attempt to unlock files in a directory by removing read-only attributes
 #[cfg(target_os = "windows")]
 async fn unlock_directory_files(path: &Path) -> Result<()> {
-    use tokio::process::Command;
+    use super::process_command::tokio_command;
 
     // Use attrib command to remove read-only, system, and hidden attributes recursively
-    let output = Command::new("attrib")
+    let output = tokio_command("attrib")
         .args(["-R", "-S", "-H", "/S", "/D"])
         .arg(path)
         .output()
@@ -275,7 +275,7 @@ async fn unlock_directory_files(path: &Path) -> Result<()> {
 /// Force remove a directory using system commands
 #[cfg(target_os = "windows")]
 async fn force_remove_directory(path: &Path) -> Result<()> {
-    use tokio::process::Command;
+    use super::process_command::tokio_command;
 
     info!(
         "Attempting force removal using Windows rd command for: {}",
@@ -288,7 +288,7 @@ async fn force_remove_directory(path: &Path) -> Result<()> {
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
     // Use rd (rmdir) command with force and recursive flags
-    let output = Command::new("cmd")
+    let output = tokio_command("cmd")
         .args(["/C", "rd", "/S", "/Q"])
         .arg(path)
         .output()

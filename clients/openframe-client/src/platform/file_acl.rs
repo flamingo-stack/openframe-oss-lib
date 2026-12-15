@@ -3,13 +3,13 @@ use std::path::Path;
 
 #[cfg(target_os = "windows")]
 pub async fn ensure_writable(path: &Path) -> Result<()> {
-    use tokio::process::Command;
+    use super::process_command::tokio_command;
     use tracing::{info, warn};
 
     let path_str = path.to_string_lossy().to_string();
     info!("Ensuring path is writable: {}", path_str);
 
-    if let Ok(output) = Command::new("attrib")
+    if let Ok(output) = tokio_command("attrib")
         .args(["-R", "-S", "-H", "/S", "/D"])
         .arg(&path_str)
         .output()
@@ -20,7 +20,7 @@ pub async fn ensure_writable(path: &Path) -> Result<()> {
         }
     }
 
-    if let Ok(output) = Command::new("takeown")
+    if let Ok(output) = tokio_command("takeown")
         .arg("/F")
         .arg(&path_str)
         .args(["/R", "/D", "Y"])
@@ -32,7 +32,7 @@ pub async fn ensure_writable(path: &Path) -> Result<()> {
         }
     }
 
-    if let Ok(output) = Command::new("icacls")
+    if let Ok(output) = tokio_command("icacls")
         .arg(&path_str)
         .args(["/grant", "*S-1-5-32-544:F", "*S-1-5-18:F", "/T", "/C", "/Q"])
         .output()
@@ -53,7 +53,7 @@ pub async fn ensure_writable(_path: &Path) -> Result<()> {
 
 #[cfg(target_os = "windows")]
 pub async fn harden_executable(path: &Path) -> Result<()> {
-    use tokio::process::Command;
+    use super::process_command::tokio_command;
     use tracing::{info, warn};
 
     let path_str = path.to_string_lossy().to_string();
@@ -62,7 +62,7 @@ pub async fn harden_executable(path: &Path) -> Result<()> {
         path_str
     );
 
-    if let Ok(output) = Command::new("takeown")
+    if let Ok(output) = tokio_command("takeown")
         .arg("/F")
         .arg(&path_str)
         .arg("/A")
@@ -74,7 +74,7 @@ pub async fn harden_executable(path: &Path) -> Result<()> {
         }
     }
 
-    if let Ok(output) = Command::new("icacls")
+    if let Ok(output) = tokio_command("icacls")
         .arg(&path_str)
         .args([
             "/inheritance:r",

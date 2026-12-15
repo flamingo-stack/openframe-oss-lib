@@ -1,3 +1,5 @@
+#![cfg_attr(any(not(windows), test), allow(clippy::disallowed_methods))]
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
