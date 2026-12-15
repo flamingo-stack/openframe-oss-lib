@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use tracing::warn;
 use windows::core::{ComInterface, BSTR};
 use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
@@ -69,6 +70,14 @@ impl WuaSession {
 impl Session for WuaSession {
     fn gate(&mut self) -> Gate {
         let inventory = super::read::read_inventory();
+        let unread = inventory.unread();
+        if !unread.is_empty() {
+            let took_ms = inventory.read_duration_ms;
+            warn!(
+                ?unread,
+                took_ms, "Windows did not answer all that is asked before an update step"
+            );
+        }
         Gate {
             reboot_pending: inventory.reboot_pending,
             manageability: super::gate::manageability(&inventory),
