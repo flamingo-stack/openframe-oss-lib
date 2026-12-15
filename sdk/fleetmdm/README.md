@@ -106,6 +106,7 @@ unfenced and why: `openframe/docs/mysql-multitenancy-feature.md` in the fork ("D
 
 | Method | Fleet endpoint | Status | Fence | Note |
 |---|---|---|---|---|
+| `isWindowsMdmEnabled` | `GET /api/latest/fleet/config` | partial | `AppConfig` on the tenant row (`id = team id`), cached per pinned team; license, logging, email, update-interval, vulnerability and partnership settings come from the server's own config, not the datastore | Reads only `mdm.windows_enabled_and_configured`: Fleet turns it on in the tenant row with the tenant's first Windows MDM address while `FLEET_OPENFRAME_INSTANCE_WINDOWS_MDM_ENABLED` is on; a tenant without a row reads the default config, off. The answer is the tenant's whole (obfuscated) config: never log it. `ConditionalAccessMicrosoftGet` is unfenced and is read only when the Fleet server has the Microsoft compliance partner configured: OpenFrame's Fleet deployments do not set it, keep it that way. |
 | `setWindowsMdmServerUrl` | `PATCH /api/latest/fleet/config` | partial | `AppConfig` and `SaveAppConfig` on the tenant row (`id = team id`); the instance MDM flags stay on the instance row | Sends only `mdm.windows_server_url`. Other keys reach instance-wide tables (`SaveABMToken`, `UpdateVPPTokenTeams`, `ApplyYaraRules`, `DeleteIntegrationsFromTeams`): never add them. `ListABMTokens` is read on every call, but without ABM keys nothing from it is written or returned. A Fleet image older than the key answers 400 (strict decoding). |
 
 ## FleetMdmSetupClient

@@ -386,10 +386,10 @@ function HelpCenterListAuthed({
 
       {/* Pagination — `<UnifiedPagination>` owns the URL `?page=N`
           rewrite on click; we just feed it the server-echoed current
-          page + totalPages. Hidden when there's at most one page so
-          the list doesn't reserve vertical space when it isn't
-          actionable. */}
-      {!error && totalPages > 1 && <UnifiedPagination currentPage={page} totalPages={totalPages} />}
+          page + totalPages. It keeps its room on a one-page result
+          (`reserveSpace`) and draws its own loading form while the
+          tickets are read, so the list never moves under it. */}
+      {!error && <UnifiedPagination currentPage={page} totalPages={totalPages} loading={isLoading} reserveSpace />}
     </div>
   );
 
