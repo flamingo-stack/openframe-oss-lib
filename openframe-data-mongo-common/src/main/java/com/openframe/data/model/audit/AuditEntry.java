@@ -23,12 +23,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TimeZone;
 
+/**
+ * Carries facts about an auditable action, including its original time if recorded later.
+ */
 @Slf4j
 @Getter
 @ToString
 @Builder(toBuilder = true)
 public class AuditEntry {
     private final String id;
+    private final Instant occurredAt;
     private final AuditAction action;
     private final AuditOutcome outcome;
     private final String reason;

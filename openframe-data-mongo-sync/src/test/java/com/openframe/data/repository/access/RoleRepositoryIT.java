@@ -17,10 +17,13 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.index.IndexInfo;
 import org.springframework.data.mongodb.core.index.IndexResolver;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -50,8 +53,18 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
         mongoTemplate.dropCollection(User.class);
         mongoTemplate.dropCollection(Invitation.class);
         mongoTemplate.dropCollection(ApiKey.class);
-        IndexResolver indexes = new MongoPersistentEntityIndexResolver(mongoTemplate.getConverter().getMappingContext());
-        indexes.resolveIndexFor(Role.class).forEach(mongoTemplate.indexOps(Role.class)::createIndex);
+        RoleIndexes.ensure(mongoTemplate);
+    }
+
+    @Test
+    void theExplicitIndexesAndTheAnnotatedOnesAreTheSame() {
+        IndexResolver annotated = new MongoPersistentEntityIndexResolver(mongoTemplate.getConverter().getMappingContext());
+
+        annotated.resolveIndexFor(Role.class).forEach(mongoTemplate.indexOps(Role.class)::createIndex);
+        RoleIndexes.ensure(mongoTemplate);
+
+        assertThat(mongoTemplate.indexOps(Role.class).getIndexInfo()).extracting(IndexInfo::getName)
+                .containsExactlyInAnyOrder("_id_", Role.TENANT_NAME_INDEX, Role.TENANT_OVERRIDES_INDEX);
     }
 
     @Test
@@ -86,6 +99,46 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void aRoleNameIsUniqueIgnoringCase() {
+        repository.save(role(TENANT, "Helpdesk", Map.of()));
+
+        assertThat(repository.existsByTenantIdAndName(TENANT, "HELPDESK")).isTrue();
+        assertThatThrownBy(() -> repository.save(role(TENANT, "helpdesk", Map.of())))
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void twoEditorsSavingTheSameRoleCannotOverwriteEachOther() {
+        String id = repository.save(role(TENANT, "Helpdesk", Map.of())).getId();
+        Role first = repository.findByTenantIdAndId(TENANT, id).orElseThrow();
+        Role second = repository.findByTenantIdAndId(TENANT, id).orElseThrow();
+        first.setDescription("first");
+        repository.save(first);
+        second.setDescription("second");
+
+        assertThatThrownBy(() -> repository.save(second)).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(repository.findByTenantIdAndId(TENANT, id)).get()
+                .extracting(Role::getDescription).isEqualTo("first");
+    }
+
+    @Test
+    void aSavedRoleCarriesItsDates() {
+        Role saved = repository.save(role(TENANT, "Helpdesk", Map.of()));
+
+        assertThat(saved.getCreatedAt()).isNotNull();
+        assertThat(saved.getUpdatedAt()).isNotNull();
+    }
+
+    @Test
+    void aRoleIsDeletedOnlyInItsTenant() {
+        String id = repository.save(role(TENANT, "Helpdesk", Map.of())).getId();
+
+        assertThat(repository.deleteByTenantIdAndId(OTHER_TENANT, id)).isZero();
+        assertThat(repository.deleteByTenantIdAndId(TENANT, id)).isEqualTo(1);
+        assertThat(repository.findByTenantIdAndId(TENANT, id)).isEmpty();
+    }
+
+    @Test
     void aTenantHasAtMostOneEditedCopyOfEachBuiltInRole() {
         Role technician = role(TENANT, "Technician", Map.of("BILLING", "VIEW"));
         technician.setOverrides("TECHNICIAN");
@@ -108,7 +161,7 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
     void anAreaTheLibDoesNotKnowStillLoads() {
         Role saved = repository.save(role(TENANT, "Future", Map.of("DEVICES", "VIEW", "SOMETHING_NEW", "MANAGE")));
 
-        assertThat(repository.findById(saved.getId())).get().extracting(Role::getLevels)
+        assertThat(repository.findByTenantIdAndId(TENANT, saved.getId())).get().extracting(Role::getLevels)
                 .isEqualTo(Map.of("DEVICES", "VIEW", "SOMETHING_NEW", "MANAGE"));
     }
 
@@ -139,6 +192,6 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
     }
 
     private static Role role(String tenantId, String name, Map<String, String> levels) {
-        return Role.builder().tenantId(tenantId).name(name).levels(new java.util.LinkedHashMap<>(levels)).build();
+        return Role.builder().tenantId(tenantId).name(name).levels(new LinkedHashMap<>(levels)).build();
     }
 }
