@@ -235,7 +235,7 @@ export function FilterModal({
               // ONE tree for both forms: while the facets are read (`isLoading`) the modal is its own loading state in a
               // scope (inert): the sort columns and the date filter the page configures are drawn real, the read filter
               // groups as their loading rows.
-              <LoadingScope active={isLoading} className="contents">
+              <LoadingScope loading={isLoading} className="contents">
                 {/* Sort columns */}
                 {sortConfig && sortConfig.columns.length > 0 && (
                   <div className="flex flex-col gap-1">

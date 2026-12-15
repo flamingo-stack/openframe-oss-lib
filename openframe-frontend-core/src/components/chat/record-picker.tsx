@@ -19,7 +19,7 @@ import {
 import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
-import { LoadingScope } from '../ui/loading-scope';
+import { LoadingWhen } from '../ui/loading-scope';
 import { ChatContextPicker } from './chat-context-picker';
 import { ContextItemsFieldContext, ContextItemsList } from './context-items-list';
 import { usePlaybookRecords } from './hooks/use-playbook-records';
@@ -145,7 +145,7 @@ function HubRecordItems({
     // Busy while the rows still answer the words before: Enter in the search takes none of them. A field keeps its own
     // rows meanwhile, so it is handed none.
     <div aria-busy={behind || undefined} className="contents">
-      <LoadingScope bare active={loading && (inField ? behind : listed.length === 0)}>
+      <LoadingWhen loading={loading && (inField ? behind : listed.length === 0)}>
         <ContextItemsList
           items={items}
           selectedKeys={selectedKeys}
@@ -153,7 +153,7 @@ function HubRecordItems({
           atLimit={atLimit}
           emptyLabel="Nothing found"
         />
-      </LoadingScope>
+      </LoadingWhen>
     </div>
   );
 }

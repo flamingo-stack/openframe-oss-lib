@@ -31,9 +31,12 @@ describe('ModelDisplay usage panel', () => {
         usagePanel={panel}
       />,
     );
-    expect(
-      screen.getByRole('button', { name: 'Usage: 12,840 of 150,000 context budget tokens. Show usage details' }),
-    ).toBeInTheDocument();
+    const trigger = screen.getByRole('button', {
+      name: 'Usage: 12,840 of 150,000 context budget tokens. Show usage details',
+    });
+    // One line in a narrow chat column: the button never wraps and the words drop out of sight before it would.
+    expect(trigger).toHaveClass('whitespace-nowrap', 'shrink-0');
+    expect(screen.getByText(/context budget/)).toHaveClass('sr-only');
   });
 
   it('opens the panel, keeps focus on the trigger, and closes on Esc', async () => {

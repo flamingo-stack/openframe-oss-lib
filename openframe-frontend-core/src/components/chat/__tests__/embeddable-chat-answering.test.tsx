@@ -569,11 +569,11 @@ describe('EmbeddableChat - the context gauge', () => {
 
   it('reads what the chat holds now, never the turn`s sum over its requests', () => {
     gauge({ currentContextTokens: 40_600, currentInputTokens: 81_017, currentOutputTokens: 500 });
-    expect(screen.getByText(/context budget/).textContent).toMatch(/^40,600/);
+    expect(screen.getByText(/context budget/).parentElement?.textContent).toMatch(/^40,600/);
   });
 
   it('a turn that states no context size reads input plus output', () => {
     gauge({ currentInputTokens: 12_000, currentOutputTokens: 300 });
-    expect(screen.getByText(/context budget/).textContent).toMatch(/^12,300/);
+    expect(screen.getByText(/context budget/).parentElement?.textContent).toMatch(/^12,300/);
   });
 });

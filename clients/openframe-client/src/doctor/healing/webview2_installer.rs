@@ -26,9 +26,6 @@ const VERIFY_ATTEMPTS: u32 = 12;
 #[cfg(windows)]
 const VERIFY_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
 /// Installs the WebView2 Runtime machine-wide and re-runs the registry check to verify.
 #[cfg(windows)]
 pub async fn install() -> HealOutcome {
@@ -80,9 +77,8 @@ async fn try_install() -> anyhow::Result<()> {
     // kill_on_drop only reaps the bootstrapper on timeout; its updater child may still finish in the background (caught by the verification poll).
     let run = tokio::time::timeout(
         INSTALL_TIMEOUT,
-        tokio::process::Command::new(&installer_path)
+        crate::platform::process_command::tokio_command(&installer_path)
             .args(["/silent", "/install"])
-            .creation_flags(CREATE_NO_WINDOW)
             .kill_on_drop(true)
             .status(),
     )
@@ -162,9 +158,8 @@ async fn verify_microsoft_signature(path: &std::path::Path) -> anyhow::Result<()
 
     let output = tokio::time::timeout(
         SIGNATURE_TIMEOUT,
-        tokio::process::Command::new(powershell)
+        crate::platform::process_command::tokio_command(powershell)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-            .creation_flags(CREATE_NO_WINDOW)
             .kill_on_drop(true)
             .output(),
     )
