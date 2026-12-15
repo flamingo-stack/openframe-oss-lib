@@ -1,6 +1,7 @@
 package com.openframe.authz.keys.signing;
 
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
+import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.HttpRequestInitializer;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.cloudkms.v1.CloudKMS;
@@ -38,11 +39,7 @@ class GcpKmsSigningClient implements KmsSigningClient {
     static GcpKmsSigningClient withDefaultCredentials(Duration timeout) {
         Supplier<HttpCredentialsAdapter> auth = Suppliers.memoize(GcpKmsSigningClient::applicationDefault);
         int millis = (int) timeout.toMillis();
-        HttpRequestInitializer initializer = request -> {
-            auth.get().initialize(request);
-            request.setConnectTimeout(millis);
-            request.setReadTimeout(millis);
-        };
+        HttpRequestInitializer initializer = request -> authorizeWithTimeout(request, auth.get(), millis);
         try {
             CloudKMS client = new CloudKMS.Builder(GoogleNetHttpTransport.newTrustedTransport(),
                     GsonFactory.getDefaultInstance(), initializer).setApplicationName("openframe-auth").build();
@@ -50,6 +47,13 @@ class GcpKmsSigningClient implements KmsSigningClient {
         } catch (Exception e) {
             throw new IllegalStateException("Cloud KMS signing client could not be created", e);
         }
+    }
+
+    private static void authorizeWithTimeout(HttpRequest request, HttpCredentialsAdapter credentials, int millis)
+            throws IOException {
+        credentials.initialize(request);
+        request.setConnectTimeout(millis);
+        request.setReadTimeout(millis);
     }
 
     private static HttpCredentialsAdapter applicationDefault() {

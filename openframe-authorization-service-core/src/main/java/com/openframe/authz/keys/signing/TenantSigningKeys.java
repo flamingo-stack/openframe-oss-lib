@@ -49,6 +49,7 @@ public class TenantSigningKeys {
     private static final String ACTIVE = "active";
     private static final String PENDING = "pending";
     private static final String RETIRED_AT = "retiredAt";
+    private static final String ROTATED_AT = "rotatedAt";
     private static final String ROTATION_STARTED_AT = "rotationStartedAt";
     private static final String KMS_KEY_VERSION = "kmsKeyVersion";
     private static final String KMS_DISABLED_AT = "kmsDisabledAt";
@@ -187,7 +188,7 @@ public class TenantSigningKeys {
     private void retireByRotation(TenantKey active) {
         Instant now = clock.instant();
         Query stillActive = query(where(ID).is(active.getId()).and(ACTIVE).is(true));
-        Update retired = new Update().set(ACTIVE, false).set(RETIRED_AT, now).set("rotatedAt", now);
+        Update retired = new Update().set(ACTIVE, false).set(RETIRED_AT, now).set(ROTATED_AT, now);
         mongo.updateFirst(stillActive, retired, TenantKey.class);
     }
 
