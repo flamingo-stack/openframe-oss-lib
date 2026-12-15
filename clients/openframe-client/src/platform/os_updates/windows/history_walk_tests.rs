@@ -124,38 +124,57 @@ fn an_empty_page_ends_the_walk_short_of_the_first_entry() {
     );
 }
 
+/// `count` drivers installed before the window.
+fn old_drivers(count: u32) -> impl Iterator<Item = Row> {
+    (0..count).map(|index| {
+        Row::Entry(entry(
+            &format!("old driver {index}"),
+            Some(100 * DAY + i64::from(index)),
+            false,
+        ))
+    })
+}
+
 #[test]
 fn the_window_is_kept_and_the_walk_stops_past_it_once_an_os_install_is_kept() {
-    let (window, read) = keep(
-        vec![
-            Row::Entry(entry("new", Some(1), true)),
-            Row::Entry(entry("edge", Some(90 * DAY - 1), false)),
-            Row::Entry(entry("old", Some(91 * DAY), true)),
-            Row::Entry(entry("older", Some(92 * DAY), true)),
-        ],
-        false,
-    );
+    let mut rows = vec![
+        Row::Entry(entry("new", Some(1), true)),
+        Row::Entry(entry("edge", Some(90 * DAY - 1), false)),
+        Row::Entry(entry("old", Some(91 * DAY), true)),
+    ];
+    rows.extend(old_drivers(100));
+
+    let (window, read) = keep(rows, false);
 
     assert_eq!(names(&window), ["new", "edge"]);
-    assert_eq!(read, 3);
+    assert_eq!(read, 2 + PAST_WINDOW_RUN as usize);
     assert!(window.complete);
 }
 
 #[test]
 fn a_device_not_patched_for_months_still_keeps_its_last_os_install() {
-    let (window, read) = keep(
-        vec![
-            Row::Entry(entry("driver", Some(10 * DAY), false)),
-            Row::Entry(entry("old driver", Some(100 * DAY), false)),
-            Row::Entry(entry("lcu", Some(110 * DAY), true)),
-            Row::Entry(entry("older lcu", Some(120 * DAY), true)),
-        ],
-        false,
-    );
+    let mut rows = vec![Row::Entry(entry("driver", Some(10 * DAY), false))];
+    rows.extend(old_drivers(30));
+    rows.push(Row::Entry(entry("lcu", Some(110 * DAY), true)));
+    rows.push(Row::Entry(entry("older lcu", Some(120 * DAY), true)));
+
+    let (window, read) = keep(rows, false);
 
     assert_eq!(names(&window), ["driver", "lcu"]);
-    assert_eq!(read, 3);
+    assert_eq!(read, 32);
     assert!(window.complete);
+}
+
+#[test]
+fn rows_a_wrong_clock_dated_before_the_window_do_not_end_it() {
+    let mut rows = vec![Row::Entry(entry("lcu", Some(DAY), true))];
+    rows.extend(old_drivers(3));
+    rows.push(Row::Entry(entry("driver", Some(2 * DAY), false)));
+
+    let (window, _) = keep(rows, false);
+
+    assert_eq!(names(&window), ["lcu", "driver"]);
+    assert!(!window.complete, "the walk ended inside the window");
 }
 
 #[test]
@@ -221,6 +240,31 @@ fn a_row_read_twice_across_pages_is_kept_once() {
 }
 
 #[test]
+fn an_update_that_failed_and_then_installed_keeps_both_rows() {
+    let failed = HistoryEntry {
+        result: Some(HistoryResult::Failed),
+        ..entry("lcu", Some(2 * DAY), true)
+    };
+    let (window, _) = keep(
+        vec![
+            Row::Entry(entry("lcu", Some(DAY), true)),
+            Row::Entry(failed),
+        ],
+        true,
+    );
+
+    assert_eq!(names(&window), ["lcu", "lcu"]);
+}
+
+#[test]
+fn the_security_platform_is_no_os_install() {
+    let mut platform = entry("platform", Some(DAY), true);
+    platform.title = "Update for Windows Security platform - KB5007651 (Version 10.0)".into();
+    assert!(!is_os_install(&platform));
+    assert!(is_os_install(&entry("lcu", Some(DAY), true)));
+}
+
+#[test]
 fn a_walk_cut_by_the_scan_limit_inside_the_window_is_incomplete() {
     let (window, _) = keep(vec![Row::Entry(entry("lcu", Some(DAY), true))], false);
 
@@ -232,10 +276,15 @@ fn the_search_for_an_os_install_past_the_window_is_bounded() {
     let old = now() - TimeDelta::hours(100 * DAY);
     let mut rows = vec![Row::Entry(entry("driver", Some(DAY), false))];
     rows.extend((0..1_000).map(|_| Row::Definition(Some(old))));
+    rows.extend(old_drivers(1_000));
 
     let (window, read) = keep(rows, false);
 
-    assert_eq!(read, 1 + PAST_WINDOW_LIMIT as usize);
+    assert_eq!(
+        read,
+        1 + 1_000 + PAST_WINDOW_LIMIT as usize,
+        "definitions do not count"
+    );
     assert!(window.complete);
 }
 

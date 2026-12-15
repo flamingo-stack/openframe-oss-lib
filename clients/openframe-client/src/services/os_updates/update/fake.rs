@@ -13,6 +13,8 @@ use crate::platform::os_updates::windows::{
 pub(super) const LCU: &str = "11111111-2222-3333-4444-555555555555:200";
 pub(super) const SSU: &str = "22222222-2222-3333-4444-555555555555:7";
 pub(super) const NET: &str = "33333333-2222-3333-4444-555555555555:3";
+/// What Windows answers for a download the disk has no room for.
+pub(super) const DISK_FULL: i32 = 0x8007_0070_u32 as i32;
 
 pub(super) fn id(text: &str) -> UpdateId {
     text.parse().unwrap()
@@ -189,7 +191,21 @@ impl UpdateSession for FakeSession {
         {
             found.update.is_downloaded = !fails.contains(&found.id);
         }
-        Ok(ids.iter().map(|id| (id.clone(), succeeded())).collect())
+        Ok(ids
+            .iter()
+            .map(|id| {
+                let attempt = if fails.contains(id) {
+                    Attempt {
+                        result: Some(OperationResult::Failed),
+                        hresult: DISK_FULL,
+                        reboot_required: false,
+                    }
+                } else {
+                    succeeded()
+                };
+                (id.clone(), attempt)
+            })
+            .collect())
     }
 
     fn install(&mut self, ids: &[UpdateId]) -> Reading<Installation> {

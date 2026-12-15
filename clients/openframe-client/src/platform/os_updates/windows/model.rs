@@ -15,6 +15,7 @@ pub const HISTORY_WINDOW: TimeDelta = TimeDelta::days(90);
 pub const DEFENDER_DEFINITIONS_KB: &str = "2267602";
 pub const DEFENDER_PLATFORM_KB: &str = "4052623";
 pub const MALICIOUS_SOFTWARE_REMOVAL_KB: &str = "890830";
+pub const SECURITY_PLATFORM_KB: &str = "5007651";
 const DEFINITION_UPDATES: &str = "e0789628-ce08-4437-be74-2495b842f43b";
 const UPGRADES: &str = "3689bdc8-b205-4af4-8d4a-a63924c5e9d5";
 
@@ -460,10 +461,16 @@ pub struct HistoryEntry {
     pub client_application_id: String,
 }
 
-/// The monthly Defender platform update and the Malicious Software Removal Tool: Windows
-/// Update brings them, but they change nothing about the OS.
+/// The Defender platform, the Windows Security platform and the Malicious Software Removal Tool:
+/// Windows Update brings them, but they change nothing about the OS. By KB: titles are translated.
 pub fn is_maintenance_update(title: &str) -> bool {
-    title.contains(DEFENDER_PLATFORM_KB) || title.contains(MALICIOUS_SOFTWARE_REMOVAL_KB)
+    [
+        DEFENDER_PLATFORM_KB,
+        SECURITY_PLATFORM_KB,
+        MALICIOUS_SOFTWARE_REMOVAL_KB,
+    ]
+    .iter()
+    .any(|kb| title.contains(kb))
 }
 
 /// A successful install of an OS update: a KB that is not maintenance.
