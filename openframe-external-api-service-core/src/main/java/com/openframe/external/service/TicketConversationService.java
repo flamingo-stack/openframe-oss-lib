@@ -6,6 +6,7 @@ import com.openframe.api.dto.ticket.conversation.ConversationAuthorRole;
 import com.openframe.api.dto.ticket.conversation.ConversationEntry;
 import com.openframe.api.dto.ticket.conversation.ConversationEntryType;
 import com.openframe.api.dto.ticket.conversation.ConversationPosition;
+import com.openframe.api.dto.ticket.conversation.ConversationSlice;
 import com.openframe.api.service.ticket.spi.TicketConversationSource;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.document.user.User;
@@ -14,6 +15,8 @@ import com.openframe.data.repository.user.UserRepository;
 import com.openframe.external.dto.ticket.TicketConversationResponse;
 import com.openframe.external.util.ExternalCursors;
 import com.openframe.security.authentication.AuthPrincipal;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -31,6 +34,7 @@ import static org.springframework.util.StringUtils.hasText;
 public class TicketConversationService {
 
     public static final int DEFAULT_LIMIT = 50;
+    private static final Sort OLDEST_FIRST = Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id"));
 
     private final TicketReadService ticketReadService;
     private final TicketNoteRepository ticketNoteRepository;
@@ -50,30 +54,43 @@ public class TicketConversationService {
         ticketReadService.requireTicket(principal, ticketId);
 
         // One extra entry tells whether another page follows.
-        List<ConversationEntry> window = Stream.concat(notesAfter(ticketId, after), messagesAfter(ticketId, after, limit + 1))
+        ConversationSlice messages = messagesAfter(ticketId, after, limit + 1);
+        ConversationPosition readTo = messages.readTo();
+        List<ConversationEntry> window = Stream.concat(notesAfter(ticketId, after, limit + 1), messages.entries().stream())
+                .filter(entry -> readTo == null || entry.position().compareTo(readTo) <= 0)
                 .sorted(Comparator.comparing(ConversationEntry::position))
                 .limit(limit + 1L)
                 .toList();
         List<ConversationEntry> page = withTechnicianNames(window.subList(0, Math.min(limit, window.size())));
+        // The source stopped short: the page ends where it stopped, and the next one reads on from there.
+        boolean stoppedShort = readTo != null && window.size() <= limit;
 
         PageInfo pageInfo = PageInfo.builder()
-                .hasNextPage(window.size() > limit)
+                .hasNextPage(window.size() > limit || stoppedShort)
                 .hasPreviousPage(after != null)
                 .startCursor(page.isEmpty() ? null : ExternalCursors.encodeConversation(page.getFirst().position()))
-                .endCursor(page.isEmpty() ? null : ExternalCursors.encodeConversation(page.getLast().position()))
+                .endCursor(endCursor(page, stoppedShort ? readTo : null))
                 .build();
         return new TicketConversationResponse(page, pageInfo);
     }
 
-    private Stream<ConversationEntry> notesAfter(String ticketId, ConversationPosition after) {
-        return ticketNoteRepository.findByTicketId(ticketId).stream()
-                .map(TicketConversationService::toEntry)
-                .filter(entry -> after == null || entry.position().compareTo(after) > 0);
+    private static String endCursor(List<ConversationEntry> page, ConversationPosition readTo) {
+        if (readTo != null) {
+            return ExternalCursors.encodeConversation(readTo);
+        }
+        return page.isEmpty() ? null : ExternalCursors.encodeConversation(page.getLast().position());
     }
 
-    private Stream<ConversationEntry> messagesAfter(String ticketId, ConversationPosition after, int limit) {
-        return conversationSource.map(source -> source.messagesAfter(ticketId, after, limit).stream())
-                .orElseGet(Stream::empty);
+    private Stream<ConversationEntry> notesAfter(String ticketId, ConversationPosition after, int limit) {
+        List<TicketNote> notes = after == null
+                ? ticketNoteRepository.findByTicketId(ticketId, OLDEST_FIRST, Limit.of(limit))
+                : ticketNoteRepository.findByTicketIdAfter(ticketId, after.createdAt(), after.id(), OLDEST_FIRST, Limit.of(limit));
+        return notes.stream().map(TicketConversationService::toEntry);
+    }
+
+    private ConversationSlice messagesAfter(String ticketId, ConversationPosition after, int limit) {
+        return conversationSource.map(source -> source.messagesAfter(ticketId, after, limit))
+                .orElseGet(() -> ConversationSlice.complete(List.of()));
     }
 
     private static ConversationEntry toEntry(TicketNote note) {

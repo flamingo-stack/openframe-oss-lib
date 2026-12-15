@@ -1,14 +1,15 @@
 package com.openframe.api.service.ticket.spi;
 
-import com.openframe.api.dto.ticket.conversation.ConversationEntry;
 import com.openframe.api.dto.ticket.conversation.ConversationPosition;
-
-import java.util.List;
+import com.openframe.api.dto.ticket.conversation.ConversationSlice;
 
 // The conversation store belongs to the conversational layer, so deployments provide it;
 // without one a ticket's conversation is its notes only.
 public interface TicketConversationSource {
 
-    /** Client-visible messages of the ticket strictly after the position (null = from the start), oldest first. */
-    List<ConversationEntry> messagesAfter(String ticketId, ConversationPosition after, int limit);
+    /**
+     * Client-visible messages of the ticket strictly after the position (null = from the start), oldest first, at most
+     * {@code limit}. A source may stop reading early and say how far it read.
+     */
+    ConversationSlice messagesAfter(String ticketId, ConversationPosition after, int limit);
 }
