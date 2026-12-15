@@ -61,8 +61,7 @@ export interface EmptyStateConfig {
   /** Admin-edited greeting (`chat_admin_personas.empty_state_greeting`).
    *  Null → caller falls back to the explicit prop / in-code default. */
   greeting: string | null;
-  /** The empty-state chips WITH icons: the playbooks the page and its record are offered, or the admin-curated quick
-   *  actions of a chat that has no playbooks yet (`chipsOf`: no reader needs to know which). */
+  /** The empty-state chips WITH icons: the playbooks the page and its record are offered (`chipsOf`). */
   quickActions: EmptyStateQuickAction[];
 }
 
@@ -103,12 +102,13 @@ export async function fetchEmptyStateConfig(
       }
       return EMPTY_STATE_FALLBACK;
     }
-    const data = (await res.json()) as (Partial<EmptyStateConfig> & { playbooks?: EmptyStatePlaybook[] }) | null;
+    const data = (await res.json()) as
+      (Partial<Omit<EmptyStateConfig, 'quickActions'>> & { playbooks?: EmptyStatePlaybook[] }) | null;
     return {
       name: data?.name ?? null,
       icon: data?.icon ?? null,
       greeting: data?.greeting ?? null,
-      quickActions: chipsOf(data?.playbooks ?? [], data?.quickActions ?? []),
+      quickActions: chipsOf(data?.playbooks ?? []),
     };
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats
@@ -134,9 +134,8 @@ export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | nu
   return `${emptyStateUrl}${emptyStateUrl.includes('?') ? '&' : '?'}${asked}`;
 }
 
-/** The chips to draw: the playbooks when the chat has any for this page, else its quick actions. */
-function chipsOf(playbooks: EmptyStatePlaybook[], quickActions: EmptyStateQuickAction[]): EmptyStateQuickAction[] {
-  if (playbooks.length === 0) return quickActions;
+/** The chips to draw: the chat's playbooks for this page. */
+function chipsOf(playbooks: EmptyStatePlaybook[]): EmptyStateQuickAction[] {
   return playbooks.map(playbook => ({
     id: playbook.id,
     label: playbook.title,

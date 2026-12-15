@@ -46,7 +46,7 @@ describe('the record the page is about', () => {
     vi.mocked(embedAuthedFetch).mockReset();
     vi.mocked(embedAuthedFetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ quickActions: [], playbooks: [] }),
+      json: () => Promise.resolve({ playbooks: [] }),
     } as unknown as Response);
     const client = new QueryClient();
     const view = render(<PageRecord uri="record://device/d1" />);
@@ -64,7 +64,6 @@ describe('the record the page is about', () => {
 });
 
 describe('the chips', () => {
-  const quickActions = [{ id: 'q', label: 'Quick', prompt: 'Quick?' }];
   const playbook = {
     id: 'p',
     ref: '/disk-cleanup',
@@ -78,13 +77,13 @@ describe('the chips', () => {
       .mocked(embedAuthedFetch)
       .mockResolvedValue({ ok: true, json: () => Promise.resolve(body) } as unknown as Response);
 
-  it('are the playbooks when the chat has any, each naming its own, and the quick actions of a chat with none', async () => {
-    answers({ playbooks: [playbook], quickActions });
+  it("are the chat's playbooks, each naming its own, and nothing when it has none", async () => {
+    answers({ playbooks: [playbook] });
     expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toMatchObject([
       { id: 'p', label: 'Disk cleanup', playbook: '/disk-cleanup', description: 'This device' },
     ]);
-    answers({ quickActions });
-    expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toEqual(quickActions);
+    answers({ quickActions: [{ id: 'q', label: 'Quick', prompt: 'Quick?' }] });
+    expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toEqual([]);
   });
 
   it("call the page's record by the name the page gave, which is never sent", async () => {
@@ -109,7 +108,7 @@ describe("useEmptyStateConfig: the page's topic", () => {
     vi.mocked(embedAuthedFetch).mockReset();
     vi.mocked(embedAuthedFetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ quickActions: [] }),
+      json: () => Promise.resolve({ playbooks: [] }),
     } as unknown as Response);
     const client = new QueryClient();
     renderHook(() => useEmptyStateConfig('https://hub.test/api/docs/empty-state'), {

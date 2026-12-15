@@ -38,21 +38,35 @@ const FAE_AGENT_CONFIG = {
   name: 'Fae',
   icon: { name: 'fae' },
   greeting: "Hi, I'm Fae — ask me about incidents, scripts, or device health.",
-  quickActions: [
+  playbooks: [
     {
       id: 'fae-triage',
-      label: 'Triage an alert',
+      ref: '/triage-an-alert',
+      title: 'Triage an alert',
       prompt: 'Help me triage the latest critical alert.',
       iconName: 'search',
     },
     {
       id: 'fae-script',
-      label: 'Write a script',
+      ref: '/write-a-script',
+      title: 'Write a script',
       prompt: 'Write a PowerShell script to audit local admins.',
       iconName: 'bracket-curly',
     },
-    { id: 'fae-health', label: 'Device health', prompt: 'Which devices are unhealthy right now?', iconName: 'rocket' },
-    { id: 'fae-logs', label: 'Summarize logs', prompt: 'Summarize the last 24h of error logs.', iconName: 'newspaper' },
+    {
+      id: 'fae-health',
+      ref: '/device-health',
+      title: 'Device health',
+      prompt: 'Which devices are unhealthy right now?',
+      iconName: 'rocket',
+    },
+    {
+      id: 'fae-logs',
+      ref: '/summarize-logs',
+      title: 'Summarize logs',
+      prompt: 'Summarize the last 24h of error logs.',
+      iconName: 'newspaper',
+    },
   ],
 };
 
