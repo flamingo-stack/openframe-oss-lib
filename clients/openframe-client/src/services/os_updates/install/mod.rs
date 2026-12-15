@@ -26,7 +26,7 @@ use results::{
 
 use OsUpdateInstallOutcome::NotStarted;
 
-pub use queue::{Accepted, InstallCommand, InstallQueue, Restarts};
+pub use queue::{Accepted, ForcedRestart, InstallCommand, InstallQueue, Restarts};
 
 /// How long a command the device was too busy for waits before it is tried again.
 const RETRY: Duration = Duration::from_secs(5 * 60);
@@ -35,6 +35,11 @@ const CLOCK_WAIT: Duration = Duration::from_secs(10);
 /// How often a worker without a command looks whether Windows hangs: the agent may restart for it
 /// again a day after the last time, and nothing else asks.
 const HANG_CHECK: Duration = Duration::from_secs(60 * 60);
+/// How often a forced restart looks whether the work it waits for has ended.
+const FORCED_RETRY: Duration = Duration::from_secs(30);
+/// A forced restart that could not be made for this long is dropped: it must not come days after
+/// someone asked for it.
+const FORCED_FOR: TimeDelta = TimeDelta::hours(24);
 /// Nobody is signed in when the agent restarts; the grace only lets the results leave first.
 const RESTART_GRACE: Duration = Duration::from_secs(60);
 /// A Windows that still asks for a restart this soon after one is not restarted again for it.
@@ -144,6 +149,10 @@ impl InstallWorker {
             }
             None => {}
         }
+        let forced = self.forced_restart().await;
+        if let (Some(delay), None) = (forced, self.queue.next()) {
+            return Then::Wait(delay);
+        }
         let command = self.queue.next();
         if command.is_none() && self.queue.restarts().owed_until.is_none() {
             return if self.queue.is_unread() {
@@ -181,6 +190,29 @@ impl InstallWorker {
             }
             Next::RestartFirst => self.restart_first(&command, clock).await,
         }
+    }
+
+    /// The restart a command ordered while the agent was busy. `Some`: it still waits, look again
+    /// after that.
+    async fn forced_restart(&self) -> Option<Duration> {
+        let forced = self.queue.forced()?;
+        if (Utc::now() - forced.ordered_at).abs() >= FORCED_FOR {
+            warn!(request_id = %forced.request_id, "The forced restart waited too long and is dropped");
+        } else {
+            let countdown = Duration::from_secs(forced.countdown_seconds);
+            match self.updater.restart_if_needed(countdown).await {
+                Err(RestartError::Busy) => return Some(FORCED_RETRY),
+                Err(RestartError::Unreadable) => return Some(RETRY),
+                answer => {
+                    info!(request_id = %forced.request_id, ?answer, "The forced restart that waited was asked for")
+                }
+            }
+        }
+        if let Err(e) = self.queue.drop_forced(&forced) {
+            error!("Cannot write down that the forced restart is over: {e:#}");
+            return Some(RETRY);
+        }
+        None
     }
 
     /// Windows hangs and a restart of the agent did not help: no restart is owed any more and the

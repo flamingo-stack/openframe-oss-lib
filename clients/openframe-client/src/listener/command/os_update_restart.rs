@@ -1,43 +1,32 @@
 use std::sync::Arc;
 
-use tokio::time::{sleep, Duration, Instant};
+use chrono::Utc;
+use tokio::time::Duration;
 use tracing::info;
 
 use super::{Begin, CommandHandler, Outcome};
 use crate::models::{
     DeliveryRef, OsUpdateRestartMessage, OsUpdateRestartMode, OS_UPDATE_RESTART_KIND,
 };
+use crate::services::os_updates::install::{ForcedRestart, InstallQueue};
 use crate::services::os_updates::update::{OsUpdater, RestartAnswer, RestartError};
 
 /// The least warning before a restart: a user may have unsaved work, and the delivery's result
 /// has to leave first.
 const MIN_COUNTDOWN: Duration = Duration::from_secs(60);
-const BUSY: BusyWait = BusyWait {
-    limit: Duration::from_secs(10 * 60),
-    poll: Duration::from_secs(30),
-};
-
-/// How long a restart waits for work it would cut off.
-#[derive(Clone, Copy)]
-struct BusyWait {
-    limit: Duration,
-    poll: Duration,
-}
 
 /// Restarts Windows for its installed updates, whoever is signed in: a technician or the
-/// policy's deadline asked for it.
+/// policy's deadline asked for it. One that would cut off the agent's work, or comes while Windows
+/// cannot be read, is written down for the install worker; its delivery is DONE then.
 #[derive(Clone)]
 pub struct OsUpdateRestartHandler {
     updater: Arc<OsUpdater>,
-    busy: BusyWait,
+    queue: Arc<InstallQueue>,
 }
 
 impl OsUpdateRestartHandler {
-    pub fn new(updater: Arc<OsUpdater>) -> Self {
-        Self {
-            updater,
-            busy: BUSY,
-        }
+    pub fn new(updater: Arc<OsUpdater>, queue: Arc<InstallQueue>) -> Self {
+        Self { updater, queue }
     }
 
     async fn restart(&self, command: &OsUpdateRestartMessage) -> Outcome {
@@ -45,24 +34,23 @@ impl OsUpdateRestartHandler {
             .countdown_seconds
             .map_or(MIN_COUNTDOWN, |seconds| Duration::from_secs(seconds.into()))
             .max(MIN_COUNTDOWN);
-        let until = Instant::now() + self.busy.limit;
-        loop {
-            let answer = self.updater.restart_if_needed(countdown).await;
-            info!(request_id = %command.request_id, ?answer, "OS update restart asked for");
-            match answer {
-                Err(error @ (RestartError::Busy | RestartError::Unreadable)) => {
-                    sleep(self.busy.poll).await;
-                    if Instant::now() >= until {
-                        return Outcome::Failed(format!("not restarted: {error:?}"));
-                    }
-                }
-                Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
-                | Err(RestartError::NotNeeded) => return Outcome::Done,
-                Ok(RestartAnswer::ShutdownScheduled) => {
-                    return Outcome::Failed("another shutdown is already scheduled".to_string())
-                }
-                Err(error) => return Outcome::Failed(format!("not restarted: {error:?}")),
+        let answer = self.updater.restart_if_needed(countdown).await;
+        info!(request_id = %command.request_id, ?answer, "OS update restart asked for");
+        match answer {
+            Err(RestartError::Busy | RestartError::Unreadable) => {
+                let waits = ForcedRestart {
+                    request_id: command.request_id.clone(),
+                    countdown_seconds: countdown.as_secs(),
+                    ordered_at: Utc::now(),
+                };
+                self.queue.force(waits).into()
             }
+            Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
+            | Err(RestartError::NotNeeded) => Outcome::Done,
+            Ok(RestartAnswer::ShutdownScheduled) => {
+                Outcome::Failed("another shutdown is already scheduled".to_string())
+            }
+            Err(error) => Outcome::Failed(format!("not restarted: {error:?}")),
         }
     }
 }

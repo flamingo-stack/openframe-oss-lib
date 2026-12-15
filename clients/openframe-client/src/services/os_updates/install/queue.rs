@@ -41,9 +41,19 @@ struct Saved {
     finished: Vec<String>,
     #[serde(default)]
     restarts: Restarts,
+    #[serde(default)]
+    forced: Option<ForcedRestart>,
     /// When the agent last restarted because Windows hung.
     #[serde(default)]
     hang_restart: Option<DateTime<Utc>>,
+}
+
+/// A restart the backend ordered whoever is signed in, which waits for work it would cut off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForcedRestart {
+    pub request_id: String,
+    pub countdown_seconds: u64,
+    pub ordered_at: DateTime<Utc>,
 }
 
 /// The device's unattended restarts, not any one command's: a Windows that never stops asking
@@ -169,6 +179,26 @@ impl InstallQueue {
             saved.finished.drain(..over);
             saved.restarts.owed_until = restart_until.or(saved.restarts.owed_until);
         })
+    }
+
+    pub fn forced(&self) -> Option<ForcedRestart> {
+        self.state().ok()?.saved.forced.clone()
+    }
+
+    /// In place of one that waits: the newest order counts.
+    pub fn force(&self, restart: ForcedRestart) -> Result<()> {
+        self.change(&mut *self.state()?, |saved| saved.forced = Some(restart))?;
+        self.changed.notify_one();
+        Ok(())
+    }
+
+    /// `restart` is made or not wanted any more; one ordered meanwhile stays.
+    pub fn drop_forced(&self, restart: &ForcedRestart) -> Result<()> {
+        let mut state = self.state()?;
+        if state.saved.forced.as_ref() != Some(restart) {
+            return Ok(());
+        }
+        self.change(&mut state, |saved| saved.forced = None)
     }
 
     pub fn restarts(&self) -> Restarts {

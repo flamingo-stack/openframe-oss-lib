@@ -705,7 +705,7 @@ impl Client {
                     command_context.clone(),
                 ),
                 restart_listener: CommandListener::new(
-                    OsUpdateRestartHandler::new(updater.clone()),
+                    OsUpdateRestartHandler::new(updater.clone(), queue.clone()),
                     command_context.clone(),
                 ),
                 worker: InstallWorker::new(
