@@ -173,6 +173,17 @@ class WindowsDiskEncryptionDevicesTest {
     }
 
     @Test
+    void page_largestAndSmallestPage_accepted() {
+        // execution
+        devices.page(null, null, WindowsDiskEncryptionDevices.MAX_PAGE_SIZE, null);
+        devices.page(null, null, 1, null);
+
+        // verifications
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), null, WindowsDiskEncryptionDevices.MAX_PAGE_SIZE + 1);
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), null, 2);
+    }
+
+    @Test
     void countByState_countsEachStateOfTheGivenOrganizations() {
         // setup
         Arrays.stream(DiskEncryptionState.values()).forEach(state ->
