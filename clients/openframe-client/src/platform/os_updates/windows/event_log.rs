@@ -191,6 +191,7 @@ fn read(
             let mut batch = [0isize; BATCH];
             let mut returned = 0u32;
             match EvtNext(results.0, &mut batch, NEXT_TIMEOUT_MS, 0, &mut returned) {
+                Ok(()) if returned == 0 => break,
                 Ok(()) => {}
                 Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
                 Err(error) => return Err(failed("EvtNext")(error)),
