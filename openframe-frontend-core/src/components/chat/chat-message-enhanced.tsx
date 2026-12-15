@@ -493,7 +493,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
     return (
       <MessageCitationsProvider value={citations}>
         <div ref={ref} className={cn('relative', CHAT_MESSAGE_ROW_PADDING_CLASS, className)} {...props}>
-          {/* Message Content — full panel width.
+          {/* Message Content: full panel width.
             Avatar is INLINE in the name row below (2025-2026 chat
             pattern — Claude.ai, ChatGPT, Gemini, Perplexity).
             Legacy hanging-avatar layout (`absolute -left-16`) wasted
@@ -700,7 +700,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
               </span>
             )}
 
-            {/* Attached entity-context chips (user bubbles). Read-only — no
+            {/* Attached entity-context chips (user bubbles). Read-only: no
               remove affordance once the message is sent (Figma 31:28709). */}
             {stripContextItems && stripContextItems.length > 0 && (
               <ChatContextChipStrip

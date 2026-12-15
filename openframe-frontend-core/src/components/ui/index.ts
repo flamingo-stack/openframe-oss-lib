@@ -246,6 +246,7 @@ export * from './ticket-notes-section';
 export * from './marquee-wall';
 export * from './photo-wall';
 export * from './markdown';
+export * from './filter-pill';
 export * from './filter-pill-row';
 
 // Viewport-gated mounting for heavy previews (players, large images)

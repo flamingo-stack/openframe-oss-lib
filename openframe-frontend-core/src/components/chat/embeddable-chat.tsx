@@ -483,7 +483,7 @@ export interface EmbeddableChatProps {
   /**
    * How "Rename Chat" in the chat header's ⋯ renames. `'modal'` (default): the
    * Rename Chat modal. `'inline'`: the title turns into a field with its text
-   * selected — Enter saves, Escape cancels, blur saves. Applies to the chat's
+   * selected: Enter saves, Escape cancels, blur saves. Applies to the chat's
    * header; chat-list rows keep the modal.
    */
   renameMode?: 'modal' | 'inline';
@@ -556,7 +556,7 @@ const RAIL_ANIM_MS = 320;
  *
  * - `mounted` — whether to render the rail at all (stays true through the leave
  *   so the collapse can play out before unmount).
- * - `active` — drives the expanded (full width) vs collapsed
+ * - `active`: drives the expanded (full width) vs collapsed
  *   (`w-0 opacity-0`) classes. On a fresh mount it flips true on the next frame
  *   so the open transitions from collapsed → expanded (an intro slide).
  */
@@ -1117,10 +1117,10 @@ function EmbeddableChatInner({
 
   // The composer belongs to the conversation on screen. Leaving it — another
   // dialog opened from the list, a notification or a link, back to the list, a
-  // new chat — drops everything unsent: the draft
+  // new chat drops everything unsent: the draft
   // text (and with it the slash-command menu that text keeps open), the staged
   // context chips and the `@` / `+` picker, and the staged uploads. Nothing
-  // typed for one conversation may bleed into another — or into a hub send,
+  // typed for one conversation may bleed into another, or into a hub send,
   // where the SSE transport silently drops `contextItems`. Mirrors the
   // post-send reset in `handleSend`.
   // The draft lives in an UNCONTROLLED contenteditable, so it is dropped the
@@ -2381,7 +2381,7 @@ function EmbeddableChatInner({
               },
             }))}
             quickActionsLoading={quickActionsLoading}
-            cardsLoading={assistantLoading && !hostQuickActions}
+            cardsLoading={quickActionsLoading}
             cards={cards.map(action => ({
               ...action,
               onClick: () => {
@@ -2586,7 +2586,7 @@ function EmbeddableChatInner({
 
         {dialogModals}
 
-        {/* Portal target for in-panel Radix overlays — `display: contents`
+        {/* Portal target for in-panel Radix overlays: `display: contents`
                 so it adds no box; content is positioned `fixed` by Radix. */}
         <div ref={setPortalHost} style={{ display: 'contents' }} />
       </CollisionBoundaryContext.Provider>

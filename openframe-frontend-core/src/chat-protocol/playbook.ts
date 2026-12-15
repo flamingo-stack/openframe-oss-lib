@@ -22,8 +22,14 @@ export function playbookCommand(playbook: { name: string | null }, record?: Play
   return record ? `${command} ${record.id}`.trim() : command;
 }
 
+/** The longest a playbook's name may be. */
+export const PLAYBOOK_NAME_MAX = 64;
+
 /** A playbook's name, as a pattern: its `/name` and its MCP prompt name. */
-export const PLAYBOOK_NAME_PATTERN = '[a-z][a-z0-9-]{0,63}';
+export const PLAYBOOK_NAME_PATTERN = `[a-z][a-z0-9-]{0,${PLAYBOOK_NAME_MAX - 1}}`;
+
+/** How many chips a new chat tells under its greeting when it has no cards of its own. */
+export const PLAYBOOK_TOLD_CHIPS = 4;
 
 const COMMAND = new RegExp(`^/(${PLAYBOOK_NAME_PATTERN})(?:\\s([\\s\\S]*))?$`);
 
@@ -84,11 +90,15 @@ export const PLAYBOOK_RECORD_FIELD = '$record';
 /** Where a known answer came from: what was asked with, or what the playbook uses when nothing is given. */
 export const PLAYBOOK_ANSWER_ORIGINS = ['command', 'default'] as const;
 
+/** What a form field is answered with: words, one of its choices, or a record. */
+export const PLAYBOOK_FIELD_KINDS = ['text', 'choice', 'record'] as const;
+export type PlaybookFieldKind = (typeof PLAYBOOK_FIELD_KINDS)[number];
+
 export interface ChatPlaybookField {
   /** The input's name, or `PLAYBOOK_RECORD_FIELD` for the record after the command. */
   name: string;
   question: string;
-  kind: 'text' | 'choice' | 'record';
+  kind: PlaybookFieldKind;
   /** The choices, or the records offered so far. */
   options?: ChatPlaybookOption[];
   /** The content type a record field picks from; the host searches it as the person types. */
@@ -165,11 +175,9 @@ export const parsePlaybookOptions = (raw: unknown): ChatPlaybookOption[] =>
   Array.isArray(raw) ? raw.map(optionOf).filter((option): option is ChatPlaybookOption => option !== null) : [];
 const textOf = (raw: unknown): string | undefined => (typeof raw === 'string' && raw.length > 0 ? raw : undefined);
 
-const FIELD_KINDS: readonly ChatPlaybookField['kind'][] = ['text', 'choice', 'record'];
-
 function fieldOf(raw: unknown): ChatPlaybookField | null {
   if (!isRecord(raw) || typeof raw.name !== 'string' || typeof raw.question !== 'string') return null;
-  const kind = FIELD_KINDS.find(candidate => candidate === raw.kind);
+  const kind = PLAYBOOK_FIELD_KINDS.find(candidate => candidate === raw.kind);
   if (!kind) return null;
   const options = parsePlaybookOptions(raw.options);
   const value = optionOf(raw.value);

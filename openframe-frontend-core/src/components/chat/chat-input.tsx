@@ -14,6 +14,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { PLAYBOOK_NAME_PATTERN } from '../../chat-protocol/playbook';
 import { extractRecordLinks, parseRecordHref, recordHref, recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { cn } from '../../utils/cn';
 import { Send01Icon, StopCircleIcon } from '../icons-v2-generated';
@@ -35,9 +36,8 @@ import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } f
 import type { PickedRecord } from './types/context-item.types';
 import { summarizeOpenFrameTray } from './utils/openframe-attachment-view';
 
-/** SHARED with `lib/config/slash-commands-config.ts` AND the chat-route slash
- *  dispatch parser. Keep all three in sync. */
-const SLASH_INPUT_TRIGGER = /^\/([a-z][a-z0-9-]*)?$/;
+/** A command being typed: a slash and the start of a playbook's name (`PLAYBOOK_NAME_PATTERN`, the one rule). */
+const SLASH_INPUT_TRIGGER = new RegExp(`^/(${PLAYBOOK_NAME_PATTERN})?$`);
 
 /** A committed `@`-mention is a RECORD LINK in the draft text (`[MacBook Pro](record://device/<id>)`,
  *  `chat-protocol/record-link.ts`), the one grammar a record is named by: the user's message carries the same link an

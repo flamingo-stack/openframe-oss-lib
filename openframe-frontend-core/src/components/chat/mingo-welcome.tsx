@@ -1,13 +1,14 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { PLAYBOOK_TOLD_CHIPS } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
 import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
 import { MingoQuickActionWall } from './mingo-quick-action-wall';
-import { MINGO_SUGGESTION_LIMIT, MingoSuggestions } from './mingo-suggestions';
+import { MingoSuggestions } from './mingo-suggestions';
 import type { QuickActionAccent } from './quick-action-chip';
 
 /** A quick action of the chat's row. */
@@ -110,7 +111,7 @@ export function MingoWelcome({
               )}
             </div>
             <MingoSuggestions
-              actions={told ? cards : quickActions.slice(0, MINGO_SUGGESTION_LIMIT)}
+              actions={told ? cards : quickActions.slice(0, PLAYBOOK_TOLD_CHIPS)}
               loading={told ? cardsPending : actionsLoading}
               marquee={told}
             />
@@ -121,7 +122,7 @@ export function MingoWelcome({
       </div>
 
       <MingoQuickActionWall
-        quickActions={told ? quickActions : quickActions.slice(MINGO_SUGGESTION_LIMIT)}
+        quickActions={told ? quickActions : quickActions.slice(PLAYBOOK_TOLD_CHIPS)}
         all={quickActions}
         loading={actionsLoading}
         accent={quickActionAccent}

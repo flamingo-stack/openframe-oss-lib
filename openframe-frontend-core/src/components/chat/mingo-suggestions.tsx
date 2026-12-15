@@ -7,14 +7,12 @@
  */
 
 import { useId } from 'react';
+import { PLAYBOOK_TOLD_CHIPS } from '../../chat-protocol/playbook';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import { MarqueeWall } from '../ui/marquee-wall';
 import type { MingoQuickAction } from './mingo-welcome';
-
-/** Enough to show what the chat is for; the rest stay under "All". */
-export const MINGO_SUGGESTION_LIMIT = 4;
 
 /** The rows the commands' box holds (the rest scroll past them): what it draws while they are read. */
 export const MINGO_MARQUEE_SKELETON_ROWS = 3;
@@ -72,7 +70,7 @@ export function MingoSuggestions({ actions, loading: loadingProp = false, marque
       className="grid w-full max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-[var(--spacing-system-xsf)]"
     >
       {loading ? (
-        <LoadingItems count={MINGO_SUGGESTION_LIMIT}>{() => <SuggestionRow loading />}</LoadingItems>
+        <LoadingItems count={PLAYBOOK_TOLD_CHIPS}>{() => <SuggestionRow loading />}</LoadingItems>
       ) : (
         actions.map(action => <SuggestionRow key={action.id} action={action} />)
       )}

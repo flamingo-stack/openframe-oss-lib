@@ -4,8 +4,8 @@
  * UnifiedChatState — the return shape that BOTH transport hooks must satisfy.
  *
  * Two transport implementations live behind this contract:
- *   - SSE — talks to the hub backend
- *   - NATS — talks to the OpenFrame backend
+ *   - SSE: talks to the hub backend
+ *   - NATS: talks to the OpenFrame backend
  *
  * The public `useUnifiedChat` hook hands the panel the host's engine, else the hub's, in
  * this shape. Consumers (MingoChat shell, advanced custom
@@ -154,7 +154,7 @@ export type StreamingPhase = 'idle' | 'thinking' | 'streaming';
  * pipeline plus the routing decision for the main answer.
  *
  * Lives on `UnifiedChatState.currentUsageBreakdown` as `null` until the
- * server's `finish` chunk lands. Always `null` on an agent's chat — NATS
+ * server's `finish` chunk lands. Always `null` on an agent's chat: NATS
  * agent doesn't surface this telemetry.
  */
 export interface UnifiedUsageBreakdown {

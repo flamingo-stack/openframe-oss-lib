@@ -42,7 +42,7 @@ export interface ChatArchivePageProps {
 }
 
 /**
- * Chat Archive page — Figma node `7361:427312`. The date-grouped list of archived chats (`MingoChatHistory`
+ * Chat Archive page: Figma node `7361:427312`. The date-grouped list of archived chats (`MingoChatHistory`
  * without the row action menus), under the host page's own title.
  */
 export function ChatArchivePage(props: ChatArchivePageProps) {
@@ -77,7 +77,7 @@ export function ChatArchivePage(props: ChatArchivePageProps) {
         />
       )}
       {firstLoad || dialogs.length > 0 ? (
-        // The first load is the list's own loading state — the SAME grouped/
+        // The first load is the list's own loading state: the SAME grouped/
         // bordered rows the active list draws, so the archive loads and lands
         // without a layout shift.
         <MingoChatHistory
@@ -91,12 +91,12 @@ export function ChatArchivePage(props: ChatArchivePageProps) {
         />
       ) : loadError ? (
         // A failed first page: the wording every Mingo chat list uses, with
-        // the host's retry — never the "No Archived Chats" empty state, which
+        // the host's retry: never the "No Archived Chats" empty state, which
         // would claim there is nothing archived. A retry in flight is the
         // first load again (above), so the click on "Try again" shows.
         <ChatListLoadError onRetry={onRetry} className="min-h-0 flex-1 justify-center p-[var(--spacing-system-l)]" />
       ) : (
-        // Empty state — mirrors the "Current Chats" rail empty state
+        // Empty state: mirrors the "Current Chats" rail empty state
         // (Figma 113:60939): centred 24px muted glyph + h4 title + h6 caption.
         <ChatListEmptyState
           icon={<BoxArchiveIcon size={24} />}
