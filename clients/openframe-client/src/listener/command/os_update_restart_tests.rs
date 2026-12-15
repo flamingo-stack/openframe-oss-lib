@@ -86,6 +86,18 @@ async fn a_device_that_needs_no_restart_is_left_running() {
 }
 
 #[tokio::test]
+async fn a_busy_agent_keeps_no_restart_windows_does_not_wait_for() {
+    let machine = machine(RebootPending::No);
+    let upgrades = InProgress::default();
+    let _upgrade = upgrades.begin();
+    let handler = handler(&machine, &upgrades);
+
+    assert_eq!(handler.restart(&command(None)).await, Outcome::Done);
+
+    assert_eq!(handler.queue.forced(), None);
+}
+
+#[tokio::test]
 async fn a_restart_that_cannot_be_made_now_is_left_to_the_worker() {
     let busy = machine(RebootPending::Yes);
     let upgrades = InProgress::default();

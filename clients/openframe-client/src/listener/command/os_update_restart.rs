@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use chrono::Utc;
+use sysinfo::System;
 use tokio::time::Duration;
 use tracing::info;
 
@@ -34,7 +35,14 @@ impl OsUpdateRestartHandler {
             .countdown_seconds
             .map_or(MIN_COUNTDOWN, |seconds| Duration::from_secs(seconds.into()))
             .max(MIN_COUNTDOWN);
-        let answer = self.updater.restart_if_needed(countdown).await;
+        let mut answer = self.updater.restart_if_needed(countdown).await;
+        if let Err(RestartError::Busy) = answer {
+            // Kept only for a restart Windows waits for now, not for one it needs later.
+            let needed = self.updater.restart_needed().await;
+            if let Err(over @ (RestartError::NotNeeded | RestartError::NotManageable)) = needed {
+                answer = Err(over);
+            }
+        }
         info!(request_id = %command.request_id, ?answer, "OS update restart asked for");
         match answer {
             Err(RestartError::Busy | RestartError::Unreadable) => {
@@ -42,6 +50,7 @@ impl OsUpdateRestartHandler {
                     request_id: command.request_id.clone(),
                     countdown_seconds: countdown.as_secs(),
                     ordered_at: Utc::now(),
+                    ordered_at_uptime: System::uptime(),
                 };
                 self.queue.force(waits).into()
             }

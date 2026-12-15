@@ -12,6 +12,10 @@ use crate::utils::fs::{atomic_write, read_json_or_quarantine};
 
 /// A Windows that hangs again this soon after an agent restart is not helped by another.
 const HANG_RESTART_EVERY: TimeDelta = TimeDelta::hours(24);
+/// A forced restart that could not be made for this long is dropped: one that comes hours later
+/// would surprise the user.
+const FORCED_FOR: TimeDelta = TimeDelta::hours(2);
+const CLOCKS_AGREE: TimeDelta = TimeDelta::minutes(5);
 /// Finished requests remembered, so a repeat of one is not installed again.
 const FINISHED_MEMORY: usize = 100;
 
@@ -54,6 +58,21 @@ pub struct ForcedRestart {
     pub request_id: String,
     pub countdown_seconds: u64,
     pub ordered_at: DateTime<Utc>,
+    /// How long Windows had run then, in seconds.
+    pub ordered_at_uptime: u64,
+}
+
+impl ForcedRestart {
+    /// Not past `FORCED_FOR`, and Windows has not started again since: the restart it was for is made
+    /// then, and one Windows waits for now has a prompt and a deadline of its own. After a start, or a
+    /// clock set by much, the two clocks disagree on how long ago it was.
+    pub fn holds(&self, now: DateTime<Utc>, uptime: u64) -> bool {
+        let by_uptime = TimeDelta::seconds(uptime as i64 - self.ordered_at_uptime as i64);
+        let by_clock = now - self.ordered_at;
+        by_uptime >= TimeDelta::zero()
+            && by_uptime < FORCED_FOR
+            && (by_clock - by_uptime).abs() <= CLOCKS_AGREE
+    }
 }
 
 /// The device's unattended restarts, not any one command's: a Windows that never stops asking

@@ -395,7 +395,7 @@ impl OsUpdater {
         self.restart(grace).await
     }
 
-    async fn restart_needed(&self) -> Result<(), RestartError> {
+    pub async fn restart_needed(&self) -> Result<(), RestartError> {
         let needed = self
             .run("restart-check", self.limits.states, |session| {
                 steps::restart_needed(session)

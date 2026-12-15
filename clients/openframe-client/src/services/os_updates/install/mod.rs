@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use sysinfo::System;
 use tokio::sync::Notify;
 use tokio::time::{sleep, Duration};
 use tracing::{error, info, warn};
@@ -36,10 +37,7 @@ const CLOCK_WAIT: Duration = Duration::from_secs(10);
 /// again a day after the last time, and nothing else asks.
 const HANG_CHECK: Duration = Duration::from_secs(60 * 60);
 /// How often a forced restart looks whether the work it waits for has ended.
-const FORCED_RETRY: Duration = Duration::from_secs(30);
-/// A forced restart that could not be made for this long is dropped: it must not come days after
-/// someone asked for it.
-const FORCED_FOR: TimeDelta = TimeDelta::hours(24);
+const FORCED_RETRY: Duration = Duration::from_secs(60);
 /// Nobody is signed in when the agent restarts; the grace only lets the results leave first.
 const RESTART_GRACE: Duration = Duration::from_secs(60);
 /// A Windows that still asks for a restart this soon after one is not restarted again for it.
@@ -150,9 +148,13 @@ impl InstallWorker {
             None => {}
         }
         let forced = self.forced_restart().await;
-        if let (Some(delay), None) = (forced, self.queue.next()) {
-            return Then::Wait(delay);
+        match (self.work().await, forced) {
+            (Then::Wait(delay), Some(look_again)) => Then::Wait(delay.min(look_again)),
+            (then, _) => then,
         }
+    }
+
+    async fn work(&self) -> Then {
         let command = self.queue.next();
         if command.is_none() && self.queue.restarts().owed_until.is_none() {
             return if self.queue.is_unread() {
@@ -196,17 +198,33 @@ impl InstallWorker {
     /// after that.
     async fn forced_restart(&self) -> Option<Duration> {
         let forced = self.queue.forced()?;
-        if (Utc::now() - forced.ordered_at).abs() >= FORCED_FOR {
-            warn!(request_id = %forced.request_id, "The forced restart waited too long and is dropped");
-        } else {
+        let request_id = &forced.request_id;
+        if forced.holds(Utc::now(), System::uptime()) {
             let countdown = Duration::from_secs(forced.countdown_seconds);
-            match self.updater.restart_if_needed(countdown).await {
-                Err(RestartError::Busy) => return Some(FORCED_RETRY),
-                Err(RestartError::Unreadable) => return Some(RETRY),
-                answer => {
-                    info!(request_id = %forced.request_id, ?answer, "The forced restart that waited was asked for")
+            let mut answer = self.updater.restart_if_needed(countdown).await;
+            if matches!(answer, Err(RestartError::Busy)) && self.queue.next().is_some() {
+                // An install that comes first may need a restart this order is not for.
+                if let Err(RestartError::NotNeeded) = self.updater.restart_needed().await {
+                    answer = Err(RestartError::NotNeeded);
                 }
             }
+            match answer {
+                Err(RestartError::Busy) => return Some(FORCED_RETRY),
+                Ok(RestartAnswer::ShutdownScheduled)
+                | Err(RestartError::Unreadable | RestartError::Windows(_)) => {
+                    warn!(%request_id, ?answer, "The forced restart cannot be made yet");
+                    return Some(RETRY);
+                }
+                Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
+                | Err(RestartError::NotNeeded) => {
+                    info!(%request_id, ?answer, "The forced restart that waited is over")
+                }
+                Err(
+                    RestartError::NotManageable | RestartError::Server | RestartError::UserSignedIn,
+                ) => warn!(%request_id, ?answer, "The forced restart that waited is dropped"),
+            }
+        } else {
+            warn!(%request_id, "The forced restart waited too long or Windows started since: it is dropped");
         }
         if let Err(e) = self.queue.drop_forced(&forced) {
             error!("Cannot write down that the forced restart is over: {e:#}");
