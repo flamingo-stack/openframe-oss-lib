@@ -73,7 +73,12 @@ import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
 import { type EmptyStateIcon, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
-import { fetchSlashCommands, useWhatToAskCommand, whatToAskLabelOf } from './hooks/use-slash-commands';
+import {
+  fetchSlashCommands,
+  useSlashCommandRegistry,
+  useWhatToAskCommand,
+  whatToAskLabelOf,
+} from './hooks/use-slash-commands';
 import { useUnifiedChat } from './hooks/use-unified-chat';
 import { MingoArchiveList } from './mingo-archive-list';
 import { MingoChatHeader, type MingoChatHeaderAction } from './mingo-chat-header';
@@ -1404,6 +1409,8 @@ function EmbeddableChatInner({
   // "What to ask?" is the `/what-can-you-do` slash command: the server answers it as a turn. The entry is the
   // catalog's: shown only when the chat's commands list it, under its label.
   const whatToAskCommand = useWhatToAskCommand(commandsUrl);
+  // The catalog that names it is still read: the rail keeps the entry's place (one cache entry with the command's).
+  const whatToAskLoading = useSlashCommandRegistry(commandsUrl ?? '', { enabled: Boolean(commandsUrl) }).loading;
   const messages = hostMessages;
 
   const handleSend = useCallback(
@@ -2180,6 +2187,7 @@ function EmbeddableChatInner({
     archiveActive: archiveOpen,
     onWhatToAsk: openWhatToAsk,
     whatToAskLabel: whatToAskCommand ? whatToAskLabelOf(whatToAskCommand) : undefined,
+    whatToAskLoading: !whatToAskCommand && whatToAskLoading,
     statusOf: dialogStatusOf,
     onRequestRename: mingoCaps.canRename ? setRenameTarget : undefined,
     onRequestArchive: mingoCaps.canArchive ? setArchiveTarget : undefined,
@@ -2373,6 +2381,7 @@ function EmbeddableChatInner({
               },
             }))}
             quickActionsLoading={quickActionsLoading}
+            cardsLoading={assistantLoading && !hostQuickActions}
             cards={cards.map(action => ({
               ...action,
               onClick: () => {

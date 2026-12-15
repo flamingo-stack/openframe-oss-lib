@@ -44,6 +44,8 @@ export interface MingoWelcomeProps {
   /** What the chat can do, told under the greeting (its commands, in their order). Given: these are the cards, and the
    *  row over the composer holds every quick action. None: the first few quick actions are the cards. */
   cards?: ReadonlyArray<MingoQuickAction>;
+  /** The cards are still read (the host gives none of its own): the welcome keeps the cards' place, loading. */
+  cardsLoading?: boolean;
   /** The tint of the quick-action row's own glyph ("All"), see `QuickActionRowProps.accent`. */
   quickActionAccent?: QuickActionAccent;
   /** Appended to the root element. */
@@ -66,14 +68,17 @@ export function MingoWelcome({
   quickActions = [],
   quickActionsLoading = false,
   cards = [],
+  cardsLoading = false,
   quickActionAccent,
   className,
 }: MingoWelcomeProps) {
   const inScope = useLoadingScope();
   const loading = inScope || loadingProp;
   const actionsLoading = (inScope || quickActionsLoading) && quickActions.length === 0;
-  // The chat says what it can do: its cards, and every quick action stays in the row.
-  const told = cards.length > 0;
+  // The chat says what it can do: its cards scroll past under the greeting, three in view, and every quick action stays
+  // in the row over the composer. While the cards are read the welcome already has their shape, so nothing jumps.
+  const told = cards.length > 0 || cardsLoading;
+  const cardsPending = (inScope || cardsLoading) && cards.length === 0;
   const { scrollRef, fadeTop, fadeBottom, update: updateScrollFade } = useScrollFade<HTMLDivElement>();
 
   return (
@@ -93,15 +98,21 @@ export function MingoWelcome({
               ) : (
                 <p className="text-ods-text-primary text-h2">{title ?? DEFAULT_TITLE}</p>
               )}
+              {/* One width for the line and its loading form: a greeting is a sentence of about sixty characters, two
+                  lines at this width, so its two loading lines land where the text does. */}
               {loading && !subtitle ? (
-                <TextLineSkeleton type="h4" className="w-3/4 max-w-80" />
+                <span className="flex w-full max-w-md flex-col items-center">
+                  <TextLineSkeleton as="span" type="h4" className="w-full" />
+                  <TextLineSkeleton as="span" type="h4" className="w-3/5" />
+                </span>
               ) : (
-                <p className="text-ods-text-secondary text-h4">{subtitle ?? DEFAULT_SUBTITLE}</p>
+                <p className="w-full max-w-md text-ods-text-secondary text-h4">{subtitle ?? DEFAULT_SUBTITLE}</p>
               )}
             </div>
             <MingoSuggestions
               actions={told ? cards : quickActions.slice(0, MINGO_SUGGESTION_LIMIT)}
-              loading={actionsLoading}
+              loading={told ? cardsPending : actionsLoading}
+              marquee={told}
             />
           </div>
         </div>

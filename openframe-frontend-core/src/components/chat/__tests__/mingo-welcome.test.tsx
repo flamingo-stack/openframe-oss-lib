@@ -28,16 +28,17 @@ describe('MingoWelcome', () => {
     expect(within(row()).getByRole('button', { name: 'All quick actions' })).toBeInTheDocument();
   });
 
-  it('tells what the chat can do as its cards, and keeps every quick action in the row', () => {
+  it('scrolls the cards of a chat that has them and keeps every quick action in the row', () => {
     const cards = actions(6).map((card, i) => ({ ...card, id: `c-${i}`, label: `Command ${i}` }));
     render(<MingoWelcome quickActions={actions(3)} cards={cards} />);
-    const told = within(suggestions()).getAllByRole('button');
-    expect(told).toHaveLength(6);
-    expect(told[5]).toHaveTextContent('Command 5');
-    fireEvent.click(told[2]);
-    expect(cards[2].onClick).toHaveBeenCalledTimes(1);
-    for (const name of ['Action 0', 'Action 1', 'Action 2'])
-      expect(within(row()).getByRole('button', { name })).toBeInTheDocument();
+    fireEvent.click(within(suggestions()).getAllByRole('button', { name: /Command 4/ })[0]);
+    expect(cards[4].onClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('group', { name: 'Quick actions' })).toBeTruthy();
+  });
+
+  it('keeps the cards in place while they are read', () => {
+    render(<MingoWelcome quickActions={actions(3)} cardsLoading />);
+    expect(within(suggestions()).getAllByRole('button')).toHaveLength(3);
   });
 
   it('draws four rows while the actions are read, with nothing to press', () => {

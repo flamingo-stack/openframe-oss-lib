@@ -82,6 +82,7 @@ function MingoChatRailPanel({
   archiveActive = false,
   onWhatToAsk,
   whatToAskLabel,
+  whatToAskLoading = false,
   statusOf,
   onRequestRename,
   onRequestArchive,
@@ -126,6 +127,7 @@ function MingoChatRailPanel({
   }
   if (onWhatToAsk && whatToAskLabel)
     items.push({ id: 'ask', label: whatToAskLabel, icon: <ChatQuestionIcon />, onClick: onWhatToAsk });
+  else if (whatToAskLoading) items.push({ id: 'ask', label: '', icon: <ChatQuestionIcon />, loading: true });
 
   const listMenu: ActionsMenuItem[] = [];
   if (scope && onScopeChange) {

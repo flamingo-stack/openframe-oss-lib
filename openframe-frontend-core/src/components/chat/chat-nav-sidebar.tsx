@@ -17,6 +17,8 @@ export interface ChatNavSidebarItem {
   /** The view this item opens is the one on screen. */
   active?: boolean;
   onClick?: () => void;
+  /** Still read (its label comes from the server): the row keeps its place and draws its label as a bar. */
+  loading?: boolean;
 }
 
 export interface ChatNavSidebarProps extends HTMLAttributes<HTMLElement> {
@@ -58,8 +60,14 @@ const ChatNavSidebar = forwardRef<HTMLElement, ChatNavSidebarProps>(
 
           <nav className="flex shrink-0 flex-col gap-[var(--spacing-system-xxs)]">
             {items.map(item => (
-              <ChatNavSidebarButton key={item.id} icon={item.icon} active={item.active} onClick={item.onClick}>
-                {item.label}
+              <ChatNavSidebarButton
+                key={item.id}
+                icon={item.icon}
+                active={item.active}
+                onClick={item.onClick}
+                disabled={item.loading}
+              >
+                {item.loading ? <TextLineSkeleton as="span" type="h4" className="w-36" /> : item.label}
               </ChatNavSidebarButton>
             ))}
           </nav>

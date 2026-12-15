@@ -10,20 +10,60 @@ import { useId } from 'react';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
+import { MarqueeWall } from '../ui/marquee-wall';
 import type { MingoQuickAction } from './mingo-welcome';
 
 /** Enough to show what the chat is for; the rest stay under "All". */
 export const MINGO_SUGGESTION_LIMIT = 4;
 
+/** A chat that tells what it can do shows this many of its commands at once, the rest scrolling past them. */
+export const MINGO_MARQUEE_VISIBLE_ROWS = 3;
+
+// The box of the scrolling commands: exactly three plain rows (two lines each, `py-s` around them) and the gaps between
+// them, the same height loading and loaded, so nothing under it moves.
+const MARQUEE_BOX =
+  'h-[calc(3*(2*var(--spacing-system-s)+var(--font-line-space-h4-body)+var(--font-line-space-h6-caption))+2*var(--spacing-system-xxs))] w-full max-w-md';
+const MARQUEE_GAP = 'var(--spacing-system-xxs)';
+
 export interface MingoSuggestionsProps {
   actions: ReadonlyArray<MingoQuickAction>;
   /** Still read: the same rows as bars, so nothing moves when they land. */
   loading?: boolean;
+  /** Every action in one column of plain rows, three in view and the rest scrolling past them (the lib's vertical
+   *  marquee: it stops under the pointer, scrolls by drag or wheel, and fades at its top and bottom). */
+  marquee?: boolean;
 }
 
-export function MingoSuggestions({ actions, loading: loadingProp = false }: MingoSuggestionsProps) {
+export function MingoSuggestions({ actions, loading: loadingProp = false, marquee = false }: MingoSuggestionsProps) {
   const loading = useLoadingScope() || loadingProp;
   if (!loading && actions.length === 0) return null;
+  if (marquee) {
+    return (
+      <div role="group" aria-label="Suggestions" className={MARQUEE_BOX}>
+        {loading ? (
+          <div className="flex flex-col" style={{ gap: MARQUEE_GAP }}>
+            <LoadingItems count={MINGO_MARQUEE_VISIBLE_ROWS}>{() => <SuggestionRow loading plain />}</LoadingItems>
+          </div>
+        ) : (
+          <MarqueeWall
+            axis="y"
+            fade={['top', 'bottom']}
+            fadeSize={24}
+            speed={16}
+            dragScroll
+            copyGap={MARQUEE_GAP}
+            className="h-full"
+            contentClassName="flex flex-col"
+            contentStyle={{ gap: MARQUEE_GAP }}
+          >
+            {actions.map(action => (
+              <SuggestionRow key={action.id} action={action} plain />
+            ))}
+          </MarqueeWall>
+        )}
+      </div>
+    );
+  }
   return (
     <div
       role="group"
@@ -40,7 +80,16 @@ export function MingoSuggestions({ actions, loading: loadingProp = false }: Ming
   );
 }
 
-function SuggestionRow({ action, loading: loadingProp = false }: { action?: MingoQuickAction; loading?: boolean }) {
+function SuggestionRow({
+  action,
+  loading: loadingProp = false,
+  plain = false,
+}: {
+  action?: MingoQuickAction;
+  loading?: boolean;
+  /** A row of the scrolling list: no frame of its own. */
+  plain?: boolean;
+}) {
   const loading = useLoadingScope() || loadingProp;
   const id = useId();
   const told = action?.description ?? action?.prompt;
@@ -48,7 +97,7 @@ function SuggestionRow({ action, loading: loadingProp = false }: { action?: Ming
   return (
     <Button
       variant="row"
-      data-tone="framed"
+      data-tone={plain ? undefined : 'framed'}
       data-loading-item
       type="button"
       disabled={loading}
