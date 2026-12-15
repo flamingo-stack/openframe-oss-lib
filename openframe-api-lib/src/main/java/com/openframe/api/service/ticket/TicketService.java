@@ -495,6 +495,14 @@ public class TicketService {
         return archivedIds.size();
     }
 
+    public List<Ticket> findByIds(List<String> ticketIds) {
+        return ticketRepository.findByIdIn(ticketIds);
+    }
+
+    public boolean existsOnPrimary(String ticketId) {
+        return ticketRepository.existsByIdFromPrimary(ticketId);
+    }
+
     public Ticket getById(String ticketId) {
         return ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new TicketNotFoundException(ticketId));
