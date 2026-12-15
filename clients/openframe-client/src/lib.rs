@@ -84,7 +84,7 @@ use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
 use crate::services::openframe_client_update_service::OpenFrameClientUpdateService;
 use crate::services::os_info_report_publisher::OsInfoReportPublisher;
-use crate::services::os_updates::install::{InstallQueue, InstallWorker};
+use crate::services::os_updates::install::{on_hung, InstallQueue, InstallWorker};
 use crate::services::os_updates::report_publisher::OsUpdatesReportPublisher;
 use crate::services::os_updates::report_run_manager::OsUpdatesReportRunManager;
 use crate::services::os_updates::update::{OsUpdateActivity, OsUpdater};
@@ -692,7 +692,7 @@ impl Client {
                         package_upgrades: package_upgrades.view(),
                     },
                 )
-                .on_hung(Arc::new(move || {
+                .on_hung(on_hung(queue.clone(), move || {
                     let restart = agent_restart_gate.clone();
                     tokio::spawn(async move { restart.drain_and_request().await });
                 })),
@@ -815,15 +815,12 @@ impl Client {
                 os_patching_enabled,
             )
         });
-        let os_update_scan_listener = os_updates_report_run_manager
-            .as_ref()
-            .filter(|_| os_patching_enabled)
-            .map(|report| {
-                CommandListener::new(
-                    OsUpdateScanHandler::new(report.wake_handle()),
-                    command_context.clone(),
-                )
-            });
+        let os_update_scan_listener = os_updates_report_run_manager.as_ref().map(|report| {
+            CommandListener::new(
+                OsUpdateScanHandler::new(report.wake_handle(), os_patching_enabled),
+                command_context.clone(),
+            )
+        });
 
         let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
             nats_connection_manager.clone(),

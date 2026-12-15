@@ -1,3 +1,4 @@
+use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 
 use super::*;
@@ -20,9 +21,13 @@ use crate::utils::latch::Latch;
 use tokio::time::timeout;
 use OsUpdateInstallOutcome::{Installed, RestartPending};
 
+const BOUND: Duration = Duration::from_secs(60);
+
 #[derive(Default)]
 pub(super) struct Published {
     results: Vec<(String, OsUpdateInstallOutcome, Option<String>)>,
+    /// How many results are kept before the ones that cannot be.
+    kept_first: usize,
     /// How many of the next results cannot be kept.
     refused: usize,
     /// What the backend got, through the outbox.
@@ -35,7 +40,9 @@ pub(super) struct Published {
 
 impl Published {
     pub(super) fn take(&mut self, result: &OsUpdateInstallResultMessage) -> bool {
-        if self.refused > 0 {
+        if self.kept_first > 0 {
+            self.kept_first -= 1;
+        } else if self.refused > 0 {
             self.refused -= 1;
             return false;
         }
@@ -73,17 +80,32 @@ impl Device {
             Arc::new(tempfile::tempdir().unwrap()),
             machine,
             Arc::default(),
+            BOUND,
+        )
+    }
+
+    /// Its Windows does not answer until the sender speaks.
+    fn hung(dir: Arc<tempfile::TempDir>, machine: FakeMachine) -> (Self, Sender<()>) {
+        let (release, hold) = channel();
+        let machine = FakeMachine {
+            hold: Mutex::new(Some(hold)),
+            ..machine
+        };
+        (
+            Self::run(dir, machine, Arc::default(), Duration::from_millis(50)),
+            release,
         )
     }
 
     fn again(self, machine: FakeMachine) -> Self {
-        Self::run(self.dir, machine, self.published)
+        Self::run(self.dir, machine, self.published, BOUND)
     }
 
     fn run(
         dir: Arc<tempfile::TempDir>,
         machine: FakeMachine,
         published: Arc<Mutex<Published>>,
+        step_limit: Duration,
     ) -> Self {
         let machine = Arc::new(machine);
         let client_update = ClientUpdatePendingFlag::default();
@@ -106,13 +128,18 @@ impl Device {
         );
         let agent_restarts = Arc::new(Mutex::new(0));
         let restarts = agent_restarts.clone();
-        let updater = updater.on_hung(Arc::new(move || *restarts.lock().unwrap() += 1));
+        let queue = Arc::new(InstallQueue::load(dir.path().join("q.json")));
+        let updater = updater
+            .with_limit(step_limit)
+            .on_hung(on_hung(queue.clone(), move || {
+                *restarts.lock().unwrap() += 1
+            }));
         let clock = ServerClock::default();
         clock.set(Utc::now(), boot_clock::now());
         let chats_started = Arc::new(Mutex::new(0));
         let chats = chats_started.clone();
         let worker = InstallWorker {
-            queue: Arc::new(InstallQueue::load(dir.path().join("q.json"))),
+            queue,
             updater: Arc::new(updater),
             clock,
             results: Sink::Memory(published.clone()),
@@ -538,7 +565,7 @@ async fn an_update_installed_before_someone_else_took_the_device_is_not_called_f
 }
 
 #[tokio::test]
-async fn a_restart_owed_soon_after_another_is_not_made() {
+async fn a_restart_owed_only_until_soon_after_another_is_dropped() {
     let device = Device::new(world(lcu_then_restart()));
     device
         .worker
@@ -560,7 +587,7 @@ async fn a_sign_in_during_the_grace_leaves_the_restart_owed() {
         presence: Mutex::new(vec![Ok(Presence::Nobody), Ok(Presence::Active)]),
         ..world(restart_first())
     });
-    device.worker.restart_grace = Duration::from_millis(30);
+    device.worker.restart_grace = Duration::from_millis(400);
     let until = in_an_hour();
     device
         .worker
@@ -571,7 +598,16 @@ async fn a_sign_in_during_the_grace_leaves_the_restart_owed() {
         })
         .unwrap();
 
-    assert_eq!(device.step().await, Then::Wait(RETRY));
+    let during_the_grace = async {
+        sleep(Duration::from_millis(200)).await;
+        device.worker.queue.restarts().last
+    };
+    let (then, last) = tokio::join!(device.step(), during_the_grace);
+    assert_eq!(then, Then::Wait(RETRY));
+    assert_eq!(
+        last, None,
+        "written down only right before Windows is asked"
+    );
 
     assert_eq!(device.restarts(), 0);
     let left = device.worker.queue.restarts();
@@ -959,4 +995,191 @@ async fn a_prompt_that_waits_reads_windows_about_once_an_hour() {
         read,
         "not again within the hour"
     );
+}
+
+#[tokio::test]
+async fn a_restart_owed_past_a_day_after_another_waits_for_it() {
+    let until = Some(Utc::now() + TimeDelta::hours(5));
+    let device = Device::new(world(lcu_then_restart()));
+    device.machine.session.world().gate.reboot_pending = RebootPending::Yes;
+    let owed = |last| Restarts {
+        owed_until: until,
+        last: Some(Utc::now() - last),
+    };
+    device
+        .worker
+        .queue
+        .set_restarts(owed(TimeDelta::hours(23)))
+        .unwrap();
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(device.restarts(), 0);
+    assert_eq!(device.worker.queue.restarts().owed_until, until);
+
+    device
+        .worker
+        .queue
+        .set_restarts(owed(TimeDelta::hours(25)))
+        .unwrap();
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(device.restarts(), 1);
+}
+
+#[tokio::test]
+async fn a_command_that_waits_for_a_restart_soon_after_another_leaves_one_owed() {
+    let device = Device::new(world(restart_first()));
+    let last = Some(Utc::now() - TimeDelta::hours(23));
+    device
+        .worker
+        .queue
+        .set_restarts(Restarts {
+            owed_until: None,
+            last,
+        })
+        .unwrap();
+    let until = Some(Utc::now() + TimeDelta::hours(5));
+    device.accept("r-1", &[LCU], until);
+
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.results(), [not_started(LCU, "RESTART_FIRST")]);
+    assert_eq!(device.restarts(), 0);
+    let left = device.worker.queue.restarts();
+    assert_eq!((left.owed_until, left.last), (until, last));
+}
+
+#[tokio::test]
+async fn a_restart_already_coming_stays_owed_until_it_came() {
+    let device = Device::new(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::AlreadyUnderway)),
+        ..world(restart_first())
+    });
+    let owed = Restarts {
+        owed_until: in_an_hour(),
+        last: None,
+    };
+    device.worker.queue.set_restarts(owed).unwrap();
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+
+    assert_eq!(device.worker.queue.restarts(), owed);
+}
+
+#[tokio::test]
+async fn the_agent_restarts_once_for_a_windows_that_hangs_and_then_gives_up() {
+    let dir = Arc::new(tempfile::tempdir().unwrap());
+    let owed = Restarts {
+        owed_until: in_an_hour(),
+        last: None,
+    };
+
+    let (first, _first_held) = Device::hung(dir.clone(), world(restart_first()));
+    first.worker.queue.set_restarts(owed).unwrap();
+    assert_eq!(first.step().await, Then::Wait(RETRY));
+    first.accept("r-1", &[LCU], in_an_hour());
+    assert_eq!(first.step().await, Then::WaitForRestart);
+    assert_eq!(*first.agent_restarts.lock().unwrap(), 1);
+    assert!(first.results().is_empty(), "the next agent tries it");
+
+    let (second, release) = Device::hung(dir, offers(&[LCU]));
+    assert_eq!(second.step().await, Then::Wait(RETRY));
+    assert_eq!(*second.agent_restarts.lock().unwrap(), 0);
+    assert_eq!(second.step().await, Then::Next);
+    let given_up = (
+        LCU.to_string(),
+        OsUpdateInstallOutcome::Failed,
+        Some("WINDOWS_UPDATE_HUNG".to_string()),
+    );
+    assert_eq!(second.results(), std::slice::from_ref(&given_up));
+    assert_eq!(second.worker.queue.restarts().owed_until, None);
+    assert_eq!(second.step().await, Then::WaitForCommand);
+
+    second.accept("r-2", &[LCU], in_an_hour());
+    assert_eq!(second.step().await, Then::Next);
+    assert_eq!(second.results(), [given_up], "answered, not left to wait");
+
+    release.send(()).unwrap();
+    while second.worker.updater.hang().is_some() {
+        sleep(Duration::from_millis(5)).await;
+    }
+    assert!(second.worker.queue.next().is_none());
+}
+
+#[tokio::test]
+async fn a_hang_past_the_answer_window_publishes_nothing_before_the_agent_restarts() {
+    let dir = Arc::new(tempfile::tempdir().unwrap());
+    let (device, _held) = Device::hung(dir, offers(&[LCU]));
+    device.accept(
+        "r-1",
+        &[LCU],
+        Some(Utc::now() - ANSWER_WINDOW - TimeDelta::hours(1)),
+    );
+    device.worker.queue.mark_started("r-1").unwrap();
+
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.step().await, Then::WaitForRestart);
+    assert!(device.results().is_empty());
+    assert!(device.worker.queue.next().is_some());
+}
+
+#[tokio::test]
+async fn commands_in_a_file_that_cannot_be_read_yet_are_installed_once_it_can() {
+    let dir = Arc::new(tempfile::tempdir().unwrap());
+    let path = dir.path().join("q.json");
+    let before = Device::run(dir.clone(), offers(&[LCU]), Arc::default(), BOUND);
+    before.accept("r-1", &[LCU], in_an_hour());
+    let commands = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    // Reading a directory fails with something other than "not found".
+    std::fs::create_dir(&path).unwrap();
+
+    let device = Device::run(dir, offers(&[LCU]), Arc::default(), BOUND);
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, commands).unwrap();
+    assert_eq!(device.step().await, Then::Next);
+    assert_eq!(device.results(), [(LCU.into(), Installed, None)]);
+}
+
+#[tokio::test]
+async fn a_result_already_kept_is_not_sent_again_with_one_that_was_not() {
+    let device = Device::new(offers(&[LCU, NET]));
+    device.accept("r-1", &[LCU, NET], in_an_hour());
+    {
+        let mut published = device.published.lock().unwrap();
+        published.kept_first = 1;
+        published.refused = 1;
+    }
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(
+        device.results(),
+        [(LCU.into(), Installed, None), (NET.into(), Installed, None)]
+    );
+}
+
+#[tokio::test]
+async fn an_update_whose_result_was_kept_first_still_has_its_restart_owed() {
+    let mut lcu_first = lcu_then_restart();
+    lcu_first.updates.push(offered(NET));
+    let device = Device::new(FakeMachine {
+        presence: Mutex::new(vec![Ok(Presence::Active)]),
+        ..world(lcu_first)
+    });
+    let until = in_an_hour();
+    device.accept("r-1", &[LCU, NET], until);
+    {
+        let mut published = device.published.lock().unwrap();
+        published.kept_first = 1;
+        published.refused = 1;
+    }
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.worker.queue.restarts().owed_until, until);
 }

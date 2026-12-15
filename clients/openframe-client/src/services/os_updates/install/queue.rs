@@ -2,14 +2,16 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::models::OsUpdateInstallMessage;
 use crate::utils::fs::{atomic_write, read_json_or_quarantine};
 
+/// A Windows that hangs again this soon after an agent restart is not helped by another.
+const HANG_RESTART_EVERY: TimeDelta = TimeDelta::hours(24);
 /// Finished requests remembered, so a repeat of one is not installed again.
 const FINISHED_MEMORY: usize = 100;
 
@@ -41,6 +43,9 @@ struct Saved {
     restarts: Restarts,
     #[serde(default)]
     prompt: Option<Prompt>,
+    /// When the agent last restarted because Windows hung.
+    #[serde(default)]
+    hang_restart: Option<DateTime<Utc>>,
 }
 
 /// A user of the device is owed the restart prompt.
@@ -223,6 +228,25 @@ impl InstallQueue {
 
     pub fn set_restarts(&self, restarts: Restarts) -> Result<()> {
         self.change(&mut *self.state()?, |saved| saved.restarts = restarts)
+    }
+
+    /// Whether the agent may restart itself now for a Windows that hangs; written down as made.
+    pub fn take_hang_restart(&self, now: DateTime<Utc>) -> bool {
+        let taken = || -> Result<bool> {
+            let mut state = self.state()?;
+            let lately = state
+                .saved
+                .hang_restart
+                .is_some_and(|last| (now - last).abs() < HANG_RESTART_EVERY);
+            if !lately {
+                self.change(&mut state, |saved| saved.hang_restart = Some(now))?;
+            }
+            Ok(!lately)
+        };
+        taken().unwrap_or_else(|e| {
+            error!("Cannot write down an agent restart for a hung Windows Update: {e:#}");
+            false
+        })
     }
 
     /// Returns once a command was accepted since the last call.

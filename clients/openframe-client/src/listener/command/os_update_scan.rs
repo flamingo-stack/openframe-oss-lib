@@ -6,15 +6,18 @@ use tracing::info;
 use super::{Begin, CommandHandler, Outcome};
 use crate::models::{DeliveryRef, OsUpdateScanMessage, OS_UPDATE_SCAN_KIND};
 
-/// The delivery is DONE once the OS updates report is woken; the report is the answer.
+/// The delivery is DONE once the OS updates report is woken; the report is the answer. An agent
+/// that does not patch answers too: the backend sends the command to every device that reports.
 #[derive(Clone)]
 pub struct OsUpdateScanHandler {
     report: Arc<Notify>,
+    /// The agent patches the device.
+    patching: bool,
 }
 
 impl OsUpdateScanHandler {
-    pub fn new(report: Arc<Notify>) -> Self {
-        Self { report }
+    pub fn new(report: Arc<Notify>, patching: bool) -> Self {
+        Self { report, patching }
     }
 }
 
@@ -41,6 +44,9 @@ impl CommandHandler for OsUpdateScanHandler {
     ) -> Outcome {
         if !cfg!(target_os = "windows") {
             return Outcome::NotSupported("OS updates are reported on Windows only".to_string());
+        }
+        if !self.patching {
+            return Outcome::NotSupported("this agent does not patch the OS".to_string());
         }
         info!(request_id = %command.request_id, "OS update scan asked for");
         self.report.notify_one();

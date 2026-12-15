@@ -171,3 +171,28 @@ fn a_new_prompt_takes_the_place_of_the_last_and_is_kept_across_a_restart() {
 
     assert_eq!(InstallQueue::load(path).prompt(), Some(prompt("r-2")));
 }
+
+#[test]
+fn the_agent_restarts_for_a_hang_once_a_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    let now = Utc::now();
+
+    assert!(InstallQueue::load(path.clone()).take_hang_restart(now));
+    let queue = InstallQueue::load(path);
+    assert!(!queue.take_hang_restart(now + TimeDelta::hours(23)));
+    assert!(
+        !queue.take_hang_restart(now - TimeDelta::hours(1)),
+        "the clock was set back"
+    );
+    assert!(queue.take_hang_restart(now + TimeDelta::hours(24)));
+}
+
+#[test]
+fn the_agent_does_not_restart_for_a_hang_it_cannot_write_down() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocker = dir.path().join("not-a-dir");
+    std::fs::write(&blocker, b"x").unwrap();
+
+    assert!(!InstallQueue::load(blocker.join("q.json")).take_hang_restart(Utc::now()));
+}
