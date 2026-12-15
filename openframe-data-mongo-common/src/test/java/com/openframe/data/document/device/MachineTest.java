@@ -67,6 +67,49 @@ class MachineTest {
         assertThat(machine.hasPendingMdmAction()).isEqualTo(state == DeviceWipeState.WIPE_PENDING);
     }
 
+    @Test
+    void isMdmManaged_enrollmentNotSynced_isFalse() {
+        // execution / verifications
+        assertThat(new Machine().isMdmManaged()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(DeviceMdmEnrollmentState.class)
+    void isMdmManaged_syncedEnrollment_isTrueOnlyWhenManaged(DeviceMdmEnrollmentState state) {
+        // setup
+        Machine machine = new Machine();
+        machine.setMdmEnrollment(DeviceMdmEnrollment.builder().state(state).build());
+
+        // execution / verifications
+        assertThat(machine.isMdmManaged()).isEqualTo(state == DeviceMdmEnrollmentState.MANAGED);
+    }
+
+    @Test
+    void hasRecoveryKeyStored_noDiskEncryptionReported_isFalse() {
+        // execution / verifications
+        assertThat(new Machine().hasRecoveryKeyStored()).isFalse();
+    }
+
+    @Test
+    void hasRecoveryKeyStored_keyStored_isTrue() {
+        // setup
+        Machine machine = new Machine();
+        machine.setDiskEncryption(DeviceDiskEncryption.builder().recoveryKeyStored(true).build());
+
+        // execution / verifications
+        assertThat(machine.hasRecoveryKeyStored()).isTrue();
+    }
+
+    @Test
+    void hasRecoveryKeyStored_encryptionReportedWithoutAKey_isFalse() {
+        // setup
+        Machine machine = new Machine();
+        machine.setDiskEncryption(DeviceDiskEncryption.builder().recoveryKeyStored(false).build());
+
+        // execution / verifications
+        assertThat(machine.hasRecoveryKeyStored()).isFalse();
+    }
+
     private static Machine machine(String nickname, String displayName, String hostname) {
         Machine machine = new Machine();
         machine.setNickname(nickname);
