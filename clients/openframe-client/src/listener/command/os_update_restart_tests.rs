@@ -6,10 +6,6 @@ use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World}
 use crate::services::os_updates::update::updater_over;
 use crate::utils::in_progress::InProgress;
 
-/// Removed when the test run ends.
-static QUEUES: std::sync::LazyLock<tempfile::TempDir> =
-    std::sync::LazyLock::new(|| tempfile::tempdir().unwrap());
-
 const FAST: BusyWait = BusyWait {
     limit: Duration::from_millis(400),
     poll: Duration::from_millis(20),
@@ -31,13 +27,29 @@ fn server(reboot_pending: RebootPending) -> FakeMachine {
     }
 }
 
-fn handler(machine: &Arc<FakeMachine>, upgrades: &InProgress) -> OsUpdateRestartHandler {
-    OsUpdateRestartHandler {
-        updater: Arc::new(updater_over(machine.clone(), upgrades.view())),
-        queue: Arc::new(InstallQueue::load(
-            QUEUES.path().join(format!("{}.json", uuid::Uuid::new_v4())),
-        )),
-        busy: FAST,
+/// A handler whose queue file goes with it.
+struct Handler {
+    handler: OsUpdateRestartHandler,
+    _dir: tempfile::TempDir,
+}
+
+impl std::ops::Deref for Handler {
+    type Target = OsUpdateRestartHandler;
+
+    fn deref(&self) -> &OsUpdateRestartHandler {
+        &self.handler
+    }
+}
+
+fn handler(machine: &Arc<FakeMachine>, upgrades: &InProgress) -> Handler {
+    let dir = tempfile::tempdir().unwrap();
+    Handler {
+        handler: OsUpdateRestartHandler {
+            updater: Arc::new(updater_over(machine.clone(), upgrades.view())),
+            queue: Arc::new(InstallQueue::load(dir.path().join("q.json"))),
+            busy: FAST,
+        },
+        _dir: dir,
     }
 }
 
@@ -190,7 +202,7 @@ async fn a_wait_that_ran_out_does_not_end_in_a_restart() {
     let upgrades = InProgress::default();
     let upgrade = upgrades.begin();
     let mut restart = handler(&busy, &upgrades);
-    restart.busy = BusyWait {
+    restart.handler.busy = BusyWait {
         limit: Duration::from_millis(50),
         poll: Duration::from_millis(300),
     };

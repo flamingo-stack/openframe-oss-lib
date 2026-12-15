@@ -150,7 +150,7 @@ fn a_file_another_process_held_at_the_start_keeps_its_commands() {
 }
 
 #[test]
-fn a_new_prompt_takes_the_place_of_the_last_and_is_kept_across_a_restart() {
+fn only_a_new_restart_takes_the_place_of_a_prompt_and_it_is_kept_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("q.json");
     let queue = InstallQueue::load(path.clone());
@@ -161,15 +161,19 @@ fn a_new_prompt_takes_the_place_of_the_last_and_is_kept_across_a_restart() {
         sent: false,
         seen_at: None,
     };
-    for request_id in ["r-1", "r-2", "r-3"] {
+    let left = |request_id: &str, asks| {
         queue.accept("m", message(request_id), 1).unwrap();
-    }
+        queue.finish(request_id, None, asks).unwrap();
+        let prompt = InstallQueue::load(path.clone()).prompt();
+        prompt.map(|prompt| prompt.request_id)
+    };
 
-    queue.finish("r-1", None, Some(prompt("r-1"))).unwrap();
-    queue.finish("r-2", None, Some(prompt("r-2"))).unwrap();
-    queue.finish("r-3", None, None).unwrap();
-
-    assert_eq!(InstallQueue::load(path).prompt(), Some(prompt("r-2")));
+    let still = |request_id| Some(Asks::Still(prompt(request_id)));
+    assert_eq!(left("r-1", still("r-1")).as_deref(), Some("r-1"));
+    assert_eq!(left("r-2", still("r-2")).as_deref(), Some("r-1"));
+    let anew = Some(Asks::Anew(prompt("r-3")));
+    assert_eq!(left("r-3", anew).as_deref(), Some("r-3"));
+    assert_eq!(left("r-4", None).as_deref(), Some("r-3"));
 }
 
 #[test]

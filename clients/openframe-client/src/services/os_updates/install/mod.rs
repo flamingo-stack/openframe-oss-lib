@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use tokio::sync::Notify;
-use tokio::time::{sleep, Duration};
+use tokio::time::{sleep, timeout, Duration};
 use tracing::{error, info, warn};
 
 use crate::models::{
@@ -27,7 +27,7 @@ use results::{
 
 use OsUpdateInstallOutcome::NotStarted;
 
-pub use queue::{Accepted, InstallCommand, InstallQueue, Prompt, Restarts};
+pub use queue::{Accepted, Asks, InstallCommand, InstallQueue, Prompt, Restarts};
 
 /// How long a command the device was too busy for waits before it is tried again.
 const RETRY: Duration = Duration::from_secs(5 * 60);
@@ -44,12 +44,14 @@ const SHOWN_CHECK: Duration = Duration::from_secs(60 * 60);
 /// A prompt shown this long ago with no answer the agent heard of, still owed, is asked again:
 /// the chat may not have shown it, and only a Later brings the backend's ASK.
 const SHOW_AGAIN: TimeDelta = TimeDelta::days(3);
-/// How long a chat the agent started takes to connect and listen; the prompt is sent again then.
+/// How long a chat the agent started takes to connect and listen; the prompt is sent then.
 const CHAT_START: Duration = Duration::from_secs(15);
+const SHOW_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Installs the accepted commands one at a time, in the order they came, and sends one result per
-/// update through the durable outbox. A signed-in user is asked to restart while an update waits for it. Where the policy lets it, it restarts Windows
-/// inside the command's window when an update waits for it and nobody is signed in.
+/// update through the durable outbox. A signed-in user is asked to restart while an update waits
+/// for it. Where the policy lets it, it restarts Windows inside the command's window when an update
+/// waits for it and nobody is signed in.
 #[derive(Clone)]
 pub struct InstallWorker {
     queue: Arc<InstallQueue>,
@@ -188,13 +190,7 @@ impl InstallWorker {
             let Some(prompt) = prompt else {
                 return Then::Next;
             };
-            // The owed restart is tried every RETRY, whatever the prompt waits for.
-            return match self.ask(prompt, clock).await {
-                Then::Wait(wait) if self.queue.restarts().owed_until.is_some() => {
-                    Then::Wait(wait.min(RETRY))
-                }
-                then => then,
-            };
+            return self.ask(prompt, clock).await;
         };
         let unsent = self.unsent().take();
         if let Some(unsent) = unsent {
@@ -481,8 +477,8 @@ impl InstallWorker {
                 return Then::Wait(RETRY);
             }
             next.sent = true;
-        } else {
-            self.results.show_asked(&asked).await;
+        } else if !self.results.show_asked(&asked).await {
+            return Then::Wait(RETRY);
         }
         match self.replace_prompt(&current, Some(next)) {
             Ok(()) => Then::Next,
@@ -570,14 +566,21 @@ impl InstallWorker {
         let restart_first = results
             .iter()
             .any(|result| result.error_code.as_deref() == Some("RESTART_FIRST"));
-        let prompt = (awaits_restart || restart_first).then(|| Prompt {
+        let prompt = Prompt {
             machine_id: command.machine_id.clone(),
             request_id: command.request_id.clone(),
             event_id: None,
             sent: false,
             seen_at: None,
-        });
-        match self.queue.finish(&command.request_id, owed, prompt) {
+        };
+        let asks = if awaits_restart {
+            Some(Asks::Anew(prompt))
+        } else if restart_first {
+            Some(Asks::Still(prompt))
+        } else {
+            None
+        };
+        match self.queue.finish(&command.request_id, owed, asks) {
             Ok(()) => Then::Next,
             Err(e) => {
                 error!(request_id = %command.request_id, "Cannot mark the OS update install command done; it runs again: {e:#}");
@@ -648,18 +651,29 @@ impl Sink {
         }
     }
 
-    /// A prompt sent while nobody worked, now for a chat. Lost when nobody listens; the stream keeps
-    /// it too, and the backend reads it as the same ASKED once more, before any answer to it.
-    async fn show_asked(&self, asked: &OsUpdateRestartStatusMessage) {
+    /// A prompt sent while nobody worked, now for a chat. Lost when nobody listens. The stream keeps
+    /// it too: the backend reads the same ASKED once more, and a Later the user chose from the first
+    /// one before this came loses its ASK of the next day.
+    /// `false`: it did not leave.
+    async fn show_asked(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
         match self {
             Sink::Outbox(_, publisher) => {
                 let subject = os_update_restart_status_subject(&asked.machine_id);
-                if let Err(e) = publisher.publish(&subject, asked).await {
-                    warn!("Cannot show the OS update restart prompt: {e:#}");
+                // Offline the publish waits for the connection, and the worker has restarts to make.
+                match timeout(SHOW_TIMEOUT, publisher.publish(&subject, asked)).await {
+                    Ok(Ok(())) => true,
+                    Ok(Err(e)) => {
+                        warn!("Cannot show the OS update restart prompt: {e:#}");
+                        false
+                    }
+                    Err(_) => {
+                        warn!("The OS update restart prompt did not leave within {SHOW_TIMEOUT:?}");
+                        false
+                    }
                 }
             }
             #[cfg(test)]
-            Sink::Memory(published) => published.lock().unwrap().shown.push(asked.clone()),
+            Sink::Memory(published) => published.lock().unwrap().take_shown(asked),
         }
     }
 }

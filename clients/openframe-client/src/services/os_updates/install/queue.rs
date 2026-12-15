@@ -66,6 +66,16 @@ pub struct Prompt {
     pub seen_at: Option<DateTime<Utc>>,
 }
 
+/// The prompt a finished command leaves to be asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asks {
+    /// An update of it waits for a restart: asked in place of any prompt owed before.
+    Anew(Prompt),
+    /// Windows waited for a restart before it, as it may for every command until then: a prompt
+    /// owed already asks for that one.
+    Still(Prompt),
+}
+
 /// The device's unattended restarts, not any one command's: a Windows that never stops asking
 /// for a restart must not be restarted by every command.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,13 +188,11 @@ impl InstallQueue {
 
     /// Its results are in the outbox: the command is done. `restart_until`: an update of it waits
     /// for a restart the agent may make until then.
-    /// `prompt`: an update of it waits for a restart its user is to be asked for, in place of any
-    /// prompt owed before.
     pub fn finish(
         &self,
         request_id: &str,
         restart_until: Option<DateTime<Utc>>,
-        prompt: Option<Prompt>,
+        asks: Option<Asks>,
     ) -> Result<()> {
         self.change(&mut *self.state()?, |saved| {
             saved
@@ -195,7 +203,13 @@ impl InstallQueue {
             let over = saved.finished.len().saturating_sub(FINISHED_MEMORY);
             saved.finished.drain(..over);
             saved.restarts.owed_until = restart_until.or(saved.restarts.owed_until);
-            saved.prompt = prompt.or(saved.prompt.take());
+            match asks {
+                Some(Asks::Anew(prompt)) => saved.prompt = Some(prompt),
+                Some(Asks::Still(prompt)) => {
+                    saved.prompt.get_or_insert(prompt);
+                }
+                None => {}
+            }
         })
     }
 
