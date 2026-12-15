@@ -3,6 +3,7 @@ package com.openframe.security.oauth.controller;
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
 import com.openframe.security.cookie.CookieService;
+import com.openframe.security.oauth.dto.OAuthCallbackResult;
 import com.openframe.security.oauth.dto.TokenResponse;
 import com.openframe.security.oauth.exception.AppleNativeRegistrationRequiredException;
 import com.openframe.security.oauth.exception.InvalidRefreshTokenException;
@@ -95,26 +96,12 @@ public class OAuthBffController {
                 });
     }
 
-    /**
-     * A mobile login runs in the system browser and hands its tokens to the app through the devTicket.
-     * The browser gets no auth cookies then: it would hold the same refresh token as the app, and
-     * with rotation the first refresh from either one signs the other out. A mobile login whose
-     * target cannot take a devTicket keeps the cookies, so it never ends with no session at all.
-     */
     @GetMapping("/callback")
     public Mono<ResponseEntity<Void>> callback(@RequestParam String code,
                                                @RequestParam String state,
                                                ServerHttpRequest request) {
         return oauthBffService.handleCallback(code, state, request)
-                .flatMap(result -> {
-                    String baseTarget = safeRedirect(result.redirectTo());
-                    boolean withDevTicket = canAppendDevTicket(devTicketEnabled || result.authMobile(), baseTarget);
-                    boolean handedToApp = withDevTicket && result.authMobile();
-                    return targetWithOptionalDevTicket(baseTarget, withDevTicket, result.tokens())
-                            .map(target -> handedToApp
-                                    ? buildFound(target, state)
-                                    : buildFoundWithCookiesAndClearState(target, result.tokens(), state));
-                })
+                .flatMap(result -> buildCallbackRedirect(result, state))
                 .onErrorResume(e -> {
                     log.error("OAuth callback failed: {}", e.getMessage(), e);
                     AuthErrorCode errorCode = errorCodeOf(e);
@@ -376,8 +363,24 @@ public class OAuthBffController {
         return (redirectTo != null && !redirectTo.isBlank()) ? redirectTo : "/";
     }
 
-    private Mono<String> targetWithOptionalDevTicket(String baseTarget, boolean withDevTicket, TokenResponse tokens) {
-        if (!withDevTicket) {
+    /**
+     * A mobile login runs in the system browser and hands its tokens to the app through the devTicket.
+     * The browser gets no auth cookies then: it would hold the same refresh token as the app, and
+     * with rotation the first refresh from either one signs the other out. A mobile login whose
+     * target cannot take a devTicket keeps the cookies, so it never ends with no session at all.
+     */
+    private Mono<ResponseEntity<Void>> buildCallbackRedirect(OAuthCallbackResult result, String state) {
+        String baseTarget = safeRedirect(result.redirectTo());
+        boolean issueDevTicket = canAppendDevTicket(devTicketEnabled || result.authMobile(), baseTarget);
+        boolean handedToApp = issueDevTicket && result.authMobile();
+        return buildTargetIssuingDevTicket(baseTarget, issueDevTicket, result.tokens())
+                .map(target -> handedToApp
+                        ? buildFound(target, state)
+                        : buildFoundWithCookiesAndClearState(target, result.tokens(), state));
+    }
+
+    private Mono<String> buildTargetIssuingDevTicket(String baseTarget, boolean issueDevTicket, TokenResponse tokens) {
+        if (!issueDevTicket) {
             return Mono.just(baseTarget);
         }
         return devTicketStore.createTicket(tokens)
