@@ -2,11 +2,16 @@ package com.openframe.data.repository.rmm.osupdate;
 
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.data.mongodb.repository.Aggregation;
 
+import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,12 +43,11 @@ class OsUpdateStabilityRepositoryTest {
         assertThat(stages.get(4).get("$group", Document.class).get("_id")).isNull();
     }
 
-    @Test
-    void findLatestInstallsByIdentifier_pipeline_tenantFirstThenLatestInstallOfEachDeviceGroupedByUpdate() throws NoSuchMethodException {
+    @ParameterizedTest
+    @MethodSource("tenantAggregations")
+    void tenantAggregation_pipeline_tenantMatchedFirstThenTheLatestInstallOfEachDevice(Method method) {
         // setup
-        Aggregation aggregation = OsUpdateStabilityRepository.class
-                .getMethod("findLatestInstallsByIdentifier", String.class, Collection.class)
-                .getAnnotation(Aggregation.class);
+        Aggregation aggregation = method.getAnnotation(Aggregation.class);
 
         // execution
         List<Document> stages = Arrays.stream(aggregation.pipeline())
@@ -52,9 +56,15 @@ class OsUpdateStabilityRepositoryTest {
                 .toList();
 
         // verifications
-        assertThat(stages).extracting(stage -> stage.keySet().iterator().next())
-                .containsExactly("$match", "$sort", "$group", "$group");
         assertThat(stages.get(0).get("$match", Document.class).getString("tenantId")).isEqualTo("?0");
-        assertThat(stages.get(1).get("$sort", Document.class)).isEqualTo(new Document("installedAt", -1));
+        assertThat(stages.get(1).get("$sort", Document.class).get("installedAt")).isEqualTo(-1);
+    }
+
+    static Stream<Method> tenantAggregations() throws NoSuchMethodException {
+        return Stream.of(
+                OsUpdateStabilityRepository.class.getMethod("countLatestInstalls",
+                        String.class, Collection.class, Instant.class),
+                OsUpdateStabilityRepository.class.getMethod("countInstalledTogether", String.class, Collection.class),
+                OsUpdateStabilityRepository.class.getMethod("findTitles", String.class, Collection.class));
     }
 }

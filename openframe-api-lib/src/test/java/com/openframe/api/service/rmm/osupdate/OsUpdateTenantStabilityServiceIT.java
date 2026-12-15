@@ -3,7 +3,6 @@ package com.openframe.api.service.rmm.osupdate;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstalledTogether;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateProblemCause;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
@@ -88,7 +87,7 @@ class OsUpdateTenantStabilityServiceIT {
         mongoTemplate.dropCollection(OsUpdateStability.class);
         OsUpdateStabilityProperties osUpdateStabilityProperties = new OsUpdateStabilityProperties();
         osUpdateTenantStabilityService = new OsUpdateTenantStabilityService(osUpdateStabilityRepository,
-                osUpdateStabilityProperties, new OsUpdateResponseMapper(), tenantIdProvider,
+                new OsUpdateResponseMapper(), tenantIdProvider,
                 new OsUpdateTenantStabilityMetrics(meterRegistry),
                 new OsUpdateRatingStatistics(osUpdateStabilityProperties));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
@@ -118,7 +117,6 @@ class OsUpdateTenantStabilityServiceIT {
                 .blueScreenDeviceCount(1)
                 .expectedBlueScreenDeviceCount(0.0)
                 .problem(true)
-                .problemCause(OsUpdateProblemCause.THIS_UPDATE)
                 .build();
         assertThat(found).isEqualTo(Map.of(
                 CUMULATIVE, expected, DOTNET, OsUpdateTenantStability.NONE));
@@ -193,8 +191,8 @@ class OsUpdateTenantStabilityServiceIT {
         // verifications
         assertThat(found)
                 .extracting(OsUpdateTenantStability::getWorseDeviceCount, OsUpdateTenantStability::getMedianScore,
-                        OsUpdateTenantStability::isProblem, OsUpdateTenantStability::getProblemCause)
-                .containsExactly(1, 10.0, false, null);
+                        OsUpdateTenantStability::isProblem)
+                .containsExactly(1, 10.0, false);
     }
 
     @Test
@@ -232,8 +230,8 @@ class OsUpdateTenantStabilityServiceIT {
         assertThat(found)
                 .extracting(OsUpdateTenantStability::getBlueScreenDeviceCount,
                         OsUpdateTenantStability::getExpectedBlueScreenDeviceCount,
-                        OsUpdateTenantStability::isProblem, OsUpdateTenantStability::getProblemCause)
-                .containsExactly(2, 0.0, true, OsUpdateProblemCause.THIS_UPDATE);
+                        OsUpdateTenantStability::isProblem)
+                .containsExactly(2, 0.0, true);
     }
 
     @Test
@@ -279,75 +277,20 @@ class OsUpdateTenantStabilityServiceIT {
     }
 
     @Test
-    void findTenantStabilities_devicesWithoutTheUsualOtherUpdateWorseToo_thisUpdateIsTheCause() {
+    void findTenantStabilities_reinstalledWithoutTheOtherUpdate_installedTogetherByTheLatestInstallOnly() {
         // setup
-        List<OsUpdateStability> stabilities = List.of(
-                rated("m1", CUMULATIVE, 4.0, 0, 0.0, DOTNET),
-                rated("m2", CUMULATIVE, 4.0, 0, 0.0, DOTNET),
-                rated("m3", CUMULATIVE, 4.0, 0, 0.0),
-                rated("m4", CUMULATIVE, 4.0, 0, 0.0));
-        List<OsUpdateStability> dotnets = List.of(
-                rated("m1", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
-                rated("m2", DOTNET, 4.0, 0, 0.0, CUMULATIVE));
-        mongoTemplate.insertAll(stabilities);
-        mongoTemplate.insertAll(dotnets);
+        OsUpdateStability earlier = rated("m1", CUMULATIVE, 10.0, 0, 0.0, DOTNET);
+        OsUpdateStability latest = rated("m1", CUMULATIVE, 10.0, 0, 0.0);
+        latest.setInstalledAt(INSTALLED_AT.plus(Duration.ofDays(20)));
+        mongoTemplate.insertAll(List.of(earlier, latest, rated("m2", CUMULATIVE, 10.0, 0, 0.0, DOTNET)));
 
         // execution
         OsUpdateTenantStability found = findOne();
 
         // verifications
-        assertThat(found)
-                .extracting(OsUpdateTenantStability::isProblem, OsUpdateTenantStability::getProblemCause)
-                .containsExactly(true, OsUpdateProblemCause.THIS_UPDATE);
-    }
-
-    @Test
-    void findTenantStabilities_onlyDevicesWithTheOtherUpdateWorseAndItIsWorseAlone_noProblem() {
-        // setup
-        List<OsUpdateStability> stabilities = List.of(
-                rated("m1", CUMULATIVE, 4.0, 0, 0.0, DOTNET),
-                rated("m2", CUMULATIVE, 4.0, 0, 0.0, DOTNET),
-                rated("m3", CUMULATIVE, 10.0, 0, 0.0),
-                rated("m4", CUMULATIVE, 10.0, 0, 0.0));
-        List<OsUpdateStability> dotnets = List.of(
-                rated("m1", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
-                rated("m2", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
-                rated("m5", DOTNET, 4.0, 0, 0.0),
-                rated("m6", DOTNET, 4.0, 0, 0.0));
-        mongoTemplate.insertAll(stabilities);
-        mongoTemplate.insertAll(dotnets);
-
-        // execution
-        OsUpdateTenantStability found = findOne();
-
-        // verifications
-        assertThat(found)
-                .extracting(OsUpdateTenantStability::getWorseDeviceCount, OsUpdateTenantStability::isProblem,
-                        OsUpdateTenantStability::getProblemCause)
-                .containsExactly(2, false, null);
-    }
-
-    @Test
-    void findTenantStabilities_alwaysInstalledWithTheOtherUpdate_installedTogetherIsTheCause() {
-        // setup
-        List<OsUpdateStability> stabilities = List.of(
-                rated("m1", CUMULATIVE, 4.0, 0, 0.0, DOTNET),
-                rated("m2", CUMULATIVE, 4.0, 0, 0.0, DOTNET),
-                rated("m3", CUMULATIVE, 4.0, 0, 0.0, DOTNET));
-        List<OsUpdateStability> dotnets = List.of(
-                rated("m1", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
-                rated("m2", DOTNET, 4.0, 0, 0.0, CUMULATIVE),
-                rated("m3", DOTNET, 4.0, 0, 0.0, CUMULATIVE));
-        mongoTemplate.insertAll(stabilities);
-        mongoTemplate.insertAll(dotnets);
-
-        // execution
-        OsUpdateTenantStability found = findOne();
-
-        // verifications
-        assertThat(found)
-                .extracting(OsUpdateTenantStability::isProblem, OsUpdateTenantStability::getProblemCause)
-                .containsExactly(true, OsUpdateProblemCause.INSTALLED_TOGETHER);
+        assertThat(found.getInstalledTogether())
+                .extracting(OsUpdateInstalledTogether::getIdentifier, OsUpdateInstalledTogether::getShare)
+                .containsExactly(tuple(DOTNET, 0.5));
     }
 
     @Test

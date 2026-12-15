@@ -251,18 +251,8 @@ type OsUpdateTenantStability {
     """10% or more of the rated devices, and at least 2, got worse; or at least 2 devices had a blue screen, too many
     to be chance against `expectedBlueScreenDeviceCount`. Each device counts once, by its latest install."""
     problem: Boolean!
-    """Null when `problem` is false. Each update of `installedTogether` with a share of 0.5 or more is checked apart:
-    THIS_UPDATE when this update's devices without it are a problem too, no problem when they are not but its
-    devices without this update are, and INSTALLED_TOGETHER when too few devices tell them apart."""
-    problemCause: OsUpdateProblemCause
     """Up to 5 updates most often installed in the same go as this one."""
     installedTogether: [OsUpdateInstalledTogether!]!
-}
-
-enum OsUpdateProblemCause {
-    THIS_UPDATE
-    """It cannot be told apart from an update usually installed together with it."""
-    INSTALLED_TOGETHER
 }
 
 type OsUpdateInstalledTogether {

@@ -41,6 +41,4 @@ public class OsUpdateStabilityProperties {
     private int problemMinDevices = 2;
     // ...or when at least problemMinDevices had a blue screen after it, less likely than this at their usual level.
     private double problemSignificance = 0.05;
-    // Another update installed together with this one on this share of its devices may be the cause instead.
-    private double usuallyInstalledTogetherShare = 0.5;
 }

@@ -1,6 +1,5 @@
 package com.openframe.api.schema;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdateProblemCause;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
@@ -735,7 +734,6 @@ class OsUpdateSchemaContractTest {
                 "blueScreenDeviceCount", "Int!",
                 "expectedBlueScreenDeviceCount", "Float!",
                 "problem", "Boolean!",
-                "problemCause", "OsUpdateProblemCause",
                 "installedTogether", "[OsUpdateInstalledTogether!]!");
         Map<String, String> expectedInstalledTogether = Map.of(
                 "identifier", "String!",
@@ -814,7 +812,6 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateInstallResult", OsUpdateInstallResult.class),
                 Arguments.of("OsUpdateStabilityStatus", OsUpdateStabilityStatus.class),
                 Arguments.of("OsUpdateStabilityReasonType", OsUpdateStabilityReasonType.class),
-                Arguments.of("OsUpdateProblemCause", OsUpdateProblemCause.class),
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
                 Arguments.of("OsUpdateOnDeviceStatus", OsUpdateOnDeviceStatus.class),

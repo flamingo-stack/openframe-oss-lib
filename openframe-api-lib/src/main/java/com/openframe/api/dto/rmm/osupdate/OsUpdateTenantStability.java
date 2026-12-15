@@ -20,8 +20,6 @@ public class OsUpdateTenantStability {
     int blueScreenDeviceCount;
     double expectedBlueScreenDeviceCount;
     boolean problem;
-    // Null = no problem.
-    OsUpdateProblemCause problemCause;
     @Builder.Default
     List<OsUpdateInstalledTogether> installedTogether = List.of();
 }
