@@ -28,6 +28,18 @@ describe('MingoWelcome', () => {
     expect(within(row()).getByRole('button', { name: 'All quick actions' })).toBeInTheDocument();
   });
 
+  it('tells what the chat can do as its cards, and keeps every quick action in the row', () => {
+    const cards = actions(6).map((card, i) => ({ ...card, id: `c-${i}`, label: `Command ${i}` }));
+    render(<MingoWelcome quickActions={actions(3)} cards={cards} />);
+    const told = within(suggestions()).getAllByRole('button');
+    expect(told).toHaveLength(6);
+    expect(told[5]).toHaveTextContent('Command 5');
+    fireEvent.click(told[2]);
+    expect(cards[2].onClick).toHaveBeenCalledTimes(1);
+    for (const name of ['Action 0', 'Action 1', 'Action 2'])
+      expect(within(row()).getByRole('button', { name })).toBeInTheDocument();
+  });
+
   it('draws four rows while the actions are read, with nothing to press', () => {
     render(<MingoWelcome quickActions={[]} quickActionsLoading />);
     const rows = within(suggestions()).getAllByRole('button');

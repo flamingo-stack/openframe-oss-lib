@@ -65,6 +65,8 @@ export interface EmptyStateConfig {
   greeting: string | null;
   /** The empty-state chips WITH icons: the playbooks the page and its record are offered (`chipsOf`). */
   quickActions: EmptyStateQuickAction[];
+  /** What the chat can do, its commands as cards under the greeting, in their order. Empty: the first chips stand in. */
+  cards: EmptyStateQuickAction[];
 }
 
 const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
@@ -72,6 +74,7 @@ const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
   icon: null,
   greeting: null,
   quickActions: [],
+  cards: [],
 };
 
 /**
@@ -105,12 +108,17 @@ export async function fetchEmptyStateConfig(
       return EMPTY_STATE_FALLBACK;
     }
     const data = (await res.json()) as
-      (Partial<Omit<EmptyStateConfig, 'quickActions'>> & { playbooks?: EmptyStatePlaybook[] }) | null;
+      | (Partial<Omit<EmptyStateConfig, 'quickActions' | 'cards'>> & {
+          playbooks?: EmptyStatePlaybook[];
+          cards?: EmptyStatePlaybook[];
+        })
+      | null;
     return {
       name: data?.name ?? null,
       icon: data?.icon ?? null,
       greeting: data?.greeting ?? null,
       quickActions: chipsOf(data?.playbooks ?? []),
+      cards: chipsOf(data?.cards ?? []),
     };
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats

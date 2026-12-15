@@ -1553,6 +1553,23 @@ function EmbeddableChatInner({
       }));
     return pageQuickActions ? [...pageQuickActions, ...offered] : offered;
   }, [quickActionsLoading, hostQuickActions, assistant.quickActions, actionAccent, pageQuickActions]);
+  // What the chat can do, as cards: the assistant's commands. A host that brings its own quick actions brings no cards.
+  const cards = useMemo<ReadonlyArray<MingoQuickAction>>(
+    () =>
+      quickActionsLoading || hostQuickActions
+        ? []
+        : assistant.cards.map(({ iconName, iconUrl, iconProps, ...action }) => ({
+            ...action,
+            variant: 'outline' as const,
+            icon: renderQuickActionIcon({
+              name: iconName ?? undefined,
+              url: iconUrl ?? undefined,
+              props: iconProps ?? undefined,
+              accent: actionAccent,
+            }),
+          })),
+    [quickActionsLoading, hostQuickActions, assistant.cards, actionAccent],
+  );
 
   // Dialog-history concerns (archive page, read-only archived conversation,
   // rename/archive/unarchive modals) live in one hook so this component stays
@@ -2356,6 +2373,13 @@ function EmbeddableChatInner({
               },
             }))}
             quickActionsLoading={quickActionsLoading}
+            cards={cards.map(action => ({
+              ...action,
+              onClick: () => {
+                void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: startedByChip(action) });
+                focusComposer();
+              },
+            }))}
             quickActionAccent={actionAccent}
           />
         )}

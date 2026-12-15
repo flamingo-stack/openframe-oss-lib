@@ -41,6 +41,9 @@ export interface MingoWelcomeProps {
   quickActions?: ReadonlyArray<MingoQuickAction>;
   /** The quick actions are still read: the row draws its tags' loading form, so nothing moves when they land. */
   quickActionsLoading?: boolean;
+  /** What the chat can do, told under the greeting (its commands, in their order). Given: these are the cards, and the
+   *  row over the composer holds every quick action. None: the first few quick actions are the cards. */
+  cards?: ReadonlyArray<MingoQuickAction>;
   /** The tint of the quick-action row's own glyph ("All"), see `QuickActionRowProps.accent`. */
   quickActionAccent?: QuickActionAccent;
   /** Appended to the root element. */
@@ -62,12 +65,15 @@ export function MingoWelcome({
   loading: loadingProp = false,
   quickActions = [],
   quickActionsLoading = false,
+  cards = [],
   quickActionAccent,
   className,
 }: MingoWelcomeProps) {
   const inScope = useLoadingScope();
   const loading = inScope || loadingProp;
   const actionsLoading = (inScope || quickActionsLoading) && quickActions.length === 0;
+  // The chat says what it can do: its cards, and every quick action stays in the row.
+  const told = cards.length > 0;
   const { scrollRef, fadeTop, fadeBottom, update: updateScrollFade } = useScrollFade<HTMLDivElement>();
 
   return (
@@ -93,7 +99,10 @@ export function MingoWelcome({
                 <p className="text-ods-text-secondary text-h4">{subtitle ?? DEFAULT_SUBTITLE}</p>
               )}
             </div>
-            <MingoSuggestions actions={quickActions.slice(0, MINGO_SUGGESTION_LIMIT)} loading={actionsLoading} />
+            <MingoSuggestions
+              actions={told ? cards : quickActions.slice(0, MINGO_SUGGESTION_LIMIT)}
+              loading={actionsLoading}
+            />
           </div>
         </div>
         <ScrollFadeOverlay edge="top" visible={fadeTop} className="h-12" />
@@ -101,7 +110,7 @@ export function MingoWelcome({
       </div>
 
       <MingoQuickActionWall
-        quickActions={quickActions.slice(MINGO_SUGGESTION_LIMIT)}
+        quickActions={told ? quickActions : quickActions.slice(MINGO_SUGGESTION_LIMIT)}
         all={quickActions}
         loading={actionsLoading}
         accent={quickActionAccent}
