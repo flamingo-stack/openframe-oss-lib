@@ -59,6 +59,7 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
     }
 
     @Data
+    @Builder
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Resync {

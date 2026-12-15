@@ -9,6 +9,7 @@ import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.FleetMdmClient.DiskEncryptionHosts;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import io.micrometer.core.instrument.MeterRegistry;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,6 +31,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 @ConditionalOnProperty(name = "openframe.fleet-mdm.disk-encryption-resync.enabled", havingValue = "true")
 public class WindowsDiskEncryptionResyncService {
 
@@ -40,23 +42,10 @@ public class WindowsDiskEncryptionResyncService {
     private final WindowsDiskEncryptionHosts windowsDiskEncryptionHosts;
     private final TenantIdProvider tenantIdProvider;
     private final MeterRegistry meterRegistry;
+    @Value("${openframe.fleet-mdm.disk-encryption-resync.max-lift}")
     private final long maxLift;
+    @Value("${openframe.fleet-mdm.disk-encryption-resync.full-resync-after}")
     private final Duration fullResyncAfter;
-
-    public WindowsDiskEncryptionResyncService(
-            WindowsDiskEncryptionSettingsRepository settingsRepository,
-            WindowsDiskEncryptionHosts windowsDiskEncryptionHosts,
-            TenantIdProvider tenantIdProvider,
-            MeterRegistry meterRegistry,
-            @Value("${openframe.fleet-mdm.disk-encryption-resync.max-lift}") long maxLift,
-            @Value("${openframe.fleet-mdm.disk-encryption-resync.full-resync-after}") Duration fullResyncAfter) {
-        this.settingsRepository = settingsRepository;
-        this.windowsDiskEncryptionHosts = windowsDiskEncryptionHosts;
-        this.tenantIdProvider = tenantIdProvider;
-        this.meterRegistry = meterRegistry;
-        this.maxLift = maxLift;
-        this.fullResyncAfter = fullResyncAfter;
-    }
 
     public void resyncIfNeeded(IntegratedTool tool) {
         if (!FleetApiKeyResolver.hasApiToken(tool) || !tenantIdProvider.isTenantRegistered()) {
