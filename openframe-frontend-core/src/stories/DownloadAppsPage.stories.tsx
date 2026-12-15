@@ -46,6 +46,7 @@ const DOWNLOADS: DownloadsPublic = {
   desktop: [
     ...INSTALLERS,
     packageManager('homebrew', 'mac', 'Homebrew', 'brew install --cask openframe-console'),
+    packageManager('winget', 'windows', 'WinGet', 'winget install --id FlamingoAI.OpenFrameConsole'),
     packageManager('chocolatey', 'windows', 'Chocolatey', 'choco install openframe-console -y'),
   ],
   mobile: MOBILE,
