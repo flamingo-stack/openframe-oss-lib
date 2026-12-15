@@ -148,3 +148,28 @@ fn a_file_another_process_held_at_the_start_keeps_its_commands() {
 
     assert_eq!(queue.next().unwrap().request_id, "r-1");
 }
+
+#[test]
+fn the_agent_restarts_for_a_hang_once_a_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    let now = Utc::now();
+
+    assert!(InstallQueue::load(path.clone()).take_hang_restart(now));
+    let queue = InstallQueue::load(path);
+    assert!(!queue.take_hang_restart(now + TimeDelta::hours(23)));
+    assert!(
+        !queue.take_hang_restart(now - TimeDelta::hours(1)),
+        "the clock was set back"
+    );
+    assert!(queue.take_hang_restart(now + TimeDelta::hours(24)));
+}
+
+#[test]
+fn the_agent_does_not_restart_for_a_hang_it_cannot_write_down() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocker = dir.path().join("not-a-dir");
+    std::fs::write(&blocker, b"x").unwrap();
+
+    assert!(!InstallQueue::load(blocker.join("q.json")).take_hang_restart(Utc::now()));
+}

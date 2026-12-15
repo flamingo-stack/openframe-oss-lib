@@ -4,7 +4,7 @@ use super::model::{
     ManagementSignals, RebootPending, RebootSignals, StabilitySignals, WindowsInventory,
     HISTORY_WINDOW,
 };
-use super::{cim, event_log, wua};
+use super::{cim, event_log, pause, wua};
 
 const WU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
 const WU_UX_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
@@ -79,6 +79,7 @@ pub fn read_inventory() -> WindowsInventory {
         defender: machine::defender(),
         bitlocker: cim::bitlocker(),
         write_filter,
+        pause_lifted_at: pause::lifted_at(),
         read_at: chrono::Utc::now(),
         read_duration_ms: started.elapsed().as_millis() as u64,
     }

@@ -99,10 +99,13 @@ fn update_state(
             && !update.browse_only
             && !update.is_upgrade()
     });
+    let paused_until = inventory.paused_until();
     UpdateState {
         reboot_pending: inventory.reboot_pending,
         patch_state: match (confidence, behind, scan_state) {
             (ListConfidence::Confirmed, true, _) => PatchState::UpdatesAvailable,
+            // Windows offers nothing while updates are paused.
+            _ if paused_until.is_some() => PatchState::Unknown,
             (ListConfidence::Confirmed, false, ScanState::Fresh | ScanState::Aging) => {
                 PatchState::UpToDate
             }
@@ -126,6 +129,8 @@ fn update_state(
             cluster_node: system.cluster_node,
             defender: inventory.defender.as_ref().ok().cloned().flatten(),
             update_services: inventory.management.update_services.as_ref().ok().cloned(),
+            paused_until: paused_until.map(|until| until.trunc_subsecs(0)),
+            pause_lifted_at: inventory.pause_lifted_at.map(|at| at.trunc_subsecs(0)),
             history: history(inventory),
         },
     }

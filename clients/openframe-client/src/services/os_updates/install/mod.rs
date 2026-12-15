@@ -7,13 +7,15 @@ use std::time::Instant;
 use chrono::{DateTime, TimeDelta, Utc};
 use tokio::sync::Notify;
 use tokio::time::{sleep, Duration};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use crate::models::{
     os_update_install_result_subject, OsUpdateInstallOutcome, OsUpdateInstallResultMessage,
 };
 use crate::services::nats_message_publisher::NatsMessagePublisher;
-use crate::services::os_updates::update::{InstallReport, OsUpdater, RestartAnswer, RestartError};
+use crate::services::os_updates::update::{
+    Hang, InstallReport, OnHung, OsUpdater, RestartAnswer, RestartError,
+};
 use crate::services::result_store::ResultStore;
 use crate::services::status_outbox::StatusOutbox;
 use crate::utils::server_clock::{ClockReading, ServerClock};
@@ -46,7 +48,7 @@ pub struct InstallWorker {
     clock: ServerClock,
     results: Sink,
     /// The results of the next command that could not be kept for sending yet.
-    unsent: Arc<Mutex<Vec<OsUpdateInstallResultMessage>>>,
+    unsent: Arc<Mutex<Option<Unsent>>>,
     restart_grace: Duration,
 }
 
@@ -55,6 +57,12 @@ enum Sink {
     Outbox(Arc<StatusOutbox>),
     #[cfg(test)]
     Memory(Arc<std::sync::Mutex<tests::Published>>),
+}
+
+/// The results of a command, of which the first `kept` are in the outbox.
+struct Unsent {
+    results: Vec<OsUpdateInstallResultMessage>,
+    kept: usize,
 }
 
 /// What the worker does after a step.
@@ -66,6 +74,14 @@ enum Then {
     WaitForCommand,
     /// Windows hangs: the agent restarts to be free of it.
     WaitForRestart,
+}
+
+/// Whether the agent may restart Windows before a moment.
+enum Allowed {
+    Now,
+    /// It restarted Windows lately; before that moment it may again.
+    Later,
+    Never,
 }
 
 enum Restart {
@@ -118,8 +134,14 @@ impl InstallWorker {
     }
 
     async fn step(&self) -> Then {
-        if self.updater.hung() {
-            return Then::WaitForRestart;
+        match self.updater.hang() {
+            Some(Hang::AgentRestarts) => return Then::WaitForRestart,
+            Some(Hang::Stays) => {
+                if let Some(then) = self.give_up().await {
+                    return then;
+                }
+            }
+            None => {}
         }
         let command = self.queue.next();
         if command.is_none() && self.queue.restarts().owed_until.is_none() {
@@ -135,9 +157,9 @@ impl InstallWorker {
         let Some(command) = command else {
             return self.owed_restart(clock).await;
         };
-        let unsent = std::mem::take(&mut *self.unsent());
-        if !unsent.is_empty() {
-            return self.finish(&command, unsent).await;
+        let unsent = self.unsent().take();
+        if let Some(unsent) = unsent {
+            return self.send(&command, unsent).await;
         }
         if let Some(reason) = start_refused(&command, clock) {
             return self.settle(&command, NotStarted, reason, clock).await;
@@ -158,6 +180,34 @@ impl InstallWorker {
             }
             Next::RestartFirst => self.restart_first(&command, clock).await,
         }
+    }
+
+    /// Windows hangs and a restart of the agent did not help: no restart is owed any more and the
+    /// next command is answered. `None`: there is no command.
+    async fn give_up(&self) -> Option<Then> {
+        let restarts = self.queue.restarts();
+        if restarts.owed_until.is_some() {
+            let none_owed = Restarts {
+                owed_until: None,
+                ..restarts
+            };
+            if let Err(e) = self.queue.set_restarts(none_owed) {
+                error!("Cannot write down that no restart is owed: {e:#}");
+                return Some(Then::Wait(RETRY));
+            }
+        }
+        let command = self.queue.next()?;
+        warn!(request_id = %command.request_id, "Windows Update hangs: the OS updates are given up");
+        let unsent = self.unsent().take();
+        let unsent = unsent.unwrap_or_else(|| Unsent {
+            results: every_update(
+                &command,
+                OsUpdateInstallOutcome::Failed,
+                "WINDOWS_UPDATE_HUNG",
+            ),
+            kept: 0,
+        });
+        Some(self.send(&command, unsent).await)
     }
 
     async fn install(&self, command: &InstallCommand, now: DateTime<Utc>) -> Answer {
@@ -205,6 +255,8 @@ impl InstallWorker {
                     let results = settled(command, &states, outcome, reason);
                     return self.finish(command, results).await;
                 }
+                // The next step waits for the agent's restart or gives the command up.
+                Err(_) if self.updater.hang().is_some() => return Then::Next,
                 Err(e) if clock.now < start_bound(command) + ANSWER_WINDOW => {
                     info!(request_id = %command.request_id, error = ?e, "Windows cannot say what it installed, asking again later");
                     return Then::Wait(RETRY);
@@ -219,19 +271,22 @@ impl InstallWorker {
     /// Windows waits for a restart before it installs anything.
     async fn restart_first(&self, command: &InstallCommand, clock: ClockReading) -> Then {
         let owed_until = restart_until(command);
-        if self.may_restart(owed_until, clock) {
-            match self.restart(clock).await {
+        let owed = match self.restart_allowed(owed_until, clock) {
+            Allowed::Now => match self.restart(clock).await {
                 Restart::Started | Restart::NotNeeded => return Then::Wait(RETRY),
-                Restart::NotNow => {
-                    let owed = Restarts {
-                        owed_until,
-                        ..self.queue.restarts()
-                    };
-                    if let Err(e) = self.queue.set_restarts(owed) {
-                        error!("Cannot write down that a restart is owed: {e:#}");
-                    }
-                }
-                Restart::Never => {}
+                Restart::NotNow => true,
+                Restart::Never => false,
+            },
+            Allowed::Later => true,
+            Allowed::Never => false,
+        };
+        if owed {
+            let owed = Restarts {
+                owed_until,
+                ..self.queue.restarts()
+            };
+            if let Err(e) = self.queue.set_restarts(owed) {
+                error!("Cannot write down that a restart is owed: {e:#}");
             }
         }
         self.settle(command, NotStarted, "RESTART_FIRST", clock)
@@ -244,11 +299,13 @@ impl InstallWorker {
         if clock_wrong(clock) {
             return Then::Wait(RETRY);
         }
-        if self.may_restart(restarts.owed_until, clock) {
-            match self.restart(clock).await {
+        match self.restart_allowed(restarts.owed_until, clock) {
+            Allowed::Now => match self.restart(clock).await {
                 Restart::Started | Restart::NotNow => return Then::Wait(RETRY),
                 Restart::NotNeeded | Restart::Never => {}
-            }
+            },
+            Allowed::Later => return Then::Wait(RETRY),
+            Allowed::Never => {}
         }
         let none_owed = Restarts {
             owed_until: None,
@@ -264,15 +321,19 @@ impl InstallWorker {
     }
 
     /// Only while the policy and the window let it, grace included, and not soon after another.
-    fn may_restart(&self, until: Option<DateTime<Utc>>, clock: ClockReading) -> bool {
-        let stuck = self
-            .queue
-            .restarts()
-            .last
-            .is_some_and(|last| clock.now - last < STUCK_RESTART);
-        !stuck
-            && !clock_wrong(clock)
-            && until.is_some_and(|until| clock.now + self.restart_grace < until)
+    fn restart_allowed(&self, until: Option<DateTime<Utc>>, clock: ClockReading) -> Allowed {
+        let Some(until) = until.filter(|_| !clock_wrong(clock)) else {
+            return Allowed::Never;
+        };
+        let last = self.queue.restarts().last;
+        let from = last.map_or(clock.now, |last| clock.now.max(last + STUCK_RESTART));
+        if from + self.restart_grace >= until {
+            Allowed::Never
+        } else if from > clock.now {
+            Allowed::Later
+        } else {
+            Allowed::Now
+        }
     }
 
     /// Restarts Windows only while nobody is signed in. Written down right before Windows is
@@ -295,9 +356,14 @@ impl InstallWorker {
             .restart_unattended(self.restart_grace, asking)
             .await
         {
-            Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway) => {
+            Ok(RestartAnswer::Started) => {
                 info!("Windows restarts for the OS updates");
                 return Restart::Started;
+            }
+            // Someone may still cancel it: what was owed stays owed until it came.
+            Ok(RestartAnswer::AlreadyUnderway) => {
+                info!("Windows is about to restart already");
+                Restart::Started
             }
             Err(RestartError::Server | RestartError::NotManageable) => Restart::Never,
             Err(RestartError::NotNeeded) => Restart::NotNeeded,
@@ -314,18 +380,23 @@ impl InstallWorker {
         restart
     }
 
-    fn unsent(&self) -> std::sync::MutexGuard<'_, Vec<OsUpdateInstallResultMessage>> {
+    fn unsent(&self) -> std::sync::MutexGuard<'_, Option<Unsent>> {
         self.unsent.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Sends the results and marks the command done; one that cannot be kept for sending leaves
-    /// them all to be sent again.
     async fn finish(
         &self,
         command: &InstallCommand,
         results: Vec<OsUpdateInstallResultMessage>,
     ) -> Then {
-        for result in &results {
+        self.send(command, Unsent { results, kept: 0 }).await
+    }
+
+    /// Sends the results and marks the command done; one that cannot be kept for sending leaves
+    /// itself and the ones after it to be sent again.
+    async fn send(&self, command: &InstallCommand, unsent: Unsent) -> Then {
+        let Unsent { results, kept } = unsent;
+        for (index, result) in results.iter().enumerate().skip(kept) {
             info!(
                 request_id = %result.request_id,
                 identifier = %result.identifier,
@@ -334,7 +405,10 @@ impl InstallWorker {
                 "OS update install result"
             );
             if !self.results.publish(&command.machine_id, result).await {
-                *self.unsent() = results;
+                *self.unsent() = Some(Unsent {
+                    results,
+                    kept: index,
+                });
                 return Then::Wait(RETRY);
             }
         }
@@ -350,6 +424,22 @@ impl InstallWorker {
             }
         }
     }
+}
+
+/// What the updater does when Windows hangs: `restart_agent`, at most once a day.
+pub fn on_hung(
+    queue: Arc<InstallQueue>,
+    restart_agent: impl Fn() + Send + Sync + 'static,
+) -> OnHung {
+    Arc::new(move || {
+        let restarts = queue.take_hang_restart(Utc::now());
+        if restarts {
+            restart_agent();
+        } else {
+            error!("Windows Update hangs again: the agent does not restart for it");
+        }
+        restarts
+    })
 }
 
 /// Until when the agent may restart the device for the command; `None`: its user does.

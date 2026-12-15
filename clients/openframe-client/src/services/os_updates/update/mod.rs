@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::{oneshot, Mutex};
 use tokio::time::timeout;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 pub use crate::platform::os_updates::windows::RestartAnswer;
 use crate::platform::os_updates::windows::{
@@ -16,7 +16,6 @@ use crate::platform::os_updates::windows::{
 };
 use crate::services::agent_work::{AgentWork, RestartSignals};
 use crate::utils::in_progress::{InProgress, InProgressGuard, InProgressView};
-use crate::utils::latch::Latch;
 
 const LIMITS: Limits = Limits {
     states: Duration::from_secs(10 * 60),
@@ -212,10 +211,21 @@ pub struct OsUpdater {
     signals: RestartSignals,
     busy: AgentWork,
     limits: Limits,
-    /// A step ran past its limit and may keep its turn for ever: only an agent restart frees it.
-    hung: Latch,
-    on_hung: Arc<dyn Fn() + Send + Sync>,
+    hang: Arc<std::sync::Mutex<Option<Hang>>>,
+    on_hung: OnHung,
 }
+
+/// A step ran past its limit and keeps its turn until Windows answers, which may be never.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hang {
+    /// The agent restarts to be free of it.
+    AgentRestarts,
+    /// The agent restarted for one lately, and Windows hangs again.
+    Stays,
+}
+
+/// Called each time a step runs past its limit; `true`: the agent restarts for it.
+pub type OnHung = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl OsUpdater {
     /// `signals.windows_restart` is set here when Windows accepts a restart; everything that
@@ -233,19 +243,30 @@ impl OsUpdater {
             signals,
             busy,
             limits: LIMITS,
-            hung: Latch::default(),
-            on_hung: Arc::new(|| {}),
+            hang: Arc::default(),
+            on_hung: Arc::new(|| false),
         }
     }
 
-    /// `on_hung` is called each time a step runs past its limit.
-    pub fn on_hung(mut self, on_hung: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn on_hung(mut self, on_hung: OnHung) -> Self {
         self.on_hung = on_hung;
         self
     }
 
-    pub fn hung(&self) -> bool {
-        self.hung.is_set()
+    pub fn hang(&self) -> Option<Hang> {
+        let mut hang = self.hang.lock().unwrap_or_else(PoisonError::into_inner);
+        if *hang == Some(Hang::Stays) && self.turn.try_lock().is_ok() {
+            info!("Windows answered after all: OS updates go on");
+            *hang = None;
+        }
+        *hang
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_limit(mut self, limit: Duration) -> Self {
+        self.limits.states = limit;
+        self.limits.install = limit;
+        self
     }
 
     /// Downloads what is missing, then installs. Restarts nothing. No batch starts past
@@ -412,8 +433,15 @@ impl OsUpdater {
             Ok(Err(_)) => Err(UpdateError::Internal),
             Err(_) => {
                 error!("Windows has not answered the {name} of OS updates within {limit:?}");
-                self.hung.set();
-                (self.on_hung)();
+                let restarts = (self.on_hung)();
+                let mut hang = self.hang.lock().unwrap_or_else(PoisonError::into_inner);
+                if *hang != Some(Hang::AgentRestarts) {
+                    *hang = Some(if restarts {
+                        Hang::AgentRestarts
+                    } else {
+                        Hang::Stays
+                    });
+                }
                 Err(UpdateError::StillRunning)
             }
         }
@@ -435,6 +463,7 @@ pub(crate) fn updater_over(machine: Arc<dyn Machine>, upgrades: InProgressView) 
     use crate::services::execution_service::ExecutionService;
     use crate::services::tool_ops::ToolOps;
     use crate::services::tool_run_manager::ClientUpdatePendingFlag;
+    use crate::utils::latch::Latch;
 
     let client_update = ClientUpdatePendingFlag::default();
     OsUpdater::new(

@@ -68,9 +68,7 @@ impl OsUpdatesReportRunManager {
         let patching = self.patching;
         tokio::spawn(run(
             self.publisher.clone(),
-            settled(os_updates::read_from, move |manageability| {
-                auto_update::settle(patching, manageability)
-            }),
+            settled(patching, os_updates::read_from, auto_update::settle),
             move || patching.then(os_updates::read_stability).flatten(),
             os_updates::refresh_defender_definitions,
             self.wake.clone(),
@@ -227,15 +225,18 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     }
 }
 
-/// `read`, and what it says of who manages the device is settled at once; read again when that
-/// changed what Windows offers.
+/// `read`, after who manages the device is settled: a pause is lifted before Microsoft is asked, so
+/// one search is enough. Read again when that changed what Windows offers.
 fn settled(
+    patching: bool,
     read: impl Fn(Source) -> Option<OsUpdates> + Clone,
-    settle: impl Fn(&Manageability) -> bool + Clone,
+    settle: impl Fn(bool, &Manageability) -> bool + Clone,
 ) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
     move |from| {
-        let found = read(from)?;
-        if settle(&found.1) {
+        let found = read(Source::Cache)?;
+        let changed = settle(patching, &found.1);
+        let search = from == Source::Online && found.1 == Manageability::Manageable;
+        if changed || search {
             return read(from);
         }
         Some(found)

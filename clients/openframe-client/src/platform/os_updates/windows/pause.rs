@@ -1,5 +1,7 @@
 use std::io;
+use std::sync::{Mutex, PoisonError};
 
+use chrono::{DateTime, Utc};
 use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
@@ -14,9 +16,20 @@ const PAUSE_VALUES: [&str; 6] = [
     "PauseQualityUpdatesEndTime",
 ];
 
+static LIFTED_AT: Mutex<Option<DateTime<Utc>>> = Mutex::new(None);
+
 /// Ends the pause a user set in Settings; `Ok(false)` when there is none.
 pub fn lift_pause() -> io::Result<bool> {
-    lift_pause_in(&RegKey::predef(HKEY_LOCAL_MACHINE), UX_SETTINGS)
+    let lifted = lift_pause_in(&RegKey::predef(HKEY_LOCAL_MACHINE), UX_SETTINGS)?;
+    if lifted {
+        *LIFTED_AT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Utc::now());
+    }
+    Ok(lifted)
+}
+
+/// When the agent last ended a pause, since it started.
+pub(super) fn lifted_at() -> Option<DateTime<Utc>> {
+    *LIFTED_AT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn lift_pause_in(root: &RegKey, path: &str) -> io::Result<bool> {

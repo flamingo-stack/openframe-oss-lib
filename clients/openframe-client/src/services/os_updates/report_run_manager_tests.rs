@@ -650,37 +650,67 @@ async fn a_scan_whose_read_failed_is_still_owed() {
     running.abort();
 }
 
-#[test]
-fn every_read_settles_whose_updates_they_are() {
-    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let settled_for = seen.clone();
-
+/// What a settled source read and settled, in order.
+fn settled_reads(
+    patching: bool,
+    from: Source,
+    manageability: Manageability,
+    changed: bool,
+) -> (Vec<Source>, Vec<(bool, Manageability)>) {
+    let reads = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let settles = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (read, settle) = (reads.clone(), settles.clone());
     let source = settled(
-        |from| (from == Source::Cache).then(|| (manageable(), Manageability::Manageable)),
-        move |manageability: &Manageability| {
-            settled_for.lock().unwrap().push(manageability.clone());
-            false
+        patching,
+        move |from| {
+            read.lock().unwrap().push(from);
+            Some((manageable(), manageability.clone()))
+        },
+        move |patching, manageability: &Manageability| {
+            let mut settles = settle.lock().unwrap();
+            settles.push((patching, manageability.clone()));
+            changed
         },
     );
+    assert!(source(from).is_some());
+    let reads = reads.lock().unwrap().clone();
+    let settles = settles.lock().unwrap().clone();
+    (reads, settles)
+}
 
-    assert!(source(Source::Cache).is_some());
-    assert!(source(Source::Online).is_none());
-    assert_eq!(*seen.lock().unwrap(), [Manageability::Manageable]);
+fn managed_elsewhere() -> Manageability {
+    Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Wsus],
+    }
 }
 
 #[test]
-fn a_lifted_pause_is_read_behind() {
-    let reads = Arc::new(AtomicU32::new(0));
-    let count = reads.clone();
+fn every_read_settles_whose_updates_they_are() {
+    for patching in [true, false] {
+        for whose in [Manageability::Manageable, managed_elsewhere()] {
+            let (reads, settles) = settled_reads(patching, Source::Cache, whose.clone(), false);
+            assert_eq!(reads, [Source::Cache]);
+            assert_eq!(settles, [(patching, whose)]);
+        }
+    }
+}
 
-    let source = settled(
-        move |_| {
-            count.fetch_add(1, Ordering::SeqCst);
-            readable()
-        },
-        |_: &Manageability| true,
-    );
+#[test]
+fn a_lifted_pause_is_read_behind_and_microsoft_is_asked_once_after_it() {
+    let reads = |from, changed| settled_reads(true, from, Manageability::Manageable, changed).0;
 
-    assert!(source(Source::Cache).is_some());
-    assert_eq!(reads.load(Ordering::SeqCst), 2);
+    assert_eq!(reads(Source::Cache, true), [Source::Cache, Source::Cache]);
+    for changed in [true, false] {
+        assert_eq!(
+            reads(Source::Online, changed),
+            [Source::Cache, Source::Online]
+        );
+    }
+}
+
+#[test]
+fn microsoft_is_not_asked_for_a_device_someone_else_manages() {
+    let (reads, _) = settled_reads(true, Source::Online, managed_elsewhere(), false);
+
+    assert_eq!(reads, [Source::Cache]);
 }

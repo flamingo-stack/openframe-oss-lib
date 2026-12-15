@@ -18,8 +18,8 @@ enum Action {
 pub(super) fn settle(install_enabled: bool, manageability: &Manageability) -> bool {
     match action(install_enabled, manageability) {
         Action::TakeOver => {
-            take_over();
-            lift_pause()
+            // Without it Windows would install what is resumed on its own schedule.
+            take_over() && lift_pause()
         }
         Action::GiveBack => {
             give_back();
@@ -53,7 +53,8 @@ fn lift_pause() -> bool {
     }
 }
 
-fn take_over() {
+/// `true`: they are off.
+fn take_over() -> bool {
     let taken = || -> io::Result<bool> {
         if os_updates::auto_update_taken_over()? {
             return Ok(false);
@@ -64,8 +65,12 @@ fn take_over() {
     match taken() {
         Ok(true) => info!("Windows' own automatic updates are off: OpenFrame installs them"),
         Ok(false) => {}
-        Err(e) => warn!("Windows' own automatic updates could not be turned off: {e}"),
+        Err(e) => {
+            warn!("Windows' own automatic updates could not be turned off: {e}");
+            return false;
+        }
     }
+    true
 }
 
 fn action(install_enabled: bool, manageability: &Manageability) -> Action {

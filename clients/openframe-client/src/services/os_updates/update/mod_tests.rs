@@ -9,6 +9,7 @@ use crate::services::execution_service::ExecutionService;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ClientUpdatePendingFlag;
 use crate::test_support::wait_until;
+use crate::utils::latch::Latch;
 
 struct Agent {
     updater: Arc<OsUpdater>,
@@ -436,7 +437,7 @@ async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps
     let answer = agent.updater.install(vec![id(LCU)], false, None).await;
 
     assert!(matches!(answer, Err(UpdateError::StillRunning)));
-    assert!(agent.updater.hung());
+    assert_eq!(agent.updater.hang(), Some(Hang::Stays));
     assert!(
         agent.installs.view().is_active(),
         "the agent restart, self-update and uninstall wait within the hold"
@@ -648,14 +649,20 @@ async fn an_unattended_restart_asks_windows_whether_one_is_still_coming() {
     });
     coming.windows_restart.expect(Duration::from_secs(60));
     assert_eq!(
-        coming.updater.restart_unattended(Duration::ZERO, || true).await,
+        coming
+            .updater
+            .restart_unattended(Duration::ZERO, || true)
+            .await,
         Ok(RestartAnswer::AlreadyUnderway)
     );
 
     let cancelled = agent(waiting_for_a_restart());
     cancelled.windows_restart.expect(Duration::from_secs(60));
     assert_eq!(
-        cancelled.updater.restart_unattended(Duration::ZERO, || true).await,
+        cancelled
+            .updater
+            .restart_unattended(Duration::ZERO, || true)
+            .await,
         Ok(RestartAnswer::Started),
         "someone cancelled the one the agent remembers"
     );
@@ -758,12 +765,28 @@ async fn any_step_past_its_limit_asks_for_an_agent_restart() {
     updater.limits.states = Duration::from_millis(20);
     updater.on_hung = Arc::new(move || {
         count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        true
     });
 
     let answer = agent.updater.states(vec![id(LCU)]).await;
 
     assert!(matches!(answer, Err(UpdateError::StillRunning)));
-    assert!(agent.updater.hung());
+    assert_eq!(agent.updater.hang(), Some(Hang::AgentRestarts));
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
     release.send(()).unwrap();
+}
+
+#[tokio::test]
+async fn a_hang_the_agent_does_not_restart_for_ends_when_windows_answers() {
+    let (machine, release) = held(with_offered_lcu());
+    let mut agent = agent(machine);
+    Arc::get_mut(&mut agent.updater).unwrap().limits.states = Duration::from_millis(20);
+
+    let answer = agent.updater.states(vec![id(LCU)]).await;
+
+    assert!(matches!(answer, Err(UpdateError::StillRunning)));
+    assert_eq!(agent.updater.hang(), Some(Hang::Stays));
+    release.send(()).unwrap();
+    agent.turn_free().await;
+    assert_eq!(agent.updater.hang(), None);
 }
