@@ -157,6 +157,7 @@ impl Device {
             results: Sink::Memory(published.clone()),
             unsent: Arc::default(),
             prompt_checked: Arc::default(),
+            prompt_confirmed: Arc::default(),
             restart_grace: Duration::ZERO,
             wake_chat: Arc::new(move || *chats.lock().unwrap() += 1),
             chat_start: Duration::ZERO,
@@ -748,6 +749,18 @@ async fn a_user_at_work_offline_is_asked_once_after_the_connection_is_back() {
 }
 
 #[tokio::test]
+async fn offline_with_nobody_at_work_the_ask_is_kept_so_that_the_deadline_starts() {
+    let device = Device::new(world(restart_first()));
+    device.worker.queue.set_prompt(Some(owed("r-1"))).unwrap();
+    device.published.lock().unwrap().offline = true;
+
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.asked().len(), 1);
+    assert!(device.worker.queue.prompt().unwrap().seen_at.is_none());
+}
+
+#[tokio::test]
 async fn a_connection_lost_while_the_chat_starts_leaves_the_prompt_to_be_shown() {
     let mut device = Device::new(someone_at(world(restart_first())));
     device.worker.queue.set_prompt(Some(owed("r-1"))).unwrap();
@@ -771,6 +784,10 @@ async fn a_prompt_for_a_restart_already_made_does_not_stand_for_the_next_one() {
     };
     let device = Device::new(someone_at(world(lcu_then_restart())));
     device.worker.queue.set_prompt(Some(over)).unwrap();
+    device.machine.session.world().gate.reboot_pending = RebootPending::Unknown;
+    assert_eq!(device.step().await, Then::Wait(RETRY), "just started");
+    assert!(device.worker.queue.prompt().is_some());
+    device.machine.session.world().gate.reboot_pending = RebootPending::No;
     device.accept_under("r-1", &[LCU], in_an_hour(), None);
     device.published.lock().unwrap().refused = 1;
     assert_eq!(

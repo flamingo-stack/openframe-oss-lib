@@ -1,6 +1,7 @@
 mod queue;
 mod results;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -65,6 +66,8 @@ pub struct InstallWorker {
     unsent: Arc<Mutex<Option<Unsent>>>,
     /// When Windows was last asked whether a waiting prompt still holds.
     prompt_checked: Arc<Mutex<Option<Instant>>>,
+    /// Windows has said since the agent started whether the prompt it left is still owed.
+    prompt_confirmed: Arc<AtomicBool>,
     restart_grace: Duration,
     /// Starts the chat, so that the user sees the prompt.
     wake_chat: Arc<dyn Fn() + Send + Sync>,
@@ -134,6 +137,7 @@ impl InstallWorker {
             ),
             unsent: Arc::default(),
             prompt_checked: Arc::default(),
+            prompt_confirmed: Arc::default(),
             restart_grace: RESTART_GRACE,
             wake_chat,
             chat_start: CHAT_START,
@@ -180,13 +184,15 @@ impl InstallWorker {
                 Then::Wait(HANG_CHECK)
             };
         }
-        let Some(clock) = self.clock.read() else {
+        let Some(mut clock) = self.clock.read() else {
             return Then::Wait(CLOCK_WAIT);
         };
-        if let (Some(_), Some(prompt), true) = (&command, &prompt, self.never_checked()) {
+        let confirmed = self.prompt_confirmed.load(Ordering::Relaxed);
+        if let (Some(_), Some(prompt), false) = (&command, &prompt, confirmed) {
             // After an install Windows waits for a restart again, and an old prompt would pass for
             // one that asks for it.
             self.prompt_over(prompt).await;
+            clock = self.clock.read().unwrap_or(clock);
         }
         let Some(command) = command else {
             if owed {
@@ -434,15 +440,19 @@ impl InstallWorker {
     /// The ASKED is sent once, at once, so that the policy's deadline runs; the chat shows it once
     /// someone works at the device. Asking again is the backend's: an ASK command owes a new prompt.
     /// One shown long ago and still owed, with no answer that brought an ASK, is asked again.
-    /// Offline nobody is asked: the chat would hear of it at any time later, and more than once.
+    /// Offline a user at work is not asked yet: the chat would hear of it at any time later, and more
+    /// than once.
     async fn ask(&self, prompt: Prompt, clock: ClockReading) -> Then {
-        if self.updater.restart_coming() || !self.results.connected().await {
+        if self.updater.restart_coming() {
             return Then::Wait(RETRY);
         }
         let stale = prompt
             .seen_at
             .is_some_and(|seen_at| clock.now - seen_at >= SHOW_AGAIN);
         let to_show = (prompt.seen_at.is_none() || stale) && self.updater.someone_at_work();
+        if to_show && !self.results.connected().await {
+            return Then::Wait(RETRY);
+        }
         if prompt.sent && !to_show {
             if self.check_due() {
                 if let Some(then) = self.prompt_over(&prompt).await {
@@ -505,20 +515,12 @@ impl InstallWorker {
         }
     }
 
-    fn prompt_checked(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
-        self.prompt_checked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Windows has not said since the agent started whether the prompt it left is still owed.
-    fn never_checked(&self) -> bool {
-        self.prompt_checked().is_none()
-    }
-
     /// Whether Windows is asked again about a prompt that waits: about once a `SHOWN_CHECK`.
     fn check_due(&self) -> bool {
-        let mut checked = self.prompt_checked();
+        let mut checked = self
+            .prompt_checked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if checked.is_some_and(|at| at.elapsed() < SHOWN_CHECK) {
             return false;
         }
@@ -534,7 +536,7 @@ impl InstallWorker {
             needed,
             Ok(()) | Err(RestartError::NotNeeded | RestartError::NotManageable)
         ) {
-            *self.prompt_checked() = Some(Instant::now());
+            self.prompt_confirmed.store(true, Ordering::Relaxed);
         }
         match needed {
             Ok(()) => None,
