@@ -1,6 +1,5 @@
 package com.openframe.data.service.mdm;
 
-import com.openframe.data.document.device.BitLockerConversionStatus;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.mdm.HostDiskEncryptionFacts;
@@ -16,6 +15,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_BITLOCKER_ON;
 import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_CONVERSION_STATUS;
@@ -28,7 +28,6 @@ import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_R
 import static com.openframe.data.service.machine.MachineFields.MDM_ENROLLMENT;
 import static com.openframe.data.service.machine.MachineFields.MDM_ENROLLMENT_FLEET_UPDATED_AT;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
-import static org.apache.commons.lang3.StringUtils.trimToNull;
 
 @Slf4j
 @Service
@@ -48,16 +47,13 @@ public class DeviceMdmStateRecorder {
             log.info("No machineId={} of tenantId={} for its Fleet MDM state", machineId, tenantId);
             return false;
         }
-        DeviceMdmEnrollment previous = machine.getMdmEnrollment();
-        DeviceMdmEnrollment enrollment = MdmEnrollmentResolver.resolve(facts, previous);
-        Integer protectionStatus = facts.getBitLockerProtectionStatus();
-        Integer conversion = facts.getBitLockerConversionStatus();
-        Boolean bitLockerOn = BitLockerFacts.bitLockerOn(protectionStatus);
-        BitLockerConversionStatus conversionStatus = BitLockerFacts.conversionStatus(conversion);
+        DeviceMdmEnrollment enrollment = Optional.ofNullable(machine.getMdmEnrollment())
+                .orElseGet(DeviceMdmEnrollment::new)
+                .after(facts);
         MachineUpdate update = machineUpdate()
                 .set(MDM_ENROLLMENT, enrollment)
-                .set(DISK_ENCRYPTION_BITLOCKER_ON, bitLockerOn)
-                .set(DISK_ENCRYPTION_CONVERSION_STATUS, conversionStatus);
+                .set(DISK_ENCRYPTION_BITLOCKER_ON, facts.bitLockerOn().orElse(null))
+                .set(DISK_ENCRYPTION_CONVERSION_STATUS, facts.conversionStatus().orElse(null));
         Instant fleetUpdatedAt = facts.getFleetUpdatedAt();
         boolean recorded = updateIfNewer(tenantId, machineId, MDM_ENROLLMENT_FLEET_UPDATED_AT, fleetUpdatedAt, update);
         if (recorded) {
@@ -67,26 +63,20 @@ public class DeviceMdmStateRecorder {
     }
 
     public boolean recordDiskEncryption(String tenantId, String machineId, HostDiskEncryptionFacts facts) {
-        boolean removed = facts.isRemoved();
-        Instant keyStoredAt = removed ? null : facts.getKeyStoredAt();
-        String clientError = facts.getClientError();
-        String error = removed ? null : trimToNull(clientError);
-        String keyProtectorId = facts.getKeyProtectorId();
-        String keyId = removed ? null : trimToNull(keyProtectorId);
-        boolean required = !removed && facts.isRequired();
+        Optional<Instant> keyStoredAt = facts.recoveryKeyStoredAt();
         Instant fleetUpdatedAt = facts.getFleetUpdatedAt();
         MachineUpdate update = machineUpdate()
-                .set(DISK_ENCRYPTION_REQUIRED, required)
-                .set(DISK_ENCRYPTION_ERROR, error)
-                .set(DISK_ENCRYPTION_RECOVERY_KEY_STORED, keyStoredAt != null)
-                .set(DISK_ENCRYPTION_RECOVERY_KEY_STORED_AT, keyStoredAt)
-                .set(DISK_ENCRYPTION_KEY_PROTECTOR_ID, keyId)
+                .set(DISK_ENCRYPTION_REQUIRED, facts.encryptionRequired())
+                .set(DISK_ENCRYPTION_ERROR, facts.error().orElse(null))
+                .set(DISK_ENCRYPTION_RECOVERY_KEY_STORED, keyStoredAt.isPresent())
+                .set(DISK_ENCRYPTION_RECOVERY_KEY_STORED_AT, keyStoredAt.orElse(null))
+                .set(DISK_ENCRYPTION_KEY_PROTECTOR_ID, facts.recoveryKeyId().orElse(null))
                 .set(DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT, fleetUpdatedAt);
         boolean recorded = updateIfNewer(tenantId, machineId, DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT, fleetUpdatedAt,
                 update);
         if (recorded) {
             log.info("Disk encryption of machineId={} tenantId={}: required={}, recoveryKeyStored={}", machineId,
-                    tenantId, required, keyStoredAt != null);
+                    tenantId, facts.encryptionRequired(), keyStoredAt.isPresent());
         }
         return recorded;
     }

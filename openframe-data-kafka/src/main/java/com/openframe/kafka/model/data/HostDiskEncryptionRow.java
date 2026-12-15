@@ -21,13 +21,18 @@ public class HostDiskEncryptionRow {
     boolean deleted;
 
     public static Optional<HostDiskEncryptionRow> read(CommonDebeziumMessage message) {
-        return FleetCdcRow.read(message, TABLE).map(HostDiskEncryptionRow::of);
+        return FleetHostRowChange.read(message, TABLE).map(HostDiskEncryptionRow::of);
     }
 
-    private static HostDiskEncryptionRow of(FleetCdcRow row) {
-        Boolean required = row.bool("required");
-        return new HostDiskEncryptionRow(row.teamId(), row.hostId(), Boolean.TRUE.equals(required),
-                row.text("client_error"), row.instant("key_stored_at"), row.text("key_protector_id"),
-                row.changedAt(), row.deleted());
+    private static HostDiskEncryptionRow of(FleetHostRowChange change) {
+        return new HostDiskEncryptionRow(
+                change.teamId(),
+                change.hostId(),
+                change.column("required").flag().orElse(false),
+                change.column("client_error").text().orElse(null),
+                change.column("key_stored_at").timestamp().orElse(null),
+                change.column("key_protector_id").text().orElse(null),
+                change.changedAt(),
+                change.deleted());
     }
 }

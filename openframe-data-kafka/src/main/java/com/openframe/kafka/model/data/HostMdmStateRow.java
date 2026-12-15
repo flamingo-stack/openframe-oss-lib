@@ -25,15 +25,23 @@ public class HostMdmStateRow {
 
     // A deleted row is a deleted host: its machine goes through the host's own deletion, so it is not read here
     public static Optional<HostMdmStateRow> read(CommonDebeziumMessage message) {
-        return FleetCdcRow.read(message, TABLE)
-                .filter(row -> !row.deleted())
+        return FleetHostRowChange.read(message, TABLE)
+                .filter(change -> !change.deleted())
                 .map(HostMdmStateRow::of);
     }
 
-    private static HostMdmStateRow of(FleetCdcRow row) {
-        return new HostMdmStateRow(row.teamId(), row.hostId(), row.bool("mdm_enrolled"), row.text("mdm_name"),
-                row.bool("is_server"), row.text("windows_edition_id"), row.text("enroll_error"),
-                row.integer("bitlocker_conversion_status"), row.integer("bitlocker_protection_status"),
-                row.instant("last_mdm_checkin_at"), row.changedAt());
+    private static HostMdmStateRow of(FleetHostRowChange change) {
+        return new HostMdmStateRow(
+                change.teamId(),
+                change.hostId(),
+                change.column("mdm_enrolled").flag().orElse(null),
+                change.column("mdm_name").text().orElse(null),
+                change.column("is_server").flag().orElse(null),
+                change.column("windows_edition_id").text().orElse(null),
+                change.column("enroll_error").text().orElse(null),
+                change.column("bitlocker_conversion_status").integer().orElse(null),
+                change.column("bitlocker_protection_status").integer().orElse(null),
+                change.column("last_mdm_checkin_at").timestamp().orElse(null),
+                change.changedAt());
     }
 }
