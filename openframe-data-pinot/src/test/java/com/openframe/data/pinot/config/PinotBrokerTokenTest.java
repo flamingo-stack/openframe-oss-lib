@@ -442,6 +442,59 @@ class PinotBrokerTokenTest {
     }
 
     @Test
+    void refreshDue_tokenReachesTheRefreshMargin_isDueFromThatMomentOn() {
+        token.start(BUDGET);
+
+        clock.advance(HOUR.minus(PinotBrokerToken.REFRESH_MARGIN).minusMillis(1));
+        assertThat(token.refreshDue()).isFalse();
+
+        clock.advance(Duration.ofMillis(1));
+        assertThat(token.refreshDue()).isTrue();
+    }
+
+    @Test
+    void refreshDue_tokenWithoutExpiry_countsTheHourFromTheLastAttemptNotFromStart() {
+        metadataServer.noExpiry = true;
+        token.start(BUDGET);
+        clock.advance(Duration.ofMinutes(10));
+        token.refreshNow();
+
+        clock.advance(PinotBrokerToken.LONGEST_REFRESH_DELAY.minusMinutes(1));
+        assertThat(token.refreshDue()).isFalse();
+
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(token.refreshDue()).isTrue();
+    }
+
+    @Test
+    void timer_delayUpToTheRecheck_endsInAnAttemptAndLongerOnesInALook() {
+        Duration recheck = PinotBrokerToken.TIMER_RECHECK;
+
+        assertThat(PinotBrokerToken.attemptsWhenTimerEnds(recheck)).isTrue();
+        assertThat(PinotBrokerToken.attemptsWhenTimerEnds(recheck.plusMillis(1))).isFalse();
+        assertThat(PinotBrokerToken.timerWait(recheck.plusMinutes(10))).isEqualTo(recheck);
+        assertThat(PinotBrokerToken.timerWait(Duration.ofSeconds(3))).isEqualTo(Duration.ofSeconds(3));
+    }
+
+    @Test
+    void timer_delayUnderAMillisecond_waitsOneMillisecond() {
+        assertThat(PinotBrokerToken.timerWait(Duration.ofMillis(1))).isEqualTo(Duration.ofMillis(1));
+        assertThat(PinotBrokerToken.timerWait(Duration.ofNanos(1))).isEqualTo(Duration.ofMillis(1));
+        assertThat(PinotBrokerToken.timerWait(Duration.ofSeconds(-5))).isEqualTo(Duration.ofMillis(1));
+    }
+
+    // Backoff 200 ms, then 400 ms: a failing startup spends its budget waiting, not in a busy loop.
+    @Test
+    void start_metadataServerFailing_waitsBetweenAttempts() {
+        metadataServer.failuresLeft.set(Integer.MAX_VALUE);
+        long started = System.nanoTime();
+
+        assertThatThrownBy(() -> token.start(Duration.ofMillis(700))).isInstanceOf(IllegalStateException.class);
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(500));
+    }
+
+    @Test
     void close_callerAlreadyInterrupted_stillWaitsForTheRefresherAndKeepsTheInterrupt() throws Exception {
         token.start(BUDGET);
         metadataServer.hang();

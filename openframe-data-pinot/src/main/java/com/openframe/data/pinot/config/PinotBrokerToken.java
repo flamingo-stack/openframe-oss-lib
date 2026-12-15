@@ -268,15 +268,8 @@ final class PinotBrokerToken implements AutoCloseable {
             // Whatever went wrong computing it, the loop goes on.
             delay = RETRY_DELAY;
         }
-        // The executor waits on monotonic time while expiry is wall-clock time: after a clock step or a suspended
-        // node a long wait would end late. So no wait is longer than TIMER_RECHECK, and each one ends in a new look.
-        boolean attemptWhenItEnds = delay.compareTo(TIMER_RECHECK) <= 0;
-        // Never shorter than SHORTEST_TIMER_WAIT: a token with a fraction of a millisecond left must not make the
-        // loop spin until the clock passes its expiry.
-        Duration wait = shorter(delay, TIMER_RECHECK);
-        if (wait.compareTo(SHORTEST_TIMER_WAIT) < 0) {
-            wait = SHORTEST_TIMER_WAIT;
-        }
+        boolean attemptWhenItEnds = attemptsWhenTimerEnds(delay);
+        Duration wait = timerWait(delay);
         try {
             refresher.schedule(() -> {
                 // The loop must outlive any one run: without the next schedule the token would expire for good.
@@ -393,6 +386,19 @@ final class PinotBrokerToken implements AutoCloseable {
             // No effect on a finished fetch; ends one that is still waiting.
             fetch.cancel(true);
         }
+    }
+
+    // The executor waits on monotonic time while expiry is wall-clock time: after a clock step or a suspended
+    // node a long wait would end late. So no wait is longer than TIMER_RECHECK, and each one ends in a new look.
+    static boolean attemptsWhenTimerEnds(Duration delay) {
+        return delay.compareTo(TIMER_RECHECK) <= 0;
+    }
+
+    // Never shorter than SHORTEST_TIMER_WAIT: a token with a fraction of a millisecond left must not make the
+    // loop spin until the clock passes its expiry.
+    static Duration timerWait(Duration delay) {
+        Duration wait = shorter(delay, TIMER_RECHECK);
+        return wait.compareTo(SHORTEST_TIMER_WAIT) < 0 ? SHORTEST_TIMER_WAIT : wait;
     }
 
     private IllegalStateException startupFailure(Duration budget, Exception cause) {
