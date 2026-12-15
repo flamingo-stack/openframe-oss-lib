@@ -819,6 +819,34 @@ describe('useOpenFrameAttachmentUploads: a file held by a limit when a slot free
     expect(result.current.items[0]).toMatchObject({ state: 'error', error: 'CHAT_LIMIT' });
   });
 
+  it('keeps a held file held when the server refuses another file of the pick for the chat limit', async () => {
+    const { uploader } = answering();
+    uploader.createUpload.mockRejectedValueOnce(new OpenFrameAttachmentUploadError('CHAT_LIMIT'));
+    const { result } = setup(uploader, { chatAttachmentIds: sentBefore(19) });
+
+    act(() => result.current.addFiles([text('a.txt'), text('b.txt')]));
+    await waitFor(() =>
+      expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['CHAT_LIMIT', 'CHAT_LIMIT']),
+    );
+    await new Promise(resolve => setTimeout(resolve, 30));
+    // The server counts more files than this client: its refusal frees no slot, so b.txt is not sent up to be refused.
+    expect(uploader.createUpload).toHaveBeenCalledTimes(1);
+    expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['CHAT_LIMIT', 'CHAT_LIMIT']);
+  });
+
+  it('keeps a held file held when the server status refuses another file for the chat limit', async () => {
+    const { uploader } = answering();
+    uploader.completeUpload.mockResolvedValueOnce({ attachmentId: 'att_1', state: 'failed', error: 'CHAT_LIMIT' });
+    const { result } = setup(uploader, { chatAttachmentIds: sentBefore(19) });
+
+    act(() => result.current.addFiles([text('a.txt'), text('b.txt')]));
+    await waitFor(() =>
+      expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['CHAT_LIMIT', 'CHAT_LIMIT']),
+    );
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(uploader.createUpload).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a held file held when the freed slot is taken by a pick made before', async () => {
     const { uploader } = answering();
     const { result } = setup(uploader, { chatAttachmentIds: sentBefore(19) });

@@ -11,7 +11,8 @@
  * credential.
  *
  * This hook is the React glue: the transitions are pure functions (`openframe-attachment-tray`), the uploads and their
- * queue live in `openframe-attachment-upload`, the status reads in `useOpenFrameAttachmentStatusPoll`.
+ * queue live in `openframe-attachment-upload`, the status reads in `useOpenFrameAttachmentStatusPoll`, the files a limit
+ * holds until a slot frees in `useOpenFrameLimitRefill`.
  */
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,10 +29,10 @@ import type {
 } from '../../../chat-protocol/attachment-uploader';
 import { randomId } from '../../../utils/random-id';
 import {
-  applyOpenFrameLimitRefill,
   applyOpenFrameServerStatus,
   failOpenFrameItem,
   isFinalOpenFrameStatus,
+  isOpenFrameLimitCode,
   OPENFRAME_EMPTY_CHAT_TALLY,
   type OpenFrameChatTally,
   type OpenFrameReadyAttachment,
@@ -40,7 +41,6 @@ import {
   openFrameChatTallyAt,
   openFrameChatTallyRestored,
   openFrameChatTallySent,
-  openFrameLimitRefills,
   openFrameReadyAttachments,
   openFrameStagedAttachmentIds,
   openFrameStagedCount,
@@ -53,6 +53,7 @@ import { OpenFrameUploadQueue, uploadOpenFrameAttachment } from '../utils/openfr
 import { validateOpenFrameAttachments } from '../utils/openframe-attachment-validation';
 import { isOpenFrameSendBlocked } from '../utils/openframe-attachment-view';
 import { useOpenFrameAttachmentStatusPoll } from './use-openframe-attachment-status-poll';
+import { useOpenFrameLimitRefill } from './use-openframe-limit-refill';
 
 /** How often the server is asked about the files being checked. */
 const DEFAULT_STATUS_POLL_MS = 1500;
@@ -195,8 +196,9 @@ export function useOpenFrameAttachmentUploads({
   if (tally !== heldTally) setTally(tally);
   const [notice, setNotice] = useState<string>();
   // Bumped whenever a slot may have freed (the server refused a file, one was removed, a failed send's file let go): the
-  // files the pick's own limit check refused are checked again (`refill`). Never bumped by a prop: the server's count can
-  // dip for a moment, and a file let in during the dip would stay in.
+  // files the pick's own limit check refused are checked again (`useOpenFrameLimitRefill`). Never bumped by a prop: the
+  // server's count can dip for a moment, and a file let in during the dip would stay in. Nor by the server's own limit
+  // refusal: the server counts more than this client does, so no slot freed.
   const [freed, setFreed] = useState(0);
   const slotFreed = useCallback(() => setFreed(count => count + 1), []);
   // The tray as of the last change, read synchronously by the async steps (React state lags a commit behind).
@@ -236,7 +238,7 @@ export function useOpenFrameAttachmentUploads({
       const entry = entries.current.get(id);
       if (entry) entry.uploadedAt = undefined;
       commit(prev => failOpenFrameItem(prev, id, error));
-      slotFreed();
+      if (!isOpenFrameLimitCode(error)) slotFreed();
     },
     [commit, slotFreed],
   );
@@ -247,7 +249,7 @@ export function useOpenFrameAttachmentUploads({
       if (!entry) return;
       if (isFinalOpenFrameStatus(status)) entry.uploadedAt = undefined;
       commit(prev => applyOpenFrameServerStatus(prev, id, status));
-      if (status.state === 'blocked' || status.state === 'failed') slotFreed();
+      if (status.state === 'blocked' || (status.state === 'failed' && !isOpenFrameLimitCode(status.error))) slotFreed();
     },
     [commit, slotFreed],
   );
@@ -291,6 +293,13 @@ export function useOpenFrameAttachmentUploads({
   );
   const queue = useUploadQueue();
   const previews = useImagePreviews();
+  /** Line up a file's upload: a fresh pick's, or one a freed slot let in. */
+  const enqueue = useCallback((id: string) => queue.current.add(id, () => upload(id)), [queue, upload]);
+  // One pick (or refill) after another, so the second counts the first one's files. One that throws must not stop the
+  // ones after it.
+  const runInLine = useCallback((run: () => void | Promise<void>) => {
+    intake.current = intake.current.then(run).catch(() => undefined);
+  }, []);
 
   const addFiles = useCallback(
     (files: File[]) => {
@@ -309,48 +318,24 @@ export function useOpenFrameAttachmentUploads({
         const pick = stageOpenFrameChecks(checks, randomId, previews.make);
         for (const [id, entry] of pick.entries) entries.current.set(id, entry);
         commit(prev => [...prev, ...pick.additions]);
-        for (const id of pick.queued) queue.current.add(id, () => upload(id));
+        for (const id of pick.queued) enqueue(id);
       };
-      // One call after another, so the second pick counts the first one's files. A check that throws must not stop
-      // the picks after it.
-      intake.current = intake.current.then(run).catch(() => undefined);
+      runInLine(run);
     },
-    [commit, previews, queue, uncountedIds, upload],
+    [commit, enqueue, previews, runInLine, uncountedIds],
   );
 
-  /**
-   * Check the files the pick's own limit check refused against the slots left now: the first ones in tray order go up as
-   * if just picked, the rest show the limit that holds them now. In line with the picks, so a pick being checked and a
-   * refill never take the same slot.
-   */
-  const refill = useCallback(() => {
-    const run = () => {
-      if (!mounted.current) return;
-      const holding = new Set([...entries.current].flatMap(([id, entry]) => (entry.limitRefused ? [id] : [])));
-      if (holding.size === 0) return;
-      const { profile: currentProfile, chatAttachmentIds: held, tally: counted } = latest.current;
-      const staged = openFrameStagedCount(itemsRef.current);
-      const sent = openFrameChatFileCount(held, uncountedIds(), counted);
-      const found = openFrameLimitRefills(itemsRef.current, holding, {
-        message: currentProfile.maxFilesPerMessage - staged,
-        chat: currentProfile.maxFilesPerChat - sent - staged,
-      });
-      const admitted = new Map<string, { mediaType: string; thumbnailUrl?: string }>();
-      for (const id of found.fit) {
-        const entry = entries.current.get(id);
-        if (!entry?.mediaType) continue;
-        entry.limitRefused = undefined;
-        admitted.set(id, { mediaType: entry.mediaType, thumbnailUrl: previews.make(entry.file, entry.mediaType) });
-      }
-      commit(prev => applyOpenFrameLimitRefill(prev, found, admitted));
-      for (const id of admitted.keys()) queue.current.add(id, () => upload(id));
-    };
-    intake.current = intake.current.then(run).catch(() => undefined);
-  }, [commit, previews, queue, uncountedIds, upload]);
-
-  useEffect(() => {
-    if (freed > 0) refill();
-  }, [freed, refill]);
+  useOpenFrameLimitRefill(freed, {
+    entries,
+    itemsRef,
+    runInLine,
+    mounted,
+    latest,
+    uncountedIds,
+    commit,
+    makePreview: previews.make,
+    enqueue,
+  });
 
   /** Forget a file: cancel its upload, take it out of the queue and the status reads. */
   const drop = useCallback(
