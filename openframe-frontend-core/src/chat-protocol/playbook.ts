@@ -29,7 +29,7 @@ export const PLAYBOOK_NAME_MAX = 64;
 export const PLAYBOOK_NAME_PATTERN = `[a-z][a-z0-9-]{0,${PLAYBOOK_NAME_MAX - 1}}`;
 
 /** How many chips a new chat tells under its greeting when it has no cards of its own. */
-export const PLAYBOOK_TOLD_CHIPS = 4;
+export const PLAYBOOK_TOLD_CHIPS_LIMIT = 4;
 
 const COMMAND = new RegExp(`^/(${PLAYBOOK_NAME_PATTERN})(?:\\s([\\s\\S]*))?$`);
 

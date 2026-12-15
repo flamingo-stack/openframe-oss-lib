@@ -7,7 +7,7 @@
  */
 
 import { useId } from 'react';
-import { PLAYBOOK_TOLD_CHIPS } from '../../chat-protocol/playbook';
+import { PLAYBOOK_TOLD_CHIPS_LIMIT } from '../../chat-protocol/playbook';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
@@ -70,7 +70,7 @@ export function MingoSuggestions({ actions, loading: loadingProp = false, marque
       className="grid w-full max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-[var(--spacing-system-xsf)]"
     >
       {loading ? (
-        <LoadingItems count={PLAYBOOK_TOLD_CHIPS}>{() => <SuggestionRow loading />}</LoadingItems>
+        <LoadingItems count={PLAYBOOK_TOLD_CHIPS_LIMIT}>{() => <SuggestionRow loading />}</LoadingItems>
       ) : (
         actions.map(action => <SuggestionRow key={action.id} action={action} />)
       )}

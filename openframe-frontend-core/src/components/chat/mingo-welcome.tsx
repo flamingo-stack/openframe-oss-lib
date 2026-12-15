@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { PLAYBOOK_TOLD_CHIPS } from '../../chat-protocol/playbook';
+import { PLAYBOOK_TOLD_CHIPS_LIMIT } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
@@ -111,7 +111,7 @@ export function MingoWelcome({
               )}
             </div>
             <MingoSuggestions
-              actions={told ? cards : quickActions.slice(0, PLAYBOOK_TOLD_CHIPS)}
+              actions={told ? cards : quickActions.slice(0, PLAYBOOK_TOLD_CHIPS_LIMIT)}
               loading={told ? cardsPending : actionsLoading}
               marquee={told}
             />
@@ -122,7 +122,7 @@ export function MingoWelcome({
       </div>
 
       <MingoQuickActionWall
-        quickActions={told ? quickActions : quickActions.slice(PLAYBOOK_TOLD_CHIPS)}
+        quickActions={told ? quickActions : quickActions.slice(PLAYBOOK_TOLD_CHIPS_LIMIT)}
         all={quickActions}
         loading={actionsLoading}
         accent={quickActionAccent}
