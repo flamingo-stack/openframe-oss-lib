@@ -51,9 +51,11 @@ class OsUpdateTenantStabilityServiceTest {
 
     @BeforeEach
     void setUp() {
+        OsUpdateStabilityProperties osUpdateStabilityProperties = new OsUpdateStabilityProperties();
         osUpdateTenantStabilityService = new OsUpdateTenantStabilityService(osUpdateStabilityRepository,
-                new OsUpdateStabilityProperties(), new OsUpdateResponseMapper(), tenantIdProvider,
-                new OsUpdateTenantStabilityMetrics(meterRegistry));
+                osUpdateStabilityProperties, new OsUpdateResponseMapper(), tenantIdProvider,
+                new OsUpdateTenantStabilityMetrics(meterRegistry),
+                new OsUpdateRatingStatistics(osUpdateStabilityProperties));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
     }
 
