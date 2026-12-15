@@ -1,17 +1,15 @@
 package com.openframe.data.service.mdm;
 
 import com.openframe.data.document.device.DeviceMdmEnrollment;
-import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.mdm.HostDiskEncryptionFacts;
 import com.openframe.data.document.device.mdm.HostMdmFacts;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineField;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -35,21 +33,22 @@ import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 public class DeviceMdmStateRecorder {
 
     private static final String TENANT_ID_FIELD = "tenantId";
-    private static final String MACHINE_ID_FIELD = "machineId";
-    private static final String MDM_ENROLLMENT_FIELD = "mdmEnrollment";
 
-    private final MongoTemplate mongoTemplate;
+    private final MachineRepository machines;
     private final MachineWriter machineWriter;
 
     public boolean recordHostMdm(String tenantId, String machineId, HostMdmFacts facts) {
-        Machine machine = findOfTenant(tenantId, machineId);
-        if (machine == null) {
-            log.info("No machineId={} of tenantId={} for its Fleet MDM state", machineId, tenantId);
-            return false;
-        }
-        DeviceMdmEnrollment enrollment = Optional.ofNullable(machine.getMdmEnrollment())
-                .orElseGet(DeviceMdmEnrollment::new)
-                .after(facts);
+        return machines.findMdmEnrollmentByTenantIdAndMachineId(tenantId, machineId)
+                .map(machine -> Optional.ofNullable(machine.getMdmEnrollment()).orElseGet(DeviceMdmEnrollment::new))
+                .map(current -> recordHostMdm(tenantId, machineId, current.after(facts), facts))
+                .orElseGet(() -> {
+                    log.info("No machineId={} of tenantId={} for its Fleet MDM state", machineId, tenantId);
+                    return false;
+                });
+    }
+
+    private boolean recordHostMdm(String tenantId, String machineId, DeviceMdmEnrollment enrollment,
+                                  HostMdmFacts facts) {
         MachineUpdate update = machineUpdate()
                 .set(MDM_ENROLLMENT, enrollment)
                 .set(DISK_ENCRYPTION_BITLOCKER_ON, facts.bitLockerOn().orElse(null))
@@ -79,12 +78,6 @@ public class DeviceMdmStateRecorder {
                     tenantId, facts.encryptionRequired(), keyStoredAt.isPresent());
         }
         return recorded;
-    }
-
-    private Machine findOfTenant(String tenantId, String machineId) {
-        Query query = Query.query(Criteria.where(MACHINE_ID_FIELD).is(machineId).and(TENANT_ID_FIELD).is(tenantId));
-        query.fields().include(MDM_ENROLLMENT_FIELD);
-        return mongoTemplate.findOne(query, Machine.class);
     }
 
     private boolean updateIfNewer(String tenantId, String machineId, MachineField<Instant> fleetUpdatedAt, Instant at,

@@ -49,7 +49,7 @@ class DeviceMdmStateRecorderIT extends BaseMongoIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        recorder = new DeviceMdmStateRecorder(mongoTemplate, machineWriter);
+        recorder = new DeviceMdmStateRecorder(machines, machineWriter);
         mongoTemplate.remove(Query.query(Criteria.where("machineId").is(MACHINE_ID)), Machine.class);
         Machine machine = new Machine();
         machine.setMachineId(MACHINE_ID);
