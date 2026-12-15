@@ -1,5 +1,6 @@
 package com.openframe.data.service.rmm;
 
+import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
@@ -9,6 +10,7 @@ import com.openframe.data.integration.support.MachineIntegrationTestApplication;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.service.mdm.DeviceWipeRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,9 +23,9 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 @SpringBootTest(classes = MachineIntegrationTestApplication.class)
@@ -65,11 +67,11 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
         DeviceWipe wipe = wipe("wipe-1", DeviceWipeState.WIPE_PENDING);
 
         // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, wipe, MINUTE_BEFORE).map(MachineWriteResult::before);
+        Machine before = recorder.recordRequested(MACHINE_ID, wipe, MINUTE_BEFORE).before();
 
         // verifications
-        assertThat(before).map(Machine::getMachineId).contains(MACHINE_ID);
-        assertThat(before).map(Machine::getWipe).isEmpty();
+        assertThat(before.getMachineId()).isEqualTo(MACHINE_ID);
+        assertThat(before.getWipe()).isNull();
         Machine started = stored(MACHINE_ID);
         assertThat(started.getWipe()).isEqualTo(wipe);
         assertThat(started.getStatus()).isEqualTo(DeviceStatus.MANAGED);
@@ -79,17 +81,15 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void startWipe_pendingRequestStillInFlight_leavesItAndReturnsNothing() {
+    void startWipe_pendingRequestStillInFlight_leavesItAndConflicts() {
         // setup
         DeviceWipe first = wipe("wipe-1", DeviceWipeState.WIPE_PENDING);
         recorder.recordRequested(MACHINE_ID, first, MINUTE_BEFORE);
         DeviceWipe second = wipe("wipe-2", DeviceWipeState.WIPE_PENDING);
 
-        // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, second, REQUESTED_AT).map(MachineWriteResult::before);
-
-        // verifications
-        assertThat(before).isEmpty();
+        // execution / verifications
+        assertThatThrownBy(() -> recorder.recordRequested(MACHINE_ID, second, REQUESTED_AT))
+                .isInstanceOf(ConflictException.class);
         assertThat(stored(MACHINE_ID).getWipe()).isEqualTo(first);
     }
 
@@ -101,10 +101,10 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
         DeviceWipe second = wipe("wipe-2", DeviceWipeState.WIPE_PENDING);
 
         // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, second, REQUESTED_AT.plusMillis(1)).map(MachineWriteResult::before);
+        Machine before = recorder.recordRequested(MACHINE_ID, second, REQUESTED_AT.plusMillis(1)).before();
 
         // verifications
-        assertThat(before).map(Machine::getWipe).contains(first);
+        assertThat(before.getWipe()).isEqualTo(first);
         assertThat(stored(MACHINE_ID).getWipe()).isEqualTo(second);
     }
 
@@ -119,40 +119,53 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
         DeviceWipe next = wipe("wipe-2", DeviceWipeState.WIPE_PENDING);
 
         // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, next, MINUTE_BEFORE).map(MachineWriteResult::before);
+        Machine before = recorder.recordRequested(MACHINE_ID, next, MINUTE_BEFORE).before();
 
         // verifications
-        assertThat(before).map(Machine::getWipe).contains(last);
+        assertThat(before.getWipe()).isEqualTo(last);
         assertThat(stored(MACHINE_ID).getWipe()).isEqualTo(next);
     }
 
     @ParameterizedTest
     @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
-    void startWipe_machineNoLongerConnected_writesNothing(DeviceStatus status) {
+    void startWipe_machineNoLongerConnected_writesNothingAndConflicts(DeviceStatus status) {
         // setup
         Machine machine = stored(MACHINE_ID);
         machine.setStatus(status);
         mongoTemplate.save(machine);
         DeviceWipe wipe = wipe("wipe-1", DeviceWipeState.WIPE_PENDING);
 
-        // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, wipe, MINUTE_BEFORE).map(MachineWriteResult::before);
-
-        // verifications
-        assertThat(before).isEmpty();
+        // execution / verifications
+        assertThatThrownBy(() -> recorder.recordRequested(MACHINE_ID, wipe, MINUTE_BEFORE))
+                .isInstanceOf(ConflictException.class);
         assertThat(stored(MACHINE_ID).getWipe()).isNull();
     }
 
     @Test
-    void startWipe_unknownMachine_returnsNothing() {
+    void startWipe_unknownMachine_conflicts() {
         // setup
         DeviceWipe wipe = wipe("wipe-1", DeviceWipeState.WIPE_PENDING);
 
+        // execution / verifications
+        assertThatThrownBy(() -> recorder.recordRequested("unknown", wipe, MINUTE_BEFORE))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void takeBack_refusedRequest_putsTheOneBeforeItBack() {
+        // setup
+        DeviceWipe previous = wipe("wipe-0", DeviceWipeState.FAILED);
+        Machine machine = stored(MACHINE_ID);
+        machine.setWipe(previous);
+        mongoTemplate.save(machine);
+        MachineWriteResult started = recorder.recordRequested(MACHINE_ID, wipe("wipe-1", DeviceWipeState.WIPE_PENDING), MINUTE_BEFORE);
+
         // execution
-        Optional<Machine> before = recorder.recordRequested("unknown", wipe, MINUTE_BEFORE).map(MachineWriteResult::before);
+        recorder.takeBack(started);
 
         // verifications
-        assertThat(before).isEmpty();
+        assertThat(stored(MACHINE_ID).getWipe()).isEqualTo(previous);
+        assertThat(stored(OTHER_MACHINE_ID).getWipe()).isNull();
     }
 
     @Test

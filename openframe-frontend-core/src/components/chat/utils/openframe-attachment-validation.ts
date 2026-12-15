@@ -19,9 +19,13 @@ import {
   openFrameFileExtension,
 } from '../../../chat-protocol/attachment-profiles';
 
-/** The verdict on one file. `mediaType` is the real type of an accepted file. */
+/**
+ * The verdict on one file. `mediaType` is the real type of an accepted file, and of a file refused only by the message
+ * or chat limit: it passed every other check, so it can go up as it is once a slot frees (`openFrameLimitRefills`).
+ */
 export type OpenFrameAttachmentCheck =
-  { file: File; ok: true; mediaType: string } | { file: File; ok: false; error: OpenFrameAttachmentErrorCode };
+  | { file: File; ok: true; mediaType: string }
+  | { file: File; ok: false; error: OpenFrameAttachmentErrorCode; mediaType?: string };
 
 /** How many files already count against the limits: staged in this message, and in the chat (sent and staged). */
 export interface OpenFrameAttachmentCounts {
@@ -137,9 +141,9 @@ export async function validateOpenFrameAttachments(
     if ('error' in type) {
       results.push({ file, ok: false, error: type.error });
     } else if (inChat >= profile.maxFilesPerChat) {
-      results.push({ file, ok: false, error: 'CHAT_LIMIT' });
+      results.push({ file, ok: false, error: 'CHAT_LIMIT', mediaType: type.mediaType });
     } else if (inMessage >= profile.maxFilesPerMessage) {
-      results.push({ file, ok: false, error: 'MESSAGE_LIMIT' });
+      results.push({ file, ok: false, error: 'MESSAGE_LIMIT', mediaType: type.mediaType });
     } else {
       inMessage += 1;
       inChat += 1;

@@ -4,7 +4,8 @@ import { useSyncExternalStore } from 'react';
 import { type NamedIconTheme, namedIconTheme } from '../../utils/named-icon';
 import { THEME_ATTRIBUTE } from '../../utils/theme-attribute';
 
-function readDocumentTheme(): NamedIconTheme {
+/** The page's theme now, for an event handler; a render follows it with `useDocumentTheme`. */
+export function readDocumentTheme(): NamedIconTheme {
   return namedIconTheme(document.documentElement.getAttribute(THEME_ATTRIBUTE));
 }
 

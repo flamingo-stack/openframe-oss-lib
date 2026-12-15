@@ -11,11 +11,19 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class DeviceWipe {
+public class DeviceWipe implements MdmRequest {
     private String requestId;
     private DeviceWipeState state;
     private String requestedBy;
     private Instant requestedAt;
     private Instant wipedAt;
     private String error;
+
+    public boolean isPending() {
+        return state == DeviceWipeState.WIPE_PENDING;
+    }
+
+    public boolean isWiped() {
+        return state == DeviceWipeState.WIPED;
+    }
 }

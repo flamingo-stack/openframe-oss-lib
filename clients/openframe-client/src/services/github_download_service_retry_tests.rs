@@ -1,4 +1,4 @@
-use super::GithubDownloadService;
+use super::{matches_declared_format, GithubDownloadService};
 use crate::platform::DmgExtractor;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -69,4 +69,13 @@ async fn retries_a_dropped_connection() {
 #[tokio::test]
 async fn fails_at_once_on_not_found() {
     assert_eq!(download(&[404, 200]).await, (None, 1));
+}
+
+#[test]
+fn a_block_page_is_not_an_archive() {
+    let page = b"<!DOCTYPE html><html>blocked</html>";
+    assert!(!matches_declared_format("agent.zip", page));
+    assert!(!matches_declared_format("agent.tar.gz", page));
+    assert!(matches_declared_format("agent.zip", b"PK\x03\x04rest"));
+    assert!(matches_declared_format("agent.tgz", &[0x1f, 0x8b, 8]));
 }

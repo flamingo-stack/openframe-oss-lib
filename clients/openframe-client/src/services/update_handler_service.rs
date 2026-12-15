@@ -314,32 +314,20 @@ impl UpdateHandlerService {
         let version = env!("OPENFRAME_VERSION");
         match self.config_service.get_machine_id() {
             Ok(machine_id) => {
-                for attempt in 1..=5 {
-                    match self
-                        .installed_agent_publisher
-                        .publish(
-                            machine_id.clone(),
-                            "openframe-client".to_string(),
-                            version.to_string(),
-                        )
-                        .await
-                    {
-                        Ok(_) => {
-                            info!("Successfully published running client version {}", version);
-                            return;
-                        }
-                        Err(e) => {
-                            if attempt < 5 {
-                                warn!("Failed to publish NATS notification (attempt {}/5): {:#}. Retrying...", attempt, e);
-                                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
-                            } else {
-                                warn!(
-                                    "Failed to publish NATS notification after 5 attempts: {:#}",
-                                    e
-                                );
-                            }
-                        }
-                    }
+                match self
+                    .installed_agent_publisher
+                    .publish(
+                        machine_id,
+                        "openframe-client".to_string(),
+                        version.to_string(),
+                    )
+                    .await
+                {
+                    Ok(()) => info!("Queued running client version {}", version),
+                    Err(e) => warn!(
+                        "Failed to queue running client version {}: {:#}",
+                        version, e
+                    ),
                 }
             }
             Err(e) => {

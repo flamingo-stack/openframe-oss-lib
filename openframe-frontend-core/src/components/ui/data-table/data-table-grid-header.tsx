@@ -240,7 +240,7 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
             extraSections={filter.sections}
             placement={filter.placement}
             pending={filter.pending}
-            // Its read-on-opening and search fields (`loadOnOpen`, `loading`, `onOpenChange`, `search`) go as they are.
+            // Its panel fields (`loadOnOpen`, `loading`, `onOpenChange`, `search`, `single`) go as they are.
             panel={filter}
             label={label}
             align={column.align}

@@ -1,0 +1,36 @@
+package com.openframe.data.repository.device.mdm;
+
+import com.openframe.data.document.device.mdm.WindowsProfileDeviceStatus;
+import com.openframe.data.document.device.mdm.WindowsProfileStatus;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.mongodb.repository.ReadPreference;
+import org.springframework.stereotype.Repository;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+/** Finds delivery status for Windows profiles within a workspace. */
+@Repository
+public interface WindowsProfileDeviceStatusRepository extends MongoRepository<WindowsProfileDeviceStatus, String> {
+
+    @ReadPreference("primary")
+    @Query("{'_id': ?0, 'tenantId': ?1}")
+    Optional<WindowsProfileDeviceStatus> findForProjection(String id, String tenantId);
+
+    List<WindowsProfileDeviceStatus> findByTenantIdAndProfileUuidAndRemovedFalse(String tenantId, String profileUuid);
+
+    List<WindowsProfileDeviceStatus> findByTenantIdAndMachineIdAndRemovedFalse(String tenantId, String machineId);
+
+    @ReadPreference("primary")
+    Optional<WindowsProfileDeviceStatus> findByTenantIdAndProfileUuidAndMachineIdAndRemovedFalse(
+            String tenantId, String profileUuid, String machineId);
+
+    List<WindowsProfileDeviceStatus> findByTenantIdAndProfileUuidAndRemovedFalseAndStatusInOrderByStatusAscMachineIdAsc(
+            String tenantId, String profileUuid, Collection<WindowsProfileStatus> statuses, Pageable pageable);
+
+    long countByTenantIdAndProfileUuidAndRemovedFalseAndStatus(
+            String tenantId, String profileUuid, WindowsProfileStatus status);
+}

@@ -1,5 +1,7 @@
 package com.openframe.sdk.fleetmdm;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationFeature;
@@ -13,6 +15,7 @@ import com.openframe.sdk.fleetmdm.exception.FleetMdmNotFoundException;
 import com.openframe.sdk.fleetmdm.model.AffectedSoftware;
 import com.openframe.sdk.fleetmdm.model.FleetSoftware;
 import com.openframe.sdk.fleetmdm.model.Host;
+import com.openframe.sdk.fleetmdm.model.HostEncryptionKey;
 import com.openframe.sdk.fleetmdm.model.HostSearchRequest;
 import com.openframe.sdk.fleetmdm.model.HostSearchResponse;
 import com.openframe.sdk.fleetmdm.model.HostSoftwareResponse;
@@ -45,15 +48,28 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 
 /**
  * Main client for working with Fleet MDM REST API
  */
 public class FleetMdmClient {
+
+    private static final String HTTP_GET = "GET";
+    private static final String EMPTY_REQUEST_BODY = "";
+    private static final String HTTP_POST = "POST";
+    private static final String HTTP_PUT = "PUT";
+    private static final String HTTP_PATCH = "PATCH";
+    private static final String HTTP_DELETE = "DELETE";
+    private static final HostAssignmentAction ASSIGN_HOSTS = new HostAssignmentAction("assign", "assign hosts to ");
+    private static final HostAssignmentAction REMOVE_HOSTS = new HostAssignmentAction("remove", "remove hosts from ");
 
     private static final String HOSTS_URL = "/api/v1/fleet/hosts";
     private static final String HOSTS_COUNT_URL = "/api/v1/fleet/hosts/count";
@@ -70,6 +86,43 @@ public class FleetMdmClient {
     private static final String VULNERABILITY_DETAIL_URL = "/api/latest/fleet/vulnerabilities/";
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
+    private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final String ENCRYPTION_KEY_FIELD = "encryption_key";
+    private static final String KEY_FIELD = "key";
+    private static final String KEY_UPDATED_AT_FIELD = "updated_at";
+    private static final String KEY_PROTECTOR_ID_FIELD = "key_protector_id";
+    private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
+    private static final String APPLIED_HOSTS_FIELD = "hosts";
+    private static final String ADDED_HOSTS_FIELD = "added";
+    private static final String LIFTED_HOSTS_FIELD = "lifted";
+    private static final String GENERATION_FIELD = "generation";
+    private static final String MAX_LIFT_FIELD = "max_lift";
+    private static final int HTTP_NOT_FOUND = 404;
+    private static final int HTTP_SUCCESS_FROM = 200;
+    private static final int HTTP_SUCCESS_UNTIL = 300;
+
+    private static final String WINDOWS_PROFILES_URL = "/api/v1/fleet/openframe/windows_profiles";
+    private static final String WINDOWS_PROFILE_ENROLLED_HOST_COUNT_URL = WINDOWS_PROFILES_URL + "/enrolled_host_count";
+    private static final String WINDOWS_PROFILE_HOSTS_SUFFIX = "/hosts";
+    private static final String WINDOWS_PROFILE_STATUS_SUFFIX = "/status";
+    private static final String WINDOWS_PROFILE_RESEND_SUFFIX = "/resend";
+
+    private static final String HOST_IDS_FIELD = "host_ids";
+    private static final String ASSIGNMENT_GENERATION_FIELD = "assignment_generation";
+    private static final String PROFILE_UUID_FIELD = "profile_uuid";
+    private static final String PROFILE_NAME_FIELD = "name";
+    private static final String PROFILE_SYNCML_FIELD = "syncml";
+    private static final String PROFILES_FIELD = "profiles";
+    private static final String PROFILE_HOSTS_FIELD = "hosts";
+    private static final String PROFILE_HOST_ID_FIELD = "host_id";
+    private static final String PROFILE_HOST_UUID_FIELD = "host_uuid";
+    private static final String PROFILE_STATUS_FIELD = "status";
+    private static final String PROFILE_DETAIL_FIELD = "detail";
+    private static final String ENROLLED_HOST_COUNT_FIELD = "count";
+    private static final String INCLUDE_HOST_IDS_FIELD = "include_host_ids";
+
+    private static final Pattern WINDOWS_PROFILE_ID = Pattern.compile(
+            "w[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -88,15 +141,6 @@ public class FleetMdmClient {
             .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .build();
-
-    /**
-     * Body of a Fleet API call. It may throw checked exceptions so the call sites keep plain
-     * request/parse code and the wrapping lives in exactly one place.
-     */
-    @FunctionalInterface
-    private interface FleetCall<T> {
-        T execute() throws Exception;
-    }
 
     /**
      * The single place where a failed Fleet call becomes an unchecked {@link FleetMdmException}.
@@ -186,7 +230,7 @@ public class FleetMdmClient {
         String action = "list software of Fleet host " + hostId;
         return call(action, () -> {
             String path = HOSTS_URL + "/" + hostId + "/software?page=" + page + "&per_page=" + perPage;
-            HttpResponse<String> response = sendRequest(path, "GET", null);
+            HttpResponse<String> response = sendRequest(path, HTTP_GET, null);
             if (response.statusCode() == 404) {
                 return null;
             }
@@ -196,16 +240,124 @@ public class FleetMdmClient {
     }
 
     public void wipeHost(long hostId, WindowsWipeType wipeType) {
-        String action = "wipe Fleet host " + hostId;
+        Map<String, Object> payload = Map.of("windows", Map.of("wipe_type", wipeType.getValue()));
+        postToHost(hostId, "wipe", payload);
+    }
+
+    public void lockHost(long hostId, String message) {
+        Map<String, Object> payload = Map.of(LOCK_MESSAGE_FIELD, message);
+        postToHost(hostId, "lock", payload);
+    }
+
+    private void postToHost(long hostId, String command, Map<String, Object> payload) {
+        String action = command + " Fleet host " + hostId;
         call(action, () -> {
-            String body = MAPPER.writeValueAsString(Map.of("windows", Map.of("wipe_type", wipeType.getValue())));
-            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/wipe", "POST", body);
-            if (response.statusCode() == 404) {
+            String body = MAPPER.writeValueAsString(payload);
+            String path = HOSTS_URL + "/" + hostId + "/" + command;
+            HttpResponse<String> response = sendRequest(path, HTTP_POST, body);
+            if (response.statusCode() == HTTP_NOT_FOUND) {
                 throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, response.body());
             }
             checkResponse(response, action);
             return null;
         });
+    }
+
+    public HostEncryptionKey getHostEncryptionKey(long hostId) {
+        String action = "read the disk encryption key of Fleet host " + hostId;
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/encryption_key", HTTP_GET, null);
+            checkKeyResponse(response, action, hostId);
+            String body = response.body();
+            return parseEncryptionKey(body, hostId);
+        });
+    }
+
+    private static void checkKeyResponse(HttpResponse<String> response, String action, long hostId) {
+        int status = response.statusCode();
+        if (status == HTTP_NOT_FOUND) {
+            throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, "");
+        }
+        if (!isSuccessful(response)) {
+            String answer = response.body();
+            String reason = reasonOf(answer);
+            throw new FleetMdmApiException(action + " failed with HTTP " + status, status, "", reason);
+        }
+    }
+
+    private static HostEncryptionKey parseEncryptionKey(String body, long hostId) {
+        JsonNode encryptionKey;
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            encryptionKey = root.path(ENCRYPTION_KEY_FIELD);
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with unreadable JSON");
+        }
+        String key = encryptionKey.path(KEY_FIELD).asString("");
+        String updatedAt = encryptionKey.path(KEY_UPDATED_AT_FIELD).asString("");
+        if (hasNoReadableKey(key, updatedAt)) {
+            throw new FleetMdmException("Fleet answered without the disk encryption key of host " + hostId);
+        }
+        Instant storedAt;
+        try {
+            storedAt = Instant.parse(updatedAt);
+        } catch (DateTimeParseException unparsable) {
+            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with an unreadable time");
+        }
+        String keyProtectorId = encryptionKey.path(KEY_PROTECTOR_ID_FIELD).asString("");
+        return new HostEncryptionKey(key, storedAt, keyProtectorId.isBlank() ? null : keyProtectorId);
+    }
+
+    private static boolean hasNoReadableKey(String key, String updatedAt) {
+        return key.isBlank() || updatedAt.isBlank();
+    }
+
+    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation) {
+        Map<String, Object> payload = replacement(hostIds, generation);
+        return sendReplacement(payload);
+    }
+
+    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation, long maxLift) {
+        Map<String, Object> payload = replacement(hostIds, generation);
+        payload.put(MAX_LIFT_FIELD, maxLift);
+        return sendReplacement(payload);
+    }
+
+    private static Map<String, Object> replacement(List<Long> hostIds, long generation) {
+        if (hostIds == null) {
+            throw new FleetMdmArgumentException("hostIds must not be null");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put(HOST_IDS_FIELD, hostIds);
+        payload.put(GENERATION_FIELD, generation);
+        return payload;
+    }
+
+    private DiskEncryptionHosts sendReplacement(Map<String, Object> payload) {
+        String action = "replace the Fleet hosts required to encrypt";
+        String body = MAPPER.writeValueAsString(payload);
+        HttpResponse<String> response = call(action, () -> sendRequest(DISK_ENCRYPTION_HOSTS_URL, HTTP_PUT, body));
+        checkResponse(response, action);
+        return diskEncryptionHosts(response.body());
+    }
+
+    private static DiskEncryptionHosts diskEncryptionHosts(String body) {
+        JsonNode root;
+        try {
+            root = MAPPER.readTree(body);
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered the disk encryption change with unreadable JSON");
+        }
+        return new DiskEncryptionHosts(count(root, APPLIED_HOSTS_FIELD), count(root, ADDED_HOSTS_FIELD),
+                count(root, LIFTED_HOSTS_FIELD));
+    }
+
+    private static long count(JsonNode root, String field) {
+        JsonNode value = root.path(field);
+        if (!value.canConvertToLong()) {
+            throw new FleetMdmException("Fleet answered the disk encryption change without the \"" + field + "\" count");
+        }
+        return value.asLong();
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {
@@ -215,17 +367,129 @@ public class FleetMdmClient {
         String action = "set the Fleet Windows MDM address";
         call(action, () -> {
             String body = MAPPER.writeValueAsString(Map.of("mdm", Map.of("windows_server_url", windowsServerUrl)));
-            HttpResponse<String> response = sendRequest(CONFIG_URL, "PATCH", body);
+            HttpResponse<String> response = sendRequest(CONFIG_URL, HTTP_PATCH, body);
             checkResponse(response, action);
             return null;
         });
+    }
+
+    public WindowsProfile createWindowsProfile(String profileId, String name, String syncml, List<Long> hostIds) {
+        requireWindowsProfileTenant();
+        windowsProfilePath(profileId);
+        String action = "create Windows MDM profile";
+        return call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of(
+                    PROFILE_UUID_FIELD, profileId,
+                    PROFILE_NAME_FIELD, name,
+                    PROFILE_SYNCML_FIELD, syncml,
+                    HOST_IDS_FIELD, hostIds));
+            HttpResponse<String> response = sendRequest(WINDOWS_PROFILES_URL, HTTP_POST, body);
+            checkResponse(response, action);
+            return MAPPER.readValue(response.body(), WindowsProfile.class);
+        });
+    }
+
+    public List<WindowsProfile> listWindowsProfiles() {
+        requireWindowsProfileTenant();
+        String action = "list Windows MDM profiles";
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(WINDOWS_PROFILES_URL, HTTP_GET, null);
+            checkResponse(response, action);
+            return MAPPER.convertValue(requireNode(response.body(), PROFILES_FIELD), new TypeReference<>() {});
+        });
+    }
+
+    public WindowsProfile getWindowsProfile(String profileId) {
+        String path = windowsProfilePath(profileId);
+        String action = "read Windows MDM profile";
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(path, HTTP_GET, null);
+            checkResponse(response, action);
+            return MAPPER.readValue(response.body(), WindowsProfile.class);
+        });
+    }
+
+    public void replaceWindowsProfileHosts(String profileId, List<Long> hostIds, long assignmentGeneration) {
+        String path = windowsProfilePath(profileId) + WINDOWS_PROFILE_HOSTS_SUFFIX;
+        String action = "replace Windows MDM profile targets";
+        call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of(HOST_IDS_FIELD, hostIds,
+                    ASSIGNMENT_GENERATION_FIELD, assignmentGeneration));
+            checkResponse(sendRequest(path, HTTP_PUT, body), action);
+            return null;
+        });
+    }
+
+    public void deleteWindowsProfile(String profileId) {
+        String path = windowsProfilePath(profileId);
+        String action = "delete Windows MDM profile";
+        call(action, () -> {
+            checkResponse(sendRequest(path, HTTP_DELETE, null), action);
+            return null;
+        });
+    }
+
+    public void retryWindowsProfile(String profileId, long hostId) {
+        String path = windowsProfilePath(profileId) + WINDOWS_PROFILE_HOSTS_SUFFIX
+                + "/" + hostId + WINDOWS_PROFILE_RESEND_SUFFIX;
+        String action = "retry Windows MDM profile";
+        call(action, () -> {
+            checkResponse(sendRequest(path, HTTP_POST, null), action);
+            return null;
+        });
+    }
+
+    public List<WindowsProfileHostStatus> getWindowsProfileStatuses(String profileId) {
+        String path = windowsProfilePath(profileId) + WINDOWS_PROFILE_STATUS_SUFFIX;
+        String action = "read Windows MDM profile status";
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(path, HTTP_GET, null);
+            checkResponse(response, action);
+            return MAPPER.convertValue(requireNode(response.body(), PROFILE_HOSTS_FIELD), new TypeReference<>() {});
+        });
+    }
+
+    public long countEnrolledWindowsProfileHosts(List<Long> hostIds) {
+        requireWindowsProfileTenant();
+        String action = "count enrolled Windows profile hosts";
+        return call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of(HOST_IDS_FIELD, hostIds));
+            HttpResponse<String> response = sendRequest(WINDOWS_PROFILE_ENROLLED_HOST_COUNT_URL, HTTP_POST, body);
+            checkResponse(response, action);
+            return requireNode(response.body(), ENROLLED_HOST_COUNT_FIELD).asLong();
+        });
+    }
+
+    public List<Long> listEnrolledWindowsProfileHostIds(List<Long> hostIds) {
+        requireWindowsProfileTenant();
+        String action = "read enrolled Windows profile host IDs";
+        return call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of(HOST_IDS_FIELD, hostIds, INCLUDE_HOST_IDS_FIELD, true));
+            HttpResponse<String> response = sendRequest(WINDOWS_PROFILE_ENROLLED_HOST_COUNT_URL, HTTP_POST, body);
+            checkResponse(response, action);
+            return MAPPER.convertValue(requireNode(response.body(), HOST_IDS_FIELD), new TypeReference<>() {});
+        });
+    }
+
+    private String windowsProfilePath(String profileId) {
+        requireWindowsProfileTenant();
+        if (profileId == null || !WINDOWS_PROFILE_ID.matcher(profileId).matches()) {
+            throw new FleetMdmArgumentException("Invalid Windows MDM profile ID");
+        }
+        return WINDOWS_PROFILES_URL + "/" + profileId;
+    }
+
+    private void requireWindowsProfileTenant() {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new FleetMdmArgumentException("Windows MDM profiles require a tenant-pinned Fleet client");
+        }
     }
 
     public OsquerySchemaSearchResponse searchOsquerySchema(OsquerySchemaSearchRequest request) {
         String action = "search Fleet osquery schema";
         return call(action, () -> {
             String path = buildOsquerySchemaSearchPath(request);
-            HttpResponse<String> response = sendRequest(path, "GET", null);
+            HttpResponse<String> response = sendRequest(path, HTTP_GET, null);
             checkResponse(response, action);
             return MAPPER.readValue(response.body(), OsquerySchemaSearchResponse.class);
         });
@@ -566,7 +830,7 @@ public class FleetMdmClient {
      */
     public Policy createPolicy(CreatePolicyRequest request) {
         return call("create Fleet policy", () -> {
-            HttpResponse<String> response = sendRequest(POLICIES_URL, "POST", MAPPER.writeValueAsString(request));
+            HttpResponse<String> response = sendRequest(POLICIES_URL, HTTP_POST, MAPPER.writeValueAsString(request));
             checkResponse(response, "create Fleet policy");
             return MAPPER.treeToValue(requireNode(response.body(), "policy"), Policy.class);
         });
@@ -574,7 +838,7 @@ public class FleetMdmClient {
 
     public SoftwareTitlesResponse listSoftwareTitles(SoftwareTitleRequest request) {
         return call("list Fleet software titles", () -> {
-            HttpResponse<String> response = sendRequest(buildSoftwareTitlesQuery(request), "GET", null);
+            HttpResponse<String> response = sendRequest(buildSoftwareTitlesQuery(request), HTTP_GET, null);
             checkResponse(response, "list Fleet software titles");
             return MAPPER.readValue(response.body(), SoftwareTitlesResponse.class);
         });
@@ -582,7 +846,7 @@ public class FleetMdmClient {
 
     public SoftwareTitle getSoftwareTitle(long id) {
         return call("get Fleet software title " + id, () -> {
-            HttpResponse<String> response = sendRequest(SOFTWARE_TITLES_URL + "/" + id, "GET", null);
+            HttpResponse<String> response = sendRequest(SOFTWARE_TITLES_URL + "/" + id, HTTP_GET, null);
             if (response.statusCode() == 404) {
                 return null;
             }
@@ -594,7 +858,7 @@ public class FleetMdmClient {
     public Vulnerability getVulnerability(String cve) {
         return call("get Fleet vulnerability " + cve, () -> {
             HttpResponse<String> response = sendRequest(VULNERABILITY_DETAIL_URL + URLEncoder.encode(cve, StandardCharsets.UTF_8),
-                    "GET", null);
+                    HTTP_GET, null);
             // 204 = CVE known to Fleet but on none of this tenant's hosts
             if (response.statusCode() == 404 || response.statusCode() == 204) {
                 return null;
@@ -609,7 +873,7 @@ public class FleetMdmClient {
 
     public FleetSoftware getSoftwareVersion(long id) {
         return call("get Fleet software version " + id, () -> {
-            HttpResponse<String> response = sendRequest(SOFTWARE_VERSIONS_URL + id, "GET", null);
+            HttpResponse<String> response = sendRequest(SOFTWARE_VERSIONS_URL + id, HTTP_GET, null);
             if (response.statusCode() == 404) {
                 return null;
             }
@@ -656,7 +920,7 @@ public class FleetMdmClient {
 
     public VulnerabilitiesResponse listVulnerabilities(VulnerabilityRequest request) {
         return call("list Fleet vulnerabilities", () -> {
-            HttpResponse<String> response = sendRequest(buildVulnerabilitiesQuery(request), "GET", null);
+            HttpResponse<String> response = sendRequest(buildVulnerabilitiesQuery(request), HTTP_GET, null);
             checkResponse(response, "list Fleet vulnerabilities");
             return MAPPER.readValue(response.body(), VulnerabilitiesResponse.class);
         });
@@ -696,7 +960,7 @@ public class FleetMdmClient {
 
     public List<Policy> listPolicies() {
         return call("list Fleet policies", () -> {
-            HttpResponse<String> response = sendRequest(POLICIES_URL, "GET", null);
+            HttpResponse<String> response = sendRequest(POLICIES_URL, HTTP_GET, null);
             checkResponse(response, "list Fleet policies");
             return MAPPER.convertValue(
                     listNodeOrEmpty(response.body(), "policies"),
@@ -706,7 +970,7 @@ public class FleetMdmClient {
 
     public Policy getPolicy(long policyId) {
         return call("get Fleet policy: " + policyId, () -> {
-            HttpResponse<String> response = sendRequest(POLICIES_URL + "/" + policyId, "GET", null);
+            HttpResponse<String> response = sendRequest(POLICIES_URL + "/" + policyId, HTTP_GET, null);
             checkResponse(response, "get Fleet policy");
             return MAPPER.treeToValue(requireNode(response.body(), "policy"), Policy.class);
         });
@@ -714,7 +978,7 @@ public class FleetMdmClient {
 
     public Policy updatePolicy(long policyId, UpdatePolicyRequest request) {
         return call("update Fleet policy: " + policyId, () -> {
-            HttpResponse<String> response = sendRequest(POLICIES_URL + "/" + policyId, "PATCH", MAPPER.writeValueAsString(request));
+            HttpResponse<String> response = sendRequest(POLICIES_URL + "/" + policyId, HTTP_PATCH, MAPPER.writeValueAsString(request));
             checkResponse(response, "update Fleet policy");
             return MAPPER.treeToValue(requireNode(response.body(), "policy"), Policy.class);
         });
@@ -722,7 +986,7 @@ public class FleetMdmClient {
 
     public Query createScheduledQuery(CreateScheduledQueryRequest request) {
         return call("create Fleet scheduled query", () -> {
-            HttpResponse<String> response = sendRequest(QUERIES_URL, "POST", MAPPER.writeValueAsString(request));
+            HttpResponse<String> response = sendRequest(QUERIES_URL, HTTP_POST, MAPPER.writeValueAsString(request));
             checkResponse(response, "create Fleet scheduled query");
             return MAPPER.treeToValue(requireNode(response.body(), "query"), Query.class);
         });
@@ -743,7 +1007,7 @@ public class FleetMdmClient {
     public List<Query> listScheduledQueries(boolean includeOpenframeManaged) {
         String path = includeOpenframeManaged ? QUERIES_URL + INCLUDE_MANAGED_QUERY : QUERIES_URL;
         return call("list Fleet scheduled queries", () -> {
-            HttpResponse<String> response = sendRequest(path, "GET", null);
+            HttpResponse<String> response = sendRequest(path, HTTP_GET, null);
             checkResponse(response, "list Fleet scheduled queries");
             return MAPPER.convertValue(
                     listNodeOrEmpty(response.body(), "queries"),
@@ -753,7 +1017,7 @@ public class FleetMdmClient {
 
     public Query getScheduledQuery(long queryId) {
         return call("get Fleet scheduled query: " + queryId, () -> {
-            HttpResponse<String> response = sendRequest(QUERIES_URL + "/" + queryId, "GET", null);
+            HttpResponse<String> response = sendRequest(QUERIES_URL + "/" + queryId, HTTP_GET, null);
             checkResponse(response, "get Fleet scheduled query");
             return MAPPER.treeToValue(requireNode(response.body(), "query"), Query.class);
         });
@@ -761,7 +1025,7 @@ public class FleetMdmClient {
 
     public Query updateScheduledQuery(long queryId, UpdateScheduledQueryRequest request) {
         return call("update Fleet scheduled query: " + queryId, () -> {
-            HttpResponse<String> response = sendRequest(QUERIES_URL + "/" + queryId, "PATCH", MAPPER.writeValueAsString(request));
+            HttpResponse<String> response = sendRequest(QUERIES_URL + "/" + queryId, HTTP_PATCH, MAPPER.writeValueAsString(request));
             checkResponse(response, "update Fleet scheduled query");
             return MAPPER.treeToValue(requireNode(response.body(), "query"), Query.class);
         });
@@ -769,7 +1033,7 @@ public class FleetMdmClient {
 
     public CompletableFuture<Policy> createPolicyAsync(CreatePolicyRequest request) {
         try {
-            HttpRequest httpRequest = buildRequest(POLICIES_URL, "POST", MAPPER.writeValueAsString(request));
+            HttpRequest httpRequest = buildRequest(POLICIES_URL, HTTP_POST, MAPPER.writeValueAsString(request));
             return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> {
                         checkResponse(response, "create Fleet policy");
@@ -795,7 +1059,7 @@ public class FleetMdmClient {
     }
 
     private CompletableFuture<List<Policy>> listPoliciesAsync(String path) {
-        HttpRequest httpRequest = buildRequest(path, "GET", null);
+        HttpRequest httpRequest = buildRequest(path, HTTP_GET, null);
         return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     checkResponse(response, "list Fleet policies");
@@ -810,7 +1074,7 @@ public class FleetMdmClient {
     }
 
     public CompletableFuture<Policy> getPolicyAsync(long policyId) {
-        HttpRequest httpRequest = buildRequest(POLICIES_URL + "/" + policyId, "GET", null);
+        HttpRequest httpRequest = buildRequest(POLICIES_URL + "/" + policyId, HTTP_GET, null);
         return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     checkResponse(response, "get Fleet policy");
@@ -824,7 +1088,7 @@ public class FleetMdmClient {
 
     public CompletableFuture<Policy> updatePolicyAsync(long policyId, UpdatePolicyRequest request) {
         try {
-            HttpRequest httpRequest = buildRequest(POLICIES_URL + "/" + policyId, "PATCH", MAPPER.writeValueAsString(request));
+            HttpRequest httpRequest = buildRequest(POLICIES_URL + "/" + policyId, HTTP_PATCH, MAPPER.writeValueAsString(request));
             return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> {
                         checkResponse(response, "update Fleet policy");
@@ -843,7 +1107,7 @@ public class FleetMdmClient {
 
     public CompletableFuture<Query> createScheduledQueryAsync(CreateScheduledQueryRequest request) {
         try {
-            HttpRequest httpRequest = buildRequest(QUERIES_URL, "POST", MAPPER.writeValueAsString(request));
+            HttpRequest httpRequest = buildRequest(QUERIES_URL, HTTP_POST, MAPPER.writeValueAsString(request));
             return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> {
                         checkResponse(response, "create Fleet scheduled query");
@@ -867,7 +1131,7 @@ public class FleetMdmClient {
     // Paged by number: Fleet's query list fails with after, unlike the policy list.
     public CompletableFuture<ScheduledQueriesResponse> listScheduledQueriesPageAsync(int page, int perPage) {
         String path = QUERIES_URL + "?order_key=id&order_direction=asc&page=" + page + "&per_page=" + perPage;
-        HttpRequest httpRequest = buildRequest(path, "GET", null);
+        HttpRequest httpRequest = buildRequest(path, HTTP_GET, null);
         return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     checkResponse(response, "list Fleet scheduled queries");
@@ -880,7 +1144,7 @@ public class FleetMdmClient {
     }
 
     private CompletableFuture<List<Query>> listScheduledQueriesAsync(String path) {
-        HttpRequest httpRequest = buildRequest(path, "GET", null);
+        HttpRequest httpRequest = buildRequest(path, HTTP_GET, null);
         return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     checkResponse(response, "list Fleet scheduled queries");
@@ -895,7 +1159,7 @@ public class FleetMdmClient {
     }
 
     public CompletableFuture<Query> getScheduledQueryAsync(long queryId) {
-        HttpRequest httpRequest = buildRequest(QUERIES_URL + "/" + queryId, "GET", null);
+        HttpRequest httpRequest = buildRequest(QUERIES_URL + "/" + queryId, HTTP_GET, null);
         return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     checkResponse(response, "get Fleet scheduled query");
@@ -909,7 +1173,7 @@ public class FleetMdmClient {
 
     public CompletableFuture<Query> updateScheduledQueryAsync(long queryId, UpdateScheduledQueryRequest request) {
         try {
-            HttpRequest httpRequest = buildRequest(QUERIES_URL + "/" + queryId, "PATCH", MAPPER.writeValueAsString(request));
+            HttpRequest httpRequest = buildRequest(QUERIES_URL + "/" + queryId, HTTP_PATCH, MAPPER.writeValueAsString(request));
             return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> {
                         checkResponse(response, "update Fleet scheduled query");
@@ -942,7 +1206,7 @@ public class FleetMdmClient {
             return failed;
         }
         try {
-            HttpRequest httpRequest = buildRequest(LIVE_QUERY_RUN_URL, "POST", MAPPER.writeValueAsString(request));
+            HttpRequest httpRequest = buildRequest(LIVE_QUERY_RUN_URL, HTTP_POST, MAPPER.writeValueAsString(request));
             return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> {
                         checkResponse(response, "create Fleet live-query campaign");
@@ -964,7 +1228,7 @@ public class FleetMdmClient {
      * @return number of hosts added
      */
     public long addQueryHosts(long queryId, List<Long> hostIds) {
-        return modifyQueryHosts(queryId, hostIds, "POST", "added");
+        return modifyQueryHosts(queryId, hostIds, HTTP_POST, "added");
     }
 
     /**
@@ -972,7 +1236,7 @@ public class FleetMdmClient {
      * @return number of hosts removed
      */
     public long removeQueryHosts(long queryId, List<Long> hostIds) {
-        return modifyQueryHosts(queryId, hostIds, "DELETE", "removed");
+        return modifyQueryHosts(queryId, hostIds, HTTP_DELETE, "removed");
     }
 
     /**
@@ -981,7 +1245,7 @@ public class FleetMdmClient {
     public void deleteScheduledQuery(long queryId) {
         String action = "delete Fleet scheduled query: " + queryId;
         try {
-            HttpResponse<String> response = sendRequest(QUERIES_URL + "/id/" + queryId, "DELETE", null);
+            HttpResponse<String> response = sendRequest(QUERIES_URL + "/id/" + queryId, HTTP_DELETE, null);
             checkResponse(response, action);
         } catch (FleetMdmApiException e) {
             throw e;
@@ -995,11 +1259,10 @@ public class FleetMdmClient {
             throw new FleetMdmArgumentException("hostIds must not be empty");
         }
         String path = QUERIES_URL + "/" + queryId + "/hosts";
-        String action = ("POST".equals(method) ? "assign hosts to " : "remove hosts from ")
-                + "Fleet query (queryId=" + queryId + ")";
+        String action = hostAssignmentAction(method).prefix() + "Fleet query (queryId=" + queryId + ")";
         try {
             String body = MAPPER.writeValueAsString(MAPPER.createObjectNode()
-                    .set("host_ids", MAPPER.valueToTree(hostIds)));
+                    .set(HOST_IDS_FIELD, MAPPER.valueToTree(hostIds)));
             HttpResponse<String> response = sendRequest(path, method, body);
             checkResponse(response, action);
             JsonNode root = MAPPER.readTree(response.body());
@@ -1017,7 +1280,7 @@ public class FleetMdmClient {
      * @return number of hosts added
      */
     public CompletableFuture<Long> addQueryHostsAsync(long queryId, List<Long> hostIds) {
-        return modifyQueryHostsAsync(queryId, hostIds, "POST", "added");
+        return modifyQueryHostsAsync(queryId, hostIds, HTTP_POST, "added");
     }
 
     /**
@@ -1025,7 +1288,7 @@ public class FleetMdmClient {
      * @return number of hosts removed
      */
     public CompletableFuture<Long> removeQueryHostsAsync(long queryId, List<Long> hostIds) {
-        return modifyQueryHostsAsync(queryId, hostIds, "DELETE", "removed");
+        return modifyQueryHostsAsync(queryId, hostIds, HTTP_DELETE, "removed");
     }
 
     /**
@@ -1033,7 +1296,7 @@ public class FleetMdmClient {
      * @return number of hosts added
      */
     public CompletableFuture<Long> addPolicyHostsAsync(long policyId, List<Long> hostIds) {
-        return modifyPolicyHostsAsync(policyId, hostIds, "POST", "added");
+        return modifyPolicyHostsAsync(policyId, hostIds, HTTP_POST, "added");
     }
 
     /**
@@ -1041,14 +1304,14 @@ public class FleetMdmClient {
      * @return number of hosts removed
      */
     public CompletableFuture<Long> removePolicyHostsAsync(long policyId, List<Long> hostIds) {
-        return modifyPolicyHostsAsync(policyId, hostIds, "DELETE", "removed");
+        return modifyPolicyHostsAsync(policyId, hostIds, HTTP_DELETE, "removed");
     }
 
     /**
      * Delete a saved (scheduled) query by ID. Equivalent to DELETE /api/v1/fleet/queries/id/{id}.
      */
     public CompletableFuture<Void> deleteScheduledQueryAsync(long queryId) {
-        HttpRequest httpRequest = buildRequest(QUERIES_URL + "/id/" + queryId, "DELETE", null);
+        HttpRequest httpRequest = buildRequest(QUERIES_URL + "/id/" + queryId, HTTP_DELETE, null);
         return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     checkResponse(response, "delete Fleet scheduled query: " + queryId);
@@ -1063,7 +1326,7 @@ public class FleetMdmClient {
         try {
             String body = MAPPER.writeValueAsString(MAPPER.createObjectNode()
                     .set("ids", MAPPER.createArrayNode().add(policyId)));
-            HttpRequest httpRequest = buildRequest(POLICIES_DELETE_URL, "POST", body);
+            HttpRequest httpRequest = buildRequest(POLICIES_DELETE_URL, HTTP_POST, body);
             return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> {
                         checkResponse(response, "delete Fleet policy: " + policyId);
@@ -1092,11 +1355,12 @@ public class FleetMdmClient {
             failed.completeExceptionally(new FleetMdmArgumentException("hostIds must not be empty"));
             return failed;
         }
+        HostAssignmentAction modification = hostAssignmentAction(method);
         try {
             String body = MAPPER.writeValueAsString(MAPPER.createObjectNode()
-                    .set("host_ids", MAPPER.valueToTree(hostIds)));
+                    .set(HOST_IDS_FIELD, MAPPER.valueToTree(hostIds)));
             HttpRequest httpRequest = buildRequest(path, method, body);
-            String action = ("POST".equals(method) ? "assign hosts to " : "remove hosts from ") + contextLabel;
+            String action = modification.prefix() + contextLabel;
             return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
                     .thenApply(response -> {
                         checkResponse(response, action);
@@ -1109,10 +1373,13 @@ public class FleetMdmClient {
                         }
                     });
         } catch (Exception e) {
-            CompletableFuture<Long> failed = new CompletableFuture<>();
-            failed.completeExceptionally(new FleetMdmException("Failed to " + ("POST".equals(method) ? "assign" : "remove") + " hosts on " + contextLabel, e));
-            return failed;
+            return CompletableFuture.failedFuture(new FleetMdmException(
+                    "Failed to " + modification.verb() + " hosts on " + contextLabel, e));
         }
+    }
+
+    private static HostAssignmentAction hostAssignmentAction(String method) {
+        return HTTP_POST.equals(method) ? ASSIGN_HOSTS : REMOVE_HOSTS;
     }
 
     private String buildOsquerySchemaSearchPath(OsquerySchemaSearchRequest request) {
@@ -1135,13 +1402,14 @@ public class FleetMdmClient {
                 .header("Content-Type", "application/json"))
                 .timeout(Duration.ofSeconds(30));
         switch (method) {
-            case "POST"  -> builder.POST(HttpRequest.BodyPublishers.ofString(body == null ? "" : body));
-            case "PATCH" -> builder.method("PATCH", HttpRequest.BodyPublishers.ofString(body == null ? "" : body));
-            case "DELETE" -> {
+            case HTTP_POST  -> builder.POST(jsonBody(body));
+            case HTTP_PUT   -> builder.PUT(jsonBody(body));
+            case HTTP_PATCH -> builder.method(HTTP_PATCH, jsonBody(body));
+            case HTTP_DELETE -> {
                 if (body == null) {
                     builder.DELETE();
                 } else {
-                    builder.method("DELETE", HttpRequest.BodyPublishers.ofString(body));
+                    builder.method(HTTP_DELETE, HttpRequest.BodyPublishers.ofString(body));
                 }
             }
             default      -> builder.GET();
@@ -1149,17 +1417,26 @@ public class FleetMdmClient {
         return builder.build();
     }
 
+    private static HttpRequest.BodyPublisher jsonBody(String body) {
+        return HttpRequest.BodyPublishers.ofString(body == null ? EMPTY_REQUEST_BODY : body);
+    }
+
     private HttpResponse<String> sendRequest(String path, String method, String body) throws IOException, InterruptedException {
         return httpClient.send(buildRequest(path, method, body), HttpResponse.BodyHandlers.ofString());
     }
 
     private static void checkResponse(HttpResponse<String> response, String action) {
-        if (response.statusCode() >= 200 && response.statusCode() < 300) {
+        if (isSuccessful(response)) {
             return;
         }
         String body = response.body() == null ? "" : response.body().trim();
         throw new FleetMdmApiException(action + " failed with HTTP " + response.statusCode()
                 + (body.isEmpty() ? "" : ": " + body), response.statusCode(), body, reasonOf(body));
+    }
+
+    private static boolean isSuccessful(HttpResponse<String> response) {
+        int status = response.statusCode();
+        return status >= HTTP_SUCCESS_FROM && status < HTTP_SUCCESS_UNTIL;
     }
 
     private static String reasonOf(String body) {
@@ -1204,5 +1481,37 @@ public class FleetMdmClient {
             builder.header(TENANT_ID_HEADER, tenantId);
         }
         return builder;
+    }
+
+    /**
+     * Body of a Fleet API call. It may throw checked exceptions so the call sites keep plain
+     * request/parse code and the wrapping lives in exactly one place.
+     */
+    @FunctionalInterface
+    private interface FleetCall<T> {
+        T execute() throws Exception;
+    }
+
+    public record DiskEncryptionHosts(long hosts, long added, long lifted) {
+    }
+
+    /** A configuration profile saved on the pinned Fleet team. */
+    public record WindowsProfile(
+            @JsonProperty(PROFILE_UUID_FIELD) String profileUuid,
+            @JsonProperty(PROFILE_NAME_FIELD) String name,
+            @JsonProperty(PROFILE_SYNCML_FIELD) String syncml
+    ) {
+    }
+
+    /** A recipient's latest status in the pinned Fleet team. */
+    public record WindowsProfileHostStatus(
+            @JsonProperty(PROFILE_HOST_ID_FIELD) long hostId,
+            @JsonProperty(PROFILE_HOST_UUID_FIELD) String hostUuid,
+            @JsonProperty(PROFILE_STATUS_FIELD) String status,
+            @JsonProperty(PROFILE_DETAIL_FIELD) String detail
+    ) {
+    }
+
+    private record HostAssignmentAction(String verb, String prefix) {
     }
 }

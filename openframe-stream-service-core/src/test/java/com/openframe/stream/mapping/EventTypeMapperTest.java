@@ -83,6 +83,18 @@ class EventTypeMapperTest {
 
     @ParameterizedTest
     @CsvSource({
+            "locked_host, HOST_LOCK_REQUESTED",
+            "completed_lock, HOST_LOCKED",
+            "failed_lock, HOST_LOCK_FAILED",
+            "unlocked_host, HOST_UNLOCKED",
+            "failed_unlock, HOST_UNLOCK_FAILED"
+    })
+    void mapsFleetLockActivitiesToUnifiedTypes(String activityType, UnifiedEventType expected) {
+        assertEquals(expected, EventTypeMapper.mapToUnifiedType(IntegratedToolType.FLEET, activityType));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "22, REMOTE_CLIPBOARD_PASTED",
             "21, REMOTE_CLIPBOARD_COPIED"
     })

@@ -4,7 +4,7 @@ use crate::models::openframe_client_update_message::OpenFrameClientUpdateMessage
 use crate::models::update_state::{UpdatePhase, UpdateState};
 use crate::platform::binary_version;
 use crate::platform::directories::get_update_staging_directory;
-use crate::platform::updater_launcher::{self, LaunchedUpdater, UpdaterParams};
+use crate::platform::updater_launcher::{self, EarlyExit, LaunchedUpdater, UpdaterParams};
 use crate::service::FULL_SERVICE_NAME;
 use crate::services::github_download_service::GithubDownloadService;
 use crate::services::last_known_good_service::LastKnownGoodService;
@@ -19,7 +19,6 @@ use crate::utils::version_comparator;
 use anyhow::{anyhow, Context, Result};
 use semver::Version;
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -391,8 +390,8 @@ impl OpenFrameClientUpdateService {
         let this = self.clone();
         tokio::spawn(async move {
             let _guard = guard;
-            if let Ok(Some(status)) = exit_watch.await {
-                this.handle_updater_early_exit(status, &staged_path, &target_version)
+            if let Ok(Some(early_exit)) = exit_watch.await {
+                this.handle_updater_early_exit(early_exit, &staged_path, &target_version)
                     .await;
             }
         });
@@ -401,10 +400,11 @@ impl OpenFrameClientUpdateService {
     /// Finishes the failure here instead of waiting for a boot that never comes: report it, clear the state, resume the tools.
     async fn handle_updater_early_exit(
         &self,
-        status: ExitStatus,
+        early_exit: EarlyExit,
         staged_path: &Path,
         target_version: &str,
     ) {
+        let EarlyExit { status, output } = early_exit;
         if status.success() {
             warn!(
                 "Updater for {} reported success while this process is still running, leaving the update state to the next boot",
@@ -445,10 +445,14 @@ impl OpenFrameClientUpdateService {
         // Died before stamping a phase (parse error, killed): record what the launcher saw
         if !matches!(state.phase, UpdatePhase::Failed | UpdatePhase::RolledBack) {
             state.set_phase(UpdatePhase::Failed);
-            state.last_error = Some(format!(
-                "updater exited with {} before stopping the service, see its output log",
-                status
-            ));
+            state.last_error = Some(if output.is_empty() {
+                format!("updater exited with {} before stopping the service", status)
+            } else {
+                format!(
+                    "updater exited with {} before stopping the service: {}",
+                    status, output
+                )
+            });
         }
 
         if let Err(e) = self.update_handler_service.handle_failure(state).await {

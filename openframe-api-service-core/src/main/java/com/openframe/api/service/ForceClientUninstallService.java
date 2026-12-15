@@ -57,10 +57,7 @@ public class ForceClientUninstallService {
     private ForceClientUninstallResponseItem processMachine(String machineId) {
         try {
             AuditCall auditCall = AuditCall.of(DEVICE_UNINSTALL_REQUEST, machineId).withStoreIfUnchanged(_ -> true);
-            auditedMethodRunner.run(auditCall, () -> {
-                uninstall(machineId);
-                return null;
-            });
+            auditedMethodRunner.runWithoutResult(auditCall, () -> uninstall(machineId));
             return buildResponseItem(machineId, ForceAgentStatus.PROCESSED);
         } catch (BaseException e) {
             log.warn("Skipping client uninstall for machine {}: {}", machineId, e.getMessage());

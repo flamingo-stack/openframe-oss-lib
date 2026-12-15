@@ -4,7 +4,7 @@ use crate::services::installed_tools_service::InstalledToolsService;
 use crate::services::tool_command_params_resolver::ToolCommandParamsResolver;
 use crate::services::tool_connection_processing_manager::reap_orphaned_helpers;
 use crate::services::tool_kill_service::ToolKillService;
-use crate::services::tool_ops::ToolOps;
+use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::utils::failure_log_backoff::FailureLogBackoff;
 use anyhow::{Context, Result};
 use std::collections::HashSet;
@@ -80,11 +80,34 @@ impl ClientUpdatePendingFlag {
 #[derive(Clone)]
 pub struct ClientUpdatePending(ClientUpdatePendingFlag);
 
+pub const TOOL_BUSY: &str = "tool busy with another operation";
+pub const CLIENT_UPDATE_PENDING: &str = "client update pending";
+
 impl ClientUpdatePending {
     pub fn is_pending(&self) -> bool {
         self.0.is_pending(Duration::from_secs(
             crate::config::update_config::CLIENT_UPDATE_PENDING_TTL_SECS,
         ))
+    }
+
+    /// Takes the tool's op lock for new tool work unless a client update is pending; the error is the reason.
+    pub fn reserve_tool(
+        &self,
+        tool_ops: &ToolOps,
+        tool_agent_id: &str,
+    ) -> Result<ToolOpGuard, &'static str> {
+        if self.is_pending() {
+            return Err(CLIENT_UPDATE_PENDING);
+        }
+        let Ok(lock) = tool_ops.try_lock(tool_agent_id) else {
+            return Err(TOOL_BUSY);
+        };
+        let op = lock.mark_busy();
+        // a client update marks pending before it checks for busy tools, so one of the two always backs off
+        if self.is_pending() {
+            return Err(CLIENT_UPDATE_PENDING);
+        }
+        Ok(op)
     }
 }
 
@@ -248,7 +271,8 @@ impl ToolRunManager {
         }
 
         for tool in &tools {
-            if tool.state != ToolRecordState::Installing {
+            // A record with a saved install is replayed by ToolInstallRetryService, which finishes the install
+            if tool.state != ToolRecordState::Installing || tool.pending_install.is_some() {
                 continue;
             }
             let path = self
