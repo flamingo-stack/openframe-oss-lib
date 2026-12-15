@@ -11,7 +11,7 @@ use crate::services::execution_service::ExecutionService;
 use crate::services::os_updates::update::fake::{
     error, id, offered, succeeded, with, FakeMachine, FakeSession, World, LCU, NET, SSU,
 };
-use crate::services::os_updates::update::OsUpdateActivity;
+use crate::services::os_updates::update::{updater_over, OsUpdateActivity};
 use crate::services::result_store::now_secs;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ClientUpdatePendingFlag;
@@ -1241,6 +1241,79 @@ async fn a_hang_past_the_answer_window_publishes_nothing_before_the_agent_restar
     assert_eq!(device.step().await, Then::WaitForRestart);
     assert!(device.results().is_empty());
     assert!(device.worker.queue.next().is_some());
+}
+
+fn forced(ordered_at: DateTime<Utc>) -> ForcedRestart {
+    ForcedRestart {
+        request_id: "r-force".into(),
+        countdown_seconds: 300,
+        ordered_at,
+    }
+}
+
+#[tokio::test]
+async fn a_forced_restart_outlives_the_agent_and_comes_once_its_work_ends() {
+    let before = Device::new(world(restart_first()));
+    before.worker.queue.force(forced(Utc::now())).unwrap();
+    let mut device = before.again(FakeMachine {
+        presence: Mutex::new(vec![Ok(Presence::Active)]),
+        ..world(restart_first())
+    });
+    let upgrades = InProgress::default();
+    let upgrade = upgrades.begin();
+    device.worker.updater = Arc::new(updater_over(device.machine.clone(), upgrades.view()));
+
+    assert_eq!(device.step().await, Then::Wait(FORCED_RETRY));
+    assert_eq!(device.restarts(), 0);
+    device.accept("r-1", &[LCU], in_an_hour());
+    assert_ne!(device.step().await, Then::Wait(FORCED_RETRY));
+    assert_eq!(
+        device.results(),
+        [not_started(LCU, "RESTART_FIRST")],
+        "commands are answered meanwhile"
+    );
+
+    drop(upgrade);
+    device.step().await;
+    assert_eq!(
+        *device.machine.restart.lock().unwrap(),
+        [Duration::from_secs(300)],
+        "with its warning, whoever is signed in"
+    );
+    assert_eq!(device.worker.queue.forced(), None, "once");
+}
+
+#[tokio::test]
+async fn a_forced_restart_windows_needs_no_more_or_ordered_long_ago_is_dropped() {
+    for (machine, ordered_at) in [
+        (offers(&[]), Utc::now()),
+        (world(restart_first()), Utc::now() - TimeDelta::hours(25)),
+    ] {
+        let device = Device::new(machine);
+        device.worker.queue.force(forced(ordered_at)).unwrap();
+
+        assert_eq!(device.step().await, Then::Wait(HANG_CHECK));
+
+        assert_eq!(device.worker.queue.forced(), None);
+        assert_eq!(device.restarts(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_forced_restart_waits_while_windows_cannot_be_read_and_a_newer_order_stays() {
+    let mut unreadable = World::default();
+    unreadable.gate.reboot_pending = RebootPending::Unknown;
+    let device = Device::new(world(unreadable));
+    let older = forced(Utc::now() - TimeDelta::hours(1));
+    device.worker.queue.force(older.clone()).unwrap();
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(device.worker.queue.forced().as_ref(), Some(&older));
+
+    let newer = forced(Utc::now());
+    device.worker.queue.force(newer.clone()).unwrap();
+    device.worker.queue.drop_forced(&older).unwrap();
+    assert_eq!(device.worker.queue.forced(), Some(newer));
 }
 
 #[tokio::test]

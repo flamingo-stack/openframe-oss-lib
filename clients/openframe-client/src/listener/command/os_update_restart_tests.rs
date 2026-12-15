@@ -6,11 +6,6 @@ use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World}
 use crate::services::os_updates::update::updater_over;
 use crate::utils::in_progress::InProgress;
 
-const FAST: BusyWait = BusyWait {
-    limit: Duration::from_millis(400),
-    poll: Duration::from_millis(20),
-};
-
 fn machine(reboot_pending: RebootPending) -> Arc<FakeMachine> {
     Arc::new(server(reboot_pending))
 }
@@ -44,11 +39,10 @@ impl std::ops::Deref for Handler {
 fn handler(machine: &Arc<FakeMachine>, upgrades: &InProgress) -> Handler {
     let dir = tempfile::tempdir().unwrap();
     Handler {
-        handler: OsUpdateRestartHandler {
-            updater: Arc::new(updater_over(machine.clone(), upgrades.view())),
-            queue: Arc::new(InstallQueue::load(dir.path().join("q.json"))),
-            busy: FAST,
-        },
+        handler: OsUpdateRestartHandler::new(
+            Arc::new(updater_over(machine.clone(), upgrades.view())),
+            Arc::new(InstallQueue::load(dir.path().join("q.json"))),
+        ),
         _dir: dir,
     }
 }
@@ -92,23 +86,25 @@ async fn a_device_that_needs_no_restart_is_left_running() {
 }
 
 #[tokio::test]
-async fn a_restart_waits_for_work_it_would_cut_off_and_then_gives_up() {
+async fn a_restart_that_cannot_be_made_now_is_left_to_the_worker() {
     let busy = machine(RebootPending::Yes);
     let upgrades = InProgress::default();
-    let upgrade = upgrades.begin();
-    let restart = handler(&busy, &upgrades);
+    let _upgrade = upgrades.begin();
+    let unreadable = machine(RebootPending::Unknown);
 
-    let given_up = restart.restart(&command(None)).await;
-    assert!(matches!(given_up, Outcome::Failed(_)));
-    assert!(restarts(&busy).is_empty());
+    for (machine, upgrades) in [(busy, upgrades), (unreadable, InProgress::default())] {
+        let handler = handler(&machine, &upgrades);
 
-    let ends = tokio::spawn(async move {
-        sleep(Duration::from_millis(100)).await;
-        drop(upgrade);
-    });
-    assert_eq!(restart.restart(&command(None)).await, Outcome::Done);
-    ends.await.unwrap();
-    assert_eq!(restarts(&busy).len(), 1);
+        let outcome = handler.restart(&command(Some(300))).await;
+
+        assert_eq!(outcome, Outcome::Done);
+        assert!(restarts(&machine).is_empty());
+        let waits = handler.queue.forced().unwrap();
+        assert_eq!(
+            (waits.request_id.as_str(), waits.countdown_seconds),
+            ("r-1", 300)
+        );
+    }
 }
 
 fn delivery() -> DeliveryRef {
@@ -182,40 +178,13 @@ async fn a_restart_that_is_refused_fails_its_delivery() {
         restart_answer: Some(Err(RestartFailure::Denied)),
         ..server(RebootPending::Yes)
     };
-    for machine in [
-        managed_by_someone_else,
-        shut_down_by_someone_else,
-        denied,
-        server(RebootPending::Unknown),
-    ] {
+    for machine in [managed_by_someone_else, shut_down_by_someone_else, denied] {
         let outcome = handler(&Arc::new(machine), &InProgress::default())
             .restart(&command(None))
             .await;
 
         assert!(matches!(outcome, Outcome::Failed(_)));
     }
-}
-
-#[tokio::test]
-async fn a_wait_that_ran_out_does_not_end_in_a_restart() {
-    let busy = machine(RebootPending::Yes);
-    let upgrades = InProgress::default();
-    let upgrade = upgrades.begin();
-    let mut restart = handler(&busy, &upgrades);
-    restart.handler.busy = BusyWait {
-        limit: Duration::from_millis(50),
-        poll: Duration::from_millis(300),
-    };
-    let ends = tokio::spawn(async move {
-        sleep(Duration::from_millis(100)).await;
-        drop(upgrade);
-    });
-
-    let outcome = restart.restart(&command(None)).await;
-
-    ends.await.unwrap();
-    assert!(matches!(outcome, Outcome::Failed(_)));
-    assert!(restarts(&busy).is_empty());
 }
 
 #[test]

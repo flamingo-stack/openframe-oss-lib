@@ -439,7 +439,7 @@ fn presence_in(id: u32) -> Presence {
                 WTSFreeMemory(buffer.0 as _);
                 info
             }
-            Err(error) if session_ended(id) => return Presence::Nobody,
+            Err(_) if session_ended(id) => return Presence::Nobody,
             Err(error) => {
                 warn!("Session {id} cannot be read, it counts as someone working: {error}");
                 None
