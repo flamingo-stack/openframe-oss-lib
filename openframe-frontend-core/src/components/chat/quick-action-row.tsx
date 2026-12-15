@@ -279,7 +279,8 @@ function AllQuickActions({
       return {
         id: chip.id,
         label: chip.label,
-        description: chip.description,
+        // A list of names to pick from: one line each, never a paragraph.
+        oneLine: true,
         // A row without an icon keeps the icon's place when its neighbours have one, so the names line up.
         icon: icon ?? (anyIcon ? <span aria-hidden /> : undefined),
         onClick: chip.onSelect,

@@ -41,6 +41,8 @@ export interface ActionsMenuItemIconAction {
 export interface ActionsMenuItem {
   id: string;
   label: string;
+  /** The label on one line, cut with an ellipsis (the whole of it on hover): a long list of names to pick from. */
+  oneLine?: boolean;
   /**
    * Secondary text under the label: information about the item, not part of its name (e.g. "last poked 2h ago" on a
    * Poke item). Drawn in the secondary colour, smaller than the label; never fold it into `label`.
@@ -412,6 +414,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   const subTriggerClasses = cn(itemClasses, skin.rowOpen, comparisonSubmenu && 'data-[state=open]:bg-ods-bg-surface');
   const labelClasses = cn(
     mobileDrillDown ? 'min-w-0 flex-1 text-shell-body' : skin.label,
+    item.oneLine && 'min-w-0 flex-1 truncate',
     item.disabled
       ? mobileDrillDown
         ? 'text-ods-text-panel-secondary'
@@ -447,7 +450,9 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
           <span className="text-ods-text-secondary text-h6">{item.description}</span>
         </span>
       ) : (
-        <span className={labelClasses}>{item.label}</span>
+        <span className={labelClasses} title={item.oneLine ? item.label : undefined}>
+          {item.label}
+        </span>
       )}
 
       {item.type === 'radio' && customContent ? (
