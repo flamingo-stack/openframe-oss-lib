@@ -5,6 +5,7 @@ use crate::models::ToolInstallationMessage;
 use crate::models::{Installation, InstalledTool, ToolRecordState};
 #[cfg(target_os = "windows")]
 use crate::platform::file_lock::log_file_lock_info;
+use crate::platform::process_command::tokio_command;
 use crate::platform::{os_version, DirectoryManager};
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::tool_connection_processing_manager::ToolConnectionProcessingManager;
@@ -27,7 +28,6 @@ use std::path::{Path, PathBuf};
 use tokio::fs;
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
 use tracing::{info, warn};
 
 /// Hard cap on how long an external install/uninstall command may run before we abort
@@ -259,7 +259,7 @@ impl ToolInstallationService {
                                     "Running uninstall command for {} before reinstall",
                                     tool_agent_id
                                 );
-                                let mut cmd = Command::new(&agent_path);
+                                let mut cmd = tokio_command(&agent_path);
                                 cmd.args(&processed_args);
                                 cmd.kill_on_drop(true);
                                 let uninstall_result = tokio::time::timeout(
@@ -628,7 +628,7 @@ impl ToolInstallationService {
                     })?;
             }
 
-            let mut cmd = Command::new(&file_path);
+            let mut cmd = tokio_command(&file_path);
             cmd.args(&installation_command_args);
             cmd.kill_on_drop(true);
 
