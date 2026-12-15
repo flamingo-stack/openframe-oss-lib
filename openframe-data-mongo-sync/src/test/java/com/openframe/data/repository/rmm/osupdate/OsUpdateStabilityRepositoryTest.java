@@ -4,7 +4,6 @@ import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.repository.Aggregation;
 
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -40,10 +39,10 @@ class OsUpdateStabilityRepositoryTest {
     }
 
     @Test
-    void summarize_pipeline_tenantFirstThenLatestInstallOfEachDeviceBeforeTheSums() throws NoSuchMethodException {
+    void findLatestInstallsByIdentifier_pipeline_tenantFirstThenLatestInstallOfEachDeviceGroupedByUpdate() throws NoSuchMethodException {
         // setup
         Aggregation aggregation = OsUpdateStabilityRepository.class
-                .getMethod("summarize", String.class, Collection.class, double.class, Instant.class)
+                .getMethod("findLatestInstallsByIdentifier", String.class, Collection.class)
                 .getAnnotation(Aggregation.class);
 
         // execution
@@ -54,7 +53,7 @@ class OsUpdateStabilityRepositoryTest {
 
         // verifications
         assertThat(stages).extracting(stage -> stage.keySet().iterator().next())
-                .containsExactly("$match", "$sort", "$group", "$project", "$group", "$set", "$project");
+                .containsExactly("$match", "$sort", "$group", "$group");
         assertThat(stages.get(0).get("$match", Document.class).getString("tenantId")).isEqualTo("?0");
         assertThat(stages.get(1).get("$sort", Document.class)).isEqualTo(new Document("installedAt", -1));
     }
