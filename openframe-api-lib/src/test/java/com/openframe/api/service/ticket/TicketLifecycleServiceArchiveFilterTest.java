@@ -24,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.query.Query;
@@ -60,6 +61,7 @@ class TicketLifecycleServiceArchiveFilterTest {
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private TicketStatusHistoryService historyService;
     @Mock private TicketEventListener listener;
+    @Captor private ArgumentCaptor<TicketQueryFilter> filterCaptor;
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
     private final TicketStatusDefinition resolved = definition("st-resolved", TicketStatusKind.RESOLVED);
@@ -222,16 +224,15 @@ class TicketLifecycleServiceArchiveFilterTest {
         service.archiveResolvedTickets(admin, incidents);
 
         // verifications
-        ArgumentCaptor<TicketQueryFilter> captor = ArgumentCaptor.forClass(TicketQueryFilter.class);
-        verify(ticketRepository, atLeastOnce()).buildTicketQuery(captor.capture(), isNull(), any(), isNull());
-        assertThat(captor.getAllValues().getFirst().getTypes()).isNullOrEmpty();
-        assertThat(captor.getAllValues().getLast().getTypes()).containsExactly(TicketType.INCIDENT);
+        verify(ticketRepository, atLeastOnce()).buildTicketQuery(filterCaptor.capture(), isNull(), any(), isNull());
+        assertThat(filterCaptor.getAllValues())
+                .extracting(TicketQueryFilter::getTypes)
+                .containsOnly(null, List.of(TicketType.INCIDENT));
     }
 
     private TicketQueryFilter capturedFilter() {
-        ArgumentCaptor<TicketQueryFilter> captor = ArgumentCaptor.forClass(TicketQueryFilter.class);
-        verify(ticketRepository, atLeastOnce()).buildTicketQuery(captor.capture(), isNull(), any(), isNull());
-        return captor.getValue();
+        verify(ticketRepository, atLeastOnce()).buildTicketQuery(filterCaptor.capture(), isNull(), any(), isNull());
+        return filterCaptor.getValue();
     }
 
     private static Ticket resolvedTicket(String id, String title) {

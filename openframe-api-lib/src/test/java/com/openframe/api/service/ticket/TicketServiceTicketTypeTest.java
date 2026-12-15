@@ -19,8 +19,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +28,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class TicketServiceTicketTypeTest {
 
     private static final String INSIGHT_ID = "76a7482b-6daa-3354-8671-d41d70d51abb";
@@ -116,7 +113,7 @@ class TicketServiceTicketTypeTest {
         assertThat(adminTicket.getType()).isEqualTo(TicketType.INCIDENT);
     }
 
-    private static CreateTicketInput fromInsightGroup(String title) {
+    private CreateTicketInput fromInsightGroup(String title) {
         return CreateTicketInput.builder().title(title).insightGroupId(INSIGHT_GROUP_ID).build();
     }
 }

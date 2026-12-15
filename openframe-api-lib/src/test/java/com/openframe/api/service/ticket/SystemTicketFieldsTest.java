@@ -20,7 +20,7 @@ class SystemTicketFieldsTest {
         // setup
         SystemTicketCommand command = SystemTicketCommand.builder()
                 .id(TICKET_ID)
-                .creationSource(TicketCreationSource.INCIDENT_RULE)
+                .creationSource(TicketCreationSource.INCIDENT)
                 .owner(new SystemTicketOwner())
                 .title(TITLE)
                 .type(TicketType.INCIDENT)
@@ -31,7 +31,7 @@ class SystemTicketFieldsTest {
 
         // verifications
         assertThat(ticket.getType()).isEqualTo(TicketType.INCIDENT);
-        assertThat(ticket.getCreationSource()).isEqualTo(TicketCreationSource.INCIDENT_RULE);
+        assertThat(ticket.getCreationSource()).isEqualTo(TicketCreationSource.INCIDENT);
         assertThat(ticket.getId()).isEqualTo(TICKET_ID);
         assertThat(ticket.getTicketNumber()).isEqualTo(TICKET_NUMBER);
         assertThat(ticket.getTitle()).isEqualTo(TITLE);
@@ -45,7 +45,7 @@ class SystemTicketFieldsTest {
                 .title("Printer offline")
                 .build();
         SystemTicketCommand withType = SystemTicketCommand.builder()
-                .creationSource(TicketCreationSource.INCIDENT_RULE)
+                .creationSource(TicketCreationSource.INCIDENT)
                 .title(TITLE)
                 .type(TicketType.INCIDENT)
                 .build();

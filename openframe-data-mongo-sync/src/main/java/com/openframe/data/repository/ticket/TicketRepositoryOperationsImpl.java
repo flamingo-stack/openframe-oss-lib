@@ -269,7 +269,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
 
     // Tickets stored before the type existed carry no value and are support requests.
     private static List<TicketType> typesWithLegacy(List<TicketType> types) {
-        if (!selectsSupportRequests(types)) {
+        if (!hasSupportRequestType(types)) {
             return types;
         }
         List<TicketType> withLegacy = new ArrayList<>(types);
@@ -277,7 +277,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         return withLegacy;
     }
 
-    private static boolean selectsSupportRequests(List<TicketType> types) {
+    private static boolean hasSupportRequestType(List<TicketType> types) {
         return types != null && types.contains(TicketType.SUPPORT_REQUEST);
     }
 

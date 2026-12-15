@@ -14,7 +14,8 @@ import static org.springframework.util.StringUtils.hasText;
 
 /**
  * Records who resolved a ticket. The AI assistant acts with the synthetic {@link #AI_AGENT_ID}
- * principal and resolves on the end user's behalf; anyone else is a technician.
+ * principal and resolves on the end user's behalf; a closure made by the system itself
+ * ({@link #SYSTEM_ID}) is recorded as {@link TicketResolver#AI_AGENT}; anyone else is a technician.
  */
 @Component
 @RequiredArgsConstructor

@@ -10,5 +10,5 @@ public enum TicketCreationSource {
     ADMIN_DASHBOARD,
     EMAIL,
     MDM_PROFILE,
-    INCIDENT_RULE
+    INCIDENT
 }
