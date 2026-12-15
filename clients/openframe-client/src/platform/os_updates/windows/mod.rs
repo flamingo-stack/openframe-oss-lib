@@ -34,7 +34,7 @@ pub(super) use defender::refresh_definitions;
 pub(crate) use gate::manageability;
 pub use model::*;
 #[cfg(target_os = "windows")]
-pub(super) use pause::lift_pause;
+pub(super) use pause::take_over_and_resume;
 #[cfg(target_os = "windows")]
 pub(super) use read::{read_inventory, read_stability};
 pub use session::*;

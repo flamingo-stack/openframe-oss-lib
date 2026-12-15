@@ -2,8 +2,11 @@ use std::io;
 use std::sync::{Mutex, PoisonError};
 
 use chrono::{DateTime, Utc};
+use tracing::info;
 use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
+
+use super::auto_update;
 
 const UX_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
 /// What "Pause updates" in Settings writes; while they stand Windows offers nothing.
@@ -18,8 +21,36 @@ const PAUSE_VALUES: [&str; 6] = [
 
 static LIFTED_AT: Mutex<Option<DateTime<Utc>>> = Mutex::new(None);
 
+/// Windows' own automatic updates go off, then the pause ends; `Ok(false)` when there was none.
+/// The caller checks first that the device is manageable.
+pub fn take_over_and_resume() -> io::Result<bool> {
+    resume_after(take_over, lift_pause)
+}
+
+/// A pause that ended with automatic updates on would have Windows install on its own schedule.
+fn resume_after(
+    take_over: impl FnOnce() -> io::Result<()>,
+    lift: impl FnOnce() -> io::Result<bool>,
+) -> io::Result<bool> {
+    take_over().map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("automatic updates could not be turned off: {error}"),
+        )
+    })?;
+    lift()
+}
+
+fn take_over() -> io::Result<()> {
+    if !auto_update::taken_over()? {
+        auto_update::take_over()?;
+        info!("Windows' own automatic updates are off: OpenFrame installs them");
+    }
+    Ok(())
+}
+
 /// Ends the pause a user set in Settings; `Ok(false)` when there is none.
-pub fn lift_pause() -> io::Result<bool> {
+fn lift_pause() -> io::Result<bool> {
     let lifted = lift_pause_in(&RegKey::predef(HKEY_LOCAL_MACHINE), UX_SETTINGS)?;
     if lifted {
         *LIFTED_AT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Utc::now());

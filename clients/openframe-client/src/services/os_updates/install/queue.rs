@@ -263,6 +263,14 @@ impl InstallQueue {
         })
     }
 
+    #[cfg(test)]
+    pub(super) fn set_hang_restart(&self, at: DateTime<Utc>) {
+        self.change(&mut self.state().unwrap(), |saved| {
+            saved.hang_restart = Some(at)
+        })
+        .unwrap();
+    }
+
     /// Returns once a command was accepted since the last call.
     pub async fn changed(&self) {
         self.changed.notified().await;

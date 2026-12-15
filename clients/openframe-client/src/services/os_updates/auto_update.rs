@@ -1,5 +1,3 @@
-use std::io;
-
 use tracing::{info, warn};
 
 use crate::platform::os_updates;
@@ -17,10 +15,7 @@ enum Action {
 /// automatic updates back. `true`: what was read of the updates may no longer hold. Blocking.
 pub(super) fn settle(install_enabled: bool, manageability: &Manageability) -> bool {
     match action(install_enabled, manageability) {
-        Action::TakeOver => {
-            // Without it Windows would install what is resumed on its own schedule.
-            take_over() && lift_pause()
-        }
+        Action::TakeOver => take_over(),
         Action::GiveBack => {
             give_back();
             false
@@ -38,8 +33,9 @@ pub fn give_back() {
     }
 }
 
-fn lift_pause() -> bool {
-    match os_updates::lift_update_pause() {
+/// `true`: a pause was lifted.
+fn take_over() -> bool {
+    match os_updates::take_over_and_resume() {
         Ok(lifted) => {
             if lifted {
                 info!("Updates paused on this device are resumed");
@@ -47,30 +43,10 @@ fn lift_pause() -> bool {
             lifted
         }
         Err(e) => {
-            warn!("Paused updates could not be resumed: {e}");
+            warn!("Windows' updates could not be taken over or resumed: {e}");
             false
         }
     }
-}
-
-/// `true`: they are off.
-fn take_over() -> bool {
-    let taken = || -> io::Result<bool> {
-        if os_updates::auto_update_taken_over()? {
-            return Ok(false);
-        }
-        os_updates::take_over_auto_update()?;
-        Ok(true)
-    };
-    match taken() {
-        Ok(true) => info!("Windows' own automatic updates are off: OpenFrame installs them"),
-        Ok(false) => {}
-        Err(e) => {
-            warn!("Windows' own automatic updates could not be turned off: {e}");
-            return false;
-        }
-    }
-    true
 }
 
 fn action(install_enabled: bool, manageability: &Manageability) -> Action {

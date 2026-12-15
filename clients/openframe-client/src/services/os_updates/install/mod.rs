@@ -33,6 +33,9 @@ pub use queue::{Accepted, Asks, InstallCommand, InstallQueue, Prompt, Restarts};
 const RETRY: Duration = Duration::from_secs(5 * 60);
 /// How often the worker looks whether the backend's time is known yet.
 const CLOCK_WAIT: Duration = Duration::from_secs(10);
+/// How often a worker without a command looks whether Windows hangs: the agent may restart for it
+/// again a day after the last time, and nothing else asks.
+const HANG_CHECK: Duration = Duration::from_secs(60 * 60);
 /// Nobody is signed in when the agent restarts; the grace only lets the results leave first.
 const RESTART_GRACE: Duration = Duration::from_secs(60);
 /// A Windows that still asks for a restart this soon after one is not restarted again for it.
@@ -90,7 +93,6 @@ enum Then {
     Next,
     /// Until this passes or a command comes.
     Wait(Duration),
-    WaitForCommand,
     /// Windows hangs: the agent restarts to be free of it.
     WaitForRestart,
 }
@@ -149,7 +151,6 @@ impl InstallWorker {
                         _ = sleep(delay) => {}
                         _ = worker.queue.changed() => {}
                     },
-                    Then::WaitForCommand => worker.queue.changed().await,
                     Then::WaitForRestart => {
                         error!("OS updates wait for the agent to restart");
                         return;
@@ -176,12 +177,17 @@ impl InstallWorker {
             return if self.queue.is_unread() {
                 Then::Wait(RETRY)
             } else {
-                Then::WaitForCommand
+                Then::Wait(HANG_CHECK)
             };
         }
         let Some(clock) = self.clock.read() else {
             return Then::Wait(CLOCK_WAIT);
         };
+        if let (Some(_), Some(prompt), true) = (&command, &prompt, self.never_checked()) {
+            // After an install Windows waits for a restart again, and an old prompt would pass for
+            // one that asks for it.
+            self.prompt_over(prompt).await;
+        }
         let Some(command) = command else {
             if owed {
                 let then = self.owed_restart(clock).await;
@@ -428,8 +434,9 @@ impl InstallWorker {
     /// The ASKED is sent once, at once, so that the policy's deadline runs; the chat shows it once
     /// someone works at the device. Asking again is the backend's: an ASK command owes a new prompt.
     /// One shown long ago and still owed, with no answer that brought an ASK, is asked again.
+    /// Offline nobody is asked: the chat would hear of it at any time later, and more than once.
     async fn ask(&self, prompt: Prompt, clock: ClockReading) -> Then {
-        if self.updater.restart_coming() {
+        if self.updater.restart_coming() || !self.results.connected().await {
             return Then::Wait(RETRY);
         }
         let stale = prompt
@@ -473,12 +480,14 @@ impl InstallWorker {
             restart_now: Some(self.updater.is_workstation()),
         };
         let mut next = current.clone();
-        // The chat starts first: one message then, which the stream keeps once. A copy after the
-        // user's Later would take the backend's ASK away.
+        // The chat starts first: one message then, which the stream keeps once.
         if to_show {
             info!(request_id = %asked.request_id, "Showing the restart prompt to the user at the device");
             (self.wake_chat)();
             sleep(self.chat_start).await;
+            if !self.results.connected().await {
+                return Then::Wait(RETRY);
+            }
             next.seen_at = Some(clock.now);
         }
         if !current.sent {
@@ -496,12 +505,20 @@ impl InstallWorker {
         }
     }
 
+    fn prompt_checked(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+        self.prompt_checked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Windows has not said since the agent started whether the prompt it left is still owed.
+    fn never_checked(&self) -> bool {
+        self.prompt_checked().is_none()
+    }
+
     /// Whether Windows is asked again about a prompt that waits: about once a `SHOWN_CHECK`.
     fn check_due(&self) -> bool {
-        let mut checked = self
-            .prompt_checked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut checked = self.prompt_checked();
         if checked.is_some_and(|at| at.elapsed() < SHOWN_CHECK) {
             return false;
         }
@@ -512,7 +529,14 @@ impl InstallWorker {
     /// `Some`: the prompt is over (no restart is needed any more, or the device is not ours) or
     /// Windows cannot say now.
     async fn prompt_over(&self, prompt: &Prompt) -> Option<Then> {
-        match self.updater.restart_needed().await {
+        let needed = self.updater.restart_needed().await;
+        if matches!(
+            needed,
+            Ok(()) | Err(RestartError::NotNeeded | RestartError::NotManageable)
+        ) {
+            *self.prompt_checked() = Some(Instant::now());
+        }
+        match needed {
             Ok(()) => None,
             Err(RestartError::NotNeeded | RestartError::NotManageable) => {
                 info!(request_id = %prompt.request_id, "The restart prompt is no longer owed");
@@ -676,15 +700,25 @@ impl Sink {
         }
     }
 
+    /// Whether a message would leave now: offline the NATS client queues all it is given and sends
+    /// it on reconnect.
+    async fn connected(&self) -> bool {
+        match self {
+            Sink::Outbox(_, publisher) => publisher.connected().await,
+            #[cfg(test)]
+            Sink::Memory(published) => !published.lock().unwrap().offline,
+        }
+    }
+
     /// A prompt sent while nobody worked, now for a chat. Lost when nobody listens. The stream keeps
-    /// it too: the backend reads the same ASKED once more, and a Later the user chose from the first
-    /// one before this came loses its ASK of the next day.
+    /// it too: the backend reads the same ASKED once more. After a Later the user chose from the
+    /// first one, it only no longer shows when it asks next; its ASK still comes.
     /// `false`: it did not leave.
     async fn show_asked(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
         match self {
             Sink::Outbox(_, publisher) => {
                 let subject = os_update_restart_status_subject(&asked.machine_id);
-                // Offline the publish waits for the connection, and the worker has restarts to make.
+                // A connection lost meanwhile holds the publish, and the worker has restarts to make.
                 match timeout(SHOW_TIMEOUT, publisher.publish(&subject, asked)).await {
                     Ok(Ok(())) => true,
                     Ok(Err(e)) => {
