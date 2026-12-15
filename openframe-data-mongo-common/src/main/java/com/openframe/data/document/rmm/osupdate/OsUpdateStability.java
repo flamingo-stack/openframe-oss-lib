@@ -24,7 +24,7 @@ import java.util.List;
         name = "tenant_machine_identifier_installed",
         def = "{'tenantId': 1, 'machineId': 1, 'identifier': 1, 'installedAt': 1}",
         unique = true)
-@CompoundIndex(name = "tenant_identifier", def = "{'tenantId': 1, 'identifier': 1}")
+@CompoundIndex(name = "tenant_identifier_installed", def = "{'tenantId': 1, 'identifier': 1, 'installedAt': -1}")
 @CompoundIndex(name = "tenant_os_version_installed", def = "{'tenantId': 1, 'osVersion': 1, 'installedAt': -1}")
 public class OsUpdateStability implements TenantScoped {
 

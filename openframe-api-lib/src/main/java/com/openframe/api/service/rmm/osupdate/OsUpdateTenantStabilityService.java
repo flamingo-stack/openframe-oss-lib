@@ -7,6 +7,9 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.data.config.OsUpdateStabilityProperties;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilitySummary;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilitySummary.DeviceCounts;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilitySummary.InstalledTogether;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.data.service.TenantIdProvider;
 import io.micrometer.core.instrument.Timer;
@@ -18,12 +21,9 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -33,6 +33,9 @@ import java.util.stream.Collectors;
 public class OsUpdateTenantStabilityService {
 
     private static final int INSTALLED_TOGETHER_LIMIT = 5;
+    private static final Comparator<InstalledTogether> MOST_DEVICES_FIRST = Comparator
+            .comparingInt((InstalledTogether together) -> together.getDevices().getDeviceCount()).reversed()
+            .thenComparing(InstalledTogether::getIdentifier);
 
     private final OsUpdateStabilityRepository osUpdateStabilityRepository;
     private final OsUpdateStabilityProperties osUpdateStabilityProperties;
@@ -46,20 +49,18 @@ public class OsUpdateTenantStabilityService {
     public Map<String, OsUpdateTenantStability> findTenantStabilities(Collection<String> identifiers) {
         Timer.Sample started = osUpdateTenantStabilityMetrics.start();
         String tenantId = tenantIdProvider.getTenantId();
+        Instant now = Instant.now();
 
-        List<OsUpdateStability> stabilities = findStabilities(tenantId, identifiers);
-        Map<String, List<OsUpdateStability>> devicesByIdentifier = toLatestPerDevice(stabilities);
-        Map<String, Map<String, Double>> togetherSharesByIdentifier =
-                findTogetherSharesByIdentifier(identifiers, devicesByIdentifier);
+        Map<String, OsUpdateStabilitySummary> summaryByIdentifier = summarize(tenantId, identifiers, now);
+        List<String> togetherIdentifiers = findTogetherIdentifiers(identifiers, summaryByIdentifier);
+        summaryByIdentifier.putAll(summarize(tenantId, togetherIdentifiers, now));
 
-        List<String> togetherIdentifiers = findTogetherIdentifiers(identifiers, togetherSharesByIdentifier);
-        List<OsUpdateStability> togetherStabilities = findStabilities(tenantId, togetherIdentifiers);
-        devicesByIdentifier.putAll(toLatestPerDevice(togetherStabilities));
-
-        Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier =
-                toTenantStabilities(identifiers, togetherSharesByIdentifier, devicesByIdentifier);
-        int loadedRecords = stabilities.size() + togetherStabilities.size();
-        osUpdateTenantStabilityMetrics.recordComputed(started, loadedRecords);
+        Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier = new HashMap<>();
+        for (String identifier : identifiers) {
+            OsUpdateTenantStability tenantStability = toTenantStability(identifier, summaryByIdentifier);
+            tenantStabilityByIdentifier.put(identifier, tenantStability);
+        }
+        osUpdateTenantStabilityMetrics.recordComputed(started);
         return tenantStabilityByIdentifier;
     }
 
@@ -78,144 +79,92 @@ public class OsUpdateTenantStabilityService {
         return stabilityByIdentifier;
     }
 
-    private List<OsUpdateStability> findStabilities(String tenantId, Collection<String> identifiers) {
-        if (identifiers.isEmpty()) {
-            return List.of();
-        }
-        return osUpdateStabilityRepository.findSummaryFieldsByTenantIdAndIdentifierIn(tenantId, identifiers);
-    }
-
     private static Optional<OsUpdateStability> findLatest(List<OsUpdateStability> stabilities, String identifier) {
         return stabilities.stream()
                 .filter(stability -> identifier.equals(stability.getIdentifier()))
                 .max(Comparator.comparing(OsUpdateStability::getInstalledAt));
     }
 
-    // By update, the latest stability of each device.
-    private static Map<String, List<OsUpdateStability>> toLatestPerDevice(List<OsUpdateStability> stabilities) {
-        BinaryOperator<OsUpdateStability> later =
-                BinaryOperator.maxBy(Comparator.comparing(OsUpdateStability::getInstalledAt));
-        Map<String, Map<String, OsUpdateStability>> latestByMachineByIdentifier = stabilities.stream()
-                .collect(Collectors.groupingBy(OsUpdateStability::getIdentifier,
-                        Collectors.toMap(OsUpdateStability::getMachineId, Function.identity(), later)));
-        Map<String, List<OsUpdateStability>> devicesByIdentifier = new HashMap<>();
-        latestByMachineByIdentifier.forEach((identifier, latestByMachine) ->
-                devicesByIdentifier.put(identifier, List.copyOf(latestByMachine.values())));
-        return devicesByIdentifier;
-    }
-
-    private static List<OsUpdateStability> devicesOf(Map<String, List<OsUpdateStability>> devicesByIdentifier,
-                                                     String identifier) {
-        return devicesByIdentifier.getOrDefault(identifier, List.of());
-    }
-
-    private static Map<String, Map<String, Double>> findTogetherSharesByIdentifier(
-            Collection<String> identifiers, Map<String, List<OsUpdateStability>> devicesByIdentifier) {
-        Map<String, Map<String, Double>> togetherSharesByIdentifier = new HashMap<>();
-        for (String identifier : identifiers) {
-            List<OsUpdateStability> devices = devicesOf(devicesByIdentifier, identifier);
-            togetherSharesByIdentifier.put(identifier, findTogetherShares(devices));
+    private Map<String, OsUpdateStabilitySummary> summarize(String tenantId, Collection<String> identifiers,
+                                                            Instant now) {
+        if (identifiers.isEmpty()) {
+            return new HashMap<>();
         }
-        return togetherSharesByIdentifier;
+        double worseThanScore = osUpdateStabilityProperties.getWorseThanScore();
+        return osUpdateStabilityRepository.summarize(tenantId, identifiers, worseThanScore, now).stream()
+                .collect(Collectors.toMap(OsUpdateStabilitySummary::getIdentifier, Function.identity(),
+                        (first, second) -> first, HashMap::new));
     }
 
-    // The updates most often installed together with this one, by the share of its devices, highest first.
-    private static Map<String, Double> findTogetherShares(List<OsUpdateStability> devices) {
-        Map<String, Long> deviceCountByTogether = devices.stream()
-                .flatMap(device -> device.getInstalledTogether().stream().distinct())
-                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-        Comparator<Map.Entry<String, Long>> mostDevicesFirst = Map.Entry.<String, Long>comparingByValue().reversed()
-                .thenComparing(Map.Entry.comparingByKey());
-        double deviceCount = devices.size();
-        return deviceCountByTogether.entrySet().stream()
-                .sorted(mostDevicesFirst)
-                .limit(INSTALLED_TOGETHER_LIMIT)
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue() / deviceCount,
-                        (first, second) -> first, LinkedHashMap::new));
-    }
-
-    // Not on the page: loaded for their titles and to tell them apart from the page's ones.
+    // The updates shown as installed together that are not on the page: summarized for their titles and to tell
+    // them apart from the page's ones.
     private static List<String> findTogetherIdentifiers(Collection<String> identifiers,
-                                                        Map<String, Map<String, Double>> togetherSharesByIdentifier) {
-        return togetherSharesByIdentifier.values().stream()
-                .flatMap(togetherShares -> togetherShares.keySet().stream())
+                                                        Map<String, OsUpdateStabilitySummary> summaryByIdentifier) {
+        return summaryByIdentifier.values().stream()
+                .flatMap(summary -> findMostInstalledTogether(summary).stream())
+                .map(InstalledTogether::getIdentifier)
                 .filter(togetherIdentifier -> !identifiers.contains(togetherIdentifier))
                 .distinct()
                 .toList();
     }
 
-    private static List<OsUpdateInstalledTogether> toInstalledTogether(
-            Map<String, Double> togetherShares, Map<String, List<OsUpdateStability>> devicesByIdentifier) {
-        return togetherShares.entrySet().stream()
-                .map(togetherShare -> toInstalledTogether(togetherShare, devicesByIdentifier))
+    private static List<InstalledTogether> findMostInstalledTogether(OsUpdateStabilitySummary summary) {
+        return summary.getInstalledTogether().stream()
+                .sorted(MOST_DEVICES_FIRST)
+                .limit(INSTALLED_TOGETHER_LIMIT)
                 .toList();
     }
 
-    private static OsUpdateInstalledTogether toInstalledTogether(
-            Map.Entry<String, Double> togetherShare, Map<String, List<OsUpdateStability>> devicesByIdentifier) {
-        String togetherIdentifier = togetherShare.getKey();
-        List<OsUpdateStability> togetherDevices = devicesOf(devicesByIdentifier, togetherIdentifier);
-        return OsUpdateInstalledTogether.builder()
-                .identifier(togetherIdentifier)
-                .title(findTitle(togetherDevices))
-                .share(togetherShare.getValue())
-                .build();
-    }
-
-    private static String findTitle(List<OsUpdateStability> devices) {
-        return devices.stream()
-                .map(OsUpdateStability::getTitle)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
-    }
-
-    private Map<String, OsUpdateTenantStability> toTenantStabilities(
-            Collection<String> identifiers, Map<String, Map<String, Double>> togetherSharesByIdentifier,
-            Map<String, List<OsUpdateStability>> devicesByIdentifier) {
-        Instant now = Instant.now();
-        Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier = new HashMap<>();
-        for (String identifier : identifiers) {
-            Map<String, Double> togetherShares = togetherSharesByIdentifier.get(identifier);
-            OsUpdateTenantStability tenantStability =
-                    toTenantStability(identifier, togetherShares, devicesByIdentifier, now);
-            tenantStabilityByIdentifier.put(identifier, tenantStability);
-        }
-        return tenantStabilityByIdentifier;
-    }
-
-    private OsUpdateTenantStability toTenantStability(String identifier, Map<String, Double> togetherShares,
-                                                      Map<String, List<OsUpdateStability>> devicesByIdentifier,
-                                                      Instant now) {
-        List<OsUpdateStability> devices = devicesOf(devicesByIdentifier, identifier);
-        if (devices.isEmpty()) {
+    private OsUpdateTenantStability toTenantStability(String identifier,
+                                                      Map<String, OsUpdateStabilitySummary> summaryByIdentifier) {
+        OsUpdateStabilitySummary summary = summaryByIdentifier.get(identifier);
+        if (summary == null) {
             return OsUpdateTenantStability.NONE;
         }
-        List<Double> scores = osUpdateRatingStatistics.findSortedScores(devices);
-        double expectedBlueScreenDeviceCount = osUpdateRatingStatistics.countExpectedBlueScreenDevices(devices);
+        DeviceCounts devices = summary.getDevices();
+        List<InstalledTogether> mostInstalledTogether = findMostInstalledTogether(summary);
         Optional<OsUpdateProblemCause> problemCause =
-                findProblemCause(identifier, devices, togetherShares, devicesByIdentifier);
+                findProblemCause(summary, mostInstalledTogether, summaryByIdentifier);
         return OsUpdateTenantStability.builder()
-                .ratedDeviceCount(scores.size())
-                .collectingDeviceCount(osUpdateRatingStatistics.countCollecting(devices, now))
-                .medianScore(osUpdateRatingStatistics.findMedian(scores))
-                .worseDeviceCount(osUpdateRatingStatistics.countWorse(scores))
-                .blueScreenDeviceCount(osUpdateRatingStatistics.countBlueScreenDevices(devices))
-                .expectedBlueScreenDeviceCount(Math.round(expectedBlueScreenDeviceCount * 10) / 10.0)
+                .ratedDeviceCount(devices.getRatedDeviceCount())
+                .collectingDeviceCount(summary.getCollectingDeviceCount())
+                .medianScore(roundToTenth(summary.getMedianScore()))
+                .worseDeviceCount(devices.getWorseDeviceCount())
+                .blueScreenDeviceCount(devices.getBlueScreenDeviceCount())
+                .expectedBlueScreenDeviceCount(roundToTenth(devices.getExpectedBlueScreenDeviceCount()))
                 .problem(problemCause.isPresent())
                 .problemCause(problemCause.orElse(null))
-                .installedTogether(toInstalledTogether(togetherShares, devicesByIdentifier))
+                .installedTogether(toInstalledTogether(devices, mostInstalledTogether, summaryByIdentifier))
                 .build();
+    }
+
+    private static List<OsUpdateInstalledTogether> toInstalledTogether(
+            DeviceCounts devices, List<InstalledTogether> mostInstalledTogether,
+            Map<String, OsUpdateStabilitySummary> summaryByIdentifier) {
+        double deviceCount = devices.getDeviceCount();
+        return mostInstalledTogether.stream()
+                .map(together -> OsUpdateInstalledTogether.builder()
+                        .identifier(together.getIdentifier())
+                        .title(findTitle(summaryByIdentifier, together.getIdentifier()))
+                        .share(together.getDevices().getDeviceCount() / deviceCount)
+                        .build())
+                .toList();
+    }
+
+    private static String findTitle(Map<String, OsUpdateStabilitySummary> summaryByIdentifier, String identifier) {
+        OsUpdateStabilitySummary summary = summaryByIdentifier.get(identifier);
+        return summary == null ? null : summary.getTitle();
     }
 
     // Empty = no problem, or an update usually installed together with this one is to blame instead.
-    private Optional<OsUpdateProblemCause> findProblemCause(String identifier, List<OsUpdateStability> devices,
-                                                            Map<String, Double> togetherShares,
-                                                            Map<String, List<OsUpdateStability>> devicesByIdentifier) {
-        if (!osUpdateRatingStatistics.isProblem(devices)) {
+    private Optional<OsUpdateProblemCause> findProblemCause(
+            OsUpdateStabilitySummary summary, List<InstalledTogether> mostInstalledTogether,
+            Map<String, OsUpdateStabilitySummary> summaryByIdentifier) {
+        if (!osUpdateRatingStatistics.isProblem(summary.getDevices())) {
             return Optional.empty();
         }
-        List<Separation> separations = separateFromUsuallyTogether(identifier, togetherShares, devicesByIdentifier);
+        List<Separation> separations =
+                separateFromUsuallyTogether(summary, mostInstalledTogether, summaryByIdentifier);
         if (separations.contains(Separation.OTHER_UPDATE)) {
             return Optional.empty();
         }
@@ -227,28 +176,32 @@ public class OsUpdateTenantStabilityService {
         return Optional.of(problemCause);
     }
 
-    private List<Separation> separateFromUsuallyTogether(String identifier, Map<String, Double> togetherShares,
-                                                         Map<String, List<OsUpdateStability>> devicesByIdentifier) {
+    private List<Separation> separateFromUsuallyTogether(
+            OsUpdateStabilitySummary summary, List<InstalledTogether> mostInstalledTogether,
+            Map<String, OsUpdateStabilitySummary> summaryByIdentifier) {
         double usualShare = osUpdateStabilityProperties.getUsuallyInstalledTogetherShare();
-        return togetherShares.entrySet().stream()
-                .filter(togetherShare -> togetherShare.getValue() >= usualShare)
-                .map(togetherShare -> separate(identifier, togetherShare.getKey(), devicesByIdentifier))
+        double deviceCount = summary.getDevices().getDeviceCount();
+        return mostInstalledTogether.stream()
+                .filter(together -> together.getDevices().getDeviceCount() / deviceCount >= usualShare)
+                .map(together -> separate(summary, together, summaryByIdentifier.get(together.getIdentifier())))
                 .toList();
     }
 
     // This update's devices without the other one, against the other one's devices without this one.
-    private Separation separate(String identifier, String otherIdentifier,
-                                Map<String, List<OsUpdateStability>> devicesByIdentifier) {
-        List<OsUpdateStability> withoutOther =
-                installedWithout(devicesOf(devicesByIdentifier, identifier), otherIdentifier);
-        List<OsUpdateStability> otherWithoutThis =
-                installedWithout(devicesOf(devicesByIdentifier, otherIdentifier), identifier);
+    private Separation separate(OsUpdateStabilitySummary summary, InstalledTogether other,
+                                OsUpdateStabilitySummary otherSummary) {
+        DeviceCounts withoutOther = osUpdateRatingStatistics.countWithout(summary.getDevices(), other.getDevices());
         if (!osUpdateRatingStatistics.hasEnoughRated(withoutOther)) {
             return Separation.NOT_SEPARABLE;
         }
         if (osUpdateRatingStatistics.isProblem(withoutOther)) {
             return Separation.THIS_UPDATE;
         }
+        if (otherSummary == null) {
+            return Separation.NOT_SEPARABLE;
+        }
+        DeviceCounts withThis = findDevicesInstalledTogether(otherSummary, summary.getIdentifier());
+        DeviceCounts otherWithoutThis = osUpdateRatingStatistics.countWithout(otherSummary.getDevices(), withThis);
         if (osUpdateRatingStatistics.hasEnoughRated(otherWithoutThis)
                 && osUpdateRatingStatistics.isProblem(otherWithoutThis)) {
             return Separation.OTHER_UPDATE;
@@ -256,10 +209,17 @@ public class OsUpdateTenantStabilityService {
         return Separation.NOT_SEPARABLE;
     }
 
-    private static List<OsUpdateStability> installedWithout(List<OsUpdateStability> devices, String identifier) {
-        return devices.stream()
-                .filter(device -> !device.getInstalledTogether().contains(identifier))
-                .toList();
+    // Null = no device of the summary installed that update together with it.
+    private static DeviceCounts findDevicesInstalledTogether(OsUpdateStabilitySummary summary, String identifier) {
+        return summary.getInstalledTogether().stream()
+                .filter(together -> identifier.equals(together.getIdentifier()))
+                .map(InstalledTogether::getDevices)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Double roundToTenth(Double value) {
+        return value == null ? null : Math.round(value * 10) / 10.0;
     }
 
     private enum Separation {
