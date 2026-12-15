@@ -186,6 +186,17 @@ describe('loading-standard engine: the hub config and a host boundary', () => {
     expect(CONFIGS.hub.containers).toEqual(['AdminSectionTable', 'StatsCard', 'MetricTrendCard', 'Timeline']);
   });
 
+  it("leaves a filter's option count beside a paged list alone (COUNT_SOURCE)", () => {
+    const rules = findingsOf({
+      'components/list.tsx': `export function List() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows', PAGE_SIZE], queryFn: read });
+  return <FilterPillRow skeletonOptionCount={PLATFORM_OPTIONS_SKELETON_COUNT} loading={isLoading} />;
+}
+`,
+    }).map(f => f.rule);
+    expect(rules).not.toContain('COUNT_SOURCE');
+  });
+
   it("reads a host's own data container (LOADING_PROP)", () => {
     const files = {
       'components/stats.tsx': `export function Stats() {

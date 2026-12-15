@@ -300,8 +300,8 @@ export const CONFIGS = {
   /**
    * The hub (multi-platform-hub) runs every rule, over the same page code as the frontend. Its server boundary is
    * `StreamedSection` (a read, drawn from a placeholder in a loading scope until it answers), which renders directly
-   * when told `cached`; its own data containers are its admin table, its stat and trend cards and its timeline. The
-   * hub's gate holds the places that broke the standard before it ran every rule in a list that only shrinks.
+   * when told `cached`; its own data containers are its admin table, its stat and trend cards and its timeline. Its
+   * server code (the `.ts` files of `lib/` and `app/api/`) renders nothing and is not read.
    */
   hub: {
     rules: ALL_RULES,
@@ -309,7 +309,13 @@ export const CONFIGS = {
     pageCode: appPageCode,
     boundaries: { StreamedSection: 'cached' },
     containers: ['AdminSectionTable', 'StatsCard', 'MetricTrendCard', 'Timeline'],
-    exempt: [],
+    exempt: [
+      {
+        why: "the hub's server code (route handlers, data readers, agents, MCP tools): it renders nothing, so a read cap or a progress line in it is no loading state",
+        files: /^(?:lib|app\/api)\/.*\.ts$/,
+        rules: ALL_RULES,
+      },
+    ],
   },
   lib: {
     rules: ALL_RULES,
@@ -2505,10 +2511,14 @@ function analyzeFile(project, path, active, rel, page, boundaries = {}, containe
     parentPicks(opening, component, `<${tag.split('.')[0]}> drawn in place of <${component}> while loading`);
   }
 
-  /** Whether a `*_SKELETON_*` count is drawn by a component whose list has a page size (it draws the page). */
+  /**
+   * Whether a `*_SKELETON_*` count is drawn by a component whose list has a page size (it draws the page). A count of a
+   * filter's OPTIONS (`skeletonOptionCount` on a pill row) counts another list, the filter's, never the page.
+   */
   function pagedSkeletonCount(count, at) {
     const name = leafName(count);
     if (!/(?:^|_)SKELETON_/.test(name)) return false;
+    if (ts.isJsxAttribute(at) && /option/i.test(at.name.getText())) return false;
     const fn = componentOf(at);
     if (!fn?.body) return false;
     // The component's own read is paged: a page size handed to one of its hooks (`useQuery({ … PAGE_SIZE … })`).
