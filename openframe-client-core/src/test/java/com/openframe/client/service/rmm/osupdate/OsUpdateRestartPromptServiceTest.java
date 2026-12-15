@@ -59,6 +59,8 @@ class OsUpdateRestartPromptServiceTest {
     private static final Instant DEADLINE_AT = Instant.parse("2026-12-13T09:00:00Z");
     private static final String DEADLINE_REQUEST_ID =
             UUID.nameUUIDFromBytes("install-request-1deadline".getBytes(StandardCharsets.UTF_8)).toString();
+    private static final String RESTART_NOW_REQUEST_ID =
+            UUID.nameUUIDFromBytes("install-request-1restart-now".getBytes(StandardCharsets.UTF_8)).toString();
 
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
@@ -180,6 +182,50 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(seed.getCountdownSeconds()).isNull();
         assertThat(heldUntilCaptor.getValue()).isEqualTo(askAgainAt);
         verifyNoInteractions(osUpdatePolicyRepository);
+    }
+
+    @Test
+    void applyRestartStatus_restartNow_forcedRestartSentAtOnceAndNoPromptHeld() {
+        // setup
+        OsUpdateRestartPrompt storedPrompt = storedPrompt(DEADLINE_AT);
+        storedPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(storedPrompt);
+        givenStoredState();
+        when(deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, MACHINE_ID)).thenReturn(true);
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.RESTART_NOW), POSTPONED_AT);
+
+        // verifications
+        InOrder dispatchedBeforeSaved = inOrder(deliveryDispatcher, deviceOsStateRepository);
+        dispatchedBeforeSaved.verify(deliveryDispatcher).dispatch(deliverySeedCaptor.capture());
+        dispatchedBeforeSaved.verify(deviceOsStateRepository).save(deviceOsState);
+        OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
+        assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
+        assertThat(seed.getTargetId()).isEqualTo(RESTART_NOW_REQUEST_ID);
+        assertThat(seed.getCountdownSeconds()).isNull();
+        assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        assertThat(restartPrompt.getAskAgainAt()).isNull();
+        assertThat(restartPrompt.getPostponeCount()).isZero();
+        assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
+        assertThat(restartPrompt.getLastStatusAt()).isEqualTo(POSTPONED_AT);
+        verifyNoMoreInteractions(deliveryDispatcher);
+        verifyNoInteractions(deliveryTracker);
+    }
+
+    @Test
+    void applyRestartStatus_restartNowAndNoRouteReachesTheDevice_promptSavedAndNothingSent() {
+        // setup
+        deviceOsState.setRestartPrompt(storedPrompt(null));
+        givenStoredState();
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.RESTART_NOW), POSTPONED_AT);
+
+        // verifications
+        verify(deviceOsStateRepository).save(deviceOsState);
+        verifyNoInteractions(deliveryDispatcher);
     }
 
     @Test

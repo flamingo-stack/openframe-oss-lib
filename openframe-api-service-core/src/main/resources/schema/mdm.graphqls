@@ -130,8 +130,8 @@ extend type Organization {
 }
 
 extend type Machine {
-    """MDM details for this device. A Windows PC confirmed to be unmanaged has state UNENROLLED.
-    Null when MDM details are unavailable, including when Windows enrollment cannot be determined."""
+    """Set for every Windows PC: its state says why one is not managed. Null for any other device, which the MDM
+    column shows as Not supported."""
     mdm: DeviceMdm
 }
 
@@ -247,12 +247,13 @@ enum MdmStatus {
 type MdmDeviceActionAvailability {
     action: MdmDeviceAction!
     available: Boolean!
-    """Set when available is false."""
+    """Set when available is false, except UNLOCK on a PC that is neither locked nor wiped: the menu shows LOCK in its
+    place."""
     unavailableReason: MdmActionUnavailableReason
 }
 
 enum MdmActionUnavailableReason {
-    """Lock needs BitLocker on the system drive and its recovery key in OpenFrame."""
+    """Lock and View recovery key need BitLocker on the system drive and its recovery key in OpenFrame."""
     NOT_ENCRYPTED
     """Commands can't reach a PC on the BitLocker recovery screen."""
     LOCKED
@@ -307,9 +308,9 @@ enum MdmScope {
 }
 
 type WindowsDiskEncryption {
-    """The organizations whose PCs in MDM must encrypt."""
+    """The organizations whose PCs in MDM must encrypt, archived ones included."""
     organizationIds: [String!]!
-    """Every organization of the workspace, whether it must encrypt or not, sorted by name."""
+    """Every active organization of the workspace, whether it must encrypt or not, sorted by name."""
     organizations: [DiskEncryptionOrganization!]!
     """PC counts of the organizations that must encrypt, by DiskEncryptionState. Null until OpenFrame reads the PCs'
     encryption states."""
@@ -335,7 +336,8 @@ type DiskEncryptionOrganization {
     encryptedDevices: Int
 }
 
-"""Rejected when an id is not an organization of the workspace."""
+"""Rejected when an id is not an active organization of the workspace, unless it already must encrypt. An archived
+organization that must encrypt keeps encrypting until it is active again and taken out; a deleted one is dropped."""
 input UpdateWindowsDiskEncryptionInput {
     organizationIds: [String!]!
 }
@@ -378,6 +380,8 @@ enum MdmDeviceAction {
     WIPE
     REMOVE_FROM_MDM
     ADD_TO_MDM
+    """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not, and never on a
+    wiped PC."""
     VIEW_RECOVERY_KEY
 }
 
@@ -441,10 +445,12 @@ type RecoveryKey {
     machineId: String!
     """48 digits in eight groups of six, as the BitLocker recovery screen asks for them."""
     key: String!
-    """The Key ID the BitLocker recovery screen shows for this key."""
+    """The Key ID of this key, e.g. {3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}. The BitLocker recovery screen shows its first
+    8 characters, so the person at the PC and the technician can tell they have the same key. Null for a key the PC sent
+    before its Fleet agent sent Key IDs, until it sends a new key."""
     keyProtectorId: String
-    """The drive the key opens, e.g. C:."""
-    drive: String
+    """The drive the key opens: C:, the only drive OpenFrame encrypts."""
+    drive: String!
     storedAt: Instant!
 }
 

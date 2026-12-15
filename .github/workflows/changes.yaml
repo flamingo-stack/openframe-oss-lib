@@ -68,7 +68,8 @@ jobs:
                 ".mvn/**"
               ],
               "openframe-frontend-core": [
-                "openframe-frontend-core/**"
+                "openframe-frontend-core/**",
+                ".github/workflows/build.yml"
               ],
               "rust": [
                 "clients/**",
