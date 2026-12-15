@@ -28,6 +28,7 @@ import type {
 } from '../../../chat-protocol/attachment-uploader';
 import { randomId } from '../../../utils/random-id';
 import {
+  applyOpenFrameLimitRefill,
   applyOpenFrameServerStatus,
   failOpenFrameItem,
   isFinalOpenFrameStatus,
@@ -39,6 +40,7 @@ import {
   openFrameChatTallyAt,
   openFrameChatTallyRestored,
   openFrameChatTallySent,
+  openFrameLimitRefills,
   openFrameReadyAttachments,
   openFrameStagedAttachmentIds,
   openFrameStagedCount,
@@ -192,6 +194,11 @@ export function useOpenFrameAttachmentUploads({
   const tally = openFrameChatTallyAt(heldTally, dialogAttachmentCount);
   if (tally !== heldTally) setTally(tally);
   const [notice, setNotice] = useState<string>();
+  // Bumped whenever a slot may have freed (the server refused a file, one was removed, a failed send's file let go): the
+  // files the pick's own limit check refused are checked again (`refill`). Never bumped by a prop: the server's count can
+  // dip for a moment, and a file let in during the dip would stay in.
+  const [freed, setFreed] = useState(0);
+  const slotFreed = useCallback(() => setFreed(count => count + 1), []);
   // The tray as of the last change, read synchronously by the async steps (React state lags a commit behind).
   const itemsRef = useRef<readonly OpenFrameAttachmentItem[]>([]);
   const entries = useRef(new Map<string, OpenFrameTrayEntry>());
@@ -229,8 +236,9 @@ export function useOpenFrameAttachmentUploads({
       const entry = entries.current.get(id);
       if (entry) entry.uploadedAt = undefined;
       commit(prev => failOpenFrameItem(prev, id, error));
+      slotFreed();
     },
-    [commit],
+    [commit, slotFreed],
   );
 
   const applyStatus = useCallback(
@@ -239,8 +247,9 @@ export function useOpenFrameAttachmentUploads({
       if (!entry) return;
       if (isFinalOpenFrameStatus(status)) entry.uploadedAt = undefined;
       commit(prev => applyOpenFrameServerStatus(prev, id, status));
+      if (status.state === 'blocked' || status.state === 'failed') slotFreed();
     },
-    [commit],
+    [commit, slotFreed],
   );
 
   const waiting = useCallback(() => openFrameWaitingFiles(entries.current), []);
@@ -309,6 +318,40 @@ export function useOpenFrameAttachmentUploads({
     [commit, previews, queue, uncountedIds, upload],
   );
 
+  /**
+   * Check the files the pick's own limit check refused against the slots left now: the first ones in tray order go up as
+   * if just picked, the rest show the limit that holds them now. In line with the picks, so a pick being checked and a
+   * refill never take the same slot.
+   */
+  const refill = useCallback(() => {
+    const run = () => {
+      if (!mounted.current) return;
+      const holding = new Set([...entries.current].flatMap(([id, entry]) => (entry.limitRefused ? [id] : [])));
+      if (holding.size === 0) return;
+      const { profile: currentProfile, chatAttachmentIds: held, tally: counted } = latest.current;
+      const staged = openFrameStagedCount(itemsRef.current);
+      const sent = openFrameChatFileCount(held, uncountedIds(), counted);
+      const found = openFrameLimitRefills(itemsRef.current, holding, {
+        message: currentProfile.maxFilesPerMessage - staged,
+        chat: currentProfile.maxFilesPerChat - sent - staged,
+      });
+      const admitted = new Map<string, { mediaType: string; thumbnailUrl?: string }>();
+      for (const id of found.fit) {
+        const entry = entries.current.get(id);
+        if (!entry?.mediaType) continue;
+        entry.limitRefused = undefined;
+        admitted.set(id, { mediaType: entry.mediaType, thumbnailUrl: previews.make(entry.file, entry.mediaType) });
+      }
+      commit(prev => applyOpenFrameLimitRefill(prev, found, admitted));
+      for (const id of admitted.keys()) queue.current.add(id, () => upload(id));
+    };
+    intake.current = intake.current.then(run).catch(() => undefined);
+  }, [commit, previews, queue, uncountedIds, upload]);
+
+  useEffect(() => {
+    if (freed > 0) refill();
+  }, [freed, refill]);
+
   /** Forget a file: cancel its upload, take it out of the queue and the status reads. */
   const drop = useCallback(
     (id: string) => {
@@ -325,8 +368,9 @@ export function useOpenFrameAttachmentUploads({
       abandoned.current.add(attachmentId);
       const uncounted = uncountedIds();
       if (mounted.current) setView(current => ({ ...current, uncounted }));
+      slotFreed();
     },
-    [uncountedIds],
+    [slotFreed, uncountedIds],
   );
 
   /**
@@ -362,8 +406,9 @@ export function useOpenFrameAttachmentUploads({
       setNotice(undefined);
       discard(id);
       commit(prev => prev.filter(candidate => candidate.id !== id));
+      slotFreed();
     },
-    [commit, discard],
+    [commit, discard, slotFreed],
   );
 
   // The files of recent sends with what the tray kept for them, by server id, so a send that fails can put them back

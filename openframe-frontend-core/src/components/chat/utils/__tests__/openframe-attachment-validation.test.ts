@@ -281,6 +281,20 @@ describe('validateOpenFrameAttachments: size and counts', () => {
     expect(results.map(r => (r.ok ? 'ok' : r.error))).toEqual(['ok', 'CHAT_LIMIT']);
   });
 
+  it('keeps the checked type of a file refused only by a limit, so it can go up once a slot frees', async () => {
+    const results = await validateOpenFrameAttachments(
+      [file('a.txt', 'x'), file('b.csv', 'p,q'), file('c.txt', 'z'), file('setup.exe', EXE)],
+      OPENFRAME_MINGO_ATTACHMENT_PROFILE,
+      { messageFileCount: 0, chatFileCount: 19 },
+    );
+    expect(results.map(r => (r.ok ? 'ok' : [r.error, r.mediaType]))).toEqual([
+      'ok',
+      ['CHAT_LIMIT', 'text/csv'],
+      ['CHAT_LIMIT', 'text/plain'],
+      ['TYPE_NOT_ALLOWED', undefined],
+    ]);
+  });
+
   it('gives a refused file no slot', async () => {
     const results = await validateOpenFrameAttachments(
       [file('setup.exe', EXE), file('a.txt', 'x')],

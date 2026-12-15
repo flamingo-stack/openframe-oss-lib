@@ -750,3 +750,87 @@ describe("useOpenFrameAttachmentUploads: the chat limit by the server's count", 
     expect(result.current.chatFileCount).toBe(12);
   });
 });
+
+describe('useOpenFrameAttachmentUploads: a file held by a limit when a slot frees', () => {
+  const csv = (name = 'data.csv') => new File(['p,q'], name, { type: 'text/csv' });
+  const sentBefore = (count: number) => Array.from({ length: count }, (_, index) => `sent_${index}`);
+  /** complete answers at once: ready, or refused with the code the test gives per server id. */
+  function answering(refusals: Record<string, 'TEXT_TOO_LONG'> = {}) {
+    const fake = fakeUploader();
+    fake.uploader.completeUpload.mockImplementation(attachmentId =>
+      Promise.resolve(
+        refusals[attachmentId]
+          ? { attachmentId, state: 'failed', error: refusals[attachmentId] }
+          : { attachmentId, state: 'ready' },
+      ),
+    );
+    return fake;
+  }
+
+  it("lets the file in when the server refuses another one of the pick (the ticket's steps)", async () => {
+    const { uploader } = answering({ att_2: 'TEXT_TOO_LONG' });
+    const { result } = setup(uploader, { chatAttachmentIds: sentBefore(17) });
+
+    act(() => result.current.addFiles([text('a.txt'), text('big.txt'), text('c.txt'), csv()]));
+    await waitFor(() =>
+      expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['ready', 'TEXT_TOO_LONG', 'ready', 'ready']),
+    );
+    expect(result.current.items[3]).toMatchObject({ name: 'data.csv', mediaType: 'text/csv' });
+    expect(uploader.createUpload).toHaveBeenCalledTimes(4);
+    expect(result.current.ready.map(r => r.item.name)).toEqual(['a.txt', 'c.txt', 'data.csv']);
+  });
+
+  it('lets in the first held file in tray order when one is removed, and keeps the next one held', async () => {
+    const { uploader } = answering();
+    const { result } = setup(uploader, { chatAttachmentIds: sentBefore(19) });
+
+    act(() => result.current.addFiles([text('a.txt'), text('b.txt'), text('c.txt')]));
+    await waitFor(() =>
+      expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['ready', 'CHAT_LIMIT', 'CHAT_LIMIT']),
+    );
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    await waitFor(() => expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['ready', 'CHAT_LIMIT']));
+    expect(result.current.items.map(i => i.name)).toEqual(['b.txt', 'c.txt']);
+    expect(uploader.createUpload).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a file held by the message limit in once a file of the message is removed', async () => {
+    const { uploader } = answering();
+    const profile = { ...OPENFRAME_MINGO_ATTACHMENT_PROFILE, maxFilesPerMessage: 2 };
+    const { result } = setup(uploader, { profile });
+
+    act(() => result.current.addFiles([text('a.txt'), text('b.txt'), text('c.txt')]));
+    await waitFor(() =>
+      expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['ready', 'ready', 'MESSAGE_LIMIT']),
+    );
+    act(() => result.current.remove(result.current.items[1]?.id ?? ''));
+    await waitFor(() => expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['ready', 'ready']));
+  });
+
+  it('never uploads again a file the server refused with a limit code, though a slot is free', async () => {
+    const { uploader } = answering();
+    uploader.createUpload.mockRejectedValueOnce(new OpenFrameAttachmentUploadError('CHAT_LIMIT'));
+    const { result } = setup(uploader);
+
+    act(() => result.current.addFiles([text('a.txt')]));
+    await waitFor(() => expect(result.current.items[0]).toMatchObject({ state: 'error', error: 'CHAT_LIMIT' }));
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(uploader.createUpload).toHaveBeenCalledTimes(1);
+    expect(result.current.items[0]).toMatchObject({ state: 'error', error: 'CHAT_LIMIT' });
+  });
+
+  it('keeps a held file held when the freed slot is taken by a pick made before', async () => {
+    const { uploader } = answering();
+    const { result } = setup(uploader, { chatAttachmentIds: sentBefore(19) });
+
+    act(() => result.current.addFiles([text('a.txt'), text('b.txt')]));
+    await waitFor(() => expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['ready', 'CHAT_LIMIT']));
+    act(() => {
+      result.current.remove(result.current.items[0]?.id ?? '');
+      result.current.addFiles([text('c.txt')]);
+    });
+    // The removal frees one slot; the pick made in the same breath is checked first and takes it.
+    await waitFor(() => expect(result.current.items.map(i => i.error ?? i.state)).toEqual(['CHAT_LIMIT', 'ready']));
+    expect(result.current.items.map(i => i.name)).toEqual(['b.txt', 'c.txt']);
+  });
+});
