@@ -24,6 +24,7 @@ export {
   type ThreadAuthorNames,
 } from './thread-display';
 export {
+  isTechnicianCreated,
   TICKET_CREATION_SOURCE,
   ticketHasReceipt,
   ticketReceiptMessage,

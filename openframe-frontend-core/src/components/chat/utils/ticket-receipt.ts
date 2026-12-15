@@ -19,7 +19,7 @@ export const TICKET_CREATION_SOURCE = {
 } as const;
 
 /** Made by a technician, on the dashboard or through their integration. */
-function isTechnicianCreated(source: string | null | undefined): boolean {
+export function isTechnicianCreated(source: string | null | undefined): boolean {
   return source === TICKET_CREATION_SOURCE.ADMIN_DASHBOARD || source === TICKET_CREATION_SOURCE.API;
 }
 

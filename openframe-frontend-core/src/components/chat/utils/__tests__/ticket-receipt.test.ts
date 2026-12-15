@@ -67,7 +67,7 @@ describe('ticketReceiptMessage', () => {
 });
 
 describe('isTechnicianCreated', () => {
-  it('a dashboard or External API ticket is a technician\'s; the user\'s own and unknown ones are not', () => {
+  it("a dashboard or External API ticket is a technician's; the user's own and unknown ones are not", () => {
     expect(isTechnicianCreated('ADMIN_DASHBOARD')).toBe(true);
     expect(isTechnicianCreated('API')).toBe(true);
     expect(isTechnicianCreated('FAE_FORM')).toBe(false);
