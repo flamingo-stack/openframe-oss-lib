@@ -75,6 +75,12 @@ export interface ActionsMenuItem {
   danger?: boolean;
   /** Optional URL for navigation items */
   href?: string;
+  /**
+   * A link row's own click (an `href` item), with its event, before `onClick`: call `event.preventDefault()` to keep
+   * the link from navigating, for a host that routes the click itself (a breadcrumb level folded into a menu keeps its
+   * host's click rule).
+   */
+  onLinkClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** Open the main-row `href` in a new tab (external app deep-links). */
   openInNewTab?: boolean;
   /**
@@ -382,6 +388,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
         e.stopPropagation();
         return;
       }
+      item.onLinkClick?.(e);
       item.onClick?.();
       onItemClick?.(item);
     },

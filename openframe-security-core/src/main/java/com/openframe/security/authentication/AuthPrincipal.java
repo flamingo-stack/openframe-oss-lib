@@ -4,6 +4,8 @@ import lombok.Builder;
 import lombok.Data;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.List;
 
 import static java.util.Collections.emptyList;
@@ -14,7 +16,10 @@ import static java.util.Collections.emptyList;
  */
 @Data
 @Builder
-public class AuthPrincipal {
+public class AuthPrincipal implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /**
      * User ID from 'sub' claim
