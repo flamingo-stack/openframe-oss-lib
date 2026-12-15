@@ -38,6 +38,7 @@ import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserStatus;
@@ -235,6 +236,9 @@ public class TicketService {
         } else {
             ticket.setOwner(new AdminTicketOwner(principal.getId()));
             populateAdminFields(ticket, input);
+            if (hasText(input.getInsightGroupId())) {
+                ticket.setType(TicketType.INCIDENT);
+            }
             // Manually (admin) created tickets pick a custom status (default: first custom),
             // never AI_ASSISTANCE which is reserved for the AI assistant.
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
@@ -564,6 +568,7 @@ public class TicketService {
                 .escalatedByUser(filter.getEscalatedByUser())
                 .hasPendingApproval(filter.getHasPendingApproval())
                 .creationSources(filter.getCreationSources())
+                .types(filter.getTypes())
                 .build();
     }
 

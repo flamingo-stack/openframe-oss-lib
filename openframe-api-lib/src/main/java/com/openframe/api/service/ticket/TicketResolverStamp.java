@@ -19,12 +19,14 @@ import static org.springframework.util.StringUtils.hasText;
 public class TicketResolverStamp {
 
     public static final String AI_AGENT_ID = "AI_AGENT";
+    public static final String SYSTEM_ID = "SYSTEM";
 
     private final UserRepository userRepository;
 
     public void stamp(Ticket ticket, AuthPrincipal principal) {
-        if (AI_AGENT_ID.equals(principal.getId())) {
-            ticket.setResolvedBy(TicketResolver.END_USER);
+        boolean system = SYSTEM_ID.equals(principal.getId());
+        if (system || AI_AGENT_ID.equals(principal.getId())) {
+            ticket.setResolvedBy(system ? TicketResolver.AI_AGENT : TicketResolver.END_USER);
             ticket.setResolvedById(null);
             ticket.setResolvedByName(null);
             return;

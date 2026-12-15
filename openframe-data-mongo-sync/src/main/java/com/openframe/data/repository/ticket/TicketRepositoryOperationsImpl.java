@@ -5,6 +5,7 @@ import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
 import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
@@ -64,6 +65,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_ASSIGNED_TO = "assignedTo";
     private static final String FIELD_DEVICE_ID = "deviceId";
     private static final String FIELD_CREATION_SOURCE = "creationSource";
+    private static final String FIELD_TYPE = "type";
     private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
     private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String FIELD_REQUESTER_ACCOUNT_ID = "requester.accountId";
@@ -128,6 +130,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             addCriteriaIfNotEmpty(query, FIELD_ASSIGNED_TO, filter.getAssigneeIds());
             addCriteriaIfNotEmpty(query, FIELD_DEVICE_ID, filter.getDeviceIds());
             addCriteriaIfNotEmpty(query, FIELD_CREATION_SOURCE, filter.getCreationSources());
+            addCriteriaIfNotEmpty(query, FIELD_TYPE, typesWithLegacy(filter.getTypes()));
             applyFlag(query, FIELD_ESCALATED_BY_USER, filter.getEscalatedByUser());
             applyFlag(query, FIELD_HAS_PENDING_APPROVAL, filter.getHasPendingApproval());
         }
@@ -262,6 +265,16 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             return false;
         }
         return value.chars().allMatch(Character::isDigit);
+    }
+
+    // Tickets stored before the type existed carry no value and are support requests.
+    private static List<TicketType> typesWithLegacy(List<TicketType> types) {
+        if (types == null || !types.contains(TicketType.SUPPORT_REQUEST)) {
+            return types;
+        }
+        List<TicketType> withLegacy = new ArrayList<>(types);
+        withLegacy.add(null);
+        return withLegacy;
     }
 
     private void addCriteriaIfNotEmpty(Query query, String field, List<?> values) {
