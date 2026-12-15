@@ -6,9 +6,6 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.openframe.security.jwt.AgentTokenIssuers;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.core.OAuth2TokenValidator;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
@@ -33,8 +30,6 @@ public class TenantKeyAuthentication {
         NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder
                 .withJwkSource(this::keysOfTheIssuingTenant)
                 .build();
-        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefault();
-        decoder.setJwtValidator(validator);
         this.manager = new JwtReactiveAuthenticationManager(decoder);
         this.manager.setJwtAuthenticationConverter(converter);
     }
