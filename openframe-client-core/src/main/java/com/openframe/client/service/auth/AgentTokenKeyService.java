@@ -59,17 +59,9 @@ public class AgentTokenKeyService {
 
     public RSAPublicKey verificationKey(String keyId) {
         String tenantId = tenantIdProvider.getTenantId();
-        RSAKey heldInMemory = signingKeys.getIfPresent(tenantId);
-        if (isKeyNamed(keyId, heldInMemory)) {
-            return publicPartOf(heldInMemory);
-        }
         return keyRepository.findByTenantIdAndKeyIdAndActiveTrue(tenantId, keyId)
                 .map(AgentTokenKeyService::publicKeyOf)
                 .orElseThrow(() -> new BadJwtException("Unknown signing key"));
-    }
-
-    private static boolean isKeyNamed(String keyId, RSAKey candidate) {
-        return candidate != null && candidate.getKeyID().equals(keyId);
     }
 
     private RSAKey storedOrNewKey(String tenantId) {
