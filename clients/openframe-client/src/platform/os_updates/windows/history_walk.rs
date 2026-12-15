@@ -7,8 +7,11 @@ pub(super) const HISTORY_PAGE: i32 = 100;
 /// The most entries the report keeps, besides the newest OS install before its window.
 pub(super) const HISTORY_KEEP_LIMIT: usize = 200;
 /// How many rows past the window are read for an OS install before it: a device that never had
-/// one must not read its whole history every hour.
+/// one must not read its whole history every hour. Defender definitions come several times a day
+/// and do not count.
 const PAST_WINDOW_LIMIT: u32 = 500;
+/// So many rows in a row before the window end it: fewer may be dated by a wrong clock.
+const PAST_WINDOW_RUN: u32 = 20;
 /// What a blank history row answers when asked for its operation (Server 2016):
 /// `WU_E_UNEXPECTED`.
 const WU_E_UNEXPECTED: i32 = 0x8024_0FFF_u32 as i32;
@@ -74,7 +77,9 @@ pub(super) struct HistoryKeep {
     oldest: DateTime<Utc>,
     window: HistoryWindow,
     os_install_kept: bool,
-    passed_oldest: bool,
+    /// The rows before the window since the last one inside it, and those of them that count
+    /// toward `PAST_WINDOW_LIMIT`.
+    past_run: u32,
     past_window: u32,
     cut: bool,
 }
@@ -92,7 +97,7 @@ impl HistoryKeep {
                 entries: Vec::new(),
             },
             os_install_kept: false,
-            passed_oldest: false,
+            past_run: 0,
             past_window: 0,
             cut: false,
         }
@@ -107,14 +112,19 @@ impl HistoryKeep {
             Row::Entry(entry) => entry.date,
         };
         let inside = date.is_none_or(|date| date >= self.oldest);
-        self.passed_oldest |= !inside;
-        self.past_window += u32::from(self.passed_oldest);
+        if inside && date.is_some() {
+            self.past_run = 0;
+            self.past_window = 0;
+        } else if !inside || self.past_run > 0 {
+            self.past_run += 1;
+            self.past_window += u32::from(!matches!(row, Row::Definition(_)));
+        }
         match row {
             Row::Definition(_) => self.window.dropped_definition_updates += 1,
             Row::Unreadable => self.window.unreadable_entries += 1,
             Row::Entry(entry) => self.keep(entry, inside),
         }
-        let found = self.os_install_kept && (self.passed_oldest || self.cut);
+        let found = self.os_install_kept && (self.past_run >= PAST_WINDOW_RUN || self.cut);
         !found && self.past_window < PAST_WINDOW_LIMIT
     }
 
@@ -134,7 +144,7 @@ impl HistoryKeep {
 
     /// `reached_first`: the walk read down to the first entry.
     pub(super) fn finish(mut self, reached_first: bool) -> HistoryWindow {
-        self.window.complete = (self.passed_oldest || reached_first) && !self.cut;
+        self.window.complete = (self.past_run > 0 || reached_first) && !self.cut;
         self.window
     }
 }
