@@ -1,7 +1,7 @@
 package com.openframe.management.service;
 
 import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
-import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings.AppliedResync;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings.Resync;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolApiKey;
 import com.openframe.data.document.tool.ToolCredentials;
@@ -13,6 +13,7 @@ import com.openframe.data.service.mdm.WindowsDiskEncryptionHosts;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.FleetMdmClient.DiskEncryptionHosts;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,12 +56,13 @@ class WindowsDiskEncryptionResyncServiceTest {
 
     private final List<String[]> clientsBuilt = new ArrayList<>();
     private final List<SavedState> saves = new ArrayList<>();
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private WindowsDiskEncryptionResyncService service;
 
     @BeforeEach
     void setUp() {
         service = new WindowsDiskEncryptionResyncService(settingsRepository, windowsDiskEncryptionHosts,
-                tenantIdProvider, MAX_LIFT, FULL_RESYNC_AFTER) {
+                tenantIdProvider, meterRegistry, MAX_LIFT, FULL_RESYNC_AFTER) {
             @Override
             FleetMdmClient newClient(String apiUrl, String apiToken, String tenantId) {
                 clientsBuilt.add(new String[]{apiUrl, apiToken, tenantId});
@@ -93,6 +95,7 @@ class WindowsDiskEncryptionResyncServiceTest {
         assertThat(applied.appliedGeneration()).isEqualTo(5L);
         assertThat(applied.appliedHostIdsDigest()).isEqualTo(WindowsDiskEncryptionResyncService.digestOf(List.of(7L, 9L)));
         assertThat(applied.appliedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+        assertThat(resyncs("applied")).isEqualTo(1.0);
     }
 
     @Test
@@ -229,10 +232,11 @@ class WindowsDiskEncryptionResyncServiceTest {
         // verifications
         assertThat(saves).hasSize(1);
         assertThat(saves.getFirst().appliedHostIdsDigest()).isNull();
+        assertThat(resyncs("stale")).isEqualTo(1.0);
     }
 
     @Test
-    void resyncIfNeeded_wouldLiftMoreThanMaxLift_notMarkedAppliedAndTriedAgainNextRun() {
+    void resyncIfNeeded_wouldLiftMoreThanMaxLift_marksTheSetRefusedNotApplied() {
         // setup
         when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(4L)));
         when(windowsDiskEncryptionHosts.fleetHostIds(ORGANIZATIONS)).thenReturn(List.of());
@@ -244,8 +248,60 @@ class WindowsDiskEncryptionResyncServiceTest {
         service.resyncIfNeeded(fleetTool("token-1"));
 
         // verifications
-        assertThat(saves).hasSize(1);
-        assertThat(saves.getFirst().appliedGeneration()).isZero();
+        assertThat(saves).hasSize(2);
+        SavedState refused = saves.getLast();
+        assertThat(refused.appliedGeneration()).isZero();
+        assertThat(refused.refusedGeneration()).isEqualTo(5L);
+        assertThat(refused.refusedHostIdsDigest()).isEqualTo(WindowsDiskEncryptionResyncService.digestOf(List.of()));
+        assertThat(resyncs("refused")).isEqualTo(1.0);
+    }
+
+    @Test
+    void resyncIfNeeded_sameSetRefusedRecently_callsNothing() {
+        // setup
+        WindowsDiskEncryptionSettings settings = refused(settings(5L), List.of(7L), 5L, Instant.now().minusSeconds(60));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings));
+        when(windowsDiskEncryptionHosts.fleetHostIds(ORGANIZATIONS)).thenReturn(List.of(7L));
+
+        // execution
+        service.resyncIfNeeded(fleetTool("token-1"));
+
+        // verifications
+        verify(settingsRepository, never()).save(any());
+        verifyNoInteractions(fleet);
+    }
+
+    @Test
+    void resyncIfNeeded_refusedSetChangedSince_sendsTheNewSet() {
+        // setup
+        when(settingsRepository.findFirstBy())
+                .thenReturn(Optional.of(refused(settings(5L), List.of(7L), 5L, Instant.now())));
+        when(windowsDiskEncryptionHosts.fleetHostIds(ORGANIZATIONS)).thenReturn(List.of(7L, 9L));
+        givenSaves();
+        when(fleet.replaceHostDiskEncryption(List.of(7L, 9L), 6L, MAX_LIFT)).thenReturn(new DiskEncryptionHosts(2, 1, 0));
+
+        // execution
+        service.resyncIfNeeded(fleetTool("token-1"));
+
+        // verifications
+        verify(fleet).replaceHostDiskEncryption(List.of(7L, 9L), 6L, MAX_LIFT);
+        assertThat(saves.getLast().appliedGeneration()).isEqualTo(6L);
+    }
+
+    @Test
+    void resyncIfNeeded_sameSetRefusedLongerAgoThanTheFullResync_sendsItAgain() {
+        // setup
+        Instant longAgo = Instant.now().minus(FULL_RESYNC_AFTER).minusSeconds(1);
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(refused(settings(5L), List.of(7L), 5L, longAgo)));
+        when(windowsDiskEncryptionHosts.fleetHostIds(ORGANIZATIONS)).thenReturn(List.of(7L));
+        givenSaves();
+        when(fleet.replaceHostDiskEncryption(List.of(7L), 6L, MAX_LIFT)).thenReturn(new DiskEncryptionHosts(1, 0, 0));
+
+        // execution
+        service.resyncIfNeeded(fleetTool("token-1"));
+
+        // verifications
+        verify(fleet).replaceHostDiskEncryption(List.of(7L), 6L, MAX_LIFT);
     }
 
     @Test
@@ -284,7 +340,7 @@ class WindowsDiskEncryptionResyncServiceTest {
     void newClient_buildsARealFleetClient() {
         // setup
         WindowsDiskEncryptionResyncService real = new WindowsDiskEncryptionResyncService(settingsRepository,
-                windowsDiskEncryptionHosts, tenantIdProvider, MAX_LIFT, FULL_RESYNC_AFTER);
+                windowsDiskEncryptionHosts, tenantIdProvider, meterRegistry, MAX_LIFT, FULL_RESYNC_AFTER);
 
         // execution / verifications
         assertThat(real.newClient(FLEET_API_URL, "token-1", TENANT_ID)).isNotNull().isNotSameAs(fleet);
@@ -306,14 +362,19 @@ class WindowsDiskEncryptionResyncServiceTest {
     }
 
     private WindowsDiskEncryptionSettings record(WindowsDiskEncryptionSettings settings) {
-        AppliedResync applied = settings.getAppliedResync();
-        saves.add(applied == null
-                ? new SavedState(settings.getGeneration(), null, 0L, null)
-                : new SavedState(settings.getGeneration(), applied.getHostIdsDigest(), applied.getGeneration(), applied.getAt()));
+        Resync applied = Optional.ofNullable(settings.getAppliedResync()).orElseGet(Resync::new);
+        Resync refused = Optional.ofNullable(settings.getRefusedResync()).orElseGet(Resync::new);
+        saves.add(new SavedState(settings.getGeneration(), applied.getHostIdsDigest(), applied.getGeneration(),
+                applied.getAt(), refused.getHostIdsDigest(), refused.getGeneration()));
         return settings;
     }
 
-    private record SavedState(long generation, String appliedHostIdsDigest, long appliedGeneration, Instant appliedAt) {
+    private double resyncs(String result) {
+        return meterRegistry.counter("openframe.fleet_mdm.disk_encryption.resync", "result", result).count();
+    }
+
+    private record SavedState(long generation, String appliedHostIdsDigest, long appliedGeneration, Instant appliedAt,
+                              String refusedHostIdsDigest, long refusedGeneration) {
     }
 
     private static WindowsDiskEncryptionSettings settings(long generation) {
@@ -326,8 +387,15 @@ class WindowsDiskEncryptionResyncServiceTest {
 
     private static WindowsDiskEncryptionSettings applied(WindowsDiskEncryptionSettings settings, List<Long> hostIds,
                                                         long appliedGeneration, Instant appliedAt) {
-        settings.setAppliedResync(new AppliedResync(WindowsDiskEncryptionResyncService.digestOf(hostIds),
+        settings.setAppliedResync(new Resync(WindowsDiskEncryptionResyncService.digestOf(hostIds),
                 appliedGeneration, appliedAt));
+        return settings;
+    }
+
+    private static WindowsDiskEncryptionSettings refused(WindowsDiskEncryptionSettings settings, List<Long> hostIds,
+                                                        long refusedGeneration, Instant refusedAt) {
+        settings.setRefusedResync(new Resync(WindowsDiskEncryptionResyncService.digestOf(hostIds),
+                refusedGeneration, refusedAt));
         return settings;
     }
 

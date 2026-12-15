@@ -17,7 +17,8 @@ import java.util.List;
 /**
  * One per tenant: the organizations whose Windows PCs must encrypt. {@code generation} grows with every save and goes to
  * Fleet with the full set of hosts, so that Fleet refuses a set older than the one it applied. {@code appliedResync} is
- * the set Fleet last accepted from the scheduled resync, null until the first.
+ * the set Fleet last accepted from the scheduled resync and {@code refusedResync} the set it last refused for lifting
+ * more than max-lift PCs; each is null until the first.
  */
 @Document(collection = "windows_disk_encryption_settings")
 @Data
@@ -41,7 +42,9 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
 
     private long generation;
 
-    private AppliedResync appliedResync;
+    private Resync appliedResync;
+
+    private Resync refusedResync;
 
     @Version
     private Long version;
@@ -49,7 +52,7 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class AppliedResync {
+    public static class Resync {
 
         private String hostIdsDigest;
 
