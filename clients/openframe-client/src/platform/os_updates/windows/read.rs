@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::auto_update::AU_POLICY;
 use super::machine;
 use super::model::{
@@ -27,13 +29,19 @@ const CBS_REBOOT_PENDING: &str =
 const CBS_REBOOT_IN_PROGRESS: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootInProgress";
 
+/// With the two CIM reads it stays under the report's limit for the stability.
+const EVENT_LOG_LIMIT: Duration = Duration::from_secs(25);
+
 pub fn read_stability() -> StabilitySignals {
     let read_at = chrono::Utc::now();
+    // The logs last, within their own limit: a huge one costs only its own lists.
+    let booted_at = cim::last_boot();
+    let reliability_index = cim::reliability_index();
     StabilitySignals {
         read_at,
-        failures: event_log::read_failures(read_at - HISTORY_WINDOW),
-        reliability_index: cim::reliability_index(),
-        booted_at: cim::last_boot(),
+        failures: event_log::read_failures(read_at - HISTORY_WINDOW, EVENT_LOG_LIMIT),
+        reliability_index,
+        booted_at,
     }
 }
 

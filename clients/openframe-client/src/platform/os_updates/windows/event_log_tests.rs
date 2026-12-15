@@ -1,4 +1,4 @@
-use chrono::{Duration, TimeZone};
+use chrono::{TimeDelta, TimeZone};
 
 use super::*;
 
@@ -9,7 +9,7 @@ fn a_filetime_is_a_utc_moment() {
 
     assert_eq!(
         filetime(ticks),
-        Some(at + Duration::nanoseconds(249_046_100))
+        Some(at + TimeDelta::nanoseconds(249_046_100))
     );
     assert_eq!(filetime(0).unwrap().timestamp(), -FILETIME_UNIX_EPOCH_SECS);
 }
@@ -29,7 +29,7 @@ fn a_query_names_the_provider_the_event_and_the_start() {
 
 fn events(count: usize, newest: DateTime<Utc>) -> Reading<Events<Value>> {
     Ok((0..count)
-        .map(|index| (newest - Duration::minutes(index as i64), None))
+        .map(|index| (newest - TimeDelta::minutes(index as i64), None))
         .collect())
 }
 
@@ -60,8 +60,17 @@ fn a_count_at_the_cap_moves_the_start_to_its_oldest_kept_event() {
             Some(oldest),
             &[capped(&below), capped(&capped_count), capped(&unreadable)]
         ),
-        Some(newest - Duration::minutes(MAX_EVENTS as i64 - 1))
+        Some(newest - TimeDelta::minutes(MAX_EVENTS as i64 - 1))
     );
+}
+
+#[test]
+fn a_read_out_of_time_is_an_error_of_its_lists() {
+    let failures = read_failures(Utc::now(), Duration::ZERO);
+
+    assert!(failures.blue_screens.is_err());
+    assert!(failures.app_crashes.is_err());
+    assert!(failures.system_since.is_err());
 }
 
 #[test]
@@ -72,9 +81,9 @@ fn an_empty_log_is_whole_from_nowhere() {
 #[test]
 #[ignore = "reads the live System and Application logs; read-only, run explicitly with --ignored"]
 fn the_live_logs_answer_every_failure_kind() {
-    let since = Utc::now() - Duration::days(30);
+    let since = Utc::now() - TimeDelta::days(30);
 
-    let failures = read_failures(since);
+    let failures = read_failures(since, Duration::from_secs(25));
 
     let blue_screens = failures.blue_screens.expect("blue screens read");
     let shutdowns = failures.unexpected_shutdowns.expect("shutdowns read");
@@ -86,6 +95,13 @@ fn the_live_logs_answer_every_failure_kind() {
     assert!(crashes
         .iter()
         .all(|(at, program)| *at >= since && program.as_deref() != Some("")));
+    let is_program = |program: &String| program.to_ascii_lowercase().ends_with(".exe");
+    assert!(
+        crashes.is_empty()
+            || crashes
+                .iter()
+                .any(|(_, program)| program.as_ref().is_some_and(is_program))
+    );
     assert!(
         blue_screens.windows(2).all(|pair| pair[0] <= pair[1]),
         "oldest first"
@@ -94,7 +110,7 @@ fn the_live_logs_answer_every_failure_kind() {
         .system_since
         .expect("system log read")
         .expect("not empty");
-    assert!(oldest <= Utc::now());
+    assert!(oldest < Utc::now() - TimeDelta::minutes(5), "{oldest}");
     assert!(
         crashes.windows(2).all(|pair| pair[0].0 <= pair[1].0),
         "oldest first"

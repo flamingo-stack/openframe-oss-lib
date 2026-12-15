@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::str::FromStr;
@@ -398,37 +398,51 @@ pub struct Failures {
     pub application_since: Reading<Option<DateTime<Utc>>>,
 }
 
-/// A crash report this close to a power loss is the same blue screen.
+/// A crash report this long after a power loss is the same blue screen: it is written once the dump
+/// is copied out of the page file.
+const DUMP_WRITTEN: TimeDelta = TimeDelta::hours(1);
+/// The two come in either order within this.
 const SAME_CRASH: TimeDelta = TimeDelta::minutes(10);
 
 /// Blue screens and unexpected shutdowns, oldest first, from Kernel-Power 41 (the boot after any
 /// unclean stop, with its BugcheckCode when read) and WER 1001 (a blue screen that left a dump),
-/// both oldest first. A 41 with a non-zero code is a blue screen, and so is a 1001 with no such 41
-/// near it, so one crash counts once; a 41 with neither is an unexpected shutdown.
+/// both oldest first. A 1001 belongs to the latest 41 before it. A 41 with a non-zero code is a blue
+/// screen, and so is a 1001 that belongs to no such 41, so one crash counts once; a 41 with neither
+/// is an unexpected shutdown.
 pub fn split_crashes(
     power_losses: &[(DateTime<Utc>, Option<u32>)],
     bugcheck_reports: &[DateTime<Utc>],
 ) -> (Vec<DateTime<Utc>>, Vec<DateTime<Utc>>) {
-    let near = |at: &DateTime<Utc>, others: &[DateTime<Utc>]| {
-        others
+    let loss_of = |report: &DateTime<Utc>| {
+        let before = power_losses
             .iter()
-            .any(|other| (*at - *other).abs() <= SAME_CRASH)
+            .rposition(|(at, _)| at <= report && *report - *at <= DUMP_WRITTEN);
+        before.or_else(|| {
+            power_losses
+                .iter()
+                .position(|(at, _)| at > report && *at - *report <= SAME_CRASH)
+        })
     };
-    let (coded, uncoded): (Vec<_>, Vec<_>) = power_losses
+    let coded = |(_, code): &(DateTime<Utc>, Option<u32>)| code.is_some_and(|code| code != 0);
+    let mut blue_screens: Vec<DateTime<Utc>> = power_losses
         .iter()
-        .partition(|(_, code)| code.is_some_and(|code| code != 0));
-    let mut blue_screens: Vec<DateTime<Utc>> = coded.into_iter().map(|(at, _)| at).collect();
-    let reported: Vec<DateTime<Utc>> = bugcheck_reports
-        .iter()
-        .copied()
-        .filter(|report| !near(report, &blue_screens))
+        .filter(|loss| coded(loss))
+        .map(|(at, _)| *at)
         .collect();
-    blue_screens.extend(&reported);
+    let mut reported = HashSet::new();
+    for report in bugcheck_reports {
+        let loss = loss_of(report);
+        if loss.is_none_or(|loss| !coded(&power_losses[loss])) {
+            blue_screens.push(*report);
+            reported.extend(loss);
+        }
+    }
     blue_screens.sort();
-    let shutdowns = uncoded
-        .into_iter()
-        .map(|(at, _)| at)
-        .filter(|at| !near(at, &reported))
+    let shutdowns = power_losses
+        .iter()
+        .enumerate()
+        .filter(|(index, loss)| !coded(loss) && !reported.contains(index))
+        .map(|(_, (at, _))| *at)
         .collect();
     (blue_screens, shutdowns)
 }
