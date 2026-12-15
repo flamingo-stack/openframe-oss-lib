@@ -641,21 +641,56 @@ async fn a_sign_in_during_the_grace_keeps_the_session() {
 }
 
 #[tokio::test]
-async fn an_unattended_restart_already_underway_is_not_asked_again_even_with_someone_at_work() {
-    let agent = agent(FakeMachine {
-        presence: std::sync::Mutex::new(vec![Ok(Presence::Active)]),
+async fn an_unattended_restart_asks_windows_whether_one_is_still_coming() {
+    let coming = agent(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
         ..waiting_for_a_restart()
     });
-    agent.windows_restart.expect(Duration::from_secs(60));
-
+    coming.windows_restart.expect(Duration::from_secs(60));
     assert_eq!(
-        agent
-            .updater
-            .restart_unattended(Duration::ZERO, || true)
-            .await,
+        coming.updater.restart_unattended(Duration::ZERO, || true).await,
         Ok(RestartAnswer::AlreadyUnderway)
     );
-    assert!(agent.machine.restart.lock().unwrap().is_empty());
+
+    let cancelled = agent(waiting_for_a_restart());
+    cancelled.windows_restart.expect(Duration::from_secs(60));
+    assert_eq!(
+        cancelled.updater.restart_unattended(Duration::ZERO, || true).await,
+        Ok(RestartAnswer::Started),
+        "someone cancelled the one the agent remembers"
+    );
+}
+
+#[tokio::test]
+async fn a_second_restart_order_does_not_end_the_hold_of_the_first() {
+    let agent = agent(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::AlreadyUnderway)),
+        ..with_offered_lcu()
+    });
+    agent.windows_restart.expect(Duration::from_secs(50 * 60));
+    let earlier = agent.windows_restart.expected();
+
+    assert_eq!(
+        agent.updater.restart(Duration::from_secs(60)).await,
+        Ok(RestartAnswer::AlreadyUnderway)
+    );
+    assert_eq!(agent.windows_restart.expected(), earlier);
+}
+
+#[tokio::test]
+async fn a_shutdown_underway_the_agent_did_not_ask_for_holds_it_back() {
+    let agent = agent(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::AlreadyUnderway)),
+        ..with_offered_lcu()
+    });
+
+    agent
+        .updater
+        .restart(Duration::from_secs(60))
+        .await
+        .unwrap();
+
+    assert!(agent.windows_restart.is_pending());
 }
 
 #[tokio::test]

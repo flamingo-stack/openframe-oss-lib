@@ -310,7 +310,14 @@ impl OsUpdater {
                     None => RestartAnswer::ShutdownScheduled,
                 })
             }
-            Ok(answer) => Ok(answer),
+            Ok(RestartAnswer::AlreadyUnderway) => {
+                // Windows keeps the time it has: ours must not end the hold sooner.
+                if earlier.is_some() {
+                    windows_restart.set(earlier);
+                }
+                Ok(RestartAnswer::AlreadyUnderway)
+            }
+            Ok(RestartAnswer::Started) => Ok(RestartAnswer::Started),
             Err(failure) => {
                 windows_restart.set(earlier);
                 Err(RestartError::Windows(failure))
@@ -319,8 +326,7 @@ impl OsUpdater {
     }
 
     /// Restarts a workstation only while nobody is signed in, never a server: a locked or
-    /// disconnected session may
-    /// hold open work. The agent waits `grace` itself and asks Windows only if still nobody is
+    /// disconnected session may hold open work. The agent waits `grace` itself and asks Windows only if still nobody is
     /// there, so a sign-in during the grace keeps the session.
     /// `asking` is called right before Windows is asked, and may still refuse.
     pub async fn restart_unattended(
@@ -328,18 +334,12 @@ impl OsUpdater {
         grace: Duration,
         asking: impl FnOnce() -> bool,
     ) -> Result<RestartAnswer, RestartError> {
-        if self.signals.windows_restart.is_pending() {
-            return Ok(RestartAnswer::AlreadyUnderway);
-        }
         if !matches!(self.machine.is_server(), Ok(Some(false))) {
             return Err(RestartError::Server);
         }
         self.nobody_signed_in()?;
         self.restart_needed().await?;
         tokio::time::sleep(grace.min(MAX_RESTART_GRACE)).await;
-        if self.signals.windows_restart.is_pending() {
-            return Ok(RestartAnswer::AlreadyUnderway);
-        }
         self.nobody_signed_in()?;
         if !asking() {
             return Err(RestartError::Busy);

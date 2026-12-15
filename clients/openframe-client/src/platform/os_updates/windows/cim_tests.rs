@@ -122,3 +122,25 @@ fn the_newest_index_is_read_whatever_the_decimal_separator() {
     assert_eq!(newest, Some(4.5));
     assert_eq!(none, None);
 }
+
+#[test]
+fn the_last_boot_is_read_and_is_not_ahead() {
+    let booted_at: DateTime<Utc> = run("test", LAST_BOOT_SCRIPT, BOUND).unwrap();
+
+    assert!(booted_at <= Utc::now(), "{booted_at}");
+    assert!(
+        booted_at > Utc::now() - chrono::TimeDelta::days(3650),
+        "{booted_at}"
+    );
+}
+
+#[test]
+fn a_read_that_fails_answers_what_the_last_one_did() {
+    let known = Mutex::new(None);
+    let failed = || run::<u32>("test", "exit 1", BOUND);
+
+    assert!(or_known(&known, failed()).is_err(), "nothing known yet");
+    assert_eq!(or_known(&known, Ok(1)).unwrap(), 1);
+    assert_eq!(or_known(&known, failed()).unwrap(), 1);
+    assert_eq!(or_known(&known, Ok(2)).unwrap(), 2, "the newest counts");
+}

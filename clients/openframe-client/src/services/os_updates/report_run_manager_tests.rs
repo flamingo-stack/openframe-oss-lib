@@ -543,7 +543,7 @@ async fn a_hung_stability_read_costs_the_report_nothing_but_the_stability() {
         source,
         move || {
             let _ = held.lock().unwrap().recv_timeout(BOUND);
-            None
+            Some(stable())
         },
         untouched_defender,
         Arc::new(Notify::new()),
