@@ -60,6 +60,9 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     Optional<Machine> findByTenantIdAndMachineId(String tenantId, String machineId);
 
+    @Query(fields = "{ 'mdmEnrollment': 1 }")
+    Optional<Machine> findMdmEnrollmentByTenantIdAndMachineId(String tenantId, String machineId);
+
     @ReadPreference("primary")
     boolean existsByTenantIdAndMachineIdAndWipeState(String tenantId, String machineId, DeviceWipeState wipeState);
 
