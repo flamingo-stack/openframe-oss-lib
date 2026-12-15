@@ -240,6 +240,20 @@ fn a_row_read_twice_across_pages_is_kept_once() {
 }
 
 #[test]
+fn an_os_install_a_wrong_clock_dated_does_not_hide_the_real_last_one() {
+    let mut rows = vec![
+        Row::Entry(entry("wrong clock", Some(9_000 * DAY), true)),
+        Row::Entry(entry("driver", Some(DAY), false)),
+    ];
+    rows.extend(old_drivers(30));
+    rows.push(Row::Entry(entry("lcu", Some(150 * DAY), true)));
+
+    let (window, _) = keep(rows, true);
+
+    assert_eq!(names(&window), ["driver", "lcu"]);
+}
+
+#[test]
 fn an_update_that_failed_and_then_installed_keeps_both_rows() {
     let failed = HistoryEntry {
         result: Some(HistoryResult::Failed),
