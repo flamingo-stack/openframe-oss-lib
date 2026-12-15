@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-@Schema(description = "The ticket's counterpart in your PSA. One per ticket; a system and id pair belongs to one ticket only.")
+@Schema(description = "The ticket's counterpart in your PSA. One per ticket; a system and id pair belongs to one ticket only. Stored without surrounding spaces and with the system in lower case, so \"Halo\" and \"halo\" are the same reference.")
 public record TicketExternalRefRequest(
         @NotBlank(message = "system is required")
         @Size(max = 50)

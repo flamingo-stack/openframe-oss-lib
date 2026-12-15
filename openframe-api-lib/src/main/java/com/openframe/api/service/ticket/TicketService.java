@@ -245,8 +245,9 @@ public class TicketService {
             if (hasText(input.getInsightGroupId())) {
                 ticket.setType(TicketType.INCIDENT);
             }
-            requireExternalRefFree(input.getExternalRef(), null);
-            ticket.setExternalRef(input.getExternalRef());
+            TicketExternalRef externalRef = input.getExternalRef() == null ? null : input.getExternalRef().normalized();
+            requireExternalRefFree(externalRef, null);
+            ticket.setExternalRef(externalRef);
             // Manually (admin) created tickets pick a custom status (default: first custom),
             // never AI_ASSISTANCE which is reserved for the AI assistant.
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
@@ -452,12 +453,13 @@ public class TicketService {
     public Ticket setExternalRef(AuthPrincipal principal, @NotBlank String ticketId, @NotNull @Valid TicketExternalRef externalRef) {
         validateAdminAccess(principal);
         Ticket ticket = getById(ticketId);
-        if (externalRef.equals(ticket.getExternalRef())) {
+        TicketExternalRef normalized = externalRef.normalized();
+        if (normalized.equals(ticket.getExternalRef())) {
             return ticket;
         }
-        requireExternalRefFree(externalRef, ticketId);
-        ticket.setExternalRef(externalRef);
-        return saveHoldingExternalRef(() -> ticketRepository.save(ticket), externalRef);
+        requireExternalRefFree(normalized, ticketId);
+        ticket.setExternalRef(normalized);
+        return saveHoldingExternalRef(() -> ticketRepository.save(ticket), normalized);
     }
 
     @Transactional
@@ -644,8 +646,8 @@ public class TicketService {
                 .hasPendingApproval(filter.getHasPendingApproval())
                 .creationSources(filter.getCreationSources())
                 .types(filter.getTypes())
-                .externalSystem(filter.getExternalSystem())
-                .externalId(filter.getExternalId())
+                .externalSystem(TicketExternalRef.normalizeSystem(filter.getExternalSystem()))
+                .externalId(TicketExternalRef.normalizeId(filter.getExternalId()))
                 .build();
     }
 
