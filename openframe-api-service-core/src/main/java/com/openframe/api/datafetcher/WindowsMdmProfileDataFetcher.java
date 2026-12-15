@@ -9,7 +9,6 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dataloader.WindowsMdmEnrollmentCountDataLoader;
 import com.openframe.api.dto.shared.MutationDeleteInput;
 import com.openframe.api.dto.shared.MutationDeletePayload;
-import com.openframe.api.service.mdm.WindowsDeviceMdmReader;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService.CreateInput;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService.ProfileConnection;
@@ -101,12 +100,6 @@ public class WindowsMdmProfileDataFetcher {
             @InputArgument RuleInput input, @InputArgument Boolean applyToExisting,
             @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.updateWindowsProfileIncidentDefaults(input, applyToExisting, principal);
-    }
-
-    @DgsData(parentType = "Machine", field = "mdm")
-    public WindowsDeviceMdmReader.View machineMdm(DgsDataFetchingEnvironment environment,
-                                                   @AuthenticationPrincipal AuthPrincipal principal) {
-        return profileDashboard.findWindowsDeviceMdmView(environment.getSource(), principal);
     }
 
     @DgsData(parentType = "MdmProfileIncidentRule", field = "ticketStatusId")

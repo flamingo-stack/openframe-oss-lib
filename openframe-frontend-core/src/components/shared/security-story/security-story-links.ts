@@ -7,7 +7,7 @@
 import type { SecurityStory, SecurityStoryMessage } from '../../../types/security-story';
 import { withCampaignTags } from '../../../utils/campaign-url';
 import { mailtoHref } from '../../../utils/mailto';
-import { FIX_WITH_MINGO_LABEL } from '../../../utils/security-story-copy';
+import { fixWithAgentLabel } from '../../../utils/security-story-copy';
 
 /** A ready-to-send message's `{link}` slot, filled with the story's own address. */
 export function fillStoryLink(body: string, storyUrl: string): string {
@@ -53,9 +53,12 @@ export function providerMailto(story: Pick<SecurityStory, 'title' | 'url' | 'mes
 }
 
 /** "Send this check to my computer" (a phone): the story's address, to open on the work computer. */
-export function selfCheckMailto(story: Pick<SecurityStory, 'title' | 'url'>): string {
+export function selfCheckMailto(
+  story: Pick<SecurityStory, 'title' | 'url'>,
+  /** The assistant's name, its identity's. */ agentName: string,
+): string {
   return mailtoHref({
     subject: `Check on my work computer: ${story.title}`,
-    body: `Open this on your work computer and use ${FIX_WITH_MINGO_LABEL}:\n${story.url}\n`,
+    body: `Open this on your work computer and use ${fixWithAgentLabel(agentName)}:\n${story.url}\n`,
   });
 }

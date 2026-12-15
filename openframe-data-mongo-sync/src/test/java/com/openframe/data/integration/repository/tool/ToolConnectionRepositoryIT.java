@@ -16,6 +16,7 @@ import com.openframe.data.repository.organization.CustomOrganizationRepositoryIm
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.organization.OrganizationRepository.OrganizationId;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
+import com.openframe.data.repository.tool.model.ToolConnectionAgentIdView;
 import org.bson.BsonDocument;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -82,6 +83,35 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
         // verifications
         assertThat(connections).extracting(ToolConnection::getTenantId, ToolConnection::getMachineId)
                 .containsExactly(tuple(tenant, "m-1"));
+    }
+
+    @Test
+    void findByTenantIdAndMachineIdInAndToolType_readsOnlyTheMachineAndHostIdOfTheTenantsFleetRows() {
+        // setup
+        String tenant = UUID.randomUUID().toString();
+        save(tenant, "m-1", ToolType.FLEET_MDM, ConnectionStatus.CONNECTED);
+        save(tenant, "m-2", ToolType.FLEET_MDM, ConnectionStatus.DISCONNECTED);
+        save(tenant, "m-3", ToolType.MESHCENTRAL, ConnectionStatus.CONNECTED);
+        save(tenant, "m-4", ToolType.FLEET_MDM, ConnectionStatus.CONNECTED);
+        save(UUID.randomUUID().toString(), "m-1", ToolType.FLEET_MDM, ConnectionStatus.CONNECTED);
+        FindCommands commands = new FindCommands();
+        MongoClientSettings settings = MongoClientSettings.builder()
+                .applyConnectionString(new ConnectionString(mongoUri())).addCommandListener(commands).build();
+        List<ToolConnectionAgentIdView> connections;
+
+        // execution
+        try (MongoClient observed = MongoClients.create(settings)) {
+            connections = new MongoRepositoryFactory(new MongoTemplate(observed, DATABASE))
+                    .getRepository(ToolConnectionRepository.class)
+                    .findByTenantIdAndMachineIdInAndToolType(tenant, List.of("m-1", "m-2", "m-3"), ToolType.FLEET_MDM);
+        }
+
+        // verifications
+        assertThat(connections).extracting(ToolConnectionAgentIdView::getMachineId,
+                ToolConnectionAgentIdView::getAgentToolId).containsExactlyInAnyOrder(tuple("m-1", "42"), tuple("m-2", "42"));
+        assertThat(commands.projections).singleElement()
+                .satisfies(projection -> assertThat(projection.keySet()).contains("machineId", "agentToolId")
+                        .isSubsetOf("machineId", "agentToolId", "_id"));
     }
 
     @Test

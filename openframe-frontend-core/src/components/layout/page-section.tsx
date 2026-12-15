@@ -13,7 +13,7 @@ export function PageSection({
   optional,
 }: {
   id?: string;
-  title: string;
+  title: ReactNode;
   children: ReactNode;
   optional?: boolean;
 }) {

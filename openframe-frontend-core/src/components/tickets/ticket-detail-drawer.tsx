@@ -40,7 +40,7 @@ import type { TicketEngagementFile } from './hooks/use-ticket-engagements';
 import { TicketLinkedDeliveryCard } from './ticket-linked-delivery-card';
 import { useOptionalTicketLive } from './ticket-live-provider';
 import { TicketReplyComposer } from './ticket-reply-composer';
-import type { AnyTicket, TicketAssignedOwner, MappedTicketActionError } from './types';
+import type { AnyTicket, MappedTicketActionError, TicketAssignedOwner, TicketCloseResult } from './types';
 import { isOptimistic, TICKET_MARK_READ_DEBOUNCE_MS } from './types';
 
 /** Identity bundle threaded through the action callbacks: local mirror
@@ -56,7 +56,9 @@ export interface TicketDetailDrawerProps {
   /** Single combined "reply" — text + optional attachments delivered as
    *  ONE Note engagement. */
   onSendMessage: (ticket: TicketRef, text: string, attachments: ChatAttachment[]) => Promise<boolean>;
-  onClose: (ticket: TicketRef, resolution?: string) => Promise<boolean>;
+  /** Resolves what the close did; the reply composer keeps the
+   *  resolution note for a retry unless it went out (`TicketCloseResult`). */
+  onClose: (ticket: TicketRef, resolution?: string) => Promise<TicketCloseResult>;
   onReopen: (ticket: TicketRef) => Promise<boolean>;
   /** Called after a successful close/reopen so the parent can collapse
    *  the drawer (status flipped — current action set is now stale). */

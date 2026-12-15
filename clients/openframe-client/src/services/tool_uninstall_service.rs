@@ -1,6 +1,7 @@
 use crate::models::{Installation, InstalledTool};
 #[cfg(target_os = "windows")]
 use crate::platform::file_lock::log_file_lock_info;
+use crate::platform::process_command::tokio_command;
 #[cfg(target_os = "macos")]
 use crate::platform::remove_app_bundle;
 use crate::platform::system_service;
@@ -16,7 +17,6 @@ use anyhow::{Context, Result};
 use std::process::Stdio;
 use std::time::Instant;
 use tokio::io::AsyncReadExt;
-use tokio::process::Command;
 use tracing::{debug, info, warn};
 
 const UNINSTALL_COMMAND_TIMEOUT_SECS: u64 = 90;
@@ -311,7 +311,7 @@ impl ToolUninstallService {
         );
 
         // Execute uninstallation command
-        let mut cmd = Command::new(&agent_path);
+        let mut cmd = tokio_command(&agent_path);
         cmd.args(&processed_args);
         cmd.kill_on_drop(true);
         cmd.stdout(Stdio::piped());

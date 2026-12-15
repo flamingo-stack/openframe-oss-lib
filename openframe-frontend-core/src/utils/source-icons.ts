@@ -98,7 +98,7 @@ export const SOURCE_ICON_NAMES: Record<string, string> = {
   'how-i-work': 'clipboard-list',
   'ai-prompts': 'chat-quote',
   'ai-digest-stories': 'newspaper',
-  'opensec-stories': 'shield-exclamation',
+  'security-stories': 'shield-exclamation',
 
   // Product-hub internal
   'design-docs': 'file-text',
@@ -204,7 +204,7 @@ export const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   'how-i-work': 'How I Work',
   'ai-prompts': 'Squawkbox',
   'ai-digest-stories': 'AI Digest',
-  'opensec-stories': 'OpenSec stories',
+  'security-stories': 'Security stories',
 
   // Product-hub internal
   'design-docs': 'Design Docs',
@@ -312,7 +312,7 @@ export const DEFAULT_DOCUMENT_TYPE_TO_TABLE_ID: Record<string, string> = {
   how_i_work: 'how-i-work',
   ai_prompt: 'ai-prompts',
   ai_digest_story: 'ai-digest-stories',
-  security_advisory: 'opensec-stories',
+  security_advisory: 'security-stories',
 
   // Product-hub internal
   design_doc: 'design-docs',

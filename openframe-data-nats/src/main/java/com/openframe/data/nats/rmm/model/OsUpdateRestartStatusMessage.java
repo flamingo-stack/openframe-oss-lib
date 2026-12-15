@@ -29,6 +29,8 @@ public class OsUpdateRestartStatusMessage {
         // The prompt is shown.
         ASKED,
         // The user chose Later, or closed the prompt without an answer.
-        POSTPONED
+        POSTPONED,
+        // The user chose Restart now: the backend answers with a FORCE restart.
+        RESTART_NOW
     }
 }

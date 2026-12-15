@@ -24,13 +24,13 @@ class OsUpdatePolicyAllAssignableDevicesInputBindingTest {
                 "statuses", List.of("MANAGED"),
                 "osTypes", List.of("WINDOWS"),
                 "organizationIds", List.of("org-1"),
-                "mdmStatuses", List.of("MANAGED"));
+                "mdmStatuses", List.of("LOCKED"));
         Map<String, Object> allAssignableDevices = Map.of("filter", filter, "search", "host");
         DeviceFilterInput expectedFilter = DeviceFilterInput.builder()
                 .statuses(List.of(DeviceStatus.MANAGED))
                 .osTypes(List.of(OsType.WINDOWS))
                 .organizationIds(List.of("org-1"))
-                .mdmStatuses(List.of("MANAGED"))
+                .mdmStatuses(List.of("LOCKED"))
                 .build();
 
         // execution

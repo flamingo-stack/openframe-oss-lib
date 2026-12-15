@@ -314,6 +314,9 @@
   --ods-open-yellow-light-action: #6b4c00;
   --ods-open-yellow-light-hover: #755600;
 
+  /* The dark theme's `greys-white`, which the light theme turns near-black. */
+  --ods-system-greys-light: #fafafa;
+
   /* Social Platform Brand Colors
      Official third-party brand colors — must remain exact for proper
      brand recognition per platform guidelines. */
@@ -391,7 +394,8 @@
   --color-text-subtle: rgba(250, 250, 250, 0.6);
   --color-text-disabled: var(--ods-system-greys-soft-grey);
   --color-text-on-accent: #1a1a1a;
-  --color-text-on-dark: var(--ods-system-greys-white);
+  /* On a ground that is dark in BOTH themes (a scrim over a picture), so a fixed shade. */
+  --color-text-on-dark: var(--ods-system-greys-light);
   --color-text-inverted: var(--ods-system-greys-background);
   --color-text-placeholder: rgba(136, 136, 136, 0.6);
 
@@ -484,6 +488,17 @@
   --color-text-primary: var(--ods-system-greys-white);
   --color-bg-hover: var(--ods-system-greys-black-hover);
   --color-bg-active: var(--ods-system-greys-black-action);
+}
+
+/* How much black the yellow text utilities mix in (`textColor` in tailwind.config.ts): the light theme's yellow is
+ * 2:1 on its page, and 4.5:1 is the least for text. On the scope classes too, so an island follows its own theme. */
+:root,
+.theme-dark {
+  --text-shade: 0%;
+}
+:root[data-theme='light'],
+.theme-light {
+  --text-shade: 40%;
 }
 
 /* Alpha-based semantic tokens that need a light-theme tweak (the only

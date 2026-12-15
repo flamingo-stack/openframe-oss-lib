@@ -9,10 +9,13 @@
 
 import { useState } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
-import { FIX_WITH_MINGO_LABEL } from '../../../utils/security-story-copy';
+import { fixWithAgentLabel } from '../../../utils/security-story-copy';
+import { useAgentIdentityName } from '../../agent-identity';
 import { AgentAvatar } from '../../agent-mark';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
+import { MINGO } from './security-story-mingo-script';
 
 export interface FixWithMingoButtonProps {
   story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'> &
@@ -39,6 +42,8 @@ export function FixWithMingoButton({
   className,
 }: FixWithMingoButtonProps) {
   const [open, setOpen] = useState(false);
+  // The assistant's name is its identity's (`useAgentIdentityName`); until it is read, the label's skeleton.
+  const agentName = useAgentIdentityName(MINGO);
   if (!story.script) return null;
   return (
     <>
@@ -49,10 +54,14 @@ export function FixWithMingoButton({
         fullWidth={fullWidth}
         className={className}
         // Mingo's own avatar (its identity icon in avatar management), as everywhere Mingo is named.
-        leftIcon={<AgentAvatar agent="mingo" size={20} />}
+        leftIcon={<AgentAvatar agent={MINGO} size={20} />}
         onClick={() => setOpen(true)}
       >
-        {FIX_WITH_MINGO_LABEL}
+        {agentName ? (
+          fixWithAgentLabel(agentName)
+        ) : (
+          <TextLineSkeleton type="h6" as="span" className="inline-block w-40" />
+        )}
       </Button>
       <FixWithMingoDialog
         open={open}
