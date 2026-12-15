@@ -76,6 +76,8 @@ class DeliverySweepServiceTest {
     private static final long THIRTY_DAYS_SECONDS = 2_592_000L;
     private static final long ONE_HOUR_SECONDS = 3_600L;
     private static final long TEN_SECONDS = 10L;
+    private static final long TEN_MINUTES_SECONDS = 600L;
+    private static final long THREE_HOURS_SECONDS = 10_800L;
     private static final long FIRST_RETRY_DELAY = (long) (ACK_THRESHOLD * BACKOFF_MULTIPLIER);
     private static final long CLOCK_SLACK_SECONDS = 5L;
     private static final int MANY_ATTEMPTS_ALLOWED = 10;
@@ -289,9 +291,10 @@ class DeliverySweepServiceTest {
     }
 
     @Test
-    void retryPending_offlineFarFromWindowEnd_postponedToNextSweep() {
+    void retryPending_offlineJustDispatched_recheckedAfterTheSweepInterval() {
         // setup
         Instant before = Instant.now();
+        delivery.setDispatchedAt(before);
         stubDue(delivery);
         stubMachineNotOnline();
 
@@ -299,12 +302,52 @@ class DeliverySweepServiceTest {
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), dueAtCaptor.capture());
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(before), dueAtCaptor.capture());
         Instant nextSweep = before.plusMillis(SWEEP_INTERVAL_MILLIS);
         assertThat(dueAtCaptor.getValue())
                 .isAfterOrEqualTo(nextSweep)
                 .isBefore(nextSweep.plusSeconds(CLOCK_SLACK_SECONDS));
         verifyNoInteractions(closer, metrics);
+    }
+
+    @Test
+    void retryPending_offlineForMinutes_recheckedAfterAsLongAsItHasWaited() {
+        // setup
+        Instant before = Instant.now();
+        Instant tenMinutesAgo = before.minusSeconds(TEN_MINUTES_SECONDS);
+        delivery.setDispatchedAt(tenMinutesAgo);
+        stubDue(delivery);
+        stubMachineNotOnline();
+
+        // execution
+        service.retryPending();
+
+        // verifications
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(tenMinutesAgo), dueAtCaptor.capture());
+        Instant inTenMinutes = before.plusSeconds(TEN_MINUTES_SECONDS);
+        assertThat(dueAtCaptor.getValue())
+                .isAfterOrEqualTo(inTenMinutes)
+                .isBefore(inTenMinutes.plusSeconds(CLOCK_SLACK_SECONDS));
+    }
+
+    @Test
+    void retryPending_offlineForHours_recheckedHourlyAtMost() {
+        // setup
+        Instant before = Instant.now();
+        Instant threeHoursAgo = before.minusSeconds(THREE_HOURS_SECONDS);
+        delivery.setDispatchedAt(threeHoursAgo);
+        stubDue(delivery);
+        stubMachineNotOnline();
+
+        // execution
+        service.retryPending();
+
+        // verifications
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(threeHoursAgo), dueAtCaptor.capture());
+        Instant inAnHour = before.plus(DeliverySweepService.MAX_OFFLINE_RECHECK);
+        assertThat(dueAtCaptor.getValue())
+                .isAfterOrEqualTo(inAnHour)
+                .isBefore(inAnHour.plusSeconds(CLOCK_SLACK_SECONDS));
     }
 
     @Test

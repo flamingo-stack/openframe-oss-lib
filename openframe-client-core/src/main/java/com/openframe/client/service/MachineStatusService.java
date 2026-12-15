@@ -10,6 +10,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.delivery.track.DeliveryTracker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +40,7 @@ public class MachineStatusService {
     private final MachineWriter machineWriter;
     private final DeviceLifecycleService deviceLifecycleService;
     private final ApplicationEventPublisher eventPublisher;
+    private final DeliveryTracker deliveryTracker;
 
     @Value("${openframe.features.devices.managed-status.enabled:false}")
     private final boolean managedStatusEnabled;
@@ -121,8 +123,7 @@ public class MachineStatusService {
             eventPublisher.publishEvent(new DeviceFirstConnectedEvent(this, updated));
         }
         if (wasOffline && newStatus == DeviceStatus.ONLINE) {
-            log.info("Device came online (offline->online): machineId={}", machineId);
-            eventPublisher.publishEvent(new DeviceCameOnlineEvent(this, updated));
+            announceCameOnline(updated);
         }
     }
 
@@ -161,10 +162,16 @@ public class MachineStatusService {
                 machineId, telemetry, eventTimestamp, updated.getStatus());
 
         if (previous == OFFLINE && telemetry == ONLINE) {
-            log.info("Device came online (offline->online): machineId={}", machineId);
-            eventPublisher.publishEvent(new DeviceCameOnlineEvent(this, updated));
+            announceCameOnline(updated);
         }
         return true;
+    }
+
+    private void announceCameOnline(Machine updated) {
+        String machineId = updated.getMachineId();
+        log.info("Device came online (offline->online): machineId={}", machineId);
+        deliveryTracker.wake(machineId);
+        eventPublisher.publishEvent(new DeviceCameOnlineEvent(this, updated));
     }
 
     private static MachineUpdate connectivityUpdate(Machine machine, TelemetryStatus telemetry, Instant eventTimestamp) {

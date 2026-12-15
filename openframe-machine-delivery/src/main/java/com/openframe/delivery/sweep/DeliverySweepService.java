@@ -26,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,8 @@ import static java.util.stream.Collectors.toSet;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "openframe.delivery.sweep.enabled", havingValue = "true")
 public class DeliverySweepService {
+
+    static final Duration MAX_OFFLINE_RECHECK = Duration.ofHours(1);
 
     private final MachineDeliveryRepository repository;
     private final DeliveryPayloadStore payloads;
@@ -122,14 +125,25 @@ public class DeliverySweepService {
             closer.fail(delivery, DeliveryFailure.OFFLINE, DeliveryStatus.UNACKED, now);
             return;
         }
-        Sweep sweep = properties.getSweep();
-        long recheckMillis = sweep.getInterval();
-        Instant recheckAt = now.plusMillis(recheckMillis);
+        Instant recheckAt = offlineRecheckAt(delivery, now);
         Instant dueAt = earliest(windowEnd, recheckAt);
         String id = delivery.getId();
         Instant dispatchedAt = delivery.getDispatchedAt();
         repository.postpone(id, DeliveryStatus.UNACKED, dispatchedAt, dueAt);
         log.debug("Delivery waits for the machine to come online: id={} dueAt={} windowEnd={}", id, dueAt, windowEnd);
+    }
+
+    // the machine coming online wakes the row (DeliveryTracker.wake); this re-check only catches a wake that was
+    // missed, so it grows with the time the row has waited: a machine gone for days is asked about once an hour
+    private Instant offlineRecheckAt(MachineDelivery delivery, Instant now) {
+        Instant dispatchedAt = delivery.getDispatchedAt();
+        long waitedMillis = Duration.between(dispatchedAt, now).toMillis();
+        Sweep sweep = properties.getSweep();
+        long intervalMillis = sweep.getInterval();
+        long atLeastInterval = Math.max(waitedMillis, intervalMillis);
+        long capMillis = MAX_OFFLINE_RECHECK.toMillis();
+        long recheckMillis = Math.min(atLeastInterval, capMillis);
+        return now.plusMillis(recheckMillis);
     }
 
     private void republish(MachineDelivery delivery, Policy policy, Instant now) {

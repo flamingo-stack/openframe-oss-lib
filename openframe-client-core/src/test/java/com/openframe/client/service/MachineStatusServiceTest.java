@@ -10,6 +10,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,7 @@ class MachineStatusServiceTest {
     @Mock private MachineWriter machineWriter;
     @Mock private DeviceLifecycleService deviceLifecycleService;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private DeliveryTracker deliveryTracker;
 
     @Captor private ArgumentCaptor<MachineUpdate> updateCaptor;
     @Captor private ArgumentCaptor<DeviceCameOnlineEvent> cameOnlineCaptor;
@@ -62,8 +64,8 @@ class MachineStatusServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher, true);
-        managedStatusOff = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher, false);
+        service = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher, deliveryTracker, true);
+        managedStatusOff = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher, deliveryTracker, false);
     }
 
     @Test
@@ -96,6 +98,7 @@ class MachineStatusServiceTest {
         // verifications
         verify(eventPublisher).publishEvent(cameOnlineCaptor.capture());
         assertThat(cameOnlineCaptor.getValue().getMachine().getTelemetryStatus()).isEqualTo(TelemetryStatus.ONLINE);
+        verify(deliveryTracker).wake(MACHINE_ID);
     }
 
     @Test
@@ -111,7 +114,7 @@ class MachineStatusServiceTest {
         Machine written = written();
         assertThat(written.getTelemetryStatus()).isEqualTo(TelemetryStatus.OFFLINE);
         assertThat(updateCaptor.getValue().paths()).doesNotContain("status");
-        verifyNoInteractions(eventPublisher);
+        verifyNoInteractions(eventPublisher, deliveryTracker);
     }
 
     @Test
@@ -124,7 +127,7 @@ class MachineStatusServiceTest {
 
         // verifications
         verify(machineRepository).updateLastSeen(MACHINE_ID, LATER);
-        verifyNoInteractions(machineWriter, eventPublisher);
+        verifyNoInteractions(machineWriter, eventPublisher, deliveryTracker);
     }
 
     @Test
@@ -412,6 +415,7 @@ class MachineStatusServiceTest {
         verify(eventPublisher).publishEvent(cameOnlineCaptor.capture());
         assertThat(cameOnlineCaptor.getValue().getMachine().getStatus()).isEqualTo(DeviceStatus.ONLINE);
         verify(eventPublisher, never()).publishEvent(any(DeviceFirstConnectedEvent.class));
+        verify(deliveryTracker).wake(MACHINE_ID);
     }
 
     @Test

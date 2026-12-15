@@ -3,6 +3,7 @@ package com.openframe.client.integration;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.config.ClientVersionThreshold;
+import com.openframe.delivery.track.DeliveryTracker;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
@@ -240,7 +241,7 @@ class MachineFieldLevelWritesIT {
 
         Services(MachineRepository machines) {
             this(new MachineStatusService(machines, machineWriter, mock(DeviceLifecycleService.class),
-                            mock(ApplicationEventPublisher.class), true),
+                            mock(ApplicationEventPublisher.class), mock(DeliveryTracker.class), true),
                     new MachineTimezoneService(machines, machineWriter),
                     new MachineHostnameService(machines, machineWriter),
                     uninstallService(machines),

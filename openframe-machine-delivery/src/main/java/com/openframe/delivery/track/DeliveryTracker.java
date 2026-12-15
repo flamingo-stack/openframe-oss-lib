@@ -104,6 +104,26 @@ public class DeliveryTracker {
         current.ifPresent(row -> closer.cancel(row, DeliveryStatus.OPEN, reason, now));
     }
 
+    // the machine is online again: its rows that wait for it are due now and go out on the next sweep pass
+    public void wake(String machineId) {
+        Instant now = Instant.now();
+        List<MachineDelivery> pending = repository.findByMachineIdAndStatus(machineId, DeliveryStatus.PENDING);
+        List<MachineDelivery> waiting = pending.stream()
+                .filter(row -> row.getDueAt().isAfter(now))
+                .toList();
+        waiting.forEach(row -> makeDue(row, now));
+        if (!waiting.isEmpty()) {
+            log.info("Delivery rows woken, machine came online: machineId={} rows={}", machineId, waiting.size());
+        }
+    }
+
+    // postpone sets dueAt under the dispatch guard, here to now; a row the sweep moved meanwhile is left as it is
+    private void makeDue(MachineDelivery row, Instant now) {
+        String id = row.getId();
+        Instant dispatchedAt = row.getDispatchedAt();
+        repository.postpone(id, DeliveryStatus.UNACKED, dispatchedAt, now);
+    }
+
     private Optional<DeliveryRef> currentRef(DeliveryType type, String targetId, String machineId) {
         return currentRow(type, targetId, machineId)
                 .map(MachineDelivery::getDispatchId)
