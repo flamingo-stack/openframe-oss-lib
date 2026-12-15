@@ -271,11 +271,23 @@ fn an_update_that_failed_and_then_installed_keeps_both_rows() {
 }
 
 #[test]
-fn the_security_platform_is_no_os_install() {
-    let mut platform = entry("platform", Some(DAY), true);
-    platform.title = "Update for Windows Security platform - KB5007651 (Version 10.0)".into();
-    assert!(!is_os_install(&platform));
-    assert!(is_os_install(&entry("lcu", Some(DAY), true)));
+fn only_an_update_of_windows_itself_is_an_os_install() {
+    let cases = [
+        ("2026-12 Cumulative Update for Windows 11 Version 24H2 for x64-based Systems (KB5070001)", true),
+        ("2026-12 Security Update (KB5070001) (26100.9999)", true),
+        ("2026-12 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5070002)", true),
+        ("Servicing Stack Update for Windows 10 Version 22H2 for x64-based Systems (KB5070003)", true),
+        ("Update for Windows Security platform - KB5007651 (Version 10.0)", false),
+        ("2026-12 Cumulative Update for .NET Framework 3.5 and 4.8.1 for Windows 11 (KB5070004)", false),
+        ("2026-12 .NET 8.0.30 Security Update for x64 Client (KB5070005)", false),
+        ("Security Update for Microsoft Office 2016 (KB5070006) 32-Bit Edition", false),
+        ("Update for Microsoft Excel 2016 (KB5070007) 64-Bit Edition", false),
+    ];
+    for (title, expected) in cases {
+        let mut update = entry("update", Some(DAY), true);
+        update.title = title.into();
+        assert_eq!(is_os_install(&update), expected, "{title}");
+    }
 }
 
 #[test]
