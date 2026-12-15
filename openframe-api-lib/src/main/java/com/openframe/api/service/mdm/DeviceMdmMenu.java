@@ -3,19 +3,17 @@ package com.openframe.api.service.mdm;
 import com.openframe.api.dto.device.mdm.MdmActionUnavailableReason;
 import com.openframe.api.dto.device.mdm.MdmDeviceAction;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
-import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.data.document.device.Machine;
-import lombok.RequiredArgsConstructor;
 
 import java.util.List;
 
-@RequiredArgsConstructor
-class DeviceMdmMenu {
-
-    private final Machine machine;
-    private final MdmEnrollmentState state;
+record DeviceMdmMenu(Machine machine) {
 
     List<MdmDeviceActionAvailability> actions() {
+        if (machine.isWiped()) {
+            return List.of(wiped(MdmDeviceAction.LOCK), wiped(MdmDeviceAction.UNLOCK), wiped(MdmDeviceAction.WIPE),
+                    wiped(MdmDeviceAction.VIEW_RECOVERY_KEY));
+        }
         return List.of(lock(), unlock(), wipe(), viewRecoveryKey());
     }
 
@@ -28,9 +26,6 @@ class DeviceMdmMenu {
     }
 
     private MdmDeviceActionAvailability unlock() {
-        if (isWiped()) {
-            return unavailable(MdmDeviceAction.UNLOCK, MdmActionUnavailableReason.WIPED);
-        }
         return new MdmDeviceActionAvailability(MdmDeviceAction.UNLOCK, machine.isLocked(), null);
     }
 
@@ -39,17 +34,11 @@ class DeviceMdmMenu {
     }
 
     private MdmDeviceActionAvailability viewRecoveryKey() {
-        if (isWiped()) {
-            return unavailable(MdmDeviceAction.VIEW_RECOVERY_KEY, MdmActionUnavailableReason.WIPED);
-        }
         return needsRecoveryKey(MdmDeviceAction.VIEW_RECOVERY_KEY);
     }
 
     private MdmDeviceActionAvailability command(MdmDeviceAction action) {
-        if (isWiped()) {
-            return unavailable(action, MdmActionUnavailableReason.WIPED);
-        }
-        if (state != MdmEnrollmentState.MANAGED) {
+        if (!machine.isMdmManaged()) {
             return unavailable(action, MdmActionUnavailableReason.NOT_IN_MDM);
         }
         if (machine.hasPendingMdmAction()) {
@@ -68,8 +57,8 @@ class DeviceMdmMenu {
         return unavailable(action, MdmActionUnavailableReason.NOT_ENCRYPTED);
     }
 
-    private boolean isWiped() {
-        return state == MdmEnrollmentState.WIPED;
+    private MdmDeviceActionAvailability wiped(MdmDeviceAction action) {
+        return unavailable(action, MdmActionUnavailableReason.WIPED);
     }
 
     private MdmDeviceActionAvailability available(MdmDeviceAction action) {

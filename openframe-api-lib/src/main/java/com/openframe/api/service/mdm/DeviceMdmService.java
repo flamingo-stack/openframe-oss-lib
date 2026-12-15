@@ -32,7 +32,7 @@ public class DeviceMdmService {
                 : machine.getMdmEnrollment();
         MdmEnrollmentState state = stateOf(machine);
         MdmStatus status = statusOf(machine, state);
-        List<MdmDeviceActionAvailability> actions = new DeviceMdmMenu(machine, state).actions();
+        List<MdmDeviceActionAvailability> actions = new DeviceMdmMenu(machine).actions();
         LockResponse lock = deviceMdmResponseMapper.toLockResponse(machine.getLock());
         WipeResponse wipe = deviceMdmResponseMapper.toWipeResponse(machine.getWipe());
         return DeviceMdmResponse.builder()

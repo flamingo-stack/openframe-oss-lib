@@ -129,6 +129,10 @@ public class Machine implements TenantScoped {
         return isLockPending() || isWipePending();
     }
 
+    public boolean isMdmManaged() {
+        return mdmEnrollment != null && mdmEnrollment.isManaged();
+    }
+
     public boolean hasRecoveryKeyStored() {
         return diskEncryption != null && diskEncryption.isRecoveryKeyStored();
     }

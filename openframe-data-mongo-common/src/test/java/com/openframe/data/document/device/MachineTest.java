@@ -68,6 +68,23 @@ class MachineTest {
     }
 
     @Test
+    void isMdmManaged_enrollmentNotSynced_isFalse() {
+        // execution / verifications
+        assertThat(new Machine().isMdmManaged()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(DeviceMdmEnrollmentState.class)
+    void isMdmManaged_syncedEnrollment_isTrueOnlyWhenManaged(DeviceMdmEnrollmentState state) {
+        // setup
+        Machine machine = new Machine();
+        machine.setMdmEnrollment(DeviceMdmEnrollment.builder().state(state).build());
+
+        // execution / verifications
+        assertThat(machine.isMdmManaged()).isEqualTo(state == DeviceMdmEnrollmentState.MANAGED);
+    }
+
+    @Test
     void hasRecoveryKeyStored_noDiskEncryptionReported_isFalse() {
         // execution / verifications
         assertThat(new Machine().hasRecoveryKeyStored()).isFalse();
