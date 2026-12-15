@@ -21,7 +21,6 @@ public class DeviceMdmEnrollment {
     private Instant unenrolledAt;
     private String enrollmentError;
     private Instant lastCheckInAt;
-    // Fleet's updated_at of the MDM row this was written from; an older row changes nothing
     private Instant fleetUpdatedAt;
 
     public boolean isManaged() {

@@ -102,7 +102,6 @@ public final class MachineFields {
     public static final MachineField<String> WIPE_ERROR =
             field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
 
-    // Windows MDM enrollment and BitLocker, as Fleet's CDC rows report them
     public static final MachineField<DeviceMdmEnrollment> MDM_ENROLLMENT =
             field("mdmEnrollment", Machine::setMdmEnrollment);
     public static final MachineField<Instant> MDM_ENROLLMENT_FLEET_UPDATED_AT = field("mdmEnrollment.fleetUpdatedAt",
@@ -133,7 +132,6 @@ public final class MachineFields {
     private MachineFields() {
     }
 
-    // Mongo creates the nested document on a write to one of its fields; the copy kept in memory does the same
     private static DeviceDiskEncryption diskEncryptionOf(Machine machine) {
         if (machine.getDiskEncryption() == null) {
             machine.setDiskEncryption(new DeviceDiskEncryption());

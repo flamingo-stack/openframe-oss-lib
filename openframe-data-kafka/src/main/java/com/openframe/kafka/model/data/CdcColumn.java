@@ -31,18 +31,22 @@ final class CdcColumn {
     }
 
     Optional<Long> id() {
-        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
-            return Optional.empty();
-        }
-        long id = value.asLong();
-        return id > 0 ? Optional.of(id) : Optional.empty();
+        return positive();
     }
 
     Optional<Instant> timestamp() {
         if (value.isString()) {
             return parsed(value.asString());
         }
-        return id().map(micros -> Instant.EPOCH.plus(micros, ChronoUnit.MICROS));
+        return positive().map(micros -> Instant.EPOCH.plus(micros, ChronoUnit.MICROS));
+    }
+
+    private Optional<Long> positive() {
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
+            return Optional.empty();
+        }
+        long number = value.asLong();
+        return number > 0 ? Optional.of(number) : Optional.empty();
     }
 
     private static Optional<Instant> parsed(String text) {

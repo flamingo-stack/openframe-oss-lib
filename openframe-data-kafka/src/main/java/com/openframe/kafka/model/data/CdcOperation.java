@@ -1,11 +1,13 @@
 package com.openframe.kafka.model.data;
 
 import com.openframe.kafka.model.debezium.DebeziumMessage.Payload;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 import java.util.Arrays;
 import java.util.Optional;
 
+@RequiredArgsConstructor
 enum CdcOperation {
     CREATE("c"),
     UPDATE("u"),
@@ -13,10 +15,6 @@ enum CdcOperation {
     DELETE("d");
 
     private final String code;
-
-    CdcOperation(String code) {
-        this.code = code;
-    }
 
     static Optional<CdcOperation> of(String code) {
         return Arrays.stream(values())

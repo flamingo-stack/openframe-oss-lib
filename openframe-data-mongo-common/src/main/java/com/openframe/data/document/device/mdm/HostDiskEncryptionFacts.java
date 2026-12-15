@@ -18,7 +18,6 @@ public class HostDiskEncryptionFacts {
     private Instant keyStoredAt;
     private String keyProtectorId;
     private Instant fleetUpdatedAt;
-    // Fleet deleted the row: the PC is no longer required to encrypt and its key is gone
     private boolean removed;
 
     public boolean encryptionRequired() {

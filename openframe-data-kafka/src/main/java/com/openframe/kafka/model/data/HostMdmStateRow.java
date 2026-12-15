@@ -11,6 +11,15 @@ public class HostMdmStateRow {
 
     public static final String TABLE = "openframe_host_mdm";
 
+    private static final String MDM_ENROLLED = "mdm_enrolled";
+    private static final String MDM_NAME = "mdm_name";
+    private static final String IS_SERVER = "is_server";
+    private static final String WINDOWS_EDITION_ID = "windows_edition_id";
+    private static final String ENROLL_ERROR = "enroll_error";
+    private static final String BITLOCKER_CONVERSION_STATUS = "bitlocker_conversion_status";
+    private static final String BITLOCKER_PROTECTION_STATUS = "bitlocker_protection_status";
+    private static final String LAST_MDM_CHECKIN_AT = "last_mdm_checkin_at";
+
     long teamId;
     long fleetHostId;
     Boolean enrolled;
@@ -23,7 +32,6 @@ public class HostMdmStateRow {
     Instant lastCheckInAt;
     Instant updatedAt;
 
-    // A deleted row is a deleted host: its machine goes through the host's own deletion, so it is not read here
     public static Optional<HostMdmStateRow> read(CommonDebeziumMessage message) {
         return FleetHostRowChange.read(message, TABLE)
                 .filter(change -> !change.deleted())
@@ -34,14 +42,14 @@ public class HostMdmStateRow {
         return new HostMdmStateRow(
                 change.teamId(),
                 change.hostId(),
-                change.column("mdm_enrolled").flag().orElse(null),
-                change.column("mdm_name").text().orElse(null),
-                change.column("is_server").flag().orElse(null),
-                change.column("windows_edition_id").text().orElse(null),
-                change.column("enroll_error").text().orElse(null),
-                change.column("bitlocker_conversion_status").integer().orElse(null),
-                change.column("bitlocker_protection_status").integer().orElse(null),
-                change.column("last_mdm_checkin_at").timestamp().orElse(null),
+                change.column(MDM_ENROLLED).flag().orElse(null),
+                change.column(MDM_NAME).text().orElse(null),
+                change.column(IS_SERVER).flag().orElse(null),
+                change.column(WINDOWS_EDITION_ID).text().orElse(null),
+                change.column(ENROLL_ERROR).text().orElse(null),
+                change.column(BITLOCKER_CONVERSION_STATUS).integer().orElse(null),
+                change.column(BITLOCKER_PROTECTION_STATUS).integer().orElse(null),
+                change.column(LAST_MDM_CHECKIN_AT).timestamp().orElse(null),
                 change.changedAt());
     }
 }

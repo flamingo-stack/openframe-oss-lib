@@ -3,27 +3,26 @@ package com.openframe.kafka.model.data;
 import com.openframe.kafka.model.debezium.CommonDebeziumMessage;
 import com.openframe.kafka.model.debezium.DebeziumMessage.Payload;
 import com.openframe.kafka.model.debezium.DebeziumMessage.Payload.Source;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class FleetHostRowChange {
+
+    private static final String TEAM_ID = "team_id";
+    private static final String HOST_ID = "host_id";
+    private static final String UPDATED_AT = "updated_at";
 
     private final CdcOperation operation;
     private final JsonNode row;
     private final long teamId;
     private final long hostId;
     private final Instant changedAt;
-
-    private FleetHostRowChange(CdcOperation operation, JsonNode row, long teamId, long hostId, Instant changedAt) {
-        this.operation = operation;
-        this.row = row;
-        this.teamId = teamId;
-        this.hostId = hostId;
-        this.changedAt = changedAt;
-    }
 
     static Optional<FleetHostRowChange> read(CommonDebeziumMessage message, String table) {
         return Optional.ofNullable(message)
@@ -53,20 +52,18 @@ final class FleetHostRowChange {
     }
 
     private static Optional<FleetHostRowChange> of(Payload<JsonNode> payload) {
-        Optional<CdcOperation> operation = CdcOperation.of(payload.getOperation());
-        Optional<JsonNode> row = operation.flatMap(op -> op.rowOf(payload));
-        if (operation.isEmpty() || row.isEmpty()) {
-            return Optional.empty();
-        }
-        CdcColumn team = new CdcColumn(row.get().path("team_id"));
-        CdcColumn host = new CdcColumn(row.get().path("host_id"));
-        Optional<Instant> updatedAt = new CdcColumn(row.get().path("updated_at")).timestamp();
-        Optional<Instant> changedAt = changedAt(operation.get(), committedAt(payload), updatedAt);
-        if (team.id().isEmpty() || host.id().isEmpty() || changedAt.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new FleetHostRowChange(operation.get(), row.get(), team.id().get(), host.id().get(),
-                changedAt.get()));
+        return CdcOperation.of(payload.getOperation())
+                .flatMap(operation -> operation.rowOf(payload)
+                        .flatMap(row -> of(operation, row, payload)));
+    }
+
+    private static Optional<FleetHostRowChange> of(CdcOperation operation, JsonNode row, Payload<JsonNode> payload) {
+        Optional<Instant> committedAt = committedAt(payload);
+        Optional<Instant> updatedAt = new CdcColumn(row.path(UPDATED_AT)).timestamp();
+        return new CdcColumn(row.path(TEAM_ID)).id()
+                .flatMap(teamId -> new CdcColumn(row.path(HOST_ID)).id()
+                        .flatMap(hostId -> changedAt(operation, committedAt, updatedAt)
+                                .map(changedAt -> new FleetHostRowChange(operation, row, teamId, hostId, changedAt))));
     }
 
     private static boolean isOf(Payload<JsonNode> payload, String table) {
@@ -81,7 +78,6 @@ final class FleetHostRowChange {
                 .map(Instant::ofEpochMilli);
     }
 
-    // The binlog time has only milliseconds, so a delete in the same millisecond as the row's last update still orders after it
     private static Optional<Instant> changedAt(CdcOperation operation, Optional<Instant> committedAt,
                                                Optional<Instant> updatedAt) {
         if (!operation.deletes() || updatedAt.isEmpty()) {

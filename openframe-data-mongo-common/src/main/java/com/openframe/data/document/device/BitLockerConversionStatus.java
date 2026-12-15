@@ -1,8 +1,11 @@
 package com.openframe.data.document.device;
 
+import lombok.RequiredArgsConstructor;
+
 import java.util.Arrays;
 import java.util.Optional;
 
+@RequiredArgsConstructor
 public enum BitLockerConversionStatus {
     FULLY_DECRYPTED(0),
     FULLY_ENCRYPTED(1),
@@ -11,12 +14,7 @@ public enum BitLockerConversionStatus {
     ENCRYPTION_PAUSED(4),
     DECRYPTION_PAUSED(5);
 
-    // osquery bitlocker_info.conversion_status, in Win32_EncryptableVolume order
     private final int osqueryCode;
-
-    BitLockerConversionStatus(int osqueryCode) {
-        this.osqueryCode = osqueryCode;
-    }
 
     public static Optional<BitLockerConversionStatus> ofOsquery(Integer code) {
         return Optional.ofNullable(code).flatMap(known -> Arrays.stream(values())

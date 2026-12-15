@@ -26,11 +26,8 @@ public class HostMdmFacts {
     private Instant lastCheckInAt;
     private Instant fleetUpdatedAt;
 
-    // Fleet's name for itself in the host's MDM report
     private static final String FLEET_MDM_NAME = "Fleet";
-    // Every Windows Home EditionID starts with Core: Core, CoreN, CoreSingleLanguage, CoreCountrySpecific
     private static final String HOME_EDITION_PREFIX = "core";
-    // osquery bitlocker_info.protection_status: 0 off, 1 on, 2 unknown
     private static final int PROTECTION_OFF = 0;
     private static final int PROTECTION_ON = 1;
 

@@ -87,7 +87,6 @@ public class DeviceMdmStateRecorder {
         return mongoTemplate.findOne(query, Machine.class);
     }
 
-    // Fleet's row time orders the writes: a replayed or older row matches nothing
     private boolean updateIfNewer(String tenantId, String machineId, MachineField<Instant> fleetUpdatedAt, Instant at,
                                   MachineUpdate update) {
         String path = fleetUpdatedAt.path();

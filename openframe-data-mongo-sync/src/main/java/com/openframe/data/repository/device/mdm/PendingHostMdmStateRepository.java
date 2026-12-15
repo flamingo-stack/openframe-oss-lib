@@ -48,7 +48,6 @@ public class PendingHostMdmStateRepository {
         return mongoTemplate.find(query, PendingHostMdmState.class);
     }
 
-    // Removes the state only as it was read, so a newer row kept meanwhile is applied on the next run
     public void removeApplied(PendingHostMdmState applied) {
         Instant hostMdmUpdatedAt = updatedAtOf(applied.getHostMdm());
         Instant diskEncryptionUpdatedAt = updatedAtOf(applied.getDiskEncryption());
