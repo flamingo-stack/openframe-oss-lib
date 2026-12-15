@@ -10,12 +10,12 @@
  *   5. the parents become their first 2 letters + "..";
  *   6. when the current page would still go below 5 characters, the parents fold into one "…" crumb until it does
  *      not: the middle parents first, the outermost first (CU-17tkuw6e71m, a deep Knowledge Base folder), then the
- *      first parent (the module), then the page's own parent (CU-17tkuw6egnh, a squeezed column). The parents
- *      still drawn keep step 5's width.
+ *      page's own parent (CU-17tkuw6egnh, a squeezed column). The first parent (the module) never folds. The
+ *      parents still drawn keep step 5's width.
  *
- * With every parent folded the current page shrinks under its own ellipsis down to its first letter + "…"; in a
- * row narrower still it is not drawn, and the trail ends in the "…" crumb, never in a separator. The order of the
- * crumbs never changes, and the first crumb stays where it is until the module folds into the "…".
+ * With nothing left to fold the current page shrinks under its own ellipsis down to its first letter + "…"; in a
+ * row narrower still it is not drawn, and the trail ends in the "…" crumb or the module, never in a separator. The
+ * order of the crumbs never changes, and the first crumb never moves.
  */
 
 /** The width, in px, of a text drawn in the trail's font. */
@@ -236,7 +236,7 @@ export function fitBreadcrumbs({
   }
 
   // 6. The parents fold into one "…" crumb, in `foldOrder`, until the current page keeps 5 characters; the ones
-  // still drawn stay at step 5's width. With every parent folded the current page shrinks under its own ellipsis to
+  // still drawn stay at step 5's width. With nothing left to fold the current page shrinks under its own ellipsis to
   // its first letter + "…", then is not drawn.
   const perCrumb = measure(separator) + 2 * gap;
   const foldedWidth = measure(CRUMB_FOLDED);
@@ -263,17 +263,16 @@ export function fitBreadcrumbs({
 }
 
 /**
- * The order parents fold in at step 6: the middle ones, the outermost first, then the first (the module), then the
- * page's own. Folded parents are always one run from the start or from the second parent: one "…" crumb.
+ * The order parents fold in at step 6: the middle ones, the outermost first, then the page's own. The first (the
+ * module) never folds, so folded parents are always one run from the second parent: one "…" crumb.
  */
 function foldOrder(count: number): number[] {
-  if (count === 0) return [];
-  if (count === 1) return [0];
+  if (count < 2) return [];
   const middle = Array.from({ length: count - 2 }, (_, i) => i + 1);
-  return [...middle, 0, count - 1];
+  return [...middle, count - 1];
 }
 
-/** The current page at step 6 with `room` px: its 5-character floor, then shrinking to its first letter, then not drawn. */
+/** The current page past step 5 with `room` px: its 5-character floor, then shrinking to its first letter, then not drawn. */
 function shrunkCurrent(
   room: number,
   current: string,

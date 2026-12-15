@@ -88,40 +88,40 @@ describe('fitBreadcrumbs', () => {
     expect(trail(139)).toEqual({ parents: [text('Kn..'), text('Do..')], current: text('Print…'), step: 5 });
   });
 
-  // CU-17tkuw6egnh: below step 5 a trail of two parents folds them, the module first, so the page keeps 5 characters.
-  // One "…" (10px) stands for the folded run, with its separator and gaps (26px).
-  it("6. past step 5 folds the module first, then the page's own parent, the page at 5 characters", () => {
+  // CU-17tkuw6egnh: below step 5 a trail of two parents folds the page's own parent, so the page keeps 5 characters.
+  // The module never folds. One "…" (10px) stands for the folded run, with its separator and gaps (26px).
+  it("6. past step 5 folds the page's own parent, never the module, the page at 5 characters", () => {
     const folded: CrumbFit = { kind: 'folded' };
     expect(trail(116).step).toBe(5);
-    expect(trail(115)).toEqual({ parents: [folded, text('Do..')], current: text('Print…'), step: 6 });
-    expect(trail(98)).toEqual({ parents: [folded, text('Do..')], current: text('Print…'), step: 6 });
-    expect(trail(97)).toEqual({ parents: [folded, folded], current: text('Print…'), step: 6 });
-    expect(trail(44)).toEqual({ parents: [folded, folded], current: text('Print…'), step: 6 });
+    expect(trail(115)).toEqual({ parents: [text('Kn..'), folded], current: text('Print…'), step: 6 });
+    expect(trail(98)).toEqual({ parents: [text('Kn..'), folded], current: text('Print…'), step: 6 });
   });
 
-  it('6. with every parent folded the page shrinks to its first letter + "…", then is not drawn', () => {
-    const narrow = trail(20);
-    expect(narrow.parents).toEqual([{ kind: 'folded' }, { kind: 'folded' }]);
-    expect(clipWidth(narrow.current)).toBeCloseTo(36, 1);
-    expect(trail(4).current).toEqual(text('P…'));
-    expect(trail(3).current).toEqual({ kind: 'hidden' });
+  it('6. with nothing left to fold the page shrinks to its first letter + "…", then is not drawn', () => {
+    const narrow = trail(97);
+    expect(narrow.parents).toEqual([text('Kn..'), { kind: 'folded' }]);
+    expect(clipWidth(narrow.current)).toBeCloseTo(59, 1);
+    // "Kn.." (28) + "…" (10) + two crumbs' separators and gaps (52) = 90 of the 52 + budget px.
+    expect(trail(58).current).toEqual(text('P…'));
+    expect(trail(57)).toEqual({ parents: [text('Kn..'), { kind: 'folded' }], current: { kind: 'hidden' }, step: 6 });
     expect(trail(0).current).toEqual({ kind: 'hidden' });
   });
 
-  it('6. folds a single parent, and leaves a trail without parents to its page alone', () => {
+  it('6. never folds a single parent, and leaves a trail without parents to its page alone', () => {
     const one = (available: number) =>
       fitBreadcrumbs({ parents: ['Scripts'], current: 'Run Script', available, gap: GAP, separator: '/', measure });
     // Step 5: "Sc.." (28) + 26 + "Run S…" (60) = 114.
     expect(one(114).step).toBe(5);
-    expect(one(113)).toEqual({ parents: [{ kind: 'folded' }], current: text('Run S…'), step: 6 });
-    expect(one(40).current).toEqual({ kind: 'hidden' });
+    expect(one(113)).toEqual({ parents: [text('Sc..')], current: { kind: 'clip', width: 59 }, step: 5 });
+    expect(one(74).current).toEqual(text('R…'));
+    expect(one(73)).toEqual({ parents: [text('Sc..')], current: { kind: 'hidden' }, step: 5 });
     const none = (available: number) =>
       fitBreadcrumbs({ parents: [], current: 'Run Script', available, gap: GAP, separator: '/', measure });
     expect(none(59)).toEqual({ parents: [], current: { kind: 'clip', width: 59 }, step: 5 });
     expect(none(19).current).toEqual({ kind: 'hidden' });
   });
 
-  it('6. the squeezed column of CU-17tkuw6egnh: a 91px row draws "… / Run S…"', () => {
+  it('6. the squeezed column of CU-17tkuw6egnh: a 91px row draws "Sc.. / …", a 133px one "Sc.. / … / Run S…"', () => {
     // DM Sans Medium 16px, measured on QA; other labels 9px a character.
     const dmSans: Record<string, number> = {
       '/': 6.4,
@@ -131,15 +131,19 @@ describe('fitBreadcrumbs', () => {
       'Run S…': 51.6,
       'Run Script': 77.7,
     };
-    const fit = fitBreadcrumbs({
-      parents: ['Scripts', 'List pending macOS updates'],
-      current: 'Run Script',
-      available: 91 - 1,
-      gap: GAP,
-      separator: '/',
-      measure: label => dmSans[label] ?? Array.from(label).length * 9,
-    });
-    expect(fit).toEqual({ parents: [{ kind: 'folded' }, { kind: 'folded' }], current: text('Run S…'), step: 6 });
+    const fit = (row: number) =>
+      fitBreadcrumbs({
+        parents: ['Scripts', 'List pending macOS updates'],
+        current: 'Run Script',
+        available: row - 1,
+        gap: GAP,
+        separator: '/',
+        measure: label => dmSans[label] ?? Array.from(label).length * 9,
+      });
+    // The module never folds: "Sc.." (25.6) + "…" (9.7) + two crumbs' "/" and gaps (44.8) leave 9.9px, under "R…".
+    expect(fit(91)).toEqual({ parents: [text('Sc..'), { kind: 'folded' }], current: { kind: 'hidden' }, step: 6 });
+    // 80.1 + "Run S…" (51.6) = 131.7.
+    expect(fit(133)).toEqual({ parents: [text('Sc..'), { kind: 'folded' }], current: text('Run S…'), step: 6 });
   });
 
   it('runs the same ladder over six levels', () => {
@@ -213,7 +217,7 @@ describe('fitBreadcrumbs', () => {
       expect(fit.current).toEqual(text('Print…'));
     });
 
-    it("with every middle parent folded folds the module, then the page's own parent (CU-17tkuw6egnh)", () => {
+    it("with every middle parent folded folds the page's own parent, never the module (CU-17tkuw6egnh)", () => {
       const fit = (available: number) =>
         fitBreadcrumbs({
           parents: SEVEN,
@@ -226,15 +230,15 @@ describe('fitBreadcrumbs', () => {
       // "…" + "Kn.." + "Fl..": 3 crumbs (78px) + 10 + 56 + "Print…" (60) = 204.
       expect(fit(204).parents[0]).toEqual(text('Kn..'));
       expect(fit(204).parents.slice(1, 6)).toEqual([folded, folded, folded, folded, folded]);
-      const withModule = fit(203);
-      expect(withModule.parents.slice(0, 6)).toEqual([folded, folded, folded, folded, folded, folded]);
-      expect(withModule.parents[6]).toEqual(text('Fl..'));
-      expect(withModule.current).toEqual(text('Print…'));
-      const all = fit(120);
-      expect(all.parents.every(parent => parent.kind === 'folded')).toBe(true);
-      expect(all.current).toEqual(text('Print…'));
-      expect(fit(60).current.kind).toBe('clip');
-      expect(fit(40).current).toEqual({ kind: 'hidden' });
+      // "Kn.." + "…": 2 crumbs (52px) + 28 + 10 + "Print…" (60) = 150.
+      const own = fit(203);
+      expect(own.parents).toEqual([text('Kn..'), folded, folded, folded, folded, folded, folded]);
+      expect(own.current).toEqual(text('Print…'));
+      expect(fit(150).current).toEqual(text('Print…'));
+      expect(fit(149).current.kind).toBe('clip');
+      expect(fit(110).current).toEqual(text('P…'));
+      expect(fit(109).current).toEqual({ kind: 'hidden' });
+      expect(fit(109).parents[0]).toEqual(text('Kn..'));
     });
 
     it('stays at step 5 while the page keeps its 5 characters', () => {

@@ -174,11 +174,11 @@ function hostClick(onClick: PageBreadcrumbParent['onClick']) {
  * The page header's breadcrumbs (CU-17tkuw6dnq7, Figma open-design-system `nav/dashboard-header`): the levels above
  * the page as grey links, `/` between them, the page itself in the primary colour. When the trail does not fit its
  * row the crumbs shrink by the ladder in `fitBreadcrumbs` (the parents first, then the page, down to "Kn.."); the
- * first crumb stays where it is. A parent drawn shorter than its name shows the name in a tooltip (a pointer that
- * can hover) and keeps it as its accessible name. A row too narrow even for the last step folds the parents into
- * one "…" crumb, the middle ones first (CU-17tkuw6e71m), then the module and the page's own (CU-17tkuw6egnh): a
- * button that opens a menu of links to them, by pointer, touch or keyboard. In a row narrower still the page's own
- * name goes and the trail ends in the "…"; it never ends in a separator.
+ * first crumb never moves. A parent drawn shorter than its name shows the name in a tooltip (a pointer that can
+ * hover) and keeps it as its accessible name. A row too narrow even for the last step folds the parents after the
+ * first into one "…" crumb, the middle ones first (CU-17tkuw6e71m), then the page's own (CU-17tkuw6egnh): a button
+ * that opens a menu of links to them, by pointer, touch or keyboard. In a row narrower still the page's own name
+ * goes and the trail ends in the "…" or the first crumb; it never ends in a separator.
  *
  * Without `current` the trail ends at the last level, still a link, and that level shrinks as the page's name would.
  *
@@ -270,7 +270,7 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
   const fit = useSyncExternalStore(rowStore.subscribe, () => rowStore.fit(fitRow), unmeasured);
 
   const currentDrawn = drawn(current ?? '', fit?.current);
-  // Not drawn: too narrow even for its first letter, with every parent folded. A loading page keeps its bar.
+  // Not drawn: too narrow even for its first letter, with nothing left to fold. A loading page keeps its bar.
   const currentHidden = !trailOnly && !pageLoading && fit?.current.kind === 'hidden';
   const runs = foldedRuns(fit?.parents ?? []);
 
@@ -304,7 +304,7 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
               cut={cut}
               maxWidth={maxWidth}
               canHover={canHover}
-              last={trailOnly && i === parents.length - 1}
+              last={(trailOnly || currentHidden) && i === parents.length - 1}
             />
           );
         })}
