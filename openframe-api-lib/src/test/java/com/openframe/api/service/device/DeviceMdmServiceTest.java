@@ -3,8 +3,6 @@ package com.openframe.api.service.device;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
-import com.openframe.api.dto.device.mdm.MdmActionUnavailableReason;
-import com.openframe.api.dto.device.mdm.MdmDeviceAction;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
 import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.api.dto.device.mdm.MdmPlatform;
@@ -80,10 +78,10 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getLock()).isNull();
         assertThat(mdm.getWipe()).isNull();
         assertThat(mdm.getActions()).containsExactly(
-                available(LOCK),
+                new MdmDeviceActionAvailability(LOCK),
                 notLocked(),
-                available(WIPE),
-                available(VIEW_RECOVERY_KEY));
+                new MdmDeviceActionAvailability(WIPE),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY));
     }
 
     @Test
@@ -96,10 +94,10 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getActions()).containsExactly(
-                unavailable(LOCK, NOT_ENCRYPTED),
+                new MdmDeviceActionAvailability(LOCK, NOT_ENCRYPTED),
                 notLocked(),
-                available(WIPE),
-                unavailable(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
+                new MdmDeviceActionAvailability(WIPE),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     @Test
@@ -113,10 +111,10 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getActions()).containsExactly(
-                unavailable(LOCK, NOT_ENCRYPTED),
+                new MdmDeviceActionAvailability(LOCK, NOT_ENCRYPTED),
                 notLocked(),
-                available(WIPE),
-                unavailable(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
+                new MdmDeviceActionAvailability(WIPE),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     @Test
@@ -128,10 +126,10 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.PENDING);
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.PENDING);
         assertThat(mdm.getActions()).containsExactly(
-                unavailable(LOCK, NOT_IN_MDM),
+                new MdmDeviceActionAvailability(LOCK, NOT_IN_MDM),
                 notLocked(),
-                unavailable(WIPE, NOT_IN_MDM),
-                unavailable(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
+                new MdmDeviceActionAvailability(WIPE, NOT_IN_MDM),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     @ParameterizedTest
@@ -151,10 +149,10 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getState()).isEqualTo(state);
         assertThat(mdm.getStatus()).isEqualTo(status);
         assertThat(mdm.getActions()).containsExactly(
-                unavailable(LOCK, NOT_IN_MDM),
+                new MdmDeviceActionAvailability(LOCK, NOT_IN_MDM),
                 notLocked(),
-                unavailable(WIPE, NOT_IN_MDM),
-                available(VIEW_RECOVERY_KEY));
+                new MdmDeviceActionAvailability(WIPE, NOT_IN_MDM),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY));
     }
 
     @Test
@@ -196,10 +194,10 @@ class DeviceMdmServiceTest {
                 .requestedAt(REQUESTED_AT)
                 .build());
         assertThat(mdm.getActions()).containsExactly(
-                unavailable(LOCK, ACTION_PENDING),
+                new MdmDeviceActionAvailability(LOCK, ACTION_PENDING),
                 notLocked(),
-                unavailable(WIPE, ACTION_PENDING),
-                available(VIEW_RECOVERY_KEY));
+                new MdmDeviceActionAvailability(WIPE, ACTION_PENDING),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY));
     }
 
     @Test
@@ -215,10 +213,10 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.LOCKED);
         assertThat(mdm.getLock().getLockedAt()).isEqualTo(ANSWERED_AT);
         assertThat(mdm.getActions()).containsExactly(
-                unavailable(LOCK, LOCKED),
-                available(UNLOCK),
-                unavailable(WIPE, LOCKED),
-                available(VIEW_RECOVERY_KEY));
+                new MdmDeviceActionAvailability(LOCK, LOCKED),
+                new MdmDeviceActionAvailability(UNLOCK),
+                new MdmDeviceActionAvailability(WIPE, LOCKED),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY));
     }
 
     @Test
@@ -231,7 +229,7 @@ class DeviceMdmServiceTest {
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
-        assertThat(mdm.getActions()).contains(available(UNLOCK), unavailable(LOCK, NOT_IN_MDM));
+        assertThat(mdm.getActions()).contains(new MdmDeviceActionAvailability(UNLOCK), new MdmDeviceActionAvailability(LOCK, NOT_IN_MDM));
     }
 
     @Test
@@ -257,7 +255,7 @@ class DeviceMdmServiceTest {
                 .requestedBy("tech@example.com")
                 .requestedAt(REQUESTED_AT)
                 .build());
-        assertThat(mdm.getActions()).contains(unavailable(LOCK, ACTION_PENDING), unavailable(WIPE, ACTION_PENDING));
+        assertThat(mdm.getActions()).contains(new MdmDeviceActionAvailability(LOCK, ACTION_PENDING), new MdmDeviceActionAvailability(WIPE, ACTION_PENDING));
     }
 
     @Test
@@ -274,10 +272,10 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPED);
         assertThat(mdm.getWipe().getWipedAt()).isEqualTo(ANSWERED_AT);
         assertThat(mdm.getActions()).containsExactly(
-                unavailable(LOCK, WIPED),
-                unavailable(UNLOCK, WIPED),
-                unavailable(WIPE, WIPED),
-                unavailable(VIEW_RECOVERY_KEY, WIPED));
+                new MdmDeviceActionAvailability(LOCK, WIPED),
+                new MdmDeviceActionAvailability(UNLOCK, WIPED),
+                new MdmDeviceActionAvailability(WIPE, WIPED),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, WIPED));
     }
 
     @Test
@@ -310,10 +308,10 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.ENROLLED);
         assertThat(mdm.getWipe().getError()).isEqualTo("Refused by the PC");
         assertThat(mdm.getActions()).containsExactly(
-                available(LOCK),
+                new MdmDeviceActionAvailability(LOCK),
                 notLocked(),
-                available(WIPE),
-                available(VIEW_RECOVERY_KEY));
+                new MdmDeviceActionAvailability(WIPE),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY));
     }
 
     @ParameterizedTest
@@ -344,14 +342,6 @@ class DeviceMdmServiceTest {
                 .recoveryKeyStoredAt(ENROLLED_AT)
                 .build());
         return machine;
-    }
-
-    private MdmDeviceActionAvailability available(MdmDeviceAction action) {
-        return new MdmDeviceActionAvailability(action, true, null);
-    }
-
-    private MdmDeviceActionAvailability unavailable(MdmDeviceAction action, MdmActionUnavailableReason reason) {
-        return new MdmDeviceActionAvailability(action, false, reason);
     }
 
     private MdmDeviceActionAvailability notLocked() {

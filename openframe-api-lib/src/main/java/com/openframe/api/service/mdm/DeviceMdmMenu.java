@@ -11,8 +11,11 @@ record DeviceMdmMenu(Machine machine) {
 
     List<MdmDeviceActionAvailability> actions() {
         if (machine.isWiped()) {
-            return List.of(wiped(MdmDeviceAction.LOCK), wiped(MdmDeviceAction.UNLOCK), wiped(MdmDeviceAction.WIPE),
-                    wiped(MdmDeviceAction.VIEW_RECOVERY_KEY));
+            return List.of(
+                    new MdmDeviceActionAvailability(MdmDeviceAction.LOCK, MdmActionUnavailableReason.WIPED),
+                    new MdmDeviceActionAvailability(MdmDeviceAction.UNLOCK, MdmActionUnavailableReason.WIPED),
+                    new MdmDeviceActionAvailability(MdmDeviceAction.WIPE, MdmActionUnavailableReason.WIPED),
+                    new MdmDeviceActionAvailability(MdmDeviceAction.VIEW_RECOVERY_KEY, MdmActionUnavailableReason.WIPED));
         }
         return List.of(lock(), unlock(), wipe(), viewRecoveryKey());
     }
@@ -39,33 +42,21 @@ record DeviceMdmMenu(Machine machine) {
 
     private MdmDeviceActionAvailability command(MdmDeviceAction action) {
         if (!machine.isMdmManaged()) {
-            return unavailable(action, MdmActionUnavailableReason.NOT_IN_MDM);
+            return new MdmDeviceActionAvailability(action, MdmActionUnavailableReason.NOT_IN_MDM);
         }
         if (machine.hasPendingMdmAction()) {
-            return unavailable(action, MdmActionUnavailableReason.ACTION_PENDING);
+            return new MdmDeviceActionAvailability(action, MdmActionUnavailableReason.ACTION_PENDING);
         }
         if (machine.isLocked()) {
-            return unavailable(action, MdmActionUnavailableReason.LOCKED);
+            return new MdmDeviceActionAvailability(action, MdmActionUnavailableReason.LOCKED);
         }
-        return available(action);
+        return new MdmDeviceActionAvailability(action);
     }
 
     private MdmDeviceActionAvailability needsRecoveryKey(MdmDeviceAction action) {
         if (machine.hasRecoveryKeyStored()) {
-            return available(action);
+            return new MdmDeviceActionAvailability(action);
         }
-        return unavailable(action, MdmActionUnavailableReason.NOT_ENCRYPTED);
-    }
-
-    private MdmDeviceActionAvailability wiped(MdmDeviceAction action) {
-        return unavailable(action, MdmActionUnavailableReason.WIPED);
-    }
-
-    private MdmDeviceActionAvailability available(MdmDeviceAction action) {
-        return new MdmDeviceActionAvailability(action, true, null);
-    }
-
-    private MdmDeviceActionAvailability unavailable(MdmDeviceAction action, MdmActionUnavailableReason reason) {
-        return new MdmDeviceActionAvailability(action, false, reason);
+        return new MdmDeviceActionAvailability(action, MdmActionUnavailableReason.NOT_ENCRYPTED);
     }
 }
