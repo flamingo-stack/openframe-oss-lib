@@ -16,8 +16,8 @@ import type { MingoQuickAction } from './mingo-welcome';
 /** Enough to show what the chat is for; the rest stay under "All". */
 export const MINGO_SUGGESTION_LIMIT = 4;
 
-/** A chat that tells what it can do shows this many of its commands at once, the rest scrolling past them. */
-export const MINGO_MARQUEE_VISIBLE_ROWS = 3;
+/** The rows the commands' box holds (the rest scroll past them): what it draws while they are read. */
+export const MINGO_MARQUEE_SKELETON_ROWS = 3;
 
 // The box of the scrolling commands: exactly three plain rows (two lines each, `py-s` around them) and the gaps between
 // them, the same height loading and loaded, so nothing under it moves.
@@ -42,7 +42,7 @@ export function MingoSuggestions({ actions, loading: loadingProp = false, marque
       <div role="group" aria-label="Suggestions" className={MARQUEE_BOX}>
         {loading ? (
           <div className="flex flex-col" style={{ gap: MARQUEE_GAP }}>
-            <LoadingItems count={MINGO_MARQUEE_VISIBLE_ROWS}>{() => <SuggestionRow loading plain />}</LoadingItems>
+            <LoadingItems count={MINGO_MARQUEE_SKELETON_ROWS}>{() => <SuggestionRow loading plain />}</LoadingItems>
           </div>
         ) : (
           <MarqueeWall
