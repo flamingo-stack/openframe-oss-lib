@@ -9,6 +9,7 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.cursor.CursorPosition;
@@ -195,6 +196,36 @@ class TicketLifecycleServiceArchiveFilterTest {
         TicketQueryFilter captured = capturedFilter();
         assertThat(captured.getCreationSources()).isNullOrEmpty();
         assertThat(captured.getStatusIds()).containsExactly(resolved.getId());
+    }
+
+    @Test
+    void archiveResolvedTickets_typesIncident_supportRequestsLeftOutOfTheQuery() {
+        // setup
+        TicketFilterInput filter = TicketFilterInput.builder().types(List.of(TicketType.INCIDENT)).build();
+
+        // execution
+        service.archiveResolvedTickets(admin, filter);
+
+        // verifications
+        TicketQueryFilter captured = capturedFilter();
+        assertThat(captured.getTypes()).containsExactly(TicketType.INCIDENT);
+        assertThat(captured.getStatusIds()).containsExactly(resolved.getId());
+    }
+
+    @Test
+    void archiveResolvedTickets_withoutTypes_noTypeNarrowing() {
+        // setup
+        TicketFilterInput incidents = TicketFilterInput.builder().types(List.of(TicketType.INCIDENT)).build();
+
+        // execution
+        service.archiveResolvedTickets(admin, null);
+        service.archiveResolvedTickets(admin, incidents);
+
+        // verifications
+        ArgumentCaptor<TicketQueryFilter> captor = ArgumentCaptor.forClass(TicketQueryFilter.class);
+        verify(ticketRepository, atLeastOnce()).buildTicketQuery(captor.capture(), isNull(), any(), isNull());
+        assertThat(captor.getAllValues().getFirst().getTypes()).isNullOrEmpty();
+        assertThat(captor.getAllValues().getLast().getTypes()).containsExactly(TicketType.INCIDENT);
     }
 
     private TicketQueryFilter capturedFilter() {
