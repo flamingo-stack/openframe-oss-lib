@@ -69,7 +69,7 @@ public class AgentTokenKeys {
 
     private Mono<AgentTokenKeySet> current(String cacheKey, String tenantId, String keyId, ContextView context) {
         CompletableFuture<AgentTokenKeySet> cached = keySetsByDatabaseAndTenant.get(cacheKey);
-        if (cached != null && !answers(cached, keyId)) {
+        if (isUnableToAnswer(cached, keyId)) {
             keySetsByDatabaseAndTenant.remove(cacheKey, cached);
         }
         CompletableFuture<AgentTokenKeySet> current =
@@ -77,7 +77,11 @@ public class AgentTokenKeys {
         return Mono.fromFuture(current, KEEP_SHARED_LOAD_ON_CANCEL);
     }
 
-    private boolean answers(CompletableFuture<AgentTokenKeySet> cached, String keyId) {
+    private boolean isUnableToAnswer(CompletableFuture<AgentTokenKeySet> cached, String keyId) {
+        return cached != null && !canAnswer(cached, keyId);
+    }
+
+    private boolean canAnswer(CompletableFuture<AgentTokenKeySet> cached, String keyId) {
         if (!cached.isDone()) {
             return true;
         }

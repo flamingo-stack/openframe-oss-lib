@@ -29,7 +29,7 @@ public class AgentTokenIssuers {
 
     public boolean isOfTenant(String issuer) {
         String sharedIssuer = jwtConfig.getIssuer();
-        if (issuer == null || !StringUtils.hasText(sharedIssuer)) {
+        if (isEitherMissing(issuer, sharedIssuer)) {
             return false;
         }
         String prefix = sharedIssuer + SEPARATOR;
@@ -47,6 +47,10 @@ public class AgentTokenIssuers {
         }
         int tenantIdStart = issuer.lastIndexOf(SEPARATOR) + SEPARATOR_LENGTH;
         return issuer.substring(tenantIdStart);
+    }
+
+    private static boolean isEitherMissing(String issuer, String sharedIssuer) {
+        return issuer == null || !StringUtils.hasText(sharedIssuer);
     }
 
     private static boolean isTenantId(String candidate) {
