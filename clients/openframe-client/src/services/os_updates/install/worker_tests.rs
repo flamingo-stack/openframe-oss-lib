@@ -18,6 +18,7 @@ use crate::services::tool_run_manager::ClientUpdatePendingFlag;
 use crate::utils::boot_clock;
 use crate::utils::in_progress::InProgress;
 use crate::utils::latch::Latch;
+use tokio::time::timeout;
 use OsUpdateInstallOutcome::{Installed, RestartPending};
 
 const BOUND: Duration = Duration::from_secs(60);
