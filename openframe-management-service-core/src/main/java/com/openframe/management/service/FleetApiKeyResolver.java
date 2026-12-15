@@ -69,7 +69,15 @@ public class FleetApiKeyResolver {
         return url;
     }
 
-    static Optional<String> apiTokenOf(IntegratedTool tool) {
+    static boolean hasApiToken(IntegratedTool tool) {
+        return apiTokenIn(tool).isPresent();
+    }
+
+    static String apiTokenOf(IntegratedTool tool) {
+        return apiTokenIn(tool).orElseThrow(() -> new IllegalStateException("Fleet API token is not set up"));
+    }
+
+    private static Optional<String> apiTokenIn(IntegratedTool tool) {
         return Optional.ofNullable(tool.getCredentials())
                 .map(ToolCredentials::getApiKey)
                 .map(ToolApiKey::getKey)

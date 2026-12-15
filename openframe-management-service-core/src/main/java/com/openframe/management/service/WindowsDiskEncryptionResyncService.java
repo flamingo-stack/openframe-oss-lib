@@ -59,10 +59,11 @@ public class WindowsDiskEncryptionResyncService {
     }
 
     public void resyncIfNeeded(IntegratedTool tool) {
-        FleetApiKeyResolver.apiTokenOf(tool)
-                .filter(apiToken -> tenantIdProvider.isTenantRegistered())
-                .ifPresent(apiToken -> settingsRepository.findFirstBy()
-                        .ifPresent(settings -> resync(tool, apiToken, settings)));
+        if (!FleetApiKeyResolver.hasApiToken(tool) || !tenantIdProvider.isTenantRegistered()) {
+            return;
+        }
+        settingsRepository.findFirstBy()
+                .ifPresent(settings -> resync(tool, FleetApiKeyResolver.apiTokenOf(tool), settings));
     }
 
     private void resync(IntegratedTool tool, String apiToken, WindowsDiskEncryptionSettings settings) {

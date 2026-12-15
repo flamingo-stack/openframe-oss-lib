@@ -25,24 +25,21 @@ public class FleetWindowsMdmAddressService {
     private final AtomicReference<String> written = new AtomicReference<>();
 
     public void syncIfNeeded(IntegratedTool tool) {
-        FleetApiKeyResolver.apiTokenOf(tool).ifPresentOrElse(
-                apiToken -> syncForTenant(tool, apiToken),
-                () -> log.debug("Fleet API token not set up yet; Fleet's Windows MDM address waits for it"));
-    }
-
-    private void syncForTenant(IntegratedTool tool, String apiToken) {
+        if (!FleetApiKeyResolver.hasApiToken(tool)) {
+            log.debug("Fleet API token not set up yet; Fleet's Windows MDM address waits for it");
+            return;
+        }
         if (!tenantIdProvider.isTenantRegistered()) {
             log.debug("Tenant not registered yet; Fleet's Windows MDM address waits for it");
             return;
         }
         String tenantId = tenantIdProvider.getTenantId();
-        tenantRepository.findById(tenantId)
-                .map(Tenant::getDomain)
-                .filter(StringUtils::hasText)
-                .map(FleetWindowsMdmAddressService::addressOf)
-                .ifPresentOrElse(
-                        address -> write(tool, apiToken, tenantId, address),
-                        () -> log.warn("Tenant {} has no domain yet; Fleet's Windows MDM address is not set", tenantId));
+        String domain = tenantRepository.findById(tenantId).map(Tenant::getDomain).orElse(null);
+        if (!StringUtils.hasText(domain)) {
+            log.warn("Tenant {} has no domain yet; Fleet's Windows MDM address is not set", tenantId);
+            return;
+        }
+        write(tool, FleetApiKeyResolver.apiTokenOf(tool), tenantId, addressOf(domain));
     }
 
     private void write(IntegratedTool tool, String apiToken, String tenantId, String address) {
