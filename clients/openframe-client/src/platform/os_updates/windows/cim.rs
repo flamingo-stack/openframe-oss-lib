@@ -1,6 +1,7 @@
 use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -12,6 +13,8 @@ use crate::platform::powershell::get_powershell_path;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// Two reads share the stability's limit with the event logs; one that hangs must not cost the rest.
+const STABILITY_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const BITLOCKER_SCRIPT: &str = concat!(
     "$ErrorActionPreference = 'Stop'; ",
@@ -59,12 +62,25 @@ pub(super) fn write_filter() -> Reading<WriteFilterFacts> {
 
 /// Windows keeps it on workstations; a server has it only when a policy turns it on.
 pub(super) fn reliability_index() -> Reading<Option<f64>> {
-    run("reliability index", RELIABILITY_SCRIPT, TIMEOUT)
+    run("reliability index", RELIABILITY_SCRIPT, STABILITY_TIMEOUT)
 }
 
-/// The same at every read until Windows starts again.
+/// A read that fails answers what the last one did: the agent does not outlive a boot, and one
+/// failure must not look like a device that cannot tell.
 pub(super) fn last_boot() -> Reading<DateTime<Utc>> {
-    run("last boot", LAST_BOOT_SCRIPT, TIMEOUT)
+    static KNOWN: Mutex<Option<DateTime<Utc>>> = Mutex::new(None);
+    or_known(
+        &KNOWN,
+        run("last boot", LAST_BOOT_SCRIPT, STABILITY_TIMEOUT),
+    )
+}
+
+fn or_known<T: Copy>(known: &Mutex<Option<T>>, read: Reading<T>) -> Reading<T> {
+    let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+    match read {
+        Ok(value) => Ok(*known.insert(value)),
+        Err(error) => known.ok_or(error),
+    }
 }
 
 fn run<T: DeserializeOwned>(step: &'static str, script: &str, limit: Duration) -> Reading<T> {
