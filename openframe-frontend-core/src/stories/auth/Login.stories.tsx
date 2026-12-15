@@ -57,6 +57,7 @@ function LoginPage({ ssoProviders = [], ...initial }: Partial<LoginFormProps>) {
           submitDisabled={!isValid}
           termsUrl="#terms"
           privacyPolicyUrl="#privacy"
+          statusPageUrl="#status"
         />
       ) : (
         <div className="flex min-h-[240px] items-center justify-center rounded-md border border-ods-border bg-ods-card p-[var(--spacing-system-xl)] text-ods-text-secondary text-h4">
@@ -149,6 +150,7 @@ function DiscoveryDemo() {
         emailStatus={checking ? { message: 'Checking your account…', variant: 'muted' } : undefined}
         termsUrl="#terms"
         privacyPolicyUrl="#privacy"
+        statusPageUrl="#status"
       />
     </AuthShell>
   );

@@ -23,6 +23,28 @@ describe('LoginForm legal links', () => {
     expect(privacy.getAttribute('target')).toBe('_blank');
   });
 
+  it('adds System Status as a new-tab link when a status page url is given', () => {
+    render(
+      <LoginForm
+        {...baseProps}
+        termsUrl="https://example.com/terms"
+        privacyPolicyUrl="https://example.com/privacy"
+        statusPageUrl="https://status.example.com/"
+      />,
+    );
+    const status = screen.getByRole('link', { name: 'System Status' });
+    expect(status.getAttribute('href')).toBe('https://status.example.com/');
+    expect(status.getAttribute('target')).toBe('_blank');
+    expect(status.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('renders no System Status link without a status page url', () => {
+    render(
+      <LoginForm {...baseProps} termsUrl="https://example.com/terms" privacyPolicyUrl="https://example.com/privacy" />,
+    );
+    expect(screen.queryByRole('link', { name: 'System Status' })).toBeNull();
+  });
+
   it('renders no legal row when the urls are omitted', () => {
     render(<LoginForm {...baseProps} />);
     expect(screen.queryByRole('link', { name: 'Terms of Service' })).toBeNull();

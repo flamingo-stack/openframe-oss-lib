@@ -92,6 +92,8 @@ export interface LoginFormProps {
    */
   termsUrl?: string;
   privacyPolicyUrl?: string;
+  /** The public status page, added to the legal row as "System Status" (needs the row to render). */
+  statusPageUrl?: string;
   className?: string;
 }
 
@@ -126,6 +128,7 @@ export function LoginForm({
   subtitle = 'Enter your email to access your organization.',
   termsUrl,
   privacyPolicyUrl,
+  statusPageUrl,
   className,
 }: LoginFormProps) {
   const fieldDisabled = disabled || loading;
@@ -261,7 +264,9 @@ export function LoginForm({
         </div>
       )}
 
-      {termsUrl && privacyPolicyUrl && <LegalLinks termsUrl={termsUrl} privacyPolicyUrl={privacyPolicyUrl} />}
+      {termsUrl && privacyPolicyUrl && (
+        <LegalLinks termsUrl={termsUrl} privacyPolicyUrl={privacyPolicyUrl} statusPageUrl={statusPageUrl} />
+      )}
     </div>
   );
 }
