@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 
@@ -158,6 +157,7 @@ impl Device {
             clock,
             results: Sink::Memory(published.clone()),
             unsent: Arc::default(),
+            unread: Arc::default(),
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
             restart_grace: Duration::ZERO,
@@ -372,7 +372,12 @@ async fn a_busy_device_is_tried_again_until_the_window_ends() {
     let bound = soon();
     device.accept("r-1", &[LCU], Some(bound));
 
-    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(
+        device.step().await,
+        Then::Wait(UNREAD_RETRY),
+        "busy for a moment"
+    );
+    assert_eq!(device.step().await, Then::Wait(RETRY), "busy for longer");
     assert!(device.results().is_empty());
 
     sleep(past(bound)).await;
@@ -1472,7 +1477,7 @@ async fn a_forced_restart_waits_while_windows_cannot_be_read_and_a_newer_order_s
     let older = forced(Utc::now() - TimeDelta::seconds(20));
     device.worker.queue.force(older.clone()).unwrap();
 
-    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(device.step().await, Then::Wait(UNREAD_RETRY));
     assert_eq!(device.worker.queue.forced().as_ref(), Some(&older));
 
     let newer = forced(Utc::now());

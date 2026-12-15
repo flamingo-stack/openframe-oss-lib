@@ -787,3 +787,24 @@ fn the_wire_names_are_the_ones_the_backend_stores() {
         serde_json::json!({ "state": "MANAGEABLE" })
     );
 }
+
+#[test]
+fn a_reading_that_failed_is_named() {
+    let mut inventory = manageable();
+    assert!(inventory.unread().is_empty());
+
+    inventory.bitlocker = Err(crate::platform::os_updates::windows::ReadError {
+        step: "BitLocker",
+        hresult: None,
+        message: "timed out after 30s".into(),
+    });
+
+    let unread: Vec<&str> = inventory.unread().iter().map(|error| error.step).collect();
+    assert_eq!(unread, ["BitLocker"]);
+    assert_eq!(
+        manageability(&inventory),
+        Manageability::NotManageable {
+            reasons: vec![NotManageableReason::Unreadable]
+        }
+    );
+}
