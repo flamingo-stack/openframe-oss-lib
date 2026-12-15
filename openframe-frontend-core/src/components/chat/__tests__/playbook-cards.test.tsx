@@ -137,6 +137,16 @@ describe('PlaybookStepsCard', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('says what the run is about before its steps, when it is written', () => {
+    const about = 'Attackers use ARTEX to break into Microsoft IIS.';
+    const { rerender } = render(
+      <PlaybookStepsCard data={{ ...run([{ text: 'Find', state: 'todo' }]), summary: about }} />,
+    );
+    expect(screen.getByText(about)).toBeInTheDocument();
+    rerender(<PlaybookStepsCard data={run([{ text: 'Find', state: 'todo' }])} />);
+    expect(screen.queryByText(about)).toBeNull();
+  });
+
   it('never shows an explained step as done, and offers OpenFrame', () => {
     render(
       <PlaybookStepsCard

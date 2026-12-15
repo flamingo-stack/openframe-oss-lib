@@ -138,6 +138,9 @@ export interface ChatPlaybookStepsPart {
   data: {
     ref: string;
     title: string;
+    /** What the run is about, before its steps: the record's own background (a security story's "what happened"), else
+     *  the playbook's one-line description. Absent when neither is written. */
+    summary?: string;
     /** The playbook and the version this run started with. */
     playbookId: string;
     version: number;
@@ -211,9 +214,11 @@ export function parsePlaybookSteps(raw: unknown): ChatPlaybookStepsPart['data'] 
   const steps = raw.steps.map(stepOf).filter((step): step is ChatPlaybookStep => step !== null);
   if (steps.length === 0) return null;
   const openUrl = textOf(raw.openUrl);
+  const summary = textOf(raw.summary);
   return {
     ref: raw.ref,
     title: raw.title,
+    ...(summary ? { summary } : {}),
     playbookId: textOf(raw.playbookId) ?? '',
     version: typeof raw.version === 'number' ? raw.version : 1,
     steps,

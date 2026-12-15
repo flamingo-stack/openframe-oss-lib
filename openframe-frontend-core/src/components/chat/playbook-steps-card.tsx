@@ -47,7 +47,7 @@ export interface PlaybookStepsCardProps {
 }
 
 export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
-  const { title, steps, openUrl } = data;
+  const { title, summary, steps, openUrl } = data;
   return (
     <section aria-label={title} className={cn(CHAT_BLOCK_CLASS, className)}>
       <div className="flex min-w-0 items-baseline justify-between gap-[var(--spacing-system-xsf)]">
@@ -57,6 +57,8 @@ export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
           Step {currentStepNumber(steps)} of {steps.length}
         </p>
       </div>
+      {/* What the run is about, so the steps read in context. */}
+      {summary && <p className="break-words text-ods-text-secondary text-h6">{summary}</p>}
       <ol className="flex flex-col gap-[var(--spacing-system-xsf)]">
         {steps.map((step, index) => (
           <PlaybookStepRow key={`${index}-${step.text}`} number={index + 1} step={step} />
