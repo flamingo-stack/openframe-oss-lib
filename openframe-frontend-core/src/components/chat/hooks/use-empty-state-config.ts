@@ -16,7 +16,7 @@ import type { PlaybookSummary } from '../../../chat-protocol/playbook';
 import { usePageRecord } from '../../../contexts/page-record';
 import { usePageTopic } from '../../../contexts/page-topics-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
-import { nameCommandRecord } from '../utils/command-record';
+import { nameAnswerRecords, nameCommandRecord } from '../utils/command-record';
 
 /** A structured empty-state quick-action chip — `{ id, label, prompt }` plus an
  *  optional icon (library-glyph name, uploaded URL, or icon props). Mirrors the
@@ -33,6 +33,8 @@ export interface EmptyStateQuickAction {
   playbook?: string;
   /** The playbook's own line, filled from the page ("This device, 2% free"). */
   description?: string;
+  /** What the page answers for it, by input name: sent with a tap as the request's `inputs`. */
+  answers?: Record<string, string>;
 }
 
 /** A playbook as the host sends it: its chip's icon beside what every list shows of it (`PlaybookSummary`). */
@@ -145,6 +147,7 @@ function chipsOf(playbooks: EmptyStatePlaybook[]): EmptyStateQuickAction[] {
     iconUrl: playbook.iconUrl,
     iconProps: playbook.iconProps,
     ...(playbook.subtitle ? { description: playbook.subtitle } : {}),
+    ...(playbook.answers && Object.keys(playbook.answers).length > 0 ? { answers: playbook.answers } : {}),
   }));
 }
 
@@ -193,7 +196,11 @@ export function useEmptyStateConfig(
   const config = useMemo(() => {
     const read = query.data ?? EMPTY_STATE_FALLBACK;
     if (!record?.name) return read;
-    const quickActions = read.quickActions.map(chip => ({ ...chip, prompt: nameCommandRecord(chip.prompt, record) }));
+    const quickActions = read.quickActions.map(chip => ({
+      ...chip,
+      prompt: nameCommandRecord(chip.prompt, record),
+      ...(chip.answers ? { answers: nameAnswerRecords(chip.answers, record) } : {}),
+    }));
     return { ...read, quickActions };
   }, [query.data, record]);
   return {

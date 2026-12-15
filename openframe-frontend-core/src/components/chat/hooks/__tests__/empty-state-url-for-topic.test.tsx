@@ -101,6 +101,32 @@ describe('the chips', () => {
     );
     expect(String(vi.mocked(embedAuthedFetch).mock.calls[0][0])).not.toContain('ACME');
   });
+
+  it('carry what the page answers for a playbook, its record named as a picked one is', async () => {
+    vi.mocked(embedAuthedFetch).mockReset();
+    const restart = {
+      id: 'r',
+      ref: '/restart',
+      title: 'Restart a service',
+      prompt: '/restart',
+      stepCount: 2,
+      answers: { devices: 'record://device/d1', mode: 'Restart' },
+    };
+    answers({ playbooks: [restart] });
+    const client = new QueryClient();
+    render(<PageRecord uri="record://device/d1" name="ACME-LT-042" />);
+    const { result } = renderHook(() => useEmptyStateConfig('https://hub.test/e'), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() =>
+      expect(result.current.config.quickActions[0]?.answers).toEqual({
+        devices: '[ACME-LT-042](record://device/d1)',
+        mode: 'Restart',
+      }),
+    );
+  });
 });
 
 describe("useEmptyStateConfig: the page's topic", () => {

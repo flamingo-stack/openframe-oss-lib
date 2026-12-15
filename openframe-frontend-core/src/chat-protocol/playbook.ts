@@ -66,6 +66,9 @@ export interface PlaybookSummary {
   recordType?: string;
   /** What it asks for before it starts. */
   inputs?: { name: string; question: string; required: boolean }[];
+  /** What the page already answers, by input name: a question that picks the page's own record (`record://device/<id>`).
+   *  A tap sends them as the request's `inputs`, as if they were picked in the form. */
+  answers?: Record<string, string>;
   stepCount: number;
 }
 

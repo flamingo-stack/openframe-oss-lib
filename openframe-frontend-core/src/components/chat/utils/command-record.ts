@@ -25,6 +25,22 @@ export function nameCommandRecord(text: string, page: StatedPageRecord | null): 
   return `${named.command} ${recordLinkMarkdown(record, page.name)}`;
 }
 
+/** A page's answers for a playbook, the page's own record named by the name its page gave, as a picked one is. */
+export function nameAnswerRecords(
+  answers: Record<string, string>,
+  page: StatedPageRecord | null,
+): Record<string, string> {
+  const shown = parseRecordHref(page?.uri);
+  if (!page?.name || !shown) return answers;
+  return Object.fromEntries(
+    Object.entries(answers).map(([name, value]) => {
+      const record = parseRecordHref(value.trim());
+      const isShown = record?.type === shown.type && record.id === shown.id;
+      return [name, isShown ? recordLinkMarkdown(record, page.name as string) : value];
+    }),
+  );
+}
+
 /**
  * The OpenFrame records a command names, attached to its message: the agent fills a playbook from the attached record,
  * never from the words after the command. One already attached (picked in the composer) is not repeated.

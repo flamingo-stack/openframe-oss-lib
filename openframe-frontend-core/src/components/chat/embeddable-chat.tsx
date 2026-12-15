@@ -622,9 +622,9 @@ function AssistantMark({ agentSlug, icon, px }: { agentSlug?: string; icon: Empt
   return <AgentMark agent={agentSlug ?? 'mingo'} className={px === 24 ? 'h-6 w-6' : 'h-12 w-12'} />;
 }
 
-/** What a chip's send says about the playbook it starts; nothing for a plain quick action. */
-const startedByChip = (chip: { playbook?: string }): PlaybookRequest | undefined =>
-  chip.playbook ? { ref: chip.playbook, start: 'chip' } : undefined;
+/** What a chip's send says about the playbook it starts, with what the page answers for it; nothing for a plain quick action. */
+const startedByChip = (chip: { playbook?: string; answers?: Record<string, string> }): PlaybookRequest | undefined =>
+  chip.playbook ? { ref: chip.playbook, start: 'chip', ...(chip.answers ? { inputs: chip.answers } : {}) } : undefined;
 
 /**
  * Built-in default route for an OpenFrame AI agent's display config — the
