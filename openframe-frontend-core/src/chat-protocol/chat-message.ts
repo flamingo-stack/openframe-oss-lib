@@ -109,12 +109,24 @@ export interface ChatRecordCardsPart {
   data: { records: string[] };
 }
 
+export interface RememberApprovalEdit {
+  text?: string;
+  kind?: 'NOTE' | 'RULE';
+  scope?: { kind: 'PERSONAL' | 'CUSTOMER' | 'TENANT' | 'SESSION'; organizationIds?: string[] };
+}
+
+export type ChatApprovalInputValues = { remember: RememberApprovalEdit } | { forget: { entryIds: string[] } };
+
+export type ChatApprovalToolCallInput =
+  | { remember: RememberApprovalEdit & { toolExecutionRequestId: string } }
+  | { forget: { toolExecutionRequestId: string; entryIds: string[] } };
+
 /** A saved rule (Mingo Memory) an answer followed, as `Message.appliedMingoRules` answers it. */
 export interface ChatAppliedRule {
   id: string;
   revisionId: string;
   text: string;
-  scope: { kind: string; organizationIds?: string[]; organizationName?: string | null };
+  scope: { kind: string; organizations: { id: string; name: string }[] };
 }
 
 /**
@@ -234,8 +246,6 @@ export type ChatToolMetadata = {
   batchId?: string;
   /** The standing approvals the server allows for this call (`PendingToolCall.allowedApprovalRuleScopes`). */
   allowedApprovalRuleScopes?: Array<'SESSION' | 'ALWAYS'>;
-  /** The customer an "always" approval of this call is kept for. */
-  approvalRuleCustomerId?: string;
   /** The server said this row began. A batch's row with no approval of its own has no state that says it runs. */
   started?: boolean;
   /** Nothing said how this approved row ended: its stream was cut or stopped. The hub finishes a write it started, so it may have run. */

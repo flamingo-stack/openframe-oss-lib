@@ -20,6 +20,7 @@ import {
   type OpenFrameAttachmentErrorCode,
   type OpenFrameMessageAttachment,
 } from './attachment-profiles';
+import type { ChatApprovalToolCallInput } from './chat-message';
 import { MINGO_MESSAGE_ATTACHMENTS_SELECTION } from './openframe-message-attachments';
 
 /** Response key → the field it is selected for, per persisted part type. */
@@ -284,7 +285,7 @@ export function mingoMessagesQuery({
     attachments ? MINGO_MESSAGE_ATTACHMENTS_SELECTION : '',
     attachments ? TICKET_FILES_PART_SELECTION : '',
     appliedRules ? MINGO_APPLIED_RULES_SELECTION : '',
-    approvalRuleScopes ? '\n                allowedApprovalRuleScopes\n                approvalRuleCustomerId' : '',
+    approvalRuleScopes ? '\n                allowedApprovalRuleScopes' : '',
   );
 }
 
@@ -598,7 +599,7 @@ export interface MingoResolveApprovalRequestInput {
   id: string;
   approve: boolean;
   /** The calls' own inputs (which facts to forget, a rule's wording). Only for a backend with Mingo Memory. */
-  toolCallInputs?: Array<{ toolExecutionRequestId: string; input: unknown }>;
+  toolCallInputs?: ChatApprovalToolCallInput[];
   /** Approve the same call from now on: for this chat, or always. Only for a backend with Mingo Memory. */
   ruleScope?: 'SESSION' | 'ALWAYS';
 }

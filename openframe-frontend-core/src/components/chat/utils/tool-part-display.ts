@@ -187,9 +187,6 @@ function batchRowOf(part: ChatToolPart): PendingToolCallData {
     ...(part.toolMetadata?.allowedApprovalRuleScopes?.length
       ? { allowedApprovalRuleScopes: part.toolMetadata.allowedApprovalRuleScopes }
       : {}),
-    ...(part.toolMetadata?.approvalRuleCustomerId !== undefined
-      ? { approvalRuleCustomerId: part.toolMetadata.approvalRuleCustomerId }
-      : {}),
   };
 }
 

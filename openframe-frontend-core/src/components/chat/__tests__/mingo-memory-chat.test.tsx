@@ -23,7 +23,12 @@ const RULE: ChatAppliedRule = {
   id: 'rule-1',
   revisionId: 'rev-3',
   text: 'Patch Northwind servers only on Sundays.',
-  scope: { kind: 'CUSTOMER', organizationIds: ['org-1'], organizationName: 'Northwind' },
+  scope: { kind: 'CUSTOMER', organizations: [{ id: 'org-1', name: 'Northwind' }] },
+};
+
+const RULE_SNAPSHOT = {
+  entry: { id: RULE.id, text: 'Patch Northwind servers only on Tuesdays.' },
+  revision: { id: RULE.revisionId, text: RULE.text, scope: RULE.scope },
 };
 
 function liveThread(chunks: unknown[]): ChatMessage[] {
@@ -57,7 +62,7 @@ describe('the rules an answer followed', () => {
       type: 'APPLIED_RULES',
       messageId: 'old',
       lastChunkStreamSeq: 20,
-      appliedMingoRules: [RULE],
+      appliedMingoRules: [RULE_SNAPSHOT],
       streamSeq: 52,
     }).chunks;
     if (!chunk) throw new Error('Expected applied rules chunk');
@@ -104,7 +109,7 @@ describe('the rules an answer followed', () => {
       createdAt: '2026-12-10T10:00:00Z',
       owner: { type: 'ASSISTANT' } as HistoricalMessage['owner'],
       parts: [{ type: 'TEXT', text: 'Scheduled for Sunday.' }],
-      appliedMingoRules: [RULE, { id: 'broken' }],
+      appliedMingoRules: [RULE_SNAPSHOT, { id: 'broken' }],
     };
     const { messages } = processHistoricalMessages([row]);
     expect(messages[0]?.parts[messages[0].parts.length - 1]).toEqual({
@@ -119,7 +124,7 @@ describe('the rules an answer followed', () => {
     expect(mingoMessagesQuery({ appliedRules: true })).toContain('appliedMingoRules');
     expect(mingoMessagesQuery()).not.toContain('allowedApprovalRuleScopes');
     expect(mingoMessagesQuery({ approvalRuleScopes: true })).toContain('allowedApprovalRuleScopes');
-    expect(mingoMessagesQuery({ approvalRuleScopes: true })).toContain('approvalRuleCustomerId');
+    expect(mingoMessagesQuery({ approvalRuleScopes: true })).not.toContain('approvalRuleCustomerId');
   });
 
   it('draws a live answer from the host, and opens a rule on a click', async () => {
@@ -127,7 +132,7 @@ describe('the rules an answer followed', () => {
     const onOpen = vi.fn();
     render(
       <ChatHostExtensionsProvider
-        value={{ appliedRules: { load, onOpen, scopeLabel: rule => rule.scope.organizationName ?? '' } }}
+        value={{ appliedRules: { load, onOpen, scopeLabel: rule => rule.scope.organizations[0]?.name ?? '' } }}
       >
         <AppliedRulesNote messageId="m-1" />
       </ChatHostExtensionsProvider>,
@@ -195,7 +200,6 @@ describe('standing approvals', () => {
             toolName: 'restartService',
             requiresApproval: true,
             allowedApprovalRuleScopes: ['SESSION', 'ALWAYS', 'NEVER'],
-            approvalRuleCustomerId: 'org-1',
           },
         ],
       },
@@ -203,7 +207,6 @@ describe('standing approvals', () => {
     const parts = messages.flatMap(message => message.parts.filter(isToolPart));
     expect(approvalBatchViewOf(parts).data.toolCalls[0]).toMatchObject({
       allowedApprovalRuleScopes: ['SESSION', 'ALWAYS'],
-      approvalRuleCustomerId: 'org-1',
     });
   });
 
@@ -211,7 +214,7 @@ describe('standing approvals', () => {
     const onApprove = vi.fn();
     render(
       <ApprovalBatchMessage
-        data={batch([call({ allowedApprovalRuleScopes: ['SESSION', 'ALWAYS'], approvalRuleCustomerId: 'org-1' })])}
+        data={batch([call({ allowedApprovalRuleScopes: ['SESSION', 'ALWAYS'] })])}
         onApprove={onApprove}
         onReject={vi.fn()}
       />,
@@ -273,7 +276,9 @@ function ForgetPicker({ onChange, disabled }: ApprovalInputEditorProps) {
         type="checkbox"
         disabled={disabled}
         onChange={event =>
-          onChange(event.target.checked ? { ready: true, input: { factIds: ['note-1'] } } : { ready: false })
+          onChange(
+            event.target.checked ? { ready: true, input: { forget: { entryIds: ['note-1'] } } } : { ready: false },
+          )
         }
       />
       Forget note-1
@@ -307,7 +312,7 @@ describe("the host's editor in an approval card", () => {
     await waitFor(() => expect(approve).toBeEnabled());
     fireEvent.click(approve);
     expect(onApprove).toHaveBeenCalledWith('req-1', {
-      toolCallInputs: [{ toolExecutionRequestId: 'forget-call', input: { factIds: ['note-1'] } }],
+      toolCallInputs: [{ forget: { toolExecutionRequestId: 'forget-call', entryIds: ['note-1'] } }],
     });
   });
 

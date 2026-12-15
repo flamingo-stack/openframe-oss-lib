@@ -508,11 +508,14 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
     const scopeCall = data.toolCalls.find(call => call.requiresApproval) ?? data.toolCalls[0];
 
     const handleApprove = async (ruleScope?: ChatApprovalRuleScope) => {
-      const toolCallInputs = editedCalls.flatMap(call => {
-        const state = inputs[call.toolExecutionRequestId];
-        return state?.input === undefined
-          ? []
-          : [{ toolExecutionRequestId: call.toolExecutionRequestId, input: state.input }];
+      const toolCallInputs = editedCalls.flatMap<NonNullable<ChatApprovalOptions['toolCallInputs']>[number]>(call => {
+        const toolExecutionRequestId = call.toolExecutionRequestId;
+        const input = inputs[toolExecutionRequestId]?.input;
+        if (!input) return [];
+        if ('remember' in input) {
+          return [{ remember: { ...input.remember, toolExecutionRequestId } }];
+        }
+        return [{ forget: { ...input.forget, toolExecutionRequestId } }];
       });
       const options: ChatApprovalOptions = {
         ...(ruleScope ? { ruleScope } : {}),

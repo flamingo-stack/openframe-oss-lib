@@ -279,17 +279,15 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
     }
   }
 
-  /** The standing approvals a call allows (`allowedApprovalRuleScopes`), and the customer an "always" is kept for. */
+  /** The standing approvals a call allows (`allowedApprovalRuleScopes`). */
   function ruleScopeFields(call: Record<string, unknown>): Partial<ChatToolMetadata> {
     const scopes = Array.isArray(call.allowedApprovalRuleScopes)
       ? call.allowedApprovalRuleScopes.filter(
           (scope): scope is 'SESSION' | 'ALWAYS' => scope === 'SESSION' || scope === 'ALWAYS',
         )
       : [];
-    const customerId = nonEmpty(call.approvalRuleCustomerId);
     return {
       ...(scopes.length > 0 ? { allowedApprovalRuleScopes: scopes } : {}),
-      ...(customerId ? { approvalRuleCustomerId: customerId } : {}),
     };
   }
 

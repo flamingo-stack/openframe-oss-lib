@@ -1,9 +1,9 @@
+import type { ChatApprovalToolCallInput } from '../../../chat-protocol/chat-message';
 /**
  * Message-related types. The message itself is `ChatMessage` (`chat-protocol/chat-message`), one shape in memory, on the
  * wire and in a stored row. What is here: the Mingo wire's vocabulary, what a persisted Mingo row holds, and the shapes a
  * card draws.
  */
-
 import type { ApprovalLevel } from '../../../types/permissions';
 import type { MessageOwner } from './chat.types';
 
@@ -222,18 +222,10 @@ export interface PendingToolCallData {
    * approve. Absent or empty: approve once only.
    */
   allowedApprovalRuleScopes?: ChatApprovalRuleScope[];
-  /** The customer an "always" approval of this call would be kept for. */
-  approvalRuleCustomerId?: string;
 }
 
 /** A standing approval: for the rest of this chat, or always (for the call's customer). */
 export type ChatApprovalRuleScope = 'SESSION' | 'ALWAYS';
-
-/** One call's own answer sent with an approval (which facts to forget, a rule's wording), as the backend reads it. */
-export interface ChatApprovalToolCallInput {
-  toolExecutionRequestId: string;
-  input: unknown;
-}
 
 /** What an approval carries beside its id. Every field is optional: an approve with none is the plain approve. */
 export interface ChatApprovalOptions {

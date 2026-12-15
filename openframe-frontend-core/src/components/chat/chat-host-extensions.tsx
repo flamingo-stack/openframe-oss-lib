@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
-import type { ChatAppliedRule } from '../../chat-protocol/chat-message';
+import type { ChatAppliedRule, ChatApprovalInputValues } from '../../chat-protocol/chat-message';
 import type { ChatApprovalRuleScope, PendingToolCallData } from './types/message.types';
 
 /** What one call's editor in an approval card reports: whether Approve may go, and the input it sends for the call. */
@@ -9,7 +9,7 @@ export interface ApprovalInputState {
   /** `false` holds Approve (nothing picked yet, a field empty). */
   ready: boolean;
   /** Sent as the call's `toolCallInputs` entry. `undefined`: nothing for this call, the backend keeps what it proposed. */
-  input?: unknown;
+  input?: ChatApprovalInputValues;
 }
 
 export interface ApprovalInputEditorProps {
