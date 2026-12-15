@@ -439,7 +439,7 @@ fn presence_in(id: u32) -> Presence {
                 WTSFreeMemory(buffer.0 as _);
                 info
             }
-            Err(error) if session_ended(&error) => return Presence::Nobody,
+            Err(error) if session_ended(id) => return Presence::Nobody,
             Err(error) => {
                 warn!("Session {id} cannot be read, it counts as someone working: {error}");
                 None
@@ -459,10 +459,29 @@ fn presence_in(id: u32) -> Presence {
     }
 }
 
-fn session_ended(error: &windows::core::Error) -> bool {
-    [ERROR_FILE_NOT_FOUND, ERROR_CTX_WINSTATION_NOT_FOUND]
-        .iter()
-        .any(|gone| error.code() == gone.to_hresult())
+/// Asked by its state: `WTSSessionInfoEx` answers for a session that ended with an error that does
+/// not say so.
+fn session_ended(id: u32) -> bool {
+    let mut buffer = PWSTR::null();
+    let mut bytes = 0u32;
+    let read = unsafe {
+        WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            id,
+            WTSConnectState,
+            &mut buffer,
+            &mut bytes,
+        )
+    };
+    match read {
+        Ok(()) => {
+            unsafe { WTSFreeMemory(buffer.0 as _) };
+            false
+        }
+        Err(error) => [ERROR_FILE_NOT_FOUND, ERROR_CTX_WINSTATION_NOT_FOUND]
+            .iter()
+            .any(|gone| error.code() == gone.to_hresult()),
+    }
 }
 
 fn most_present(sessions: impl IntoIterator<Item = Presence>) -> Presence {
