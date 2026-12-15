@@ -1,6 +1,7 @@
 mod queue;
 mod results;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -15,7 +16,7 @@ use crate::models::{
 };
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::os_updates::update::{
-    Hang, InstallReport, OnHung, OsUpdater, RestartAnswer, RestartError,
+    Hang, InstallReport, OnHung, OsUpdater, RestartAnswer, RestartError, UpdateError,
 };
 use crate::services::result_store::ResultStore;
 use crate::services::status_outbox::StatusOutbox;
@@ -31,6 +32,9 @@ pub use queue::{Accepted, ForcedRestart, InstallCommand, InstallQueue, Restarts}
 
 /// How long a command the device was too busy for waits before it is tried again.
 const RETRY: Duration = Duration::from_secs(5 * 60);
+/// How long after the first time Windows did not answer it is asked again: it is busy for a moment
+/// after an install. Every `RETRY` from then on, not to load it more.
+const UNREAD_RETRY: Duration = Duration::from_secs(60);
 /// How often the worker looks whether the backend's time is known yet.
 const CLOCK_WAIT: Duration = Duration::from_secs(10);
 /// How often a worker without a command looks whether Windows hangs: the agent may restart for it
@@ -55,6 +59,8 @@ pub struct InstallWorker {
     results: Sink,
     /// The results of the next command that could not be kept for sending yet.
     unsent: Arc<Mutex<Option<Unsent>>>,
+    /// Windows did not answer the last time either.
+    unread: Arc<AtomicBool>,
     restart_grace: Duration,
 }
 
@@ -113,6 +119,7 @@ impl InstallWorker {
             clock,
             results: Sink::Outbox(Arc::new(StatusOutbox::new(publisher, store, flush))),
             unsent: Arc::default(),
+            unread: Arc::default(),
             restart_grace: RESTART_GRACE,
         }
     }
@@ -186,12 +193,13 @@ impl InstallWorker {
         info!(request_id = %command.request_id, updates = command.identifiers.len(), "Installing OS updates");
         let answer = self.install(&command, clock.now).await;
         let clock = self.clock.read().unwrap_or(clock);
+        let retry = self.retry_after(matches!(answer.installed, Err(UpdateError::Unreadable)));
         match conclude(&command, answer, clock) {
             Next::Publish(results) => self.finish(&command, results).await,
             Next::Settle(outcome, reason) => self.settle(&command, outcome, reason, clock).await,
             Next::RetryLater => {
                 info!(request_id = %command.request_id, "OS updates cannot be installed now, trying again later");
-                Then::Wait(RETRY)
+                Then::Wait(retry)
             }
             Next::RestartFirst => self.restart_first(&command, clock).await,
         }
@@ -216,7 +224,8 @@ impl InstallWorker {
                 Ok(RestartAnswer::ShutdownScheduled)
                 | Err(RestartError::Unreadable | RestartError::Windows(_)) => {
                     warn!(%request_id, ?answer, "The forced restart cannot be made yet");
-                    return Some(RETRY);
+                    let unread = matches!(answer, Err(RestartError::Unreadable));
+                    return Some(self.retry_after(unread));
                 }
                 Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
                 | Err(RestartError::NotNeeded) => {
@@ -234,6 +243,15 @@ impl InstallWorker {
             return Some(RETRY);
         }
         None
+    }
+
+    fn retry_after(&self, unread: bool) -> Duration {
+        let again = self.unread.swap(unread, Ordering::Relaxed);
+        if unread && !again {
+            UNREAD_RETRY
+        } else {
+            RETRY
+        }
     }
 
     /// Windows waited for no restart when the install began, so an order that came before or during it
