@@ -280,7 +280,14 @@ impl OsUpdater {
                     None => RestartAnswer::ShutdownScheduled,
                 })
             }
-            Ok(answer) => Ok(answer),
+            Ok(RestartAnswer::AlreadyUnderway) => {
+                // Windows keeps the time it has: ours must not end the hold sooner.
+                if earlier.is_some() {
+                    windows_restart.set(earlier);
+                }
+                Ok(RestartAnswer::AlreadyUnderway)
+            }
+            Ok(RestartAnswer::Started) => Ok(RestartAnswer::Started),
             Err(failure) => {
                 windows_restart.set(earlier);
                 Err(RestartError::Windows(failure))
@@ -292,14 +299,8 @@ impl OsUpdater {
     /// hold open work. The agent waits `grace` itself and asks Windows only if still nobody is
     /// there, so a sign-in during the grace keeps the session.
     pub async fn restart_unattended(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
-        if self.signals.windows_restart.is_pending() {
-            return Ok(RestartAnswer::AlreadyUnderway);
-        }
         self.nobody_signed_in()?;
         tokio::time::sleep(grace.min(MAX_RESTART_GRACE)).await;
-        if self.signals.windows_restart.is_pending() {
-            return Ok(RestartAnswer::AlreadyUnderway);
-        }
         self.nobody_signed_in()?;
         self.restart(Duration::ZERO).await
     }
