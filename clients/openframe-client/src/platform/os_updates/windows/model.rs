@@ -16,6 +16,24 @@ pub const DEFENDER_DEFINITIONS_KB: &str = "2267602";
 pub const DEFENDER_PLATFORM_KB: &str = "4052623";
 pub const MALICIOUS_SOFTWARE_REMOVAL_KB: &str = "890830";
 pub const SECURITY_PLATFORM_KB: &str = "5007651";
+/// Products Windows Update also updates, as its titles name them in every language. Not "names
+/// Windows": the titles of Windows Server and of newer Windows updates do not.
+const OTHER_PRODUCTS: [&str; 14] = [
+    ".NET",
+    "Microsoft Office",
+    "Microsoft Access",
+    "Microsoft Excel",
+    "Microsoft OneNote",
+    "Microsoft Outlook",
+    "Microsoft PowerPoint",
+    "Microsoft Project",
+    "Microsoft Publisher",
+    "Microsoft Visio",
+    "Microsoft Word",
+    "Skype for Business",
+    "SQL Server",
+    "Visual Studio",
+];
 const DEFINITION_UPDATES: &str = "e0789628-ce08-4437-be74-2495b842f43b";
 const UPGRADES: &str = "3689bdc8-b205-4af4-8d4a-a63924c5e9d5";
 
@@ -381,12 +399,15 @@ pub fn is_maintenance_update(title: &str) -> bool {
     .any(|kb| title.contains(kb))
 }
 
-/// A successful install of an OS update: a KB that is not maintenance.
+/// A successful install of an OS update: a KB that is neither maintenance nor another product's.
 pub fn is_os_install(entry: &HistoryEntry) -> bool {
     entry.operation == Some(HistoryOperation::Install)
         && entry.result == Some(HistoryResult::Succeeded)
         && entry.title.contains("KB")
         && !is_maintenance_update(&entry.title)
+        && !OTHER_PRODUCTS
+            .iter()
+            .any(|product| entry.title.contains(product))
 }
 
 #[derive(Debug, Clone, Serialize)]
