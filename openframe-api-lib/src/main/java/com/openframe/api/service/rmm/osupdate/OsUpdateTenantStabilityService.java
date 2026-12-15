@@ -54,14 +54,8 @@ public class OsUpdateTenantStabilityService {
                 findMostInstalledTogether(tenantId, identifiers);
         Map<String, String> titleByIdentifier = findTogetherTitles(tenantId, mostTogetherByIdentifier);
 
-        Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier = new HashMap<>();
-        for (String identifier : identifiers) {
-            List<OsUpdateInstalledTogetherCount> mostTogether =
-                    mostTogetherByIdentifier.getOrDefault(identifier, List.of());
-            OsUpdateTenantStability tenantStability =
-                    toTenantStability(countsByIdentifier.get(identifier), mostTogether, titleByIdentifier);
-            tenantStabilityByIdentifier.put(identifier, tenantStability);
-        }
+        Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier =
+                toTenantStabilities(identifiers, countsByIdentifier, mostTogetherByIdentifier, titleByIdentifier);
         osUpdateTenantStabilityMetrics.recordComputed(started);
         return tenantStabilityByIdentifier;
     }
@@ -95,28 +89,52 @@ public class OsUpdateTenantStabilityService {
     // By update, the updates most often installed together with it, most devices first.
     private Map<String, List<OsUpdateInstalledTogetherCount>> findMostInstalledTogether(
             String tenantId, Collection<String> identifiers) {
-        Map<String, List<OsUpdateInstalledTogetherCount>> togetherByIdentifier = osUpdateStabilityRepository
-                .countInstalledTogether(tenantId, identifiers).stream()
-                .collect(Collectors.groupingBy(OsUpdateInstalledTogetherCount::getIdentifier));
-        Map<String, List<OsUpdateInstalledTogetherCount>> mostTogetherByIdentifier = new HashMap<>();
-        togetherByIdentifier.forEach((identifier, together) -> mostTogetherByIdentifier.put(identifier,
-                together.stream().sorted(MOST_DEVICES_FIRST).limit(INSTALLED_TOGETHER_LIMIT).toList()));
-        return mostTogetherByIdentifier;
+        return osUpdateStabilityRepository.countInstalledTogether(tenantId, identifiers).stream()
+                .collect(Collectors.groupingBy(OsUpdateInstalledTogetherCount::getIdentifier,
+                        Collectors.collectingAndThen(Collectors.toList(),
+                                OsUpdateTenantStabilityService::keepMostDevices)));
+    }
+
+    private static List<OsUpdateInstalledTogetherCount> keepMostDevices(
+            List<OsUpdateInstalledTogetherCount> together) {
+        return together.stream()
+                .sorted(MOST_DEVICES_FIRST)
+                .limit(INSTALLED_TOGETHER_LIMIT)
+                .toList();
     }
 
     private Map<String, String> findTogetherTitles(
             String tenantId, Map<String, List<OsUpdateInstalledTogetherCount>> mostTogetherByIdentifier) {
-        List<String> togetherIdentifiers = mostTogetherByIdentifier.values().stream()
-                .flatMap(List::stream)
-                .map(OsUpdateInstalledTogetherCount::getTogetherIdentifier)
-                .distinct()
-                .toList();
+        List<String> togetherIdentifiers = toTogetherIdentifiers(mostTogetherByIdentifier);
         if (togetherIdentifiers.isEmpty()) {
             return Map.of();
         }
         return osUpdateStabilityRepository.findTitles(tenantId, togetherIdentifiers).stream()
                 .filter(stability -> stability.getTitle() != null)
                 .collect(Collectors.toMap(OsUpdateStability::getIdentifier, OsUpdateStability::getTitle));
+    }
+
+    private static List<String> toTogetherIdentifiers(
+            Map<String, List<OsUpdateInstalledTogetherCount>> mostTogetherByIdentifier) {
+        return mostTogetherByIdentifier.values().stream()
+                .flatMap(List::stream)
+                .map(OsUpdateInstalledTogetherCount::getTogetherIdentifier)
+                .distinct()
+                .toList();
+    }
+
+    private Map<String, OsUpdateTenantStability> toTenantStabilities(
+            Collection<String> identifiers, Map<String, OsUpdateStabilityCounts> countsByIdentifier,
+            Map<String, List<OsUpdateInstalledTogetherCount>> mostTogetherByIdentifier,
+            Map<String, String> titleByIdentifier) {
+        Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier = new HashMap<>();
+        for (String identifier : identifiers) {
+            OsUpdateStabilityCounts counts = countsByIdentifier.get(identifier);
+            List<OsUpdateInstalledTogetherCount> mostTogether =
+                    mostTogetherByIdentifier.getOrDefault(identifier, List.of());
+            tenantStabilityByIdentifier.put(identifier, toTenantStability(counts, mostTogether, titleByIdentifier));
+        }
+        return tenantStabilityByIdentifier;
     }
 
     private OsUpdateTenantStability toTenantStability(OsUpdateStabilityCounts counts,
@@ -137,7 +155,7 @@ public class OsUpdateTenantStabilityService {
                 .medianScore(osUpdateRatingStatistics.findMedian(scores))
                 .worseDeviceCount(osUpdateRatingStatistics.countWorse(scores))
                 .blueScreenDeviceCount(blueScreenDeviceCount)
-                .expectedBlueScreenDeviceCount(Math.round(expectedBlueScreenDeviceCount * 10) / 10.0)
+                .expectedBlueScreenDeviceCount(roundToTenth(expectedBlueScreenDeviceCount))
                 .problem(problem)
                 .installedTogether(toInstalledTogether(counts.getDeviceCount(), mostTogether, titleByIdentifier))
                 .build();
@@ -153,5 +171,9 @@ public class OsUpdateTenantStabilityService {
                         .share(together.getDeviceCount() / deviceCount)
                         .build())
                 .toList();
+    }
+
+    private static double roundToTenth(double value) {
+        return Math.round(value * 10) / 10.0;
     }
 }
