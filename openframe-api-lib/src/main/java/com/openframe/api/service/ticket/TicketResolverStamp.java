@@ -8,6 +8,8 @@ import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
+
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -21,12 +23,15 @@ public class TicketResolverStamp {
     public static final String AI_AGENT_ID = "AI_AGENT";
     public static final String SYSTEM_ID = "SYSTEM";
 
+    private static final Map<String, TicketResolver> SYNTHETIC_RESOLVERS =
+            Map.of(AI_AGENT_ID, TicketResolver.END_USER, SYSTEM_ID, TicketResolver.AI_AGENT);
+
     private final UserRepository userRepository;
 
     public void stamp(Ticket ticket, AuthPrincipal principal) {
-        boolean system = SYSTEM_ID.equals(principal.getId());
-        if (system || AI_AGENT_ID.equals(principal.getId())) {
-            ticket.setResolvedBy(system ? TicketResolver.AI_AGENT : TicketResolver.END_USER);
+        TicketResolver syntheticResolver = SYNTHETIC_RESOLVERS.get(principal.getId());
+        if (syntheticResolver != null) {
+            ticket.setResolvedBy(syntheticResolver);
             ticket.setResolvedById(null);
             ticket.setResolvedByName(null);
             return;
