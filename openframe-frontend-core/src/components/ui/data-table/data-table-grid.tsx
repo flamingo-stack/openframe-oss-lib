@@ -291,7 +291,8 @@ export const GRID_SCROLLER_CLASS = 'scroll-pl-[calc(var(--dt-pin-l)+2.5rem)] scr
 export function scrollFocusedIntoView(event: FocusEvent<HTMLElement>) {
   const target = event.target;
   if (target === event.currentTarget || !target.matches(':focus-visible')) return;
-  target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // Optional: an environment without layout (jsdom, in the hosts' tests too) has no `scrollIntoView`.
+  target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
 /** One grid row, header or body: as wide as its columns, never narrower than the viewport. */

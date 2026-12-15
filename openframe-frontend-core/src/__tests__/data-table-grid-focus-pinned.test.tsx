@@ -145,3 +145,35 @@ describe('grid table: a control the keyboard focuses comes fully into view', () 
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
+
+describe('grid table: no scrollIntoView (an environment without layout)', () => {
+  const original = Element.prototype.scrollIntoView;
+  const originalMatches = Element.prototype.matches;
+
+  beforeEach(() => {
+    // jsdom has none: hosts' tests focus controls inside a grid with it missing.
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    const matches = function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? true : originalMatches.call(this, selector);
+    };
+    Element.prototype.matches = matches as typeof Element.prototype.matches;
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = original;
+    Element.prototype.matches = originalMatches;
+  });
+
+  it('focuses a header control and resizes from the keyboard without throwing', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    render(<Table />);
+    act(() => screen.getByRole('button', { name: /^Amount, sort/ }).focus());
+    const handle = screen.getByRole('separator', { name: 'Resize Amount column' });
+    act(() => handle.focus());
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+});

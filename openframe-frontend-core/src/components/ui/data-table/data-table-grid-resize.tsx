@@ -188,7 +188,8 @@ export function GridResizeHandle({
     // focus stays on it and nothing else scrolls. Once the new width is laid out, bring it back into view: the
     // scroller's padding (`GRID_SCROLLER_CLASS`) keeps it clear of the pins.
     const handle = event.currentTarget;
-    requestAnimationFrame(() => handle.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    // Optional, as in `scrollFocusedIntoView`: jsdom has no `scrollIntoView`.
+    requestAnimationFrame(() => handle.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
   };
 
   return (
