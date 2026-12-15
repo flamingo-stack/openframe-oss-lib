@@ -213,6 +213,16 @@ fn in_an_hour() -> Option<DateTime<Utc>> {
     Some(Utc::now() + TimeDelta::hours(1))
 }
 
+/// A window that ends within the test, and only after a slow machine made its first step.
+fn soon() -> DateTime<Utc> {
+    Utc::now() + TimeDelta::seconds(3)
+}
+
+/// How long until `bound` has passed for every clock the worker reads.
+fn past(bound: DateTime<Utc>) -> Duration {
+    (bound - Utc::now()).to_std().unwrap_or_default() + Duration::from_millis(200)
+}
+
 fn not_started(id: &str, reason: &str) -> (String, OsUpdateInstallOutcome, Option<String>) {
     (id.into(), NotStarted, Some(reason.into()))
 }
@@ -229,7 +239,7 @@ async fn a_command_sends_one_result_per_update_and_is_then_done() {
         [(LCU.into(), Installed, None), (NET.into(), Installed, None)]
     );
     assert!(device.worker.queue.next().is_none());
-    assert_eq!(device.step().await, Then::WaitForCommand);
+    assert_eq!(device.step().await, Then::Wait(HANG_CHECK));
     assert_eq!(device.restarts(), 0);
     assert_eq!(*device.agent_restarts.lock().unwrap(), 0);
 }
@@ -293,13 +303,10 @@ async fn the_window_stops_the_second_batch() {
     }));
     let (release, hold) = std::sync::mpsc::channel();
     device.machine.session.world().install_hold = Some(hold);
-    device.accept(
-        "r-1",
-        &[LCU, SSU],
-        Some(Utc::now() + TimeDelta::milliseconds(700)),
-    );
+    let bound = soon();
+    device.accept("r-1", &[LCU, SSU], Some(bound));
     let releases = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(1_200));
+        std::thread::sleep(past(bound));
         release.send(()).unwrap();
     });
 
@@ -324,16 +331,13 @@ async fn a_busy_device_is_tried_again_until_the_window_ends() {
     };
     busy.gate.reboot_pending = RebootPending::Unknown;
     let device = Device::new(world(busy));
-    device.accept(
-        "r-1",
-        &[LCU],
-        Some(Utc::now() + TimeDelta::milliseconds(700)),
-    );
+    let bound = soon();
+    device.accept("r-1", &[LCU], Some(bound));
 
     assert_eq!(device.step().await, Then::Wait(RETRY));
     assert!(device.results().is_empty());
 
-    sleep(Duration::from_millis(800)).await;
+    sleep(past(bound)).await;
     assert_eq!(device.step().await, Then::Next);
     assert_eq!(device.results(), [not_started(LCU, "WINDOW_PASSED")]);
 }
@@ -375,7 +379,7 @@ async fn an_update_that_waits_for_a_restart_gets_it_inside_the_window_once_nobod
     assert_eq!(device.restarts(), 1);
 
     let device = device.again(offers(&[]));
-    assert_eq!(device.step().await, Then::WaitForCommand);
+    assert_eq!(device.step().await, Then::Wait(HANG_CHECK));
     assert_eq!(device.restarts(), 0);
 }
 
@@ -410,7 +414,7 @@ async fn no_restart_is_made_when_the_policy_leaves_it_to_the_user_past_the_windo
         &server,
     ] {
         assert_eq!(device.step().await, Then::Next);
-        while device.step().await != Then::WaitForCommand {}
+        while device.step().await != Then::Wait(HANG_CHECK) {}
         assert_eq!(device.restarts(), 0);
     }
 }
@@ -466,7 +470,7 @@ async fn a_device_its_user_restarted_is_not_restarted_again() {
 
     let device = device.again(offers(&[]));
     assert_eq!(device.step().await, Then::Next);
-    assert_eq!(device.step().await, Then::WaitForCommand);
+    assert_eq!(device.step().await, Then::Wait(HANG_CHECK));
     assert_eq!(device.restarts(), 0);
 }
 
@@ -541,7 +545,7 @@ async fn a_restart_owed_only_until_soon_after_another_is_dropped() {
         .unwrap();
 
     assert_eq!(device.step().await, Then::Next);
-    assert_eq!(device.step().await, Then::WaitForCommand);
+    assert_eq!(device.step().await, Then::Wait(HANG_CHECK));
     assert_eq!(device.restarts(), 0);
 }
 
@@ -682,7 +686,7 @@ async fn the_agent_restarts_once_for_a_windows_that_hangs_and_then_gives_up() {
     assert_eq!(*first.agent_restarts.lock().unwrap(), 1);
     assert!(first.results().is_empty(), "the next agent tries it");
 
-    let (second, release) = Device::hung(dir, offers(&[LCU]));
+    let (second, _held) = Device::hung(dir, offers(&[LCU]));
     assert_eq!(second.step().await, Then::Wait(RETRY));
     assert_eq!(*second.agent_restarts.lock().unwrap(), 0);
     assert_eq!(second.step().await, Then::Next);
@@ -693,17 +697,36 @@ async fn the_agent_restarts_once_for_a_windows_that_hangs_and_then_gives_up() {
     );
     assert_eq!(second.results(), std::slice::from_ref(&given_up));
     assert_eq!(second.worker.queue.restarts().owed_until, None);
-    assert_eq!(second.step().await, Then::WaitForCommand);
+    assert_eq!(second.step().await, Then::Wait(HANG_CHECK));
 
     second.accept("r-2", &[LCU], in_an_hour());
     assert_eq!(second.step().await, Then::Next);
     assert_eq!(second.results(), [given_up], "answered, not left to wait");
 
+    assert_eq!(second.step().await, Then::Wait(HANG_CHECK));
+    second
+        .worker
+        .queue
+        .set_hang_restart(Utc::now() - TimeDelta::hours(25));
+    assert_eq!(second.step().await, Then::WaitForRestart, "a day later");
+    assert_eq!(second.step().await, Then::WaitForRestart);
+    assert_eq!(*second.agent_restarts.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_windows_that_answers_after_all_is_not_restarted_for() {
+    let dir = Arc::new(tempfile::tempdir().unwrap());
+    let (device, release) = Device::hung(dir, offers(&[LCU]));
+    device.worker.queue.set_hang_restart(Utc::now());
+    device.accept("r-1", &[LCU], in_an_hour());
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert!(device.worker.updater.hang().is_some());
+
     release.send(()).unwrap();
-    while second.worker.updater.hang().is_some() {
+    while device.worker.updater.hang().is_some() {
         sleep(Duration::from_millis(5)).await;
     }
-    assert!(second.worker.queue.next().is_none());
+    assert_eq!(*device.agent_restarts.lock().unwrap(), 0);
 }
 
 #[tokio::test]

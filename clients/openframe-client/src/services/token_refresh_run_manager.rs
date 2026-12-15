@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use tokio::time::{sleep, timeout, Duration};
+use tokio::time::{error::Elapsed, sleep, timeout, Duration};
 use tracing::{debug, error, info, warn};
 
 use crate::models::AgentTokenResponse;
@@ -93,12 +93,8 @@ impl TokenRefreshRunManager {
                     let wait = deactivation.next_probe_delay().await;
                     debug!("Suspension active; next probe in {}s", wait.as_secs());
                     sleep(wait).await;
-                    let (sent_wall, sent_boot) = (Utc::now().timestamp(), boot_clock::now());
-                    if let Ok(Ok(response)) =
-                        timeout(timing.reauth_timeout, auth_service.reauthenticate()).await
-                    {
-                        set_server_clock(&server_clock, &response, sent_boot);
-                        schedule = schedule_after_refresh(&timing, &response, sent_wall, sent_boot);
+                    if let Ok(Ok(next)) = refresh(&auth_service, &server_clock, &timing).await {
+                        schedule = next;
                     }
                     continue;
                 }
@@ -114,12 +110,9 @@ impl TokenRefreshRunManager {
 
                 // Retry on the short interval until a refresh succeeds.
                 loop {
-                    let (sent_wall, sent_boot) = (Utc::now().timestamp(), boot_clock::now());
-                    match timeout(timing.reauth_timeout, auth_service.reauthenticate()).await {
-                        Ok(Ok(response)) => {
-                            set_server_clock(&server_clock, &response, sent_boot);
-                            schedule =
-                                schedule_after_refresh(&timing, &response, sent_wall, sent_boot);
+                    match refresh(&auth_service, &server_clock, &timing).await {
+                        Ok(Ok(next)) => {
+                            schedule = next;
                             info!("Proactively refreshed access token; shared_token.enc updated");
                             break;
                         }
@@ -192,6 +185,21 @@ impl RefreshTiming {
     fn ttl_from_secs(&self, secs: i64) -> Duration {
         Duration::from_secs(secs as u64).min(self.max_ttl)
     }
+}
+
+/// One refresh, whatever asked for it: the new token sets the backend's time and says when the next
+/// refresh is due.
+async fn refresh(
+    auth_service: &AgentAuthService,
+    server_clock: &ServerClock,
+    timing: &RefreshTiming,
+) -> Result<anyhow::Result<RefreshSchedule>, Elapsed> {
+    let (sent_wall, sent_boot) = (Utc::now().timestamp(), boot_clock::now());
+    let response = timeout(timing.reauth_timeout, auth_service.reauthenticate()).await?;
+    Ok(response.map(|response| {
+        set_server_clock(server_clock, &response, sent_boot);
+        schedule_after_refresh(timing, &response, sent_wall, sent_boot)
+    }))
 }
 
 /// The token was issued after the request was sent, so counting from `sent_boot` puts the backend's

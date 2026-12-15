@@ -74,7 +74,6 @@ fn with_offered_lcu() -> FakeMachine {
     }
 }
 
-/// The session opens only once the returned sender says so.
 /// Windows waits for a restart.
 fn waiting_for_a_restart() -> FakeMachine {
     let machine = with_offered_lcu();
@@ -82,6 +81,7 @@ fn waiting_for_a_restart() -> FakeMachine {
     machine
 }
 
+/// The session opens only once the returned sender says so.
 fn held(machine: FakeMachine) -> (FakeMachine, Sender<()>) {
     let (release, hold) = channel();
     *machine.hold.lock().unwrap() = Some(hold);

@@ -10,10 +10,11 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
 use windows::Win32::System::UpdateAgent::{
-    iiRequiresExclusiveHandling, orcSucceeded, AutomaticUpdates, IAutomaticUpdates2,
-    ICategoryCollection, IStringCollection, ISystemInformation, IUpdate, IUpdate2, IUpdate3,
-    IUpdateHistoryEntry, IUpdateSearcher, IUpdateService2, IUpdateServiceManager2, IUpdateSession,
-    SystemInformation, UpdateServiceManager, UpdateSession,
+    iiRequiresExclusiveHandling, orcSucceeded, orcSucceededWithErrors, AutomaticUpdates,
+    IAutomaticUpdates2, ICategoryCollection, IStringCollection, ISystemInformation, IUpdate,
+    IUpdate2, IUpdate3, IUpdateHistoryEntry, IUpdateSearcher, IUpdateService2,
+    IUpdateServiceManager2, IUpdateSession, OperationResultCode, SystemInformation,
+    UpdateServiceManager, UpdateSession,
 };
 use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
@@ -110,26 +111,33 @@ pub fn search_online() -> Reading<()> {
         SEARCH_TIMEOUT,
         || {
             let _apartment = ComApartment::enter()?;
-            let found = unsafe {
+            let code = unsafe {
                 searcher().and_then(|searcher| {
                     searcher.SetOnline(VARIANT_TRUE)?;
-                    applicable(&searcher)
+                    searcher
+                        .Search(&BSTR::from(APPLICABLE_CRITERIA))?
+                        .ResultCode()
                 })
             }
             .map_err(ReadError::com("Search"))?;
-            if found.search_succeeded {
+            if search_ended(code) {
                 *LAST_SEARCH.lock().unwrap_or_else(PoisonError::into_inner) = Some(Utc::now());
                 Ok(())
             } else {
                 Err(ReadError {
                     step: "Search",
                     hresult: None,
-                    message: "the search did not succeed".to_string(),
+                    message: format!("the search ended with result code {}", code.0),
                 })
             }
         },
         Err,
     )
+}
+
+/// Windows finished looking; with errors it still lists what it found.
+pub(super) fn search_ended(code: OperationResultCode) -> bool {
+    code == orcSucceeded || code == orcSucceededWithErrors
 }
 
 /// One read per `guard` at a time, on its own thread, within `limit`. A read already

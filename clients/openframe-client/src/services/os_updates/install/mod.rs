@@ -32,6 +32,9 @@ pub use queue::{Accepted, InstallCommand, InstallQueue, Restarts};
 const RETRY: Duration = Duration::from_secs(5 * 60);
 /// How often the worker looks whether the backend's time is known yet.
 const CLOCK_WAIT: Duration = Duration::from_secs(10);
+/// How often a worker without a command looks whether Windows hangs: the agent may restart for it
+/// again a day after the last time, and nothing else asks.
+const HANG_CHECK: Duration = Duration::from_secs(60 * 60);
 /// Nobody is signed in when the agent restarts; the grace only lets the results leave first.
 const RESTART_GRACE: Duration = Duration::from_secs(60);
 /// A Windows that still asks for a restart this soon after one is not restarted again for it.
@@ -71,7 +74,6 @@ enum Then {
     Next,
     /// Until this passes or a command comes.
     Wait(Duration),
-    WaitForCommand,
     /// Windows hangs: the agent restarts to be free of it.
     WaitForRestart,
 }
@@ -123,7 +125,6 @@ impl InstallWorker {
                         _ = sleep(delay) => {}
                         _ = worker.queue.changed() => {}
                     },
-                    Then::WaitForCommand => worker.queue.changed().await,
                     Then::WaitForRestart => {
                         error!("OS updates wait for the agent to restart");
                         return;
@@ -148,7 +149,7 @@ impl InstallWorker {
             return if self.queue.is_unread() {
                 Then::Wait(RETRY)
             } else {
-                Then::WaitForCommand
+                Then::Wait(HANG_CHECK)
             };
         }
         let Some(clock) = self.clock.read() else {

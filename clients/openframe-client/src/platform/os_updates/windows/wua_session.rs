@@ -4,15 +4,14 @@ use windows::core::{ComInterface, BSTR};
 use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 use windows::Win32::System::UpdateAgent::{
-    orcSucceeded, orcSucceededWithErrors, IUpdate, IUpdateCollection, IUpdateInstaller2,
-    IUpdateSession, UpdateCollection, UpdateSession,
+    IUpdate, IUpdateCollection, IUpdateInstaller2, IUpdateSession, UpdateCollection, UpdateSession,
 };
 
 use super::model::{search_criteria, ReadError, Reading, UpdateId};
 use super::session::{
     Attempt, Found, Gate, Installation, OperationResult, Source, UpdateSession as Session,
 };
-use super::wua::{update, ComApartment};
+use super::wua::{search_ended, update, ComApartment};
 use crate::platform::keep_awake::KeepAwake;
 
 const CLIENT_APPLICATION_ID: &str = "OpenFrame";
@@ -77,11 +76,7 @@ impl Session for WuaSession {
     }
 
     fn lift_pause(&mut self) -> std::io::Result<bool> {
-        // Without it Windows would install what is resumed on its own schedule.
-        if !super::auto_update::taken_over()? {
-            super::auto_update::take_over()?;
-        }
-        super::pause::lift_pause()
+        super::pause::take_over_and_resume()
     }
 
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>> {
@@ -108,7 +103,7 @@ impl Session for WuaSession {
                 .Search(&BSTR::from(criteria))
                 .map_err(ReadError::com("Search"))?;
             let code = result.ResultCode().map_err(ReadError::com("Search"))?;
-            if code != orcSucceeded && code != orcSucceededWithErrors {
+            if !search_ended(code) {
                 return Err(ReadError {
                     step: "Search",
                     hresult: None,

@@ -53,11 +53,11 @@ pub fn take_over_auto_update() -> std::io::Result<()> {
     windows::take_over()
 }
 
-/// Ends the pause a user set in Settings; `Ok(false)` when there is none. The caller checks first
-/// that the device is manageable.
+/// Windows stops installing updates by itself, then a pause the user set in Settings ends;
+/// `Ok(false)` when there was none. The caller checks first that the device is manageable.
 #[cfg(target_os = "windows")]
-pub fn lift_update_pause() -> std::io::Result<bool> {
-    windows::lift_pause()
+pub fn take_over_and_resume() -> std::io::Result<bool> {
+    windows::take_over_and_resume()
 }
 
 /// Gives Windows its own automatic updates back; `Ok(false)` when the agent had not taken them.
@@ -91,7 +91,7 @@ pub fn take_over_auto_update() -> std::io::Result<()> {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn lift_update_pause() -> std::io::Result<bool> {
+pub fn take_over_and_resume() -> std::io::Result<bool> {
     Ok(false)
 }
 
