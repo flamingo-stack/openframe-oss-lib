@@ -419,12 +419,14 @@ pub struct Failures {
 /// A crash report this long after a power loss is the same blue screen: it is written once the dump
 /// is copied out of the page file.
 const DUMP_WRITTEN: TimeDelta = TimeDelta::hours(1);
+/// Both may be written in one boot, the report first.
+const SAME_BOOT: TimeDelta = TimeDelta::minutes(1);
 /// The two come in either order within this.
 const SAME_CRASH: TimeDelta = TimeDelta::minutes(10);
 
 /// Blue screens and unexpected shutdowns, oldest first, from Kernel-Power 41 (the boot after any
 /// unclean stop, with its BugcheckCode when read) and WER 1001 (a blue screen that left a dump),
-/// both oldest first. A 1001 belongs to the latest 41 before it. A 41 with a non-zero code is a blue
+/// both oldest first. A 1001 belongs to the 41 of its boot, else to the latest before it. A 41 with a non-zero code is a blue
 /// screen, and so is a 1001 that belongs to no such 41, so one crash counts once; a 41 with neither
 /// is an unexpected shutdown.
 pub fn split_crashes(
@@ -432,14 +434,19 @@ pub fn split_crashes(
     bugcheck_reports: &[DateTime<Utc>],
 ) -> (Vec<DateTime<Utc>>, Vec<DateTime<Utc>>) {
     let loss_of = |report: &DateTime<Utc>| {
-        let before = power_losses
-            .iter()
-            .rposition(|(at, _)| at <= report && *report - *at <= DUMP_WRITTEN);
-        before.or_else(|| {
+        let after = |within: TimeDelta| {
             power_losses
                 .iter()
-                .position(|(at, _)| at > report && *at - *report <= SAME_CRASH)
-        })
+                .position(|(at, _)| at > report && *at - *report <= within)
+        };
+        let before = || {
+            power_losses
+                .iter()
+                .rposition(|(at, _)| at <= report && *report - *at <= DUMP_WRITTEN)
+        };
+        after(SAME_BOOT)
+            .or_else(before)
+            .or_else(|| after(SAME_CRASH))
     };
     let coded = |(_, code): &(DateTime<Utc>, Option<u32>)| code.is_some_and(|code| code != 0);
     let mut blue_screens: Vec<DateTime<Utc>> = power_losses
