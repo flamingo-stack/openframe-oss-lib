@@ -579,11 +579,13 @@ public class TicketService {
         if (externalRef == null) {
             return;
         }
-        Optional<Ticket> holder = ticketRepository
+        String holderId = ticketRepository
                 .findByExternalRefSystemAndExternalRefExternalId(externalRef.getSystem(), externalRef.getExternalId())
-                .filter(found -> !found.getId().equals(ticketId));
-        if (holder.isPresent()) {
-            throw new TicketExternalRefConflictException(holder.get().getId());
+                .map(Ticket::getId)
+                .filter(foundId -> !foundId.equals(ticketId))
+                .orElse(null);
+        if (holderId != null) {
+            throw new TicketExternalRefConflictException(holderId);
         }
     }
 

@@ -284,7 +284,7 @@ public class TicketController {
     @ResponseStatus(OK)
     public TicketResponse setExternalRef(
             @Parameter(description = "Ticket ID") @PathVariable String id,
-            @Valid @RequestBody TicketExternalRefDto request,
+            @Valid @RequestBody TicketExternalRefRequest request,
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Setting external ref of ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());

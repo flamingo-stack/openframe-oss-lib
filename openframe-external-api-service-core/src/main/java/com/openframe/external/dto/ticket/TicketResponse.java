@@ -44,7 +44,7 @@ public class TicketResponse {
     private TicketCreationSource creationSource;
 
     @Schema(description = "PSA reference (null when not set)")
-    private TicketExternalRefDto externalRef;
+    private TicketExternalRefResponse externalRef;
 
     @Schema(description = "Who opened the ticket: an end user's device (CLIENT), an admin (ADMIN) or the sender of an inbound email (EMAIL)")
     private TicketOwnerResponse owner;

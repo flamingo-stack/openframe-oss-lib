@@ -43,7 +43,7 @@ public class TicketMapper extends BaseRestMapper {
                 .statusDefinition(toStatusResponse(rel.statusDefinition()))
                 .availableTransitions(rel.availableTransitions() == null ? null : toStatusResponses(rel.availableTransitions()))
                 .creationSource(ticket.getCreationSource())
-                .externalRef(toExternalRefDto(ticket.getExternalRef()))
+                .externalRef(toExternalRefResponse(ticket.getExternalRef()))
                 .owner(toOwnerResponse(ticket.getOwner()))
                 .deviceId(ticket.getDeviceId())
                 .deviceHostname(ticket.getDeviceHostname())
@@ -68,12 +68,12 @@ public class TicketMapper extends BaseRestMapper {
                 .build();
     }
 
-    public TicketExternalRefDto toExternalRefDto(TicketExternalRef ref) {
-        return ref == null ? null : new TicketExternalRefDto(ref.getSystem(), ref.getExternalId(), ref.getUrl());
+    public TicketExternalRefResponse toExternalRefResponse(TicketExternalRef ref) {
+        return ref == null ? null : new TicketExternalRefResponse(ref.getSystem(), ref.getExternalId(), ref.getUrl());
     }
 
-    public TicketExternalRef toExternalRef(TicketExternalRefDto dto) {
-        return dto == null ? null : new TicketExternalRef(dto.system(), dto.id(), dto.url());
+    public TicketExternalRef toExternalRef(TicketExternalRefRequest request) {
+        return request == null ? null : new TicketExternalRef(request.system(), request.id(), request.url());
     }
 
     public TicketsResponse toTicketsResponse(CountedGenericQueryResult<Ticket> result, List<TicketResponse> tickets) {

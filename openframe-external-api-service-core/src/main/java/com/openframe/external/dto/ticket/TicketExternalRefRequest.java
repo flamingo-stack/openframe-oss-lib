@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @Schema(description = "The ticket's counterpart in your PSA. One per ticket; a system and id pair belongs to one ticket only.")
-public record TicketExternalRefDto(
+public record TicketExternalRefRequest(
         @NotBlank(message = "system is required")
         @Size(max = 50)
         @Schema(description = "The outside system", example = "halo", requiredMode = Schema.RequiredMode.REQUIRED)

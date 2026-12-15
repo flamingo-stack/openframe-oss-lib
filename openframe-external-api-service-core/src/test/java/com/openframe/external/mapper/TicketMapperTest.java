@@ -21,7 +21,8 @@ import com.openframe.data.document.ticket.TicketResolver;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.external.dto.ticket.TicketAttachmentResponse;
-import com.openframe.external.dto.ticket.TicketExternalRefDto;
+import com.openframe.external.dto.ticket.TicketExternalRefRequest;
+import com.openframe.external.dto.ticket.TicketExternalRefResponse;
 import com.openframe.external.dto.ticket.TicketFilterOptionResponse;
 import com.openframe.external.dto.ticket.TicketFiltersResponse;
 import com.openframe.external.dto.ticket.TicketNoteResponse;
@@ -487,7 +488,7 @@ class TicketMapperTest {
 
         TicketResponse response = mapper.toTicketResponse(ticket, TicketRelations.empty());
 
-        assertEquals(new TicketExternalRefDto("halo", "48213", "https://psa.example/t/48213"), response.getExternalRef());
+        assertEquals(new TicketExternalRefResponse("halo", "48213", "https://psa.example/t/48213"), response.getExternalRef());
     }
 
     @Test
@@ -500,7 +501,7 @@ class TicketMapperTest {
     @Test
     void externalRefRequestBecomesTheDomainReference() {
         assertEquals(new TicketExternalRef("halo", "48213", null),
-                mapper.toExternalRef(new TicketExternalRefDto("halo", "48213", null)));
+                mapper.toExternalRef(new TicketExternalRefRequest("halo", "48213", null)));
         assertNull(mapper.toExternalRef(null));
     }
 }

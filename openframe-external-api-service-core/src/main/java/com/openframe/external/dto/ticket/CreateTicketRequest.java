@@ -37,6 +37,6 @@ public record CreateTicketRequest(
 
         @Valid
         @Schema(description = "PSA reference to keep on the ticket. A reference already on another ticket is rejected with 409.")
-        TicketExternalRefDto externalRef
+        TicketExternalRefRequest externalRef
 ) {
 }
