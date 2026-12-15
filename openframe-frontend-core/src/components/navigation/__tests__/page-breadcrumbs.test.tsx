@@ -262,6 +262,77 @@ describe('PageBreadcrumbs', () => {
     });
   });
 
+  describe('a row narrower than the last step (CU-17tkuw6egnh)', () => {
+    // "Kn.." and "Do.." are 28px, "Print…" 60px, "…" 10px; a crumb's separator and gaps 26px; 1px kept free.
+    const strip = () => screen.getByRole('navigation');
+
+    it("folds the page's own parent, the module staying first and the page keeping its 5 characters", () => {
+      row(153);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().getAttribute('data-step')).toBe('6');
+      const folded = screen.getByRole('button', { name: 'Hidden levels: Docs' });
+      expect(folded).toHaveTextContent('…');
+      expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent(/^Kn\.\.$/);
+      expect(screen.getByText('Print…')).toBeInTheDocument();
+      // The first crumb never moves.
+      expect(strip().textContent).toBe('Kn../…/Print…');
+    });
+
+    it('leaves the page out when even its first letter does not fit, ending in the "…" and never in "/"', async () => {
+      // "Kn.." (28) + "…" (10) + two crumbs' separators and gaps (52) + "P…" (20) = 110, with 1px kept free.
+      row(111);
+      const { unmount } = render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().textContent).toBe('Kn../…/P…');
+      unmount();
+      row(110);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().textContent).toBe('Kn../…');
+      expect(screen.queryAllByText('/')).toHaveLength(1);
+      fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
+      expect(await screen.findByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/knowledge-base/docs');
+    });
+
+    it('never folds a single parent: with the page left out the trail ends in it, not in "/"', () => {
+      row(60);
+      render(<PageBreadcrumbs parents={[KB]} current={CURRENT} measureText={measure} />);
+      expect(screen.queryByRole('button', { name: /Hidden levels/ })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent(/^Kn\.\.$/);
+      expect(strip().textContent).toBe('Kn..');
+      expect(screen.queryAllByText('/')).toHaveLength(0);
+    });
+
+    it('keeps one "…" when a level still being read sits between two folded ones', () => {
+      row(260);
+      render(
+        <PageBreadcrumbs
+          parents={[
+            KB,
+            { label: 'Engineering', href: '/knowledge-base/engineering' },
+            { label: '', href: '/knowledge-base/loading', loading: true },
+            DOCS,
+          ]}
+          current={CURRENT}
+          measureText={measure}
+        />,
+      );
+      expect(screen.getAllByRole('button', { name: /Hidden levels/ })).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Hidden levels: Engineering, Docs' })).toBeInTheDocument();
+      expect(strip().textContent).toBe('Kn../…/Print…');
+    });
+
+    it('without the current page folds the last level, rather than leave it out, and keeps the first', () => {
+      row(30);
+      render(
+        <PageBreadcrumbs
+          parents={[KB, { label: CURRENT, href: '/knowledge-base/articles?id=1' }]}
+          measureText={measure}
+        />,
+      );
+      expect(screen.getByRole('button', { name: `Hidden levels: ${CURRENT}` })).toBeInTheDocument();
+      expect(strip().textContent).toBe('Kn../…');
+    });
+  });
+
   describe('without the current page: the levels alone (CU-17tkuw6e71m)', () => {
     const GUIDE = { label: CURRENT, href: '/knowledge-base/articles?id=1' };
 
