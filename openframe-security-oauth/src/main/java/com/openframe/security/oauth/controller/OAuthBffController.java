@@ -95,20 +95,26 @@ public class OAuthBffController {
                 });
     }
 
+    /**
+     * A mobile login runs in the system browser and hands its tokens to the app through the devTicket.
+     * The browser gets no auth cookies then: it would hold the same refresh token as the app, and
+     * with rotation the first refresh from either one signs the other out. A mobile login whose
+     * target cannot take a devTicket keeps the cookies, so it never ends with no session at all.
+     */
     @GetMapping("/callback")
     public Mono<ResponseEntity<Void>> callback(@RequestParam String code,
                                                @RequestParam String state,
                                                ServerHttpRequest request) {
         return oauthBffService.handleCallback(code, state, request)
-                .flatMap(result -> computeTargetWithOptionalDevTicketReactive(
-                        safeRedirect(result.redirectTo()),
-                        devTicketEnabled || result.authMobile(),
-                        result.tokens()
-                ).map(target -> buildFoundWithCookiesAndClearState(
-                        target,
-                        result.tokens(),
-                        state
-                )))
+                .flatMap(result -> {
+                    String baseTarget = safeRedirect(result.redirectTo());
+                    boolean withDevTicket = canAppendDevTicket(devTicketEnabled || result.authMobile(), baseTarget);
+                    boolean handedToApp = withDevTicket && result.authMobile();
+                    return targetWithOptionalDevTicket(baseTarget, withDevTicket, result.tokens())
+                            .map(target -> handedToApp
+                                    ? buildFound(target, state)
+                                    : buildFoundWithCookiesAndClearState(target, result.tokens(), state));
+                })
                 .onErrorResume(e -> {
                     log.error("OAuth callback failed: {}", e.getMessage(), e);
                     AuthErrorCode errorCode = errorCodeOf(e);
@@ -370,8 +376,8 @@ public class OAuthBffController {
         return (redirectTo != null && !redirectTo.isBlank()) ? redirectTo : "/";
     }
 
-    private Mono<String> computeTargetWithOptionalDevTicketReactive(String baseTarget, boolean includeDevTicket, TokenResponse tokens) {
-        if (!canAppendDevTicket(includeDevTicket, baseTarget)) {
+    private Mono<String> targetWithOptionalDevTicket(String baseTarget, boolean withDevTicket, TokenResponse tokens) {
+        if (!withDevTicket) {
             return Mono.just(baseTarget);
         }
         return devTicketStore.createTicket(tokens)
