@@ -1,7 +1,6 @@
 package com.openframe.management.service;
 
 import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
-import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings.Resync;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -69,18 +68,18 @@ public class WindowsDiskEncryptionResyncService {
     private void resync(IntegratedTool tool, String apiToken, WindowsDiskEncryptionSettings settings) {
         List<Long> hostIds = windowsDiskEncryptionHosts.fleetHostIds(settings.getOrganizationIds());
         String digest = digestOf(hostIds);
-        if (isRecent(settings.getAppliedResync(), settings, digest)
-                || isRecent(settings.getRefusedResync(), settings, digest)) {
+        if (settings.isResynced(digest, Instant.now().minus(fullResyncAfter))) {
             return;
         }
-        nextGeneration(settings).ifPresent(claimed -> applyInFleet(tool, apiToken, claimed, hostIds, digest));
+        settings.setGeneration(settings.getGeneration() + 1);
+        save(settings).ifPresent(claimed -> applyInFleet(tool, apiToken, claimed, hostIds, digest));
     }
 
     private void applyInFleet(IntegratedTool tool, String apiToken, WindowsDiskEncryptionSettings claimed,
                               List<Long> hostIds, String digest) {
         FleetMdmClient fleet = newClient(FleetApiKeyResolver.apiUrlOf(tool), apiToken, tenantIdProvider.getTenantId());
-        if (replace(fleet, claimed, hostIds, digest)) {
-            claimed.setAppliedResync(resyncOf(claimed, digest));
+        if (settledInFleet(fleet, claimed.getGeneration(), hostIds)) {
+            claimed.markResynced(digest, Instant.now());
             save(claimed);
         }
     }
@@ -89,48 +88,28 @@ public class WindowsDiskEncryptionResyncService {
         return new FleetMdmClient(apiUrl, apiToken, tenantId);
     }
 
-    private boolean isRecent(Resync resync, WindowsDiskEncryptionSettings settings, String digest) {
-        return resync != null
-                && digest.equals(resync.getHostIdsDigest())
-                && resync.getGeneration() == settings.getGeneration()
-                && resync.getAt().plus(fullResyncAfter).isAfter(Instant.now());
-    }
-
-    private Optional<WindowsDiskEncryptionSettings> nextGeneration(WindowsDiskEncryptionSettings settings) {
-        settings.setGeneration(settings.getGeneration() + 1);
-        return save(settings);
-    }
-
-    private boolean replace(FleetMdmClient fleet, WindowsDiskEncryptionSettings settings, List<Long> hostIds,
-                            String digest) {
+    private boolean settledInFleet(FleetMdmClient fleet, long generation, List<Long> hostIds) {
         try {
-            DiskEncryptionHosts replaced = fleet.replaceHostDiskEncryption(hostIds, settings.getGeneration(), maxLift);
+            DiskEncryptionHosts replaced = fleet.replaceHostDiskEncryption(hostIds, generation, maxLift);
             log.info("Disk encryption resync generation {}: {} hosts required in Fleet, {} added, {} lifted",
-                    settings.getGeneration(), replaced.hosts(), replaced.added(), replaced.lifted());
+                    generation, replaced.hosts(), replaced.added(), replaced.lifted());
             count("applied");
             return true;
         } catch (FleetMdmApiException failure) {
             if (failure.getStatusCode() == HttpStatus.CONFLICT.value()) {
-                log.info("Fleet already applied a newer disk encryption save than resync generation {}",
-                        settings.getGeneration());
+                log.info("Fleet already applied a newer disk encryption save than resync generation {}", generation);
                 count("stale");
                 return false;
             }
-            if (failure.getStatusCode() == HttpStatus.UNPROCESSABLE_ENTITY.value()) {
-                log.warn("Fleet refused disk encryption resync generation {} with {} hosts (max lift {}): {}; the same "
-                                + "set is not sent again for {}", settings.getGeneration(), hostIds.size(), maxLift,
-                        failure.getReason(), fullResyncAfter);
-                count("refused");
-                settings.setRefusedResync(resyncOf(settings, digest));
-                save(settings);
-                return false;
+            if (failure.getStatusCode() != HttpStatus.UNPROCESSABLE_ENTITY.value()) {
+                throw failure;
             }
-            throw failure;
+            log.warn("Fleet refused disk encryption resync generation {} with {} hosts (max lift {}): {}; the same set "
+                    + "is not sent again for {}", generation, hostIds.size(), maxLift, failure.getReason(),
+                    fullResyncAfter);
+            count("refused");
+            return true;
         }
-    }
-
-    private Resync resyncOf(WindowsDiskEncryptionSettings settings, String digest) {
-        return new Resync(digest, settings.getGeneration(), Instant.now());
     }
 
     private void count(String result) {
