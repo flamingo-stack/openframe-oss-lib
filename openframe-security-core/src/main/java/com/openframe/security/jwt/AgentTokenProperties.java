@@ -21,16 +21,16 @@ public class AgentTokenProperties {
     @Setter
     public static class Keys {
 
-        private Duration cacheTtl;
-        private Duration unknownKeyReloadAfter;
-        private long cacheMaxSize;
-        private Duration readTimeout;
+        private Duration cacheTtl = Duration.ofMinutes(10);
+        private Duration unknownKeyReloadAfter = Duration.ofSeconds(30);
+        private long cacheMaxSize = 10_000;
+        private Duration readTimeout = Duration.ofSeconds(2);
     }
 
     @Getter
     @Setter
     public static class SigningKey {
 
-        private Duration cacheTtl;
+        private Duration cacheTtl = Duration.ofMinutes(5);
     }
 }

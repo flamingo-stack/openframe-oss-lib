@@ -59,9 +59,17 @@ public class AgentTokenKeyService {
 
     public RSAPublicKey verificationKey(String keyId) {
         String tenantId = tenantIdProvider.getTenantId();
+        RSAKey heldInMemory = signingKeys.getIfPresent(tenantId);
+        if (isKeyNamed(keyId, heldInMemory)) {
+            return publicPartOf(heldInMemory);
+        }
         return keyRepository.findByTenantIdAndKeyIdAndActiveTrue(tenantId, keyId)
                 .map(AgentTokenKeyService::publicKeyOf)
                 .orElseThrow(() -> new BadJwtException("Unknown signing key"));
+    }
+
+    private static boolean isKeyNamed(String keyId, RSAKey candidate) {
+        return candidate != null && candidate.getKeyID().equals(keyId);
     }
 
     private RSAKey storedOrNewKey(String tenantId) {
@@ -95,15 +103,15 @@ public class AgentTokenKeyService {
         String keyId = key.getKeyID();
         Instant now = Instant.now();
 
-        AgentTokenKey document = new AgentTokenKey();
-        document.setId(id);
-        document.setTenantId(tenantId);
-        document.setKeyId(keyId);
-        document.setPublicPem(publicPem);
-        document.setPrivateEncrypted(privateEncrypted);
-        document.setActive(true);
-        document.setCreatedAt(now);
-        return document;
+        return AgentTokenKey.builder()
+                .id(id)
+                .tenantId(tenantId)
+                .keyId(keyId)
+                .publicPem(publicPem)
+                .privateEncrypted(privateEncrypted)
+                .active(true)
+                .createdAt(now)
+                .build();
     }
 
     private RSAKey signingKeyOf(String tenantId, AgentTokenKey stored) {

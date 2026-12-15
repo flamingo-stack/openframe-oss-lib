@@ -138,14 +138,13 @@ public class JwtAuthConfig {
     private static boolean isAccepted(String issuer,
                                       JwtConfig jwtConfig,
                                       AgentTokenProperties agentTokenProperties,
-                                      AgentTokenIssuers agentTokenIssuers,
                                       IssuerUrlProvider issuerUrlProvider) {
         String sharedKeyIssuer = jwtConfig.getIssuer();
         if (issuer.equals(sharedKeyIssuer)) {
             SharedKeyUse sharedKey = agentTokenProperties.getSharedKey();
             return sharedKey.isAccepted();
         }
-        return agentTokenIssuers.isOfTenant(issuer) || issuerUrlProvider.accepts(issuer);
+        return issuerUrlProvider.accepts(issuer);
     }
 
     /**
@@ -237,14 +236,14 @@ public class JwtAuthConfig {
                 .build();
 
         return new JwtIssuerReactiveAuthenticationManagerResolver(issuer -> {
-            // Empty makes Spring answer 401 "Invalid issuer"; checked first so an untrusted token
-            // never reaches the cache or the network.
-            boolean accepted = isAccepted(issuer, jwtConfig, agentTokenProperties, agentTokenIssuers, issuerUrlProvider);
-            if (!accepted) {
-                return Mono.empty();
-            }
             if (agentTokenIssuers.isOfTenant(issuer)) {
                 return Mono.just(tenantKeyManager);
+            }
+            // Empty makes Spring answer 401 "Invalid issuer"; checked first so an untrusted token
+            // never reaches the cache or the network.
+            boolean accepted = isAccepted(issuer, jwtConfig, agentTokenProperties, issuerUrlProvider);
+            if (!accepted) {
+                return Mono.empty();
             }
             if (unreachableIssuers.getIfPresent(issuer) != null) {
                 return Mono.error(new AuthenticationServiceException("JWT issuer is unreachable: " + issuer));
