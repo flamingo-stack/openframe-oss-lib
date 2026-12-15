@@ -43,6 +43,28 @@ class SigningConfigurationTest {
     }
 
     @Test
+    void withTheSwitchOnAndAValidTemplateThereIsAKmsClient() {
+        runner.withPropertyValues("security.signing.kms.enabled=true",
+                        "security.signing.kms-key-template=projects/p/locations/l/keyRings/r/cryptoKeys/{tenantId}")
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(KmsSigningClient.class));
+    }
+
+    @Test
+    void withTheSwitchOffButATemplateSetAKmsClientStaysForKeysOtherPodsActivated() {
+        runner.withPropertyValues("security.signing.kms-key-template=projects/p/locations/l/keyRings/r/cryptoKeys/{tenantId}")
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(KmsSigningClient.class);
+                    assertThat(context.getBean(SigningProperties.class).getKms().isEnabled()).isFalse();
+                });
+    }
+
+    @Test
+    void withTheSwitchOffAnInvalidTemplateStillStopsTheService() {
+        runner.withPropertyValues("security.signing.kms-key-template=projects/p/locations/l/keyRings/r/cryptoKeys/shared")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
     void withTheSwitchOffThereIsNoKmsClientAndNoTemplateIsNeeded() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();

@@ -14,6 +14,11 @@ public record SigningKeyTemplate(String template) {
         }
     }
 
+    /** Fails unless the template names a key per tenant. */
+    static void requireValid(String template) {
+        new SigningKeyTemplate(template);
+    }
+
     public String keyName(String tenantId) {
         return template.replace(TENANT_PLACEHOLDER, tenantId);
     }

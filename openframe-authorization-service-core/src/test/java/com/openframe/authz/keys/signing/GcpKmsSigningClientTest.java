@@ -50,14 +50,44 @@ class GcpKmsSigningClientTest {
     void createVersionWaitsUntilTheVersionIsEnabled() {
         respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
         respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
-        respond("{\"name\":\"" + VERSION + "\",\"state\":\"ENABLED\"}");
+        respond(enabled("RSA_SIGN_PKCS1_2048_SHA256"));
 
+        long started = System.nanoTime();
         String version = client.createVersion(KEY);
+        long waitedMillis = (System.nanoTime() - started) / 1_000_000;
 
         assertThat(version).isEqualTo(VERSION);
         assertThat(calls).hasSize(3);
         assertThat(calls.getFirst()).startsWith("POST " + KEY + "/cryptoKeyVersions");
         assertThat(calls.subList(1, 3)).allMatch(call -> call.startsWith("GET " + VERSION));
+        // a pause between the two polls: KMS is not asked in a busy loop
+        assertThat(waitedMillis).isGreaterThanOrEqualTo(250);
+    }
+
+    @Test
+    void aVersionOfAnotherAlgorithmIsDisabledAndRefused() {
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        respond(enabled("RSA_SIGN_PSS_2048_SHA256"));
+        respond("{}");
+
+        assertThatThrownBy(() -> client.createVersion(KEY))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("RSA_SIGN_PSS_2048_SHA256")
+                .hasMessageContaining("RSA_SIGN_PKCS1_2048_SHA256");
+        assertThat(calls.getLast()).startsWith("PATCH " + VERSION + "?updateMask=state").contains("DISABLED");
+    }
+
+    @Test
+    void anInterruptedWaitKeepsTheInterruptFlag() {
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> client.createVersion(KEY)).isInstanceOf(UncheckedIOException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test
@@ -104,6 +134,10 @@ class GcpKmsSigningClientTest {
         assertThatThrownBy(() -> client.sign(VERSION, new byte[32]))
                 .isInstanceOf(UncheckedIOException.class)
                 .hasMessageContaining(VERSION);
+    }
+
+    private static String enabled(String algorithm) {
+        return "{\"name\":\"" + VERSION + "\",\"state\":\"ENABLED\",\"algorithm\":\"" + algorithm + "\"}";
     }
 
     private void respond(String json) {

@@ -14,7 +14,7 @@ public class SigningConfiguration {
     @Bean
     @ConditionalOnExpression("${security.signing.kms.enabled:false} or '${security.signing.kms-key-template:}' != ''")
     public KmsSigningClient kmsSigningClient(SigningProperties properties) {
-        new SigningKeyTemplate(properties.getKmsKeyTemplate());
+        SigningKeyTemplate.requireValid(properties.getKmsKeyTemplate());
         return GcpKmsSigningClient.withDefaultCredentials(properties.getKms().getTimeout());
     }
 }

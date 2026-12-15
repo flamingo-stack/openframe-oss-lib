@@ -10,38 +10,51 @@ import com.google.api.services.cloudkms.v1.model.CryptoKeyVersion;
 import com.google.api.services.cloudkms.v1.model.Digest;
 import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
+import com.google.common.base.Suppliers;
 import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.function.Supplier;
 
-/** Cloud KMS through its REST API (the client tink-gcpkms already brings), with Workload Identity credentials. */
+/**
+ * Cloud KMS through its REST API (the client tink-gcpkms already brings), with Workload Identity credentials, read on
+ * the first call. Only RSA_SIGN_PKCS1_2048_SHA256 versions are used: anything else would not verify as RS256.
+ */
 @RequiredArgsConstructor
 class GcpKmsSigningClient implements KmsSigningClient {
 
     private static final String ENABLED = "ENABLED";
     private static final String DISABLED = "DISABLED";
+    static final String RS256_ALGORITHM = "RSA_SIGN_PKCS1_2048_SHA256";
     private static final Duration GENERATION_WAIT = Duration.ofSeconds(30);
     private static final long POLL_MILLIS = 250;
 
     private final CloudKMS kms;
 
     static GcpKmsSigningClient withDefaultCredentials(Duration timeout) {
+        Supplier<HttpCredentialsAdapter> auth = Suppliers.memoize(GcpKmsSigningClient::applicationDefault);
+        int millis = (int) timeout.toMillis();
+        HttpRequestInitializer initializer = request -> {
+            auth.get().initialize(request);
+            request.setConnectTimeout(millis);
+            request.setReadTimeout(millis);
+        };
         try {
-            GoogleCredentials credentials = GoogleCredentials.getApplicationDefault().createScoped(CloudKMSScopes.all());
-            HttpCredentialsAdapter auth = new HttpCredentialsAdapter(credentials);
-            int millis = (int) timeout.toMillis();
-            HttpRequestInitializer initializer = request -> {
-                auth.initialize(request);
-                request.setConnectTimeout(millis);
-                request.setReadTimeout(millis);
-            };
             CloudKMS client = new CloudKMS.Builder(GoogleNetHttpTransport.newTrustedTransport(),
                     GsonFactory.getDefaultInstance(), initializer).setApplicationName("openframe-auth").build();
             return new GcpKmsSigningClient(client);
         } catch (Exception e) {
             throw new IllegalStateException("Cloud KMS signing client could not be created", e);
+        }
+    }
+
+    private static HttpCredentialsAdapter applicationDefault() {
+        try {
+            return new HttpCredentialsAdapter(GoogleCredentials.getApplicationDefault().createScoped(CloudKMSScopes.all()));
+        } catch (IOException e) {
+            throw new UncheckedIOException("No Google credentials for Cloud KMS signing", e);
         }
     }
 
@@ -87,11 +100,18 @@ class GcpKmsSigningClient implements KmsSigningClient {
     // An asymmetric version is generated asynchronously; it cannot sign or show its public key before ENABLED
     private String awaitEnabled(String versionName) throws IOException {
         long deadline = System.nanoTime() + GENERATION_WAIT.toNanos();
-        while (!ENABLED.equals(versions().get(versionName).execute().getState())) {
+        CryptoKeyVersion version = versions().get(versionName).execute();
+        while (!ENABLED.equals(version.getState())) {
             if (System.nanoTime() > deadline) {
                 throw new IOException("Cloud KMS version " + versionName + " is not enabled after " + GENERATION_WAIT);
             }
             sleep();
+            version = versions().get(versionName).execute();
+        }
+        if (!RS256_ALGORITHM.equals(version.getAlgorithm())) {
+            disableVersion(versionName);
+            throw new IllegalStateException("Cloud KMS version " + versionName + " is " + version.getAlgorithm()
+                    + ", tenant tokens need " + RS256_ALGORITHM + ": check the signing key's version template");
         }
         return versionName;
     }

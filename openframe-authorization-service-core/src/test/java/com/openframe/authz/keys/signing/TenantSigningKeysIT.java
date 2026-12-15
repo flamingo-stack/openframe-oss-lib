@@ -13,6 +13,7 @@ import com.openframe.authz.exception.UnknownTenantException;
 import com.openframe.authz.keys.AuthenticationKeyPair;
 import com.openframe.authz.keys.KeyGeneratorProperties;
 import com.openframe.authz.keys.RsaAuthenticationKeyPairGenerator;
+import com.openframe.authz.service.auth.TenantServiceClients;
 import com.openframe.authz.service.tenant.TenantService;
 import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.crypto.service.EncryptionContext;
@@ -33,6 +34,7 @@ import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -76,6 +78,7 @@ class TenantSigningKeysIT {
     private final MutableClock clock = new MutableClock(T0);
     private final FakeKmsSigningClient kms = new FakeKmsSigningClient();
     private final TenantService tenants = mock(TenantService.class);
+    private final TenantServiceClients serviceClients = mock(TenantServiceClients.class);
     private final EncryptionService encryption =
             EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     private final RsaAuthenticationKeyPairGenerator generator = new RsaAuthenticationKeyPairGenerator(generatorProps());
@@ -349,7 +352,8 @@ class TenantSigningKeysIT {
             }
             return invocation.callRealMethod();
         }).when(racing).updateFirst(any(Query.class), any(Update.class), eq(TenantKey.class));
-        TenantSigningKeys keys = new TenantSigningKeys(racing, local, null, props(), tenants, clock);
+        TenantSigningKeys keys = new TenantSigningKeys(racing, local, KmsSigningClient.UNAVAILABLE, props(), tenants,
+                serviceClients, clock);
 
         String kid = keys.signingKey("acme").kid();
 
@@ -511,7 +515,8 @@ class TenantSigningKeysIT {
         props.getKms().setEnabled(true);
         props.setKmsKeyTemplate(TEMPLATE);
 
-        String kid = new TenantSigningKeys(failing, local, kms, props, tenants, clock).signingKey("acme").kid();
+        String kid = new TenantSigningKeys(failing, local, kms, props, tenants, serviceClients, clock)
+                .signingKey("acme").kid();
 
         assertThat(kid).isEqualTo(localKey.getKeyId());
         assertThat(kms.created).hasSize(1);
@@ -523,7 +528,8 @@ class TenantSigningKeysIT {
         storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
         MongoTemplate watched = spy(mongo);
 
-        new TenantSigningKeys(watched, local, null, props(), tenants, clock).signingKey("acme");
+        new TenantSigningKeys(watched, local, KmsSigningClient.UNAVAILABLE, props(), tenants, serviceClients, clock)
+                .signingKey("acme");
 
         verify(watched, never()).updateMulti(any(Query.class), any(Update.class), eq(TenantKey.class));
         verify(watched, never()).updateFirst(any(Query.class), any(Update.class), eq(TenantKey.class));
@@ -538,7 +544,7 @@ class TenantSigningKeysIT {
         SigningProperties props = props();
         props.getKms().setEnabled(true);
         props.setKmsKeyTemplate(TEMPLATE);
-        TenantSigningKeys keys = new TenantSigningKeys(mongo, local, kms, props, tenants, clock, later);
+        TenantSigningKeys keys = new TenantSigningKeys(mongo, local, kms, props, tenants, serviceClients, clock, later);
 
         String kid = keys.signingKey("acme").kid();
 
@@ -550,17 +556,100 @@ class TenantSigningKeysIT {
         assertThat(mongo.count(new Query(where("pending").is(true)), TenantKey.class)).isOne();
     }
 
+    // --- review of 2026-12-14
+
+    @Test
+    void withTheSwitchOffALocalKeyOlderThanTheRotationPeriodKeepsSigningAndNothingIsWritten() {
+        TenantKey localKey = storedLocal("acme", true, T0.minus(Duration.ofDays(400)));
+        MongoTemplate watched = spy(mongo);
+
+        String kid = new TenantSigningKeys(watched, local, KmsSigningClient.UNAVAILABLE, props(), tenants,
+                serviceClients, clock).signingKey("acme").kid();
+
+        assertThat(kid).isEqualTo(localKey.getKeyId());
+        verify(watched, never()).updateFirst(any(Query.class), any(Update.class), eq(TenantKey.class));
+        verify(watched, never()).insert(any(TenantKey.class));
+        assertThat(mongo.count(new Query(where("tenantId").is("acme")), TenantKey.class)).isOne();
+    }
+
+    @Test
+    void jwksOfATenantWithoutKeysIsEmptyAndCreatesNoKey() {
+        JWKSet published = kmsOn().publishedKeys("acme");
+
+        assertThat(published.getKeys()).isEmpty();
+        assertThat(mongo.count(new Query(), TenantKey.class)).isZero();
+        assertThat(kms.created).isEmpty();
+    }
+
+    @Test
+    void aRollbackPromotesAStoredLocalPendingKeyInsteadOfCreatingAnother() {
+        storedKms("acme", "v-1", true, null);
+        TenantKey pending = storedLocal("acme", false, T0);
+        pending.setPending(true);
+        pending.setActivatesAt(T0.plus(Duration.ofMinutes(2)));
+        mongo.save(pending);
+
+        String kid = kmsOff().signingKey("acme").kid();
+
+        assertThat(kid).isEqualTo(pending.getKeyId());
+        assertThat(mongo.count(new Query(where("tenantId").is("acme")), TenantKey.class)).isEqualTo(2);
+    }
+
+    @Test
+    void aLostRaceForTheFirstKeyWithoutAWinnerFailsTheTokenAndDisablesItsVersion() {
+        MongoTemplate racing = spy(mongo);
+        doThrow(new DuplicateKeyException("another pod")).when(racing).insert(any(TenantKey.class));
+        SigningProperties props = props();
+        props.getKms().setEnabled(true);
+        props.setKmsKeyTemplate(TEMPLATE);
+        TenantSigningKeys keys = new TenantSigningKeys(racing, local, kms, props, tenants, serviceClients, clock);
+
+        assertThatThrownBy(() -> keys.signingKey("acme")).isInstanceOf(DuplicateKeyException.class);
+        assertThat(kms.disabled).containsExactlyElementsOf(kms.created);
+    }
+
+    @Test
+    void theTenantGetsItsServiceClientBeforeItsFirstKmsVersion() {
+        doAnswer(invocation -> {
+            assertThat(kms.created).isEmpty();
+            return null;
+        }).when(serviceClients).ensure("acme");
+
+        kmsOn().signingKey("acme");
+
+        verify(serviceClients).ensure("acme");
+        assertThat(kms.created).hasSize(1);
+    }
+
+    @Test
+    void noKmsVersionIsCreatedWhenTheServiceClientCannotBe() {
+        storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        doThrow(new IllegalStateException("mongo down")).when(serviceClients).ensure("acme");
+
+        String kid = kmsOn().signingKey("acme").kid();
+
+        assertThat(kid).startsWith("kid-");
+        assertThat(kms.created).isEmpty();
+    }
+
+    @Test
+    void localKeysNeedNoServiceClient() {
+        kmsOff().signingKey("acme");
+
+        verify(serviceClients, never()).ensure(any());
+    }
+
     // --- helpers
 
     private TenantSigningKeys kmsOn() {
         SigningProperties props = props();
         props.getKms().setEnabled(true);
         props.setKmsKeyTemplate(TEMPLATE);
-        return new TenantSigningKeys(mongo, local, kms, props, tenants, clock);
+        return new TenantSigningKeys(mongo, local, kms, props, tenants, serviceClients, clock);
     }
 
     private TenantSigningKeys kmsOff() {
-        return new TenantSigningKeys(mongo, local, null, props(), tenants, clock);
+        return new TenantSigningKeys(mongo, local, KmsSigningClient.UNAVAILABLE, props(), tenants, serviceClients, clock);
     }
 
     private static SigningProperties props() {
