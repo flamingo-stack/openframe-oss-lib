@@ -3,7 +3,7 @@ use crate::models::tool_agent_update_message::{AssetUpdate, ToolAgentUpdateMessa
 use crate::models::{Installation, InstalledAsset, InstalledTool, ToolRecordState};
 use crate::platform::{
     binary_writer, clear_aside_binary, detect_actual_installation, needs_migration, os_version,
-    run_migration, run_update, DirectoryManager, ToolUpdaterDeps,
+    run_migration, run_update, system_service, DirectoryManager, ToolUpdaterDeps,
 };
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::tool_ops::ToolOpGuard;
@@ -104,6 +104,26 @@ impl ToolAgentUpdateService {
                 return Ok(());
             }
         };
+
+        // A service that no longer exists cannot be updated in place; the kept install message can register it again
+        if let (Installation::Service { service_name, .. }, Some(_)) = (
+            &installed_tool.installation,
+            &installed_tool.pending_install,
+        ) {
+            if system_service::service_missing(service_name).await {
+                refresh_install(&mut installed_tool.pending_install, &message);
+                if let Some(install) = installed_tool.pending_install.take() {
+                    self.installed_tools_service
+                        .mark_reinstall(tool_agent_id, install)
+                        .await?;
+                }
+                warn!(
+                    "Service {} of {} does not exist — full reinstall of version {} queued instead of an update",
+                    service_name, tool_agent_id, new_version
+                );
+                return Ok(());
+            }
+        }
 
         let was_installing = installed_tool.state == ToolRecordState::Installing;
         let agent_path = self

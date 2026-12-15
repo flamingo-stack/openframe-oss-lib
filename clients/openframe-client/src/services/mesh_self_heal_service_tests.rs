@@ -197,10 +197,10 @@ mod broken_install {
         )
         .await;
 
-        let Some(InstallFault::ExecutableMissing(path)) = service.install_fault().await else {
+        let Some(InstallFault::Broken(fault)) = service.install_fault().await else {
             panic!("a missing executable must be reported");
         };
-        service.queue_reinstall(&path.display().to_string()).await;
+        service.queue_reinstall(&fault).await;
 
         let tool = record(&service).await;
         assert_eq!(tool.state, ToolRecordState::Installing);
@@ -234,6 +234,102 @@ mod broken_install {
         service.queue_reinstall("executable missing").await;
 
         assert_eq!(record(&service).await.state, ToolRecordState::Installed);
+    }
+
+    #[tokio::test]
+    async fn a_second_reinstall_waits_even_after_the_agent_came_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        save_installed(
+            &service,
+            Some(serde_json::json!({"toolAgentId": MESH_TOOL_ID})),
+        )
+        .await;
+        service.queue_reinstall("executable missing").await;
+        // The replay succeeded and the agent connected; the antivirus removes it again
+        service
+            .installed_tools
+            .set_state(MESH_TOOL_ID, ToolRecordState::Installed)
+            .await
+            .unwrap();
+
+        service.queue_reinstall("executable missing").await;
+
+        assert_eq!(record(&service).await.state, ToolRecordState::Installed);
+    }
+
+    #[tokio::test]
+    async fn an_install_left_without_a_message_does_not_pause_the_heal_loop() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        service
+            .installed_tools
+            .save(InstalledTool {
+                tool_agent_id: MESH_TOOL_ID.into(),
+                state: ToolRecordState::Installing,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        assert!(!service.reinstall_queued().await);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    #[ignore = "needs admin: creates a throwaway service; run in a Windows VM as SYSTEM"]
+    async fn a_service_that_runs_another_executable_is_a_broken_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        let name = format!("OpenFrameTestOtherExe{}", std::process::id());
+        let ours = dir.path().join("agent.exe");
+        std::fs::write(&ours, b"agent").unwrap();
+        let other = dir.path().join("MeshAgent.exe");
+        let sc = |args: &[&str]| {
+            std::process::Command::new("sc.exe")
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        sc(&[
+            "create",
+            &name,
+            "binPath=",
+            &format!("\"{}\" --openframe-mode", other.display()),
+        ]);
+        service
+            .installed_tools
+            .save(InstalledTool {
+                tool_agent_id: MESH_TOOL_ID.into(),
+                installation: Installation::Service {
+                    service_name: name.clone(),
+                    executable_path: Some(ours.display().to_string()),
+                },
+                state: ToolRecordState::Installed,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        let fault = service.install_fault().await;
+        let other_spelling = ours.display().to_string().replace('\\', "/");
+        sc(&[
+            "config",
+            &name,
+            "binPath=",
+            &format!("\"{other_spelling}\""),
+        ]);
+        let same_exe = service.install_fault().await;
+        sc(&["delete", &name]);
+
+        let Some(InstallFault::Broken(fault)) = fault else {
+            panic!("a service running another executable must be a broken install");
+        };
+        assert!(fault.contains("MeshAgent.exe"), "{fault}");
+        assert!(
+            !matches!(same_exe, Some(InstallFault::Broken(_))),
+            "another spelling of our own exe is not a broken install: {same_exe:?}"
+        );
     }
 
     #[cfg(target_os = "windows")]

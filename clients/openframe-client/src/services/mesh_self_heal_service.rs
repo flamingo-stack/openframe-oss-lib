@@ -66,6 +66,8 @@ pub struct MeshSelfHealService {
     tool_ops: ToolOps,
     deactivation: Arc<DeactivationService>,
     http: reqwest::Client,
+    /// When the last reinstall was queued and how many were: a healthy agent does not reset it, so a quarantining antivirus cannot loop reinstalls.
+    reinstalls: Arc<std::sync::Mutex<(Option<Instant>, u32)>>,
 }
 
 impl MeshSelfHealService {
@@ -91,6 +93,7 @@ impl MeshSelfHealService {
             tool_ops,
             deactivation,
             http,
+            reinstalls: Arc::default(),
         }
     }
 
@@ -217,10 +220,9 @@ impl MeshSelfHealService {
             if last_install_check.elapsed() >= INSTALL_CHECK_INTERVAL {
                 last_install_check = Instant::now();
                 match self.install_fault().await {
-                    Some(InstallFault::ExecutableMissing(path)) => {
+                    Some(InstallFault::Broken(fault)) => {
                         last_action = Some(Instant::now());
-                        self.queue_reinstall(&format!("executable missing at {}", path.display()))
-                            .await;
+                        self.queue_reinstall(&fault).await;
                         continue;
                     }
                     Some(InstallFault::ServiceStopped) => service_stopped = true,
@@ -293,7 +295,12 @@ impl MeshSelfHealService {
         let Err(e) = self.restart_agent().await else {
             return;
         };
-        error!("mesh self-heal: agent restart failed: {e:#}");
+        // A restart cut short by sleep or a slow boot needs no reinstall
+        error!("mesh self-heal: agent restart failed, trying once more: {e:#}");
+        let Err(e) = self.restart_agent().await else {
+            return;
+        };
+        error!("mesh self-heal: agent restart failed again: {e:#}");
         self.queue_reinstall(&format!(
             "{reason}, and the agent could not be started: {e:#}"
         ))
@@ -317,7 +324,7 @@ impl MeshSelfHealService {
         Ok(())
     }
 
-    /// A broken install a restart cannot fix (binary gone) or that no log line reports (service stopped).
+    /// A broken install a restart cannot fix (binary gone, service running another copy) or that no log line reports (service stopped).
     async fn install_fault(&self) -> Option<InstallFault> {
         let tool = self.mesh_record(ToolRecordState::Installed).await?;
         let path = self
@@ -328,11 +335,35 @@ impl MeshSelfHealService {
             .tool_artifact_present(&path, tool.installation.is_gui_app())
             .await
         {
-            return Some(InstallFault::ExecutableMissing(path));
+            return Some(InstallFault::Broken(format!(
+                "executable missing at {}",
+                path.display()
+            )));
         }
-        if matches!(tool.installation, Installation::Service { .. })
-            && !self.tool_kill.is_installed_tool_running(&tool).await
-        {
+        let Installation::Service { service_name, .. } = &tool.installation else {
+            return None;
+        };
+        // A service pointed at another copy (e.g. MeshAgent.exe) never reads our .msh, so it has no ServerID
+        if let Some(registered) = system_service::service_executable(service_name).await {
+            // Canonical form, so an 8.3 name, `/` or a `\\?\` prefix is not read as another exe
+            let same = match (
+                tokio::fs::canonicalize(&registered).await,
+                tokio::fs::canonicalize(&path).await,
+            ) {
+                (Ok(a), Ok(b)) => a == b,
+                _ => registered
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&path.to_string_lossy()),
+            };
+            if !same {
+                return Some(InstallFault::Broken(format!(
+                    "service {service_name} runs {}, not {}",
+                    registered.display(),
+                    path.display()
+                )));
+            }
+        }
+        if !self.tool_kill.is_installed_tool_running(&tool).await {
             return Some(InstallFault::ServiceStopped);
         }
         None
@@ -356,7 +387,7 @@ impl MeshSelfHealService {
     async fn reinstall_queued(&self) -> bool {
         self.mesh_record(ToolRecordState::Installing)
             .await
-            .is_some()
+            .is_some_and(|t| t.pending_install.is_some())
     }
 
     /// The Mesh record when it is in `state`; a read error counts as no record.
@@ -377,17 +408,29 @@ impl MeshSelfHealService {
         let Some(tool) = self.mesh_record(ToolRecordState::Installed).await else {
             return;
         };
-        let Some(serde_json::Value::Object(mut install)) = tool.pending_install else {
+        let (last, count) = *self.reinstalls.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(wait) = last.and_then(|t| cooldown_for(count - 1).checked_sub(t.elapsed())) {
+            warn!(
+                "mesh self-heal: {fault} — reinstall {} backed off for {}s more",
+                count + 1,
+                wait.as_secs()
+            );
+            return;
+        }
+        let Some(install) = tool.pending_install else {
             error!("mesh self-heal: {fault}, but no install message is saved — the agent needs a reinstall from the server");
             return;
         };
-        install.insert("reinstall".to_string(), serde_json::Value::Bool(true));
         match self
             .installed_tools
-            .mark_installing(MESH_TOOL_ID, Some(serde_json::Value::Object(install)))
+            .mark_reinstall(MESH_TOOL_ID, install)
             .await
         {
-            Ok(_) => warn!("mesh self-heal: {fault} — reinstall queued"),
+            Ok(_) => {
+                *self.reinstalls.lock().unwrap_or_else(|e| e.into_inner()) =
+                    (Some(Instant::now()), count.saturating_add(1));
+                warn!("mesh self-heal: {fault} — reinstall queued");
+            }
             Err(e) => {
                 error!("mesh self-heal: {fault}, and the reinstall could not be queued: {e:#}")
             }
@@ -525,8 +568,10 @@ impl MeshSelfHealService {
     }
 }
 
+#[derive(Debug)]
 enum InstallFault {
-    ExecutableMissing(PathBuf),
+    /// Only a reinstall repairs it: the executable is gone, or the service runs another one.
+    Broken(String),
     ServiceStopped,
 }
 

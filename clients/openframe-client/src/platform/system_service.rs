@@ -549,6 +549,49 @@ fn launchd_job_disabled(print_disabled: &str, label: &str) -> bool {
     })
 }
 
+/// The executable a service is registered to run; None when it cannot be read, and on macOS and Linux.
+pub async fn service_executable(service_name: &str) -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let name = service_name.to_string();
+        scm_call_timed(
+            service_name,
+            "config query",
+            SCM_QUERY_TIMEOUT_SECS,
+            move || service_image_exe_path_windows(&name),
+        )
+        .await
+        .ok()
+        .flatten()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = service_name;
+        None
+    }
+}
+
+/// True only when the OS reports the service does not exist (Windows); false on macOS and Linux.
+pub async fn service_missing(service_name: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let name = service_name.to_string();
+        scm_call_timed(
+            service_name,
+            "status query",
+            SCM_QUERY_TIMEOUT_SECS,
+            move || service_missing_windows(&name),
+        )
+        .await
+        .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = service_name;
+        false
+    }
+}
+
 pub async fn remove_service(service_name: &str) -> Result<()> {
     #[cfg(target_os = "windows")]
     {

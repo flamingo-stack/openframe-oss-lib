@@ -162,6 +162,18 @@ impl ToolInstallationService {
                         "Tool {} is already installed with version {}, skipping installation",
                         tool_agent_id, installed_tool.version
                     );
+                    // Records saved before the message was kept get it here, so a later self-heal can reinstall
+                    if installed_tool.pending_install.is_none() {
+                        let mut kept = installed_tool.clone();
+                        kept.pending_install =
+                            serde_json::to_value(&tool_installation_message).ok();
+                        if let Err(e) = self.installed_tools_service.save(kept).await {
+                            warn!(
+                                "Failed to keep the install message of {}: {:#}",
+                                tool_agent_id, e
+                            );
+                        }
+                    }
                     return Ok(());
                 }
             }

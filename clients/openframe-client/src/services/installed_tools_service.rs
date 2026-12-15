@@ -66,6 +66,18 @@ impl InstalledToolsService {
         .await
     }
 
+    /// Marks the record Installing with `message` as a full reinstall, for ToolInstallRetryService to replay.
+    pub async fn mark_reinstall(
+        &self,
+        tool_agent_id: &str,
+        mut message: serde_json::Value,
+    ) -> Result<bool> {
+        if let Some(message) = message.as_object_mut() {
+            message.insert("reinstall".to_string(), serde_json::Value::Bool(true));
+        }
+        self.mark_installing(tool_agent_id, Some(message)).await
+    }
+
     pub async fn clear_pending_install(&self, tool_agent_id: &str) -> Result<bool> {
         self.modify(tool_agent_id, |tool| tool.pending_install = None)
             .await

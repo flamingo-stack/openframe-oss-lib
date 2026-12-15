@@ -284,3 +284,40 @@ async fn no_install_is_replayed_while_the_client_is_suspended() {
     assert!(f.release.requests().is_empty());
     assert!(has_pending(&f.directories));
 }
+
+#[tokio::test]
+async fn a_repeated_install_of_a_healthy_tool_keeps_its_message_for_a_later_repair() {
+    let f = fixture(json!({})).await;
+    let mut saved = record(&f.directories);
+    let message = saved.pending_install.take().unwrap();
+    let executable = f.directories.get_tool_executable_path(TOOL, None);
+    std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
+    std::fs::write(&executable, agent_bytes()).unwrap();
+    f.service
+        .installed_tools
+        .save(InstalledTool {
+            state: ToolRecordState::Installed,
+            ..saved
+        })
+        .await
+        .unwrap();
+    let mut repeat: ToolInstallationMessage = serde_json::from_value(message).unwrap();
+    repeat.reinstall = false;
+    let op = f
+        .service
+        .client_update
+        .reserve_tool(&f.service.tool_ops, TOOL)
+        .unwrap();
+
+    f.service
+        .installation
+        .install_reserved(repeat, op)
+        .await
+        .unwrap();
+
+    assert!(kept_as_repair(&f.directories));
+    assert!(
+        f.release.requests().is_empty(),
+        "a healthy tool is not downloaded again"
+    );
+}
