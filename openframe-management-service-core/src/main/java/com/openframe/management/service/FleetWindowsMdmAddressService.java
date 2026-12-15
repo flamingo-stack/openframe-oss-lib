@@ -2,8 +2,6 @@ package com.openframe.management.service;
 
 import com.openframe.data.document.tenant.Tenant;
 import com.openframe.data.document.tool.IntegratedTool;
-import com.openframe.data.document.tool.ToolApiKey;
-import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
@@ -13,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
@@ -28,8 +25,7 @@ public class FleetWindowsMdmAddressService {
     private final AtomicReference<String> written = new AtomicReference<>();
 
     public void syncIfNeeded(IntegratedTool tool) {
-        String apiToken = apiTokenOf(tool).orElse(null);
-        if (apiToken == null) {
+        if (!FleetApiKeyResolver.hasApiToken(tool)) {
             log.debug("Fleet API token not set up yet; Fleet's Windows MDM address waits for it");
             return;
         }
@@ -38,21 +34,19 @@ public class FleetWindowsMdmAddressService {
             return;
         }
         String tenantId = tenantIdProvider.getTenantId();
-        String address = tenantRepository.findById(tenantId)
-                .map(Tenant::getDomain)
-                .filter(StringUtils::hasText)
-                .map(FleetWindowsMdmAddressService::addressOf)
-                .orElse(null);
-        if (address == null) {
+        String domain = tenantRepository.findById(tenantId).map(Tenant::getDomain).orElse(null);
+        if (!StringUtils.hasText(domain)) {
             log.warn("Tenant {} has no domain yet; Fleet's Windows MDM address is not set", tenantId);
             return;
         }
+        write(tool, FleetApiKeyResolver.apiTokenOf(tool), tenantId, addressOf(domain));
+    }
+
+    private void write(IntegratedTool tool, String apiToken, String tenantId, String address) {
         if (address.equals(written.get())) {
             return;
         }
-
-        String apiUrl = FleetApiKeyResolver.apiUrlOf(tool);
-        FleetMdmClient client = newClient(apiUrl, apiToken, tenantId);
+        FleetMdmClient client = newClient(FleetApiKeyResolver.apiUrlOf(tool), apiToken, tenantId);
         client.setWindowsMdmServerUrl(address);
         written.set(address);
         log.info("Fleet Windows MDM address set to {}", address);
@@ -64,12 +58,5 @@ public class FleetWindowsMdmAddressService {
 
     FleetMdmClient newClient(String apiUrl, String apiToken, String tenantId) {
         return new FleetMdmClient(apiUrl, apiToken, tenantId);
-    }
-
-    private static Optional<String> apiTokenOf(IntegratedTool tool) {
-        return Optional.ofNullable(tool.getCredentials())
-                .map(ToolCredentials::getApiKey)
-                .map(ToolApiKey::getKey)
-                .filter(StringUtils::hasText);
     }
 }
