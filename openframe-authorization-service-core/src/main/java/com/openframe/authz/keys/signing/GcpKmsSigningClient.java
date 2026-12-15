@@ -12,6 +12,7 @@ import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.common.base.Suppliers;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -22,6 +23,7 @@ import java.util.function.Supplier;
  * Cloud KMS through its REST API (the client tink-gcpkms already brings), with Workload Identity credentials, read on
  * the first call. Only RSA_SIGN_PKCS1_2048_SHA256 versions are used: anything else would not verify as RS256.
  */
+@Slf4j
 @RequiredArgsConstructor
 class GcpKmsSigningClient implements KmsSigningClient {
 
@@ -60,11 +62,28 @@ class GcpKmsSigningClient implements KmsSigningClient {
 
     @Override
     public String createVersion(String keyName) {
+        String created;
         try {
-            CryptoKeyVersion created = versions().create(keyName, new CryptoKeyVersion()).execute();
-            return awaitEnabled(created.getName());
+            created = versions().create(keyName, new CryptoKeyVersion()).execute().getName();
         } catch (IOException e) {
             throw new UncheckedIOException("Cloud KMS could not create a version of " + keyName, e);
+        }
+        try {
+            return awaitEnabled(created);
+        } catch (IOException e) {
+            disableAbandoned(created);
+            throw new UncheckedIOException("Cloud KMS version " + created + " did not become usable", e);
+        }
+    }
+
+    // Nothing stores a version that never became usable, so nothing would ever disable it
+    private void disableAbandoned(String versionName) {
+        try {
+            disableVersion(versionName);
+            log.warn("Disabled Cloud KMS version {}: it did not become usable", versionName);
+        } catch (RuntimeException e) {
+            log.error("Cloud KMS version {} did not become usable and could not be disabled: disable it by hand",
+                    versionName, e);
         }
     }
 

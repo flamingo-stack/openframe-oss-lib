@@ -91,6 +91,30 @@ class GcpKmsSigningClientTest {
     }
 
     @Test
+    void aVersionThatCannotBeAwaitedIsDisabledNotLeftEnabled() {
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        responses.add(error(503));
+        respond("{}");
+
+        assertThatThrownBy(() -> client.createVersion(KEY))
+                .isInstanceOf(UncheckedIOException.class)
+                .hasMessageContaining(VERSION);
+        assertThat(calls.getLast()).startsWith("PATCH " + VERSION + "?updateMask=state").contains("DISABLED");
+    }
+
+    @Test
+    void aFailedDisableOfAnAbandonedVersionKeepsTheOriginalError() {
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        responses.add(error(503));
+        responses.add(error(400));
+
+        assertThatThrownBy(() -> client.createVersion(KEY))
+                .isInstanceOf(UncheckedIOException.class)
+                .hasMessageContaining("did not become usable");
+        assertThat(calls).hasSize(3);
+    }
+
+    @Test
     void publicKeyPemReturnsThePemOfTheVersion() {
         respond("{\"pem\":\"-----BEGIN PUBLIC KEY-----\\nabc\\n-----END PUBLIC KEY-----\\n\"}");
 
@@ -134,6 +158,11 @@ class GcpKmsSigningClientTest {
         assertThatThrownBy(() -> client.sign(VERSION, new byte[32]))
                 .isInstanceOf(UncheckedIOException.class)
                 .hasMessageContaining(VERSION);
+    }
+
+    private static MockLowLevelHttpResponse error(int status) {
+        return new MockLowLevelHttpResponse().setStatusCode(status).setContentType("application/json")
+                .setContent("{\"error\":{\"code\":" + status + ",\"message\":\"failed\"}}");
     }
 
     private static String enabled(String algorithm) {
