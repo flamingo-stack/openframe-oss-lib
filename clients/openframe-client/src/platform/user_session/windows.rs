@@ -416,40 +416,55 @@ pub(crate) fn presence() -> windows::core::Result<Presence> {
         WTSFreeMemory(sessions as _);
         ids
     };
-    let mut sessions = Vec::with_capacity(ids.len());
-    for id in ids {
-        let info = unsafe {
-            let mut buffer = PWSTR::null();
-            let mut bytes = 0u32;
-            WTSQuerySessionInformationW(
-                WTS_CURRENT_SERVER_HANDLE,
-                id,
-                WTSSessionInfoEx,
-                &mut buffer,
-                &mut bytes,
-            )?;
-            let info = (bytes as usize >= std::mem::size_of::<WTSINFOEXW>())
-                .then(|| *(buffer.0 as *const WTSINFOEXW));
-            WTSFreeMemory(buffer.0 as _);
-            info
-        };
-        let seen = match info {
-            Some(info) if info.Level == 1 => {
-                let session = unsafe { info.Data.WTSInfoExLevel1 };
-                session_presence(
-                    session.SessionState,
-                    session.SessionFlags,
-                    &session.UserName,
-                )
-            }
-            _ => Presence::Active,
-        };
-        sessions.push(seen);
-    }
-    Ok(most_present(sessions))
+    Ok(most_present(ids.into_iter().map(presence_in)))
 }
 
-/// A session the agent cannot read counts as someone working.
+/// A session the agent cannot read counts as someone working; one that ended since it was listed
+/// does not count.
+fn presence_in(id: u32) -> Presence {
+    let info = unsafe {
+        let mut buffer = PWSTR::null();
+        let mut bytes = 0u32;
+        let read = WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            id,
+            WTSSessionInfoEx,
+            &mut buffer,
+            &mut bytes,
+        );
+        match read {
+            Ok(()) => {
+                let info = (bytes as usize >= std::mem::size_of::<WTSINFOEXW>())
+                    .then(|| *(buffer.0 as *const WTSINFOEXW));
+                WTSFreeMemory(buffer.0 as _);
+                info
+            }
+            Err(error) if session_ended(&error) => return Presence::Nobody,
+            Err(error) => {
+                warn!("Session {id} cannot be read, it counts as someone working: {error}");
+                None
+            }
+        }
+    };
+    match info {
+        Some(info) if info.Level == 1 => {
+            let session = unsafe { info.Data.WTSInfoExLevel1 };
+            session_presence(
+                session.SessionState,
+                session.SessionFlags,
+                &session.UserName,
+            )
+        }
+        _ => Presence::Active,
+    }
+}
+
+fn session_ended(error: &windows::core::Error) -> bool {
+    [ERROR_FILE_NOT_FOUND, ERROR_CTX_WINSTATION_NOT_FOUND]
+        .iter()
+        .any(|gone| error.code() == gone.to_hresult())
+}
+
 fn most_present(sessions: impl IntoIterator<Item = Presence>) -> Presence {
     sessions.into_iter().max().unwrap_or(Presence::Nobody)
 }
