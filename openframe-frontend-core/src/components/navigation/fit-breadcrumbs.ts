@@ -8,12 +8,14 @@
  *   3. the parents, down to 3 letters;
  *   4. the current page, down to 5 characters;
  *   5. the parents become their first 2 letters + "..";
- *   6. (CU-17tkuw6e71m, a deep Knowledge Base folder) when the current page would still go below 5 characters, the
- *      middle parents fold into one "…" crumb, the outermost first, until it does not; the first parent (the module)
- *      and the page's own parent stay, at step 5's width.
+ *   6. when the current page would still go below 5 characters, the parents fold into one "…" crumb until it does
+ *      not: the middle parents first, the outermost first (CU-17tkuw6e71m, a deep Knowledge Base folder), then the
+ *      first parent (the module), then the page's own parent (CU-17tkuw6egnh, a squeezed column). The parents
+ *      still drawn keep step 5's width.
  *
- * Past the last step the current page shrinks further, under its own ellipsis. The first crumb never moves: only
- * widths change and middle parents fold, never the order or the start.
+ * With every parent folded the current page shrinks under its own ellipsis down to its first letter + "…"; in a
+ * row narrower still it is not drawn, and the trail ends in the "…" crumb, never in a separator. The order of the
+ * crumbs never changes, and the first crumb stays where it is until the module folds into the "…".
  */
 
 /** The width, in px, of a text drawn in the trail's font. */
@@ -28,7 +30,9 @@ export type CrumbFit =
   /** Exactly `text`: a ladder floor ("Know…", "Printer of…", "Kn.."). */
   | { kind: 'text'; text: string }
   /** Step 6: folded into the trail's one "…" crumb, not drawn on its own. */
-  | { kind: 'folded' };
+  | { kind: 'folded' }
+  /** The current page only: not drawn, the row too narrow even for its first letter + "…" (step 6). */
+  | { kind: 'hidden' };
 
 export interface BreadcrumbFit {
   parents: CrumbFit[];
@@ -66,9 +70,12 @@ export const CRUMB_LADDER = {
   parentsSecond: 3,
   currentSecond: 5,
   parentsLast: 2,
+  /** With every parent folded: the current page's first letter + "…", then not drawn. */
+  currentLast: 1,
 } as const;
 
 const FOLDED: CrumbFit = { kind: 'folded' };
+const HIDDEN: CrumbFit = { kind: 'hidden' };
 
 /** Px below which two widths are the same. */
 const EPSILON = 0.01;
@@ -218,35 +225,64 @@ export function fitBreadcrumbs({
     return { parents: atFloor(level => level.second), current: currentFit(room4, fullCurrent, current5), step: 4 };
   }
 
-  // 5. The parents at 2 letters + ".."; the current page at 5 characters, then under its own ellipsis.
+  // 5. The parents at 2 letters + ".."; the current page at 5 characters.
   const room5 = budget - sum(level => level.last.width);
-  // Folding needs a middle parent: one between the first and the page's own.
-  if (room5 >= current5.width || count < 3) {
+  if (room5 >= current5.width) {
     return {
       parents: atFloor(level => level.last),
-      current: currentFit(Math.min(room5, current5.width), fullCurrent, current5),
+      current: currentFit(current5.width, fullCurrent, current5),
       step: 5,
     };
   }
 
-  // 6. The middle parents fold into one "…" crumb, the outermost first, until the current page keeps 5 characters;
-  // the first parent and the page's own parent stay at step 5's width. With every middle parent folded the current
-  // page goes on shrinking under its own ellipsis.
+  // 6. The parents fold into one "…" crumb, in `foldOrder`, until the current page keeps 5 characters; the ones
+  // still drawn stay at step 5's width. With every parent folded the current page shrinks under its own ellipsis to
+  // its first letter + "…", then is not drawn.
   const perCrumb = measure(separator) + 2 * gap;
   const foldedWidth = measure(CRUMB_FOLDED);
-  const roomWith = (folded: number) => {
-    // `count - folded` parents and the "…" crumb, each with its separator and gaps.
-    const crumbs = count - folded + 1;
-    const shown = levels.reduce((total, level, i) => (i >= 1 && i <= folded ? total : total + level.last.width), 0);
-    return available - reserved - crumbs * perCrumb - foldedWidth - shown;
+  const roomWith = (folded: ReadonlySet<number>) => {
+    // The parents still drawn and, with any folded, the "…" crumb: each with its separator and gaps.
+    const shown = levels.reduce((total, level, i) => (folded.has(i) ? total : total + level.last.width), 0);
+    const crumbs = count - folded.size + (folded.size > 0 ? 1 : 0);
+    return available - reserved - crumbs * perCrumb - (folded.size > 0 ? foldedWidth : 0) - shown;
   };
-  let folded = 1;
-  while (folded < count - 2 && roomWith(folded) < current5.width) folded++;
+  const order = foldOrder(count);
+  let folded = new Set<number>();
+  let room = room5;
+  while (folded.size < order.length && room < current5.width) {
+    folded = new Set(order.slice(0, folded.size + 1));
+    room = roomWith(folded);
+  }
   return {
     parents: levels.map((level, i) =>
-      i >= 1 && i <= folded ? FOLDED : parentFit(level.last.width, level.full, null, level.last),
+      folded.has(i) ? FOLDED : parentFit(level.last.width, level.full, null, level.last),
     ),
-    current: currentFit(Math.min(roomWith(folded), current5.width), fullCurrent, current5),
-    step: 6,
+    current: shrunkCurrent(room, current, fullCurrent, current5, measure),
+    step: folded.size > 0 ? 6 : 5,
   };
+}
+
+/**
+ * The order parents fold in at step 6: the middle ones, the outermost first, then the first (the module), then the
+ * page's own. Folded parents are always one run from the start or from the second parent: one "…" crumb.
+ */
+function foldOrder(count: number): number[] {
+  if (count === 0) return [];
+  if (count === 1) return [0];
+  const middle = Array.from({ length: count - 2 }, (_, i) => i + 1);
+  return [...middle, 0, count - 1];
+}
+
+/** The current page at step 6 with `room` px: its 5-character floor, then shrinking to its first letter, then not drawn. */
+function shrunkCurrent(
+  room: number,
+  current: string,
+  fullCurrent: number,
+  current5: Floor,
+  measure: TextMeasurer,
+): CrumbFit {
+  if (room >= current5.width) return currentFit(current5.width, fullCurrent, current5);
+  const current1 = floorOf(current, fullCurrent, CRUMB_LADDER.currentLast, CRUMB_ELLIPSIS, measure);
+  if (room < current1.width - EPSILON) return HIDDEN;
+  return currentFit(Math.max(room, current1.width), fullCurrent, current1);
 }

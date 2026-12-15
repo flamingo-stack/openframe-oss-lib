@@ -101,6 +101,7 @@ function sameCrumb(a: CrumbFit | undefined, b: CrumbFit | undefined): boolean {
   if (a.kind === 'clip') return b.kind === 'clip' && a.width === b.width;
   if (a.kind === 'text') return b.kind === 'text' && a.text === b.text;
   if (a.kind === 'folded') return b.kind === 'folded';
+  if (a.kind === 'hidden') return b.kind === 'hidden';
   return b.kind === 'full';
 }
 
@@ -143,12 +144,17 @@ function createRowStore() {
   };
 }
 
+/** A level folded into the "…" crumb. */
+const FOLDED_FIT: CrumbFit = { kind: 'folded' };
+
 /** Nothing is measured on the server, nor while the page hydrates: every crumb whole. */
 const unmeasured = (): TrailFit | null => null;
 
 /** The text a crumb draws for its fit, and whether that is less than its label. */
 function drawn(label: string, fit: CrumbFit | undefined) {
-  if (!fit || fit.kind === 'full' || fit.kind === 'folded') return { text: label, cut: false, maxWidth: undefined };
+  if (!fit || fit.kind === 'full' || fit.kind === 'folded' || fit.kind === 'hidden') {
+    return { text: label, cut: false, maxWidth: undefined };
+  }
   if (fit.kind === 'text') return { text: fit.text, cut: true, maxWidth: undefined };
   return { text: label, cut: true, maxWidth: fit.width };
 }
@@ -168,9 +174,11 @@ function hostClick(onClick: PageBreadcrumbParent['onClick']) {
  * The page header's breadcrumbs (CU-17tkuw6dnq7, Figma open-design-system `nav/dashboard-header`): the levels above
  * the page as grey links, `/` between them, the page itself in the primary colour. When the trail does not fit its
  * row the crumbs shrink by the ladder in `fitBreadcrumbs` (the parents first, then the page, down to "Kn.."); the
- * first crumb never moves. A parent drawn shorter than its name shows the name in a tooltip (a pointer that can
- * hover) and keeps it as its accessible name. A trail too deep even for the last step (CU-17tkuw6e71m) folds its
- * middle parents into one "…" crumb: a button that opens a menu of links to them, by pointer, touch or keyboard.
+ * first crumb stays where it is. A parent drawn shorter than its name shows the name in a tooltip (a pointer that
+ * can hover) and keeps it as its accessible name. A row too narrow even for the last step folds the parents into
+ * one "…" crumb, the middle ones first (CU-17tkuw6e71m), then the module and the page's own (CU-17tkuw6egnh): a
+ * button that opens a menu of links to them, by pointer, touch or keyboard. In a row narrower still the page's own
+ * name goes and the trail ends in the "…"; it never ends in a separator.
  *
  * Without `current` the trail ends at the last level, still a link, and that level shrinks as the page's name would.
  *
@@ -247,7 +255,14 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
     let next = 0;
     // One fit per parent, in order; a loading one has none.
     const perParent = parents.map(parent =>
-      scoped || parent.loading ? undefined : parent === anchor ? result.current : result.parents[next++],
+      scoped || parent.loading
+        ? undefined
+        : parent === anchor
+          ? // The last level is a link: rather than leave it out, it joins the "…" menu.
+            result.current.kind === 'hidden'
+            ? FOLDED_FIT
+            : result.current
+          : result.parents[next++],
     );
     return { step: result.step, current: anchor ? { kind: 'full' } : result.current, parents: perParent };
   };
@@ -255,6 +270,9 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
   const fit = useSyncExternalStore(rowStore.subscribe, () => rowStore.fit(fitRow), unmeasured);
 
   const currentDrawn = drawn(current ?? '', fit?.current);
+  // Not drawn: too narrow even for its first letter, with every parent folded. A loading page keeps its bar.
+  const currentHidden = !trailOnly && !pageLoading && fit?.current.kind === 'hidden';
+  const runs = foldedRuns(fit?.parents ?? []);
 
   return (
     <Breadcrumb ref={navRef} className={cn('w-full min-w-0 overflow-hidden', className)} data-step={fit?.step}>
@@ -264,11 +282,18 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
       >
         {parents.map((parent, i) => {
           const parentFit = fit?.parents[i];
-          if (parentFit?.kind === 'folded') {
+          const run = runs.get(i);
+          if (run !== undefined) {
             // One "…" for a run of folded parents, where the run starts.
-            if (fit?.parents[i - 1]?.kind === 'folded') return null;
-            const run = parents.slice(i, i + foldedRunLength(fit?.parents ?? [], i));
-            return <FoldedCrumb key={`folded:${i}`} parents={run} />;
+            if (run === 0) return null;
+            const end = i + run;
+            return (
+              <FoldedCrumb
+                key={`folded:${i}`}
+                parents={parents.slice(i, end).filter(level => !level.loading)}
+                last={end === parents.length && (trailOnly || currentHidden)}
+              />
+            );
           }
           const { text, cut, maxWidth } = drawn(parent.label, parentFit);
           return (
@@ -283,7 +308,7 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
             />
           );
         })}
-        {!trailOnly && (
+        {!trailOnly && !currentHidden && (
           <BreadcrumbItem className="min-w-0">
             {pageLoading ? (
               <UnifiedSkeleton as="span" className="inline-block h-5 w-24" />
@@ -303,15 +328,35 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
   );
 }
 
-/** How many parents from `start` on are folded, one after another. */
-function foldedRunLength(fits: readonly (CrumbFit | undefined)[], start: number): number {
-  let end = start;
-  while (fits[end]?.kind === 'folded') end++;
-  return end - start;
+/**
+ * The runs of folded parents: at a run's start its length, at the rest of it 0, nothing elsewhere. A loading parent
+ * (no fit: it is outside the ladder) between two folded ones belongs to their run, so the trail keeps one "…".
+ */
+function foldedRuns(fits: readonly (CrumbFit | undefined)[]): Map<number, number> {
+  const runs = new Map<number, number>();
+  let i = 0;
+  while (i < fits.length) {
+    if (fits[i]?.kind !== 'folded') {
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    for (let j = i + 1; j < fits.length; j++) {
+      if (fits[j]?.kind === 'folded') end = j + 1;
+      else if (fits[j] !== undefined) break;
+    }
+    runs.set(i, end - i);
+    for (let j = i + 1; j < end; j++) runs.set(j, 0);
+    i = end;
+  }
+  return runs;
 }
 
-/** Step 6's "…": the folded parents behind one button, a menu of links to them (pointer, touch and keyboard alike). */
-function FoldedCrumb({ parents }: { parents: readonly PageBreadcrumbParent[] }) {
+/**
+ * Step 6's "…": the folded parents behind one button, a menu of links to them (pointer, touch and keyboard alike).
+ * `last`: nothing is drawn after it (the page's name too narrow, or a trail without one), so no separator.
+ */
+function FoldedCrumb({ parents, last = false }: { parents: readonly PageBreadcrumbParent[]; last?: boolean }) {
   const items = parents.map((parent, i) => ({
     id: `${i}:${parent.href}`,
     label: parent.label,
@@ -339,7 +384,7 @@ function FoldedCrumb({ parents }: { parents: readonly PageBreadcrumbParent[] }) 
           }
         />
       </BreadcrumbItem>
-      <BreadcrumbSeparator className="shrink-0">{PAGE_BREADCRUMB_SEPARATOR}</BreadcrumbSeparator>
+      {!last && <BreadcrumbSeparator className="shrink-0">{PAGE_BREADCRUMB_SEPARATOR}</BreadcrumbSeparator>}
     </>
   );
 }

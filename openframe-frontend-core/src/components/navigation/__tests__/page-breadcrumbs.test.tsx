@@ -262,6 +262,67 @@ describe('PageBreadcrumbs', () => {
     });
   });
 
+  describe('a row narrower than the last step (CU-17tkuw6egnh)', () => {
+    // "Kn.." and "Do.." are 28px, "Print…" 60px, "…" 10px; a crumb's separator and gaps 26px; 1px kept free.
+    const strip = () => screen.getByRole('navigation');
+
+    it('folds the module first, the page keeping its 5 characters', () => {
+      row(153);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().getAttribute('data-step')).toBe('6');
+      const folded = screen.getByRole('button', { name: 'Hidden levels: Knowledge Base' });
+      expect(folded).toHaveTextContent('…');
+      expect(screen.getByRole('link', { name: 'Docs' })).toHaveTextContent(/^Do\.\.$/);
+      expect(screen.getByText('Print…')).toBeInTheDocument();
+      // The "…" is the first crumb.
+      expect(strip().textContent).toBe('…/Do../Print…');
+    });
+
+    it('then the page\'s own parent: "… / Print…"', () => {
+      row(150);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(screen.getByRole('button', { name: 'Hidden levels: Knowledge Base, Docs' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Knowledge Base' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Docs' })).toBeNull();
+      expect(strip().textContent).toBe('…/Print…');
+    });
+
+    it('leaves the page out when even its first letter does not fit, ending in the "…" and never in "/"', async () => {
+      row(56);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().textContent).toBe('…');
+      expect(screen.queryAllByText('/')).toHaveLength(0);
+      fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
+      expect(await screen.findByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/knowledge-base/docs');
+    });
+
+    it('keeps one "…" when a level still being read sits between two folded ones', () => {
+      row(201);
+      render(
+        <PageBreadcrumbs
+          parents={[KB, { label: '', href: '/knowledge-base/loading', loading: true }, DOCS]}
+          current={CURRENT}
+          measureText={measure}
+        />,
+      );
+      expect(screen.getAllByRole('button', { name: /Hidden levels/ })).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Hidden levels: Knowledge Base, Docs' })).toBeInTheDocument();
+      expect(strip().textContent).toBe('…/Print…');
+    });
+
+    it('without the current page folds the last level too, rather than leave it out', () => {
+      row(30);
+      render(
+        <PageBreadcrumbs
+          parents={[KB, { label: CURRENT, href: '/knowledge-base/articles?id=1' }]}
+          measureText={measure}
+        />,
+      );
+      expect(screen.getByRole('button', { name: `Hidden levels: Knowledge Base, ${CURRENT}` })).toBeInTheDocument();
+      expect(strip().textContent).toBe('…');
+    });
+  });
+
   describe('without the current page: the levels alone (CU-17tkuw6e71m)', () => {
     const GUIDE = { label: CURRENT, href: '/knowledge-base/articles?id=1' };
 
