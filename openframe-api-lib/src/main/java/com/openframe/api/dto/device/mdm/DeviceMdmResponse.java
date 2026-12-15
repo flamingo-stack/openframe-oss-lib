@@ -26,6 +26,8 @@ public class DeviceMdmResponse {
     private WipeResponse wipe;
     private Instant enrolledAt;
     private Instant unenrolledAt;
+    private String enrollmentError;
+    private Instant lastCheckInAt;
 
     @Data
     @Builder

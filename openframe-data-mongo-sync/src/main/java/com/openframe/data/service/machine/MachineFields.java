@@ -1,7 +1,10 @@
 package com.openframe.data.service.machine;
 
+import com.openframe.data.document.device.BitLockerConversionStatus;
+import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
+import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.DeviceWipe;
@@ -99,8 +102,42 @@ public final class MachineFields {
     public static final MachineField<String> WIPE_ERROR =
             field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
 
+    // Windows MDM enrollment and BitLocker, as Fleet's CDC rows report them
+    public static final MachineField<DeviceMdmEnrollment> MDM_ENROLLMENT =
+            field("mdmEnrollment", Machine::setMdmEnrollment);
+    public static final MachineField<Instant> MDM_ENROLLMENT_FLEET_UPDATED_AT = field("mdmEnrollment.fleetUpdatedAt",
+            (machine, updatedAt) -> machine.getMdmEnrollment().setFleetUpdatedAt(updatedAt));
+    public static final MachineField<Boolean> DISK_ENCRYPTION_BITLOCKER_ON = field("diskEncryption.bitLockerOn",
+            (machine, on) -> diskEncryptionOf(machine).setBitLockerOn(on));
+    public static final MachineField<BitLockerConversionStatus> DISK_ENCRYPTION_CONVERSION_STATUS =
+            field("diskEncryption.conversionStatus",
+                    (machine, status) -> diskEncryptionOf(machine).setConversionStatus(status));
+    public static final MachineField<Boolean> DISK_ENCRYPTION_REQUIRED = field("diskEncryption.required",
+            (machine, required) -> diskEncryptionOf(machine).setRequired(required));
+    public static final MachineField<String> DISK_ENCRYPTION_ERROR = field("diskEncryption.error",
+            (machine, error) -> diskEncryptionOf(machine).setError(error));
+    public static final MachineField<Boolean> DISK_ENCRYPTION_RECOVERY_KEY_STORED =
+            field("diskEncryption.recoveryKeyStored",
+                    (machine, stored) -> diskEncryptionOf(machine).setRecoveryKeyStored(stored));
+    public static final MachineField<Instant> DISK_ENCRYPTION_RECOVERY_KEY_STORED_AT =
+            field("diskEncryption.recoveryKeyStoredAt",
+                    (machine, storedAt) -> diskEncryptionOf(machine).setRecoveryKeyStoredAt(storedAt));
+    public static final MachineField<String> DISK_ENCRYPTION_KEY_PROTECTOR_ID = field("diskEncryption.keyProtectorId",
+            (machine, id) -> diskEncryptionOf(machine).setKeyProtectorId(id));
+    public static final MachineField<Instant> DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT =
+            field("diskEncryption.requirementUpdatedAt",
+                    (machine, updatedAt) -> diskEncryptionOf(machine).setRequirementUpdatedAt(updatedAt));
+
     public static final MachineField<Instant> UPDATED_AT = field("updatedAt", Machine::setUpdatedAt);
 
     private MachineFields() {
+    }
+
+    // Mongo creates the nested document on a write to one of its fields; the copy kept in memory does the same
+    private static DeviceDiskEncryption diskEncryptionOf(Machine machine) {
+        if (machine.getDiskEncryption() == null) {
+            machine.setDiskEncryption(new DeviceDiskEncryption());
+        }
+        return machine.getDiskEncryption();
     }
 }
