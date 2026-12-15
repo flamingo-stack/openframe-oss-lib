@@ -497,6 +497,29 @@ class PinotBrokerTokenTest {
         assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.RETRY_DELAY);
     }
 
+    // The test clock stands still, so a token with 300 ms left makes the timer attempt after 300 ms of real time.
+    @Test
+    void timer_tokenAboutToExpire_fetchesTheNextOneWithoutAnyQuery() throws Exception {
+        metadataServer.lifetimes(Duration.ofMillis(300));
+        token.start(BUDGET);
+
+        awaitFetches(2);
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-2");
+        assertThat(metadataServer.fetches).hasValue(2);
+    }
+
+    @Test
+    void timer_failedAttempt_keepsTheLoopGoingUntilARefreshSucceeds() throws Exception {
+        metadataServer.lifetimes(Duration.ofMillis(300));
+        token.start(BUDGET);
+        metadataServer.failuresLeft.set(1);
+
+        awaitFetches(3);
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-2");
+    }
+
     private String awaitAuthorization() throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         while (true) {
