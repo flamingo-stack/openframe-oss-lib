@@ -20,8 +20,10 @@ export const MINGO_MARQUEE_SKELETON_ROWS = 3;
 const MARQUEE_GAP = 'var(--spacing-system-xxs)';
 // The box of the scrolling commands: exactly `MINGO_MARQUEE_SKELETON_ROWS` plain rows (two lines each, `py-s` around
 // them) and the gaps between them, the same height loading and loaded, so nothing under it moves.
-const MARQUEE_ROW = '(2*var(--spacing-system-s)+var(--font-line-space-h4-body)+var(--font-line-space-h6-caption))';
-const MARQUEE_HEIGHT = `calc(${MINGO_MARQUEE_SKELETON_ROWS}*${MARQUEE_ROW}+${MINGO_MARQUEE_SKELETON_ROWS - 1}*${MARQUEE_GAP})`;
+// CSS needs spaces around `+` and `-` in `calc()`: without them the whole height is dropped.
+const MARQUEE_ROW =
+  '(2 * var(--spacing-system-s) + var(--font-line-space-h4-body) + var(--font-line-space-h6-caption))';
+const MARQUEE_HEIGHT = `calc(${MINGO_MARQUEE_SKELETON_ROWS} * ${MARQUEE_ROW} + ${MINGO_MARQUEE_SKELETON_ROWS - 1} * ${MARQUEE_GAP})`;
 
 export interface MingoSuggestionsProps {
   actions: ReadonlyArray<MingoQuickAction>;

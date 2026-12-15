@@ -151,6 +151,8 @@ export interface ChatPlaybookStepsPart {
     /** What the run is about, before its steps: the record's own background (a security story's "what happened"), else
      *  the playbook's one-line description. Absent when neither is written. */
     summary?: string;
+    /** One run: the same on every answer that continues it (OpenFrame's agent mints it too). Absent on an old card. */
+    runId?: string;
     /** The playbook and the version this run started with. */
     playbookId: string;
     version: number;
@@ -223,10 +225,12 @@ export function parsePlaybookSteps(raw: unknown): ChatPlaybookStepsPart['data'] 
   if (steps.length === 0) return null;
   const openUrl = textOf(raw.openUrl);
   const summary = textOf(raw.summary);
+  const runId = textOf(raw.runId);
   return {
     ref: raw.ref,
     title: raw.title,
     ...(summary ? { summary } : {}),
+    ...(runId ? { runId } : {}),
     playbookId: textOf(raw.playbookId) ?? '',
     version: typeof raw.version === 'number' ? raw.version : 1,
     steps,
