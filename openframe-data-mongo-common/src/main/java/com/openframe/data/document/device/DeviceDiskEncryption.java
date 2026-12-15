@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+/** Records whether the device’s system-drive recovery key is on file and when it was stored. */
 @Data
 @Builder(toBuilder = true)
 @NoArgsConstructor
