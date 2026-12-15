@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use super::*;
 use crate::models::OsUpdateInstallMessage;
 use crate::platform::os_updates::windows::{
-    Manageability, NotManageableReason, Presence, RebootPending,
+    Manageability, NotManageableReason, Presence, RebootPending, RestartFailure,
 };
 use crate::services::agent_work::{AgentWork, RestartSignals, WindowsRestart};
 use crate::services::execution_service::ExecutionService;
@@ -1248,6 +1248,8 @@ fn forced(ordered_at: DateTime<Utc>) -> ForcedRestart {
         request_id: "r-force".into(),
         countdown_seconds: 300,
         ordered_at,
+        ordered_at_uptime: System::uptime()
+            .saturating_sub((Utc::now() - ordered_at).num_seconds() as u64),
     }
 }
 
@@ -1287,7 +1289,7 @@ async fn a_forced_restart_outlives_the_agent_and_comes_once_its_work_ends() {
 async fn a_forced_restart_windows_needs_no_more_or_ordered_long_ago_is_dropped() {
     for (machine, ordered_at) in [
         (offers(&[]), Utc::now()),
-        (world(restart_first()), Utc::now() - TimeDelta::hours(25)),
+        (world(restart_first()), Utc::now() - TimeDelta::hours(3)),
     ] {
         let device = Device::new(machine);
         device.worker.queue.force(forced(ordered_at)).unwrap();
@@ -1299,12 +1301,72 @@ async fn a_forced_restart_windows_needs_no_more_or_ordered_long_ago_is_dropped()
     }
 }
 
+#[test]
+fn a_forced_restart_holds_for_two_hours_of_the_same_windows_start() {
+    let at = Utc::now();
+    let ordered = ForcedRestart {
+        ordered_at: at,
+        ordered_at_uptime: 1_000,
+        ..forced(at)
+    };
+    let after =
+        |by_clock: i64, uptime: u64| ordered.holds(at + TimeDelta::seconds(by_clock), uptime);
+
+    assert!(after(0, 1_000) && after(7_100, 8_100));
+    assert!(!after(7_200, 8_200), "too long ago");
+    assert!(!after(600, 300), "Windows started since");
+    assert!(!after(4_000, 2_000), "started since, and runs longer again");
+}
+
+#[tokio::test]
+async fn a_forced_restart_windows_refuses_is_tried_again() {
+    for refused in [
+        Ok(RestartAnswer::ShutdownScheduled),
+        Err(RestartFailure::Denied),
+    ] {
+        let device = Device::new(FakeMachine {
+            restart_answer: Some(refused),
+            ..world(restart_first())
+        });
+        device.worker.queue.force(forced(Utc::now())).unwrap();
+
+        assert_eq!(device.step().await, Then::Wait(RETRY));
+
+        assert!(device.worker.queue.forced().is_some());
+    }
+}
+
+#[tokio::test]
+async fn an_install_does_not_pass_its_restart_to_an_order_already_over() {
+    let mut device = Device::new(world(lcu_then_restart()));
+    let upgrades = InProgress::default();
+    let _upgrade = upgrades.begin();
+    device.worker.updater = Arc::new(updater_over(device.machine.clone(), upgrades.view()));
+    device.worker.queue.force(forced(Utc::now())).unwrap();
+    device.accept_under("r-2", &[LCU], in_an_hour(), None);
+
+    device.step().await;
+
+    assert_eq!(device.results(), [(LCU.into(), RestartPending, None)]);
+    assert_eq!(device.worker.queue.forced(), None);
+    assert_eq!(device.restarts(), 0);
+}
+
+#[tokio::test]
+async fn a_forced_restart_wakes_the_worker() {
+    let device = Device::new(offers(&[]));
+    device.worker.queue.force(forced(Utc::now())).unwrap();
+    timeout(Duration::from_secs(1), device.worker.queue.changed())
+        .await
+        .expect("woken");
+}
+
 #[tokio::test]
 async fn a_forced_restart_waits_while_windows_cannot_be_read_and_a_newer_order_stays() {
     let mut unreadable = World::default();
     unreadable.gate.reboot_pending = RebootPending::Unknown;
     let device = Device::new(world(unreadable));
-    let older = forced(Utc::now() - TimeDelta::hours(1));
+    let older = forced(Utc::now() - TimeDelta::seconds(20));
     device.worker.queue.force(older.clone()).unwrap();
 
     assert_eq!(device.step().await, Then::Wait(RETRY));
