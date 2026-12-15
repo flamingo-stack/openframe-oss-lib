@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.script.ScriptStatus;
+import com.openframe.data.repository.access.RoleIndexes;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -84,6 +85,9 @@ public class MongoIndexConfig implements SmartLifecycle {
                                     .on("subject", Sort.Direction.ASC)
                                     .unique()
                                     .named("sso_identities_provider_subject_unique"));
+
+        // Load-bearing: the access resolver reads at most one edited copy of each built-in role per tenant.
+        RoleIndexes.ensure(mongoTemplate);
 
         // Every unknown refresh token ends in this lookup. Same name and options as the
         // @CompoundIndex on MongoOAuth2Authorization, so the two stay idempotent.
