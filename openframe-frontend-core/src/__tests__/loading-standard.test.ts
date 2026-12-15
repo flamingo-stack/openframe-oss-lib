@@ -181,14 +181,22 @@ describe('loading-standard engine: the hub config and a host boundary', () => {
     expect(boundaryRules('<StreamedSection cached={isCached} read={r} render={d} placeholder={p} />')).toEqual([]);
   });
 
-  it('runs only the boundary rules on the hub', () => {
-    expect(CONFIGS.hub.rules.sort()).toEqual([
-      'BOUNDARY_OWNER',
-      'HAND_PAIR',
-      'PAGE_BOUNDARY',
-      'RAW_SUSPENSE',
-      'SUSPENSE_FALLBACK',
-    ]);
+  it('runs every rule on the hub, with its own data containers', () => {
+    expect([...CONFIGS.hub.rules].sort()).toEqual(Object.keys(RULES).sort());
+    expect(CONFIGS.hub.containers).toEqual(['AdminSectionTable', 'StatsCard', 'MetricTrendCard', 'Timeline']);
+  });
+
+  it("reads a host's own data container (LOADING_PROP)", () => {
+    const files = {
+      'components/stats.tsx': `export function Stats() {
+  const { data } = useQuery({ queryKey: ['n'], queryFn: read });
+  return <StatsCard value={data?.n} />;
+}
+`,
+    };
+    const rules = (config: Parameters<typeof analyzeProject>[1]) => findingsOf(files, config).map(f => f.rule);
+    expect(rules(CONFIGS.hub)).toContain('LOADING_PROP');
+    expect(rules({ ...CONFIGS.hub, containers: [] })).not.toContain('LOADING_PROP');
   });
 });
 
