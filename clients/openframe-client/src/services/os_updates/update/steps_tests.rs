@@ -1,7 +1,9 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use super::super::fake::{error, id, offered, succeeded, with, FakeSession, World, LCU, NET, SSU};
+use super::super::fake::{
+    error, id, offered, succeeded, with, FakeSession, World, DISK_FULL, LCU, NET, SSU,
+};
 use super::super::Exclusion;
 use super::*;
 use crate::utils::in_progress::InProgress;
@@ -210,7 +212,7 @@ fn what_is_not_downloaded_is_downloaded_online_first() {
 }
 
 #[test]
-fn an_update_that_did_not_download_stays_out_of_the_batch() {
+fn an_update_that_did_not_download_stays_out_of_the_batch_and_says_why() {
     let run = Run::new(World {
         download_fails: vec![id(LCU)],
         ..world(vec![
@@ -223,7 +225,10 @@ fn an_update_that_did_not_download_stays_out_of_the_batch() {
 
     assert_eq!(
         outcomes,
-        vec![InstallOutcome::NeedsDownload, InstallOutcome::Installed]
+        vec![
+            InstallOutcome::Failed { hresult: DISK_FULL },
+            InstallOutcome::Installed
+        ]
     );
     assert_eq!(run.world().installs, vec![vec![id(NET)]]);
 }
@@ -242,7 +247,10 @@ fn a_revision_the_online_search_no_longer_finds_does_not_stop_the_other_download
 
     assert_eq!(
         outcomes,
-        vec![InstallOutcome::NeedsDownload, InstallOutcome::Installed]
+        vec![
+            InstallOutcome::Skipped(Skip::NoLongerOffered),
+            InstallOutcome::Installed
+        ]
     );
     assert_eq!(run.world().downloads, vec![vec![id(NET)]]);
 }
@@ -261,7 +269,10 @@ fn a_failed_online_search_leaves_the_update_to_download_later_and_installs_the_r
 
     assert_eq!(
         outcomes,
-        vec![InstallOutcome::NeedsDownload, InstallOutcome::Installed]
+        vec![
+            InstallOutcome::Failed { hresult: -1 },
+            InstallOutcome::Installed
+        ]
     );
     assert!(run.world().downloads.is_empty());
 }
