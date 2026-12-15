@@ -57,6 +57,9 @@ interface HelpCenterCreateFormLoadedProps {
    *  is down. Wired from the parent's
    *  `useTicketActions.onSupportSystemDown` flag. */
   supportSystemDown?: boolean;
+  /** The form's look, forwarded to `<ContactForm layout>`. `default`: the
+   *  contact form's. `card`: the app's form card (OpenFrame's Help Center). */
+  layout?: 'default' | 'card';
   /** Not loading: the form. */
   loading?: false;
 }
@@ -78,7 +81,7 @@ export function HelpCenterCreateForm(props: HelpCenterCreateFormProps) {
   if (props.loading || scoped) {
     return (
       <AnnouncedLoadingScope label="Loading the form" active className="contents">
-        <HelpCenterCreateFormBody sessionName="" sessionEmail="" />
+        <HelpCenterCreateFormBody sessionName="" sessionEmail="" layout={props.layout} />
       </AnnouncedLoadingScope>
     );
   }
@@ -90,6 +93,7 @@ function HelpCenterCreateFormBody({
   sessionName,
   sessionEmail,
   supportSystemDown = false,
+  layout = 'default',
 }: Omit<HelpCenterCreateFormLoadedProps, 'actions' | 'loading'> & {
   /** Absent in the loading form, where nothing submits. */
   actions?: UseTicketActionsReturn;
@@ -100,9 +104,10 @@ function HelpCenterCreateFormBody({
   // Subject input — slotted into `<ContactForm>`'s new `extraTopField`
   // position. Local state + error so the input behaves like the
   // schema-driven siblings.
+  const card = layout === 'card';
   const subjectField = (
-    <div className="flex flex-col">
-      <Label htmlFor="help-center-subject">
+    <div className={card ? 'flex flex-col gap-[var(--spacing-system-xxs)]' : 'flex flex-col'}>
+      <Label variant={card ? 'large' : undefined} htmlFor="help-center-subject">
         Subject
         <RequiredMark />
       </Label>
@@ -134,6 +139,7 @@ function HelpCenterCreateFormBody({
     <ContactForm
       // A signed-in support ticket, not a lead: nothing to rescue.
       rescue={null}
+      layout={layout}
       title="Open a new ticket"
       footerText="The support team typically responds within one business day."
       hideFields={['name', 'email', 'companySize', 'referralSource', 'helpCategory']}

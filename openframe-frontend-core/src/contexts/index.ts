@@ -39,5 +39,11 @@ export {
   type AssistantRuntime,
 } from './assistant-runtime-context';
 export { PageTopicsProvider, usePageAddress, usePageTopic, usePageTopicStamp } from './page-topics-context';
+export {
+  HelpCenterTitleSizeProvider,
+  useHelpCenterTitleSize,
+  type HelpCenterTitleSize,
+  type HelpCenterTitleSizeProviderProps,
+} from './help-center-title-size-context';
 
 export { useOuterOrDefault } from './use-outer-or-default';

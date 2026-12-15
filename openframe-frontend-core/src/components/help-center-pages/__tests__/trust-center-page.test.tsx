@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMockSearchParams } from '../../../../vitest.setup';
+import { HelpCenterTitleSizeProvider } from '../../../contexts/help-center-title-size-context';
 import {
   TRUST_CENTER_TAGLINE,
   TRUST_CENTER_TITLE,
@@ -337,6 +338,22 @@ describe('TrustCenterPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: TRUST_CENTER_TITLE })).toBeInTheDocument();
     expect(screen.getAllByText(TRUST_CENTER_TAGLINE).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Flamingo/)).toBeNull();
+  });
+
+  it("sizes its title by the host's HelpCenterTitleSizeProvider: text-h1 without one, text-h2 under size h2", () => {
+    const { unmount } = render(<TrustCenterPage initialData={makeData()} />);
+    const title = () => screen.getByRole('heading', { level: 1, name: TRUST_CENTER_TITLE });
+    expect(title()).toHaveClass('text-h1');
+    expect(title()).not.toHaveClass('text-h2');
+    unmount();
+
+    render(
+      <HelpCenterTitleSizeProvider size="h2">
+        <TrustCenterPage initialData={makeData()} />
+      </HelpCenterTitleSizeProvider>,
+    );
+    expect(title()).toHaveClass('text-h2');
+    expect(title()).not.toHaveClass('text-h1');
   });
 
   it('documents: a Vanta link opens itself, a public Vanta file opens through the hub beside the endpoint, a gated one is requested', () => {

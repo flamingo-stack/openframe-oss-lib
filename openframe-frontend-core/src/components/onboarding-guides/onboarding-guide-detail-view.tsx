@@ -23,6 +23,7 @@
 
 import { Fragment, type ComponentType, type ReactNode } from 'react';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
+import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
 import { useRouter } from '../../embed-shims';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
 import { resolveContentHref } from '../../utils/content-href';
@@ -196,6 +197,7 @@ export function OnboardingGuideDetailView({
   relatedContent,
   shell = true,
 }: OnboardingGuideDetailViewProps) {
+  const titleSize = useHelpCenterTitleSize();
   const resolvedBackHref = backHref ?? basePath;
   const runtime = useChatRuntime();
   const captions = useCaptions();
@@ -258,7 +260,7 @@ export function OnboardingGuideDetailView({
   const renderRelatedCardFn = renderRelatedCard ?? defaultRenderRelatedCard;
 
   const page = (
-    <PageLayout title={view.title} loading={loading} titleSize="h1" titleWrap backButton={backCfg}>
+    <PageLayout title={view.title} loading={loading} titleSize={titleSize} titleWrap backButton={backCfg}>
       {/* Tags — flat onboarding_guide_tags[] from entity_tags. */}
       <EntityTagBadges tags={view.onboarding_guide_tags} />
 

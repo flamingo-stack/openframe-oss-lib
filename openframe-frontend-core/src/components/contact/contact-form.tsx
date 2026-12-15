@@ -37,8 +37,9 @@ import {
 } from '../../schemas/contact-schema';
 import type { FormRescueDefinition } from '../../utils/form-rescue';
 import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
-import { ChatAttachmentAddButton, ChatAttachmentChipStrip } from '../chat/chat-attachment-bar';
+import { ChatAttachmentAddButton, ChatAttachmentChipStrip, useChatAttachmentPicker } from '../chat/chat-attachment-bar';
 import { useChatAttachments } from '../chat/hooks/use-chat-attachments';
+import { PlusCircleIcon } from '../icons-v2-generated/signs-and-symbols/plus-circle-icon';
 import { accentSentenceMarks, SECTION_HEADING_CLASS } from '../layout/page-heading';
 import {
   Button,
@@ -116,6 +117,15 @@ export interface ContactFormProps {
    *  value back inside `onCustomSubmit`. */
   extraTopField?: ReactNode;
 
+  /** The form's look. `default` (the default): the marketing contact form
+   *  (large rounded border, roomy padding, small labels, the attach row under
+   *  the message). `card`: the app's form card (Figma Help Center, Support
+   *  Tickets): a 6px-radius bordered card on the base background, one
+   *  `--spacing-system-l` rhythm between title, fields and actions, body-size
+   *  labels, and an actions row with an outlined "Attach files" button, the
+   *  footer line and the submit button in the last quarter. `noBorder` /
+   *  `noPadding` apply to `default` only. */
+  layout?: 'default' | 'card';
   title?: string;
   subtitle?: string;
   footerText?: string;
@@ -151,6 +161,7 @@ export function ContactForm({
   onCustomSubmit,
   extraTopField,
   attachmentsEnabled = false,
+  layout = 'default',
   title = 'Hit Us Up',
   subtitle,
   footerText = 'We typically respond within 24 hours. We respect your privacy – no spam, ever.',
@@ -189,6 +200,13 @@ export function ContactForm({
   const { honeypotInputProps, getSignals, resetSignals } = useHumanitySignals();
 
   const isSubmitting = onCustomSubmit ? customSubmitting : builtInSubmission.isSubmitting;
+  // The card layout's labelled "Attach files" button picks files the same way
+  // the default layout's `+` does (`ChatAttachmentAddButton` uses this hook too).
+  const picker = useChatAttachmentPicker({
+    attachmentsCount: attachments.attachments.length,
+    onAddFiles: attachments.addFiles,
+    disabled: isSubmitting,
+  });
   // `isSuccess` only ever fires on the built-in path; custom callers
   // own their own UX (no "Message Sent!" button-label flicker).
   const isSuccess = onCustomSubmit ? false : builtInSubmission.isSuccess;
@@ -260,13 +278,27 @@ export function ContactForm({
   const showHelpCategory = !hideFields.includes('helpCategory');
   const showMessage = !hideFields.includes('message');
 
+  // `default` strings are the marketing form's, byte-for-byte; `card` is the
+  // app's form card (see the `layout` prop).
+  const card = layout === 'card';
+  const containerClass = card
+    ? 'flex h-full flex-col gap-[var(--spacing-system-l)] rounded-md border border-ods-border bg-ods-bg-base px-[var(--spacing-system-l)] pb-[var(--spacing-system-l)]'
+    : `flex h-full flex-col ${!noBorder ? 'rounded-2xl border border-ods-border content-md:rounded-3xl' : ''} ${!noPadding ? 'p-6 content-md:p-8 content-lg:p-10' : ''}`;
+  const pairRowClass = card
+    ? 'grid grid-cols-1 gap-[var(--spacing-system-l)] content-md:grid-cols-2'
+    : 'grid grid-cols-1 gap-4 content-md:grid-cols-2 content-md:gap-6';
+  const fieldClass = card ? 'flex flex-col gap-[var(--spacing-system-xxs)]' : 'flex flex-col';
+  const labelVariant = card ? 'large' : undefined;
+
   return (
-    <div
-      className={`flex h-full flex-col ${!noBorder ? 'rounded-2xl border border-ods-border content-md:rounded-3xl' : ''} ${!noPadding ? 'p-6 content-md:p-8 content-lg:p-10' : ''}`}
-    >
+    <div className={containerClass}>
       {(title || subtitle) && (
-        <div className="mb-6 content-md:mb-8">
-          {title && <h2 className={`${SECTION_HEADING_CLASS} mb-3 content-md:mb-4`}>{accentSentenceMarks(title)}</h2>}
+        <div className={card ? 'pt-[var(--spacing-system-l)]' : 'mb-6 content-md:mb-8'}>
+          {title && (
+            <h2 className={card ? SECTION_HEADING_CLASS : `${SECTION_HEADING_CLASS} mb-3 content-md:mb-4`}>
+              {accentSentenceMarks(title)}
+            </h2>
+          )}
           {subtitle && <p className="text-ods-text-primary text-h4">{subtitle}</p>}
         </div>
       )}
@@ -283,7 +315,11 @@ export function ContactForm({
             Object.fromEntries(Object.entries(validationErrors).map(([k, v]) => [k, v?.message ?? v])),
           );
         })}
-        className="flex flex-grow flex-col space-y-4 content-md:space-y-6"
+        className={
+          card
+            ? 'flex flex-grow flex-col gap-[var(--spacing-system-l)]'
+            : 'flex flex-grow flex-col space-y-4 content-md:space-y-6'
+        }
         {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}
       >
         {/* Hidden inputs for fields that are required by `ContactSchema`
@@ -308,10 +344,10 @@ export function ContactForm({
         {extraTopField}
 
         {showNameEmailRow && (
-          <div className="grid grid-cols-1 gap-4 content-md:grid-cols-2 content-md:gap-6">
+          <div className={pairRowClass}>
             {showName && (
-              <div className="flex flex-col">
-                <Label htmlFor="name">
+              <div className={fieldClass}>
+                <Label variant={labelVariant} htmlFor="name">
                   Your Name
                   <RequiredMark />
                 </Label>
@@ -333,8 +369,8 @@ export function ContactForm({
               </div>
             )}
             {showEmail && (
-              <div className="flex flex-col">
-                <Label htmlFor="email">
+              <div className={fieldClass}>
+                <Label variant={labelVariant} htmlFor="email">
                   Email
                   <RequiredMark />
                 </Label>
@@ -359,10 +395,12 @@ export function ContactForm({
         )}
 
         {(showCompanySize || showReferralSource) && (
-          <div className="grid grid-cols-1 gap-4 content-md:grid-cols-2 content-md:gap-6">
+          <div className={pairRowClass}>
             {showCompanySize && (
-              <div className="flex flex-col">
-                <Label htmlFor="companySize">Company Size</Label>
+              <div className={fieldClass}>
+                <Label variant={labelVariant} htmlFor="companySize">
+                  Company Size
+                </Label>
                 <Controller
                   control={control}
                   name="companySize"
@@ -393,8 +431,10 @@ export function ContactForm({
               </div>
             )}
             {showReferralSource && (
-              <div className="flex flex-col">
-                <Label htmlFor="referralSource">How did you hear about us?</Label>
+              <div className={fieldClass}>
+                <Label variant={labelVariant} htmlFor="referralSource">
+                  How did you hear about us?
+                </Label>
                 <Controller
                   control={control}
                   name="referralSource"
@@ -428,8 +468,8 @@ export function ContactForm({
         )}
 
         {showHelpCategory && (
-          <div className="flex flex-col">
-            <Label htmlFor="helpCategory">
+          <div className={fieldClass}>
+            <Label variant={labelVariant} htmlFor="helpCategory">
               Choose your main interest
               <RequiredMark />
             </Label>
@@ -465,8 +505,8 @@ export function ContactForm({
         )}
 
         {showMessage && (
-          <div className="flex flex-grow flex-col">
-            <Label htmlFor="message">
+          <div className={card ? `flex-grow ${fieldClass}` : 'flex flex-grow flex-col'}>
+            <Label variant={labelVariant} htmlFor="message">
               Your Message
               <RequiredMark />
             </Label>
@@ -492,39 +532,88 @@ export function ContactForm({
             chat composer and ticket-drawer composer use, so the visual
             chip styling + upload-progress UX are identical everywhere
             attachments appear. */}
-        {attachmentsEnabled && (
-          <div className="flex flex-col gap-2">
-            <ChatAttachmentChipStrip
-              attachments={attachments.attachments}
-              onRemove={attachments.removeAttachment}
-              disabled={isSubmitting}
-            />
-            <div className="flex items-center gap-2">
-              <ChatAttachmentAddButton
-                attachmentsEnabled
-                attachmentsCount={attachments.attachments.length}
-                onAddFiles={attachments.addFiles}
+        {card ? (
+          <>
+            {/* Card: the chips (none, no row) above one actions row — "Attach files"
+                · the footer line · submit in the last quarter on a wide card
+                (Figma's `auto 1fr 1fr 1fr`); on a medium card the footer line
+                sits above Attach (left) and submit (right); narrow, stacked. */}
+            {attachmentsEnabled && (
+              <ChatAttachmentChipStrip
+                attachments={attachments.attachments}
+                onRemove={attachments.removeAttachment}
                 disabled={isSubmitting}
               />
-              <span className="text-ods-text-secondary text-h6">Attach files (optional)</span>
+            )}
+            <div className="flex w-full flex-col gap-[var(--spacing-system-l)] content-md:flex-row content-md:flex-wrap content-md:items-center content-lg:grid content-lg:grid-cols-[auto_1fr_1fr_1fr]">
+              {attachmentsEnabled && (
+                <>
+                  <input {...picker.inputProps} />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    leftIcon={<PlusCircleIcon size={20} />}
+                    onClick={picker.openPicker}
+                    disabled={!picker.canAddMore}
+                    className="w-full content-md:w-auto content-lg:col-start-1"
+                  >
+                    Attach files
+                  </Button>
+                </>
+              )}
+              {footerText && (
+                <p className="text-center text-ods-text-secondary text-h6 content-md:order-first content-md:w-full content-md:text-left content-lg:order-none content-lg:col-span-2 content-lg:col-start-2 content-lg:w-auto content-lg:text-right">
+                  {footerText}
+                </p>
+              )}
+              <Button
+                type="submit"
+                loading={isSubmitting}
+                disabled={isSubmitting || isSuccess || (attachmentsEnabled && attachments.hasInflightUploads)}
+                variant={buttonVariant}
+                className={`w-full content-md:ml-auto content-md:w-auto content-lg:col-start-4 content-lg:ml-0 content-lg:w-full ${buttonClassName}`}
+              >
+                {isSuccess ? submitSuccessLabel : submitLabel}
+              </Button>
             </div>
-          </div>
-        )}
+          </>
+        ) : (
+          <>
+            {attachmentsEnabled && (
+              <div className="flex flex-col gap-2">
+                <ChatAttachmentChipStrip
+                  attachments={attachments.attachments}
+                  onRemove={attachments.removeAttachment}
+                  disabled={isSubmitting}
+                />
+                <div className="flex items-center gap-2">
+                  <ChatAttachmentAddButton
+                    attachmentsEnabled
+                    attachmentsCount={attachments.attachments.length}
+                    onAddFiles={attachments.addFiles}
+                    disabled={isSubmitting}
+                  />
+                  <span className="text-ods-text-secondary text-h6">Attach files (optional)</span>
+                </div>
+              </div>
+            )}
 
-        <div className="mt-auto flex w-full flex-col items-center justify-end gap-4 pt-2 content-md:flex-row content-md:gap-6">
-          {footerText && (
-            <p className="text-center text-ods-text-secondary text-h6 content-md:text-left">{footerText}</p>
-          )}
-          <Button
-            type="submit"
-            loading={isSubmitting}
-            disabled={isSubmitting || isSuccess || (attachmentsEnabled && attachments.hasInflightUploads)}
-            variant={buttonVariant}
-            className={`w-full content-md:w-auto ${buttonClassName}`}
-          >
-            {isSuccess ? submitSuccessLabel : submitLabel}
-          </Button>
-        </div>
+            <div className="mt-auto flex w-full flex-col items-center justify-end gap-4 pt-2 content-md:flex-row content-md:gap-6">
+              {footerText && (
+                <p className="text-center text-ods-text-secondary text-h6 content-md:text-left">{footerText}</p>
+              )}
+              <Button
+                type="submit"
+                loading={isSubmitting}
+                disabled={isSubmitting || isSuccess || (attachmentsEnabled && attachments.hasInflightUploads)}
+                variant={buttonVariant}
+                className={`w-full content-md:w-auto ${buttonClassName}`}
+              >
+                {isSuccess ? submitSuccessLabel : submitLabel}
+              </Button>
+            </div>
+          </>
+        )}
       </form>
     </div>
   );

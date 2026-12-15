@@ -82,8 +82,10 @@ export { SourceActionButton, type SourceActionButtonProps, type SourceActionDens
 export {
   ChatAttachmentAddButton,
   ChatAttachmentChipStrip,
+  useChatAttachmentPicker,
   type ChatAttachmentAddButtonProps,
   type ChatAttachmentChipStripProps,
+  type ChatAttachmentPickerOptions,
 } from './chat-attachment-bar';
 // OpenFrame (Mingo, Fae) attachments: the composer's tile, tray, notes, counter, attach button and drop overlay, and a
 // sent message's files.
