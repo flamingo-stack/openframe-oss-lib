@@ -264,19 +264,22 @@ fn the_version_is_the_family_and_the_release() {
 #[test]
 fn servers_domain_controllers_and_multi_session_are_servers() {
     let cases = [
-        ("WinNT", Some(OsProductType::Workstation)),
-        ("ServerNT", Some(OsProductType::Server)),
-        ("LanmanNT", Some(OsProductType::Server)),
-        ("", None),
+        ("WinNT", "Professional", Some(OsProductType::Workstation)),
+        ("ServerNT", "ServerStandard", Some(OsProductType::Server)),
+        ("ServerNT", "ServerRdsh", Some(OsProductType::Server)),
+        ("LanmanNT", "ServerStandard", Some(OsProductType::Server)),
+        ("", "Professional", None),
     ];
-    for (product_type, expected) in cases {
+    for (product_type, edition, expected) in cases {
         let mut inventory = manageable();
-        inventory.system.as_mut().unwrap().product_type = product_type.into();
+        let system = inventory.system.as_mut().unwrap();
+        system.product_type = product_type.into();
+        system.edition_id = edition.into();
         let gate = windows::manageability(&inventory);
         assert_eq!(
             report(&inventory, &gate).os_product_type,
             expected,
-            "{product_type:?}"
+            "{product_type:?} {edition}"
         );
     }
 }
