@@ -76,6 +76,8 @@ pub struct Gate {
 pub trait UpdateSession {
     fn gate(&mut self) -> Gate;
     /// Ends the pause a user set in Settings: it hides every update. `false` when there is none.
+    /// Windows' own automatic updates are off then. The caller checks first that the device is
+    /// manageable.
     fn lift_pause(&mut self) -> std::io::Result<bool>;
     /// Remembers what it found, so the calls below act on exactly those updates.
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>>;
