@@ -156,6 +156,32 @@ pub struct WindowsInventory {
     pub write_filter: Reading<Option<WriteFilterFacts>>,
 }
 
+impl WindowsInventory {
+    /// Why the readings the gate decides by could not be made: one is enough for it to refuse.
+    pub fn unread(&self) -> Vec<&ReadError> {
+        let (management, reboot) = (&self.management, &self.reboot);
+        [
+            self.system.as_ref().err(),
+            self.write_filter.as_ref().err(),
+            self.bitlocker.as_ref().err(),
+            management.wu_policy.as_ref().err(),
+            management.wu_au_policy.as_ref().err(),
+            management.mdm_update_policies.as_ref().err(),
+            management.mdm_enrollments.as_ref().err(),
+            management.config_mgr_client.as_ref().err(),
+            management.service_start_types.as_ref().err(),
+            management.update_services.as_ref().err(),
+            reboot.wua_reboot_required.as_ref().err(),
+            reboot.wu_reboot_required_key.as_ref().err(),
+            reboot.cbs_reboot_pending.as_ref().err(),
+            reboot.cbs_reboot_in_progress.as_ref().err(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemFacts {
