@@ -15,6 +15,8 @@ import {
   gridCellStyle,
   GridGradient,
   GRID_ROW_HEIGHT,
+  GRID_SCROLLER_CLASS,
+  scrollFocusedIntoView,
   useGridScroll,
   useGridScrollElements,
   type GridLayout,
@@ -207,7 +209,13 @@ export function DataTableGridBody<T = unknown>({
       style={reserve > 0 ? { marginBottom: reserve } : undefined}
     >
       {/* The horizontal scroller. Not an ancestor of the header, which is sticky to the page. */}
-      <div ref={viewportRef} className="overflow-x-auto" onScroll={onViewportScroll}>
+      <div
+        ref={viewportRef}
+        data-grid-scroller
+        className={cn('overflow-x-auto', GRID_SCROLLER_CLASS)}
+        onScroll={onViewportScroll}
+        onFocus={scrollFocusedIntoView}
+      >
         {/* One stable child: the controller watches its size for rows arriving and leaving. */}
         <div>{content}</div>
       </div>

@@ -27,7 +27,6 @@ public class DeviceWipeService {
     private final FleetDeviceRequests fleetDeviceRequests;
     private final DeviceWipeRecorder deviceWipeRecorder;
 
-    // TODO(CU-17tkuw6a582): mdm.wipe and WIPE in mdm.actions, once Machine.mdm is served
     @Audited(action = DEVICE_WIPE, targetId = "#machineId", storeIfUnchanged = true)
     public Machine wipeWindowsDevice(@NotBlank String machineId, @NotBlank String confirmation, @NotBlank String requestedBy) {
         Machine machine = fleetDeviceRequests.requireManagedWindowsDevice(machineId, "Only a managed Windows device can be wiped");

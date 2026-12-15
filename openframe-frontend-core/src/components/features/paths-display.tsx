@@ -220,8 +220,12 @@ export function getOpenFramePaths(platform: OpenFramePathsPlatform): string[] {
 }
 
 /**
- * Doctor command per platform. Run to diagnose installation issues and repair
- * the agent (works even if the agent didn't install correctly).
+ * Placeholder doctor command per platform.
+ *
+ * @deprecated Never worked: it downloads from `github.com/openframe-client`,
+ * which does not exist (GitHub 404), so the client never runs. Build the
+ * doctor command in the app from the tenant's client download step instead.
+ * Will be removed once no consumer imports it.
  */
 export const OPENFRAME_DOCTOR_COMMANDS: Record<OpenFramePathsPlatform, string> = {
   // PowerShell: Invoke-WebRequest / .\openframe-client.exe, mirroring the
@@ -233,7 +237,11 @@ export const OPENFRAME_DOCTOR_COMMANDS: Record<OpenFramePathsPlatform, string> =
 } as const;
 
 /**
- * Get the OpenFrame doctor command for a specific platform
+ * Get the placeholder doctor command for a specific platform.
+ *
+ * @deprecated Returns {@link OPENFRAME_DOCTOR_COMMANDS}, which never worked.
+ * Build the doctor command in the app from the tenant's client download step
+ * instead. Will be removed once no consumer imports it.
  */
 export function getOpenFrameDoctorCommand(platform: OpenFramePathsPlatform): string {
   return OPENFRAME_DOCTOR_COMMANDS[platform];

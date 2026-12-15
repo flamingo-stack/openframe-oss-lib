@@ -3,6 +3,7 @@ use std::path::Path;
 use tracing::{info, warn};
 
 use crate::platform::DirectoryManager;
+#[cfg(target_os = "macos")]
 use crate::service_adapter::{CrossPlatformServiceManager, ServiceConfig};
 use crate::services::tool_connection_service::ToolConnectionService;
 use crate::services::{
@@ -11,8 +12,11 @@ use crate::services::{
     UpdateCleanupService,
 };
 
+#[cfg(target_os = "macos")]
 const SERVICE_NAME: &str = "client";
+#[cfg(target_os = "macos")]
 const DISPLAY_NAME: &str = "OpenFrame Client Service";
+#[cfg(target_os = "macos")]
 const DESCRIPTION: &str = "OpenFrame client service for remote management and monitoring";
 
 /// CLI subcommand the detached process runs to remove the client.
@@ -232,10 +236,10 @@ pub async fn remove_directory_with_retry(path: &Path, max_retries: u32) -> Resul
 /// Attempt to unlock files in a directory by removing read-only attributes
 #[cfg(target_os = "windows")]
 async fn unlock_directory_files(path: &Path) -> Result<()> {
-    use tokio::process::Command;
+    use super::process_command::tokio_command;
 
     // Use attrib command to remove read-only, system, and hidden attributes recursively
-    let output = Command::new("attrib")
+    let output = tokio_command("attrib")
         .args(["-R", "-S", "-H", "/S", "/D"])
         .arg(path)
         .output()
@@ -275,7 +279,7 @@ async fn unlock_directory_files(path: &Path) -> Result<()> {
 /// Force remove a directory using system commands
 #[cfg(target_os = "windows")]
 async fn force_remove_directory(path: &Path) -> Result<()> {
-    use tokio::process::Command;
+    use super::process_command::tokio_command;
 
     info!(
         "Attempting force removal using Windows rd command for: {}",
@@ -288,7 +292,7 @@ async fn force_remove_directory(path: &Path) -> Result<()> {
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
     // Use rd (rmdir) command with force and recursive flags
-    let output = Command::new("cmd")
+    let output = tokio_command("cmd")
         .args(["/C", "rd", "/S", "/Q"])
         .arg(path)
         .output()
@@ -420,19 +424,10 @@ pub async fn uninstall_windows(
     info!("");
 
     info!("Step 1: Stopping and uninstalling Windows service...");
-    let exec_path = std::env::current_exe().context("Failed to get current executable path")?;
-    let config = ServiceConfig {
-        name: SERVICE_NAME.to_string(),
-        display_name: DISPLAY_NAME.to_string(),
-        description: DESCRIPTION.to_string(),
-        exec_path,
-        ..ServiceConfig::default()
-    };
-    let service = CrossPlatformServiceManager::with_config(config);
-
-    match service.uninstall() {
-        Ok(_) => info!("Service uninstalled successfully"),
-        Err(e) => warn!("Service uninstall warning: {} (may not be installed)", e),
+    // The SCM API, not service-manager's sc.exe: this console-less helper can't start sc.exe on a full desktop heap.
+    match crate::platform::system_service::remove_service(crate::service::FULL_SERVICE_NAME).await {
+        Ok(()) => info!("Service uninstalled successfully"),
+        Err(e) => warn!("Service uninstall warning: {e:#} (may not be installed)"),
     }
 
     // After the service stop so a heartbeat can't resurrect the deleted machine record.

@@ -1,5 +1,6 @@
 package com.openframe.gatewayauth;
 
+import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.security.jwt.GatewayVerifiedJwtDecoder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -14,11 +15,16 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
+/**
+ * Servlet security for services behind the gateway: the gateway-verified JWT, method security, and the access
+ * role hierarchy ({@link AccessSecurityConfiguration}), imported here because api, ai-agent and external-api do
+ * not scan {@code com.openframe.security}.
+ */
 @Configuration
 @ConditionalOnClass(HttpSecurity.class)
 @EnableWebSecurity
 @EnableMethodSecurity
-@Import(AccessDeniedExceptionHandler.class)
+@Import({AccessDeniedExceptionHandler.class, AccessSecurityConfiguration.class})
 public class GatewayAuthSecurityConfig {
 
     private static final String ROLES_CLAIM = "roles";

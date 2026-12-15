@@ -1,12 +1,14 @@
 /**
  * The OpenFrame tray's transitions without React: staging a pick, the server's status applied, the waiting files and
- * the wait limit, the failed-read count, the ready files, and the chat's file count beside the server's.
+ * the wait limit, the failed-read count, the ready files, the chat's file count beside the server's, and the files
+ * waiting on a limit checked again when a slot frees.
  */
 
 import { describe, expect, it } from 'vitest';
 import type { OpenFrameAttachmentItem } from '../../../../chat-protocol/attachment-profiles';
 import { OpenFrameAttachmentUploadError } from '../../../../chat-protocol/attachment-uploader';
 import {
+  applyOpenFrameLimitRefill,
   applyOpenFrameServerStatus,
   countOpenFrameStatusFailure,
   isFinalOpenFrameStatus,
@@ -18,6 +20,7 @@ import {
   openFrameChatTallyAt,
   openFrameChatTallyRestored,
   openFrameChatTallySent,
+  openFrameLimitRefills,
   openFrameReadyAttachments,
   openFrameStagedCount,
   openFrameUploadErrorCode,
@@ -65,6 +68,97 @@ describe('stageOpenFrameChecks', () => {
       ['f2', undefined],
       ['f3', 'text/plain'],
     ]);
+  });
+
+  it("marks a file the pick's own limit check refused as waiting for a slot, with its type; no other refusal", () => {
+    let next = 0;
+    const pick = stageOpenFrameChecks(
+      [
+        { file: file('a.csv'), ok: false, error: 'CHAT_LIMIT', mediaType: 'text/csv' },
+        { file: file('b.txt'), ok: false, error: 'MESSAGE_LIMIT', mediaType: 'text/plain' },
+        { file: file('c.exe'), ok: false, error: 'TYPE_NOT_ALLOWED' },
+        { file: file('d.txt'), ok: false, error: 'CHAT_LIMIT' },
+      ],
+      () => `f${(next += 1)}`,
+      () => undefined,
+    );
+
+    expect(pick.queued).toEqual([]);
+    expect(pick.entries.map(([id, entry]) => [id, entry.mediaType, entry.limitRefused])).toEqual([
+      ['f1', 'text/csv', true],
+      ['f2', 'text/plain', true],
+      ['f3', undefined, undefined],
+      ['f4', undefined, undefined],
+    ]);
+    expect(pick.additions.map(({ state, error, mediaType }) => [state, error, mediaType])).toEqual([
+      ['error', 'CHAT_LIMIT', undefined],
+      ['error', 'MESSAGE_LIMIT', undefined],
+      ['error', 'TYPE_NOT_ALLOWED', undefined],
+      ['error', 'CHAT_LIMIT', undefined],
+    ]);
+  });
+});
+
+describe('the files waiting on a limit', () => {
+  const held = (id: string, error: 'CHAT_LIMIT' | 'MESSAGE_LIMIT' = 'CHAT_LIMIT') =>
+    item(id, { state: 'error', error });
+  const tray = [item('a', { state: 'ready' }), held('b'), item('c', { state: 'ready' }), held('d'), held('e')];
+  const waiting = new Set(['b', 'd', 'e']);
+
+  it('leaves them all as they are while no slot is free', () => {
+    expect(openFrameLimitRefills(tray, waiting, { message: 8, chat: 0 })).toEqual({ fit: [], relabel: [] });
+  });
+
+  it('lets in the first one in tray order when one slot frees', () => {
+    expect(openFrameLimitRefills(tray, waiting, { message: 8, chat: 1 })).toEqual({ fit: ['b'], relabel: [] });
+  });
+
+  it('lets in as many as there are slots, in tray order', () => {
+    expect(openFrameLimitRefills(tray, waiting, { message: 8, chat: 2 }).fit).toEqual(['b', 'd']);
+    expect(openFrameLimitRefills(tray, waiting, { message: 8, chat: 5 }).fit).toEqual(['b', 'd', 'e']);
+  });
+
+  it('needs a slot in the message and in the chat', () => {
+    expect(openFrameLimitRefills(tray, waiting, { message: 1, chat: 5 })).toEqual({
+      fit: ['b'],
+      relabel: [
+        ['d', 'MESSAGE_LIMIT'],
+        ['e', 'MESSAGE_LIMIT'],
+      ],
+    });
+  });
+
+  it('labels a file still held by the limit that holds it now, the chat first', () => {
+    const mixed = [held('m', 'MESSAGE_LIMIT'), held('n', 'CHAT_LIMIT')];
+    const ids = new Set(['m', 'n']);
+    // The chat is full though message slots are free: no tile may say the message is.
+    expect(openFrameLimitRefills(mixed, ids, { message: 3, chat: 0 }).relabel).toEqual([['m', 'CHAT_LIMIT']]);
+    expect(openFrameLimitRefills(mixed, ids, { message: 0, chat: 3 }).relabel).toEqual([['n', 'MESSAGE_LIMIT']]);
+    expect(openFrameLimitRefills(mixed, ids, { message: 0, chat: 0 }).relabel).toEqual([['m', 'CHAT_LIMIT']]);
+  });
+
+  it('never touches a refused file that is not waiting: the server refused it', () => {
+    expect(openFrameLimitRefills([held('s'), held('t')], new Set(['t']), { message: 5, chat: 5 })).toEqual({
+      fit: ['t'],
+      relabel: [],
+    });
+  });
+
+  it('sends a file that fits back to uploading with its type and picture, and relabels the rest', () => {
+    const next = applyOpenFrameLimitRefill(
+      [held('b'), held('d', 'MESSAGE_LIMIT'), item('x', { state: 'ready' })],
+      { fit: ['b'], relabel: [['d', 'CHAT_LIMIT']] },
+      new Map([['b', { mediaType: 'image/png', thumbnailUrl: 'blob:b' }]]),
+    );
+    expect(next).toEqual([
+      item('b', { state: 'uploading', progress: 0, error: undefined, mediaType: 'image/png', thumbnailUrl: 'blob:b' }),
+      item('d', { state: 'error', error: 'CHAT_LIMIT' }),
+      item('x', { state: 'ready' }),
+    ]);
+  });
+
+  it('returns the tray itself when nothing changes', () => {
+    expect(applyOpenFrameLimitRefill(tray, { fit: [], relabel: [] }, new Map())).toBe(tray);
   });
 });
 

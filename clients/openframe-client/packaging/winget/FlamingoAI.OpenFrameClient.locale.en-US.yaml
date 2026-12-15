@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: FlamingoAI.OpenFrameClient
-PackageVersion: 1.7.145
+PackageVersion: 1.7.154
 PackageLocale: en-US
 Publisher: Flamingo AI, Inc.
 PublisherUrl: https://openframe.ai/

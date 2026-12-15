@@ -10,9 +10,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Primary;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
@@ -27,14 +29,22 @@ import java.security.GeneralSecurityException;
 @AutoConfiguration(before = NatsAutoConfiguration.class)
 @ConditionalOnClass({Connection.class, NatsAutoConfiguration.class})
 @Conditional(OnNatsAutoConfigurationNotExcluded.class)
-@EnableConfigurationProperties(NatsProperties.class)
+@EnableConfigurationProperties
 public class LazyNatsConnectionAutoConfiguration {
+
+    private static final String NATS_PROPERTIES_PREFIX = "nats.spring";
+
+    @Bean
+    @Primary
+    @ConfigurationProperties(prefix = NATS_PROPERTIES_PREFIX)
+    public TokenLoginNatsProperties tokenLoginNatsProperties(ObjectProvider<NatsAuthTokenSupplier> authTokenSupplier) {
+        return new TokenLoginNatsProperties(authTokenSupplier);
+    }
 
     @Bean
     public Connection natsConnection(NatsProperties properties,
                                      ObjectProvider<ConnectionListener> connectionListener,
-                                     ObjectProvider<ErrorListener> errorListener,
-                                     ObjectProvider<NatsAuthTokenSupplier> authTokenSupplier) {
+                                     ObjectProvider<ErrorListener> errorListener) {
         if (!StringUtils.hasLength(properties.getServer())) {
             return null;
         }
@@ -43,8 +53,7 @@ public class LazyNatsConnectionAutoConfiguration {
             try {
                 ConnectionListener listener = connectionListener.getIfAvailable();
                 ErrorListener errors = errorListener.getIfAvailable();
-                NatsAuthTokenSupplier tokens = authTokenSupplier.getIfAvailable();
-                return buildOptions(properties, listener, errors, tokens);
+                return buildOptions(properties, listener, errors);
             } catch (Exception e) {
                 throw new IllegalStateException("Invalid NATS options", e);
             }
@@ -53,8 +62,7 @@ public class LazyNatsConnectionAutoConfiguration {
 
     static Options buildOptions(NatsProperties properties,
                                 ConnectionListener connectionListener,
-                                ErrorListener errorListener,
-                                NatsAuthTokenSupplier authTokenSupplier) throws IOException, GeneralSecurityException {
+                                ErrorListener errorListener) throws IOException, GeneralSecurityException {
         Options.Builder builder = properties.toOptionsBuilder();
         if (connectionListener != null) {
             builder.connectionListener(connectionListener);
@@ -62,28 +70,7 @@ public class LazyNatsConnectionAutoConfiguration {
         if (errorListener != null) {
             builder.errorListener(errorListener);
         }
-        if (authTokenSupplier != null) {
-            builder.userInfo((char[]) null, null);
-            builder.authHandler(null);
-            builder.tokenSupplier(() -> requiredToken(authTokenSupplier));
-        }
         return builder.build();
-    }
-
-    private static char[] requiredToken(NatsAuthTokenSupplier authTokenSupplier) {
-        char[] token;
-        try {
-            token = authTokenSupplier.get();
-        } catch (RuntimeException e) {
-            log.error("NATS auth token supplier failed", e);
-            throw e;
-        }
-        boolean noToken = token == null || token.length == 0;
-        if (noToken) {
-            log.error("NATS auth token supplier returned no token");
-            throw new IllegalStateException("NATS auth token supplier returned no token");
-        }
-        return token;
     }
 
     @Bean
