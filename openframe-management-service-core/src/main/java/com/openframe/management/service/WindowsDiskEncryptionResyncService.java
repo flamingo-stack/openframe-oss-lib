@@ -1,0 +1,127 @@
+package com.openframe.management.service;
+
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
+import com.openframe.data.document.tool.IntegratedTool;
+import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.mdm.WindowsDiskEncryptionHosts;
+import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import com.openframe.sdk.fleetmdm.FleetMdmClient.DiskEncryptionHosts;
+import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
+import io.micrometer.core.instrument.MeterRegistry;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "openframe.fleet-mdm.disk-encryption-resync.enabled", havingValue = "true")
+public class WindowsDiskEncryptionResyncService {
+
+    private static final String RESYNC_COUNTER = "openframe.fleet_mdm.disk_encryption.resync";
+    private static final String TAG_RESULT = "result";
+
+    private final WindowsDiskEncryptionSettingsRepository settingsRepository;
+    private final WindowsDiskEncryptionHosts windowsDiskEncryptionHosts;
+    private final TenantIdProvider tenantIdProvider;
+    private final MeterRegistry meterRegistry;
+    @Value("${openframe.fleet-mdm.disk-encryption-resync.max-lift}")
+    private final long maxLift;
+    @Value("${openframe.fleet-mdm.disk-encryption-resync.full-resync-after}")
+    private final Duration fullResyncAfter;
+
+    public void resyncIfNeeded(IntegratedTool tool) {
+        if (!FleetApiKeyResolver.hasApiToken(tool) || !tenantIdProvider.isTenantRegistered()) {
+            return;
+        }
+        settingsRepository.findFirstBy()
+                .ifPresent(settings -> resync(tool, FleetApiKeyResolver.apiTokenOf(tool), settings));
+    }
+
+    private void resync(IntegratedTool tool, String apiToken, WindowsDiskEncryptionSettings settings) {
+        List<Long> hostIds = windowsDiskEncryptionHosts.fleetHostIds(settings.getOrganizationIds());
+        String digest = digestOf(hostIds);
+        if (settings.isResynced(digest, Instant.now().minus(fullResyncAfter))) {
+            return;
+        }
+        settings.setGeneration(settings.getGeneration() + 1);
+        save(settings).ifPresent(claimed -> applyInFleet(tool, apiToken, claimed, hostIds, digest));
+    }
+
+    private void applyInFleet(IntegratedTool tool, String apiToken, WindowsDiskEncryptionSettings claimed,
+                              List<Long> hostIds, String digest) {
+        FleetMdmClient fleet = newClient(FleetApiKeyResolver.apiUrlOf(tool), apiToken, tenantIdProvider.getTenantId());
+        if (settledInFleet(fleet, claimed.getGeneration(), hostIds)) {
+            claimed.markResynced(digest, Instant.now());
+            save(claimed);
+        }
+    }
+
+    FleetMdmClient newClient(String apiUrl, String apiToken, String tenantId) {
+        return new FleetMdmClient(apiUrl, apiToken, tenantId);
+    }
+
+    private boolean settledInFleet(FleetMdmClient fleet, long generation, List<Long> hostIds) {
+        try {
+            DiskEncryptionHosts replaced = fleet.replaceHostDiskEncryption(hostIds, generation, maxLift);
+            log.info("Disk encryption resync generation {}: {} hosts required in Fleet, {} added, {} lifted",
+                    generation, replaced.hosts(), replaced.added(), replaced.lifted());
+            count("applied");
+            return true;
+        } catch (FleetMdmApiException failure) {
+            if (failure.getStatusCode() == HttpStatus.CONFLICT.value()) {
+                log.info("Fleet already applied a newer disk encryption save than resync generation {}", generation);
+                count("stale");
+                return false;
+            }
+            if (failure.getStatusCode() != HttpStatus.UNPROCESSABLE_ENTITY.value()) {
+                throw failure;
+            }
+            log.warn("Fleet refused disk encryption resync generation {} with {} hosts (max lift {}): {}; the same set "
+                    + "is not sent again for {}", generation, hostIds.size(), maxLift, failure.getReason(),
+                    fullResyncAfter);
+            count("refused");
+            return true;
+        }
+    }
+
+    private void count(String result) {
+        meterRegistry.counter(RESYNC_COUNTER, TAG_RESULT, result).increment();
+    }
+
+    private Optional<WindowsDiskEncryptionSettings> save(WindowsDiskEncryptionSettings settings) {
+        try {
+            return Optional.of(settingsRepository.save(settings));
+        } catch (OptimisticLockingFailureException | DuplicateKeyException changedMeanwhile) {
+            log.info("Disk encryption settings changed during the resync; the next run reads them again");
+            return Optional.empty();
+        }
+    }
+
+    static String digestOf(List<Long> hostIds) {
+        String joined = hostIds.stream().map(Objects::toString).collect(Collectors.joining(","));
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(joined.getBytes(StandardCharsets.US_ASCII));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException missing) {
+            throw new IllegalStateException("SHA-256 is not available", missing);
+        }
+    }
+}

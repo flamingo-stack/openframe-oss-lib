@@ -3,8 +3,6 @@ package com.openframe.api.service.mdm;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
-import com.openframe.api.dto.device.mdm.MdmActionUnavailableReason;
-import com.openframe.api.dto.device.mdm.MdmDeviceAction;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
 import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.api.dto.device.mdm.MdmPlatform;
@@ -22,9 +20,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DeviceMdmService {
 
-    // TODO(CU-17tkuw6a8d9): UNLOCK and VIEW_RECOVERY_KEY, and NOT_ENCRYPTED for LOCK, once the recovery key is served
-    private static final List<MdmDeviceAction> MENU = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.WIPE);
-
     private final DeviceMdmResponseMapper deviceMdmResponseMapper;
 
     public boolean isMdmPlatform(Machine machine) {
@@ -37,7 +32,7 @@ public class DeviceMdmService {
                 : machine.getMdmEnrollment();
         MdmEnrollmentState state = stateOf(machine);
         MdmStatus status = statusOf(machine, state);
-        List<MdmDeviceActionAvailability> actions = actionsOf(machine, state);
+        List<MdmDeviceActionAvailability> actions = new DeviceMdmMenu(machine).actions();
         LockResponse lock = deviceMdmResponseMapper.toLockResponse(machine.getLock());
         WipeResponse wipe = deviceMdmResponseMapper.toWipeResponse(machine.getWipe());
         return DeviceMdmResponse.builder()
@@ -80,29 +75,5 @@ public class DeviceMdmService {
             return MdmStatus.LOCKED;
         }
         return state.getStatus();
-    }
-
-    private List<MdmDeviceActionAvailability> actionsOf(Machine machine, MdmEnrollmentState state) {
-        MdmActionUnavailableReason reason = unavailableReasonOf(machine, state);
-        boolean available = reason == null;
-        return MENU.stream()
-                .map(action -> new MdmDeviceActionAvailability(action, available, reason))
-                .toList();
-    }
-
-    private MdmActionUnavailableReason unavailableReasonOf(Machine machine, MdmEnrollmentState state) {
-        if (state == MdmEnrollmentState.WIPED) {
-            return MdmActionUnavailableReason.WIPED;
-        }
-        if (state != MdmEnrollmentState.MANAGED) {
-            return MdmActionUnavailableReason.NOT_IN_MDM;
-        }
-        if (machine.hasPendingMdmAction()) {
-            return MdmActionUnavailableReason.ACTION_PENDING;
-        }
-        if (machine.isLocked()) {
-            return MdmActionUnavailableReason.LOCKED;
-        }
-        return null;
     }
 }
