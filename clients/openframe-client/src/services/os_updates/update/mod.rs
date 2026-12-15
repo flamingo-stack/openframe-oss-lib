@@ -213,6 +213,7 @@ pub struct OsUpdater {
     limits: Limits,
     hang: Arc<std::sync::Mutex<Option<Hang>>>,
     on_hung: OnHung,
+    suspended: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 /// A step ran past its limit and keeps its turn until Windows answers, which may be never.
@@ -245,7 +246,19 @@ impl OsUpdater {
             limits: LIMITS,
             hang: Arc::default(),
             on_hung: Arc::new(|| false),
+            suspended: Arc::new(|| false),
         }
+    }
+
+    /// While `suspended` says so the backend refuses the agent, as for a deleted device: no batch
+    /// starts and no unattended restart is made.
+    pub fn held_while(mut self, suspended: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.suspended = Arc::new(suspended);
+        self
+    }
+
+    pub fn suspended(&self) -> bool {
+        (self.suspended)()
     }
 
     pub fn on_hung(mut self, on_hung: OnHung) -> Self {
@@ -301,13 +314,14 @@ impl OsUpdater {
         let ids = unique(ids);
         let installs = self.activity.installs.clone();
         let signals = self.signals.clone();
+        let suspended = self.suspended.clone();
         let held_until = Instant::now().checked_add(self.limits.install_hold);
         let limit = Instant::now() + self.limits.install;
         let deadline = start_before.map_or(limit, |bound| bound.min(limit));
         self.run("install", self.limits.install, move |session| {
             let begin = || {
                 let installing = installs.begin(held_until);
-                (!signals.pending()).then_some(installing)
+                (!signals.pending() && !suspended()).then_some(installing)
             };
             steps::install(session, &ids, accept_eula, &begin, deadline)
         })
@@ -380,7 +394,7 @@ impl OsUpdater {
         self.restart_needed().await?;
         tokio::time::sleep(grace.min(MAX_RESTART_GRACE)).await;
         self.nobody_signed_in()?;
-        if !asking() {
+        if self.suspended() || !asking() {
             return Err(RestartError::Busy);
         }
         self.restart(Duration::ZERO).await

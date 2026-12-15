@@ -2858,7 +2858,6 @@ async fn an_os_update_install_command_is_done_and_sends_one_result_per_update() 
         agent.publisher.clone(),
         agent.store.clone(),
         agent.flush.clone(),
-        Arc::new(|| false),
     )
     .start();
 

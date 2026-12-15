@@ -692,6 +692,7 @@ impl Client {
                         package_upgrades: package_upgrades.view(),
                     },
                 )
+                .held_while(move || install_deactivation.is_suspended())
                 .on_hung(on_hung(queue.clone(), move || {
                     let restart = agent_restart_gate.clone();
                     tokio::spawn(async move { restart.drain_and_request().await });
@@ -716,7 +717,6 @@ impl Client {
                     nats_message_publisher.clone(),
                     result_store.clone(),
                     flush_notify.clone(),
-                    Arc::new(move || install_deactivation.is_suspended()),
                 ),
             }
         });
