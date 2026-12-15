@@ -1,3 +1,4 @@
+// The Command::new ban guards Windows service children only; other platforms and tests never open a console window.
 #![cfg_attr(any(not(windows), test), allow(clippy::disallowed_methods))]
 
 use anyhow::{Context, Result};
