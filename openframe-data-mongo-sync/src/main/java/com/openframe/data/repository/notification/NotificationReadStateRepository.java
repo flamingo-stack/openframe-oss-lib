@@ -99,10 +99,14 @@ public interface NotificationReadStateRepository
     @Update(pipeline = "{ '$set': { 'status': 'ARCHIVED', 'readAt': '$$NOW' } }")
     long archiveUnreadByEntity(NotificationEntityType entityType, String entityId, String tenantId);
 
-    @Query("{ 'tenantId': ?0, 'entityType': ?1, 'entityId': ?2, 'notificationId': { '$in': ?3 }, 'status': 'UNREAD' }")
+    @Query("{ 'tenantId': ?2, 'entityType': ?0, 'entityId': { '$in': ?1 }, 'status': 'UNREAD' }")
+    List<NotificationReadState> findUnreadByEntities(NotificationEntityType entityType, Collection<String> entityIds,
+                                                     String tenantId);
+
+    @Query("{ 'tenantId': ?0, 'entityType': ?1, 'entityId': { '$in': ?2 }, 'notificationId': { '$in': ?3 }, 'status': 'UNREAD' }")
     @Update(pipeline = "{ '$set': { 'status': 'READ', 'readAt': '$$NOW' } }")
-    long markEntityReadForAllRecipients(String tenantId, NotificationEntityType entityType, String entityId,
-                                        Collection<String> notificationIds);
+    long markEntitiesReadForAllRecipients(String tenantId, NotificationEntityType entityType,
+                                          Collection<String> entityIds, Collection<String> notificationIds);
 
     @Query("{ 'tenantId': ?5, 'recipientId': ?0, 'recipientType': ?1, 'entityType': ?2, 'entityId': ?3, 'status': { '$in': ?4 } }")
     List<NotificationReadState> findByRecipientIdAndRecipientTypeAndEntity(String recipientId,

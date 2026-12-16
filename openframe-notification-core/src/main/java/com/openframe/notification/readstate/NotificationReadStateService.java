@@ -145,13 +145,15 @@ public class NotificationReadStateService {
         return archived;
     }
 
-    public long markEntityAsReadForAllRecipients(@NotNull NotificationEntityType entityType, @NotBlank String entityId) {
+    public long markEntitiesAsReadForAllRecipients(@NotNull NotificationEntityType entityType,
+                                                   @NotNull Collection<String> entityIds) {
         String tenantId = tenantIdProvider.getTenantId();
-        List<NotificationReadState> unreadRows = repository.findUnreadByEntity(entityType, entityId, tenantId);
+        List<NotificationReadState> unreadRows = repository.findUnreadByEntities(entityType, entityIds, tenantId);
         if (unreadRows.isEmpty()) {
             return 0L;
         }
-        long flipped = repository.markEntityReadForAllRecipients(tenantId, entityType, entityId, notificationIds(unreadRows));
+        long flipped = repository.markEntitiesReadForAllRecipients(
+                tenantId, entityType, entityIds, notificationIds(unreadRows));
         for (NotificationReadState row : unreadRows) {
             publish(row.getRecipientId(), row.getRecipientType(),
                     List.of(row.getNotificationId()), NotificationReadEvent.Transition.READ);
