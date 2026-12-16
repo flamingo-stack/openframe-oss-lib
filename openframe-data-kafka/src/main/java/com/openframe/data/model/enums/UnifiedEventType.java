@@ -206,6 +206,7 @@ public enum UnifiedEventType {
     IDENTITY_ACCOUNT_MARKED_AS_PERSON(Severity.INFO, "Account marked as a person"),
     IDENTITY_PROFILE_MARKED_NOT_A_PERSON(Severity.INFO, "Profile marked not a person"),
     IDENTITY_POSSIBLE_DUPLICATE_DISMISSED(Severity.INFO, "Possible duplicate dismissed"),
+    IDENTITY_PROFILES_JOINED(Severity.INFO, "Profiles joined"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");

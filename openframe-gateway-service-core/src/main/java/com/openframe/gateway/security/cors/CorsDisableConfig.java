@@ -9,6 +9,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsWebFilter;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 
+import static org.springframework.http.HttpHeaders.CONTENT_DISPOSITION;
+
 /**
  * Configuration to disable CORS restrictions for SaaS Gateway.
  * <p>
@@ -28,6 +30,8 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 )
 public class CorsDisableConfig {
 
+  private static final String INCIDENT_REPORT_ID_HEADER = "X-Incident-Report-Id";
+
   @Bean
   @Primary
   public CorsWebFilter disabledCorsWebFilter() {
@@ -39,6 +43,8 @@ public class CorsDisableConfig {
     config.addAllowedOriginPattern("*");
     config.addAllowedMethod("*");
     config.addAllowedHeader("*");
+    config.addExposedHeader(INCIDENT_REPORT_ID_HEADER);
+    config.addExposedHeader(CONTENT_DISPOSITION);
     config.setMaxAge(3600L);
 
     source.registerCorsConfiguration("/**", config);

@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import static com.openframe.data.integration.support.NotificationFixtures.TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Slf4j
@@ -66,6 +67,7 @@ class NotificationReadStateIndexUsageIT extends BaseMongoIntegrationTest {
     private static final String IDX_RECIPIENT_STATUS  = "recipient_status";
     private static final String IDX_RECIPIENT_CAT_ST  = "recipient_category_status";
 
+    private static final String FIELD_TENANT_ID       = "tenantId";
     private static final String FIELD_RECIPIENT_ID    = "recipientId";
     private static final String FIELD_RECIPIENT_TYPE  = "recipientType";
     private static final String FIELD_NOTIFICATION_ID = "notificationId";
@@ -210,11 +212,12 @@ class NotificationReadStateIndexUsageIT extends BaseMongoIntegrationTest {
     @Test
     @DisplayName("Given a heavily seeded read_states collection, when unreadCountsByCategory aggregation runs (match recipient + status=UNREAD, group by category), then the $match stage hits recipient_category_status — no collscan during group aggregation")
     void unread_counts_by_category_uses_recipient_category_status_index() {
-        var counts = readStateRepository.unreadCountsByCategory(HOT_ADMIN, RecipientType.USER, "test-tenant");
+        var counts = readStateRepository.unreadCountsByCategory(HOT_ADMIN, RecipientType.USER, TENANT_ID);
         assertThat(counts).isNotEmpty();
 
         List<Document> pipeline = List.of(
-                new Document("$match", new Document(FIELD_RECIPIENT_ID, HOT_ADMIN)
+                new Document("$match", new Document(FIELD_TENANT_ID, TENANT_ID)
+                        .append(FIELD_RECIPIENT_ID, HOT_ADMIN)
                         .append(FIELD_RECIPIENT_TYPE, RecipientType.USER.name())
                         .append(FIELD_STATUS, ReadStatus.UNREAD.name())),
                 new Document("$group", new Document("_id", "$" + FIELD_CATEGORY)
@@ -348,6 +351,7 @@ class NotificationReadStateIndexUsageIT extends BaseMongoIntegrationTest {
     private static Document notificationDocument(ObjectId id, String title, String contextType) {
         return new Document()
                 .append("_id", id)
+                .append(FIELD_TENANT_ID, TENANT_ID)
                 .append("severity", "INFO")
                 .append("title", title)
                 .append("createdAt", new Date())
@@ -358,6 +362,7 @@ class NotificationReadStateIndexUsageIT extends BaseMongoIntegrationTest {
                                               String notificationId, ReadStatus status, NotificationCategory category) {
         Document doc = new Document()
                 .append("_id", new ObjectId())
+                .append(FIELD_TENANT_ID, TENANT_ID)
                 .append(FIELD_RECIPIENT_ID, recipientId)
                 .append(FIELD_RECIPIENT_TYPE, recipientType.name())
                 .append(FIELD_NOTIFICATION_ID, notificationId)

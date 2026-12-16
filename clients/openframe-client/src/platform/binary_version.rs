@@ -1,15 +1,12 @@
 use super::binary_writer::set_executable_permissions;
+use super::process_command::tokio_command;
 use crate::utils::version_comparator;
 use semver::Version;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::process::Command;
 use tokio::time::timeout;
 use tracing::warn;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Runs `<binary> --version`; None when it cannot be run, hangs past `limit`, fails or prints no client version.
 pub async fn reported_version(binary: &Path, limit: Duration) -> Option<Version> {
@@ -26,10 +23,8 @@ pub async fn reported_version(binary: &Path, limit: Duration) -> Option<Version>
     )
     .await;
 
-    let mut cmd = Command::new(binary);
+    let mut cmd = tokio_command(binary);
     cmd.arg("--version").stdin(Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
 
     let (status, out) = match timeout(limit, cmd.output()).await {
         Ok(Ok(output)) => (output.status, output.stdout),

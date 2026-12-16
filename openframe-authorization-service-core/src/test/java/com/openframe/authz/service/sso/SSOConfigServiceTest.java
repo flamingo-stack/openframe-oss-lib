@@ -9,11 +9,14 @@ import com.openframe.core.exception.EncryptionException;
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.sso.SSOConfig;
+import com.openframe.core.sso.SsoDomainVerificationProperties;
+import com.openframe.data.document.sso.SsoDomainVerification;
 import com.openframe.data.document.tenant.SSOPerTenantConfig;
 import com.openframe.data.repository.tenant.SSOPerTenantConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +32,7 @@ class SSOConfigServiceTest {
 
     private final SSOPerTenantConfigRepository repository = mock(SSOPerTenantConfigRepository.class);
     private final EncryptionService encryption = tinkEncryption();
+    private final SsoDomainVerificationProperties domainVerification = new SsoDomainVerificationProperties();
     private SSOConfigService service;
 
     @BeforeEach
@@ -37,7 +41,7 @@ class SSOConfigServiceTest {
         google.setDefaultClientId("generic-google");
         google.setDefaultClientSecret("generic-secret");
         MicrosoftSSOProperties microsoft = new MicrosoftSSOProperties();
-        service = new SSOConfigService(repository, encryption, List.of(google, microsoft));
+        service = new SSOConfigService(repository, encryption, List.of(google, microsoft), domainVerification);
         when(repository.findFirstByTenantIdAndProviderAndEnabledTrue(anyString(), anyString())).thenReturn(Optional.empty());
     }
 
@@ -138,6 +142,44 @@ class SSOConfigServiceTest {
                 .isInstanceOf(AuthFlowException.class)
                 .extracting(e -> ((AuthFlowException) e).getCode())
                 .isEqualTo(AuthErrorCode.PASSWORD_LOGIN_DISABLED);
+    }
+
+    private static SSOPerTenantConfig autoProvisioningApp(String clientId, SsoDomainVerification verification) {
+        SSOPerTenantConfig cfg = tenantConfig("google", clientId);
+        cfg.setAutoProvisionUsers(true);
+        cfg.setAllowedDomains(List.of("acme.com"));
+        cfg.setDomainVerifications(verification == null ? null : List.of(verification));
+        return cfg;
+    }
+
+    @Test
+    void shouldSkipAppWhoseDomainIsPendingWhenVerificationIsOn() {
+        domainVerification.setEnabled(true);
+        SSOPerTenantConfig pending = autoProvisioningApp("a", new SsoDomainVerification("acme.com", "token", null));
+        SSOPerTenantConfig verified = autoProvisioningApp("b",
+                new SsoDomainVerification("acme.com", "token", Instant.now()));
+        when(repository.findByAllowedDomainsIn(List.of("acme.com"))).thenReturn(List.of(pending, verified));
+
+        assertThat(service.findAutoProvisionByDomain("acme.com")).containsSame(verified);
+        assertThat(service.effectiveAllowedDomains(pending)).isEmpty();
+    }
+
+    @Test
+    void shouldCountDomainWithoutVerificationEntryWhenVerificationIsOn() {
+        domainVerification.setEnabled(true);
+        SSOPerTenantConfig listedBefore = autoProvisioningApp("a", null);
+        when(repository.findByAllowedDomainsIn(List.of("acme.com"))).thenReturn(List.of(listedBefore));
+
+        assertThat(service.findAutoProvisionByDomain("acme.com")).containsSame(listedBefore);
+    }
+
+    @Test
+    void shouldCountPendingDomainWhileVerificationIsOff() {
+        SSOPerTenantConfig pending = autoProvisioningApp("a", new SsoDomainVerification("acme.com", "token", null));
+        when(repository.findByAllowedDomainsIn(List.of("acme.com"))).thenReturn(List.of(pending));
+
+        assertThat(service.findAutoProvisionByDomain("acme.com")).containsSame(pending);
+        assertThat(service.effectiveAllowedDomains(pending)).containsExactly("acme.com");
     }
 
     @Test

@@ -43,6 +43,13 @@ describe('PersonCell', () => {
     expect(screen.getByText('Unassigned')).toBeTruthy();
     expect(screen.getByText('·')).toBeTruthy();
   });
+  it('draws a component as its second line, on the text line height', () => {
+    render(<PersonCell name="Ada" secondary={<span data-testid="origin">from Coding Hub</span>} />);
+    const origin = screen.getByTestId('origin');
+    expect(origin.textContent).toBe('from Coding Hub');
+    expect(origin.parentElement?.className).toContain('h-[1lh]');
+  });
+
   it('becomes a button when clickable', () => {
     render(<PersonCell name="Ada" onClick={() => {}} actionTitle="Filter by Ada" />);
     expect(screen.getByRole('button', { name: /Ada/ }).getAttribute('title')).toBe('Filter by Ada');

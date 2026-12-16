@@ -6,6 +6,7 @@ import {
   maxPersistedStreamSeq,
   mergeHistoryWithRealtime,
   refetchedFirstPageThread,
+  rowsDrawnDuringRead,
 } from '../history-merge';
 
 interface MessageSpec {
@@ -1059,6 +1060,41 @@ describe('refetchedFirstPageThread', () => {
 
   it('keeps nothing above a row drawn live, which may be a row of the page under another id', () => {
     expect(refetchedFirstPageThread([U0, OPT1, A0, U1], [A0, U1, A1])).toBeNull();
+  });
+});
+
+describe('rowsDrawnDuringRead', () => {
+  const P1 = msg({ id: 'aaaa0010', role: 'user', content: 'from the customer', timestamp: t(1000), streamSeq: 4 });
+  const P2 = msg({ id: 'aaaa0011', role: 'user', content: 'from the technician', timestamp: t(2000), streamSeq: 5 });
+  const liveCustomer = msg({
+    id: 'direct-1',
+    role: 'user',
+    content: 'one more thing',
+    timestamp: t(3000),
+    streamSeq: 6,
+  });
+  const unsent = msg({ id: 'optimistic-1', role: 'user', content: 'on my way', timestamp: t(3100) });
+  const atStart = new Set([P1.id]);
+
+  it('keeps a row the tail drew past what the page reaches, below the page', () => {
+    expect(rowsDrawnDuringRead([P1, liveCustomer], atStart, [P1, P2], 5)).toEqual([liveCustomer]);
+  });
+
+  it('leaves out a row the page reaches by its seq, and every row the thread showed when the read started', () => {
+    const covered = like(liveCustomer, { streamSeq: 5 });
+    expect(rowsDrawnDuringRead([P1, covered], atStart, [P1, P2], 5)).toEqual([]);
+    expect(rowsDrawnDuringRead([P1, liveCustomer], new Set([P1.id, liveCustomer.id]), [P1], 4)).toEqual([]);
+  });
+
+  it('keeps an unconfirmed send unless the page brought a row that says the same', () => {
+    expect(rowsDrawnDuringRead([P1, unsent], atStart, [P1, P2], 5)).toEqual([unsent]);
+    const stored = msg({ id: 'aaaa0012', role: 'user', content: 'on my way', timestamp: t(3200) });
+    expect(rowsDrawnDuringRead([P1, unsent], atStart, [P1, stored], 5)).toEqual([]);
+  });
+
+  it('leaves out a row read from the history, which an older page brought', () => {
+    const older = msg({ id: 'aaaa0001', role: 'user', content: 'older', timestamp: t(10) });
+    expect(rowsDrawnDuringRead([older, P1], atStart, [P1, P2], 5)).toEqual([]);
   });
 });
 

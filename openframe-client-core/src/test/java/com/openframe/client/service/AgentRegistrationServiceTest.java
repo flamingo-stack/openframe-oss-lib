@@ -319,7 +319,7 @@ class AgentRegistrationServiceTest {
 
         // setup is re-run
         verify(registrationTagAssignmentService).assignTags(eq(MACHINE_ID), any());
-        verify(agentRegistrationToolInstallationService).process(eq(MACHINE_ID), any());
+        verify(agentRegistrationToolInstallationService).process(MACHINE_ID);
         verify(agentRegistrationProcessor).postProcessAgentRegistration(machineCaptor.capture(), eq(request));
         assertEquals("new-org", machineCaptor.getValue().getOrganizationId());
         verify(installedAgentService).addInstalledAgent(MACHINE_ID, "openframe-client", "1.0.0", false);

@@ -4,7 +4,7 @@ import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
-import com.openframe.api.service.device.DeviceWipeService;
+import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;

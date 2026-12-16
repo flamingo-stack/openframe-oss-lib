@@ -13,11 +13,11 @@ public record AuditContext(@With AuditActor actor, AuditRequestInfo requestInfo,
         this(actor, requestInfo, parentEventId, parentEventId);
     }
 
-    public AuditContext under(String eventId) {
-        return under(eventId, rootEventId);
+    public AuditContext withParent(String eventId) {
+        return withParent(eventId, rootEventId);
     }
 
-    public AuditContext under(String eventId, String rootOfEvent) {
+    public AuditContext withParent(String eventId, String rootOfEvent) {
         return new AuditContext(actor, requestInfo, eventId, firstNonNull(rootOfEvent, eventId));
     }
 

@@ -43,6 +43,7 @@ export interface ReopenTicketRequestModalProps {
  * the backend picks the target via `requestTicketReopen`; the user only
  * supplies an optional reason and (for Fae-closed tickets) the handoff
  * choice. Presentational — the consumer performs the reopen in `onConfirm`.
+ * The opening sentence follows the rule the backend routes the reopen by.
  */
 export function ReopenTicketRequestModal({
   isOpen,
@@ -68,6 +69,8 @@ export function ReopenTicketRequestModal({
     }
   }
 
+  const toAssistant = showHandoffOption && !handoff;
+
   const handleConfirm = () => {
     if (isPending) return;
     const trimmedReason = reason.trim();
@@ -84,7 +87,9 @@ export function ReopenTicketRequestModal({
       </ModalV2Header>
 
       <p className="text-ods-text-primary text-h4">
-        This ticket will be reopened and the AI assistant will continue helping you.
+        {toAssistant
+          ? 'This ticket will be reopened and the AI assistant will continue helping you.'
+          : 'This ticket will be reopened. A technician will reply when available.'}
       </p>
 
       <div className="w-full">

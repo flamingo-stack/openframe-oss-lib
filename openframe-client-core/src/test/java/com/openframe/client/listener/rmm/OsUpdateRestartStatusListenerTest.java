@@ -45,6 +45,9 @@ class OsUpdateRestartStatusListenerTest {
     private static final String REQUEST_ID = "request-1";
     private static final Instant STORED_BY_NATS = Instant.parse("2026-12-10T08:20:05.120Z");
     private static final String POSTPONED_STATUS = "{\"requestId\":\"request-1\",\"state\":\"POSTPONED\"}";
+    // As the chat sends it.
+    private static final String RESTART_NOW_STATUS = "{\"eventId\":\"event-1\",\"requestId\":\"request-1\","
+            + "\"machineId\":\"machine-1\",\"at\":\"2026-12-14T10:00:00.000Z\",\"state\":\"RESTART_NOW\"}";
     private static final String STATUS_WITH_A_FIELD_THE_BACKEND_DOES_NOT_KNOW =
             "{\"requestId\":\"request-1\",\"state\":\"ASKED\",\"at\":\"yesterday\"}";
 
@@ -120,6 +123,24 @@ class OsUpdateRestartStatusListenerTest {
                 eq(MACHINE_ID), osUpdateRestartStatusMessageCaptor.capture(), eq(STORED_BY_NATS));
         assertThat(osUpdateRestartStatusMessageCaptor.getValue().getState())
                 .isEqualTo(OsUpdateRestartStatusMessage.State.ASKED);
+        verify(message).ack();
+    }
+
+    @Test
+    void handleMessage_restartNowOfTheChat_applied_thenAcked() {
+        // setup
+        stubMessage(SUBJECT, RESTART_NOW_STATUS);
+        stubStoredByNats();
+
+        // execution
+        listener.handleMessage(message);
+
+        // verifications
+        verify(osUpdateRestartPromptService).applyRestartStatus(
+                eq(MACHINE_ID), osUpdateRestartStatusMessageCaptor.capture(), eq(STORED_BY_NATS));
+        assertThat(osUpdateRestartStatusMessageCaptor.getValue())
+                .extracting(OsUpdateRestartStatusMessage::getRequestId, OsUpdateRestartStatusMessage::getState)
+                .containsExactly(REQUEST_ID, OsUpdateRestartStatusMessage.State.RESTART_NOW);
         verify(message).ack();
     }
 
