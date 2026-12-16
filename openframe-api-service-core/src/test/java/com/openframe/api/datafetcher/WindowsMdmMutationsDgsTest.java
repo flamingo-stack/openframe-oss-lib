@@ -10,6 +10,7 @@ import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
+import com.openframe.api.service.mdm.WindowsDiskEncryptionDevices;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -54,6 +55,9 @@ class WindowsMdmMutationsDgsTest {
 
     @MockitoBean
     private DiskEncryptionOrganizations diskEncryptionOrganizations;
+
+    @MockitoBean
+    private WindowsDiskEncryptionDevices windowsDiskEncryptionDevices;
 
     @MockitoBean
     private OrganizationRepository organizationRepository;

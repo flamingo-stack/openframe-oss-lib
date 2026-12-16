@@ -93,7 +93,7 @@ function UsagePanelTrigger({
         <button
           type="button"
           aria-label={label}
-          className="ml-auto flex items-center gap-1 rounded-sm text-ods-text-secondary transition-colors text-h6 hover:text-ods-text-primary focus:outline-none focus-visible:text-ods-text-primary focus-visible:ring-2 focus-visible:ring-ods-accent data-[state=open]:text-ods-text-primary"
+          className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm text-ods-text-secondary transition-colors text-h6 hover:text-ods-text-primary focus:outline-none focus-visible:text-ods-text-primary focus-visible:ring-2 focus-visible:ring-ods-accent data-[state=open]:text-ods-text-primary"
         >
           <span data-accent="mingo" className="flex shrink-0 items-center" aria-hidden>
             <CircularProgress
@@ -125,8 +125,16 @@ function UsagePanelTrigger({
   );
 }
 
-/** The inline row, loaded and loading. */
-const MODEL_DISPLAY_ROW_CLASS = 'flex items-center gap-1 text-h6';
+/**
+ * The inline row, loaded and loading. A size container: the counter reads its width (not the window's), so a narrow chat
+ * column drops the counter's words instead of wrapping it onto a second line, and the model name is what gives way.
+ */
+const MODEL_DISPLAY_ROW_CLASS = '@container flex min-w-0 items-center gap-1 text-h6';
+/**
+ * The counter's words (" context budget"): shown when the row is wide enough for the whole label, read by screen readers
+ * always. The counter itself never wraps, so the row keeps one line and the composer dock one height.
+ */
+const CONTEXT_BUDGET_WORDS_CLASS = 'sr-only @[26rem]:not-sr-only';
 /** The provider's mark: 16px, as the loaded icons. */
 const PROVIDER_ICON_BOX_CLASS = 'flex shrink-0 items-center justify-center';
 
@@ -184,7 +192,7 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
     const labelContent = (
       <>
         {icon && <span className={PROVIDER_ICON_BOX_CLASS}>{icon}</span>}
-        <span className="font-body">{name}</span>
+        <span className="truncate font-body">{name}</span>
       </>
     );
     const label = modelMenu ? (
@@ -222,13 +230,13 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
       <button
         type="button"
         onClick={onModelClick}
-        className="flex items-center gap-1 rounded-sm text-ods-text-secondary transition-colors hover:text-ods-text-primary focus:outline-none focus-visible:text-ods-text-primary focus-visible:ring-2 focus-visible:ring-ods-accent"
+        className="flex min-w-0 items-center gap-1 rounded-sm text-ods-text-secondary transition-colors hover:text-ods-text-primary focus:outline-none focus-visible:text-ods-text-primary focus-visible:ring-2 focus-visible:ring-ods-accent"
       >
         {labelContent}
       </button>
     ) : modelTooltip ? (
       // A tooltip needs one element to anchor to.
-      <span className="flex items-center gap-1">{labelContent}</span>
+      <span className="flex min-w-0 items-center gap-1">{labelContent}</span>
     ) : (
       // Neither: the same two spans the row always had.
       labelContent
@@ -258,7 +266,8 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
       <>
         {usedTokens != null ? formatCount(usedTokens) : '—'}
         {isV2 ? ' / ' : '/'}
-        {budget != null && budget > 0 ? formatCount(budget) : '—'} context budget
+        {budget != null && budget > 0 ? formatCount(budget) : '—'}
+        <span className={CONTEXT_BUDGET_WORDS_CLASS}> context budget</span>
       </>
     );
 
@@ -284,7 +293,9 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="ml-auto opacity-70 text-h6">{tailText(contextWindow)}</span>
+                    <span className="ml-auto shrink-0 whitespace-nowrap opacity-70 text-h6">
+                      {tailText(contextWindow)}
+                    </span>
                   </TooltipTrigger>
                   <TooltipContent side="top" align="end">
                     {CONTEXT_BUDGET_HINT}

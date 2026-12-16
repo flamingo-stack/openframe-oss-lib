@@ -7,6 +7,8 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 
@@ -43,6 +45,22 @@ class OsUpdatePolicyDeviceCheckerTest {
 
         // verifications
         assertThat(assignableMachineIds).containsExactly("machine-9", "machine-1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeviceStatus.class, names = {"ARCHIVED", "PENDING_DELETION", "WIPED"})
+    void selectAssignableMachineIdsAmong_frozenDevice_notAssignable(DeviceStatus deviceStatus) {
+        // setup
+        List<Machine> machines = List.of(machine("machine-1", deviceStatus));
+        List<DeviceOsState> deviceOsStates =
+                List.of(deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
+
+        // execution
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
+                List.of("machine-1"), machines, deviceOsStates);
+
+        // verifications
+        assertThat(assignableMachineIds).isEmpty();
     }
 
     @Test

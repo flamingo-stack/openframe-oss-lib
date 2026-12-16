@@ -1,6 +1,7 @@
 package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.DiskEncryptionResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
@@ -35,6 +36,7 @@ public class DeviceMdmService {
         List<MdmDeviceActionAvailability> actions = new DeviceMdmMenu(machine).actions();
         LockResponse lock = deviceMdmResponseMapper.toLockResponse(machine.getLock());
         WipeResponse wipe = deviceMdmResponseMapper.toWipeResponse(machine.getWipe());
+        DiskEncryptionResponse diskEncryption = deviceMdmResponseMapper.toDiskEncryptionResponse(machine);
         return DeviceMdmResponse.builder()
                 .status(status)
                 .state(state)
@@ -44,8 +46,11 @@ public class DeviceMdmService {
                 .actions(actions)
                 .lock(lock)
                 .wipe(wipe)
+                .diskEncryption(diskEncryption)
                 .enrolledAt(enrollment.getEnrolledAt())
                 .unenrolledAt(enrollment.getUnenrolledAt())
+                .enrollmentError(enrollment.getEnrollmentError())
+                .lastCheckInAt(enrollment.getLastCheckInAt())
                 .build();
     }
 

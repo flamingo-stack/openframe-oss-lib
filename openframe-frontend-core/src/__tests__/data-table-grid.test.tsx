@@ -20,7 +20,7 @@ import {
 } from '../components/ui/data-table/data-table-grid';
 import { DATA_TABLE_ROW_FRAME_CLASS } from '../components/ui/data-table/data-table-row-classes';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
-import { LoadingScope } from '../components/ui/loading-scope';
+import { LoadingWhen } from '../components/ui/loading-scope';
 
 /**
  * The grid layout (`<DataTable layout="grid">`). jsdom has no layout, so what is locked here is the structure and the
@@ -500,9 +500,9 @@ describe('DataTable grid layout', () => {
 
   it('names no column in a page loading scope either, with no loading prop of its own', () => {
     const { container } = render(
-      <LoadingScope bare>
+      <LoadingWhen loading>
         <Grid />
-      </LoadingScope>,
+      </LoadingWhen>,
     );
     expect(gridHeaderMarkup(container).match(/data-grid-header-loading/g)).toHaveLength(2);
   });

@@ -25,6 +25,12 @@ public class OsUpdateRestartPrompt {
     // Null = no deadline: the device restarts when its user does.
     private Instant deadlineAt;
 
+    // The restart deadline and countdown of the policy the deadline above follows: a policy that has others now
+    // holds the restart again.
+    private Long restartDeadlineSeconds;
+
+    private Integer restartCountdownSeconds;
+
     private int postponeCount;
 
     private Instant lastPostponedAt;

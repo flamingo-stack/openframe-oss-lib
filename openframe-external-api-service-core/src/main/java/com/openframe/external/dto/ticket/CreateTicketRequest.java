@@ -1,6 +1,7 @@
 package com.openframe.external.dto.ticket;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -32,6 +33,10 @@ public record CreateTicketRequest(
 
         @Size(max = 20)
         @Schema(description = "Tag ids to assign (see GET /api/v1/tickets/tags)")
-        List<String> tagIds
+        List<String> tagIds,
+
+        @Valid
+        @Schema(description = "PSA reference to keep on the ticket. A reference already on another ticket is rejected with 409.")
+        TicketExternalRefRequest externalRef
 ) {
 }

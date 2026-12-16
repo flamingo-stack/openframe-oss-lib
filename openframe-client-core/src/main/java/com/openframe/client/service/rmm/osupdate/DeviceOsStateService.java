@@ -4,6 +4,7 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,9 @@ public class DeviceOsStateService {
         reportedState.setOsUpdatePolicyId(storedState.getOsUpdatePolicyId());
         reportedState.setRebootPendingSince(rebootPendingSince);
         reportedState.setRestartPrompt(promptEnds ? null : restartPrompt);
+        if (restartPrompt != null && !promptEnds) {
+            osUpdateRestartPromptService.holdDeadlineRestartAgainIfOver(reportedState);
+        }
         deviceOsStateRepository.save(reportedState);
         if (promptEnds) {
             osUpdateRestartPromptService.endPrompt(reportedState.getMachineId(), restartPrompt);

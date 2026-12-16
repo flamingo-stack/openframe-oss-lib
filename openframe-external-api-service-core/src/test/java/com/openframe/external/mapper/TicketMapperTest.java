@@ -13,6 +13,7 @@ import com.openframe.data.document.ticket.EmailTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketAttachment;
 import com.openframe.data.document.ticket.TicketCreationSource;
+import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.document.ticket.TicketOwner;
 import com.openframe.data.document.ticket.TicketOwnerType;
@@ -20,6 +21,8 @@ import com.openframe.data.document.ticket.TicketResolver;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.external.dto.ticket.TicketAttachmentResponse;
+import com.openframe.external.dto.ticket.TicketExternalRefRequest;
+import com.openframe.external.dto.ticket.TicketExternalRefResponse;
 import com.openframe.external.dto.ticket.TicketFilterOptionResponse;
 import com.openframe.external.dto.ticket.TicketFiltersResponse;
 import com.openframe.external.dto.ticket.TicketNoteResponse;
@@ -475,5 +478,30 @@ class TicketMapperTest {
 
     private static TicketStatusDefinition status(String id, TicketStatusKind kind, String name) {
         return TicketStatusDefinition.builder().id(id).kind(kind).name(name).build();
+    }
+
+    @Test
+    void externalRefIsExposedWithItsSystemIdAndUrl() {
+        Ticket ticket = Ticket.builder().id("t-1")
+                .externalRef(new TicketExternalRef("halo", "48213", "https://psa.example/t/48213"))
+                .build();
+
+        TicketResponse response = mapper.toTicketResponse(ticket, TicketRelations.empty());
+
+        assertEquals(new TicketExternalRefResponse("halo", "48213", "https://psa.example/t/48213"), response.getExternalRef());
+    }
+
+    @Test
+    void response_externalRefNullWhenUnset() {
+        TicketResponse response = mapper.toTicketResponse(Ticket.builder().id("t-1").build(), TicketRelations.empty());
+
+        assertNull(response.getExternalRef());
+    }
+
+    @Test
+    void externalRefRequestBecomesTheDomainReference() {
+        assertEquals(new TicketExternalRef("halo", "48213", null),
+                mapper.toExternalRef(new TicketExternalRefRequest("halo", "48213", null)));
+        assertNull(mapper.toExternalRef(null));
     }
 }

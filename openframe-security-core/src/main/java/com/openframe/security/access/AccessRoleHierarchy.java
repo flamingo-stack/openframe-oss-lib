@@ -15,7 +15,7 @@ public class AccessRoleHierarchy {
     public static RoleHierarchy create() {
         RoleHierarchyImpl.Builder builder = RoleHierarchyImpl.withRolePrefix("");
         for (Area area : Area.values()) {
-            if (area.allows(Level.VIEW)) {
+            if (area.canSet(Level.VIEW)) {
                 builder.role(area.permission(Level.MANAGE)).implies(area.permission(Level.VIEW));
             }
         }

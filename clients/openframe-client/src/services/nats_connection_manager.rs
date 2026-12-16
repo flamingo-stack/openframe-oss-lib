@@ -1,5 +1,5 @@
 use crate::services::agent_configuration_service::AgentConfigurationService;
-use crate::services::deactivation_service::DeactivationService;
+use crate::services::deactivation_service::{DeactivationService, SUSPENDED_RECONNECT_DELAY};
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
 use crate::services::{
     AgentAuthService, InitialConfigurationService, MachineIdService, MACHINE_ID_HEADER,
@@ -13,9 +13,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, watch};
 use tokio::time::{interval, timeout, MissedTickBehavior};
 use tracing::{error, info, warn};
-
-/// Reconnect delay while suspended (gone or 403), instead of the 5s storm; reverts to 5s on recovery.
-const SUSPENDED_RECONNECT_DELAY: Duration = Duration::from_secs(5 * 60);
 
 const PROBE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_PROBE_GAP: Duration = Duration::from_secs(45);

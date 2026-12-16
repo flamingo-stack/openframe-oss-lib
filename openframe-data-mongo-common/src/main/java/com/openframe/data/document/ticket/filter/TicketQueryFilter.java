@@ -2,6 +2,7 @@ package com.openframe.data.document.ticket.filter;
 
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.ticket.TicketCreationSource;
+import com.openframe.data.document.ticket.TicketType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -27,9 +28,14 @@ public class TicketQueryFilter {
     private List<String> tagIds;
     private List<String> deviceIds;
     private List<TicketCreationSource> creationSources;
+    private List<TicketType> types;
     private Instant createdAtFrom;
     private Instant createdAtTo;
     private TicketActivityCriteria activity;
     private Boolean escalatedByUser;
     private Boolean hasPendingApproval;
+    private String externalSystem;
+    private String externalId;
+    /** Edited (updatedAt) or with new activity (lastActivityAt) at or after this time. */
+    private Instant updatedFrom;
 }
