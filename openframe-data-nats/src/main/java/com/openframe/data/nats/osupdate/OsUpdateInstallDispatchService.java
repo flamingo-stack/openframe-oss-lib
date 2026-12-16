@@ -6,6 +6,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
@@ -68,9 +69,9 @@ public class OsUpdateInstallDispatchService {
 
     // machineId null = more than one device was asked.
     public List<OsUpdateIdentifiersOfMachine> findSendable(List<OsUpdateIdentifiersOfMachine> waiting,
-                                                           boolean driversLeftOut, String machineId) {
-        Predicate<OsUpdate> allowedOsUpdate = osUpdate -> isAllowedToTechnician(osUpdate, driversLeftOut);
-        List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, allowedOsUpdate);
+                                                           String machineId) {
+        List<OsUpdateIdentifiersOfMachine> allowed =
+                findAllowed(waiting, OsUpdateInstallDispatchService::isAllowedToTechnician);
         List<OsUpdateInstallRequestDevice> commandsOnTheWay = findCommandsOnTheWay(machineId);
         return findReachableNotOnTheWay(allowed, commandsOnTheWay);
     }
@@ -105,21 +106,29 @@ public class OsUpdateInstallDispatchService {
         return dispatch(requestId, createdAt, commands, machineId -> osUpdatePolicy);
     }
 
-    private static boolean isAllowedToTechnician(OsUpdate osUpdate, boolean driversLeftOut) {
+    private static boolean isAllowedToTechnician(OsUpdate osUpdate) {
         if (osUpdate == null) {
             return true;
         }
-        boolean leftOutDriver = driversLeftOut && osUpdate.getUpdateType() == OsUpdateType.DRIVER;
-        return osUpdate.getSkippedAt() == null && !leftOutDriver;
+        return osUpdate.getSkippedAt() == null && !isRefusedByTheAgent(osUpdate);
     }
 
     private static boolean isAllowedToPolicy(OsUpdate osUpdate, Instant releasedBefore) {
-        if (osUpdate == null || osUpdate.getSkippedAt() != null || osUpdate.getUpdateType() == OsUpdateType.DRIVER) {
+        if (osUpdate == null || osUpdate.getSkippedAt() != null || isRefusedByTheAgent(osUpdate)) {
             return false;
         }
         Instant publishedAt = osUpdate.getPublishedAt();
         Instant releasedAt = publishedAt == null ? osUpdate.getFirstSeenAt() : publishedAt;
         return releasedAt != null && releasedAt.isBefore(releasedBefore);
+    }
+
+    // WARNING: the agent never installs these (os_updates/update/plan.rs of the client) and refuses every command
+    // that names them; a change of its rule goes here too.
+    private static boolean isRefusedByTheAgent(OsUpdate osUpdate) {
+        return osUpdate.getUpdateType() == OsUpdateType.DRIVER
+                || osUpdate.getClassification() == OsUpdateClassification.OS_VERSION
+                || Boolean.TRUE.equals(osUpdate.getBrowseOnly())
+                || Boolean.TRUE.equals(osUpdate.getCanRequestUserInput());
     }
 
     private List<OsUpdateIdentifiersOfMachine> findAllowed(List<OsUpdateIdentifiersOfMachine> waiting,

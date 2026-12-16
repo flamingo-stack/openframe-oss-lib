@@ -1301,6 +1301,33 @@ class OsUpdateOnDeviceServiceTest {
                 .containsExactly(OsUpdateOnDeviceStatus.FAILED, null, null, null, EARLIER_INSTALL);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"NOT_OFFERED", "HIDDEN", "EXCLUDED_DRIVER", "EXCLUDED_LICENSE_NOT_ACCEPTED"})
+    void applyInstallResult_failedBecauseTheAgentRefusedTheUpdate_handledAsNotStartedWithoutAFailure(
+            String refusal) {
+        // setup
+        OsUpdateInstallRequestDevice accepted = sentCommandOfMachine(MACHINE_ID);
+        accepted.setStatus(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(accepted));
+        OsUpdateOnDevice installing = installingRow(null, null);
+        stubStoredUpdate(installing);
+        OsUpdateInstallResultMessage refused =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, refusal);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, refused, RESULT_RECEIVED_AT);
+
+        // verifications
+        assertThat(accepted.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_STARTED);
+        verify(osUpdateOnDeviceRepository).save(installing);
+        assertThat(installing)
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getInstallRequestId,
+                        OsUpdateOnDevice::getLastInstallFailedAt, OsUpdateOnDevice::getLastInstallErrorCode)
+                .containsExactly(OsUpdateOnDeviceStatus.NOT_INSTALLED, null, null, null);
+        verifyNoInteractions(osUpdateInstallOutcomeService, notificationEmitter);
+    }
+
     @Test
     void applyInstallResult_notStartedBeforeTheCronMarkedTheUpdate_commandClosedSoItIsNeverMarked() {
         // setup

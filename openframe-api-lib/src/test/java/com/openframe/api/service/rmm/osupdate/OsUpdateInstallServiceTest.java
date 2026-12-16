@@ -290,31 +290,28 @@ class OsUpdateInstallServiceTest {
     }
 
     @Test
-    void installOsUpdates_driverNamed_sentToEveryDeviceItWaitsOn() {
+    void installOsUpdates_driverNamed_throwsBadRequestAndNothingStoredOrDispatched() {
         // setup
         OsUpdateOnDevice waitingOnTheMachine = row(MACHINE_ID, DRIVER_IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
         OsUpdateOnDevice failedOnTheOtherMachine =
                 row(OTHER_MACHINE_ID, DRIVER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED);
         Set<String> identifiers = Set.of(DRIVER_IDENTIFIER);
-        List<String> identifiersOfEachMachine = List.of(DRIVER_IDENTIFIER);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(driver);
         when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
                 OsPlatform.WINDOWS, DRIVER_IDENTIFIER, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, failedOnTheOtherMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(DRIVER_IDENTIFIER, driver));
-        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, BOTH_MACHINES)).thenReturn(BOTH_MACHINES);
-        stubEveryCommandStoredAndCarried();
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, NO_MACHINE)).thenReturn(NO_MACHINE);
 
         // execution
-        osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice, TECHNICIAN_ID);
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice, TECHNICIAN_ID));
 
         // verifications
-        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
-        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
-                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getIdentifiers)
-                .containsExactlyInAnyOrder(
-                        tuple(MACHINE_ID, identifiersOfEachMachine), tuple(OTHER_MACHINE_ID, identifiersOfEachMachine));
+        assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
+        verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
+        verify(deliveryRouter, never()).dispatchAll(anyCollection());
     }
 
     @Test

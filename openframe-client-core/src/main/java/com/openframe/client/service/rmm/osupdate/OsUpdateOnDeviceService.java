@@ -66,6 +66,10 @@ public class OsUpdateOnDeviceService {
     private static final Set<OsUpdateOnDeviceStatus> INSTALLED_STATUSES =
             EnumSet.of(OsUpdateOnDeviceStatus.RESTART_PENDING, OsUpdateOnDeviceStatus.INSTALLED);
 
+    // FAILED with one of these codes: the agent refused the update before Windows tried it, nothing failed.
+    private static final Set<String> REFUSAL_ERROR_CODES = Set.of("NOT_OFFERED", "HIDDEN");
+    private static final String EXCLUSION_ERROR_CODE_PREFIX = "EXCLUDED_";
+
     private static final int PAGE_SIZE = 500;
     private static final Limit PAGE_LIMIT = Limit.of(PAGE_SIZE);
 
@@ -214,7 +218,7 @@ public class OsUpdateOnDeviceService {
     public void applyInstallResult(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage,
                                    Instant receivedAt) {
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
-        if (outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED) {
+        if (outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED || isRefusal(osUpdateInstallResultMessage)) {
             closeNotStarted(machineId, osUpdateInstallResultMessage, receivedAt);
             return;
         }
@@ -227,6 +231,13 @@ public class OsUpdateOnDeviceService {
                 osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
                 () -> log.debug("OS update install result: no row of the command requestId={} machineId={} "
                         + "identifier={}", requestId, machineId, identifier));
+    }
+
+    private static boolean isRefusal(OsUpdateInstallResultMessage osUpdateInstallResultMessage) {
+        String errorCode = osUpdateInstallResultMessage.getErrorCode();
+        boolean failed = osUpdateInstallResultMessage.getOutcome() == OsUpdateInstallResultMessage.Outcome.FAILED;
+        return failed && errorCode != null
+                && (REFUSAL_ERROR_CODES.contains(errorCode) || errorCode.startsWith(EXCLUSION_ERROR_CODE_PREFIX));
     }
 
     private static boolean isOfCommand(OsUpdateOnDevice osUpdateOnDevice, String requestId) {

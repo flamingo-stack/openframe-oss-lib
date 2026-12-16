@@ -149,14 +149,13 @@ public class OsUpdateInstallService {
     }
 
     // The devices an install request sends a command to now, each with the identifiers of its updates: the ones
-    // in one of the statuses, without the skipped updates, without the drivers when no update is named, and
-    // without the updates a command on its way to the device names.
+    // in one of the statuses, without the skipped updates, without the ones the agent refuses (drivers, upgrades,
+    // optional ones), and without the updates a command on its way to the device names.
     private List<OsUpdateIdentifiersOfMachine> findSendable(OsUpdateInstallInput osUpdateInstallInput,
                                                             Set<OsUpdateOnDeviceStatus> statuses) {
         List<OsUpdateIdentifiersOfMachine> waiting = findWaiting(osUpdateInstallInput, statuses);
-        boolean driversLeftOut = osUpdateInstallInput.getOsUpdateId() == null;
         String machineId = osUpdateInstallInput.getMachineId();
-        return osUpdateInstallDispatchService.findSendable(waiting, driversLeftOut, machineId);
+        return osUpdateInstallDispatchService.findSendable(waiting, machineId);
     }
 
     // WARNING: with no device and no update named the whole tenant is asked: it is read as one row per device
