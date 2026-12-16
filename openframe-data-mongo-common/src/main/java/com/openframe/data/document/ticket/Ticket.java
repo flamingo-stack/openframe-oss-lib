@@ -50,6 +50,8 @@ public class Ticket implements TenantScoped {
     private String statusId;
     private TicketStatusKind statusKind;
     private TicketCreationSource creationSource;
+    @Builder.Default
+    private TicketType type = TicketType.SUPPORT_REQUEST;
     private TicketOwner owner;
     // Set only on tickets created from an inbound email; null on every other ticket.
     private TicketEmailOrigin emailOrigin;
