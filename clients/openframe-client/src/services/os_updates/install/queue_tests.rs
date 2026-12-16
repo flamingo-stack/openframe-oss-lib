@@ -39,7 +39,7 @@ fn an_accepted_command_survives_a_restart_until_it_finishes() {
         }
     );
 
-    reloaded.finish("r-1", None).unwrap();
+    reloaded.finish("r-1", None, None).unwrap();
     assert_eq!(InstallQueue::load(path).next().unwrap().request_id, "r-2");
 }
 
@@ -53,7 +53,7 @@ fn a_repeat_attaches_while_pending_and_is_not_run_again_once_finished() {
         queue.accept("m", message("r-1"), 11).unwrap(),
         Accepted::AlreadyPending
     );
-    queue.finish("r-1", None).unwrap();
+    queue.finish("r-1", None, None).unwrap();
     assert_eq!(
         queue.accept("m", message("r-1"), 12).unwrap(),
         Accepted::AlreadyFinished
@@ -68,7 +68,7 @@ fn only_the_latest_finished_requests_are_remembered() {
     for index in 0..=FINISHED_MEMORY {
         let request_id = format!("r-{index}");
         queue.accept("m", message(&request_id), 1).unwrap();
-        queue.finish(&request_id, None).unwrap();
+        queue.finish(&request_id, None, None).unwrap();
     }
 
     assert_eq!(queue.accept("m", message("r-0"), 2).unwrap(), Accepted::New);
@@ -100,12 +100,12 @@ fn a_start_and_the_restarts_are_remembered_across_a_restart() {
     }
 
     queue.mark_started("r-2").unwrap();
-    queue.finish("r-1", at(500)).unwrap();
+    queue.finish("r-1", at(500), None).unwrap();
 
     let reloaded = InstallQueue::load(path);
     assert!(reloaded.next().unwrap().started);
     assert_eq!(reloaded.restarts().owed_until, at(500));
-    reloaded.finish("r-2", None).unwrap();
+    reloaded.finish("r-2", None, None).unwrap();
     assert_eq!(reloaded.restarts().owed_until, at(500), "still owed");
 }
 
@@ -116,7 +116,7 @@ fn the_window_of_the_newest_command_bounds_an_owed_restart() {
     let at = |secs| DateTime::from_timestamp(secs, 0);
 
     for until in [500, 300, 700] {
-        queue.finish("r", at(until)).unwrap();
+        queue.finish("r", at(until), None).unwrap();
         assert_eq!(queue.restarts().owed_until, at(until));
     }
 }
@@ -159,6 +159,33 @@ fn a_file_another_process_held_at_the_start_keeps_its_commands() {
     queue.accept("m", message("r-2"), 1).unwrap();
 
     assert_eq!(queue.next().unwrap().request_id, "r-1");
+}
+
+#[test]
+fn only_a_new_restart_takes_the_place_of_a_prompt_and_it_is_kept_across_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    let queue = InstallQueue::load(path.clone());
+    let prompt = |request_id: &str| Prompt {
+        machine_id: "m".into(),
+        request_id: request_id.into(),
+        event_id: None,
+        sent: false,
+        seen_at: None,
+    };
+    let left = |request_id: &str, asks| {
+        queue.accept("m", message(request_id), 1).unwrap();
+        queue.finish(request_id, None, asks).unwrap();
+        let prompt = InstallQueue::load(path.clone()).prompt();
+        prompt.map(|prompt| prompt.request_id)
+    };
+
+    let still = |request_id| Some(Asks::Still(prompt(request_id)));
+    assert_eq!(left("r-1", still("r-1")).as_deref(), Some("r-1"));
+    assert_eq!(left("r-2", still("r-2")).as_deref(), Some("r-1"));
+    let anew = Some(Asks::Anew(prompt("r-3")));
+    assert_eq!(left("r-3", anew).as_deref(), Some("r-3"));
+    assert_eq!(left("r-4", None).as_deref(), Some("r-3"));
 }
 
 #[test]

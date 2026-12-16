@@ -2803,6 +2803,159 @@ async fn an_unreachable_asset_download_does_not_block_the_repair_of_a_missing_to
     assert_eq!(tool_release.requests().len(), 1);
 }
 
+/// The restart prompt across NATS: the agent asks, a chat answers on the same subject, a backend
+/// answers that with ASK or FORCE. Windows is a fake: nothing restarts.
+#[tokio::test]
+async fn the_restart_prompt_goes_round_the_agent_the_chat_and_the_backend() {
+    use crate::models::{
+        os_update_restart_status_subject, OsUpdateRestartState, OsUpdateRestartStatusMessage,
+    };
+    use crate::platform::os_updates::windows::{Presence, RebootPending};
+    use crate::services::os_updates::install::{InstallQueue, InstallWorker, Prompt};
+    use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World};
+    use crate::services::os_updates::update::updater_over;
+    use crate::utils::{boot_clock, server_clock::ServerClock};
+
+    if !cfg!(target_os = "windows") {
+        return;
+    }
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    let jetstream = async_nats::jetstream::new(agent.tester.clone());
+    jetstream
+        .create_stream(async_nats::jetstream::stream::Config {
+            name: "OS_UPDATE_RESTART_STATUS".into(),
+            subjects: vec!["machine.*.os-update.restart-status".into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let subject = os_update_restart_status_subject(MACHINE);
+    let mut statuses = agent.tester.subscribe(subject.clone()).await.unwrap();
+    agent.tester.flush().await.unwrap();
+
+    let mut world = World::default();
+    world.gate.reboot_pending = RebootPending::Yes;
+    let machine = Arc::new(FakeMachine {
+        session: FakeSession(Arc::new(std::sync::Mutex::new(world))),
+        presence: std::sync::Mutex::new(vec![Ok(Presence::Active)]),
+        ..FakeMachine::default()
+    });
+    let updater = Arc::new(updater_over(machine.clone(), InProgress::default().view()));
+    let queue = Arc::new(InstallQueue::load(agent.dir.path().join("q.json")));
+    agent
+        .launch_command(super::OsUpdateRestartHandler::new(
+            updater.clone(),
+            queue.clone(),
+        ))
+        .await;
+    let clock = ServerClock::default();
+    clock.set(chrono::Utc::now(), boot_clock::now());
+    let chats = Arc::new(AtomicI64::new(0));
+    let woken = chats.clone();
+    InstallWorker::new(
+        queue.clone(),
+        updater,
+        clock,
+        agent.publisher.clone(),
+        agent.store.clone(),
+        agent.flush.clone(),
+        Arc::new(move || {
+            woken.fetch_add(1, Ordering::SeqCst);
+        }),
+    )
+    .start();
+
+    async fn next(statuses: &mut async_nats::Subscriber) -> OsUpdateRestartStatusMessage {
+        let message = timeout(Duration::from_secs(40), statuses.next())
+            .await
+            .expect("a status within the bound")
+            .unwrap();
+        serde_json::from_slice(&message.payload).unwrap()
+    }
+    let answer = |state: OsUpdateRestartState| {
+        let jetstream = jetstream.clone();
+        let subject = subject.clone();
+        async move {
+            let answer = json!({
+                "eventId": uuid::Uuid::new_v4().to_string(),
+                "requestId": "r-1",
+                "machineId": MACHINE,
+                "at": "2026-12-14T10:00:00.000Z",
+                "state": state,
+            });
+            jetstream
+                .publish(subject, serde_json::to_vec(&answer).unwrap().into())
+                .await
+                .unwrap()
+                .await
+                .unwrap();
+        }
+    };
+    let restart = |dispatch_id: &str, mode: &str| {
+        json!({
+            "delivery": {
+                "type": "OS_UPDATE_RESTART",
+                "targetId": "r-1",
+                "dispatchId": dispatch_id,
+            },
+            "requestId": "r-1",
+            "mode": mode,
+            "countdownSeconds": 0,
+        })
+    };
+
+    // An install left an update waiting for a restart.
+    queue
+        .set_prompt(Some(Prompt {
+            machine_id: MACHINE.into(),
+            request_id: "r-1".into(),
+            event_id: None,
+            sent: false,
+            seen_at: None,
+        }))
+        .unwrap();
+    let asked = next(&mut statuses).await;
+    assert_eq!(
+        (asked.state, asked.restart_now, asked.request_id.as_str()),
+        (OsUpdateRestartState::Asked, Some(true), "r-1")
+    );
+    assert_eq!(chats.load(Ordering::SeqCst), 1, "started before the ASKED");
+
+    // The chat: Later. The backend answers it a day later with ASK; the agent asks again at once.
+    answer(OsUpdateRestartState::Postponed).await;
+    assert_eq!(
+        next(&mut statuses).await.state,
+        OsUpdateRestartState::Postponed,
+        "no copy of the ASKED after the answer"
+    );
+    agent
+        .send_to(
+            super::OsUpdateRestartHandler::subject(MACHINE),
+            restart("ask-1", "ASK"),
+        )
+        .await;
+    agent.expect("ask-1", DeliveryResult::Acked).await;
+    agent.expect("ask-1", DeliveryResult::Done).await;
+    let asked_again = next(&mut statuses).await;
+    assert_eq!(asked_again.state, OsUpdateRestartState::Asked);
+    assert_ne!(asked_again.event_id, asked.event_id);
+    assert!(machine.restart.lock().unwrap().is_empty());
+
+    // The chat: Restart now. The backend answers it with FORCE; Windows is asked, with the warning.
+    answer(OsUpdateRestartState::RestartNow).await;
+    agent
+        .send_to(
+            super::OsUpdateRestartHandler::subject(MACHINE),
+            restart("force-1", "FORCE"),
+        )
+        .await;
+    agent.expect("force-1", DeliveryResult::Acked).await;
+    agent.expect("force-1", DeliveryResult::Done).await;
+    assert_eq!(*machine.restart.lock().unwrap(), [Duration::from_secs(60)]);
+}
+
 /// An install command across NATS: taken in, answered, then one result per update through the
 /// outbox. Windows is a fake: nothing is installed.
 #[tokio::test]
@@ -2858,6 +3011,7 @@ async fn an_os_update_install_command_is_done_and_sends_one_result_per_update() 
         agent.publisher.clone(),
         agent.store.clone(),
         agent.flush.clone(),
+        Arc::new(|| {}),
     )
     .start();
 

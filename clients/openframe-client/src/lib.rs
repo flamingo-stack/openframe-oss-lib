@@ -674,6 +674,7 @@ impl Client {
         });
         let agent_restart_gate = restart_gate.clone();
         let install_deactivation = deactivation_service.clone();
+        let chat_tool_run_manager = tool_run_manager.clone();
         let os_update_install = os_patching_enabled.then(|| {
             let queue = Arc::new(InstallQueue::load(
                 directory_manager
@@ -722,6 +723,17 @@ impl Client {
                     nats_message_publisher.clone(),
                     result_store.clone(),
                     flush_notify.clone(),
+                    Arc::new(move || {
+                        let tool_run_manager = chat_tool_run_manager.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = tool_run_manager
+                                .ensure_gui_app_running(crate::models::CHAT_TOOL_AGENT_ID)
+                                .await
+                            {
+                                warn!("Failed to start the chat app for a restart prompt: {:#}", e);
+                            }
+                        });
+                    }),
                 ),
             }
         });

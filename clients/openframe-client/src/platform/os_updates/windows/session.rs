@@ -110,8 +110,28 @@ pub trait Machine: Send + Sync {
     /// Asks Windows to restart after `grace`; a shutdown already scheduled is left as it is.
     fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartFailure>;
     fn presence(&self) -> Reading<Presence>;
+    /// In how many sessions someone is signed in.
+    fn signed_in(&self) -> Reading<usize>;
     /// `None`: a product type Windows does not write.
     fn is_server(&self) -> Reading<Option<bool>>;
+}
+
+#[cfg(target_os = "windows")]
+fn sessions_unread(error: windows::core::Error) -> super::model::ReadError {
+    super::model::ReadError {
+        step: "WTSEnumerateSessionsW",
+        hresult: Some(error.code().0),
+        message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn no_sessions() -> super::model::ReadError {
+    super::model::ReadError {
+        step: "WTS",
+        hresult: None,
+        message: "Windows sessions exist on Windows only".to_string(),
+    }
 }
 
 /// The device the agent runs on.
@@ -145,20 +165,22 @@ impl Machine for System {
 
     #[cfg(target_os = "windows")]
     fn presence(&self) -> Reading<Presence> {
-        crate::platform::user_session::presence().map_err(|error| super::model::ReadError {
-            step: "WTSQuerySessionInformationW",
-            hresult: Some(error.code().0),
-            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
-        })
+        crate::platform::user_session::presence().map_err(sessions_unread)
     }
 
     #[cfg(not(target_os = "windows"))]
     fn presence(&self) -> Reading<Presence> {
-        Err(super::model::ReadError {
-            step: "WTS",
-            hresult: None,
-            message: "Windows sessions exist on Windows only".to_string(),
-        })
+        Err(no_sessions())
+    }
+
+    #[cfg(target_os = "windows")]
+    fn signed_in(&self) -> Reading<usize> {
+        crate::platform::user_session::signed_in().map_err(sessions_unread)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn signed_in(&self) -> Reading<usize> {
+        Err(no_sessions())
     }
 
     #[cfg(target_os = "windows")]

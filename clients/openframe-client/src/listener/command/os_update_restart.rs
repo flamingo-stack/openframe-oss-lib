@@ -3,22 +3,23 @@ use std::sync::Arc;
 use chrono::Utc;
 use sysinfo::System;
 use tokio::time::Duration;
-use tracing::info;
+use tracing::{error, info};
 
 use super::{Begin, CommandHandler, Outcome};
 use crate::models::{
     DeliveryRef, OsUpdateRestartMessage, OsUpdateRestartMode, OS_UPDATE_RESTART_KIND,
 };
-use crate::services::os_updates::install::{ForcedRestart, InstallQueue};
+use crate::services::os_updates::install::{ForcedRestart, InstallQueue, Prompt};
 use crate::services::os_updates::update::{OsUpdater, RestartAnswer, RestartError};
 
 /// The least warning before a restart: a user may have unsaved work, and the delivery's result
 /// has to leave first.
 const MIN_COUNTDOWN: Duration = Duration::from_secs(60);
 
-/// Restarts Windows for its installed updates, whoever is signed in: a technician or the
-/// policy's deadline asked for it. One that would cut off the agent's work, or comes while Windows
-/// cannot be read, is written down for the install worker; its delivery is DONE then.
+/// FORCE restarts Windows for its installed updates, whoever is signed in: a technician, the
+/// policy's deadline or the user's own Restart now asked for it. One that would cut off the agent's
+/// work, or comes while Windows cannot be read, is written down for the install worker; its delivery
+/// is DONE then. ASK has the user asked again.
 #[derive(Clone)]
 pub struct OsUpdateRestartHandler {
     updater: Arc<OsUpdater>,
@@ -28,6 +29,13 @@ pub struct OsUpdateRestartHandler {
 impl OsUpdateRestartHandler {
     pub fn new(updater: Arc<OsUpdater>, queue: Arc<InstallQueue>) -> Self {
         Self { updater, queue }
+    }
+
+    /// The backend asks no more after a restart order: the agent does, if Windows is not restarted.
+    fn ask_again(&self) {
+        if let Err(e) = self.queue.ask_again() {
+            error!("Cannot write down that the user is asked again: {e:#}");
+        }
     }
 
     async fn restart(&self, command: &OsUpdateRestartMessage) -> Outcome {
@@ -54,12 +62,18 @@ impl OsUpdateRestartHandler {
                 };
                 self.queue.force(waits).into()
             }
-            Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
-            | Err(RestartError::NotNeeded) => Outcome::Done,
-            Ok(RestartAnswer::ShutdownScheduled) => {
-                Outcome::Failed("another shutdown is already scheduled".to_string())
+            Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway) => {
+                self.ask_again();
+                Outcome::Done
             }
-            Err(error) => Outcome::Failed(format!("not restarted: {error:?}")),
+            Err(RestartError::NotNeeded) => Outcome::Done,
+            refused => {
+                self.ask_again();
+                Outcome::Failed(match refused {
+                    Ok(_) => "another shutdown is already scheduled".to_string(),
+                    Err(error) => format!("not restarted: {error:?}"),
+                })
+            }
         }
     }
 }
@@ -80,7 +94,7 @@ impl CommandHandler for OsUpdateRestartHandler {
 
     async fn run(
         &self,
-        _machine_id: &str,
+        machine_id: &str,
         _delivery: &DeliveryRef,
         command: Self::Command,
         _guard: (),
@@ -92,6 +106,16 @@ impl CommandHandler for OsUpdateRestartHandler {
         }
         match command.mode {
             OsUpdateRestartMode::Force => self.restart(&command).await,
+            OsUpdateRestartMode::Ask => {
+                let prompt = Prompt {
+                    machine_id: machine_id.to_string(),
+                    request_id: command.request_id,
+                    event_id: None,
+                    sent: false,
+                    seen_at: None,
+                };
+                self.queue.set_prompt(Some(prompt)).into()
+            }
             mode => Outcome::NotSupported(format!("restart mode {mode:?}")),
         }
     }

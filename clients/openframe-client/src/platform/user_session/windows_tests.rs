@@ -66,6 +66,13 @@ fn homes_are_the_user_accounts_with_a_profile_path() {
 }
 
 #[test]
+fn a_locked_session_is_signed_in_and_an_empty_one_is_not() {
+    use Presence::{Active, Away, Nobody};
+    assert_eq!(count_signed_in([Nobody, Active, Away]), 2);
+    assert_eq!(count_signed_in([Nobody]), 0);
+}
+
+#[test]
 fn a_session_that_ended_does_not_count() {
     let mut own = 0;
     unsafe { ProcessIdToSessionId(std::process::id(), &mut own) }.unwrap();

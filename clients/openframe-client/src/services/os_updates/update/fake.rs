@@ -269,6 +269,8 @@ pub(crate) struct FakeMachine {
     pub(crate) panics: bool,
     /// What each read of who is signed in answers, the last one from then on; empty: nobody.
     pub(crate) presence: Mutex<Vec<Reading<Presence>>>,
+    /// `None`: one.
+    pub(crate) signed_in: Option<Reading<usize>>,
     /// `None`: a workstation.
     pub(crate) server: Option<Reading<Option<bool>>>,
 }
@@ -287,6 +289,10 @@ impl Machine for FakeMachine {
     fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartFailure> {
         self.restart.lock().unwrap().push(grace);
         self.restart_answer.unwrap_or(Ok(RestartAnswer::Started))
+    }
+
+    fn signed_in(&self) -> Reading<usize> {
+        self.signed_in.clone().unwrap_or(Ok(1))
     }
 
     fn is_server(&self) -> Reading<Option<bool>> {

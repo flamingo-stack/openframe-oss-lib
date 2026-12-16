@@ -46,10 +46,40 @@ struct Saved {
     #[serde(default)]
     restarts: Restarts,
     #[serde(default)]
+    prompt: Option<Prompt>,
+    #[serde(default)]
     forced: Option<ForcedRestart>,
     /// When the agent last restarted because Windows hung.
     #[serde(default)]
     hang_restart: Option<DateTime<Utc>>,
+}
+
+/// A user of the device is owed the restart prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Prompt {
+    pub machine_id: String,
+    /// The command it is for.
+    pub request_id: String,
+    /// The ASKED the backend gets for it; one per prompt, so that a chat shows it once.
+    #[serde(default)]
+    pub event_id: Option<String>,
+    /// The backend has the ASKED: the policy's deadline runs.
+    #[serde(default)]
+    pub sent: bool,
+    /// When it was shown while someone worked at the device. Asking again is the backend's ASK,
+    /// after the user's Later; the agent shows it again only long after.
+    #[serde(default)]
+    pub seen_at: Option<DateTime<Utc>>,
+}
+
+/// The prompt a finished command leaves to be asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asks {
+    /// An update of it waits for a restart: asked in place of any prompt owed before.
+    Anew(Prompt),
+    /// Windows waited for a restart before it, as it may for every command until then: a prompt
+    /// owed already asks for that one.
+    Still(Prompt),
 }
 
 /// A restart the backend ordered whoever is signed in, which waits for work it would cut off.
@@ -187,7 +217,12 @@ impl InstallQueue {
 
     /// Its results are in the outbox: the command is done. `restart_until`: an update of it waits
     /// for a restart the agent may make until then.
-    pub fn finish(&self, request_id: &str, restart_until: Option<DateTime<Utc>>) -> Result<()> {
+    pub fn finish(
+        &self,
+        request_id: &str,
+        restart_until: Option<DateTime<Utc>>,
+        asks: Option<Asks>,
+    ) -> Result<()> {
         self.change(&mut *self.state()?, |saved| {
             saved
                 .pending
@@ -197,7 +232,54 @@ impl InstallQueue {
             let over = saved.finished.len().saturating_sub(FINISHED_MEMORY);
             saved.finished.drain(..over);
             saved.restarts.owed_until = restart_until.or(saved.restarts.owed_until);
+            match asks {
+                Some(Asks::Anew(prompt)) => saved.prompt = Some(prompt),
+                Some(Asks::Still(prompt)) => {
+                    saved.prompt.get_or_insert(prompt);
+                }
+                None => {}
+            }
         })
+    }
+
+    pub fn prompt(&self) -> Option<Prompt> {
+        self.state().ok()?.saved.prompt.clone()
+    }
+
+    /// Writes `next` only while `current` is the prompt on disk: an ASK command that came meanwhile
+    /// stays. `Ok(false)` then. Wakes nobody: the worker's own writes.
+    pub fn replace_prompt(&self, current: &Prompt, next: Option<Prompt>) -> Result<bool> {
+        let mut state = self.state()?;
+        if state.saved.prompt.as_ref() != Some(current) {
+            return Ok(false);
+        }
+        self.change(&mut state, |saved| saved.prompt = next)?;
+        Ok(true)
+    }
+
+    pub fn set_prompt(&self, prompt: Option<Prompt>) -> Result<()> {
+        self.change(&mut *self.state()?, |saved| saved.prompt = prompt)?;
+        self.changed.notify_one();
+        Ok(())
+    }
+
+    /// The prompt owed, if any, is asked anew once no restart is coming: the chat took it down for one
+    /// that was refused, or that someone may still cancel. It is dropped when the restart came.
+    pub fn ask_again(&self) -> Result<()> {
+        let mut state = self.state()?;
+        if state.saved.prompt.is_none() {
+            return Ok(());
+        }
+        self.change(&mut state, |saved| {
+            if let Some(prompt) = &mut saved.prompt {
+                prompt.event_id = None;
+                prompt.sent = false;
+                prompt.seen_at = None;
+            }
+        })?;
+        drop(state);
+        self.changed.notify_one();
+        Ok(())
     }
 
     pub fn forced(&self) -> Option<ForcedRestart> {

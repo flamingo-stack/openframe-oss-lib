@@ -409,6 +409,7 @@ impl OsUpdater {
         self.restart(grace).await
     }
 
+    /// `Err(NotNeeded)`: Windows waits for no restart.
     pub async fn restart_needed(&self) -> Result<(), RestartError> {
         let needed = self
             .run("restart-check", self.limits.states, |session| {
@@ -425,6 +426,23 @@ impl OsUpdater {
                 Err(RestartError::Unreadable)
             }
         }
+    }
+
+    /// A restart the agent asked Windows for is due within the hour.
+    pub fn restart_coming(&self) -> bool {
+        self.signals.windows_restart.is_pending()
+    }
+
+    /// Someone works at the device now: not locked, not disconnected, and read.
+    pub fn someone_at_work(&self) -> bool {
+        matches!(self.machine.presence(), Ok(Presence::Active))
+    }
+
+    /// Whether the user at the device may restart it: never a server, and not under someone else,
+    /// whose programs the restart would close. What the agent cannot tell counts against it.
+    pub fn user_may_restart(&self) -> bool {
+        matches!(self.machine.is_server(), Ok(Some(false)))
+            && matches!(self.machine.signed_in(), Ok(0 | 1))
     }
 
     fn nobody_signed_in(&self) -> Result<(), RestartError> {
