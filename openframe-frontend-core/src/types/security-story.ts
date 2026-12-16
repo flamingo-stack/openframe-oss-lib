@@ -244,5 +244,37 @@ export interface SecurityStoryListResponse {
  * from a client module, a server component receives a client reference instead of the number.
  */
 export const SECURITY_STORIES_PAGE_SIZE = 8;
+/** One exploited-flaws list's entry for a CVE (CISA's or VulnCheck's list of flaws criminals are using). */
+export interface SecurityStoryCveListing {
+  /** Who keeps the list ("CISA", "VulnCheck"). */
+  list: string;
+  /** The flaw's name on the list. */
+  name: string;
+  vendor: string | null;
+  product: string | null;
+  /** The list's one technical sentence about it. */
+  summary: string | null;
+  /** When the list added it: the day criminals were known to use it. */
+  addedAt: string | null;
+  /** The entry on the list's own site. */
+  url: string | null;
+}
+
+/**
+ * A CVE's page (`GET <stories endpoint>/cves/<CVE id>`): what the exploited-flaws lists say about it and the published
+ * stories that cite it. A CVE no published story cites has no page.
+ */
+export interface SecurityStoryCve {
+  cveId: string;
+  /** What the exploited-flaws lists say, the most trusted first; empty when none lists it. */
+  listings: SecurityStoryCveListing[];
+  /** The published stories that cite it, as every story list orders them, one page. */
+  stories: SecurityStorySummary[];
+  /** How many published stories cite it (more than `stories` holds only past one page). */
+  storyCount: number;
+  /** The ids of those stories this week's recap sends; empty on a host with no recap. */
+  inRecap: string[];
+}
+
 /** The document type a story is, in every registry (cards, routes, chat). */
 export const SECURITY_STORY_DOCUMENT_TYPE = 'security_advisory';

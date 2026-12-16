@@ -68,6 +68,11 @@ export function securityStoryCvePath(cveId: string, basePath: string = SECURITY_
   return `${basePath}/${encodeURIComponent(cveId)}`;
 }
 
+/** Where a CVE's page reads its data: under the host's story API (`<endpoint>/cves/<CVE id>`). */
+export function securityStoryCveApiPath(endpoint: string, cveId: string): string {
+  return `${endpoint}/cves/${encodeURIComponent(cveId)}`;
+}
+
 /** A CVE's entry in the US National Vulnerability Database (NVD), the official record a CVE page links to. */
 export function nvdCveUrl(cveId: string): string {
   return `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`;
