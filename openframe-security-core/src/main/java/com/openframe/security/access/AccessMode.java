@@ -2,6 +2,8 @@ package com.openframe.security.access;
 
 import java.util.Locale;
 
+import static org.springframework.util.StringUtils.hasText;
+
 /**
  * How a service uses the access resolver ({@code openframe.access.mode}). One key in the shared base config, so
  * every service runs the same mode and a person has the same rights everywhere.
@@ -19,7 +21,7 @@ public enum AccessMode {
 
     /** The configured value, case-insensitive; blank is {@link #OFF}. */
     public static AccessMode parse(String value) {
-        if (value == null || value.isBlank()) {
+        if (!hasText(value)) {
             return OFF;
         }
         return valueOf(value.trim().toUpperCase(Locale.ROOT));

@@ -85,12 +85,14 @@ public class AccessMapper {
      * nothing (403) instead of being signed out in a loop (401).
      */
     private static AccessLevels customLevels(String tenantId, String roleId, RoleLookup roles) {
-        Optional<Role> custom = roles.byId(tenantId, roleId);
-        if (custom.isEmpty()) {
-            log.error("Role {} of tenant {} does not exist; its holders get no access", roleId, tenantId);
-            return AccessLevels.none();
-        }
-        return parse(custom.get().getLevels(), AccessLevels.none());
+        return roles.byId(tenantId, roleId)
+                .map(custom -> parse(custom.getLevels(), AccessLevels.none()))
+                .orElseGet(() -> missingRoleLevels(tenantId, roleId));
+    }
+
+    private static AccessLevels missingRoleLevels(String tenantId, String roleId) {
+        log.error("Role {} of tenant {} does not exist; its holders get no access", roleId, tenantId);
+        return AccessLevels.none();
     }
 
     /** Stored area and level names laid over {@code base}. */

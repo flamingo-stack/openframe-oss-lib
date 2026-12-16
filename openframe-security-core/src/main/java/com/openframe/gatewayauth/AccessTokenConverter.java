@@ -73,8 +73,11 @@ class AccessTokenConverter implements Converter<Jwt, AbstractAuthenticationToken
             return List.of();
         }
         return roles.stream()
-                .filter(role -> LegacyRoles.ADMIN.equals(role) || LegacyRoles.OWNER.equals(role)
-                        || LegacyRoles.AGENT.equals(role))
+                .filter(AccessTokenConverter::isLegacyRole)
                 .toList();
+    }
+
+    private static boolean isLegacyRole(String role) {
+        return LegacyRoles.ADMIN.equals(role) || LegacyRoles.OWNER.equals(role) || LegacyRoles.AGENT.equals(role);
     }
 }
