@@ -21,6 +21,16 @@ const EARLY_EXIT_OUTPUT_CHARS: usize = 1000;
 /// Launch PowerShell updater script on Windows with the already-extracted binary
 /// Uses CREATE_NO_WINDOW flag to run detached from console
 pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
+    let (child, output_path) = start(&params, script_invocation(&params)).await?;
+    Ok(watch(
+        child,
+        output_path,
+        params.stop_claim_path,
+        Duration::from_secs(UPDATER_SERVICE_STOP_TIMEOUT_SECS),
+    ))
+}
+
+async fn start(params: &UpdaterParams, invocation: String) -> Result<(Child, PathBuf)> {
     info!("Launching Windows PowerShell updater");
 
     let ps_path = get_powershell_path();
@@ -46,7 +56,7 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         .arg("-NoProfile")
         .arg("-NonInteractive")
         .arg("-Command")
-        .arg(script_invocation(&params));
+        .arg(invocation);
     let mut child = command
         .spawn()
         .context("Failed to spawn PowerShell updater")?;
@@ -81,18 +91,26 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         return Err(e).context("Failed to pass the updater script to PowerShell");
     }
 
+    Ok((child, output_path))
+}
+
+fn watch(
+    child: Child,
+    output_path: PathBuf,
+    stop_claim_path: PathBuf,
+    limit: Duration,
+) -> LaunchedUpdater {
     let (report_left_running, left_running) = oneshot::channel();
     let exit = tokio::spawn(watch_exit(
         child,
         output_path,
-        params.stop_claim_path,
-        Duration::from_secs(UPDATER_SERVICE_STOP_TIMEOUT_SECS),
+        stop_claim_path,
+        limit,
         report_left_running,
     ));
-
-    Ok(LaunchedUpdater {
+    LaunchedUpdater {
         exit_watch: Some(ExitWatch { exit, left_running }),
-    })
+    }
 }
 
 /// Runs the script read from stdin with the updater's named parameters, each a single-quoted literal.
@@ -211,4 +229,4 @@ async fn watch_exit(
 
 #[cfg(test)]
 #[path = "windows_tests.rs"]
-mod tests;
+pub(super) mod tests;

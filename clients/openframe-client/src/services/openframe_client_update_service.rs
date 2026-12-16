@@ -406,6 +406,10 @@ impl OpenFrameClientUpdateService {
         tokio::spawn(async move {
             let _guard = guard;
             if exit_watch.left_running.await.is_ok() {
+                error!(
+                    "Updater for {} is stuck and left running: resuming the tools, but until it exits or the service restarts, client and tool updates are refused and package updates and restarts wait",
+                    target_version
+                );
                 this.resume_tools(&target_version).await;
             }
             if let Ok(Some(early_exit)) = exit_watch.exit.await {

@@ -59,6 +59,8 @@ pub struct ExitWatch {
 mod windows;
 #[cfg(windows)]
 pub use windows::launch_updater;
+#[cfg(all(test, windows))]
+pub(crate) use windows::tests::launch_updater_blocked_in_stop;
 
 #[cfg(target_os = "macos")]
 mod macos;
