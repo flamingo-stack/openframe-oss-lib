@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SecurityStoryImpact } from '../../../../types/security-story';
-import { securityStoryMoneyFigure } from '../../../../utils/security-story-copy';
+import { compactMoneyValue, securityStoryMoneyFigure } from '../../../../utils/security-story-copy';
 import { figureShare } from '../security-story-figures';
 
 describe('figureShare', () => {
@@ -35,5 +35,22 @@ describe('securityStoryMoneyFigure', () => {
   it('falls back to the chosen band, else the first', () => {
     expect(securityStoryMoneyFigure(impact(null), 'mid')?.value).toBe('$2');
     expect(securityStoryMoneyFigure(impact(null))?.value).toBe('$1');
+  });
+});
+
+describe('compactMoneyValue', () => {
+  it('draws a sum of money short, with K, M or B', () => {
+    expect(compactMoneyValue('$142,000')).toBe('$142K');
+    expect(compactMoneyValue('$374,000')).toBe('$374K');
+    expect(compactMoneyValue('$1,500')).toBe('$1.5K');
+    expect(compactMoneyValue('$4,880,000')).toBe('$4.9M');
+    expect(compactMoneyValue('$4.88 million')).toBe('$4.9M');
+    expect(compactMoneyValue('€2 billion')).toBe('€2B');
+  });
+  it('draws anything else as written', () => {
+    expect(compactMoneyValue('$900')).toBe('$900');
+    expect(compactMoneyValue('241 days')).toBe('241 days');
+    expect(compactMoneyValue('$10,000 to $50,000')).toBe('$10,000 to $50,000');
+    expect(compactMoneyValue('Fines up to 4% of revenue')).toBe('Fines up to 4% of revenue');
   });
 });

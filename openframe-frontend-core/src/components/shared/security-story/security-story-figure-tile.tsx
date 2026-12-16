@@ -2,6 +2,7 @@
 
 import type { SecurityStoryFigure } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { compactMoneyValue } from '../../../utils/security-story-copy';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
@@ -60,7 +61,7 @@ export function SecurityStoryFigureTile({
     return (
       <SecurityStoryImpactTile
         caption={caption ?? ''}
-        headline={loading ? undefined : figure?.value}
+        headline={loading || !figure ? undefined : compactMoneyValue(figure.value)}
         largeHeadline={figure ? isFigureValue(figure.value) : true}
         label={figure?.label}
         meter={share ? { cells: share.cells, filled: share.filled, label: share.words, caption: share.words } : null}
@@ -91,7 +92,7 @@ export function SecurityStoryFigureTile({
               isFigureValue(figure.value) ? 'text-h1' : 'text-h3',
             )}
           >
-            {figure.value}
+            {compactMoneyValue(figure.value)}
           </b>
           {/* What the figure counts, at reading size: the sentence that makes the number mean something. */}
           <Span size="h4" tone="secondary">
