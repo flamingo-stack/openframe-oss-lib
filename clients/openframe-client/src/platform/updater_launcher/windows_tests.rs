@@ -121,3 +121,37 @@ async fn a_failure_before_the_service_stops_comes_back_with_the_scripts_reason()
         "{state}"
     );
 }
+
+#[tokio::test]
+async fn an_updater_that_hangs_before_the_service_stops_is_ended_and_reported() {
+    let root = tempfile::tempdir().unwrap();
+    let output_path = root.path().join("updater.out.log");
+    std::fs::write(&output_path, "Updater starting: target version '9.9.9'").unwrap();
+    let hung = tokio::process::Command::new(get_powershell_path())
+        .args(["-NoProfile", "-NonInteractive", "-Command", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn();
+    let mut hung = hung.unwrap();
+    let _stdin = hung.stdin.take().unwrap();
+    let mut stdout = hung.stdout.take().unwrap();
+
+    let early_exit = timeout(BOUND, watch_exit(hung, output_path, Duration::from_secs(1)))
+        .await
+        .expect("the watch gives up on a hung updater")
+        .expect("the hang is reported");
+
+    assert!(!early_exit.status.success());
+    assert_eq!(
+        early_exit.output,
+        "ended after hanging for 1 s; Updater starting: target version '9.9.9'"
+    );
+    let mut printed = Vec::new();
+    timeout(
+        BOUND,
+        tokio::io::AsyncReadExt::read_to_end(&mut stdout, &mut printed),
+    )
+    .await
+    .expect("the hung updater is gone, so its output closes")
+    .unwrap();
+}

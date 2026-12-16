@@ -15,7 +15,7 @@ pub struct UpdaterParams {
     pub rollback_only: bool,
 }
 
-/// An updater that exited while this process was still alive, i.e. before it stopped the service.
+/// An updater that exited, or hung and was ended, while this process was still alive, i.e. before it stopped the service.
 pub struct EarlyExit {
     pub status: ExitStatus,
     /// The end of what the updater printed, on one line.
@@ -24,7 +24,7 @@ pub struct EarlyExit {
 
 /// Handle to a launched updater
 pub struct LaunchedUpdater {
-    /// Resolves if the updater exits while this process is alive (None: the wait failed); absent where it cannot be watched.
+    /// Resolves if the updater exits or is ended while this process is alive (None: the wait failed); absent where it cannot be watched.
     pub exit_watch: Option<JoinHandle<Option<EarlyExit>>>,
 }
 

@@ -1,13 +1,16 @@
 use anyhow::{Context, Result};
+use std::os::windows::process::ExitStatusExt;
 use std::path::PathBuf;
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Child;
 use tokio::time::{timeout, Duration};
 use tracing::{info, warn};
 
 use super::{EarlyExit, LaunchedUpdater, UpdaterParams};
-use crate::config::update_config::{BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS};
+use crate::config::update_config::{
+    BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS, UPDATER_SERVICE_STOP_TIMEOUT_SECS,
+};
 use crate::platform::process_command::tokio_command;
 use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
 use crate::platform::{get_powershell_path, run_script_from_stdin};
@@ -73,8 +76,11 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         return Err(e).context("Failed to pass the updater script to PowerShell");
     }
 
-    // No deadline: a cold PowerShell start can take longer than any fixed watch window.
-    let exit_watch = tokio::spawn(watch_exit(child, output_path));
+    let exit_watch = tokio::spawn(watch_exit(
+        child,
+        output_path,
+        Duration::from_secs(UPDATER_SERVICE_STOP_TIMEOUT_SECS),
+    ));
 
     Ok(LaunchedUpdater {
         exit_watch: Some(exit_watch),
@@ -110,9 +116,27 @@ fn script_invocation(params: &UpdaterParams) -> String {
     invocation
 }
 
-/// Resolves only if the updater exits while this process is still alive, i.e. before it stopped the service.
-async fn watch_exit(mut child: Child, output_path: PathBuf) -> Option<EarlyExit> {
-    let status = match child.wait().await {
+/// Resolves only while this process is still alive, i.e. before the updater stopped the service: on its exit, or once it is ended at `limit`.
+async fn watch_exit(mut child: Child, output_path: PathBuf, limit: Duration) -> Option<EarlyExit> {
+    let mut hung = false;
+    let waited = match timeout(limit, child.wait()).await {
+        Ok(waited) => waited,
+        Err(_) => match child.start_kill() {
+            Ok(()) => {
+                warn!(
+                    "PowerShell updater did not stop the service within {} s, ended it",
+                    limit.as_secs()
+                );
+                hung = true;
+                Ok(ExitStatus::from_raw(1))
+            }
+            Err(e) => {
+                warn!("Failed to end the hung PowerShell updater: {:#}", e);
+                child.wait().await
+            }
+        },
+    };
+    let status = match waited {
         Ok(status) => status,
         Err(e) => {
             warn!("Lost track of the PowerShell updater process: {:#}", e);
@@ -138,10 +162,11 @@ async fn watch_exit(mut child: Child, output_path: PathBuf) -> Option<EarlyExit>
         .chars()
         .count()
         .saturating_sub(EARLY_EXIT_OUTPUT_CHARS);
-    Some(EarlyExit {
-        status,
-        output: output.chars().skip(skip).collect(),
-    })
+    let mut output: String = output.chars().skip(skip).collect();
+    if hung {
+        output = format!("ended after hanging for {} s; {}", limit.as_secs(), output);
+    }
+    Some(EarlyExit { status, output })
 }
 
 #[cfg(test)]

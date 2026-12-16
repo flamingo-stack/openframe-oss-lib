@@ -51,6 +51,9 @@ pub const STAGED_VERSION_PROBE_TIMEOUT_SECS: u64 = 30;
 /// How long PowerShell may take to start and read the updater script from stdin.
 #[cfg(windows)]
 pub const UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS: u64 = 120;
+/// How long the updater, a cold PowerShell start included, may run without stopping this service before it counts as hung; download + probe + this stay below the backend's 600 s result timeout.
+#[cfg(windows)]
+pub const UPDATER_SERVICE_STOP_TIMEOUT_SECS: u64 = 300;
 
 // Client-before-tool update ordering
 pub const CLIENT_UPDATE_PENDING_TTL_SECS: u64 = 300;
