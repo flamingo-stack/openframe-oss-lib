@@ -116,12 +116,24 @@ public class WindowsMdmProfileDashboardService {
 
     public Connection<DeviceState> getWindowsProfileDevicePage(
             String profileId, List<WindowsProfileStatus> statuses, Integer first, String after, AuthPrincipal principal) {
+        return getWindowsProfileDevicePage(profileId, List.of(), statuses, first, after, principal);
+    }
+
+    public Connection<DeviceState> getWindowsProfileDevicePage(
+            String profileId, List<String> organizationIds, List<WindowsProfileStatus> statuses, Integer first,
+            String after, AuthPrincipal principal) {
         requireProfileAccess(principal);
         String cursor = decodeDevicePageCursor(after);
         int size = resolveDevicePageSize(first);
-        List<DeviceState> matching = reader.devicesPage(profileId, statuses, cursor, size + 1);
+        List<DeviceState> matching = reader.devicesPage(profileId, organizationIds, statuses, cursor, size + 1);
         List<Edge<DeviceState>> edges = matching.stream().limit(size).map(WindowsMdmProfileDashboardService::toDeviceResultEdge).toList();
         return new DefaultConnection<>(edges, devicePageInfo(edges, cursor != null, matching.size() > size));
+    }
+
+    public int countWindowsProfileDevices(String profileId, List<String> organizationIds,
+                                          List<WindowsProfileStatus> statuses, AuthPrincipal principal) {
+        requireProfileAccess(principal);
+        return reader.countDevices(profileId, organizationIds, statuses);
     }
 
     public Profile createWindowsProfile(CreateInput input, AuthPrincipal principal) {
