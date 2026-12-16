@@ -46,8 +46,7 @@ public class FailedFirstPages {
         return size;
     }
 
-    public static String cursor(boolean failed, String machineId) {
-        String position = FailedFirstCursor.of(failed, machineId);
+    public static String cursor(String position) {
         return CursorCodec.encode(position);
     }
 

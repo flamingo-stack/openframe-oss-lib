@@ -41,18 +41,18 @@ public class DeviceMdmResponseMapper {
     }
 
     public DiskEncryptionResponse toDiskEncryptionResponse(Machine machine) {
-        DeviceDiskEncryption encryption = machine.getDiskEncryption() == null
-                ? new DeviceDiskEncryption()
-                : machine.getDiskEncryption();
-        return DiskEncryptionResponse.builder()
+        DiskEncryptionResponse.DiskEncryptionResponseBuilder response = DiskEncryptionResponse.builder()
                 .state(DiskEncryptionStates.of(machine))
-                .bitLockerOn(encryption.getBitLockerOn())
                 .error(DiskEncryptionStates.errorOf(machine).orElse(null))
-                .keyProtectorId(encryption.getKeyProtectorId())
-                .recoveryKeyStored(encryption.isRecoveryKeyStored())
-                .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt())
-                .updatedAt(DiskEncryptionStates.updatedAt(machine).orElse(null))
-                .build();
+                .updatedAt(DiskEncryptionStates.updatedAt(machine).orElse(null));
+        DeviceDiskEncryption encryption = machine.getDiskEncryption();
+        if (encryption != null) {
+            response.bitLockerOn(encryption.getBitLockerOn())
+                    .keyProtectorId(encryption.getKeyProtectorId())
+                    .recoveryKeyStored(encryption.isRecoveryKeyStored())
+                    .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt());
+        }
+        return response.build();
     }
 
     public DiskEncryptionDeviceStatus toDiskEncryptionDeviceStatus(Machine machine) {

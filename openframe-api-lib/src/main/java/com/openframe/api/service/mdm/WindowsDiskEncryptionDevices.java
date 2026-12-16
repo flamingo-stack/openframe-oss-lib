@@ -4,6 +4,7 @@ import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.mdm.DiskEncryptionDeviceStatus;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.FailedFirstCursor;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.api.service.shared.FailedFirstPages;
@@ -78,8 +79,11 @@ public class WindowsDiskEncryptionDevices {
     }
 
     public static String cursorOf(DiskEncryptionDeviceStatus device) {
-        boolean failed = device.getState() == FAILED;
-        return FailedFirstPages.cursor(failed, device.getMachineId());
+        String machineId = device.getMachineId();
+        String position = device.getState() == FAILED
+                ? FailedFirstCursor.failed(machineId)
+                : FailedFirstCursor.other(machineId);
+        return FailedFirstPages.cursor(position);
     }
 
     public Map<DiskEncryptionState, Integer> countByState(Collection<String> organizationIds) {

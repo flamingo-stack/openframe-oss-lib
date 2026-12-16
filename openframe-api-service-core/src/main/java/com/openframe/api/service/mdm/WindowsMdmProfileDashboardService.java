@@ -36,7 +36,6 @@ import graphql.relay.Edge;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -45,6 +44,7 @@ import java.util.function.Function;
 import static com.openframe.api.service.mdm.WindowsMdmProfileReader.SELECTED_ORGANIZATIONS;
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 import static com.openframe.api.support.CurrentPrincipalSupport.requireTenantId;
+import static org.springframework.util.StringUtils.hasText;
 import static com.openframe.graphql.relay.NodeType.MACHINE;
 import static com.openframe.graphql.relay.NodeType.ORGANIZATION;
 import static com.openframe.graphql.relay.NodeType.TICKET_STATUS_DEFINITION;
@@ -128,7 +128,7 @@ public class WindowsMdmProfileDashboardService {
         int size = FailedFirstPages.pageSize(first, DEFAULT_PAGE_SIZE, PROFILE_DEVICES);
         List<DeviceState> matching = reader.devicesPage(profileId, organizationIds, statuses, position, size + 1);
         List<Edge<DeviceState>> edges = matching.stream().limit(size).map(WindowsMdmProfileDashboardService::toDeviceResultEdge).toList();
-        boolean hasPreviousPage = StringUtils.hasText(position);
+        boolean hasPreviousPage = hasText(position);
         return new DefaultConnection<>(edges, devicePageInfo(edges, hasPreviousPage, matching.size() > size));
     }
 

@@ -1,6 +1,7 @@
 package com.openframe.api.service.shared;
 
 import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.dto.shared.FailedFirstCursor;
 import com.openframe.core.exception.BadRequestException;
 import org.junit.jupiter.api.Test;
 
@@ -64,12 +65,12 @@ class FailedFirstPagesTest {
     @Test
     void position_cursorOfAPc_decodedPosition() {
         // setup
-        String after = FailedFirstPages.cursor(true, "pc-1");
+        String after = FailedFirstPages.cursor(FailedFirstCursor.failed("pc-1"));
 
         // execution / verifications
         assertThat(after).isEqualTo(CursorCodec.encode("0:pc-1"));
         assertThat(FailedFirstPages.position(after, INVALID)).isEqualTo("0:pc-1");
-        assertThat(FailedFirstPages.cursor(false, "pc-2")).isEqualTo(CursorCodec.encode("1:pc-2"));
+        assertThat(FailedFirstPages.cursor(FailedFirstCursor.other("pc-2"))).isEqualTo(CursorCodec.encode("1:pc-2"));
     }
 
     @Test

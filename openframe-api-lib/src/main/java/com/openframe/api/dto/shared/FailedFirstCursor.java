@@ -1,9 +1,9 @@
 package com.openframe.api.dto.shared;
 
 import lombok.experimental.UtilityClass;
-import org.springframework.util.StringUtils;
 
-/** A position in a list of PCs that shows the failed ones first: the group it is in and the last machine id read. */
+import static org.springframework.util.StringUtils.hasText;
+
 @UtilityClass
 public class FailedFirstCursor {
 
@@ -11,15 +11,18 @@ public class FailedFirstCursor {
     private static final String OTHER_GROUP = "1:";
     private static final String FROM_START = "";
 
-    public static String of(boolean failed, String machineId) {
-        String group = failed ? FAILED_GROUP : OTHER_GROUP;
-        return group + machineId;
+    public static String failed(String machineId) {
+        return FAILED_GROUP + machineId;
+    }
+
+    public static String other(String machineId) {
+        return OTHER_GROUP + machineId;
     }
 
     public static boolean isValid(String position) {
         String afterFailedId = afterFailed(position);
         String afterOtherId = afterOther(position);
-        return StringUtils.hasText(afterFailedId) || StringUtils.hasText(afterOtherId);
+        return hasText(afterFailedId) || hasText(afterOtherId);
     }
 
     public static boolean isPastFailed(String position) {

@@ -169,7 +169,7 @@ class WindowsMdmProfileReaderTest {
         when(mapper.toDeviceState(failed)).thenReturn(failedState);
 
         // execution
-        List<DeviceState> page = reader.devicesPage(PROFILE_ID, null, FailedFirstCursor.of(true, "pc-0"), 1);
+        List<DeviceState> page = reader.devicesPage(PROFILE_ID, null, FailedFirstCursor.failed("pc-0"), 1);
 
         // verifications
         assertThat(page).containsExactly(failedState);
@@ -184,7 +184,7 @@ class WindowsMdmProfileReaderTest {
         when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED, VERIFYING, PENDING), List.of(), "pc-5", 3)).thenReturn(List.of());
 
         // execution
-        List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(), FailedFirstCursor.of(false, "pc-5"), 3);
+        List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(), FailedFirstCursor.other("pc-5"), 3);
 
         // verifications
         assertThat(page).isEmpty();
@@ -230,8 +230,8 @@ class WindowsMdmProfileReaderTest {
         String verified = new DeviceState("profile-1", machine, VERIFIED, null, REQUIRED_AT).sortKey();
 
         // verifications
-        assertThat(failed).isEqualTo(FailedFirstCursor.of(true, MACHINE_ID));
-        assertThat(verified).isEqualTo(FailedFirstCursor.of(false, MACHINE_ID));
+        assertThat(failed).isEqualTo(FailedFirstCursor.failed(MACHINE_ID));
+        assertThat(verified).isEqualTo(FailedFirstCursor.other(MACHINE_ID));
     }
 
     private static Machine managed(String tenantId, DeviceDiskEncryption encryption) {

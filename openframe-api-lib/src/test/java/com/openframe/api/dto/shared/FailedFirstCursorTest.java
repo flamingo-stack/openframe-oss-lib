@@ -10,9 +10,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FailedFirstCursorTest {
 
     @Test
-    void of_failedPc_isReadBackInTheFailedGroup() {
+    void failed_isReadBackInTheFailedGroup() {
         // execution
-        String position = FailedFirstCursor.of(true, "pc-1");
+        String position = FailedFirstCursor.failed("pc-1");
 
         // verifications
         assertThat(FailedFirstCursor.isValid(position)).isTrue();
@@ -22,9 +22,9 @@ class FailedFirstCursorTest {
     }
 
     @Test
-    void of_otherPc_isReadBackPastTheFailedGroup() {
+    void other_isReadBackPastTheFailedGroup() {
         // execution
-        String position = FailedFirstCursor.of(false, "pc-2");
+        String position = FailedFirstCursor.other("pc-2");
 
         // verifications
         assertThat(FailedFirstCursor.isValid(position)).isTrue();

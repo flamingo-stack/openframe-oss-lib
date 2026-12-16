@@ -210,7 +210,8 @@ public class WindowsMdmProfileReader {
     public record DeviceState(String profileId, Machine machine, WindowsProfileStatus status, String detail,
                               Instant updatedAt) {
         public String sortKey() {
-            return FailedFirstCursor.of(status == FAILED, machine.getMachineId());
+            String machineId = machine.getMachineId();
+            return status == FAILED ? FailedFirstCursor.failed(machineId) : FailedFirstCursor.other(machineId);
         }
     }
 
