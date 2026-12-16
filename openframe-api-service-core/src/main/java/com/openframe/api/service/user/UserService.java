@@ -51,6 +51,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.openframe.data.document.audit.AuditAction.USER_DELETE;
@@ -297,6 +298,7 @@ public class UserService {
         }
 
         User newOwner = userRepository.findById(newOwnerId)
+                .filter(candidate -> Objects.equals(candidate.getTenantId(), requester.getTenantId()))
                 .orElseThrow(() -> new UserNotFoundException(newOwnerId));
         if (newOwner.getStatus() != ACTIVE) {
             throw new OperationNotAllowedException("Ownership can only be transferred to an active user");
@@ -305,7 +307,7 @@ public class UserService {
         newOwner.setRoles(new ArrayList<>(List.of(OWNER)));
         User savedNewOwner = userRepository.save(newOwner);
         userProcessor.postProcessUserUpdated(savedNewOwner);
-        pointTenantOwnerAt(savedNewOwner);
+        pointTenantOwnerAt(requester.getTenantId(), savedNewOwner);
 
         List<String> requesterRoles = roleNames(requester.getRoles());
         requester.setRoles(new ArrayList<>(List.of(ADMIN)));
@@ -326,9 +328,8 @@ public class UserService {
         }
     }
 
-    /** Points the tenant's ownerId at the new Owner. */
-    private void pointTenantOwnerAt(User newOwner) {
-        String tenantId = newOwner.getTenantId();
+    /** Points the requester's tenant's ownerId at the new Owner. */
+    private void pointTenantOwnerAt(String tenantId, User newOwner) {
         long updated = tenantRepository.updateOwnerId(tenantId, newOwner.getId(), LocalDateTime.now());
         if (updated == 0) {
             log.warn("Tenant {} not found while moving its ownerId to user {}", tenantId, newOwner.getId());

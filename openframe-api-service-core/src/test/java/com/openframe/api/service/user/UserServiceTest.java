@@ -233,6 +233,19 @@ class UserServiceTest {
     }
 
     @Test
+    void transferOwnership_newOwnerOfAnotherTenant_isRefusedAndNothingChanges() {
+        User stranger = user("u-2", ADMIN);
+        stranger.setTenantId("tenant-2");
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", OWNER)));
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(stranger));
+
+        assertThatThrownBy(() -> userService.transferOwnership("u-2", "u-1"))
+                .isInstanceOf(UserNotFoundException.class);
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(tenantRepository);
+    }
+
+    @Test
     void transferOwnership_tenantNotFound_stillCompletesTheTransfer() {
         User admin = transferableAdmin();
         admin.setTenantId("tenant-1");
@@ -325,6 +338,6 @@ class UserServiceTest {
     }
 
     private static User user(String id, UserRole role) {
-        return User.builder().id(id).status(ACTIVE).roles(List.of(role)).build();
+        return User.builder().id(id).tenantId("tenant-1").status(ACTIVE).roles(List.of(role)).build();
     }
 }
