@@ -130,3 +130,93 @@ async fn update_downloads_before_it_stops_the_tool() {
 
     assert_eq!(updater.calls(), ["fetch", "prepare", "apply", "finalize"]);
 }
+
+#[tokio::test]
+async fn rollback_moves_the_backup_over_the_new_binary() {
+    let dir = tempfile::tempdir().unwrap();
+    let agent = dir.path().join("agent");
+    binary_writer::write_executable(b"old", &agent)
+        .await
+        .unwrap();
+    let backup = backup_binary(&agent, "tool").await.unwrap();
+    binary_writer::write_executable(b"broken", &agent)
+        .await
+        .unwrap();
+    #[cfg(unix)]
+    let broken_ino = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&agent).unwrap());
+
+    restore_from_backup(backup.as_ref(), &agent, "tool")
+        .await
+        .unwrap();
+
+    assert_eq!(std::fs::read(&agent).unwrap(), b"old");
+    assert!(!backup.unwrap().exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let meta = std::fs::metadata(&agent).unwrap();
+        assert_ne!(meta.ino(), broken_ino);
+        assert_eq!(meta.permissions().mode() & 0o777, 0o755);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn updating_a_tool_gives_its_binary_a_new_inode() {
+    use crate::services::{AgentConfigurationService, InitialConfigurationService};
+    use std::os::unix::fs::MetadataExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let directories = crate::test_support::directories(&dir);
+    let deps = ToolUpdaterDeps {
+        github_download_service: GithubDownloadService::new(
+            reqwest::Client::new(),
+            crate::platform::DmgExtractor::new(),
+        ),
+        tool_kill_service: ToolKillService::new(),
+        directory_manager: directories.clone(),
+        command_params_resolver: ToolCommandParamsResolver::new(
+            directories.clone(),
+            InitialConfigurationService::new(directories.clone()).unwrap(),
+            AgentConfigurationService::new(directories.clone()).unwrap(),
+        ),
+    };
+    for (tool_agent_id, installation) in [
+        (
+            "standard",
+            Installation::Standard {
+                executable_path: None,
+            },
+        ),
+        (
+            "service",
+            Installation::Service {
+                service_name: "tool".to_string(),
+                executable_path: None,
+            },
+        ),
+    ] {
+        let tool = InstalledTool {
+            tool_agent_id: tool_agent_id.to_string(),
+            installation,
+            ..Default::default()
+        };
+        let agent = directories.get_agent_path(tool_agent_id);
+        binary_writer::write_executable(b"old", &agent)
+            .await
+            .unwrap();
+        let old_ino = std::fs::metadata(&agent).unwrap().ino();
+
+        create_updater(&tool.installation, deps.clone())
+            .apply(&tool, &config(), Bytes::from_static(b"new"))
+            .await
+            .unwrap();
+
+        assert_eq!(std::fs::read(&agent).unwrap(), b"new");
+        assert_ne!(
+            std::fs::metadata(&agent).unwrap().ino(),
+            old_ino,
+            "{tool_agent_id}"
+        );
+    }
+}
