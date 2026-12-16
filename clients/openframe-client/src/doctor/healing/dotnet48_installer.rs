@@ -37,7 +37,6 @@ pub async fn install() -> HealOutcome {
 
 #[cfg(windows)]
 async fn try_install() -> anyhow::Result<HealOutcome> {
-    use super::download::CREATE_NO_WINDOW;
     use crate::platform::dotnet_framework::{dotnet_release, DOTNET_4_8_RELEASE};
     use anyhow::Context;
     use tracing::info;
@@ -55,10 +54,9 @@ async fn try_install() -> anyhow::Result<HealOutcome> {
         .secured_dir()
         .join("dotnet48-install.txt");
     info!(log = %log_path.display(), "Running silent .NET Framework 4.8 install");
-    let mut child = match tokio::process::Command::new(&installer_path)
+    let mut child = match crate::platform::process_command::tokio_command(&installer_path)
         .args(["/q", "/norestart", "/log"])
         .arg(&log_path)
-        .creation_flags(CREATE_NO_WINDOW)
         .spawn()
     {
         Ok(child) => child,

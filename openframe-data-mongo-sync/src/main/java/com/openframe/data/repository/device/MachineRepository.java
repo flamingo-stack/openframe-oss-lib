@@ -1,5 +1,6 @@
 package com.openframe.data.repository.device;
 
+import com.openframe.data.document.device.DeviceMdmEnrollmentState;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.DeviceWipeState;
@@ -59,6 +60,9 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     Optional<Machine> findByTenantIdAndMachineId(String tenantId, String machineId);
 
+    @Query(fields = "{ 'mdmEnrollment': 1 }")
+    Optional<Machine> findMdmEnrollmentByTenantIdAndMachineId(String tenantId, String machineId);
+
     @ReadPreference("primary")
     boolean existsByTenantIdAndMachineIdAndWipeState(String tenantId, String machineId, DeviceWipeState wipeState);
 
@@ -88,6 +92,9 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
     long countByStatusIn(Collection<DeviceStatus> statuses);
 
     long countByStatusInAndTelemetryStatus(Collection<DeviceStatus> statuses, TelemetryStatus telemetryStatus);
+
+    long countByStatusInAndOsTypeAndMdmEnrollmentState(Collection<DeviceStatus> statuses, OsType osType,
+                                                       DeviceMdmEnrollmentState mdmEnrollmentState);
 
     // A device from before pendingSince existed is PENDING since its registration
     @Query("{ 'status': 'PENDING', '$or': [ { 'pendingSince': { '$lt': ?0 } }, { 'pendingSince': null, 'registeredAt': { '$lt': ?0 } } ] }")

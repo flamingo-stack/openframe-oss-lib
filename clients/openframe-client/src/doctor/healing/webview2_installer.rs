@@ -41,7 +41,6 @@ pub async fn install() -> HealOutcome {
 
 #[cfg(windows)]
 async fn try_install() -> anyhow::Result<()> {
-    use super::download::CREATE_NO_WINDOW;
     use anyhow::{bail, Context};
     use tracing::info;
 
@@ -59,9 +58,8 @@ async fn try_install() -> anyhow::Result<()> {
     // kill_on_drop only reaps the bootstrapper on timeout; its updater child may still finish in the background (caught by the verification poll).
     let run = tokio::time::timeout(
         INSTALL_TIMEOUT,
-        tokio::process::Command::new(&installer_path)
+        crate::platform::process_command::tokio_command(&installer_path)
             .args(["/silent", "/install"])
-            .creation_flags(CREATE_NO_WINDOW)
             .kill_on_drop(true)
             .status(),
     )

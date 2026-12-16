@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -62,4 +63,44 @@ public class SSOConfig implements TenantScoped {
      * Whitelisted email domains for auto-provisioning. If empty/null, any domain is allowed.
      */
     private List<String> allowedDomains;
+
+    /**
+     * Proof-of-control state of the allowed domains. A listed domain with no entry here was added before
+     * domain verification existed, or while it was switched off, and counts as verified.
+     */
+    private List<SsoDomainVerification> domainVerifications;
+
+    /**
+     * The verification entry of a domain, if it has one.
+     */
+    public Optional<SsoDomainVerification> verificationOf(String domain) {
+        if (domainVerifications == null || domain == null) {
+            return Optional.empty();
+        }
+        return domainVerifications.stream()
+                .filter(verification -> domain.equalsIgnoreCase(verification.getDomain()))
+                .findFirst();
+    }
+
+    /**
+     * The allowed domains that count for sign-in routing and auto-provisioning: all of them while
+     * verification is not required, otherwise the ones that are not pending.
+     */
+    public List<String> effectiveDomains(boolean verificationRequired) {
+        if (allowedDomains == null) {
+            return List.of();
+        }
+        if (!verificationRequired) {
+            return allowedDomains;
+        }
+        return allowedDomains.stream()
+                .filter(domain -> !isPending(domain))
+                .toList();
+    }
+
+    private boolean isPending(String domain) {
+        return verificationOf(domain)
+                .map(verification -> verification.getVerifiedAt() == null)
+                .orElse(false);
+    }
 }

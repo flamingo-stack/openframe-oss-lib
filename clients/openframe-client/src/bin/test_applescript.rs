@@ -1,4 +1,4 @@
-use std::process::Command;
+use openframe::platform::process_command::std_command;
 
 fn main() {
     println!("Testing AppleScript with different syntax variations");
@@ -15,7 +15,7 @@ fn main() {
 
     println!("\nTesting fixed format: {}", apple_script);
 
-    let result = Command::new("osascript")
+    let result = std_command("osascript")
         .arg("-e")
         .arg(apple_script)
         .status();

@@ -4,8 +4,6 @@ use std::time::Duration;
 use anyhow::{bail, Context};
 use tracing::info;
 
-pub(super) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
 /// Guards the PowerShell signature probe against hanging.
 const SIGNATURE_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -138,9 +136,8 @@ async fn verify_microsoft_signature(path: &Path, what: &str) -> anyhow::Result<(
 
     let output = tokio::time::timeout(
         SIGNATURE_TIMEOUT,
-        tokio::process::Command::new(powershell)
+        crate::platform::process_command::tokio_command(powershell)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-            .creation_flags(CREATE_NO_WINDOW)
             .kill_on_drop(true)
             .output(),
     )

@@ -72,7 +72,8 @@ function subRowBoxes(container: HTMLElement): number {
 
 /** The scroll viewport's opening tag, with the width written on it. */
 function viewportTag(container: HTMLElement, mode: 'page' | 'fixed'): string {
-  return openingTag(container, mode === 'page' ? 'class="overflow-x-auto"' : 'overflow-auto');
+  // The body's viewport (`overflow-x-auto`, then its scroll padding), not the header's (`overflow-hidden`).
+  return openingTag(container, mode === 'page' ? 'class="overflow-x-auto ' : 'overflow-auto');
 }
 
 /** Every element reports `width` as its `clientWidth` when it scrolls (the viewport), and 0 otherwise. */

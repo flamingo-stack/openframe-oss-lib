@@ -5,8 +5,11 @@ use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 // Windows std::fs::Permissions already has readonly flag setters; no extra trait needed
 use std::path::Path;
+#[cfg(unix)]
 use std::process::Command;
 use tracing::{error, info, warn};
+
+use super::process_command::std_command;
 
 #[cfg(unix)]
 use libc;
@@ -411,7 +414,7 @@ impl PermissionUtils {
 
     /// Run a command without elevation
     pub fn run_command(command: &str, args: &[&str]) -> Result<(), PermissionError> {
-        let output = Command::new(command).args(args).output();
+        let output = std_command(command).args(args).output();
 
         match output {
             Ok(output) => {

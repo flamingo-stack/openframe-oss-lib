@@ -46,6 +46,8 @@ public class DeviceMdmService {
                 .wipe(wipe)
                 .enrolledAt(enrollment.getEnrolledAt())
                 .unenrolledAt(enrollment.getUnenrolledAt())
+                .enrollmentError(enrollment.getEnrollmentError())
+                .lastCheckInAt(enrollment.getLastCheckInAt())
                 .build();
     }
 

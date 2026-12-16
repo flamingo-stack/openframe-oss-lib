@@ -401,6 +401,34 @@ class TicketServiceSystemCreateTest {
                 .build();
     }
 
+    @Test
+    void existsOnPrimary_storedAndUnknownTicket_answerOfThePrimaryRead() {
+        // setup
+        when(ticketRepository.existsByIdFromPrimary(TICKET_ID)).thenReturn(true);
+        when(ticketRepository.existsByIdFromPrimary("unknown")).thenReturn(false);
+
+        // execution
+        boolean stored = service.existsOnPrimary(TICKET_ID);
+        boolean unknown = service.existsOnPrimary("unknown");
+
+        // verifications
+        assertThat(stored).isTrue();
+        assertThat(unknown).isFalse();
+    }
+
+    @Test
+    void findByIds_storedTickets_returned() {
+        // setup
+        Ticket ticket = Ticket.builder().id(TICKET_ID).build();
+        when(ticketRepository.findByIdIn(List.of(TICKET_ID))).thenReturn(List.of(ticket));
+
+        // execution
+        List<Ticket> found = service.findByIds(List.of(TICKET_ID));
+
+        // verifications
+        assertThat(found).containsExactly(ticket);
+    }
+
     private static Machine machine(String organizationId) {
         Machine machine = new Machine();
         machine.setMachineId(MACHINE_ID);
