@@ -92,7 +92,7 @@ public class WindowsDiskEncryptionDevices {
     }
 
     private Set<String> organizationsOf(List<String> filter) {
-        Set<String> required = new LinkedHashSet<>(diskEncryptionOrganizations.selected());
+        Set<String> required = new LinkedHashSet<>(diskEncryptionOrganizations.findSelected());
         if (!isEmpty(filter)) {
             required.retainAll(Set.copyOf(filter));
         }

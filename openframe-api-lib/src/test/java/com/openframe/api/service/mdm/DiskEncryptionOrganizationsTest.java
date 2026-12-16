@@ -147,7 +147,7 @@ class DiskEncryptionOrganizationsTest {
     }
 
     @Test
-    void selected_savedOrganizations_deletedOnesLeftOut() {
+    void findSelected_savedOrganizations_deletedOnesLeftOut() {
         // setup
         WindowsDiskEncryptionSettings settings = WindowsDiskEncryptionSettings.builder()
                 .organizationIds(List.of(NORTHWIND, HARBOR)).build();
@@ -158,19 +158,19 @@ class DiskEncryptionOrganizationsTest {
                 .thenReturn(List.of(organization(NORTHWIND, "Northwind"), deleted));
 
         // execution
-        List<String> result = organizations.selected();
+        List<String> result = organizations.findSelected();
 
         // verifications
         assertThat(result).containsExactly(NORTHWIND);
     }
 
     @Test
-    void selected_nothingSaved_noOrganizations() {
+    void findSelected_nothingSaved_noOrganizations() {
         // setup
         when(settingsRepository.findFirstBy()).thenReturn(Optional.empty());
 
         // execution
-        List<String> result = organizations.selected();
+        List<String> result = organizations.findSelected();
 
         // verifications
         assertThat(result).isEmpty();

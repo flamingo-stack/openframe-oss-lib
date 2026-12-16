@@ -100,7 +100,7 @@ public class WindowsMdmProfileReader {
         validateCursor(after);
         WindowsMdmProfile profile = profiles.get(profileId);
         String tenantId = profile.getTenantId();
-        List<WindowsProfileStatus> requested = isEmpty(filter) ? DEVICE_STATUSES : filter;
+        List<WindowsProfileStatus> requested = requestedStatuses(filter);
         List<Row> rows = FailedFirstPages.read(after, size, requested, FAILED,
                 (group, afterId, rowLimit) -> statuses.page(tenantId, profileId, group, organizationIds, afterId,
                         rowLimit));
@@ -151,6 +151,13 @@ public class WindowsMdmProfileReader {
 
     private ProfileListRow toProfileListRow(CountedProfile row) {
         return new ProfileListRow(mapper.toProfile(row.profile(), row.counts()), row.profile().getNameKey());
+    }
+
+    private static List<WindowsProfileStatus> requestedStatuses(List<WindowsProfileStatus> filter) {
+        if (isEmpty(filter)) {
+            return DEVICE_STATUSES;
+        }
+        return filter;
     }
 
     private static void validateCursor(String cursor) {

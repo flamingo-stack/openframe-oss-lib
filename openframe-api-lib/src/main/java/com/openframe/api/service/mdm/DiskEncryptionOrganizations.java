@@ -77,7 +77,7 @@ public class DiskEncryptionOrganizations {
         return required;
     }
 
-    public List<String> selected() {
+    public List<String> findSelected() {
         List<String> saved = settingsRepository.findFirstBy()
                 .map(WindowsDiskEncryptionSettings::getOrganizationIds)
                 .orElseGet(List::of);
