@@ -59,6 +59,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -732,16 +733,24 @@ class OsUpdatePolicyServiceTest {
         osUpdatePolicyService.updatePolicy("policy-kiosks", withADeadline, null);
 
         // verifications
-        verify(osUpdatePolicyDeviceAssigner).holdDeadlineRestartsAgain("policy-kiosks", List.of("machine-1"));
+        verify(osUpdatePolicyDeviceAssigner).holdDeadlineRestartsAgain(
+                argThat(osUpdatePolicy -> Long.valueOf(86400L).equals(osUpdatePolicy.getRestartDeadlineSeconds())),
+                eq(List.of("machine-1")));
     }
 
     @Test
-    void updatePolicy_restartSettingsUnchanged_noRestartHeldAgain() {
+    void updatePolicy_restartSettingsStoredAlreadyByAFailedSave_theDevicesItNamedStillHoldTheirRestartAgain() {
+        // setup
+        kiosksPolicy.setRestartDeadlineSeconds(86400L);
+        OsUpdatePolicyInput withTheStoredDeadline = osUpdatePolicyInput.toBuilder()
+                .restartDeadlineSeconds(86400L)
+                .build();
+
         // execution
-        osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput, null);
+        osUpdatePolicyService.updatePolicy("policy-kiosks", withTheStoredDeadline, null);
 
         // verifications
-        verify(osUpdatePolicyDeviceAssigner, never()).holdDeadlineRestartsAgain(any(), any());
+        verify(osUpdatePolicyDeviceAssigner).holdDeadlineRestartsAgain(kiosksPolicy, List.of("machine-1"));
     }
 
     @Test

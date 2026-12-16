@@ -249,7 +249,7 @@ class OsUpdatePolicyDeviceAssignerTest {
     }
 
     @Test
-    void assignDevices_deviceWaitingForARestart_itsRestartHeldAgainWithThePolicyBeforeTheSave() {
+    void assignDevices_deviceWaitingForARestart_itsRestartHeldAgainWithThePolicyAfterTheSaveAndSavedAgain() {
         // setup
         DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-3");
         promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
@@ -260,12 +260,29 @@ class OsUpdatePolicyDeviceAssignerTest {
 
         // verifications
         InOrder inOrder = inOrder(osUpdateRestartPromptService, deviceOsStateRepository);
+        inOrder.verify(deviceOsStateRepository).saveAll(List.of(promptedDeviceOsState));
         inOrder.verify(osUpdateRestartPromptService).holdDeadlineRestartAgain(promptedDeviceOsState);
         inOrder.verify(deviceOsStateRepository).saveAll(List.of(promptedDeviceOsState));
     }
 
     @Test
-    void releaseDevices_deviceWaitingForARestart_itsRestartHeldAgainWithoutAPolicyBeforeTheSave() {
+    void assignDevices_saveOfADeviceWaitingForARestartLostARace_itsRestartNotTouched() {
+        // setup
+        DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-3");
+        promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
+        when(deviceOsStateRepository.saveAll(any()))
+                .thenThrow(new OptimisticLockingFailureException("device reported meanwhile"));
+        List<String> machineIds = List.of("machine-3");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(DEVICE_CHANGED_MEANWHILE);
+        verifyNoInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
+    void releaseDevices_deviceWaitingForARestart_itsRestartHeldAgainWithoutAPolicyAfterTheSaveAndSavedAgain() {
         // setup
         DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-1");
         promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
@@ -276,20 +293,38 @@ class OsUpdatePolicyDeviceAssignerTest {
 
         // verifications
         InOrder inOrder = inOrder(osUpdateRestartPromptService, deviceOsStateRepository);
+        inOrder.verify(deviceOsStateRepository).saveAll(List.of(promptedDeviceOsState));
         inOrder.verify(osUpdateRestartPromptService).holdDeadlineRestartAgain(promptedDeviceOsState);
         inOrder.verify(deviceOsStateRepository).saveAll(List.of(promptedDeviceOsState));
     }
 
     @Test
+    void releaseDevices_saveOfADeviceWaitingForARestartLostARace_itsRestartNotTouched() {
+        // setup
+        DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-1");
+        promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
+        when(deviceOsStateRepository.saveAll(any()))
+                .thenThrow(new OptimisticLockingFailureException("device reported meanwhile"));
+        List<String> machineIds = List.of("machine-1");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", machineIds))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(DEVICE_CHANGED_MEANWHILE);
+        verifyNoInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
     void holdDeadlineRestartsAgain_devicesOfThePolicy_onlyTheOnesWaitingForARestartHeldAgainAndSaved() {
         // setup
+        kiosksPolicy.setRestartDeadlineSeconds(86400L);
         DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-1");
         promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
         DeviceOsState movedDeviceOsState = storedDeviceOsState("machine-2");
         movedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-2").build());
 
         // execution
-        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain("policy-kiosks", List.of("machine-1", "machine-2"));
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(kiosksPolicy, List.of("machine-1", "machine-2"));
 
         // verifications
         verify(osUpdateRestartPromptService).holdDeadlineRestartAgain(promptedDeviceOsState);
@@ -298,9 +333,45 @@ class OsUpdatePolicyDeviceAssignerTest {
     }
 
     @Test
+    void holdDeadlineRestartsAgain_restartsHeldForThePolicysDeadlineAndCountdown_onlyTheOtherOnesHeldAgain() {
+        // setup
+        kiosksPolicy.setRestartDeadlineSeconds(86400L);
+        kiosksPolicy.setRestartCountdownSeconds(300);
+        DeviceOsState heldForThePolicyDeviceOsState = deviceOsState("machine-5", "policy-kiosks");
+        heldForThePolicyDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder()
+                .requestId("req-5").restartDeadlineSeconds(86400L).restartCountdownSeconds(300).build());
+        DeviceOsState heldForAnotherCountdownDeviceOsState = deviceOsState("machine-6", "policy-kiosks");
+        heldForAnotherCountdownDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder()
+                .requestId("req-6").restartDeadlineSeconds(86400L).restartCountdownSeconds(60).build());
+        storedDeviceOsStates = List.of(heldForThePolicyDeviceOsState, heldForAnotherCountdownDeviceOsState);
+
+        // execution
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(kiosksPolicy, List.of("machine-5", "machine-6"));
+
+        // verifications
+        verify(osUpdateRestartPromptService).holdDeadlineRestartAgain(heldForAnotherCountdownDeviceOsState);
+        verify(osUpdateRestartPromptService, never()).holdDeadlineRestartAgain(heldForThePolicyDeviceOsState);
+        verify(deviceOsStateRepository).saveAll(List.of(heldForAnotherCountdownDeviceOsState));
+    }
+
+    @Test
+    void holdDeadlineRestartsAgain_everyRestartHeldForThePolicysSettings_nothingHeldOrSaved() {
+        // setup
+        DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-1");
+        promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
+
+        // execution
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(kiosksPolicy, List.of("machine-1"));
+
+        // verifications
+        verifyNoInteractions(osUpdateRestartPromptService);
+        verify(deviceOsStateRepository, never()).saveAll(any());
+    }
+
+    @Test
     void holdDeadlineRestartsAgain_noDevice_nothingReadOrHeld() {
         // execution
-        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain("policy-kiosks", List.of());
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(kiosksPolicy, List.of());
 
         // verifications
         verifyNoInteractions(deviceOsStateRepository, osUpdateRestartPromptService);

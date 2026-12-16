@@ -80,7 +80,7 @@ public class OsUpdateRestartPromptService {
         if (!isDeadlineRestartOver(restartPrompt, reportedAt)) {
             return;
         }
-        restartPrompt.setDeadlineAt(toDeadlineAt(deviceOsState, reportedAt));
+        followPolicy(deviceOsState, restartPrompt, reportedAt);
         restartPrompt.setDeadlineRequestId(null);
         holdDeadlineRestart(deviceOsState, restartPrompt);
     }
@@ -98,7 +98,7 @@ public class OsUpdateRestartPromptService {
             deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, deviceOsState.getMachineId(),
                     "the OS update policy of the device changed");
         }
-        restartPrompt.setDeadlineAt(toDeadlineAt(deviceOsState, restartPrompt.getFirstAskedAt()));
+        followPolicy(deviceOsState, restartPrompt, restartPrompt.getFirstAskedAt());
         restartPrompt.setDeadlineRequestId(null);
         if (!isDeadlineRestartOver(restartPrompt, Instant.now())) {
             holdDeadlineRestart(deviceOsState, restartPrompt);
@@ -145,18 +145,22 @@ public class OsUpdateRestartPromptService {
     }
 
     private OsUpdateRestartPrompt startPrompt(DeviceOsState deviceOsState, String requestId, Instant receivedAt) {
-        return OsUpdateRestartPrompt.builder()
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder()
                 .requestId(requestId)
                 .firstAskedAt(receivedAt)
-                .deadlineAt(toDeadlineAt(deviceOsState, receivedAt))
                 .build();
+        followPolicy(deviceOsState, restartPrompt, receivedAt);
+        return restartPrompt;
     }
 
-    private Instant toDeadlineAt(DeviceOsState deviceOsState, Instant askedAt) {
-        return findPolicy(deviceOsState)
-                .map(OsUpdatePolicy::getRestartDeadlineSeconds)
-                .map(askedAt::plusSeconds)
-                .orElse(null);
+    private void followPolicy(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt, Instant askedAt) {
+        Optional<OsUpdatePolicy> osUpdatePolicy = findPolicy(deviceOsState);
+        Long restartDeadlineSeconds = osUpdatePolicy.map(OsUpdatePolicy::getRestartDeadlineSeconds).orElse(null);
+        Integer restartCountdownSeconds = osUpdatePolicy.map(OsUpdatePolicy::getRestartCountdownSeconds).orElse(null);
+        Instant deadlineAt = restartDeadlineSeconds == null ? null : askedAt.plusSeconds(restartDeadlineSeconds);
+        restartPrompt.setRestartDeadlineSeconds(restartDeadlineSeconds);
+        restartPrompt.setRestartCountdownSeconds(restartCountdownSeconds);
+        restartPrompt.setDeadlineAt(deadlineAt);
     }
 
     private boolean isDeadlineRestartOver(OsUpdateRestartPrompt restartPrompt, Instant at) {
@@ -228,9 +232,7 @@ public class OsUpdateRestartPromptService {
         if (deadlineAt == null || !isReachable(machineId)) {
             return;
         }
-        Integer countdownSeconds = findPolicy(deviceOsState)
-                .map(OsUpdatePolicy::getRestartCountdownSeconds)
-                .orElse(null);
+        Integer countdownSeconds = restartPrompt.getRestartCountdownSeconds();
         String deadlineRequestId = toDerivedRequestId(restartPrompt.getRequestId(), DEADLINE);
         OsUpdateRestartDeliverySeed deadlineRestart = OsUpdateRestartDeliverySeed.builder()
                 .machineId(machineId)

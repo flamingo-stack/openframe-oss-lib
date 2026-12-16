@@ -289,8 +289,6 @@ public class OsUpdatePolicyService {
         // The countdown runs at the deadline: without a deadline it is not kept.
         Integer restartCountdownSeconds =
                 restartDeadlineSeconds == null ? null : osUpdatePolicyInput.getRestartCountdownSeconds();
-        boolean restartChanged = !Objects.equals(osUpdatePolicy.getRestartDeadlineSeconds(), restartDeadlineSeconds)
-                || !Objects.equals(osUpdatePolicy.getRestartCountdownSeconds(), restartCountdownSeconds);
         osUpdatePolicy.setName(osUpdatePolicyInput.getName());
         osUpdatePolicy.setEnabled(osUpdatePolicyInput.isEnabled());
         osUpdatePolicy.setRestartDeadlineSeconds(restartDeadlineSeconds);
@@ -306,9 +304,7 @@ public class OsUpdatePolicyService {
         List<String> machineIds = mergeMachineIds(givenMachineIds, allAssignableMachineIds);
         String id = savedOsUpdatePolicy.getId();
         osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds);
-        if (restartChanged) {
-            osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(id, storedMachineIds);
-        }
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(savedOsUpdatePolicy, storedMachineIds);
         return osUpdatePolicyResponseMapper.toResponse(savedOsUpdatePolicy, machineIds);
     }
 

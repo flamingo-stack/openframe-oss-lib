@@ -116,6 +116,8 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(restartPrompt.getRequestId()).isEqualTo(REQUEST_ID);
         assertThat(restartPrompt.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
         assertThat(restartPrompt.getDeadlineAt()).isEqualTo(DEADLINE_AT);
+        assertThat(restartPrompt.getRestartDeadlineSeconds()).isEqualTo(THREE_DAYS);
+        assertThat(restartPrompt.getRestartCountdownSeconds()).isEqualTo(COUNTDOWN_SECONDS);
         assertThat(restartPrompt.getPostponeCount()).isZero();
         assertThat(restartPrompt.getAskAgainAt()).isNull();
         assertThat(restartPrompt.getLastStatusAt()).isEqualTo(FIRST_ASKED_AT);
@@ -462,6 +464,8 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(seed.getCountdownSeconds()).isEqualTo(COUNTDOWN_SECONDS);
         assertThat(heldUntilCaptor.getValue()).isEqualTo(newDeadlineAt);
         assertThat(restartPrompt.getDeadlineAt()).isEqualTo(newDeadlineAt);
+        assertThat(restartPrompt.getRestartDeadlineSeconds()).isEqualTo(THREE_DAYS);
+        assertThat(restartPrompt.getRestartCountdownSeconds()).isEqualTo(COUNTDOWN_SECONDS);
         assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
         verify(deviceOsStateRepository, never()).save(any());
     }
@@ -480,6 +484,8 @@ class OsUpdateRestartPromptServiceTest {
         verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, DEADLINE_REQUEST_ID, MACHINE_ID,
                 "the OS update policy of the device changed");
         assertThat(restartPrompt.getDeadlineAt()).isNull();
+        assertThat(restartPrompt.getRestartDeadlineSeconds()).isNull();
+        assertThat(restartPrompt.getRestartCountdownSeconds()).isNull();
         assertThat(restartPrompt.getDeadlineRequestId()).isNull();
         verifyNoInteractions(deliveryDispatcher);
     }
