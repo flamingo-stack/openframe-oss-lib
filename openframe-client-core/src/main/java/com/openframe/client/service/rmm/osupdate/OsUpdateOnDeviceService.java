@@ -42,7 +42,6 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BinaryOperator;
@@ -677,6 +676,8 @@ public class OsUpdateOnDeviceService {
         String lastInstallErrorCode = statusKept
                 ? storedOsUpdateOnDevice.getLastInstallErrorCode()
                 : toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+        Instant keptOrReportedFailedAt =
+                statusKept ? storedOsUpdateOnDevice.getLastInstallFailedAt() : lastInstallFailedAt;
         String installRequestId = statusKept ? storedOsUpdateOnDevice.getInstallRequestId() : null;
         Instant installingSince = statusKept ? storedOsUpdateOnDevice.getInstallingSince() : null;
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
@@ -692,7 +693,7 @@ public class OsUpdateOnDeviceService {
                 .status(status)
                 .pendingSince(pendingSince)
                 .installedAt(installedAt)
-                .lastInstallFailedAt(lastInstallFailedAt)
+                .lastInstallFailedAt(keptOrReportedFailedAt)
                 .lastInstallErrorCode(lastInstallErrorCode)
                 .installRequestId(installRequestId)
                 .installingSince(installingSince)
@@ -701,21 +702,24 @@ public class OsUpdateOnDeviceService {
     }
 
     // WARNING: a report keeps the status the backend set while it shows nothing new of the update: INSTALLING until
-    // the outcome of the command, FAILED with DEVICE_CLOCK_WRONG until Windows installs the update or fails it.
+    // the outcome of the command, FAILED (by an install result or DEVICE_CLOCK_WRONG) until Windows installs the
+    // update or fails it later. Windows may know nothing of a failure the agent reported: back to NOT_INSTALLED,
+    // the update would never be told as recovered.
     private static boolean isStatusKept(OsUpdateOnDevice storedOsUpdateOnDevice,
                                         OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
         boolean setByTheBackend = storedOsUpdateOnDevice != null
                 && (storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING
-                || isClockWrong(storedOsUpdateOnDevice));
+                || storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.FAILED);
         return setByTheBackend && isUnchangedSince(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
     }
 
-    // The report shows the update as the stored row knew it before any install command: still waiting, with the
-    // same last failed install or none.
+    // The report shows the update still waiting, with no failed install later than the stored one.
     private static boolean isUnchangedSince(OsUpdateOnDevice storedOsUpdateOnDevice,
                                             OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
-        return INSTALLABLE_STATUSES.contains(reportedStatus)
-                && Objects.equals(lastInstallFailedAt, storedOsUpdateOnDevice.getLastInstallFailedAt());
+        Instant storedLastInstallFailedAt = storedOsUpdateOnDevice.getLastInstallFailedAt();
+        boolean failedLater = lastInstallFailedAt != null
+                && (storedLastInstallFailedAt == null || lastInstallFailedAt.isAfter(storedLastInstallFailedAt));
+        return INSTALLABLE_STATUSES.contains(reportedStatus) && !failedLater;
     }
 
     // WARNING: a report may carry a shorter history than the one before: without a later successful install or

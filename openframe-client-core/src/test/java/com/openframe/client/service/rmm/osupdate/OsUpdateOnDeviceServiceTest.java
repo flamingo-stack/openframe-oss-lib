@@ -1537,6 +1537,86 @@ class OsUpdateOnDeviceServiceTest {
         verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "2026-11-19T02:10:00Z")
+    void replaceOsUpdateOnDevices_failedByAResultAndWindowsShowsNoLaterFailure_staysFailedAndIsNotWritten(
+            Instant windowsLastInstallFailedAt) {
+        // setup
+        OsUpdateOnDevice failedByTheResult = row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null,
+                RESULT_RECEIVED_AT, ERROR_CODE);
+        failedByTheResult.setVersion(VERSION);
+        stubStored(List.of(failedByTheResult));
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pending(windowsLastInstallFailedAt));
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
+        verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedByAResultAndWindowsFailedItLater_savedWithWindowsFailureAndNothingHandedOver() {
+        // setup
+        OsUpdateOnDevice failedByTheResult = row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null,
+                RESULT_RECEIVED_AT, "NOT_DOWNLOADED");
+        stubStored(List.of(failedByTheResult));
+        Instant windowsFailedAt = RESULT_RECEIVED_AT.plusSeconds(600);
+        DeviceOsUpdateHistoryEntry laterFailure = install(windowsFailedAt, OsUpdateInstallResult.FAILED, ERROR_CODE);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(laterFailure);
+        stubRetained(history, history);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pending(windowsFailedAt));
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, history);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
+        assertThat(osUpdateOnDevicesCaptor.getValue())
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallFailedAt,
+                        OsUpdateOnDevice::getLastInstallErrorCode)
+                .containsExactly(tuple(OsUpdateOnDeviceStatus.FAILED, windowsFailedAt, ERROR_CODE));
+        verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedByAnInstallResultAndInstalledSince_recoveredHandedOver() {
+        // setup
+        OsUpdateOnDevice failedByTheResult = row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null,
+                RESULT_RECEIVED_AT, ERROR_CODE);
+        stubStored(List.of(failedByTheResult));
+        DeviceOsUpdateHistoryEntry installed =
+                install(RESULT_RECEIVED_AT.plusSeconds(600), OsUpdateInstallResult.SUCCEEDED, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(installed);
+        stubRetained(history, history);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, NOTHING_PENDING, history);
+
+        // verifications
+        verify(osUpdateInstallOutcomeService).handle(osUpdateOnDeviceCaptor.capture(),
+                eq(OsUpdateInstallOutcome.Outcome.RECOVERED), eq(REPORT_RECEIVED_AT));
+        assertThat(osUpdateOnDeviceCaptor.getValue().getStatus()).isEqualTo(OsUpdateOnDeviceStatus.INSTALLED);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_retryOfAnUpdateFailedByAnInstallResultStillWaiting_keepsInstallingAndItsFailure() {
+        // setup
+        OsUpdateOnDevice retried = installingRow(RESULT_RECEIVED_AT, ERROR_CODE);
+        stubStored(List.of(retried));
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pending(null));
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
+    }
+
     @Test
     void applyInstallResult_notStartedOfAnOlderCommand_updateInstallingByANewerOneUntouched() {
         // setup
