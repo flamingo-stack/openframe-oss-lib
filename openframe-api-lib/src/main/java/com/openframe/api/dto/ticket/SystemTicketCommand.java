@@ -4,6 +4,7 @@ import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketEmailOrigin;
 import com.openframe.data.document.ticket.TicketOwner;
 import com.openframe.data.document.ticket.TicketRequester;
+import com.openframe.data.document.ticket.TicketType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,4 +27,6 @@ public class SystemTicketCommand {
     private TicketEmailOrigin emailOrigin;
     private TicketRequester requester;
     private String reporterName;
+    @Builder.Default
+    private TicketType type = TicketType.SUPPORT_REQUEST;
 }
