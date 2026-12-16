@@ -1,13 +1,13 @@
 use anyhow::{Context, Result};
-use std::os::windows::process::ExitStatusExt;
+use std::future::Future;
 use std::path::PathBuf;
-use std::process::{ExitStatus, Stdio};
+use std::process::Stdio;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Child;
 use tokio::time::{timeout, Duration};
 use tracing::{info, warn};
 
-use super::{EarlyExit, LaunchedUpdater, UpdaterParams};
+use super::{EarlyExit, EarlyExitCause, LaunchedUpdater, UpdaterParams};
 use crate::config::update_config::{
     BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS, UPDATER_SERVICE_STOP_TIMEOUT_SECS,
 };
@@ -116,13 +116,23 @@ fn script_invocation(params: &UpdaterParams) -> String {
     invocation
 }
 
+/// `timeout` in one-second waits, so time the machine spends asleep costs at most one of them.
+async fn timeout_awake<F: Future>(limit: Duration, future: F) -> Option<F::Output> {
+    tokio::pin!(future);
+    for _ in 0..limit.as_secs() {
+        if let Ok(output) = timeout(Duration::from_secs(1), &mut future).await {
+            return Some(output);
+        }
+    }
+    None
+}
+
 /// Resolves only while this process is still alive, i.e. before the updater stopped the service: on its exit, or once it is ended at `limit`.
 /// An updater that has begun stopping the service is never ended: the stop may still go through, and only the updater starts the service again.
 async fn watch_exit(mut child: Child, output_path: PathBuf, limit: Duration) -> Option<EarlyExit> {
-    let mut hung = false;
-    let waited = match timeout(limit, child.wait()).await {
-        Ok(waited) => waited,
-        Err(_) => {
+    let waited = match timeout_awake(limit, child.wait()).await {
+        Some(waited) => waited.map(EarlyExitCause::Exited),
+        None => {
             let may_be_stopping = match tokio::fs::read(&output_path).await {
                 Ok(data) => String::from_utf8_lossy(&data)
                     .lines()
@@ -137,22 +147,21 @@ async fn watch_exit(mut child: Child, output_path: PathBuf, limit: Duration) -> 
                     "PowerShell updater is still running after {} s and may be stopping the service, not ending it",
                     limit.as_secs()
                 );
-                child.wait().await
+                child.wait().await.map(EarlyExitCause::Exited)
             } else if let Err(e) = child.start_kill() {
                 warn!("Failed to end the hung PowerShell updater: {:#}", e);
-                child.wait().await
+                child.wait().await.map(EarlyExitCause::Exited)
             } else {
                 warn!(
                     "PowerShell updater did not begin to stop the service within {} s, ended it",
                     limit.as_secs()
                 );
-                hung = true;
-                Ok(ExitStatus::from_raw(1))
+                Ok(EarlyExitCause::Hung(limit))
             }
         }
     };
-    let status = match waited {
-        Ok(status) => status,
+    let cause = match waited {
+        Ok(cause) => cause,
         Err(e) => {
             warn!("Lost track of the PowerShell updater process: {:#}", e);
             return None;
@@ -168,8 +177,8 @@ async fn watch_exit(mut child: Child, output_path: PathBuf, limit: Duration) -> 
     });
     let tail = String::from_utf8_lossy(&data[data.len().saturating_sub(2048)..]);
     warn!(
-        "PowerShell updater exited with {} while this process is still alive; output: {}",
-        status,
+        "PowerShell updater {} while this process is still alive; output: {}",
+        cause,
         tail.trim()
     );
     let output = tail.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -177,11 +186,8 @@ async fn watch_exit(mut child: Child, output_path: PathBuf, limit: Duration) -> 
         .chars()
         .count()
         .saturating_sub(EARLY_EXIT_OUTPUT_CHARS);
-    let mut output: String = output.chars().skip(skip).collect();
-    if hung {
-        output = format!("ended after hanging for {} s; {}", limit.as_secs(), output);
-    }
-    Some(EarlyExit { status, output })
+    let output = output.chars().skip(skip).collect();
+    Some(EarlyExit { cause, output })
 }
 
 #[cfg(test)]

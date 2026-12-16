@@ -1,5 +1,7 @@
+use std::fmt;
 use std::path::PathBuf;
 use std::process::ExitStatus;
+use std::time::Duration;
 use tokio::task::JoinHandle;
 
 /// Parameters needed to launch the updater
@@ -17,9 +19,24 @@ pub struct UpdaterParams {
 
 /// An updater that exited, or hung and was ended, while this process was still alive, i.e. before it stopped the service.
 pub struct EarlyExit {
-    pub status: ExitStatus,
+    pub cause: EarlyExitCause,
     /// The end of what the updater printed, on one line.
     pub output: String,
+}
+
+pub enum EarlyExitCause {
+    Exited(ExitStatus),
+    /// Ended by the client after this long.
+    Hung(Duration),
+}
+
+impl fmt::Display for EarlyExitCause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exited(status) => write!(f, "exited with {status}"),
+            Self::Hung(limit) => write!(f, "was ended after hanging for {} s", limit.as_secs()),
+        }
+    }
 }
 
 /// Handle to a launched updater

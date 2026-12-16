@@ -101,7 +101,7 @@ async fn a_failure_before_the_service_stops_comes_back_with_the_scripts_reason()
     .unwrap()
     .expect("the exit is seen");
 
-    assert_eq!(early_exit.status.code(), Some(1));
+    assert!(matches!(early_exit.cause, EarlyExitCause::Exited(status) if status.code() == Some(1)));
     assert!(
         early_exit
             .output
@@ -142,10 +142,12 @@ async fn an_updater_that_hangs_before_the_service_stops_is_ended_and_reported() 
         .expect("the watch gives up on a hung updater")
         .expect("the hang is reported");
 
-    assert!(!early_exit.status.success());
+    assert!(
+        matches!(early_exit.cause, EarlyExitCause::Hung(limit) if limit == Duration::from_secs(1))
+    );
     assert_eq!(
         early_exit.output,
-        "ended after hanging for 1 s; Updater starting: target version '9.9.9'"
+        "Updater starting: target version '9.9.9'"
     );
     let mut printed = Vec::new();
     timeout(
@@ -209,15 +211,25 @@ async fn an_updater_that_is_stopping_the_service_is_not_ended_at_the_limit() {
         .unwrap()
         .expect("the exit is seen");
 
-    assert_eq!(early_exit.status.code(), Some(1));
+    assert!(matches!(early_exit.cause, EarlyExitCause::Exited(status) if status.code() == Some(1)));
     assert!(
         early_exit.output.contains("Updater failed: stop released"),
         "{}",
         early_exit.output
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn time_the_machine_spends_asleep_does_not_count_towards_the_limit() {
+    let waiting = timeout_awake(Duration::from_secs(240), std::future::pending::<()>());
+    tokio::pin!(waiting);
+    assert!(futures::poll!(&mut waiting).is_pending());
+
+    tokio::time::advance(Duration::from_secs(3600)).await;
+
     assert!(
-        !early_exit.output.contains("ended after hanging"),
-        "{}",
-        early_exit.output
+        futures::poll!(&mut waiting).is_pending(),
+        "an hour asleep does not use up the limit"
     );
+    assert!(waiting.await.is_none());
 }

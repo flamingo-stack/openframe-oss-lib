@@ -4,7 +4,9 @@ use crate::models::openframe_client_update_message::OpenFrameClientUpdateMessage
 use crate::models::update_state::{UpdatePhase, UpdateState};
 use crate::platform::binary_version;
 use crate::platform::directories::get_update_staging_directory;
-use crate::platform::updater_launcher::{self, EarlyExit, LaunchedUpdater, UpdaterParams};
+use crate::platform::updater_launcher::{
+    self, EarlyExit, EarlyExitCause, LaunchedUpdater, UpdaterParams,
+};
 use crate::service::FULL_SERVICE_NAME;
 use crate::services::agent_work::WindowsRestart;
 use crate::services::github_download_service::GithubDownloadService;
@@ -416,8 +418,8 @@ impl OpenFrameClientUpdateService {
         staged_path: &Path,
         target_version: &str,
     ) {
-        let EarlyExit { status, output } = early_exit;
-        if status.success() {
+        let EarlyExit { cause, output } = early_exit;
+        if matches!(&cause, EarlyExitCause::Exited(status) if status.success()) {
             warn!(
                 "Updater for {} reported success while this process is still running, leaving the update state to the next boot",
                 target_version
@@ -458,12 +460,9 @@ impl OpenFrameClientUpdateService {
         if !matches!(state.phase, UpdatePhase::Failed | UpdatePhase::RolledBack) {
             state.set_phase(UpdatePhase::Failed);
             state.last_error = Some(if output.is_empty() {
-                format!("updater exited with {} before stopping the service", status)
+                format!("updater {} before stopping the service", cause)
             } else {
-                format!(
-                    "updater exited with {} before stopping the service: {}",
-                    status, output
-                )
+                format!("updater {} before stopping the service: {}", cause, output)
             });
         }
 
