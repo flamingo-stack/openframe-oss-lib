@@ -21,6 +21,7 @@ import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.device.mdm.WindowsProfileStatus;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.security.authentication.AuthPrincipal;
+import graphql.execution.DataFetcherResult;
 import graphql.relay.Connection;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
@@ -33,6 +34,9 @@ import java.util.concurrent.CompletableFuture;
 @DgsComponent
 @RequiredArgsConstructor
 public class WindowsMdmProfileDataFetcher {
+
+    private static final String DEVICE_CONNECTION_TYPE = "MdmProfileDeviceConnection";
+    private static final String FILTERED_COUNT_FIELD = "filteredCount";
 
     private final WindowsMdmProfileDashboardService profileDashboard;
 
@@ -67,10 +71,23 @@ public class WindowsMdmProfileDataFetcher {
     }
 
     @DgsQuery
-    public Connection<DeviceState> mdmProfileDevices(
-            @InputArgument String profileId, @InputArgument List<WindowsProfileStatus> statuses,
+    public DataFetcherResult<Connection<DeviceState>> mdmProfileDevices(
+            @InputArgument String profileId, @InputArgument List<String> organizationIds,
+            @InputArgument List<WindowsProfileStatus> statuses,
             @InputArgument Integer first, @InputArgument String after, @AuthenticationPrincipal AuthPrincipal principal) {
-        return profileDashboard.getWindowsProfileDevicePage(profileId, statuses, first, after, principal);
+        Connection<DeviceState> page = profileDashboard.getWindowsProfileDevicePage(profileId, organizationIds, statuses,
+                first, after, principal);
+        return DataFetcherResult.<Connection<DeviceState>>newResult()
+                .data(page)
+                .localContext(new DeviceFilter(profileId, organizationIds, statuses))
+                .build();
+    }
+
+    @DgsData(parentType = DEVICE_CONNECTION_TYPE, field = FILTERED_COUNT_FIELD)
+    public int filteredCount(DgsDataFetchingEnvironment environment, @AuthenticationPrincipal AuthPrincipal principal) {
+        DeviceFilter filter = environment.getLocalContext();
+        return profileDashboard.countWindowsProfileDevices(filter.profileId(), filter.organizationIds(), filter.statuses(),
+                principal);
     }
 
     @DgsMutation
@@ -111,4 +128,7 @@ public class WindowsMdmProfileDataFetcher {
     public String ticketAssigneeId(DgsDataFetchingEnvironment environment) {
         return profileDashboard.encodeIncidentTicketAssigneeId(environment.getSource());
     }
+
+    /** Shares the device-page filters with the connection count resolver. */
+    private record DeviceFilter(String profileId, List<String> organizationIds, List<WindowsProfileStatus> statuses) {}
 }

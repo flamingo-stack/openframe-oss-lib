@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
 import org.springframework.data.mongodb.repository.ReadPreference;
+import org.springframework.data.mongodb.repository.Update;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -28,9 +29,23 @@ public interface WindowsProfileDeviceStatusRepository extends MongoRepository<Wi
     Optional<WindowsProfileDeviceStatus> findByTenantIdAndProfileUuidAndMachineIdAndRemovedFalse(
             String tenantId, String profileUuid, String machineId);
 
+    @ReadPreference("primary")
+    @Query(fields = "{'_id': 1, 'fleetHostId': 1, 'version': 1}")
+    List<StatusRepairCandidate> findByTenantIdAndProfileUuidAndRemovedFalseAndStatusIn(
+            String tenantId, String profileUuid, Collection<WindowsProfileStatus> statuses);
+
+    @Query("{'_id': ?0, 'tenantId': ?1, 'profileUuid': ?2, 'version': ?3, 'removed': false}")
+    @Update("{'$set': {'status': ?4}, '$unset': {'detail': ''}, '$inc': {'version': 1}}")
+    long updateStatusAndClearDetailIfUnchanged(String id, String tenantId, String profileUuid, long version,
+                                               WindowsProfileStatus status);
+
     List<WindowsProfileDeviceStatus> findByTenantIdAndProfileUuidAndRemovedFalseAndStatusInOrderByStatusAscMachineIdAsc(
             String tenantId, String profileUuid, Collection<WindowsProfileStatus> statuses, Pageable pageable);
 
     long countByTenantIdAndProfileUuidAndRemovedFalseAndStatus(
             String tenantId, String profileUuid, WindowsProfileStatus status);
+
+    /** Captures the status row identity and version before consulting Fleet. */
+    record StatusRepairCandidate(String id, long fleetHostId, Long version) {
+    }
 }
