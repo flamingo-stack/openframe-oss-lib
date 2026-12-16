@@ -43,8 +43,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -159,7 +159,7 @@ class WindowsDiskEncryptionDevicesTest {
         // verifications
         verify(deviceRepository).page(TENANT_ID, Set.of(HARBOR), Set.of(PENDING), "", 11);
         verify(deviceRepository).count(TENANT_ID, Set.of(HARBOR), Set.of(PENDING));
-        verify(deviceRepository, never()).page(eq(TENANT_ID), any(), eq(Set.of(FAILED)), isNull(), anyInt());
+        verify(deviceRepository, never()).page(eq(TENANT_ID), any(), eq(Set.of(FAILED)), anyString(), anyInt());
     }
 
     @Test
