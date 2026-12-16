@@ -30,6 +30,7 @@ fn params(dir: &Path) -> UpdaterParams {
         boot_marker_path: dir.join("secured").join("boot-marker"),
         lkg_path: dir.join("bin").join("openframe-client.exe.lkg"),
         transcript_path: dir.join("logs").join("updater-transcript.log"),
+        stop_claim_path: dir.join("update").join("updater.stop-claim"),
         rollback_only: false,
     }
 }
@@ -94,7 +95,10 @@ async fn a_failure_before_the_service_stops_comes_back_with_the_scripts_reason()
 
     let early_exit = timeout(
         BOUND,
-        launched.exit_watch.expect("Windows watches the updater"),
+        launched
+            .exit_watch
+            .expect("Windows watches the updater")
+            .exit,
     )
     .await
     .expect("PowerShell exits")
@@ -137,11 +141,28 @@ async fn an_updater_that_hangs_before_the_service_stops_is_ended_and_reported() 
     let _stdin = hung.stdin.take().unwrap();
     let mut stdout = hung.stdout.take().unwrap();
 
-    let early_exit = timeout(BOUND, watch_exit(hung, output_path, Duration::from_secs(1)))
-        .await
-        .expect("the watch gives up on a hung updater")
-        .expect("the hang is reported");
+    let stop_claim_path = root.path().join("stop-claim");
+    let (report_left_running, left_running) = oneshot::channel();
 
+    let early_exit = timeout(
+        BOUND,
+        watch_exit(
+            hung,
+            output_path,
+            stop_claim_path.clone(),
+            Duration::from_secs(1),
+            report_left_running,
+        ),
+    )
+    .await
+    .expect("the watch gives up on a hung updater")
+    .expect("the hang is reported");
+
+    assert!(
+        stop_claim_path.exists(),
+        "the updater can no longer stop the service"
+    );
+    assert!(left_running.await.is_err());
     assert!(
         matches!(early_exit.cause, EarlyExitCause::Hung(limit) if limit == Duration::from_secs(1))
     );
@@ -159,14 +180,12 @@ async fn an_updater_that_hangs_before_the_service_stops_is_ended_and_reported() 
     .unwrap();
 }
 
-#[tokio::test]
-async fn an_updater_that_is_stopping_the_service_is_not_ended_at_the_limit() {
-    const BLOCKED_STOP: &str = "function Get-Service { New-Object PSObject -Property @{ Status = 'Running' } }; function Stop-Service { while (-not (Test-Path $env:RELEASE_STOP)) { Start-Sleep -Milliseconds 100 }; throw 'stop released' }; ";
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path().join("files");
-    let release = root.path().join("release");
-    let output_path = root.path().join("updater.out.log");
-    let invocation = format!("{BLOCKED_STOP}{}", script_invocation(&params(&dir)));
+async fn run_script(
+    stubs: &str,
+    params: &UpdaterParams,
+    output_path: &Path,
+    env: (&str, &Path),
+) -> Child {
     let mut updater = tokio::process::Command::new(get_powershell_path())
         .args([
             "-ExecutionPolicy",
@@ -175,10 +194,10 @@ async fn an_updater_that_is_stopping_the_service_is_not_ended_at_the_limit() {
             "-NonInteractive",
             "-Command",
         ])
-        .arg(invocation)
-        .env("RELEASE_STOP", &release)
+        .arg(format!("{stubs}{}", script_invocation(params)))
+        .env(env.0, env.1)
         .stdin(Stdio::piped())
-        .stdout(std::fs::File::create(&output_path).unwrap())
+        .stdout(std::fs::File::create(output_path).unwrap())
         .kill_on_drop(true)
         .spawn()
         .unwrap();
@@ -187,19 +206,44 @@ async fn an_updater_that_is_stopping_the_service_is_not_ended_at_the_limit() {
         .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
         .await
         .unwrap();
-    drop(script_input);
+    updater
+}
+
+#[tokio::test]
+async fn an_updater_that_is_stopping_the_service_is_left_running_at_the_limit_and_that_is_reported()
+{
+    const BLOCKED_STOP: &str = "function Get-Service { New-Object PSObject -Property @{ Status = 'Running' } }; function Stop-Service { while (-not (Test-Path $env:RELEASE_STOP)) { Start-Sleep -Milliseconds 100 }; throw 'stop released' }; ";
+    let root = tempfile::tempdir().unwrap();
+    let params = params(&root.path().join("files"));
+    let release = root.path().join("release");
+    let output_path = root.path().join("updater.out.log");
+    let updater = run_script(
+        BLOCKED_STOP,
+        &params,
+        &output_path,
+        ("RELEASE_STOP", &release),
+    )
+    .await;
     timeout(BOUND, async {
-        while !std::fs::read_to_string(&output_path)
-            .unwrap()
-            .contains(STOPPING_SERVICE_LINE)
-        {
+        while !params.stop_claim_path.exists() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
-    .expect("the script announces the stop before it makes the request");
+    .expect("the script claims the stop before it makes the request");
+    let (report_left_running, left_running) = oneshot::channel();
 
-    let mut watch = tokio::spawn(watch_exit(updater, output_path, Duration::ZERO));
+    let mut watch = tokio::spawn(watch_exit(
+        updater,
+        output_path,
+        params.stop_claim_path,
+        Duration::ZERO,
+        report_left_running,
+    ));
+    timeout(BOUND, left_running)
+        .await
+        .expect("the client learns that the updater is left running")
+        .unwrap();
     assert!(
         timeout(QUIET, &mut watch).await.is_err(),
         "the updater is left running"
@@ -217,6 +261,52 @@ async fn an_updater_that_is_stopping_the_service_is_not_ended_at_the_limit() {
         "{}",
         early_exit.output
     );
+}
+
+#[tokio::test]
+async fn an_updater_whose_stop_the_client_claimed_never_stops_the_service() {
+    const RECORDED_STOP: &str = "function Get-Service { New-Object PSObject -Property @{ Status = 'Running' } }; function Stop-Service { New-Item -ItemType File -Path $env:STOPPED | Out-Null }; ";
+    for rollback_only in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let params = UpdaterParams {
+            rollback_only,
+            ..params(&root.path().join("files"))
+        };
+        let stopped = root.path().join("stopped");
+        let output_path = root.path().join("updater.out.log");
+        std::fs::write(&params.stop_claim_path, "").unwrap();
+
+        let mut updater =
+            run_script(RECORDED_STOP, &params, &output_path, ("STOPPED", &stopped)).await;
+        let status = timeout(BOUND, updater.wait())
+            .await
+            .expect("the updater gives up")
+            .unwrap();
+
+        let printed = std::fs::read_to_string(&output_path).unwrap();
+        assert_eq!(status.code(), Some(1), "{printed}");
+        assert!(printed.contains("updater.stop-claim"), "{printed}");
+        assert!(!stopped.exists(), "{printed}");
+    }
+}
+
+#[tokio::test]
+async fn the_folder_of_the_stop_claim_is_created_for_the_updater() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("files");
+    let claim_dir = dir.join("removed");
+    let params = UpdaterParams {
+        stop_claim_path: claim_dir.join("updater.stop-claim"),
+        ..params(&dir)
+    };
+
+    let launched = launch_updater(params).await.unwrap();
+
+    assert!(claim_dir.is_dir());
+    timeout(BOUND, launched.exit_watch.unwrap().exit)
+        .await
+        .expect("the updater exits")
+        .unwrap();
 }
 
 #[tokio::test(start_paused = true)]

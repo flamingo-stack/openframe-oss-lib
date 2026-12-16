@@ -4,6 +4,7 @@ use crate::models::{
     DeliveryRef, DeliveryResult, DeliveryResultMessage, DownloadConfiguration, InstalledTool,
     CLIENT_UPDATE_DELIVERY_TYPE,
 };
+use crate::platform::updater_launcher::ExitWatch;
 use crate::platform::DmgExtractor;
 use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
@@ -412,59 +413,79 @@ async fn an_updater_that_exits_before_stopping_the_service_reports_its_output_to
 }
 
 #[tokio::test]
-async fn after_a_hung_updater_is_ended_the_tools_resume_and_the_next_update_is_accepted() {
-    const TOOL: &str = "openframe-hung-updater-test-tool";
-    let f = fixture();
-    InstalledToolsService::new(directories(&f._dir))
-        .unwrap()
-        .save(InstalledTool {
-            tool_agent_id: TOOL.to_string(),
-            ..Default::default()
-        })
-        .await
-        .unwrap();
-    let mut launched = UpdateState::new(OTHER.to_string());
-    launched.set_phase(UpdatePhase::UpdaterLaunched);
-    f.service
-        .update_state_service
-        .save(&launched)
-        .await
-        .unwrap();
-    let staged = f._dir.path().join("staged-openframe-client");
-    std::fs::write(&staged, b"new").unwrap();
-    let guard = f.service.reserve(&update(OTHER)).unwrap();
-    f.tool_run_manager.signal_shutdown();
-    let (end_updater, updater_ended) = tokio::sync::oneshot::channel();
+async fn tools_resume_while_a_stalled_updater_holds_the_lock_and_once_it_is_gone_the_next_update_is_accepted(
+) {
+    for stalled in [false, true] {
+        const TOOL: &str = "openframe-hung-updater-test-tool";
+        let f = fixture();
+        InstalledToolsService::new(directories(&f._dir))
+            .unwrap()
+            .save(InstalledTool {
+                tool_agent_id: TOOL.to_string(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let mut launched = UpdateState::new(OTHER.to_string());
+        launched.set_phase(UpdatePhase::UpdaterLaunched);
+        f.service
+            .update_state_service
+            .save(&launched)
+            .await
+            .unwrap();
+        let staged = f._dir.path().join("staged-openframe-client");
+        std::fs::write(&staged, b"new").unwrap();
+        let guard = f.service.reserve(&update(OTHER)).unwrap();
+        f.tool_run_manager.signal_shutdown();
+        let (end_updater, updater_ended) = tokio::sync::oneshot::channel();
+        let (report_left_running, left_running) = tokio::sync::oneshot::channel();
 
-    f.service.watch_updater_exit(
-        LaunchedUpdater {
-            exit_watch: Some(tokio::spawn(async { updater_ended.await.ok() })),
-        },
-        guard,
-        staged.clone(),
-        OTHER.to_string(),
-    );
-    assert!(f.service.reserve(&update(OTHER)).is_err());
-    assert!(!f.tool_run_manager.supervises(TOOL).await);
-    end_updater
-        .send(EarlyExit {
-            cause: EarlyExitCause::Hung(std::time::Duration::from_secs(240)),
-            output: String::new(),
-        })
-        .ok()
-        .unwrap();
-
-    let next = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        loop {
-            if let Ok(guard) = f.service.reserve(&update(OTHER)) {
-                return guard;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        f.service.watch_updater_exit(
+            LaunchedUpdater {
+                exit_watch: Some(ExitWatch {
+                    exit: tokio::spawn(async { updater_ended.await.ok() }),
+                    left_running,
+                }),
+            },
+            guard,
+            staged.clone(),
+            OTHER.to_string(),
+        );
+        assert!(f.service.reserve(&update(OTHER)).is_err());
+        assert!(!f.tool_run_manager.supervises(TOOL).await);
+        if stalled {
+            report_left_running.send(()).unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                while !f.tool_run_manager.supervises(TOOL).await {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .expect("the tools resume while the updater is still running");
+            assert!(f.service.reserve(&update(OTHER)).is_err());
+        } else {
+            drop(report_left_running);
         }
-    })
-    .await
-    .expect("the next update is accepted");
-    drop(next);
-    assert!(f.tool_run_manager.supervises(TOOL).await);
-    assert!(!staged.exists());
+        end_updater
+            .send(EarlyExit {
+                cause: EarlyExitCause::Hung(std::time::Duration::from_secs(240)),
+                output: String::new(),
+            })
+            .ok()
+            .unwrap();
+
+        let next = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                if let Ok(guard) = f.service.reserve(&update(OTHER)) {
+                    return guard;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the next update is accepted");
+        drop(next);
+        assert!(f.tool_run_manager.supervises(TOOL).await);
+        assert!(!staged.exists());
+    }
 }

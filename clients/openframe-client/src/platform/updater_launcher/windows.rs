@@ -1,18 +1,19 @@
 use anyhow::{Context, Result};
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Child;
+use tokio::sync::oneshot;
 use tokio::time::{timeout, Duration};
 use tracing::{info, warn};
 
-use super::{EarlyExit, EarlyExitCause, LaunchedUpdater, UpdaterParams};
+use super::{EarlyExit, EarlyExitCause, ExitWatch, LaunchedUpdater, UpdaterParams};
 use crate::config::update_config::{
     BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS, UPDATER_SERVICE_STOP_TIMEOUT_SECS,
 };
 use crate::platform::process_command::tokio_command;
-use crate::platform::update_scripts::{STOPPING_SERVICE_LINE, UPDATE_SCRIPT_WINDOWS};
+use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
 use crate::platform::{get_powershell_path, run_script_from_stdin};
 
 const EARLY_EXIT_OUTPUT_CHARS: usize = 1000;
@@ -24,6 +25,10 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
 
     let ps_path = get_powershell_path();
     info!("Using PowerShell: {}", ps_path);
+
+    if let Some(claim_dir) = params.stop_claim_path.parent() {
+        std::fs::create_dir_all(claim_dir).context("Failed to create the stop claim folder")?;
+    }
 
     // Catches parse errors and anything printed before Start-Transcript; pruned with the transcripts.
     let output_path = params.transcript_path.with_extension("out.log");
@@ -76,14 +81,17 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         return Err(e).context("Failed to pass the updater script to PowerShell");
     }
 
-    let exit_watch = tokio::spawn(watch_exit(
+    let (report_left_running, left_running) = oneshot::channel();
+    let exit = tokio::spawn(watch_exit(
         child,
         output_path,
+        params.stop_claim_path,
         Duration::from_secs(UPDATER_SERVICE_STOP_TIMEOUT_SECS),
+        report_left_running,
     ));
 
     Ok(LaunchedUpdater {
-        exit_watch: Some(exit_watch),
+        exit_watch: Some(ExitWatch { exit, left_running }),
     })
 }
 
@@ -103,6 +111,10 @@ fn script_invocation(params: &UpdaterParams) -> String {
         (
             "TranscriptPath",
             params.transcript_path.display().to_string(),
+        ),
+        (
+            "StopClaimPath",
+            params.stop_claim_path.display().to_string(),
         ),
         ("BootMarkerWaitSecs", BOOT_MARKER_WAIT_SECS.to_string()),
     ];
@@ -127,38 +139,45 @@ async fn timeout_awake<F: Future>(limit: Duration, future: F) -> Option<F::Outpu
     None
 }
 
+async fn end_unless_stopping(child: &mut Child, stop_claim_path: &Path) -> Result<()> {
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(stop_claim_path)
+        .await
+        .context("it may be stopping the service")?;
+    child.start_kill().context("it cannot be ended")
+}
+
 /// Resolves only while this process is still alive, i.e. before the updater stopped the service: on its exit, or once it is ended at `limit`.
-/// An updater that has begun stopping the service is never ended: the stop may still go through, and only the updater starts the service again.
-async fn watch_exit(mut child: Child, output_path: PathBuf, limit: Duration) -> Option<EarlyExit> {
+/// An updater that claimed the service stop is never ended: the stop may still go through, and only the updater starts the service again.
+async fn watch_exit(
+    mut child: Child,
+    output_path: PathBuf,
+    stop_claim_path: PathBuf,
+    limit: Duration,
+    report_left_running: oneshot::Sender<()>,
+) -> Option<EarlyExit> {
     let waited = match timeout_awake(limit, child.wait()).await {
         Some(waited) => waited.map(EarlyExitCause::Exited),
-        None => {
-            let may_be_stopping = match tokio::fs::read(&output_path).await {
-                Ok(data) => String::from_utf8_lossy(&data)
-                    .lines()
-                    .any(|line| line.trim() == STOPPING_SERVICE_LINE),
-                Err(e) => {
-                    warn!("Failed to read the PowerShell updater output: {:#}", e);
-                    true
-                }
-            };
-            if may_be_stopping {
-                warn!(
-                    "PowerShell updater is still running after {} s and may be stopping the service, not ending it",
-                    limit.as_secs()
-                );
-                child.wait().await.map(EarlyExitCause::Exited)
-            } else if let Err(e) = child.start_kill() {
-                warn!("Failed to end the hung PowerShell updater: {:#}", e);
-                child.wait().await.map(EarlyExitCause::Exited)
-            } else {
+        None => match end_unless_stopping(&mut child, &stop_claim_path).await {
+            Ok(()) => {
                 warn!(
                     "PowerShell updater did not begin to stop the service within {} s, ended it",
                     limit.as_secs()
                 );
                 Ok(EarlyExitCause::Hung(limit))
             }
-        }
+            Err(e) => {
+                warn!(
+                    "PowerShell updater is still running after {} s, leaving it running: {:#}",
+                    limit.as_secs(),
+                    e
+                );
+                let _ = report_left_running.send(());
+                child.wait().await.map(EarlyExitCause::Exited)
+            }
+        },
     };
     let cause = match waited {
         Ok(cause) => cause,
