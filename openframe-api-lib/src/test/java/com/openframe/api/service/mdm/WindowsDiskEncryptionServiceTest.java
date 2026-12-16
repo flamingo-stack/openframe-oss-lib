@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -166,12 +167,15 @@ class WindowsDiskEncryptionServiceTest {
         // setup
         when(settingsRepository.findFirstBy()).thenReturn(Optional.of(generation(settings(NORTHWIND, HARBOR), 4L)));
 
-        // execution / verifications
-        assertThatThrownBy(() -> service.updateWindowsDiskEncryption(List.of(NORTHWIND), USER_ID, 3L))
+        // execution
+        Throwable thrown = catchThrowable(() -> service.updateWindowsDiskEncryption(List.of(NORTHWIND), USER_ID, 3L));
+
+        // verifications
+        assertThat(thrown)
                 .isInstanceOf(ConflictException.class)
                 .hasMessage(WindowsDiskEncryptionService.CHANGED_MEANWHILE);
         verifyNoInteractions(organizationRepository, fleetMdmClientProvider);
-        verify(settingsRepository, never()).save(any());
+        verify(settingsRepository, never()).save(any(WindowsDiskEncryptionSettings.class));
     }
 
     @Test
@@ -180,9 +184,13 @@ class WindowsDiskEncryptionServiceTest {
         List<String> ids = new ArrayList<>();
         ids.add(" ");
 
-        // execution / verifications
-        assertThatThrownBy(() -> service.updateWindowsDiskEncryption(ids, USER_ID, 0L))
-                .isInstanceOf(BadRequestException.class);
+        // execution
+        Throwable thrown = catchThrowable(() -> service.updateWindowsDiskEncryption(ids, USER_ID, 0L));
+
+        // verifications
+        assertThat(thrown)
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("An organization id is blank");
         verifyNoInteractions(settingsRepository, fleetMdmClientProvider);
     }
 
