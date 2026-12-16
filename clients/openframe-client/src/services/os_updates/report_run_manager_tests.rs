@@ -33,12 +33,12 @@ fn readable() -> Option<OsUpdates> {
 fn recorded(
     source: impl Fn(u32) -> Option<OsUpdates> + Clone + Send + 'static,
 ) -> (
-    impl Fn() -> Option<OsUpdates> + Clone + Send + 'static,
+    impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
     UnboundedReceiver<Instant>,
 ) {
     let (reads, received) = unbounded_channel();
     let count = Arc::new(AtomicU32::new(0));
-    let recording = move || {
+    let recording = move |_| {
         let _ = reads.send(Instant::now());
         source(count.fetch_add(1, Ordering::SeqCst))
     };
@@ -62,6 +62,7 @@ fn the_cadence_is_the_agreed_one() {
     assert_eq!(TIMING.interval, Duration::from_secs(3600));
     assert_eq!(TIMING.retry, Duration::from_secs(900));
     assert_eq!(TIMING.read_limit, Duration::from_secs(300));
+    assert_eq!(TIMING.scan_limit, Duration::from_secs(1200));
     assert_eq!(TIMING.stability_limit, Duration::from_secs(60));
 }
 
@@ -82,6 +83,7 @@ async fn the_first_read_waits_for_its_delay() {
             interval: NEVER,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -106,6 +108,7 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
             interval: NEVER,
             retry: QUIET,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -135,6 +138,7 @@ async fn a_reader_that_panics_is_tried_again() {
             interval: NEVER,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -153,7 +157,7 @@ async fn an_os_without_a_reader_ends_the_run() {
         BOUND,
         run(
             publisher,
-            || None,
+            |_| None,
             || None,
             untouched_defender,
             Arc::new(Notify::new()),
@@ -162,6 +166,7 @@ async fn an_os_without_a_reader_ends_the_run() {
                 interval: SOON,
                 retry: SOON,
                 read_limit: BOUND,
+                scan_limit: BOUND,
                 stability_limit: QUIET,
             },
         ),
@@ -220,6 +225,7 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
             interval: QUIET,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -250,6 +256,7 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
             interval: SOON,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -317,6 +324,7 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
             interval: NEVER,
             retry: QUIET,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -365,6 +373,7 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
             interval: NEVER,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -401,6 +410,7 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
             interval: NEVER,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -418,7 +428,7 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
 
     let running = tokio::spawn(run(
         publisher,
-        || Some((stale(), Manageability::Manageable)),
+        |_| Some((stale(), Manageability::Manageable)),
         || None,
         move || {
             let _ = refreshed.send(());
@@ -430,6 +440,7 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
             interval: SOON,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -467,6 +478,7 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
             interval: NEVER,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: QUIET,
         },
     ));
@@ -481,6 +493,38 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
         timeout(QUIET, reads.recv()).await.is_err(),
         "wakes during a read make one more read, not one each"
     );
+    running.abort();
+}
+
+#[tokio::test]
+async fn only_scan_now_asks_microsoft() {
+    let (_dir, publisher) = disconnected().await;
+    let (asked, mut sources) = unbounded_channel();
+    let wake = Arc::new(Notify::new());
+
+    let running = tokio::spawn(run(
+        publisher,
+        move |from| {
+            let _ = asked.send(from);
+            readable()
+        },
+        || None,
+        untouched_defender,
+        wake.clone(),
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: NEVER,
+            retry: NEVER,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
+        },
+    ));
+
+    let first = timeout(BOUND, sources.recv()).await.unwrap();
+    wake.notify_one();
+    let woken = timeout(BOUND, sources.recv()).await.unwrap();
+    assert_eq!((first, woken), (Some(Source::Cache), Some(Source::Online)));
     running.abort();
 }
 
@@ -508,6 +552,7 @@ async fn a_hung_stability_read_costs_the_report_nothing_but_the_stability() {
             interval: SOON,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: SOON,
         },
     ));
@@ -553,6 +598,7 @@ async fn the_stability_is_reported_for_a_manageable_device_only() {
             interval: SOON,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
             stability_limit: BOUND,
         },
     ));
@@ -563,4 +609,108 @@ async fn the_stability_is_reported_for_a_manageable_device_only() {
     assert_eq!(backend.stored(1).await["stability"]["windowsIndex"], 9.5);
     assert_eq!(asked.load(Ordering::SeqCst), 1);
     running.abort();
+}
+
+#[tokio::test]
+async fn a_scan_whose_read_failed_is_still_owed() {
+    let (_dir, publisher) = disconnected().await;
+    let (asked, mut sources) = unbounded_channel();
+    let wake = Arc::new(Notify::new());
+    wake.notify_one();
+    let first = AtomicU32::new(0);
+    let first = Arc::new(first);
+
+    let running = tokio::spawn(run(
+        publisher,
+        move |from| {
+            let _ = asked.send(from);
+            if first.fetch_add(1, Ordering::SeqCst) == 0 {
+                panic!("the reader broke");
+            }
+            readable()
+        },
+        || None,
+        untouched_defender,
+        wake,
+        ReportTiming {
+            first: NEVER,
+            interval: SOON,
+            retry: SOON,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: BOUND,
+        },
+    ));
+
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        seen.push(timeout(BOUND, sources.recv()).await.unwrap().unwrap());
+    }
+    assert_eq!(seen, [Source::Online, Source::Online, Source::Cache]);
+    running.abort();
+}
+
+/// What a settled source read and settled, in order.
+fn settled_reads(
+    patching: bool,
+    from: Source,
+    manageability: Manageability,
+    changed: bool,
+) -> (Vec<Source>, Vec<(bool, Manageability)>) {
+    let reads = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let settles = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (read, settle) = (reads.clone(), settles.clone());
+    let source = settled(
+        patching,
+        move |from| {
+            read.lock().unwrap().push(from);
+            Some((manageable(), manageability.clone()))
+        },
+        move |patching, manageability: &Manageability| {
+            let mut settles = settle.lock().unwrap();
+            settles.push((patching, manageability.clone()));
+            changed
+        },
+    );
+    assert!(source(from).is_some());
+    let reads = reads.lock().unwrap().clone();
+    let settles = settles.lock().unwrap().clone();
+    (reads, settles)
+}
+
+fn managed_elsewhere() -> Manageability {
+    Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Wsus],
+    }
+}
+
+#[test]
+fn every_read_settles_whose_updates_they_are() {
+    for patching in [true, false] {
+        for whose in [Manageability::Manageable, managed_elsewhere()] {
+            let (reads, settles) = settled_reads(patching, Source::Cache, whose.clone(), false);
+            assert_eq!(reads, [Source::Cache]);
+            assert_eq!(settles, [(patching, whose)]);
+        }
+    }
+}
+
+#[test]
+fn a_lifted_pause_is_read_behind_and_microsoft_is_asked_once_after_it() {
+    let reads = |from, changed| settled_reads(true, from, Manageability::Manageable, changed).0;
+
+    assert_eq!(reads(Source::Cache, true), [Source::Cache, Source::Cache]);
+    for changed in [true, false] {
+        assert_eq!(
+            reads(Source::Online, changed),
+            [Source::Cache, Source::Online]
+        );
+    }
+}
+
+#[test]
+fn microsoft_is_not_asked_for_a_device_someone_else_manages() {
+    let (reads, _) = settled_reads(true, Source::Online, managed_elsewhere(), false);
+
+    assert_eq!(reads, [Source::Cache]);
 }

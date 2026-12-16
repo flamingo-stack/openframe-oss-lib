@@ -26,7 +26,7 @@ pub fn give_back() -> io::Result<bool> {
     give_back_in(&RegKey::predef(HKEY_LOCAL_MACHINE), AU_POLICY, WU_POLICY)
 }
 
-/// The AU policy holds the agent's mark and only its own values.
+/// The AU policy holds the agent's mark and all of its own values, and no others.
 pub fn taken_over() -> io::Result<bool> {
     taken_over_in(&RegKey::predef(HKEY_LOCAL_MACHINE), AU_POLICY)
 }
@@ -88,7 +88,10 @@ fn give_back_in(root: &RegKey, au: &'static str, wu: &'static str) -> io::Result
 
 fn taken_over_in(root: &RegKey, au: &'static str) -> io::Result<bool> {
     match root.open_subkey(au) {
-        Ok(key) => Ok(ours_au(&values(&key, au)?)),
+        Ok(key) => Ok(ours_au(&values(&key, au)?)
+            && OUR_AU_VALUES[1..]
+                .iter()
+                .all(|(name, data)| key.get_value::<u32, _>(name).ok() == Some(*data))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     }

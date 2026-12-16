@@ -405,6 +405,22 @@ fn launch_process_in_target_session(
 
 /// Who is at the device: the most present of its sessions.
 pub(crate) fn presence() -> windows::core::Result<Presence> {
+    Ok(most_present(sessions()?))
+}
+
+/// In how many sessions someone is signed in, the locked and disconnected ones included.
+pub(crate) fn signed_in() -> windows::core::Result<usize> {
+    Ok(count_signed_in(sessions()?))
+}
+
+fn count_signed_in(sessions: impl IntoIterator<Item = Presence>) -> usize {
+    sessions
+        .into_iter()
+        .filter(|session| *session != Presence::Nobody)
+        .count()
+}
+
+fn sessions() -> windows::core::Result<Vec<Presence>> {
     let ids: Vec<u32> = unsafe {
         let mut sessions: *mut WTS_SESSION_INFOW = std::ptr::null_mut();
         let mut count = 0u32;
@@ -416,7 +432,7 @@ pub(crate) fn presence() -> windows::core::Result<Presence> {
         WTSFreeMemory(sessions as _);
         ids
     };
-    Ok(most_present(ids.into_iter().map(presence_in)))
+    Ok(ids.into_iter().map(presence_in).collect())
 }
 
 /// A session the agent cannot read counts as someone working; one that ended since it was listed

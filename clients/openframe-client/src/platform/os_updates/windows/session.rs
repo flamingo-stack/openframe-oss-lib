@@ -75,6 +75,10 @@ pub struct Gate {
 /// One Windows Update session, used on the thread that opened it.
 pub trait UpdateSession {
     fn gate(&mut self) -> Gate;
+    /// Ends the pause a user set in Settings: it hides every update. `false` when there is none.
+    /// Windows' own automatic updates are off then. The caller checks first that the device is
+    /// manageable.
+    fn lift_pause(&mut self) -> std::io::Result<bool>;
     /// Remembers what it found, so the calls below act on exactly those updates.
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>>;
     fn accept_eula(&mut self, id: &UpdateId) -> Reading<()>;
@@ -106,6 +110,28 @@ pub trait Machine: Send + Sync {
     /// Asks Windows to restart after `grace`; a shutdown already scheduled is left as it is.
     fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartFailure>;
     fn presence(&self) -> Reading<Presence>;
+    /// In how many sessions someone is signed in.
+    fn signed_in(&self) -> Reading<usize>;
+    /// `None`: a product type Windows does not write.
+    fn is_server(&self) -> Reading<Option<bool>>;
+}
+
+#[cfg(target_os = "windows")]
+fn sessions_unread(error: windows::core::Error) -> super::model::ReadError {
+    super::model::ReadError {
+        step: "WTSEnumerateSessionsW",
+        hresult: Some(error.code().0),
+        message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn no_sessions() -> super::model::ReadError {
+    super::model::ReadError {
+        step: "WTS",
+        hresult: None,
+        message: "Windows sessions exist on Windows only".to_string(),
+    }
 }
 
 /// The device the agent runs on.
@@ -139,19 +165,35 @@ impl Machine for System {
 
     #[cfg(target_os = "windows")]
     fn presence(&self) -> Reading<Presence> {
-        crate::platform::user_session::presence().map_err(|error| super::model::ReadError {
-            step: "WTSQuerySessionInformationW",
-            hresult: Some(error.code().0),
-            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
-        })
+        crate::platform::user_session::presence().map_err(sessions_unread)
     }
 
     #[cfg(not(target_os = "windows"))]
     fn presence(&self) -> Reading<Presence> {
+        Err(no_sessions())
+    }
+
+    #[cfg(target_os = "windows")]
+    fn signed_in(&self) -> Reading<usize> {
+        crate::platform::user_session::signed_in().map_err(sessions_unread)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn signed_in(&self) -> Reading<usize> {
+        Err(no_sessions())
+    }
+
+    #[cfg(target_os = "windows")]
+    fn is_server(&self) -> Reading<Option<bool>> {
+        super::machine::system_facts().map(|system| system.is_server())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn is_server(&self) -> Reading<Option<bool>> {
         Err(super::model::ReadError {
-            step: "WTS",
+            step: "ProductType",
             hresult: None,
-            message: "Windows sessions exist on Windows only".to_string(),
+            message: "the product type exists on Windows only".to_string(),
         })
     }
 }

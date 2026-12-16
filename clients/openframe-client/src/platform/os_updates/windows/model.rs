@@ -158,6 +158,23 @@ pub struct WindowsInventory {
     pub defender: Reading<Option<DefenderFacts>>,
     pub bitlocker: Reading<Option<BitLockerFacts>>,
     pub write_filter: Reading<Option<WriteFilterFacts>>,
+    /// When the agent last ended a user's pause, since it started.
+    pub pause_lifted_at: Option<DateTime<Utc>>,
+}
+
+impl WindowsInventory {
+    /// Until when a user paused updates in Settings: Windows offers none meanwhile.
+    pub fn paused_until(&self) -> Option<DateTime<Utc>> {
+        let settings = self.management.wu_ux_settings.as_ref().ok()?.as_ref()?;
+        ["PauseUpdatesExpiryTime", "PauseQualityUpdatesEndTime"]
+            .iter()
+            .filter_map(|name| match settings.get(*name)? {
+                RegValue::Text(text) => text.parse::<DateTime<Utc>>().ok(),
+                _ => None,
+            })
+            .max()
+            .filter(|until| *until > self.read_at)
+    }
 }
 
 impl WindowsInventory {

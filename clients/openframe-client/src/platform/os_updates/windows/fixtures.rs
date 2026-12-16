@@ -115,6 +115,7 @@ pub(crate) fn manageable() -> WindowsInventory {
         defender: Ok(None),
         bitlocker: Ok(None),
         write_filter: Ok(None),
+        pause_lifted_at: None,
     }
 }
 

@@ -3,7 +3,7 @@ use crate::platform::os_updates::windows::fixtures::{
     at, category, installed, manageable, stable, unreadable, update,
 };
 use crate::platform::os_updates::windows::{
-    DefenderFacts, HistoryOperation, HistoryResult, NotManageableReason,
+    DefenderFacts, HistoryOperation, HistoryResult, NotManageableReason, RegValue,
 };
 use serde_json::{json, Value};
 
@@ -155,6 +155,8 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                     "isRegisteredWithAu": true,
                     "isDefaultAuService": true
                 }],
+                "pausedUntil": null,
+                "pauseLiftedAt": null,
                 "history": [{
                     "updateId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
                     "revision": 201,
@@ -691,4 +693,54 @@ fn a_list_cut_to_its_newest_says_from_when_it_is_whole() {
     assert_eq!((crashes.app_crashes_since, crashes.since), (cut, whole));
     assert_eq!(screens.blue_screens.unwrap().len(), 500);
     assert_eq!((screens.app_crashes_since, screens.since), (whole, cut));
+}
+
+#[test]
+fn a_paused_device_is_not_called_up_to_date() {
+    let paused = |until: &str, behind: bool| {
+        let mut inventory = manageable();
+        inventory.management.wu_ux_settings = Ok(Some(
+            [
+                ("PauseUpdatesExpiryTime", until),
+                ("PauseQualityUpdatesEndTime", "not a time"),
+            ]
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), RegValue::Text(value.into())))
+            .collect(),
+        ));
+        if behind {
+            inventory.applicable.as_mut().unwrap().updates = vec![update()];
+        }
+        let state = report(&inventory, &Manageability::Manageable, None)
+            .state
+            .unwrap();
+        (state.patch_state, state.windows.paused_until)
+    };
+    let until = "2026-12-20T09:30:00Z";
+
+    assert_eq!(paused(until, false), (PatchState::Unknown, Some(at(until))));
+    assert_eq!(
+        paused(until, true),
+        (PatchState::UpdatesAvailable, Some(at(until)))
+    );
+    assert_eq!(
+        paused("2026-11-01T00:00:00Z", false),
+        (PatchState::UpToDate, None),
+        "a pause that ended"
+    );
+}
+
+#[test]
+fn a_pause_the_agent_ended_is_reported() {
+    let mut inventory = manageable();
+    inventory.pause_lifted_at = Some(at("2026-11-24T11:00:00.250Z"));
+
+    let state = report(&inventory, &Manageability::Manageable, None)
+        .state
+        .unwrap();
+
+    assert_eq!(
+        state.windows.pause_lifted_at,
+        Some(at("2026-11-24T11:00:00Z"))
+    );
 }

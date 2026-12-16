@@ -163,6 +163,10 @@ pub struct WindowsDetails {
     pub cluster_node: bool,
     pub defender: Option<DefenderFacts>,
     pub update_services: Option<Vec<UpdateService>>,
+    /// Until when a user paused updates in Settings; `None`: no pause stands.
+    pub paused_until: Option<DateTime<Utc>>,
+    /// When the agent last ended a user's pause, since it started.
+    pub pause_lifted_at: Option<DateTime<Utc>>,
     pub history: Option<Vec<HistoryEntry>>,
 }
 
