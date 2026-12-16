@@ -1,4 +1,4 @@
-package com.openframe.client.service.rmm.osupdate;
+package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -434,6 +434,81 @@ class OsUpdateRestartPromptServiceTest {
 
         // verifications
         verifyNoInteractions(osUpdatePolicyRepository, deliveryDispatcher);
+    }
+
+    @Test
+    void holdDeadlineRestartAgain_deviceNowInAPolicyWithADeadline_oldRestartWithdrawnAndTheNewDeadlineHeld() {
+        // setup
+        Instant firstAskedAt = Instant.now().minus(Duration.ofHours(1));
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(firstAskedAt.plusSeconds(TWELVE_HOURS));
+        restartPrompt.setFirstAskedAt(firstAskedAt);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
+        when(deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, MACHINE_ID)).thenReturn(true);
+        Instant newDeadlineAt = firstAskedAt.plusSeconds(THREE_DAYS);
+
+        // execution
+        service.holdDeadlineRestartAgain(deviceOsState);
+
+        // verifications
+        InOrder withdrawnBeforeHeld = inOrder(deliveryTracker, deliveryDispatcher);
+        withdrawnBeforeHeld.verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, DEADLINE_REQUEST_ID,
+                MACHINE_ID, "the OS update policy of the device changed");
+        withdrawnBeforeHeld.verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
+        OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
+        assertThat(seed.getTargetId()).isEqualTo(DEADLINE_REQUEST_ID);
+        assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
+        assertThat(seed.getCountdownSeconds()).isEqualTo(COUNTDOWN_SECONDS);
+        assertThat(heldUntilCaptor.getValue()).isEqualTo(newDeadlineAt);
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(newDeadlineAt);
+        assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
+        verify(deviceOsStateRepository, never()).save(any());
+    }
+
+    @Test
+    void holdDeadlineRestartAgain_deviceNowInNoPolicy_oldRestartWithdrawnAndNothingHeld() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(restartPrompt);
+
+        // execution
+        service.holdDeadlineRestartAgain(deviceOsState);
+
+        // verifications
+        verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, DEADLINE_REQUEST_ID, MACHINE_ID,
+                "the OS update policy of the device changed");
+        assertThat(restartPrompt.getDeadlineAt()).isNull();
+        assertThat(restartPrompt.getDeadlineRequestId()).isNull();
+        verifyNoInteractions(deliveryDispatcher);
+    }
+
+    @Test
+    void holdDeadlineRestartAgain_newDeadlineAndItsReconnectWindowOverAlready_nothingForcedNow() {
+        // setup
+        Instant firstAskedAt = Instant.now().minus(Duration.ofDays(4));
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(null);
+        restartPrompt.setFirstAskedAt(firstAskedAt);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
+
+        // execution
+        service.holdDeadlineRestartAgain(deviceOsState);
+
+        // verifications
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(firstAskedAt.plusSeconds(THREE_DAYS));
+        assertThat(restartPrompt.getDeadlineRequestId()).isNull();
+        verifyNoInteractions(deliveryTracker, deliveryDispatcher);
+    }
+
+    @Test
+    void holdDeadlineRestartAgain_deviceWaitsForNoRestart_nothingWithdrawnOrHeld() {
+        // execution
+        service.holdDeadlineRestartAgain(deviceOsState);
+
+        // verifications
+        verifyNoInteractions(osUpdatePolicyRepository, deliveryTracker, deliveryDispatcher);
     }
 
     private void givenStoredState() {

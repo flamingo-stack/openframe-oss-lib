@@ -3,6 +3,7 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -26,6 +27,7 @@ public class OsUpdatePolicyDeviceAssigner {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
     private final OsUpdatePolicyValidator osUpdatePolicyValidator;
+    private final OsUpdateRestartPromptService osUpdateRestartPromptService;
 
     // machineIds: the devices the policy names from now on. storedMachineIds: the devices it names now.
     public void replaceDevices(String osUpdatePolicyId, List<String> machineIds, List<String> storedMachineIds) {
@@ -48,6 +50,7 @@ public class OsUpdatePolicyDeviceAssigner {
         List<DeviceOsState> deviceOsStates = findDeviceOsStates(machineIds);
         verifyNoDeviceOfAnotherPolicy(osUpdatePolicyId, deviceOsStates);
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(osUpdatePolicyId));
+        holdDeadlineRestartsAgain(deviceOsStates);
         saveDeviceOsStates(deviceOsStates);
     }
 
@@ -60,7 +63,25 @@ public class OsUpdatePolicyDeviceAssigner {
                 .filter(deviceOsState -> osUpdatePolicyId.equals(deviceOsState.getOsUpdatePolicyId()))
                 .toList();
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(null));
+        holdDeadlineRestartsAgain(deviceOsStates);
         saveDeviceOsStates(deviceOsStates);
+    }
+
+    // The restart deadline or countdown of the policy changed: the devices it still names hold their restart again.
+    public void holdDeadlineRestartsAgain(String osUpdatePolicyId, Collection<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return;
+        }
+        List<DeviceOsState> deviceOsStates = findDeviceOsStates(machineIds).stream()
+                .filter(deviceOsState -> osUpdatePolicyId.equals(deviceOsState.getOsUpdatePolicyId()))
+                .filter(deviceOsState -> deviceOsState.getRestartPrompt() != null)
+                .toList();
+        holdDeadlineRestartsAgain(deviceOsStates);
+        saveDeviceOsStates(deviceOsStates);
+    }
+
+    private void holdDeadlineRestartsAgain(List<DeviceOsState> deviceOsStates) {
+        deviceOsStates.forEach(osUpdateRestartPromptService::holdDeadlineRestartAgain);
     }
 
     // The validator and the planner read the devices before the save: a device another policy took in between

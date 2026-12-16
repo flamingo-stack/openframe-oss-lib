@@ -4,12 +4,15 @@ import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,7 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -42,6 +47,7 @@ class OsUpdatePolicyDeviceAssignerTest {
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
     @Mock private OsUpdatePolicyValidator osUpdatePolicyValidator;
+    @Mock private OsUpdateRestartPromptService osUpdateRestartPromptService;
     @InjectMocks private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
 
     private OsUpdatePolicy laptopsPolicy;
@@ -240,6 +246,71 @@ class OsUpdatePolicyDeviceAssignerTest {
 
         // verifications
         verifyNoInteractions(deviceOsStateRepository);
+    }
+
+    @Test
+    void assignDevices_deviceWaitingForARestart_itsRestartHeldAgainWithThePolicyBeforeTheSave() {
+        // setup
+        DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-3");
+        promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
+        doAnswerAssertingThePolicy(promptedDeviceOsState, "policy-kiosks");
+
+        // execution
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-3"));
+
+        // verifications
+        InOrder inOrder = inOrder(osUpdateRestartPromptService, deviceOsStateRepository);
+        inOrder.verify(osUpdateRestartPromptService).holdDeadlineRestartAgain(promptedDeviceOsState);
+        inOrder.verify(deviceOsStateRepository).saveAll(List.of(promptedDeviceOsState));
+    }
+
+    @Test
+    void releaseDevices_deviceWaitingForARestart_itsRestartHeldAgainWithoutAPolicyBeforeTheSave() {
+        // setup
+        DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-1");
+        promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
+        doAnswerAssertingThePolicy(promptedDeviceOsState, null);
+
+        // execution
+        osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of("machine-1"));
+
+        // verifications
+        InOrder inOrder = inOrder(osUpdateRestartPromptService, deviceOsStateRepository);
+        inOrder.verify(osUpdateRestartPromptService).holdDeadlineRestartAgain(promptedDeviceOsState);
+        inOrder.verify(deviceOsStateRepository).saveAll(List.of(promptedDeviceOsState));
+    }
+
+    @Test
+    void holdDeadlineRestartsAgain_devicesOfThePolicy_onlyTheOnesWaitingForARestartHeldAgainAndSaved() {
+        // setup
+        DeviceOsState promptedDeviceOsState = storedDeviceOsState("machine-1");
+        promptedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
+        DeviceOsState movedDeviceOsState = storedDeviceOsState("machine-2");
+        movedDeviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-2").build());
+
+        // execution
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain("policy-kiosks", List.of("machine-1", "machine-2"));
+
+        // verifications
+        verify(osUpdateRestartPromptService).holdDeadlineRestartAgain(promptedDeviceOsState);
+        verify(osUpdateRestartPromptService, never()).holdDeadlineRestartAgain(movedDeviceOsState);
+        verify(deviceOsStateRepository).saveAll(List.of(promptedDeviceOsState));
+    }
+
+    @Test
+    void holdDeadlineRestartsAgain_noDevice_nothingReadOrHeld() {
+        // execution
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain("policy-kiosks", List.of());
+
+        // verifications
+        verifyNoInteractions(deviceOsStateRepository, osUpdateRestartPromptService);
+    }
+
+    private void doAnswerAssertingThePolicy(DeviceOsState deviceOsState, String osUpdatePolicyId) {
+        doAnswer(invocation -> {
+            assertThat(deviceOsState.getOsUpdatePolicyId()).isEqualTo(osUpdatePolicyId);
+            return null;
+        }).when(osUpdateRestartPromptService).holdDeadlineRestartAgain(deviceOsState);
     }
 
     private DeviceOsState storedDeviceOsState(String machineId) {

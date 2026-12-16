@@ -658,6 +658,29 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
+    void updatePolicy_restartDeadlineChanged_theDevicesItNamedHoldTheirRestartAgain() {
+        // setup
+        OsUpdatePolicyInput withADeadline = osUpdatePolicyInput.toBuilder()
+                .restartDeadlineSeconds(86400L)
+                .build();
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", withADeadline, null);
+
+        // verifications
+        verify(osUpdatePolicyDeviceAssigner).holdDeadlineRestartsAgain("policy-kiosks", List.of("machine-1"));
+    }
+
+    @Test
+    void updatePolicy_restartSettingsUnchanged_noRestartHeldAgain() {
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput, null);
+
+        // verifications
+        verify(osUpdatePolicyDeviceAssigner, never()).holdDeadlineRestartsAgain(any(), any());
+    }
+
+    @Test
     void createPolicy_organizationsAndProductTypeInTheInput_storedWithThePolicyAndReturned() {
         // setup
         List<String> organizationIds = List.of(ORGANIZATION_ID, OTHER_ORGANIZATION_ID);

@@ -1,7 +1,7 @@
 package com.openframe.client.listener.rmm;
 
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
-import com.openframe.client.service.rmm.osupdate.OsUpdateRestartPromptService;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
 import io.nats.client.Connection;
 import io.nats.client.Message;

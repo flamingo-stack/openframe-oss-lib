@@ -1,4 +1,4 @@
-package com.openframe.client.service.rmm.osupdate;
+package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -85,6 +85,26 @@ public class OsUpdateRestartPromptService {
         holdDeadlineRestart(deviceOsState, restartPrompt);
     }
 
+    // The device changed its policy or its policy the restart deadline: the restart held for the old deadline is
+    // withdrawn and the deadline of the policy it has now, counted from the first ask, is held instead. A deadline
+    // whose reconnect window is over already is held from the next OS report. The caller saves the state.
+    public void holdDeadlineRestartAgain(DeviceOsState deviceOsState) {
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        if (restartPrompt == null) {
+            return;
+        }
+        String deadlineRequestId = restartPrompt.getDeadlineRequestId();
+        if (deadlineRequestId != null) {
+            deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, deviceOsState.getMachineId(),
+                    "the OS update policy of the device changed");
+        }
+        restartPrompt.setDeadlineAt(toDeadlineAt(deviceOsState, restartPrompt.getFirstAskedAt()));
+        restartPrompt.setDeadlineRequestId(null);
+        if (!isDeadlineRestartOver(restartPrompt, Instant.now())) {
+            holdDeadlineRestart(deviceOsState, restartPrompt);
+        }
+    }
+
     private void applyRestartStatus(DeviceOsState deviceOsState,
                                     OsUpdateRestartStatusMessage osUpdateRestartStatusMessage, Instant receivedAt) {
         OsUpdateRestartPrompt storedPrompt = deviceOsState.getRestartPrompt();
@@ -102,7 +122,7 @@ public class OsUpdateRestartPromptService {
     }
 
     // The first status of a prompt may be any state: an ASKED that arrived late or was lost still opens it. The
-    // restart is held for the deadline once: the deadline counts from the first ask and never moves.
+    // deadline counts from the first ask; only a change of the policy or a restart dropped unsent moves it.
     private void openPrompt(DeviceOsState deviceOsState, OsUpdateRestartStatusMessage osUpdateRestartStatusMessage,
                             Instant receivedAt) {
         String requestId = osUpdateRestartStatusMessage.getRequestId();
