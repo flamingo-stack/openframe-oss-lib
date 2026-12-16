@@ -67,7 +67,7 @@ class DiskEncryptionDeviceRepositoryIT extends BaseMongoIntegrationTest {
                     .map(Machine::getMachineId)
                     .sorted()
                     .toList();
-            List<String> matched = repository.page(TENANT_ID, List.of(NORTHWIND), Set.of(state), null, 1000).stream()
+            List<String> matched = repository.page(TENANT_ID, List.of(NORTHWIND), Set.of(state), "", 1000).stream()
                     .map(Machine::getMachineId)
                     .toList();
             assertThat(matched).as(state.name()).isEqualTo(expected);
@@ -85,7 +85,7 @@ class DiskEncryptionDeviceRepositoryIT extends BaseMongoIntegrationTest {
 
         // execution
         List<Machine> first = repository.page(TENANT_ID, List.of(NORTHWIND), Set.of(DiskEncryptionState.PENDING),
-                null, 2);
+                "", 2);
         List<Machine> next = repository.page(TENANT_ID, List.of(NORTHWIND), Set.of(DiskEncryptionState.PENDING),
                 ID_PREFIX + "b", 2);
         long count = repository.count(TENANT_ID, List.of(NORTHWIND), Set.of(DiskEncryptionState.PENDING));
@@ -119,8 +119,8 @@ class DiskEncryptionDeviceRepositoryIT extends BaseMongoIntegrationTest {
         mongoTemplate.save(machine("a", NORTHWIND, TENANT_ID, pending()));
 
         // execution and verifications
-        assertThat(repository.page(TENANT_ID, List.of(), DiskEncryptionStates.IN_MDM, null, 10)).isEmpty();
-        assertThat(repository.page(TENANT_ID, List.of(NORTHWIND), Set.of(), null, 10)).isEmpty();
+        assertThat(repository.page(TENANT_ID, List.of(), DiskEncryptionStates.IN_MDM, "", 10)).isEmpty();
+        assertThat(repository.page(TENANT_ID, List.of(NORTHWIND), Set.of(), "", 10)).isEmpty();
         assertThat(repository.count(TENANT_ID, List.of(NORTHWIND), Set.of())).isZero();
     }
 

@@ -21,6 +21,7 @@ import static org.springframework.data.mongodb.core.aggregation.Aggregation.grou
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.match;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.newAggregation;
 import static org.springframework.util.CollectionUtils.isEmpty;
+import static org.springframework.util.StringUtils.hasText;
 
 @Repository
 @RequiredArgsConstructor
@@ -39,8 +40,9 @@ public class DiskEncryptionDeviceRepository {
             return List.of();
         }
         Criteria devices = devices(tenantId, organizationIds, states);
-        Criteria after = afterMachineId == null ? devices
-                : new Criteria().andOperator(devices, Criteria.where(MACHINE_ID).gt(afterMachineId));
+        Criteria after = hasText(afterMachineId)
+                ? new Criteria().andOperator(devices, Criteria.where(MACHINE_ID).gt(afterMachineId))
+                : devices;
         Query query = Query.query(after).with(Sort.by(Sort.Direction.ASC, MACHINE_ID)).limit(size);
         return mongoTemplate.find(query, Machine.class);
     }

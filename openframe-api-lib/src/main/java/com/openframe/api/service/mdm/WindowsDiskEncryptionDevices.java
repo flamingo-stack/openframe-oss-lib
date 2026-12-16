@@ -57,7 +57,7 @@ public class WindowsDiskEncryptionDevices {
         Set<DiskEncryptionState> requested = statesOf(states);
         List<Entry> entries = new ArrayList<>();
         if (shouldReadFailedGroup(position, requested)) {
-            String afterFailedId = FailedFirstCursor.afterFailed(position).orElse(null);
+            String afterFailedId = FailedFirstCursor.afterFailed(position);
             List<Machine> failed = deviceRepository.page(tenantId, organizations, Set.of(FAILED), afterFailedId,
                     size + 1);
             entries.addAll(entries(failed, true));
@@ -67,7 +67,7 @@ public class WindowsDiskEncryptionDevices {
         others.remove(FAILED);
         int remaining = size + 1 - entries.size();
         if (remaining > 0) {
-            String afterOtherId = FailedFirstCursor.afterOther(position).orElse(null);
+            String afterOtherId = FailedFirstCursor.afterOther(position);
             List<Machine> rest = deviceRepository.page(tenantId, organizations, others, afterOtherId, remaining);
             entries.addAll(entries(rest, false));
         }

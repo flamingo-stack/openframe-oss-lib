@@ -144,7 +144,7 @@ class WindowsMdmProfilePaginationTest {
     @Test
     void pageUsesTheVisibleEdgesWhenTheLookaheadCrossesStatusGroups() {
         when(statuses.page(TENANT, PROFILE, List.of(FAILED), "previous", 3)).thenReturn(List.of(row("failed", FAILED)));
-        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, null, 2))
+        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, "", 2))
                 .thenReturn(List.of(row("pending", PENDING), row("lookahead", VERIFIED)));
 
         var page = dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, CursorCodec.encode("0:previous"), TECHNICIAN);

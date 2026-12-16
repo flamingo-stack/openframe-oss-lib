@@ -88,8 +88,8 @@ class WindowsDiskEncryptionDevicesTest {
         // setup
         Machine failed = machine("m-9", failed());
         Machine encrypted = machine("m-1", encrypted());
-        when(deviceRepository.page(TENANT_ID, REQUIRED, Set.of(FAILED), null, 3)).thenReturn(List.of(failed));
-        when(deviceRepository.page(TENANT_ID, REQUIRED, OTHERS, null, 2)).thenReturn(List.of(encrypted));
+        when(deviceRepository.page(TENANT_ID, REQUIRED, Set.of(FAILED), "", 3)).thenReturn(List.of(failed));
+        when(deviceRepository.page(TENANT_ID, REQUIRED, OTHERS, "", 2)).thenReturn(List.of(encrypted));
         when(deviceRepository.count(TENANT_ID, REQUIRED, DiskEncryptionStates.IN_MDM)).thenReturn(2L);
 
         // execution
@@ -110,7 +110,7 @@ class WindowsDiskEncryptionDevicesTest {
     @Test
     void page_moreThanAPage_hasNextPageAndKeepsOnlyThePage() {
         // setup
-        when(deviceRepository.page(TENANT_ID, REQUIRED, Set.of(FAILED), null, 2))
+        when(deviceRepository.page(TENANT_ID, REQUIRED, Set.of(FAILED), "", 2))
                 .thenReturn(List.of(machine("m-1", failed()), machine("m-2", failed())));
 
         // execution
@@ -148,7 +148,7 @@ class WindowsDiskEncryptionDevicesTest {
         devices.page(null, null, null, after);
 
         // verifications
-        verify(deviceRepository).page(TENANT_ID, REQUIRED, OTHERS, null, 51);
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, OTHERS, "", 51);
     }
 
     @Test
@@ -157,7 +157,7 @@ class WindowsDiskEncryptionDevicesTest {
         devices.page(List.of(HARBOR, "org-not-required"), List.of(PENDING, DiskEncryptionState.NOT_MANAGED), 10, null);
 
         // verifications
-        verify(deviceRepository).page(TENANT_ID, Set.of(HARBOR), Set.of(PENDING), null, 11);
+        verify(deviceRepository).page(TENANT_ID, Set.of(HARBOR), Set.of(PENDING), "", 11);
         verify(deviceRepository).count(TENANT_ID, Set.of(HARBOR), Set.of(PENDING));
         verify(deviceRepository, never()).page(eq(TENANT_ID), any(), eq(Set.of(FAILED)), isNull(), anyInt());
     }
@@ -179,8 +179,8 @@ class WindowsDiskEncryptionDevicesTest {
         devices.page(null, null, 1, null);
 
         // verifications
-        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), null, WindowsDiskEncryptionDevices.MAX_PAGE_SIZE + 1);
-        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), null, 2);
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), "", WindowsDiskEncryptionDevices.MAX_PAGE_SIZE + 1);
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), "", 2);
     }
 
     @Test

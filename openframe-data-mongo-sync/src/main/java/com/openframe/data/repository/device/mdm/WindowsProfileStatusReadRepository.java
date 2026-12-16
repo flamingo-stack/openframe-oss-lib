@@ -90,7 +90,7 @@ public class WindowsProfileStatusReadRepository {
     public List<Row> page(String tenant, String profileId, Collection<WindowsProfileStatus> statuses,
                           String afterMachineId, int size) {
         Criteria rows = visibleRows(tenant, names(statuses)).and(PROFILE_ID).is(profileId);
-        if (afterMachineId != null) {
+        if (hasText(afterMachineId)) {
             rows.and(MACHINE_ID).gt(afterMachineId);
         }
         var stages = new ArrayList<AggregationOperation>();

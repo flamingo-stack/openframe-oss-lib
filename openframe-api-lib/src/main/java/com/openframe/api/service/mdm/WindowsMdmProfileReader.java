@@ -93,11 +93,11 @@ public class WindowsMdmProfileReader {
     public List<DeviceState> devicesPage(String profileId, List<WindowsProfileStatus> filter, String after, int size) {
         validateCursor(after);
         WindowsMdmProfile profile = profiles.get(profileId);
-        String afterOtherId = FailedFirstCursor.afterOther(after).orElse(null);
+        String afterOtherId = FailedFirstCursor.afterOther(after);
         List<Row> rows = new ArrayList<>();
         boolean readsFailedGroup = !FailedFirstCursor.isPastFailed(after) && (isEmpty(filter) || filter.contains(FAILED));
         if (readsFailedGroup) {
-            String afterFailedId = FailedFirstCursor.afterFailed(after).orElse(null);
+            String afterFailedId = FailedFirstCursor.afterFailed(after);
             rows.addAll(statuses.page(profile.getTenantId(), profileId, List.of(FAILED), afterFailedId, size));
         }
         List<WindowsProfileStatus> other = otherStatuses(filter);

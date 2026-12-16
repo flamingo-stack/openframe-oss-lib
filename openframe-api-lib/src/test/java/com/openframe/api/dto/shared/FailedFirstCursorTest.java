@@ -16,7 +16,7 @@ class FailedFirstCursorTest {
 
         // verifications
         assertThat(FailedFirstCursor.isValid(position)).isTrue();
-        assertThat(FailedFirstCursor.afterFailed(position)).contains("pc-1");
+        assertThat(FailedFirstCursor.afterFailed(position)).isEqualTo("pc-1");
         assertThat(FailedFirstCursor.afterOther(position)).isEmpty();
         assertThat(FailedFirstCursor.isPastFailed(position)).isFalse();
     }
@@ -28,7 +28,7 @@ class FailedFirstCursorTest {
 
         // verifications
         assertThat(FailedFirstCursor.isValid(position)).isTrue();
-        assertThat(FailedFirstCursor.afterOther(position)).contains("pc-2");
+        assertThat(FailedFirstCursor.afterOther(position)).isEqualTo("pc-2");
         assertThat(FailedFirstCursor.afterFailed(position)).isEmpty();
         assertThat(FailedFirstCursor.isPastFailed(position)).isTrue();
     }
