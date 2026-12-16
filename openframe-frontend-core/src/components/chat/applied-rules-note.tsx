@@ -45,7 +45,7 @@ export function AppliedRulesNote({ messageId, rules }: AppliedRulesNoteProps) {
   if (shown.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-[var(--spacing-system-xxs)]" data-testid="chat-applied-rules">
+    <div className="grid gap-[var(--spacing-system-xxs)]" data-testid="chat-applied-rules">
       <Button
         variant="link"
         size="compact"
@@ -63,9 +63,9 @@ export function AppliedRulesNote({ messageId, rules }: AppliedRulesNoteProps) {
         <ExpandChevron expanded={expanded} />
       </Button>
       {expanded && (
-        <ul id={listId} className="flex flex-col gap-[var(--spacing-system-xs)] pl-[var(--spacing-system-mf)]">
+        <ul id={listId} className="grid gap-[var(--spacing-system-xs)] pl-[var(--spacing-system-mf)]">
           {shown.map(rule => (
-            <li key={`${rule.id}:${rule.revisionId}`} className="flex flex-col">
+            <li key={`${rule.id}:${rule.revisionId}`} className="grid">
               {host?.onOpen ? (
                 <Button
                   variant="link"

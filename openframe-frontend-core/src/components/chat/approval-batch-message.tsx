@@ -1,15 +1,16 @@
 'use client';
 
-import { forwardRef, useCallback, useState, type Dispatch, type HTMLAttributes, type SetStateAction } from 'react';
+import { forwardRef, useState, type HTMLAttributes } from 'react';
 import { cn } from '../../utils/cn';
 import { AlertCircleIcon, CheckCircleIcon, DotsLoaderIcon, XmarkCircleIcon } from '../icons-v2-generated';
 import { MediaSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
 import type { ToolType } from '../platform';
 import { ToolIcon } from '../tool-icon';
 import { Button } from '../ui/button';
-import { DropdownButton } from '../ui/dropdown-button';
 import { useLoadingScope } from '../ui/loading-scope';
 import { StatusLine } from '../ui/status-line';
+import { ApprovalBatchActions, batchRuleScopes } from './approval-batch-actions';
+import { ApprovalInputSlot } from './approval-input-slot';
 import { CHAT_BLOCK_CLASS, CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
 import { type ApprovalInputState, type ChatToolCallView, useChatHostExtensions } from './chat-host-extensions';
 import { ExpandChevron } from './expand-chevron';
@@ -86,50 +87,6 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
 }
 
 const COMMAND_BODY_KEYS = new Set<string>(COMMAND_BODY_ARG_KEYS);
-
-/**
- * One call's host editor. Its `onChange` keeps its identity for the call's life, so an editor may report from an effect
- * that depends on it; a report that changes nothing changes no state.
- */
-function ApprovalInputSlot({
-  approvalRequestId,
-  call,
-  disabled,
-  setInputs,
-}: {
-  approvalRequestId: string;
-  call: PendingToolCallData;
-  disabled: boolean;
-  setInputs: Dispatch<SetStateAction<Record<string, ApprovalInputState>>>;
-}) {
-  const { approvalInput } = useChatHostExtensions();
-  const id = call.toolExecutionRequestId;
-  const onChange = useCallback(
-    (state: ApprovalInputState) =>
-      setInputs(current => {
-        const known = current[id];
-        if (known && known.ready === state.ready && Object.is(known.input, state.input)) return current;
-        return { ...current, [id]: state };
-      }),
-    [id, setInputs],
-  );
-  if (!approvalInput) return null;
-  return <div className="w-full">{approvalInput.render({ approvalRequestId, call, disabled, onChange })}</div>;
-}
-
-const RULE_SCOPE_ORDER: readonly ChatApprovalRuleScope[] = ['SESSION', 'ALWAYS'];
-
-/** The standing approvals every gated call of the batch allows: one answer covers them all. */
-function batchRuleScopes(calls: readonly PendingToolCallData[]): ChatApprovalRuleScope[] {
-  const gated = calls.filter(call => call.requiresApproval);
-  if (gated.length === 0) return [];
-  return RULE_SCOPE_ORDER.filter(scope => gated.every(call => call.allowedApprovalRuleScopes?.includes(scope)));
-}
-
-function defaultRuleScopeLabel(scope: ChatApprovalRuleScope): string {
-  if (scope === 'SESSION') return 'Approve for this chat';
-  return 'Always approve';
-}
 
 /** How long an approved answer stands, beside its status: the same call needs no approval again for that long. */
 function approvedRuleScopeText(scope: ChatApprovalRuleScope): string {
@@ -532,89 +489,23 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
     const editedCalls = isClient
       ? []
       : data.toolCalls.filter(call => call.requiresApproval && extensions.approvalInput?.handles(call));
-    const inputsReady = editedCalls.every(call => inputs[call.toolExecutionRequestId]?.ready === true);
     const ruleScopes = isClient ? [] : batchRuleScopes(data.toolCalls);
     const scopeCall = data.toolCalls.find(call => call.requiresApproval) ?? data.toolCalls[0];
 
-    const handleApprove = async (ruleScope?: ChatApprovalRuleScope) => {
-      const toolCallInputs = editedCalls.flatMap<NonNullable<ChatApprovalOptions['toolCallInputs']>[number]>(call => {
-        const toolExecutionRequestId = call.toolExecutionRequestId;
-        const input = inputs[toolExecutionRequestId]?.input;
-        if (!input) return [];
-        if ('remember' in input) {
-          return [{ remember: { ...input.remember, toolExecutionRequestId } }];
-        }
-        return [{ forget: { ...input.forget, toolExecutionRequestId } }];
-      });
-      const options: ChatApprovalOptions = {
-        ...(ruleScope ? { ruleScope } : {}),
-        ...(toolCallInputs.length > 0 ? { toolCallInputs } : {}),
-      };
-      setIsProcessing(true);
-      try {
-        await onApprove?.(data.approvalRequestId, Object.keys(options).length > 0 ? options : undefined);
-      } finally {
-        setIsProcessing(false);
-      }
-    };
-
-    const handleReject = async () => {
-      setIsProcessing(true);
-      try {
-        await onReject?.(data.approvalRequestId);
-      } finally {
-        setIsProcessing(false);
-      }
-    };
-
-    const approveDisabled = isProcessing || answerPending || !onApprove || !inputsReady;
     const actionButtons = (
-      <>
-        {ruleScopes.length > 0 && scopeCall ? (
-          // Approve once, or from Approve's menu for the rest of this chat / always (what the backend allows).
-          <DropdownButton
-            label="Approve"
-            action={{ onClick: () => void handleApprove() }}
-            menuAriaLabel="More ways to approve"
-            items={ruleScopes.map(scope => ({
-              id: scope,
-              label: extensions.approvalRuleScopeLabel?.(scope, scopeCall) ?? defaultRuleScopeLabel(scope),
-              onClick: () => void handleApprove(scope),
-            }))}
-            variant={escalated ? 'warning' : 'accent'}
-            size="small-legacy"
-            disabled={approveDisabled}
-            align="start"
-          />
-        ) : (
-          <Button
-            size="small-legacy"
-            variant={escalated ? 'warning' : 'accent'}
-            onClick={() => void handleApprove()}
-            disabled={approveDisabled}
-            className={cn(
-              !escalated && 'bg-ods-accent text-ods-bg hover:bg-ods-accent/90',
-              'text-h5',
-              'h-8 px-[var(--spacing-system-xsf)]',
-            )}
-          >
-            Approve
-          </Button>
-        )}
-        <Button
-          size="small-legacy"
-          variant="outline"
-          onClick={handleReject}
-          disabled={isProcessing || answerPending || !onReject}
-          className={cn(
-            'border-ods-border bg-ods-card',
-            'text-ods-text-primary text-h5',
-            'h-8 px-[var(--spacing-system-xsf)] hover:bg-ods-bg',
-          )}
-        >
-          Reject
-        </Button>
-      </>
+      <ApprovalBatchActions
+        approvalRequestId={data.approvalRequestId}
+        editedCalls={editedCalls}
+        inputs={inputs}
+        ruleScopes={ruleScopes}
+        scopeCall={scopeCall}
+        answerPending={answerPending}
+        isProcessing={isProcessing}
+        setIsProcessing={setIsProcessing}
+        escalated={escalated}
+        onApprove={onApprove}
+        onReject={onReject}
+      />
     );
 
     // CLIENT (Fae end-user) card — Figma 203-11947 "fae-approval-block".

@@ -13,7 +13,7 @@
  * (`ID!`). `historicalMessageOfNode` puts each back under the name the decoder reads.
  */
 
-import type { HistoricalMessage } from '../components/chat/types/message.types';
+import type { ChatApprovalRuleScope, HistoricalMessage } from '../components/chat/types/message.types';
 import { MINGO_APPLIED_RULES_SELECTION } from './applied-rules';
 import {
   isOpenFrameAttachmentErrorCode,
@@ -606,7 +606,7 @@ export interface MingoResolveApprovalRequestInput {
   /** The calls' own inputs (which facts to forget, a rule's wording). Only for a backend with Mingo Memory. */
   toolCallInputs?: ChatApprovalToolCallInput[];
   /** Approve the same call from now on: for this chat, or always. Only for a backend with Mingo Memory. */
-  ruleScope?: 'SESSION' | 'ALWAYS';
+  ruleScope?: ChatApprovalRuleScope;
 }
 
 export interface MingoUpdateDialogModeInput {

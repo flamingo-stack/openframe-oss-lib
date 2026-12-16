@@ -10,7 +10,7 @@
  */
 
 import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
-import { MESSAGE_TYPE } from '../components/chat/types/message.types';
+import { type ChatApprovalRuleScope, MESSAGE_TYPE } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
 import { appliedRulesOf } from './applied-rules';
@@ -63,7 +63,7 @@ function str(value: unknown): string | undefined {
 }
 
 /** A standing approval's scope, or nothing for any other value. */
-function ruleScopeOf(value: unknown): 'SESSION' | 'ALWAYS' | undefined {
+function ruleScopeOf(value: unknown): ChatApprovalRuleScope | undefined {
   return value === 'SESSION' || value === 'ALWAYS' ? value : undefined;
 }
 
