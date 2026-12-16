@@ -1,4 +1,5 @@
 use crate::models::installed_tool::{Installation, InstalledTool, ToolRecordState};
+use crate::platform::process_command::tokio_command;
 use crate::platform::system_service;
 use crate::services::installed_tools_service::InstalledToolsService;
 use crate::services::tool_command_params_resolver::ToolCommandParamsResolver;
@@ -13,7 +14,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::RwLock;
 use tokio::time::{sleep, timeout};
 use tracing::{debug, error, info, warn};
@@ -660,7 +660,7 @@ impl ToolRunManager {
                     break;
                 }
 
-                let mut child = match Command::new(&command_path)
+                let mut child = match tokio_command(&command_path)
                     .args(&processed_args)
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())

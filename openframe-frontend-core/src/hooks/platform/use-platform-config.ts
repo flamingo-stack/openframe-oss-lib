@@ -4,7 +4,7 @@ import type { PlatformConfig, PlatformOption } from '../../types/platform';
 import { platformOptionsOf, transformPlatformConfigsToOptions } from '../../utils/platform-config';
 
 /** How many platform options a filter draws while the platforms load (`FilterPillRow`'s `skeletonOptionCount`). */
-export const PLATFORM_OPTIONS_LOADING_COUNT = 3;
+export const PLATFORM_OPTIONS_SKELETON_COUNT = 3;
 
 export interface UsePlatformConfigResult {
   platforms: PlatformConfig[];

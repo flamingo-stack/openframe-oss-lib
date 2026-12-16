@@ -5,7 +5,9 @@
 table has no card form. The action columns are pinned right everywhere; the checkbox column and the first data column
 are pinned left on a desktop with room for them (the window's `lg` step, 1280px, and at least 720px of content: the
 content area's `md` step), and scroll with the other columns on a tablet, on a phone and in a desktop's narrow content
-column. A table's `cell` renderers stay for the hosts that still ask for cards.
+column. A table's `cell` renderers stay for the hosts that still ask for cards. Focus never stops under a pinned
+column or its edge shade: every scroller of the grid carries `GRID_SCROLLER_CLASS`, so the browser scrolls a focused
+header control or cell control clear of the pins. A new scroller inside the grid needs the same class.
 
 The layout is opt-in. A table that does not ask for it renders its card rows exactly as before.
 

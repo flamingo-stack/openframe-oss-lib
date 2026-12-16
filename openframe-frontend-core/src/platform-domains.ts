@@ -44,6 +44,7 @@ export const PLATFORM_DOMAINS: readonly PlatformDomainEntry[] = [
   { key: 'coding-hub', defaultUrl: 'https://coding-hub.flamingo.so', envVar: 'NEXT_PUBLIC_CODING_HUB_URL' },
   { key: 'security-hub', defaultUrl: 'https://security-hub.flamingo.so', envVar: 'NEXT_PUBLIC_SECURITY_HUB_URL' },
   { key: 'openmsp', defaultUrl: 'https://www.openmsp.ai', envVar: 'NEXT_PUBLIC_OPENMSP_URL' },
+  { key: 'opensec', defaultUrl: 'https://www.opensec.ai', envVar: 'NEXT_PUBLIC_OPENSEC_URL' },
   // ORDERING INVARIANT (first-wins, load-bearing): `flamingo` MUST precede `universal`.
   // Both resolve to www.flamingo.run; the reverse index is first-wins → flamingo claims the shared host,
   // universal contributes no unique host. `flamingo.cx` is the company's older domain: it maps to flamingo.

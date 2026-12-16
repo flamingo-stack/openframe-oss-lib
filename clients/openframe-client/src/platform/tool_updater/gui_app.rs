@@ -211,7 +211,8 @@ impl ToolUpdater for GuiAppToolUpdater {
     async fn rollback(&self, tool: &InstalledTool, ctx: &UpdateContext) -> Result<()> {
         let tool_agent_id = &tool.tool_agent_id;
 
-        let Some(backup) = &ctx.backup_path else {
+        // Finalize removes the backup first, so a rollback after it must not delete the new bundle
+        let Some(backup) = ctx.backup_path.as_ref().filter(|backup| backup.exists()) else {
             warn!(tool_id = %tool_agent_id,
                   "Rollback requested for GuiApp but no backup was taken. User should reinstall from server.");
             return Ok(());

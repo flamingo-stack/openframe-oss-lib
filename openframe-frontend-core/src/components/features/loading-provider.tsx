@@ -66,7 +66,7 @@ function LoadingBar({ isLoading }: { isLoading: boolean }) {
     <Progress
       value={progress}
       className="fixed left-0 right-0 top-0 z-50 h-1 w-full rounded-none bg-transparent"
-      indicatorClassName="bg-white transition-all duration-300 ease-in-out"
+      indicatorClassName="bg-ods-text-primary transition-all duration-300 ease-in-out"
     />
   );
 }

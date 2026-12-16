@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use http::{header::AUTHORIZATION, HeaderMap, HeaderValue};
 
 const WS_PATH: &str = "/ws/nats-api";
 
@@ -9,13 +9,7 @@ const FAST_DELAY_MS: u64 = 200;
 const BASE_DELAY_MS: u64 = 1_000;
 const MAX_DELAY_MS: u64 = 30_000;
 
-const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'~');
-
-pub fn build_connect_url(server_url: &str, token: &str) -> String {
+pub fn build_connect_url(server_url: &str) -> String {
     let (scheme, host) = match server_url.strip_prefix("http://") {
         Some(h) => ("ws", h),
         None => (
@@ -24,8 +18,19 @@ pub fn build_connect_url(server_url: &str, token: &str) -> String {
         ),
     };
     let host = host.trim_end_matches('/');
-    let token = utf8_percent_encode(token, QUERY_VALUE);
-    format!("{scheme}://{host}{WS_PATH}?authorization={token}")
+    format!("{scheme}://{host}{WS_PATH}")
+}
+
+pub fn auth_headers(token: &str) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    if token.is_empty() {
+        return headers;
+    }
+    if let Ok(mut value) = HeaderValue::from_str(&format!("Bearer {token}")) {
+        value.set_sensitive(true);
+        headers.insert(AUTHORIZATION, value);
+    }
+    headers
 }
 
 pub fn mask_token(token: &str) -> String {
@@ -36,13 +41,6 @@ pub fn mask_token(token: &str) -> String {
     let first: String = token.chars().take(4).collect();
     let last: String = token.chars().skip(n - 4).collect();
     format!("{first}...{last} (len {n})")
-}
-
-pub fn mask_connect_url(url: &str) -> String {
-    match url.split_once("authorization=") {
-        Some((base, token)) => format!("{base}authorization={}", mask_token(token)),
-        None => url.to_string(),
-    }
 }
 
 pub fn backoff_ms(exp: u32) -> u64 {

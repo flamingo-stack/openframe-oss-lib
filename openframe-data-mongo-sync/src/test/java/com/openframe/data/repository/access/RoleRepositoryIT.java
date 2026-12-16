@@ -1,0 +1,197 @@
+package com.openframe.data.repository.access;
+
+import com.openframe.data.document.access.AccessAssignment;
+import com.openframe.data.document.access.Role;
+import com.openframe.data.document.access.ScopeAssignment;
+import com.openframe.data.document.access.ScopeType;
+import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.data.document.user.Invitation;
+import com.openframe.data.document.user.User;
+import com.openframe.data.integration.BaseMongoIntegrationTest;
+import com.openframe.data.integration.support.AccessIntegrationTestApplication;
+import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.index.IndexInfo;
+import org.springframework.data.mongodb.core.index.IndexResolver;
+import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The roles collection and the access assignment on users, invitations and API keys, against a real MongoDB.
+ */
+@SpringBootTest(classes = AccessIntegrationTestApplication.class)
+@Tag("integration")
+@EnabledIfSystemProperty(named = "integration.tests", matches = "true")
+class RoleRepositoryIT extends BaseMongoIntegrationTest {
+
+    private static final String TENANT = "tenant-a";
+    private static final String OTHER_TENANT = "tenant-b";
+
+    @Autowired
+    private MongoTemplate mongoTemplate;
+
+    @Autowired
+    private RoleRepository repository;
+
+    @BeforeEach
+    void clean() {
+        mongoTemplate.dropCollection(Role.class);
+        mongoTemplate.dropCollection(User.class);
+        mongoTemplate.dropCollection(Invitation.class);
+        mongoTemplate.dropCollection(ApiKey.class);
+        RoleIndexes.ensure(mongoTemplate);
+    }
+
+    @Test
+    void theExplicitIndexesAndTheAnnotatedOnesAreTheSame() {
+        IndexResolver annotated = new MongoPersistentEntityIndexResolver(mongoTemplate.getConverter().getMappingContext());
+
+        annotated.resolveIndexFor(Role.class).forEach(mongoTemplate.indexOps(Role.class)::createIndex);
+        RoleIndexes.ensure(mongoTemplate);
+
+        assertThat(mongoTemplate.indexOps(Role.class).getIndexInfo()).extracting(IndexInfo::getName)
+                .containsExactlyInAnyOrder("_id_", Role.TENANT_NAME_INDEX, Role.TENANT_OVERRIDES_INDEX);
+    }
+
+    @Test
+    void aRoleIsFoundOnlyInItsTenant() {
+        Role saved = repository.save(role(TENANT, "Helpdesk", Map.of("TICKETS", "MANAGE")));
+
+        assertThat(repository.findByTenantIdAndId(TENANT, saved.getId())).get()
+                .extracting(Role::getLevels).isEqualTo(Map.of("TICKETS", "MANAGE"));
+        assertThat(repository.findByTenantIdAndId(OTHER_TENANT, saved.getId())).isEmpty();
+    }
+
+    @Test
+    void aTenantsRolesAreListedByNameAndCounted() {
+        repository.save(role(TENANT, "Senior tech", Map.of()));
+        repository.save(role(TENANT, "Helpdesk", Map.of()));
+        repository.save(role(OTHER_TENANT, "Billing", Map.of()));
+
+        assertThat(repository.findByTenantIdOrderByNameAsc(TENANT)).extracting(Role::getName)
+                .containsExactly("Helpdesk", "Senior tech");
+        assertThat(repository.countByTenantId(TENANT)).isEqualTo(2);
+        assertThat(repository.existsByTenantIdAndName(TENANT, "Helpdesk")).isTrue();
+        assertThat(repository.existsByTenantIdAndName(OTHER_TENANT, "Helpdesk")).isFalse();
+    }
+
+    @Test
+    void aRoleNameIsUniqueWithinATenantOnly() {
+        repository.save(role(TENANT, "Helpdesk", Map.of()));
+        repository.save(role(OTHER_TENANT, "Helpdesk", Map.of()));
+
+        assertThatThrownBy(() -> repository.save(role(TENANT, "Helpdesk", Map.of())))
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void aRoleNameIsUniqueIgnoringCase() {
+        repository.save(role(TENANT, "Helpdesk", Map.of()));
+
+        assertThat(repository.existsByTenantIdAndName(TENANT, "HELPDESK")).isTrue();
+        assertThatThrownBy(() -> repository.save(role(TENANT, "helpdesk", Map.of())))
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void twoEditorsSavingTheSameRoleCannotOverwriteEachOther() {
+        String id = repository.save(role(TENANT, "Helpdesk", Map.of())).getId();
+        Role first = repository.findByTenantIdAndId(TENANT, id).orElseThrow();
+        Role second = repository.findByTenantIdAndId(TENANT, id).orElseThrow();
+        first.setDescription("first");
+        repository.save(first);
+        second.setDescription("second");
+
+        assertThatThrownBy(() -> repository.save(second)).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(repository.findByTenantIdAndId(TENANT, id)).get()
+                .extracting(Role::getDescription).isEqualTo("first");
+    }
+
+    @Test
+    void aSavedRoleCarriesItsDates() {
+        Role saved = repository.save(role(TENANT, "Helpdesk", Map.of()));
+
+        assertThat(saved.getCreatedAt()).isNotNull();
+        assertThat(saved.getUpdatedAt()).isNotNull();
+    }
+
+    @Test
+    void aRoleIsDeletedOnlyInItsTenant() {
+        String id = repository.save(role(TENANT, "Helpdesk", Map.of())).getId();
+
+        assertThat(repository.deleteByTenantIdAndId(OTHER_TENANT, id)).isZero();
+        assertThat(repository.deleteByTenantIdAndId(TENANT, id)).isEqualTo(1);
+        assertThat(repository.findByTenantIdAndId(TENANT, id)).isEmpty();
+    }
+
+    @Test
+    void aTenantHasAtMostOneEditedCopyOfEachBuiltInRole() {
+        Role technician = role(TENANT, "Technician", Map.of("BILLING", "VIEW"));
+        technician.setOverrides("TECHNICIAN");
+        repository.save(technician);
+        Role otherTenant = role(OTHER_TENANT, "Technician", Map.of());
+        otherTenant.setOverrides("TECHNICIAN");
+        repository.save(otherTenant);
+        repository.save(role(TENANT, "Custom one", Map.of()));
+        repository.save(role(TENANT, "Custom two", Map.of()));
+        Role duplicate = role(TENANT, "Technician copy", Map.of());
+        duplicate.setOverrides("TECHNICIAN");
+
+        assertThat(repository.findByTenantIdAndOverrides(TENANT, "TECHNICIAN")).get()
+                .extracting(Role::getLevels).isEqualTo(Map.of("BILLING", "VIEW"));
+        assertThat(repository.findByTenantIdAndOverrides(TENANT, "READ_ONLY")).isEmpty();
+        assertThatThrownBy(() -> repository.save(duplicate)).isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void anAreaTheLibDoesNotKnowStillLoads() {
+        Role saved = repository.save(role(TENANT, "Future", Map.of("DEVICES", "VIEW", "SOMETHING_NEW", "MANAGE")));
+
+        assertThat(repository.findByTenantIdAndId(TENANT, saved.getId())).get().extracting(Role::getLevels)
+                .isEqualTo(Map.of("DEVICES", "VIEW", "SOMETHING_NEW", "MANAGE"));
+    }
+
+    @Test
+    void theAccessAssignmentRoundTripsOnUsersInvitationsAndKeys() {
+        AccessAssignment access = AccessAssignment.builder()
+                .roleId("TECHNICIAN")
+                .scope(ScopeAssignment.builder().type(ScopeType.ORGANIZATIONS).organizationIds(List.of("org-1")).build())
+                .build();
+        mongoTemplate.save(User.builder().id("u-1").tenantId(TENANT).email("a@x.io").access(access).build());
+        mongoTemplate.save(Invitation.builder().id("i-1").tenantId(TENANT).email("b@x.io").access(access).build());
+        mongoTemplate.save(ApiKey.builder().keyId("k-1").tenantId(TENANT).userId("u-1").access(access).build());
+
+        assertThat(mongoTemplate.findById("u-1", User.class).getAccess()).isEqualTo(access);
+        assertThat(mongoTemplate.findById("i-1", Invitation.class).getAccess()).isEqualTo(access);
+        assertThat(mongoTemplate.findById("k-1", ApiKey.class).getAccess()).isEqualTo(access);
+    }
+
+    @Test
+    void aDocumentWrittenBeforeRbacLoadsWithoutAnAssignment() {
+        mongoTemplate.getCollection("users").insertOne(new Document("_id", "legacy").append("tenantId", TENANT)
+                .append("email", "c@x.io").append("roles", List.of("ADMIN")).append("status", "ACTIVE"));
+
+        User legacy = mongoTemplate.findById("legacy", User.class);
+
+        assertThat(legacy.getAccess()).isNull();
+        assertThat(legacy.getRoles()).extracting(Enum::name).containsExactly("ADMIN");
+    }
+
+    private static Role role(String tenantId, String name, Map<String, String> levels) {
+        return Role.builder().tenantId(tenantId).name(name).levels(new LinkedHashMap<>(levels)).build();
+    }
+}

@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
-import java.util.Optional;
 
 import static com.openframe.core.exception.AuthErrorCode.INVITATION_EXPIRED;
 import static com.openframe.core.exception.AuthErrorCode.INVITATION_USED;
@@ -25,8 +24,7 @@ public class InvitationValidator {
 
     /**
      * Finds the invitation an accept link points to. The link carries the accept token from the invitation
-     * email; the invitation's id opens only an invitation sent before the token existed, because the inviting
-     * tenant can read ids.
+     * email; the invitation's id never opens it, because the inviting tenant can read ids.
      */
     public AuthInvitation load(String acceptReference) {
         if (!StringUtils.hasText(acceptReference)) {
@@ -34,13 +32,7 @@ public class InvitationValidator {
         }
         String tokenHash = InvitationAcceptToken.hash(acceptReference);
         return invitationRepository.findByAcceptTokenHash(tokenHash)
-                .or(() -> findSentBeforeToken(acceptReference))
                 .orElseThrow(() -> new IllegalArgumentException(NOT_FOUND));
-    }
-
-    private Optional<AuthInvitation> findSentBeforeToken(String invitationId) {
-        return invitationRepository.findById(invitationId)
-                .filter(invitation -> invitation.getAcceptTokenHash() == null);
     }
 
     public AuthInvitation loadAndEnsureAcceptable(String acceptReference) {

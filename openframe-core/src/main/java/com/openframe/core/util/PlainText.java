@@ -13,7 +13,8 @@ public class PlainText {
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
     private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[([^\\]]*)]\\([^)]*\\)");
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[([^\\]]+)]\\([^)]*\\)");
-    private static final Pattern EMPHASIS = Pattern.compile("(\\*{1,3}|_{1,3}|~~)(\\S(?:.*?\\S)?)\\1");
+    private static final Pattern EMPHASIS = Pattern.compile(
+            "(\\*{1,3}|~~)(\\S(?:.*?\\S)?)\\1|(?<![\\p{L}\\p{N}_])(_{1,3})(\\S(?:.*?\\S)?)\\3(?![\\p{L}\\p{N}_])");
     private static final Pattern CODE = Pattern.compile("`{1,3}([^`]*)`{1,3}");
     private static final Pattern HEADING = Pattern.compile("(?m)^[^\\S\\n]{0,3}#{1,6}[^\\S\\n]+");
     private static final Pattern MID_LINE_HEADING = Pattern.compile("[^\\S\\n]#{2,6}[^\\S\\n]+");
@@ -23,8 +24,10 @@ public class PlainText {
 
     private static final String ALT_TEXT = "$1";
     private static final String LINK_TEXT = "$1";
-    private static final String EMPHASISED_TEXT = "$2";
+    private static final String EMPHASISED_TEXT = "$2$4";
     private static final String CODE_BODY = "$1";
+
+    private static final int MAX_MARKUP_CHARS = 4_000;
 
     private PlainText() {
     }
@@ -33,7 +36,10 @@ public class PlainText {
         if (!hasText(value)) {
             return null;
         }
-        String stripped = stripMarkup(value);
+        String head = value.length() > MAX_MARKUP_CHARS
+                ? value.substring(0, codePointSafeCut(value, MAX_MARKUP_CHARS))
+                : value;
+        String stripped = stripMarkup(head);
         String collapsed = collapseWhitespace(stripped);
         return collapsed.isEmpty() ? null : collapsed;
     }
