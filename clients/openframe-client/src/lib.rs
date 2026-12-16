@@ -303,6 +303,8 @@ impl Client {
         )
         .context("Failed to create download HTTP client")?;
 
+        platform::os_updates::set_our_server(initial_configuration_service.get_server_url()?);
+
         // Initialize http url
         let http_url = format!(
             "https://{}",
