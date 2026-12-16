@@ -30,8 +30,15 @@ public class WindowsMdmMachines {
     }
 
     public static Criteria inMdm(String tenantId) {
-        return Criteria.where(TENANT_ID).is(tenantId)
-                .and(OS_TYPE).is(OsType.WINDOWS.name())
+        return inMdm(Criteria.where(TENANT_ID).is(tenantId));
+    }
+
+    public static Criteria inMdm() {
+        return inMdm(new Criteria());
+    }
+
+    private static Criteria inMdm(Criteria scope) {
+        return scope.and(OS_TYPE).is(OsType.WINDOWS.name())
                 .and(STATUS).in(IN_ORGANIZATION_NAMES)
                 .and(ENROLLMENT_STATE).is(DeviceMdmEnrollmentState.MANAGED.name())
                 .and(WIPE_STATE).ne(DeviceWipeState.WIPED.name());

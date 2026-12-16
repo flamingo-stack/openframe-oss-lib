@@ -376,7 +376,9 @@ public class DeviceService {
                     .tagKeys(filter.getTagKeys())
                     .tagValues(filter.getTagValues())
                     .directorySources(filter.getDirectorySources())
-                    .directoryUserLinks(filter.getUserLinks());
+                    .directoryUserLinks(filter.getUserLinks())
+                    .mdmStatuses(filter.getMdmStatuses())
+                    .diskEncryptionStates(filter.getDiskEncryptionStates());
             filterOsTypes = filter.getOsTypes();
         }
         return builder.osTypes(resolveOsTypes(filterOsTypes, osTypeScope))

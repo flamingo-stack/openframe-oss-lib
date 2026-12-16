@@ -93,6 +93,13 @@ public class DiskEncryptionStates {
         };
     }
 
+    public static Criteria devicesIn(DiskEncryptionState state) {
+        if (state == DiskEncryptionState.NOT_MANAGED) {
+            return new Criteria().norOperator(WindowsMdmMachines.inMdm());
+        }
+        return new Criteria().andOperator(WindowsMdmMachines.inMdm(), in(state));
+    }
+
     private static Criteria fullyEncryptedWithKey() {
         return new Criteria().andOperator(required(),
                 Criteria.where(CONVERSION_STATUS).is(FULLY_ENCRYPTED.name()),

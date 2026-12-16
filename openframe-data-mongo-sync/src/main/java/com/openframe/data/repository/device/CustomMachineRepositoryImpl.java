@@ -2,9 +2,11 @@ package com.openframe.data.repository.device;
 
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.config.ClientVersionThreshold;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.device.filter.DeviceFacetDimension;
@@ -17,6 +19,8 @@ import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
+import com.openframe.data.service.mdm.DeviceMdmStatuses;
+import com.openframe.data.service.mdm.DiskEncryptionStates;
 import com.openframe.data.service.mdm.WindowsMdmMachines;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -829,6 +833,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
             }
             addNameCriteria(criteriaList, filter);
             addDirectoryCriteria(criteriaList, filter);
+            addMdmCriteria(criteriaList, filter);
         }
 
         if (search != null && !search.isEmpty()) {
@@ -884,6 +889,19 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
             matching.add(null);
         }
         criteriaList.add(Criteria.where(DIRECTORY_USER_LINK_FIELD).in(matching));
+    }
+
+    private static void addMdmCriteria(List<Criteria> criteriaList, MachineQueryFilter filter) {
+        List<DeviceMdmStatus> mdmStatuses = filter.getMdmStatuses();
+        if (!isEmpty(mdmStatuses)) {
+            Criteria[] each = mdmStatuses.stream().map(DeviceMdmStatuses::in).toArray(Criteria[]::new);
+            criteriaList.add(new Criteria().orOperator(each));
+        }
+        List<DiskEncryptionState> diskEncryptionStates = filter.getDiskEncryptionStates();
+        if (!isEmpty(diskEncryptionStates)) {
+            Criteria[] each = diskEncryptionStates.stream().map(DiskEncryptionStates::devicesIn).toArray(Criteria[]::new);
+            criteriaList.add(new Criteria().orOperator(each));
+        }
     }
 
     private List<Criteria> exactNameCriteria(MachineQueryFilter filter) {

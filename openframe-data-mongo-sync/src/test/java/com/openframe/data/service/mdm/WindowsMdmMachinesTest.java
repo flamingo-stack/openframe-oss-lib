@@ -59,6 +59,18 @@ class WindowsMdmMachinesTest {
         assertThat(query.get("wipe.state", Document.class).get("$ne")).isEqualTo("WIPED");
     }
 
+    @Test
+    void inMdm_withoutATenant_theSameRuleForEveryTenant() {
+        // execution
+        Document query = WindowsMdmMachines.inMdm().getCriteriaObject();
+
+        // verifications
+        assertThat(query).doesNotContainKey("tenantId");
+        assertThat(query.get("osType")).isEqualTo("WINDOWS");
+        assertThat(query.get("mdmEnrollment.state")).isEqualTo("MANAGED");
+        assertThat(query.get("wipe.state", Document.class).get("$ne")).isEqualTo("WIPED");
+    }
+
     private static Machine machine(OsType osType, DeviceStatus status, DeviceMdmEnrollmentState enrollmentState) {
         Machine machine = new Machine();
         machine.setMachineId("pc-1");

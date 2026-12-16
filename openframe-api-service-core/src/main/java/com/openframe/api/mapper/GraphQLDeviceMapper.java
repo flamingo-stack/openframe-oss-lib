@@ -11,9 +11,11 @@ import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.packagesearch.PackageManagerState;
@@ -38,10 +40,6 @@ public class GraphQLDeviceMapper {
         if (input == null) {
             return DeviceFilterCriteria.builder().build();
         }
-        if (hasUnsupportedMdmFilters(input)) {
-            throw new IllegalArgumentException("Filtering devices by MDM or disk encryption state is not available yet");
-        }
-
         return DeviceFilterCriteria.builder()
                 .statuses(input.getStatuses())
                 .connectivity(input.getConnectivity())
@@ -53,15 +51,16 @@ public class GraphQLDeviceMapper {
                 .tagValues(input.getTagValues())
                 .directorySources(input.getDirectorySources())
                 .userLinks(input.getUserLinks())
+                .mdmStatuses(valuesOf(input.getMdmStatuses(), DeviceMdmStatus.class))
+                .diskEncryptionStates(valuesOf(input.getDiskEncryptionStates(), DiskEncryptionState.class))
                 .build();
     }
 
-    private static boolean hasUnsupportedMdmFilters(DeviceFilterInput input) {
-        return hasValues(input.getMdmStatuses()) || hasValues(input.getDiskEncryptionStates());
-    }
-
-    private static boolean hasValues(List<String> values) {
-        return values != null && !values.isEmpty();
+    private static <E extends Enum<E>> List<E> valuesOf(List<String> names, Class<E> type) {
+        if (names == null) {
+            return null;
+        }
+        return names.stream().map(name -> Enum.valueOf(type, name)).toList();
     }
 
     public DeviceFilterCriteria toDeviceFilterCriteria(DeviceFilterInput input,

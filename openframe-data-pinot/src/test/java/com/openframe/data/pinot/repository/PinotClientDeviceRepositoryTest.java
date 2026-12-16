@@ -62,7 +62,7 @@ class PinotClientDeviceRepositoryTest {
         void throwsOnNullTenant() {
             assertThrows(PinotQueryException.class, () ->
                     repository.getStatusFilterOptions(null, List.of(), List.of(), null, List.of(), List.of(),
-                            List.of(), List.of(), List.of(), List.of(), List.of()));
+                            List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
         }
 
         @Test
@@ -70,7 +70,7 @@ class PinotClientDeviceRepositoryTest {
         void countThrowsOnBlankTenant() {
             assertThrows(PinotQueryException.class, () ->
                     repository.getFilteredDeviceCount("  ", List.of(), List.of(), null, List.of(), List.of(),
-                            List.of(), List.of(), List.of(), List.of(), List.of()));
+                            List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
         }
 
         @Test
@@ -78,17 +78,19 @@ class PinotClientDeviceRepositoryTest {
         void allFacetQueriesIncludeTenant() {
             whenQueryReturnsEmptyRows();
 
-            repository.getStatusFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-            repository.getDeviceTypeFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-            repository.getOsTypeFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-            repository.getOrganizationFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-            repository.getTagKeyFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-            repository.getDirectorySourceFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-            repository.getUserLinkFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-            repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getStatusFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getDeviceTypeFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getOsTypeFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getOrganizationFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getTagKeyFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getDirectorySourceFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getUserLinkFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getMdmStatusFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            repository.getDiskEncryptionStateFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(pinotConnection, org.mockito.Mockito.times(8)).execute(captor.capture());
+            verify(pinotConnection, org.mockito.Mockito.times(10)).execute(captor.capture());
             for (String query : captor.getAllValues()) {
                 assertTrue(query.contains("tenantId = 'uuid-aaa'"),
                         "Query missing tenantId: " + query);
@@ -105,7 +107,7 @@ class PinotClientDeviceRepositoryTest {
         void statusFacetStructure() {
             whenQueryReturnsEmptyRows();
             repository.getStatusFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("SELECT status, COUNT(*) as count"), "was: " + query);
             assertTrue(query.contains("GROUP BY status"), "was: " + query);
@@ -117,7 +119,7 @@ class PinotClientDeviceRepositoryTest {
         void organizationFacetStructure() {
             whenQueryReturnsEmptyRows();
             repository.getOrganizationFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("SELECT organizationId, COUNT(*) as count"));
             assertTrue(query.contains("GROUP BY organizationId"));
@@ -128,7 +130,7 @@ class PinotClientDeviceRepositoryTest {
         void excludesDeletedDevices() {
             whenQueryReturnsEmptyRows();
             repository.getStatusFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("status != 'DELETED'"), "was: " + query);
         }
@@ -144,7 +146,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getStatusFilterOptions(TENANT_ID, List.of("ACTIVE"), List.of(),
                     null,
-                    List.of("LAPTOP"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of("LAPTOP"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             // deviceType filter should be applied
             assertTrue(query.contains("deviceType = 'LAPTOP'"), "deviceType missing: " + query);
@@ -159,7 +161,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getDeviceTypeFilterOptions(TENANT_ID, List.of(), List.of(),
                     null,
-                    List.of("LAPTOP"), List.of("WINDOWS"), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of("LAPTOP"), List.of("WINDOWS"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             // osType filter applied
             assertTrue(query.contains("osType = 'WINDOWS'"), "osType missing: " + query);
@@ -174,7 +176,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getDeviceTypeFilterOptions(TENANT_ID, List.of("ACTIVE", "DELETED"), List.of(),
                     null,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             // The user's selection is applied verbatim (no status is silently dropped)...
             assertTrue(query.contains("status = 'ACTIVE'"), "was: " + query);
@@ -189,7 +191,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getDeviceTypeFilterOptions(TENANT_ID, List.of("DELETED"), List.of(),
                     null,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(!query.contains("status != 'DELETED'"), "base guard should be lifted: " + query);
             assertTrue(query.contains("status = 'DELETED'"), "was: " + query);
@@ -205,7 +207,7 @@ class PinotClientDeviceRepositoryTest {
         void connectivityFacetStructure() {
             whenQueryReturnsEmptyRows();
             repository.getConnectivityFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("SELECT connectivity, COUNT(*) as count"), "was: " + query);
             assertTrue(query.contains("GROUP BY connectivity"), "was: " + query);
@@ -218,7 +220,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getConnectivityFilterOptions(TENANT_ID, List.of("ACTIVE"), List.of("ONLINE"),
                     null,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("status = 'ACTIVE'"), "status missing: " + query);
             assertTrue(!query.contains("connectivity = 'ONLINE'"), "connectivity should be excluded: " + query);
@@ -230,7 +232,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of("ONLINE", "OFFLINE"),
                     null,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("(connectivity = 'ONLINE' OR connectivity = 'OFFLINE')"), "was: " + query);
         }
@@ -241,7 +243,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getOrganizationFilterOptions(TENANT_ID, List.of(), List.of("ONLINE"),
                     null,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("connectivity = 'ONLINE'"), "was: " + query);
             assertTrue(query.contains("status IN ('MANAGED', 'ONLINE', 'OFFLINE')"), "was: " + query);
@@ -259,7 +261,7 @@ class PinotClientDeviceRepositoryTest {
 
             Map<String, Integer> result = repository.getConnectivityFilterOptions(TENANT_ID, List.of(), List.of(),
                     null,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             assertEquals(Map.of("OFFLINE", 2), result);
         }
@@ -270,7 +272,7 @@ class PinotClientDeviceRepositoryTest {
             whenQueryReturnsEmptyRows();
             repository.getFilteredDeviceCount(TENANT_ID, List.of(), null,
                     null,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(!query.contains("connectivity"), "was: " + query);
         }
@@ -291,7 +293,7 @@ class PinotClientDeviceRepositoryTest {
 
             // execution
             repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), Boolean.TRUE, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             // verifications
             String query = captureQuery();
@@ -306,7 +308,7 @@ class PinotClientDeviceRepositoryTest {
 
             // execution
             repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), Boolean.FALSE, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             // verifications
             String query = captureQuery();
@@ -321,7 +323,7 @@ class PinotClientDeviceRepositoryTest {
 
             // execution
             repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             // verifications
             String query = captureQuery();
@@ -335,7 +337,7 @@ class PinotClientDeviceRepositoryTest {
 
             // execution
             repository.getStatusFilterOptions(TENANT_ID, List.of(), List.of(), Boolean.TRUE, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             // verifications
             String query = captureQuery();
@@ -350,7 +352,7 @@ class PinotClientDeviceRepositoryTest {
 
             // execution
             repository.getOrganizationFilterOptions(TENANT_ID, List.of(), List.of(), Boolean.TRUE, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             // verifications
             String query = captureQuery();
@@ -368,7 +370,7 @@ class PinotClientDeviceRepositoryTest {
 
             // execution
             Map<String, Integer> result = repository.getClientOutdatedFilterOptions(TENANT_ID, List.of(),
-                    List.of("ONLINE"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of("ONLINE"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             // verifications
             assertEquals(List.of(Map.entry("true", 4), Map.entry("false", 11)), List.copyOf(result.entrySet()));
@@ -391,7 +393,7 @@ class PinotClientDeviceRepositoryTest {
 
             // execution
             Map<String, Integer> result = repository.getClientOutdatedFilterOptions(TENANT_ID, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             // verifications
             assertEquals(List.of(Map.entry("true", 0), Map.entry("false", 0)), List.copyOf(result.entrySet()));
@@ -402,7 +404,7 @@ class PinotClientDeviceRepositoryTest {
             // execution
             PinotQueryException ex = assertThrows(PinotQueryException.class, () ->
                     repository.getClientOutdatedFilterOptions(" ", List.of(), List.of(), List.of(), List.of(),
-                            List.of(), List.of(), List.of(), List.of(), List.of()));
+                            List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
 
             // verifications
             assertTrue(ex.getMessage().contains("tenantId is required"), "was: " + ex.getMessage());
@@ -422,7 +424,7 @@ class PinotClientDeviceRepositoryTest {
             when(resultSet.getLong(0, 0)).thenReturn(42L);
 
             int count = repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             assertEquals(42, count);
         }
 
@@ -438,7 +440,7 @@ class PinotClientDeviceRepositoryTest {
             when(resultSet.getLong(1, 1)).thenReturn(5L);
 
             Map<String, Integer> result = repository.getStatusFilterOptions(
-                    TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
             assertEquals(2, result.size());
             assertEquals(10, result.get("ACTIVE"));
@@ -453,7 +455,7 @@ class PinotClientDeviceRepositoryTest {
             when(resultSet.getRowCount()).thenReturn(0);
 
             int count = repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             assertEquals(0, count);
         }
     }
@@ -467,7 +469,7 @@ class PinotClientDeviceRepositoryTest {
         void tenantIdEscaped() {
             whenQueryReturnsEmptyRows();
             repository.getFilteredDeviceCount("evil'; DROP TABLE devices;--",
-                    List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("tenantId = 'evil''; DROP TABLE devices;--'"),
                     "Quotes not escaped: " + query);
@@ -483,7 +485,7 @@ class PinotClientDeviceRepositoryTest {
         void directorySourceFacetStructure() {
             whenQueryReturnsEmptyRows();
             repository.getDirectorySourceFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("SELECT directorySources, COUNT(*) as count"), "was: " + query);
             assertTrue(query.contains("GROUP BY directorySources"), "was: " + query);
@@ -495,7 +497,7 @@ class PinotClientDeviceRepositoryTest {
         void userLinkFacetStructure() {
             whenQueryReturnsEmptyRows();
             repository.getUserLinkFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("SELECT directoryUserLink, COUNT(*) as count"), "was: " + query);
             assertTrue(query.contains("GROUP BY directoryUserLink"), "was: " + query);
@@ -506,7 +508,7 @@ class PinotClientDeviceRepositoryTest {
         void countAppliesDirectoryFilters() {
             whenQueryReturnsEmptyRows();
             repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("PRIMARY", "NONE"));
+                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("PRIMARY", "NONE"), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("(directorySources = 'MICROSOFT_365')"), "was: " + query);
             assertTrue(query.contains("(directoryUserLink = 'PRIMARY' OR directoryUserLink = 'NONE')"),
@@ -518,7 +520,7 @@ class PinotClientDeviceRepositoryTest {
         void userLinkFacetSkipsItsOwnFilter() {
             whenQueryReturnsEmptyRows();
             repository.getUserLinkFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("PRIMARY"));
+                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("PRIMARY"), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("directorySources = 'MICROSOFT_365'"), "was: " + query);
             assertFalse(query.contains("directoryUserLink = 'PRIMARY'"), "own filter must be skipped: " + query);
@@ -529,7 +531,7 @@ class PinotClientDeviceRepositoryTest {
         void directorySourceFacetSkipsItsOwnFilter() {
             whenQueryReturnsEmptyRows();
             repository.getDirectorySourceFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("SHARED"));
+                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("SHARED"), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("directoryUserLink = 'SHARED'"), "was: " + query);
             assertFalse(query.contains("directorySources = 'MICROSOFT_365'"), "own filter must be skipped: " + query);
@@ -540,10 +542,91 @@ class PinotClientDeviceRepositoryTest {
         void otherFacetsApplyDirectoryFilters() {
             whenQueryReturnsEmptyRows();
             repository.getOrganizationFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("SHARED"));
+                    List.of(), List.of(), List.of("MICROSOFT_365"), List.of("SHARED"), List.of(), List.of());
             String query = captureQuery();
             assertTrue(query.contains("directorySources = 'MICROSOFT_365'"), "was: " + query);
             assertTrue(query.contains("directoryUserLink = 'SHARED'"), "was: " + query);
+        }
+    }
+
+    @Nested
+    @DisplayName("MDM and disk encryption facets and filters")
+    class MdmFacets {
+
+        @Test
+        void getMdmStatusFilterOptions_groupsByTheMdmStatusColumn() {
+            whenQueryReturnsEmptyRows();
+            repository.getMdmStatusFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            String query = captureQuery();
+            assertTrue(query.contains("SELECT mdmStatus, COUNT(*) as count"), "was: " + query);
+            assertTrue(query.contains("GROUP BY mdmStatus"), "was: " + query);
+            assertTrue(query.contains("status != 'DELETED'"), "was: " + query);
+        }
+
+        @Test
+        void getDiskEncryptionStateFilterOptions_groupsByTheDiskEncryptionStateColumn() {
+            whenQueryReturnsEmptyRows();
+            repository.getDiskEncryptionStateFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+            String query = captureQuery();
+            assertTrue(query.contains("SELECT diskEncryptionState, COUNT(*) as count"), "was: " + query);
+            assertTrue(query.contains("GROUP BY diskEncryptionState"), "was: " + query);
+        }
+
+        @Test
+        void getFilteredDeviceCount_mdmFilters_bothApplied() {
+            whenQueryReturnsEmptyRows();
+            repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
+                    List.of(), List.of(), List.of(), List.of(), List.of("LOCKED", "WIPED"), List.of("FAILED"));
+            String query = captureQuery();
+            assertTrue(query.contains("(mdmStatus = 'LOCKED' OR mdmStatus = 'WIPED')"), "was: " + query);
+            assertTrue(query.contains("(diskEncryptionState = 'FAILED')"), "was: " + query);
+        }
+
+        @Test
+        void getMdmStatusFilterOptions_mdmFilters_skipsItsOwnAndKeepsTheDiskOne() {
+            whenQueryReturnsEmptyRows();
+            repository.getMdmStatusFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
+                    List.of(), List.of(), List.of(), List.of(), List.of("LOCKED"), List.of("FAILED"));
+            String query = captureQuery();
+            assertFalse(query.contains("mdmStatus = 'LOCKED'"), "own filter must be skipped: " + query);
+            assertTrue(query.contains("diskEncryptionState = 'FAILED'"), "was: " + query);
+        }
+
+        @Test
+        void getDiskEncryptionStateFilterOptions_mdmFilters_skipsItsOwnAndKeepsTheMdmOne() {
+            whenQueryReturnsEmptyRows();
+            repository.getDiskEncryptionStateFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(),
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of("LOCKED"), List.of("FAILED"));
+            String query = captureQuery();
+            assertTrue(query.contains("mdmStatus = 'LOCKED'"), "was: " + query);
+            assertFalse(query.contains("diskEncryptionState = 'FAILED'"), "own filter must be skipped: " + query);
+        }
+
+        @Test
+        void getOrganizationFilterOptions_mdmFilters_activeFacetAppliesThem() {
+            whenQueryReturnsEmptyRows();
+            repository.getOrganizationFilterOptions(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),
+                    List.of(), List.of(), List.of(), List.of(), List.of("LOCKED"), List.of("FAILED"));
+            String query = captureQuery();
+            assertTrue(query.contains("mdmStatus = 'LOCKED'"), "was: " + query);
+            assertTrue(query.contains("diskEncryptionState = 'FAILED'"), "was: " + query);
+        }
+
+        @Test
+        void getMdmStatusFilterOptions_rowWrittenBeforeTheColumn_notAnOption() {
+            when(pinotConnection.execute(anyString())).thenReturn(resultSetGroup);
+            when(resultSetGroup.getResultSet(0)).thenReturn(resultSet);
+            when(resultSet.getRowCount()).thenReturn(2);
+            when(resultSet.getString(0, 0)).thenReturn("LOCKED");
+            when(resultSet.getLong(0, 1)).thenReturn(3L);
+            when(resultSet.getString(1, 0)).thenReturn("");
+
+            Map<String, Integer> options = repository.getMdmStatusFilterOptions(TENANT_ID, List.of(), List.of(), null,
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+
+            assertEquals(Map.of("LOCKED", 3), options);
         }
     }
 
