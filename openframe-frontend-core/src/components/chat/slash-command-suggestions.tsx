@@ -4,6 +4,7 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, 
 import { arrangeSlashCommands } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
+import { EscapeLayer } from '../ui/escape-layer';
 import type { SlashCommandActionId, SlashCommandSourceMeta, SlashCommandSummary } from './types';
 import { resolveIcon } from './utils/icon-library';
 
@@ -88,110 +89,112 @@ export function SlashCommandSuggestions({
     [],
   );
   return (
-    <div
-      role="menu"
-      aria-label="Slash command suggestions"
-      // A click in the list keeps the focus (and the caret) in the input it completes; the click itself still fires.
-      onMouseDown={e => e.preventDefault()}
-      className={cn(
-        'absolute bottom-full left-0 right-0 z-50 mb-2 flex max-h-[26rem] flex-col overflow-hidden',
-        'rounded-md border border-ods-border bg-ods-card shadow-lg',
-        className,
-      )}
-    >
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-[var(--spacing-system-xxs)]">
-        {rows.map(({ command: cmd, heading }, idx) => {
-          const sectionId = `${headingId}-${headingAt[idx]}`;
-          const Icon = resolveIcon(cmd.iconName);
-          const legacy = !cmd.iconName && cmd.primarySourceId ? resolveSourceIcon?.(cmd.primarySourceId) : undefined;
-          const LegacyIcon = legacy?.Icon;
-          const title = cmd.label ?? legacy?.label ?? cmd.id;
-          const isHighlighted = idx === highlightedIdx;
-          const showActions = isHighlighted && !!onAction && cmd.actions.length > 0;
-          return (
-            <div key={cmd.id}>
-              {heading && (
+    <EscapeLayer>
+      <div
+        role="menu"
+        aria-label="Slash command suggestions"
+        // A click in the list keeps the focus (and the caret) in the input it completes; the click itself still fires.
+        onMouseDown={e => e.preventDefault()}
+        className={cn(
+          'absolute bottom-full left-0 right-0 z-50 mb-2 flex max-h-[26rem] flex-col overflow-hidden',
+          'rounded-md border border-ods-border bg-ods-card shadow-lg',
+          className,
+        )}
+      >
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-[var(--spacing-system-xxs)]">
+          {rows.map(({ command: cmd, heading }, idx) => {
+            const sectionId = `${headingId}-${headingAt[idx]}`;
+            const Icon = resolveIcon(cmd.iconName);
+            const legacy = !cmd.iconName && cmd.primarySourceId ? resolveSourceIcon?.(cmd.primarySourceId) : undefined;
+            const LegacyIcon = legacy?.Icon;
+            const title = cmd.label ?? legacy?.label ?? cmd.id;
+            const isHighlighted = idx === highlightedIdx;
+            const showActions = isHighlighted && !!onAction && cmd.actions.length > 0;
+            return (
+              <div key={cmd.id}>
+                {heading && (
+                  <div
+                    id={`${headingId}-${idx}`}
+                    role="presentation"
+                    className={cn(
+                      'flex items-center justify-between px-[var(--spacing-system-m)] pb-[var(--spacing-system-xxs)] pt-[var(--spacing-system-sf)] text-ods-text-secondary text-h5',
+                      idx > 0 && 'mt-[var(--spacing-system-xxs)] border-t border-ods-border',
+                    )}
+                  >
+                    <span>{heading}</span>
+                    <span className="text-ods-text-tertiary">{counts[idx]}</span>
+                  </div>
+                )}
                 <div
-                  id={`${headingId}-${idx}`}
-                  role="presentation"
+                  role="menuitem"
+                  aria-current={isHighlighted ? 'true' : undefined}
+                  aria-describedby={sectionId}
+                  tabIndex={-1}
+                  onMouseEnter={() => onHover(idx)}
+                  onClick={() => onSelect(cmd)}
+                  onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+                    // Enter/Space activate; arrow keys are owned by the parent input (which manages `highlightedIdx`).
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(cmd);
+                    }
+                  }}
                   className={cn(
-                    'flex items-center justify-between px-[var(--spacing-system-m)] pb-[var(--spacing-system-xxs)] pt-[var(--spacing-system-sf)] text-ods-text-secondary text-h5',
-                    idx > 0 && 'mt-[var(--spacing-system-xxs)] border-t border-ods-border',
+                    'mx-[var(--spacing-system-xxs)] flex cursor-pointer gap-[var(--spacing-system-sf)] rounded-sm px-[var(--spacing-system-s)] py-[var(--spacing-system-xs)] outline-none transition-colors',
+                    isHighlighted ? 'bg-ods-bg-hover' : 'hover:bg-ods-bg-hover',
                   )}
                 >
-                  <span>{heading}</span>
-                  <span className="text-ods-text-tertiary">{counts[idx]}</span>
-                </div>
-              )}
-              <div
-                role="menuitem"
-                aria-current={isHighlighted ? 'true' : undefined}
-                aria-describedby={sectionId}
-                tabIndex={-1}
-                onMouseEnter={() => onHover(idx)}
-                onClick={() => onSelect(cmd)}
-                onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-                  // Enter/Space activate; arrow keys are owned by the parent input (which manages `highlightedIdx`).
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelect(cmd);
-                  }
-                }}
-                className={cn(
-                  'mx-[var(--spacing-system-xxs)] flex cursor-pointer gap-[var(--spacing-system-sf)] rounded-sm px-[var(--spacing-system-s)] py-[var(--spacing-system-xs)] outline-none transition-colors',
-                  isHighlighted ? 'bg-ods-bg-hover' : 'hover:bg-ods-bg-hover',
-                )}
-              >
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center text-ods-text-secondary">
-                  {LegacyIcon ? <LegacyIcon className="size-4" /> : <Icon size={16} />}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="flex min-w-0 items-baseline gap-[var(--spacing-system-xsf)]">
-                    <span className="truncate text-ods-text-primary text-h6">{withMatch(title, query)}</span>
-                    <span className="ml-auto shrink-0 text-ods-text-secondary text-code">
-                      {withMatch(`/${cmd.id}`, `/${query}`)}
-                      {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
-                    </span>
+                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center text-ods-text-secondary">
+                    {LegacyIcon ? <LegacyIcon className="size-4" /> : <Icon size={16} />}
                   </span>
-                  <span className="truncate text-ods-text-tertiary text-h6">{cmd.description}</span>
-                  {showActions && (
-                    <span className="mt-[var(--spacing-system-xs)] flex flex-wrap gap-[var(--spacing-system-xs)]">
-                      {cmd.actions.map(action => (
-                        <Button
-                          key={action.id}
-                          type="button"
-                          variant="outline"
-                          size="small"
-                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                            e.stopPropagation();
-                            onAction(cmd, action.id);
-                          }}
-                        >
-                          {action.label}
-                        </Button>
-                      ))}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex min-w-0 items-baseline gap-[var(--spacing-system-xsf)]">
+                      <span className="truncate text-ods-text-primary text-h6">{withMatch(title, query)}</span>
+                      <span className="ml-auto shrink-0 text-ods-text-secondary text-code">
+                        {withMatch(`/${cmd.id}`, `/${query}`)}
+                        {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
+                      </span>
                     </span>
-                  )}
-                </span>
+                    <span className="truncate text-ods-text-tertiary text-h6">{cmd.description}</span>
+                    {showActions && (
+                      <span className="mt-[var(--spacing-system-xs)] flex flex-wrap gap-[var(--spacing-system-xs)]">
+                        {cmd.actions.map(action => (
+                          <Button
+                            key={action.id}
+                            type="button"
+                            variant="outline"
+                            size="small"
+                            onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                              e.stopPropagation();
+                              onAction(cmd, action.id);
+                            }}
+                          >
+                            {action.label}
+                          </Button>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+        <div
+          aria-hidden
+          className="flex shrink-0 items-center gap-[var(--spacing-system-m)] border-t border-ods-border px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-ods-text-tertiary text-h6"
+        >
+          <span>
+            <kbd className="text-ods-text-secondary text-code">↑↓</kbd> move
+          </span>
+          <span>
+            <kbd className="text-ods-text-secondary text-code">↵</kbd> choose
+          </span>
+          <span>
+            <kbd className="text-ods-text-secondary text-code">esc</kbd> close
+          </span>
+        </div>
       </div>
-      <div
-        aria-hidden
-        className="flex shrink-0 items-center gap-[var(--spacing-system-m)] border-t border-ods-border px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-ods-text-tertiary text-h6"
-      >
-        <span>
-          <kbd className="text-ods-text-secondary text-code">↑↓</kbd> move
-        </span>
-        <span>
-          <kbd className="text-ods-text-secondary text-code">↵</kbd> choose
-        </span>
-        <span>
-          <kbd className="text-ods-text-secondary text-code">esc</kbd> close
-        </span>
-      </div>
-    </div>
+    </EscapeLayer>
   );
 }

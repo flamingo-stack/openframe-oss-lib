@@ -31,6 +31,7 @@ import { PlusIcon } from '../icons-v2-generated/signs-and-symbols/plus-icon';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { LoadingSuspense } from '../loading/loading-fallback';
 import { Button } from '../ui/button';
+import { EscapeLayer } from '../ui/escape-layer';
 import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
 import { PlusMenuFocusContext, usePickerKeyboard, usePlusMenuTrigger } from './chat-context-picker-keyboard';
 import {
@@ -332,141 +333,143 @@ export function ChatContextPicker({
   if (!open) return null;
 
   return (
-    <div
-      ref={rootRef}
-      role="dialog"
-      aria-label={only ? `Choose: ${only.label}` : 'Add context'}
-      // `maxHeight` is measured to the real gap above the `+` button (see effect),
-      // so the popover always fits the available slice; `max-h-[70vh]` is the
-      // pre-measurement fallback. The popover itself scrolls (`overflow-y-auto`)
-      // when its content can't fit that height — no fragile flex-1 chains.
-      style={{ maxHeight: availMaxH }}
-      className={cn(
-        'flex flex-col overflow-x-hidden',
-        // Mirror `DropdownMenuContent` chrome (border / card bg).
-        'rounded-md border border-ods-border bg-ods-card text-ods-text-primary',
-        // Anchored to the `+` button (its `relative` parent): left edge aligns
-        // to the button, `bottom-full` floats it just above with a 4px gap.
-        'absolute bottom-full left-0 z-50 mb-1 max-h-[70vh] w-[320px] max-w-[90vw] overflow-y-auto overscroll-contain shadow-md',
-        className,
-      )}
-      onKeyDown={onKeyDown}
-    >
-      {view === 'root' ? (
-        /* Level 0 — Upload File / Assign Item (Figma 31:28312). */
-        <div role="menu" aria-label="Add context" className="divide-y divide-ods-border">
-          {config.onUploadFile && (
+    <EscapeLayer>
+      <div
+        ref={rootRef}
+        role="dialog"
+        aria-label={only ? `Choose: ${only.label}` : 'Add context'}
+        // `maxHeight` is measured to the real gap above the `+` button (see effect),
+        // so the popover always fits the available slice; `max-h-[70vh]` is the
+        // pre-measurement fallback. The popover itself scrolls (`overflow-y-auto`)
+        // when its content can't fit that height — no fragile flex-1 chains.
+        style={{ maxHeight: availMaxH }}
+        className={cn(
+          'flex flex-col overflow-x-hidden',
+          // Mirror `DropdownMenuContent` chrome (border / card bg).
+          'rounded-md border border-ods-border bg-ods-card text-ods-text-primary',
+          // Anchored to the `+` button (its `relative` parent): left edge aligns
+          // to the button, `bottom-full` floats it just above with a 4px gap.
+          'absolute bottom-full left-0 z-50 mb-1 max-h-[70vh] w-[320px] max-w-[90vw] overflow-y-auto overscroll-contain shadow-md',
+          className,
+        )}
+        onKeyDown={onKeyDown}
+      >
+        {view === 'root' ? (
+          /* Level 0 — Upload File / Assign Item (Figma 31:28312). */
+          <div role="menu" aria-label="Add context" className="divide-y divide-ods-border">
+            {config.onUploadFile && (
+              <ContextMenuRow
+                icon={<Upload02Icon size={24} />}
+                label="Upload File"
+                onClick={() => leave(() => config.onUploadFile?.())}
+              />
+            )}
             <ContextMenuRow
-              icon={<Upload02Icon size={24} />}
-              label="Upload File"
-              onClick={() => leave(() => config.onUploadFile?.())}
+              icon={<PackagePlusIcon size={24} />}
+              label="Assign Item"
+              onClick={() => enterLevel(() => setView('types'))}
             />
-          )}
-          <ContextMenuRow
-            icon={<PackagePlusIcon size={24} />}
-            label="Assign Item"
-            onClick={() => enterLevel(() => setView('types'))}
-          />
-        </div>
-      ) : view === 'types' ? (
-        /* Level 1 — Back + entity-type list (Figma 31:28708). Back stays pinned;
-           the type list scrolls if it can't fit the capped popover height. */
-        <div role="menu" aria-label="Context types" className="flex flex-col divide-y divide-ods-border">
-          {/* Pinned while the popover body scrolls (the root is the scroll
-              container) — the bar's `bg-ods-bg` keeps rows from showing through. */}
-          <div className={CONTEXT_BACK_BAR_CLASS}>
-            <Button
-              variant="row"
-              type="button"
-              data-context-row="back"
-              onClick={() => enterLevel(() => setView('root'))}
-            >
-              <Chevron02LeftIcon size={24} />
-              <span className="truncate">Back</span>
-            </Button>
           </div>
-          {visibleTypes.length === 0 ? (
-            <div className={CONTEXT_STATE_CLASS}>No matching types</div>
-          ) : (
-            visibleTypes.map(type => (
-              <ContextMenuRow key={type.type} icon={type.icon} label={type.label} onClick={() => openType(type)} />
-            ))
-          )}
-        </div>
-      ) : activeType ? (
-        /* Level 2 — Back + search + HOST-rendered items (Figma 31:29102). */
-        <>
-          {!only && (
-            <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
-              <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
+        ) : view === 'types' ? (
+          /* Level 1 — Back + entity-type list (Figma 31:28708). Back stays pinned;
+           the type list scrolls if it can't fit the capped popover height. */
+          <div role="menu" aria-label="Context types" className="flex flex-col divide-y divide-ods-border">
+            {/* Pinned while the popover body scrolls (the root is the scroll
+              container) — the bar's `bg-ods-bg` keeps rows from showing through. */}
+            <div className={CONTEXT_BACK_BAR_CLASS}>
+              <Button
+                variant="row"
+                type="button"
+                data-context-row="back"
+                onClick={() => enterLevel(() => setView('root'))}
+              >
                 <Chevron02LeftIcon size={24} />
                 <span className="truncate">Back</span>
               </Button>
             </div>
-          )}
-
-          <div className="flex shrink-0 items-center gap-2 border-b border-ods-border bg-ods-card p-3">
-            <SearchIcon className="size-4 shrink-0 text-ods-text-secondary md:size-6" />
-            <input
-              ref={searchRef}
-              data-context-row="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              onKeyDown={event => {
-                if (!only || event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                event.preventDefault();
-                takeFirstItem();
-              }}
-              placeholder={`Search for ${activeType.label}`}
-              className="min-w-0 flex-1 bg-transparent font-medium leading-6 text-ods-text-primary outline-none text-h4 placeholder:text-ods-text-secondary"
-            />
+            {visibleTypes.length === 0 ? (
+              <div className={CONTEXT_STATE_CLASS}>No matching types</div>
+            ) : (
+              visibleTypes.map(type => (
+                <ContextMenuRow key={type.type} icon={type.icon} label={type.label} onClick={() => openType(type)} />
+              ))
+            )}
           </div>
+        ) : activeType ? (
+          /* Level 2 — Back + search + HOST-rendered items (Figma 31:29102). */
+          <>
+            {!only && (
+              <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
+                <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
+                  <Chevron02LeftIcon size={24} />
+                  <span className="truncate">Back</span>
+                </Button>
+              </div>
+            )}
 
-          {/* Items are HOST-rendered (data via the host's own hooks → a
+            <div className="flex shrink-0 items-center gap-2 border-b border-ods-border bg-ods-card p-3">
+              <SearchIcon className="size-4 shrink-0 text-ods-text-secondary md:size-6" />
+              <input
+                ref={searchRef}
+                data-context-row="search"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                onKeyDown={event => {
+                  if (!only || event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  takeFirstItem();
+                }}
+                placeholder={`Search for ${activeType.label}`}
+                className="min-w-0 flex-1 bg-transparent font-medium leading-6 text-ods-text-primary outline-none text-h4 placeholder:text-ods-text-secondary"
+              />
+            </div>
+
+            {/* Items are HOST-rendered (data via the host's own hooks → a
               `<ContextItemsList>`). Initial load → Suspense skeleton; a failed
               fetch → the error row with a Retry. The boundary resets when
               type/query changes; Retry also resets react-query's cached suspense
               error (`reset()`) so re-opening the SAME type+query refetches. */}
-          <QueryErrorResetBoundary>
-            {({ reset }) => (
-              <ContextErrorBoundary
-                resetKey={`${activeType.type}:${debouncedQuery}`}
-                fallback={retry => (
-                  <div className="flex items-center justify-between gap-2 bg-ods-bg px-4 py-3 text-ods-attention-red-error text-h4">
-                    <span>Failed to load</span>
-                    <Button
-                      variant="link"
-                      size="compact"
-                      noPaddingX
-                      type="button"
-                      data-tone="neutral"
-                      onClick={() => {
-                        reset();
-                        retry();
-                      }}
-                      className="shrink-0"
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                )}
-              >
-                <ContextItems
-                  renderItems={config.renderItems}
-                  args={{
-                    type: activeType.type,
-                    query: debouncedQuery,
-                    selectedKeys,
-                    onToggle: onToggleItem,
-                    atLimit,
-                  }}
-                />
-              </ContextErrorBoundary>
-            )}
-          </QueryErrorResetBoundary>
-        </>
-      ) : null}
-    </div>
+            <QueryErrorResetBoundary>
+              {({ reset }) => (
+                <ContextErrorBoundary
+                  resetKey={`${activeType.type}:${debouncedQuery}`}
+                  fallback={retry => (
+                    <div className="flex items-center justify-between gap-2 bg-ods-bg px-4 py-3 text-ods-attention-red-error text-h4">
+                      <span>Failed to load</span>
+                      <Button
+                        variant="link"
+                        size="compact"
+                        noPaddingX
+                        type="button"
+                        data-tone="neutral"
+                        onClick={() => {
+                          reset();
+                          retry();
+                        }}
+                        className="shrink-0"
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                >
+                  <ContextItems
+                    renderItems={config.renderItems}
+                    args={{
+                      type: activeType.type,
+                      query: debouncedQuery,
+                      selectedKeys,
+                      onToggle: onToggleItem,
+                      atLimit,
+                    }}
+                  />
+                </ContextErrorBoundary>
+              )}
+            </QueryErrorResetBoundary>
+          </>
+        ) : null}
+      </div>
+    </EscapeLayer>
   );
 }
 
