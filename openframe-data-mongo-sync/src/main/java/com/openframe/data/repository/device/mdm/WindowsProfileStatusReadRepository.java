@@ -73,6 +73,7 @@ public class WindowsProfileStatusReadRepository {
     private static final String PROFILE_COUNTS = "profileCounts";
     private static final String PAGE = "page";
     private static final String TOTAL = "total";
+    private static final String IN_OPERATOR = "$in";
     private static final List<String> VISIBLE_STATUSES = names(List.of(WindowsProfileStatus.values()));
     private static final List<String> CONNECTED = DeviceStatus.CONNECTED.stream().map(Enum::name).toList();
     private static final AggregationOptions READ_ON_PRIMARY = AggregationOptions.builder()
@@ -108,7 +109,7 @@ public class WindowsProfileStatusReadRepository {
 
     public int countDevices(String tenant, String profileId, Collection<WindowsProfileStatus> statuses,
                             List<String> organizationIds) {
-        var stages = new ArrayList<AggregationOperation>();
+        List<AggregationOperation> stages = new ArrayList<>();
         List<String> matchingStatuses = isEmpty(statuses) ? VISIBLE_STATUSES : names(statuses);
         stages.add(match(profileDeviceRows(tenant, profileId, matchingStatuses)));
         stages.addAll(assignedMachine(tenant, organizationIds));
@@ -292,11 +293,11 @@ public class WindowsProfileStatusReadRepository {
     }
 
     private AggregationOperation machineLookup(String tenant, String customers, List<String> organizationIds) {
-        Document connected = new Document(TENANT, tenant).append(STATUS, new Document("$in", CONNECTED));
+        Document connected = new Document(TENANT, tenant).append(STATUS, new Document(IN_OPERATOR, CONNECTED));
         if (!isEmpty(organizationIds)) {
-            connected.append(ORGANIZATION, new Document("$in", organizationIds));
+            connected.append(ORGANIZATION, new Document(IN_OPERATOR, organizationIds));
         }
-        Document selected = new Document("$expr", new Document("$in", List.of(field(ORGANIZATION), "$$customers")));
+        Document selected = new Document("$expr", new Document(IN_OPERATOR, List.of(field(ORGANIZATION), "$$customers")));
         return lookup(Machine.class, MACHINE_ID, MACHINE_ID, MACHINE,
                 new Document("customers", customers),
                 List.of(new Document("$match", connected), new Document("$match", selected), new Document("$limit", 1)));
