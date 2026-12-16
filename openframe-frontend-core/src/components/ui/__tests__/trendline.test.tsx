@@ -32,7 +32,7 @@ describe('Trendline', () => {
 
   it('in a loading scope draws its own skeleton, never the line', () => {
     render(
-      <LoadingScope active>
+      <LoadingScope>
         <Trendline values={[1, 2]} label="X" />
       </LoadingScope>,
     );

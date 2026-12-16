@@ -162,6 +162,18 @@ impl ToolInstallationService {
                         "Tool {} is already installed with version {}, skipping installation",
                         tool_agent_id, installed_tool.version
                     );
+                    // Records saved before the message was kept get it here, so a later self-heal can reinstall
+                    if installed_tool.pending_install.is_none() {
+                        let mut kept = installed_tool.clone();
+                        kept.pending_install =
+                            serde_json::to_value(&tool_installation_message).ok();
+                        if let Err(e) = self.installed_tools_service.save(kept).await {
+                            warn!(
+                                "Failed to keep the install message of {}: {:#}",
+                                tool_agent_id, e
+                            );
+                        }
+                    }
                     return Ok(());
                 }
             }
@@ -173,14 +185,11 @@ impl ToolInstallationService {
             .with_context(|| format!("No download config for current OS: {}", tool_agent_id))?
             .with_version_override(&version_clone, &effective_version);
 
-        // Kept on the record until it is saved Installed, so ToolInstallRetryService replays an install that fails midway
-        let pending_install = match installed_tool {
-            Some(_) => Some(
-                serde_json::to_value(&tool_installation_message)
-                    .context("Failed to save the install message")?,
-            ),
-            None => None,
-        };
+        // Replayed if the install fails midway; kept after it (see InstalledTool::pending_install)
+        let pending_install = Some(
+            serde_json::to_value(&tool_installation_message)
+                .context("Failed to save the install message")?,
+        );
         if let Some(installed_tool) = installed_tool.as_ref() {
             let agent_path = self.directory_manager.get_tool_executable_path(
                 tool_agent_id,
@@ -716,7 +725,7 @@ impl ToolInstallationService {
             installation,
             assets: Vec::new(),
             state: ToolRecordState::Installed,
-            pending_install: None,
+            pending_install,
         };
 
         self.installed_tools_service

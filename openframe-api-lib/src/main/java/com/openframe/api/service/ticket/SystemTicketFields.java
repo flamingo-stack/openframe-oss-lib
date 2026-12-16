@@ -32,6 +32,7 @@ public final class SystemTicketFields {
                 .emailOrigin(emailOrigin)
                 .requester(requester)
                 .reporterName(reporterName)
+                .type(command.getType())
                 .build();
     }
 }

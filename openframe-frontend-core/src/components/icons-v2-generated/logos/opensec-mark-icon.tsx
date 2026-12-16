@@ -5,34 +5,40 @@ export interface OpensecMarkIconProps
   size?: number;
   color?: string;
   tertiaryColor?: string;
-  secondaryColor?: string;
 }
-/**
- * OpenSec's temporary mark, drawn in the Open family's geometry (OpenMSP's and OpenFrame's): the accent frame behind,
- * the front piece in the text colour, here a shield with a keyhole.
- */
 export function OpensecMarkIcon({
   className = "",
   size = 24,
   color = "var(--color-text-primary)",
   tertiaryColor = "var(--ods-open-yellow-base)",
-  secondaryColor = "var(--color-bg)",
   ...props
 }: OpensecMarkIconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       fill="none"
-      viewBox="0 0 97 96"
+      viewBox="0 0 120 120"
       width={size}
       height={size}
       className={className}
       {...props}
     >
-      <path fill={tertiaryColor} d="M73.933 0a3.2 3.2 0 0 1 3.2 3.2v51.2a3.2 3.2 0 0 1-3.2 3.2h-70.4a3.2 3.2 0 0 1-3.2-3.2V3.2a3.2 3.2 0 0 1 3.2-3.2zM10.108 47.65a.8.8 0 0 0 .8.8h55.65a.8.8 0 0 0 .8-.8V9.95a.8.8 0 0 0-.8-.8h-55.65a.8.8 0 0 0-.8.8z" />
-      <path fill={secondaryColor} d="M22.7 19.2H93.1A3.2 3.2 0 0 1 96.3 22.4V57C96.3 74 80 86 57.9 95.6 35.8 86 19.5 74 19.5 57V22.4A3.2 3.2 0 0 1 22.7 19.2Z" />
-      <path fill={color} fillRule="evenodd" clipRule="evenodd" d="M22.7 19.2H93.1A3.2 3.2 0 0 1 96.3 22.4V57C96.3 74 80 86 57.9 95.6 35.8 86 19.5 74 19.5 57V22.4A3.2 3.2 0 0 1 22.7 19.2ZM29.1 28.8H86.7V56.6C86.7 69 75 78.5 57.9 85.2 40.8 78.5 29.1 69 29.1 56.6Z" />
-      <path fill={color} d="M57.9 38.4a7.2 7.2 0 0 1 3.4 13.55L63.6 66.4H52.2l2.3-14.45A7.2 7.2 0 0 1 57.9 38.4Z" />
+      <path
+        fill={color}
+        d="M113.181 7.376V29.89a3.094 3.094 0 0 1-3.105 3.106h-6.987a3.095 3.095 0 0 1-3.106-3.106V16.304a3.105 3.105 0 0 0-3.105-3.106H23.122a3.105 3.105 0 0 0-3.105 3.106v47.048c0 8.99 4.394 17.422 11.754 22.577l26.443 18.509c1.072.745 2.5.745 3.572 0l26.443-18.51a27.58 27.58 0 0 0 11.754-22.576 2.4 2.4 0 0 1 2.407-2.407h8.385a2.4 2.4 0 0 1 2.406 2.407c0 13.291-6.49 25.76-17.39 33.384l-31.117 21.785a8.12 8.12 0 0 1-9.348 0L24.21 96.736A40.75 40.75 0 0 1 6.82 63.352V7.376A7.38 7.38 0 0 1 14.193 0h91.612a7.38 7.38 0 0 1 7.375 7.376"
+      />
+      <path
+        fill={color}
+        d="M38.262 25.232c0-.87.698-1.553 1.552-1.553l40.372.032c.854 0 1.552.698 1.552 1.552v6.196c0 .838-.698 1.537-1.552 1.537l-40.372-.031a1.557 1.557 0 0 1-1.552-1.553z"
+      />
+      <path
+        fill={tertiaryColor}
+        d="M38.262 43.865c0-.854.698-1.553 1.552-1.553h71.427c.854 0 1.552.699 1.552 1.553v6.211c0 .854-.698 1.553-1.552 1.553H39.814a1.557 1.557 0 0 1-1.552-1.553z"
+      />
+      <path
+        fill={color}
+        d="M38.262 62.498c0-.854.698-1.553 1.552-1.553h27.95c.854 0 1.553.699 1.553 1.553v6.21c0 .855-.7 1.554-1.553 1.554h-27.95a1.557 1.557 0 0 1-1.552-1.553z"
+      />
     </svg>
   );
 }

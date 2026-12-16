@@ -383,7 +383,7 @@ function DevicesTableReader({ search }: { search: string }) {
       'components/list.tsx': `export function Rows() {
   const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
   if (isLoading) return <DataTable.Body rows={[]} loading />;
-  return <LoadingScope bare active={!data}><DataTable.Body rows={data ?? []} /></LoadingScope>;
+  return <LoadingWhen loading={!data}><DataTable.Body rows={data ?? []} /></LoadingWhen>;
 }
 export function Static() { return <AdminContentCardGrid items={ITEMS} />; }
 export function Suspending() {
