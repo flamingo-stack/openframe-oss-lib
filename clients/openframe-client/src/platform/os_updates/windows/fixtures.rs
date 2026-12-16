@@ -99,6 +99,7 @@ pub(crate) fn manageable() -> WindowsInventory {
             update_policy_settings: Ok(None),
             mdm_update_policies: Ok(None),
             mdm_enrollments: Ok(Vec::new()),
+            our_server: Some("acme.openframe.test".to_string()),
             domain_joined: Ok(false),
             entra_joined: Ok(false),
             config_mgr_client: Ok(false),
