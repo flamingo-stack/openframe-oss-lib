@@ -61,7 +61,9 @@ class PinotBrokerTokenTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("pinot.broker.auth.audience")
                 .hasMessageContaining("within 700 ms")
+                .hasMessageContaining("leave pinot.broker.auth.audience blank")
                 .hasRootCauseMessage("metadata server unreachable");
+        assertThat(token.isClosed()).isTrue();
     }
 
     @Test

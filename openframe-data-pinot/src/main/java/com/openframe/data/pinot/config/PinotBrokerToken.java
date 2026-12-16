@@ -404,7 +404,8 @@ final class PinotBrokerToken implements AutoCloseable {
     private IllegalStateException startupFailure(Duration budget, Exception cause) {
         close();
         return new IllegalStateException("pinot.broker.auth.audience is set, but no Google ID token could be"
-                + " obtained for the Pinot broker within " + budget.toMillis() + " ms", cause);
+                + " obtained for the Pinot broker within " + budget.toMillis() + " ms; to run without a metadata server,"
+                + " leave pinot.broker.auth.audience blank", cause);
     }
 
     private static Duration shorter(Duration a, Duration b) {

@@ -6,8 +6,10 @@ import com.google.auth.oauth2.OAuth2Credentials;
 import com.sun.net.httpserver.HttpServer;
 import org.apache.pinot.client.Connection;
 import org.apache.pinot.client.ConnectionFactory;
+import org.apache.pinot.client.JsonAsyncHttpPinotClientTransport;
 import org.apache.pinot.client.PinotClientTransport;
 import org.apache.pinot.client.ResultSetGroup;
+import org.asynchttpclient.AsyncHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -96,6 +99,24 @@ class PinotBrokerConfigurationTest {
 
         assertThatThrownBy(() -> connection.execute(QUERY)).hasRootCauseMessage("token expired");
         assertThat(authorizationHeaders).isEmpty();
+    }
+
+    @Test
+    void brokerConnection_connectionCannotBeBuilt_closesTheTransportItBuilt() throws Exception {
+        AtomicReference<PinotClientTransport<?>> built = new AtomicReference<>();
+
+        try (MockedStatic<ConnectionFactory> factory = mockStatic(ConnectionFactory.class)) {
+            factory.when(() -> ConnectionFactory.fromProperties(any(Properties.class), any(PinotClientTransport.class)))
+                    .thenAnswer(call -> {
+                        built.set(call.getArgument(1));
+                        throw new IllegalStateException("cannot connect");
+                    });
+
+            assertThatThrownBy(() -> PinotBrokerConfiguration.brokerConnection(brokerUrl, () -> "Bearer token-1"))
+                    .hasMessage("cannot connect");
+        }
+
+        assertThat(httpClient(built.get()).isClosed()).isTrue();
     }
 
     @Test
@@ -298,5 +319,12 @@ class PinotBrokerConfigurationTest {
                 }
             };
         }
+    }
+
+    // The transport has no accessor for its HTTP client, whose threads are what a missed close() would leak.
+    private static AsyncHttpClient httpClient(PinotClientTransport<?> transport) throws ReflectiveOperationException {
+        Field client = JsonAsyncHttpPinotClientTransport.class.getDeclaredField("_httpClient");
+        client.setAccessible(true);
+        return (AsyncHttpClient) client.get(transport);
     }
 }
