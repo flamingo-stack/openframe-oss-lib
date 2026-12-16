@@ -34,4 +34,8 @@ public class TicketQueryFilter {
     private TicketActivityCriteria activity;
     private Boolean escalatedByUser;
     private Boolean hasPendingApproval;
+    private String externalSystem;
+    private String externalId;
+    /** Edited (updatedAt) or with new activity (lastActivityAt) at or after this time. */
+    private Instant updatedFrom;
 }

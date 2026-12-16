@@ -259,6 +259,44 @@ class OsUpdateServiceTest {
         verifyNoInteractions(deviceOsReportMetrics);
     }
 
+    @Test
+    void saveReported_newRevisionOfASkippedUpdate_savedSkippedByTheSameTechnicianAtTheSameMoment() {
+        // setup
+        Instant skippedAt = Instant.parse("2026-11-10T08:00:00Z");
+        OsUpdate skippedRevision = osUpdate("update-a:200", "Skipped revision");
+        skippedRevision.setSkippedAt(skippedAt);
+        skippedRevision.setSkippedBy("user-1");
+        OsUpdate newRevision = osUpdate("update-a:201", "New revision");
+        OsUpdate otherUpdate = osUpdate("update-b:201", "Other update");
+        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                TENANT_ID, OsPlatform.WINDOWS, List.of("update-a:201", "update-b:201"))).thenReturn(List.of());
+        when(osUpdateRepository.findByTenantIdAndPlatformAndSkippedAtNotNull(TENANT_ID, OsPlatform.WINDOWS))
+                .thenReturn(List.of(skippedRevision));
+
+        // execution
+        service.saveReported(List.of(newRevision, otherUpdate));
+
+        // verifications
+        verify(osUpdateRepository, times(2)).save(osUpdateCaptor.capture());
+        assertThat(osUpdateCaptor.getAllValues())
+                .extracting(OsUpdate::getIdentifier, OsUpdate::getSkippedAt, OsUpdate::getSkippedBy)
+                .containsExactly(tuple("update-a:201", skippedAt, "user-1"), tuple("update-b:201", null, null));
+    }
+
+    @Test
+    void saveReported_everyUpdateAlreadyStored_skippedUpdatesNotRead() {
+        // setup
+        OsUpdate storedFirst = osUpdate("kb-1", "Described by an earlier report");
+        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                TENANT_ID, OsPlatform.WINDOWS, List.of("kb-1"))).thenReturn(List.of(storedFirst));
+
+        // execution
+        service.saveReported(List.of(first));
+
+        // verifications
+        verify(osUpdateRepository, never()).findByTenantIdAndPlatformAndSkippedAtNotNull(any(), any());
+    }
+
     private static OsUpdate osUpdate(String identifier, String displayName) {
         return OsUpdate.builder()
                 .tenantId(TENANT_ID)

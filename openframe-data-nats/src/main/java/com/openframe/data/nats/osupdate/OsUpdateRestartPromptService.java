@@ -1,4 +1,4 @@
-package com.openframe.client.service.rmm.osupdate;
+package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -16,6 +16,7 @@ import com.openframe.delivery.dispatch.DeliveryDispatcher;
 import com.openframe.delivery.track.DeliveryTracker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,10 @@ public class OsUpdateRestartPromptService {
     private final DeliveryTracker deliveryTracker;
     private final TenantIdProvider tenantIdProvider;
 
+    // How long a forced restart waits for an offline device: once over, the agent and the delivery drop it.
+    @Value("${openframe.rmm.os-update.restart.reconnect-window:PT4H}")
+    private Duration reconnectWindow;
+
     // osUpdateRestartStatusMessage: with a requestId and a state.
     // WARNING: the commands are held before the prompt is saved: a write lost to a report of the device is thrown and
     // the status delivered again holds them again, on the same rows.
@@ -66,6 +71,40 @@ public class OsUpdateRestartPromptService {
                 requestId, machineId, restartPrompt.getPostponeCount());
     }
 
+    // The restart held for the deadline was dropped: the device was offline the whole reconnect window after it.
+    // Windows still waits for the restart, so the deadline of the device's policy is held again from the report.
+    // The caller saves the state.
+    public void holdDeadlineRestartAgainIfOver(DeviceOsState deviceOsState) {
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        Instant reportedAt = deviceOsState.getReceivedAt();
+        if (!isDeadlineRestartOver(restartPrompt, reportedAt)) {
+            return;
+        }
+        followPolicy(deviceOsState, restartPrompt, reportedAt);
+        restartPrompt.setDeadlineRequestId(null);
+        holdDeadlineRestart(deviceOsState, restartPrompt);
+    }
+
+    // The device changed its policy or its policy the restart deadline: the restart held for the old deadline is
+    // withdrawn and the deadline of the policy it has now, counted from the first ask, is held instead. A deadline
+    // whose reconnect window is over already is held from the next OS report. The caller saves the state.
+    public void holdDeadlineRestartAgain(DeviceOsState deviceOsState) {
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        if (restartPrompt == null) {
+            return;
+        }
+        String deadlineRequestId = restartPrompt.getDeadlineRequestId();
+        if (deadlineRequestId != null) {
+            deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, deviceOsState.getMachineId(),
+                    "the OS update policy of the device changed");
+        }
+        followPolicy(deviceOsState, restartPrompt, restartPrompt.getFirstAskedAt());
+        restartPrompt.setDeadlineRequestId(null);
+        if (!isDeadlineRestartOver(restartPrompt, Instant.now())) {
+            holdDeadlineRestart(deviceOsState, restartPrompt);
+        }
+    }
+
     private void applyRestartStatus(DeviceOsState deviceOsState,
                                     OsUpdateRestartStatusMessage osUpdateRestartStatusMessage, Instant receivedAt) {
         OsUpdateRestartPrompt storedPrompt = deviceOsState.getRestartPrompt();
@@ -83,7 +122,7 @@ public class OsUpdateRestartPromptService {
     }
 
     // The first status of a prompt may be any state: an ASKED that arrived late or was lost still opens it. The
-    // restart is held for the deadline once: the deadline counts from the first ask and never moves.
+    // deadline counts from the first ask; only a change of the policy or a restart dropped unsent moves it.
     private void openPrompt(DeviceOsState deviceOsState, OsUpdateRestartStatusMessage osUpdateRestartStatusMessage,
                             Instant receivedAt) {
         String requestId = osUpdateRestartStatusMessage.getRequestId();
@@ -99,22 +138,34 @@ public class OsUpdateRestartPromptService {
         switch (state) {
             case ASKED -> restartPrompt.setAskAgainAt(null);
             case POSTPONED -> postpone(deviceOsState, restartPrompt, receivedAt);
-            case RESTART_NOW -> restartNow(deviceOsState, restartPrompt);
+            case RESTART_NOW -> restartNow(deviceOsState, restartPrompt, receivedAt);
         }
         deviceOsState.setRestartPrompt(restartPrompt);
         deviceOsStateRepository.save(deviceOsState);
     }
 
     private OsUpdateRestartPrompt startPrompt(DeviceOsState deviceOsState, String requestId, Instant receivedAt) {
-        Instant deadlineAt = findPolicy(deviceOsState)
-                .map(OsUpdatePolicy::getRestartDeadlineSeconds)
-                .map(receivedAt::plusSeconds)
-                .orElse(null);
-        return OsUpdateRestartPrompt.builder()
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder()
                 .requestId(requestId)
                 .firstAskedAt(receivedAt)
-                .deadlineAt(deadlineAt)
                 .build();
+        followPolicy(deviceOsState, restartPrompt, receivedAt);
+        return restartPrompt;
+    }
+
+    private void followPolicy(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt, Instant askedAt) {
+        Optional<OsUpdatePolicy> osUpdatePolicy = findPolicy(deviceOsState);
+        Long restartDeadlineSeconds = osUpdatePolicy.map(OsUpdatePolicy::getRestartDeadlineSeconds).orElse(null);
+        Integer restartCountdownSeconds = osUpdatePolicy.map(OsUpdatePolicy::getRestartCountdownSeconds).orElse(null);
+        Instant deadlineAt = restartDeadlineSeconds == null ? null : askedAt.plusSeconds(restartDeadlineSeconds);
+        restartPrompt.setRestartDeadlineSeconds(restartDeadlineSeconds);
+        restartPrompt.setRestartCountdownSeconds(restartCountdownSeconds);
+        restartPrompt.setDeadlineAt(deadlineAt);
+    }
+
+    private boolean isDeadlineRestartOver(OsUpdateRestartPrompt restartPrompt, Instant at) {
+        Instant deadlineAt = restartPrompt.getDeadlineAt();
+        return deadlineAt != null && deadlineAt.plus(reconnectWindow).isBefore(at);
     }
 
     private void postpone(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt, Instant postponedAt) {
@@ -126,7 +177,7 @@ public class OsUpdateRestartPromptService {
     }
 
     // The restart held for the deadline stays: endPrompt withdraws it once the device no longer needs a restart.
-    private void restartNow(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt) {
+    private void restartNow(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt, Instant receivedAt) {
         String machineId = deviceOsState.getMachineId();
         restartPrompt.setAskAgainAt(null);
         if (!isReachable(machineId)) {
@@ -138,6 +189,8 @@ public class OsUpdateRestartPromptService {
                 .requestId(restartRequestId)
                 .mode(OsUpdateRestartMode.FORCE)
                 .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
+                .reconnectWindowSeconds(reconnectWindow.toSeconds())
+                .validUntil(receivedAt.plus(reconnectWindow))
                 .build();
         deliveryDispatcher.dispatch(restart);
         log.info("OS update restart now requestId={} restartRequestId={} machineId={}",
@@ -179,9 +232,7 @@ public class OsUpdateRestartPromptService {
         if (deadlineAt == null || !isReachable(machineId)) {
             return;
         }
-        Integer countdownSeconds = findPolicy(deviceOsState)
-                .map(OsUpdatePolicy::getRestartCountdownSeconds)
-                .orElse(null);
+        Integer countdownSeconds = restartPrompt.getRestartCountdownSeconds();
         String deadlineRequestId = toDerivedRequestId(restartPrompt.getRequestId(), DEADLINE);
         OsUpdateRestartDeliverySeed deadlineRestart = OsUpdateRestartDeliverySeed.builder()
                 .machineId(machineId)
@@ -189,6 +240,8 @@ public class OsUpdateRestartPromptService {
                 .mode(OsUpdateRestartMode.FORCE)
                 .countdownSeconds(countdownSeconds)
                 .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
+                .reconnectWindowSeconds(reconnectWindow.toSeconds())
+                .validUntil(deadlineAt.plus(reconnectWindow))
                 .build();
         deliveryDispatcher.schedule(deadlineRestart, deadlineAt);
         restartPrompt.setDeadlineRequestId(deadlineRequestId);
