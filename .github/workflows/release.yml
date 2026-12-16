@@ -101,6 +101,7 @@ jobs:
       - name: Build and Deploy ${{ env.NEW_VERSION }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
         run: |
           mvn clean deploy \
             -Drevision="${{ env.NEW_VERSION }}" \

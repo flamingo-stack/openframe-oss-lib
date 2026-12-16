@@ -76,6 +76,7 @@ jobs:
         id: build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
         run: |
           mvn clean ${{ github.event_name == 'merge_group' && 'verify' || 'deploy' }} \
             ${NEW_VERSION:+-Drevision="$NEW_VERSION"} \
