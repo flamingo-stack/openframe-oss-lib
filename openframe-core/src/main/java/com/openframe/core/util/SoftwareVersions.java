@@ -12,6 +12,11 @@ public class SoftwareVersions {
 
     // Numeric, segment-wise version order so "9.0" precedes "10.0" (plain String sort would not).
     public static int compare(String a, String b) {
+        int bySegments = compareBySegments(a, b);
+        return bySegments != 0 ? bySegments : a.compareTo(b);
+    }
+
+    public static int compareBySegments(String a, String b) {
         String[] pa = a.split("\\.");
         String[] pb = b.split("\\.");
         for (int i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -21,7 +26,7 @@ public class SoftwareVersions {
                 return Long.compare(va, vb);
             }
         }
-        return a.compareTo(b);
+        return 0;
     }
 
     // the leading number of a segment, so "3-beta" and "0_2" still count as 3 and 0

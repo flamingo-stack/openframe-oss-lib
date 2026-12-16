@@ -1,6 +1,9 @@
 package com.openframe.audit.targets;
 
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.auth.AuthUser;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.data.document.user.User;
@@ -72,6 +75,62 @@ class OssAuditTargetsTest {
         TimeEntry entryWithoutTicket = TimeEntry.builder().userId("user-1").build();
 
         assertThat(timeEntryNameOf(entryWithoutTicket)).isNull();
+    }
+
+    @Test
+    void targets_installCode_registeredAsAnInstallerFile() {
+        // setup
+
+        // execution
+        AuditTarget<?> target = targetOf(InstallCode.class);
+
+        // verifications
+        assertThat(target.type()).isEqualTo(AuditTargetType.INSTALL_CODE);
+    }
+
+    @Test
+    void targets_installCode_hashMaskedAndUsageCountersKeptOutOfTheDiff() {
+        // setup
+
+        // execution
+        AuditTarget<?> target = targetOf(InstallCode.class);
+
+        // verifications
+        assertThat(target.maskedFields()).containsExactly("codeHash");
+        assertThat(target.ignoredFields()).containsExactlyInAnyOrder("lastUsedAt", "enrolledCount");
+    }
+
+    @Test
+    void targets_installCode_namedAfterItsPlatformUnderItsOrganization() {
+        // setup
+        InstallCode installCode = new InstallCode();
+        installCode.setPlatform("windows");
+        installCode.setOrganizationId("org-1");
+
+        // execution
+        AuditTarget<?> target = targetOf(InstallCode.class);
+
+        // verifications
+        assertThat(target.nameOf(installCode)).isEqualTo("windows");
+        assertThat(target.organizationIdOf(installCode)).isEqualTo("org-1");
+    }
+
+    @Test
+    void targets_device_enrolledViaKeptOutOfTheDiff() {
+        // setup
+
+        // execution
+        AuditTarget<?> target = targetOf(Machine.class);
+
+        // verifications
+        assertThat(target.ignoredFields()).contains("enrolledVia");
+    }
+
+    private AuditTarget<?> targetOf(Class<?> documentType) {
+        return provider.targets().stream()
+                .filter(target -> target.documentType() == documentType)
+                .findFirst()
+                .orElseThrow();
     }
 
     private String timeEntryNameOf(TimeEntry entry) {
