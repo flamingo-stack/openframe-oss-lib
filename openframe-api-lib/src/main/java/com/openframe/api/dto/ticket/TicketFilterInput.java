@@ -9,6 +9,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.util.List;
 
 @Data
@@ -39,6 +40,13 @@ public class TicketFilterInput {
     /** Keeps only tickets created through one of these sources; null and empty do not filter. */
     private List<TicketCreationSource> creationSources;
     private List<TicketType> types;
+    /** Together with externalId: the ticket holding this PSA reference. */
+    @Size(max = 50)
+    private String externalSystem;
+    @Size(max = 100)
+    private String externalId;
+    /** Edited or with new activity at or after this time; null does not filter. */
+    private Instant updatedFrom;
     //TODO Backward compatibility alias. Remove after FE alignment
     @Deprecated
     private List<String> labelIds;

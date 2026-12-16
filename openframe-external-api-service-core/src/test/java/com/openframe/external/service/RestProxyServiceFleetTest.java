@@ -329,7 +329,7 @@ class RestProxyServiceFleetTest {
         FleetProxyGuard guard = new FleetProxyGuard(properties, tenantIdProvider);
         ToolProxyPolicies policies = ToolProxyPolicies.fleetOnly(guard);
         CloseableHttpClient httpClient = new ToolProxyHttpClientConfig().toolProxyHttpClient();
-        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), policies, httpClient);
+        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), policies, httpClient, PassThroughAudit.runner());
     }
 
     private void stubFleetTool() {
