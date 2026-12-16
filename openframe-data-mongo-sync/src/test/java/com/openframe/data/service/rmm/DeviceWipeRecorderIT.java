@@ -329,6 +329,7 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
         // verifications
         DeviceWipe expected = wipe("wipe-1", DeviceWipeState.FAILED);
         expected.setError("refused");
+        expected.setFailedAt(FINISHED_AT);
         assertThat(failed).isTrue();
         assertThat(stored(MACHINE_ID).getWipe()).isEqualTo(expected);
     }
@@ -385,6 +386,7 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
         DeviceWipe wipe = wipe("wipe-1", state);
         if (state == DeviceWipeState.FAILED) {
             wipe.setError("refused earlier");
+            wipe.setFailedAt(REQUESTED_AT.plusSeconds(30));
         }
         machine.setWipe(wipe);
         return mongoTemplate.save(machine);

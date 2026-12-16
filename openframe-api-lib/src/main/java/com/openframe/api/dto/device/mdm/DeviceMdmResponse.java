@@ -55,6 +55,7 @@ public class DeviceMdmResponse {
         private String requestedBy;
         private Instant requestedAt;
         private Instant wipedAt;
+        private Instant failedAt;
     }
 
     @Data
