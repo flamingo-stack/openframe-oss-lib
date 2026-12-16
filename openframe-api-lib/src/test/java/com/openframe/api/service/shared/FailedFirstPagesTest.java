@@ -85,6 +85,14 @@ class FailedFirstPagesTest {
     }
 
     @Test
+    void requireValid_rawPosition_returnedOrRefused() {
+        // execution / verifications
+        assertThat(FailedFirstPages.requireValid("1:pc-1", INVALID)).isEqualTo("1:pc-1");
+        assertThatThrownBy(() -> FailedFirstPages.requireValid("pc-1", INVALID))
+                .isInstanceOf(BadRequestException.class).hasMessage(INVALID);
+    }
+
+    @Test
     void pageSize_noSize_theDefault() {
         // execution / verifications
         assertThat(FailedFirstPages.pageSize(null, 25, "devices")).isEqualTo(25);

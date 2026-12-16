@@ -58,7 +58,6 @@ public class WindowsMdmProfileDashboardService {
 
     private static final int DEFAULT_PAGE_SIZE = 25;
     private static final String PROFILE_DEVICES = "profile devices";
-    private static final String INVALID_DEVICE_CURSOR = "Invalid MDM profile device cursor";
 
     private final WindowsMdmProfileService profiles;
     private final WindowsMdmProfileReader reader;
@@ -119,7 +118,7 @@ public class WindowsMdmProfileDashboardService {
     public Connection<DeviceState> getWindowsProfileDevicePage(
             String profileId, List<WindowsProfileStatus> statuses, Integer first, String after, AuthPrincipal principal) {
         requireProfileAccess(principal);
-        String position = FailedFirstPages.position(after, INVALID_DEVICE_CURSOR);
+        String position = FailedFirstPages.position(after, WindowsMdmProfileReader.INVALID_DEVICE_CURSOR);
         int size = FailedFirstPages.pageSize(first, DEFAULT_PAGE_SIZE, PROFILE_DEVICES);
         List<DeviceState> matching = reader.devicesPage(profileId, statuses, position, size + 1);
         List<Edge<DeviceState>> edges = matching.stream().limit(size).map(WindowsMdmProfileDashboardService::toDeviceResultEdge).toList();

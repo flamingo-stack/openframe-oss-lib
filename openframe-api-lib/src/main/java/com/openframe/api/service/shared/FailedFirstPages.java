@@ -26,6 +26,10 @@ public class FailedFirstPages {
             return FROM_START;
         }
         String position = CursorCodec.decode(after);
+        return requireValid(position, invalidCursorMessage);
+    }
+
+    public static String requireValid(String position, String invalidCursorMessage) {
         if (!FailedFirstCursor.isValid(position)) {
             throw new BadRequestException(invalidCursorMessage);
         }

@@ -5,7 +5,6 @@ import com.openframe.api.dto.shared.FailedFirstCursor;
 import com.openframe.api.dto.shared.CursorPage;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.service.shared.FailedFirstPages;
-import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
@@ -46,6 +45,7 @@ import static org.springframework.util.StringUtils.hasText;
 public class WindowsMdmProfileReader {
 
     public static final String SELECTED_ORGANIZATIONS = "SELECTED_ORGANIZATIONS";
+    public static final String INVALID_DEVICE_CURSOR = "Invalid MDM profile device cursor";
     static final String DISK_ENCRYPTION_PROFILE = "Disk encryption";
 
     private static final List<WindowsProfileStatus> OTHER_STATUSES = List.of(VERIFIED, VERIFYING, PENDING);
@@ -167,11 +167,8 @@ public class WindowsMdmProfileReader {
     }
 
     private static void validateCursor(String cursor) {
-        if (!hasText(cursor)) {
-            return;
-        }
-        if (!FailedFirstCursor.isValid(cursor)) {
-            throw new BadRequestException("Invalid MDM profile device cursor");
+        if (hasText(cursor)) {
+            FailedFirstPages.requireValid(cursor, INVALID_DEVICE_CURSOR);
         }
     }
 
