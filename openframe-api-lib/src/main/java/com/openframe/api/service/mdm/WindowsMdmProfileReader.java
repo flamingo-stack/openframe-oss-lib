@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.openframe.api.dto.shared.FailedFirstCursor;
 import com.openframe.api.dto.shared.CursorPage;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.service.shared.FailedFirstPages;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DiskEncryptionState;
@@ -93,18 +94,12 @@ public class WindowsMdmProfileReader {
     public List<DeviceState> devicesPage(String profileId, List<WindowsProfileStatus> filter, String after, int size) {
         validateCursor(after);
         WindowsMdmProfile profile = profiles.get(profileId);
-        String afterOtherId = FailedFirstCursor.afterOther(after);
-        List<Row> rows = new ArrayList<>();
-        boolean readsFailedGroup = !FailedFirstCursor.isPastFailed(after) && (isEmpty(filter) || filter.contains(FAILED));
-        if (readsFailedGroup) {
-            String afterFailedId = FailedFirstCursor.afterFailed(after);
-            rows.addAll(statuses.page(profile.getTenantId(), profileId, List.of(FAILED), afterFailedId, size));
-        }
-        List<WindowsProfileStatus> other = otherStatuses(filter);
-        int remaining = size - rows.size();
-        if (remaining > 0 && !other.isEmpty()) {
-            rows.addAll(statuses.page(profile.getTenantId(), profileId, other, afterOtherId, remaining));
-        }
+        String tenantId = profile.getTenantId();
+        List<WindowsProfileStatus> failed = failedStatuses(filter);
+        List<WindowsProfileStatus> others = otherStatuses(filter);
+        List<Row> rows = FailedFirstPages.read(after, size,
+                (afterId, rowLimit) -> group(tenantId, profileId, failed, afterId, rowLimit),
+                (afterId, rowLimit) -> group(tenantId, profileId, others, afterId, rowLimit));
         return rows.stream().map(mapper::toDeviceState).toList();
     }
 
@@ -149,6 +144,21 @@ public class WindowsMdmProfileReader {
         return new ProfileListRow(mapper.toProfile(row.profile(), row.counts()), row.profile().getNameKey());
     }
 
+    private List<Row> group(String tenantId, String profileId, List<WindowsProfileStatus> group, String afterMachineId,
+                            int size) {
+        if (group.isEmpty()) {
+            return List.of();
+        }
+        return statuses.page(tenantId, profileId, group, afterMachineId, size);
+    }
+
+    private static List<WindowsProfileStatus> failedStatuses(List<WindowsProfileStatus> filter) {
+        if (isEmpty(filter) || filter.contains(FAILED)) {
+            return List.of(FAILED);
+        }
+        return List.of();
+    }
+
     private static List<WindowsProfileStatus> otherStatuses(List<WindowsProfileStatus> filter) {
         if (isEmpty(filter)) {
             return OTHER_STATUSES;
@@ -157,7 +167,7 @@ public class WindowsMdmProfileReader {
     }
 
     private static void validateCursor(String cursor) {
-        if (cursor == null) {
+        if (!hasText(cursor)) {
             return;
         }
         if (!FailedFirstCursor.isValid(cursor)) {

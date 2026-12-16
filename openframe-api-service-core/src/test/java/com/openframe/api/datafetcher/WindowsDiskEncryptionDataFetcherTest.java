@@ -3,14 +3,15 @@ package com.openframe.api.datafetcher;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.datafetcher.mdm.WindowsDiskEncryptionDataFetcher;
 import com.openframe.api.dataloader.OrganizationDataLoader;
+import com.openframe.api.dto.CountedGenericConnection;
+import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
-import com.openframe.api.dto.mdm.DiskEncryptionDeviceConnection;
-import com.openframe.api.dto.mdm.DiskEncryptionDevicePage;
-import com.openframe.api.dto.mdm.DiskEncryptionDevicePage.Entry;
 import com.openframe.api.dto.mdm.DiskEncryptionDeviceStatus;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
+import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionDevices;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
@@ -92,28 +93,29 @@ class WindowsDiskEncryptionDataFetcherTest {
     void windowsDiskEncryptionDevices_pageBecomesAConnectionWithItsCursors() {
         // setup
         AuthPrincipal technician = AuthPrincipal.builder().id(USER_ID).actorType(ActorType.ADMIN).build();
-        DiskEncryptionDeviceStatus failed = DiskEncryptionDeviceStatus.builder().state(DiskEncryptionState.FAILED).build();
-        DiskEncryptionDeviceStatus pending = DiskEncryptionDeviceStatus.builder().state(DiskEncryptionState.PENDING).build();
-        DiskEncryptionDevicePage page = DiskEncryptionDevicePage.builder()
-                .entries(List.of(new Entry(failed, "cursor-1"), new Entry(pending, "cursor-2")))
-                .hasNextPage(true)
-                .hasPreviousPage(false)
+        DiskEncryptionDeviceStatus failed = DiskEncryptionDeviceStatus.builder().machineId("m-9")
+                .state(DiskEncryptionState.FAILED).build();
+        DiskEncryptionDeviceStatus pending = DiskEncryptionDeviceStatus.builder().machineId("m-1")
+                .state(DiskEncryptionState.PENDING).build();
+        PageInfo pageInfo = PageInfo.builder().hasNextPage(true).hasPreviousPage(false)
+                .startCursor("cursor-1").endCursor("cursor-2").build();
+        CountedGenericQueryResult<DiskEncryptionDeviceStatus> page = CountedGenericQueryResult.<DiskEncryptionDeviceStatus>builder()
+                .items(List.of(failed, pending))
+                .pageInfo(pageInfo)
                 .filteredCount(7)
                 .build();
         List<DiskEncryptionState> states = List.of(DiskEncryptionState.FAILED, DiskEncryptionState.PENDING);
         when(windowsDiskEncryptionDevices.page(List.of(ORGANIZATION_ID), states, 2, null)).thenReturn(page);
 
         // execution
-        DiskEncryptionDeviceConnection result = dataFetcher.windowsDiskEncryptionDevices(
-                List.of(ORGANIZATION_ID), states, 2, null, technician);
+        CountedGenericConnection<GenericEdge<DiskEncryptionDeviceStatus>> result =
+                dataFetcher.windowsDiskEncryptionDevices(List.of(ORGANIZATION_ID), states, 2, null, technician);
 
         // verifications
         assertThat(result.getEdges()).extracting(GenericEdge::getNode).containsExactly(failed, pending);
-        assertThat(result.getEdges()).extracting(GenericEdge::getCursor).containsExactly("cursor-1", "cursor-2");
-        assertThat(result.getPageInfo().isHasNextPage()).isTrue();
-        assertThat(result.getPageInfo().isHasPreviousPage()).isFalse();
-        assertThat(result.getPageInfo().getStartCursor()).isEqualTo("cursor-1");
-        assertThat(result.getPageInfo().getEndCursor()).isEqualTo("cursor-2");
+        assertThat(result.getEdges()).extracting(GenericEdge::getCursor)
+                .containsExactly(CursorCodec.encode("0:m-9"), CursorCodec.encode("1:m-1"));
+        assertThat(result.getPageInfo()).isSameAs(pageInfo);
         assertThat(result.getFilteredCount()).isEqualTo(7);
     }
 
@@ -121,11 +123,16 @@ class WindowsDiskEncryptionDataFetcherTest {
     void windowsDiskEncryptionDevices_emptyPage_noCursors() {
         // setup
         AuthPrincipal technician = AuthPrincipal.builder().id(USER_ID).actorType(ActorType.ADMIN).build();
-        DiskEncryptionDevicePage page = DiskEncryptionDevicePage.builder().entries(List.of()).build();
+        PageInfo pageInfo = PageInfo.builder().build();
+        CountedGenericQueryResult<DiskEncryptionDeviceStatus> page = CountedGenericQueryResult.<DiskEncryptionDeviceStatus>builder()
+                .items(List.of())
+                .pageInfo(pageInfo)
+                .build();
         when(windowsDiskEncryptionDevices.page(null, null, null, null)).thenReturn(page);
 
         // execution
-        DiskEncryptionDeviceConnection result = dataFetcher.windowsDiskEncryptionDevices(null, null, null, null, technician);
+        CountedGenericConnection<GenericEdge<DiskEncryptionDeviceStatus>> result =
+                dataFetcher.windowsDiskEncryptionDevices(null, null, null, null, technician);
 
         // verifications
         assertThat(result.getEdges()).isEmpty();

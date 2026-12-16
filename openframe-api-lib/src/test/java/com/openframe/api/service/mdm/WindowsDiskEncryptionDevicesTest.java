@@ -1,9 +1,11 @@
 package com.openframe.api.service.mdm;
 
-import com.openframe.api.dto.mdm.DiskEncryptionDevicePage;
-import com.openframe.api.dto.mdm.DiskEncryptionDevicePage.Entry;
+import com.openframe.api.dto.CountedGenericQueryResult;
+import com.openframe.api.dto.mdm.DiskEncryptionDeviceStatus;
 import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
+import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.BitLockerConversionStatus;
 import com.openframe.data.document.device.DeviceDiskEncryption;
@@ -73,7 +75,7 @@ class WindowsDiskEncryptionDevicesTest {
         DiskEncryptionOrganizations organizations = new DiskEncryptionOrganizations(organizationRepository,
                 deviceRepository, tenantIdProvider);
         devices = new WindowsDiskEncryptionDevices(deviceRepository, settingsRepository, organizations,
-                new DeviceMdmResponseMapper(), tenantIdProvider);
+                new DeviceMdmResponseMapper(), new CursorPageAssembler(), tenantIdProvider);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         WindowsDiskEncryptionSettings settings = WindowsDiskEncryptionSettings.builder()
                 .organizationIds(List.of(NORTHWIND, HARBOR, DELETED)).build();
@@ -93,17 +95,18 @@ class WindowsDiskEncryptionDevicesTest {
         when(deviceRepository.count(TENANT_ID, REQUIRED, DiskEncryptionStates.IN_MDM)).thenReturn(2L);
 
         // execution
-        DiskEncryptionDevicePage page = devices.page(null, null, 2, null);
+        CountedGenericQueryResult<DiskEncryptionDeviceStatus> page = devices.page(null, null, 2, null);
 
         // verifications
-        assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getMachineId())
-                .containsExactly("m-9", "m-1");
-        assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getState()).containsExactly(FAILED, ENCRYPTED);
-        assertThat(page.getEntries().getFirst().getDevice().getError()).isEqualTo("TPM not found");
-        assertThat(page.getEntries()).extracting(Entry::getCursor)
+        assertThat(page.getItems()).extracting(DiskEncryptionDeviceStatus::getMachineId).containsExactly("m-9", "m-1");
+        assertThat(page.getItems()).extracting(DiskEncryptionDeviceStatus::getState).containsExactly(FAILED, ENCRYPTED);
+        assertThat(page.getItems().getFirst().getError()).isEqualTo("TPM not found");
+        assertThat(page.getItems()).extracting(WindowsDiskEncryptionDevices::cursorOf)
                 .containsExactly(CursorCodec.encode("0:m-9"), CursorCodec.encode("1:m-1"));
-        assertThat(page.isHasNextPage()).isFalse();
-        assertThat(page.isHasPreviousPage()).isFalse();
+        assertThat(page.getPageInfo().getStartCursor()).isEqualTo(CursorCodec.encode("0:m-9"));
+        assertThat(page.getPageInfo().getEndCursor()).isEqualTo(CursorCodec.encode("1:m-1"));
+        assertThat(page.getPageInfo().isHasNextPage()).isFalse();
+        assertThat(page.getPageInfo().isHasPreviousPage()).isFalse();
         assertThat(page.getFilteredCount()).isEqualTo(2);
     }
 
@@ -114,11 +117,11 @@ class WindowsDiskEncryptionDevicesTest {
                 .thenReturn(List.of(machine("m-1", failed()), machine("m-2", failed())));
 
         // execution
-        DiskEncryptionDevicePage page = devices.page(null, null, 1, null);
+        CountedGenericQueryResult<DiskEncryptionDeviceStatus> page = devices.page(null, null, 1, null);
 
         // verifications
-        assertThat(page.getEntries()).hasSize(1);
-        assertThat(page.isHasNextPage()).isTrue();
+        assertThat(page.getItems()).hasSize(1);
+        assertThat(page.getPageInfo().isHasNextPage()).isTrue();
         verify(deviceRepository, never()).page(eq(TENANT_ID), any(), eq(OTHERS), any(), anyInt());
     }
 
@@ -129,12 +132,11 @@ class WindowsDiskEncryptionDevicesTest {
         when(deviceRepository.page(TENANT_ID, REQUIRED, OTHERS, "m-4", 51)).thenReturn(List.of(machine("m-5", encrypted())));
 
         // execution
-        DiskEncryptionDevicePage page = devices.page(null, null, null, after);
+        CountedGenericQueryResult<DiskEncryptionDeviceStatus> page = devices.page(null, null, null, after);
 
         // verifications
-        assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getMachineId())
-                .containsExactly("m-5");
-        assertThat(page.isHasPreviousPage()).isTrue();
+        assertThat(page.getItems()).extracting(DiskEncryptionDeviceStatus::getMachineId).containsExactly("m-5");
+        assertThat(page.getPageInfo().isHasPreviousPage()).isTrue();
         verify(deviceRepository, never()).page(eq(TENANT_ID), any(), eq(Set.of(FAILED)), any(), anyInt());
     }
 
@@ -167,19 +169,21 @@ class WindowsDiskEncryptionDevicesTest {
         assertThatThrownBy(() -> devices.page(null, null, null, CursorCodec.encode("m-4")))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage(WindowsDiskEncryptionDevices.INVALID_CURSOR);
-        assertThatThrownBy(() -> devices.page(null, null, 0, null)).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> devices.page(null, null, WindowsDiskEncryptionDevices.MAX_PAGE_SIZE + 1, null))
+        assertThatThrownBy(() -> devices.page(null, null, 0, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Request between 1 and 100 devices");
+        assertThatThrownBy(() -> devices.page(null, null, CursorPaginationCriteria.MAX_PAGE_SIZE + 1, null))
                 .isInstanceOf(BadRequestException.class);
     }
 
     @Test
     void page_largestAndSmallestPage_accepted() {
         // execution
-        devices.page(null, null, WindowsDiskEncryptionDevices.MAX_PAGE_SIZE, null);
+        devices.page(null, null, CursorPaginationCriteria.MAX_PAGE_SIZE, null);
         devices.page(null, null, 1, null);
 
         // verifications
-        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), "", WindowsDiskEncryptionDevices.MAX_PAGE_SIZE + 1);
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), "", CursorPaginationCriteria.MAX_PAGE_SIZE + 1);
         verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), "", 2);
     }
 

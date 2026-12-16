@@ -16,6 +16,7 @@ import com.openframe.api.mapper.DeviceMdmResponseMapper;
 import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionDevices;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
+import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.device.BitLockerConversionStatus;
 import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
@@ -181,7 +182,7 @@ class WindowsDiskEncryptionDevicesDgsIT extends BaseMongoIntegrationTest {
             MongoAutoConfiguration.class, JacksonAutoConfiguration.class})
     @Import({WindowsDiskEncryptionDataFetcher.class, WindowsDiskEncryptionDevices.class,
             DiskEncryptionOrganizations.class, DiskEncryptionDeviceRepository.class, DeviceMdmResponseMapper.class,
-            DgsAuthPrincipalArgumentResolver.class, InstantScalarConfig.class, DateScalarConfig.class,
+            CursorPageAssembler.class, DgsAuthPrincipalArgumentResolver.class, InstantScalarConfig.class, DateScalarConfig.class,
             LongScalarConfig.class, JsonScalarConfig.class, MongoMachineLoader.class})
     static class DevicesGraphQlApp {
 

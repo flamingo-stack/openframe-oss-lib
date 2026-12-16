@@ -7,15 +7,13 @@ import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dataloader.OrganizationDataLoader;
-import com.openframe.api.dto.EdgePageInfo;
+import com.openframe.api.dto.CountedGenericConnection;
+import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
-import com.openframe.api.dto.mdm.DiskEncryptionDeviceConnection;
-import com.openframe.api.dto.mdm.DiskEncryptionDevicePage;
 import com.openframe.api.dto.mdm.DiskEncryptionDeviceStatus;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
-import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionDevices;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
@@ -51,20 +49,19 @@ public class WindowsDiskEncryptionDataFetcher {
     }
 
     @DgsQuery
-    public DiskEncryptionDeviceConnection windowsDiskEncryptionDevices(@InputArgument List<String> organizationIds,
-                                                                       @InputArgument List<DiskEncryptionState> states,
-                                                                       @InputArgument Integer first,
-                                                                       @InputArgument String after,
-                                                                       @AuthenticationPrincipal AuthPrincipal principal) {
+    public CountedGenericConnection<GenericEdge<DiskEncryptionDeviceStatus>> windowsDiskEncryptionDevices(
+            @InputArgument List<String> organizationIds, @InputArgument List<DiskEncryptionState> states,
+            @InputArgument Integer first, @InputArgument String after,
+            @AuthenticationPrincipal AuthPrincipal principal) {
         requireHumanUserId(principal);
-        DiskEncryptionDevicePage page = windowsDiskEncryptionDevices.page(organizationIds, states, first, after);
-        List<GenericEdge<DiskEncryptionDeviceStatus>> edges = page.getEntries().stream()
-                .map(entry -> new GenericEdge<>(entry.getDevice(), entry.getCursor()))
+        CountedGenericQueryResult<DiskEncryptionDeviceStatus> page =
+                windowsDiskEncryptionDevices.page(organizationIds, states, first, after);
+        List<GenericEdge<DiskEncryptionDeviceStatus>> edges = page.getItems().stream()
+                .map(WindowsDiskEncryptionDataFetcher::edge)
                 .toList();
-        PageInfo pageInfo = EdgePageInfo.of(edges, page.isHasNextPage(), page.isHasPreviousPage());
-        return DiskEncryptionDeviceConnection.builder()
+        return CountedGenericConnection.<GenericEdge<DiskEncryptionDeviceStatus>>builder()
                 .edges(edges)
-                .pageInfo(pageInfo)
+                .pageInfo(page.getPageInfo())
                 .filteredCount(page.getFilteredCount())
                 .build();
     }
@@ -95,5 +92,10 @@ public class WindowsDiskEncryptionDataFetcher {
         DiskEncryptionOrganization source = dfe.getSource();
         DataLoader<String, Organization> loader = dfe.getDataLoader(OrganizationDataLoader.NAME);
         return loader.load(source.getOrganizationId());
+    }
+
+    private static GenericEdge<DiskEncryptionDeviceStatus> edge(DiskEncryptionDeviceStatus device) {
+        String cursor = WindowsDiskEncryptionDevices.cursorOf(device);
+        return new GenericEdge<>(device, cursor);
     }
 }

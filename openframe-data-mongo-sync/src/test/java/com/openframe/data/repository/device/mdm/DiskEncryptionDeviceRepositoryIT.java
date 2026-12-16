@@ -13,6 +13,7 @@ import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.MachineIntegrationTestApplication;
 import com.openframe.data.service.mdm.DiskEncryptionStates;
+import com.openframe.data.service.mdm.WindowsMdmMachines;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -72,7 +73,7 @@ class DiskEncryptionDeviceRepositoryIT extends BaseMongoIntegrationTest {
                     .toList();
             assertThat(matched).as(state.name()).isEqualTo(expected);
         }
-        long inMdm = machines.stream().filter(DiskEncryptionStates::isInMdm).count();
+        long inMdm = machines.stream().filter(WindowsMdmMachines::isInMdm).count();
         assertThat(repository.count(TENANT_ID, List.of(NORTHWIND), DiskEncryptionStates.IN_MDM)).isEqualTo(inMdm);
     }
 

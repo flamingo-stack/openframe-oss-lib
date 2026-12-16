@@ -1,11 +1,12 @@
 package com.openframe.api.service.mdm;
 
-import com.openframe.api.dto.mdm.DiskEncryptionDevicePage;
-import com.openframe.api.dto.mdm.DiskEncryptionDevicePage.Entry;
-import com.openframe.api.dto.shared.CursorCodec;
-import com.openframe.api.dto.shared.FailedFirstCursor;
+import com.openframe.api.dto.CountedGenericQueryResult;
+import com.openframe.api.dto.GenericQueryResult;
+import com.openframe.api.dto.mdm.DiskEncryptionDeviceStatus;
+import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
-import com.openframe.core.exception.BadRequestException;
+import com.openframe.api.service.shared.CursorPageAssembler;
+import com.openframe.api.service.shared.FailedFirstPages;
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
@@ -16,7 +17,6 @@ import com.openframe.data.service.mdm.DiskEncryptionStates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -24,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import static com.openframe.data.document.device.DiskEncryptionState.ENCRYPTED;
 import static com.openframe.data.document.device.DiskEncryptionState.ENCRYPTING;
@@ -37,47 +38,48 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 public class WindowsDiskEncryptionDevices {
 
     static final int DEFAULT_PAGE_SIZE = 50;
-    static final int MAX_PAGE_SIZE = 100;
     static final String INVALID_CURSOR = "Invalid disk encryption device cursor";
-    private static final int MIN_PAGE_SIZE = 1;
+    private static final String DEVICES = "devices";
     private static final List<DiskEncryptionState> COUNTED = List.of(ENCRYPTED, ENCRYPTING, VERIFYING, PENDING, FAILED);
 
     private final DiskEncryptionDeviceRepository deviceRepository;
     private final WindowsDiskEncryptionSettingsRepository settingsRepository;
     private final DiskEncryptionOrganizations diskEncryptionOrganizations;
     private final DeviceMdmResponseMapper deviceMdmResponseMapper;
+    private final CursorPageAssembler cursorPageAssembler;
     private final TenantIdProvider tenantIdProvider;
 
-    public DiskEncryptionDevicePage page(List<String> organizationIds, List<DiskEncryptionState> states, Integer first,
-                                         String after) {
-        int size = pageSize(first);
-        String position = position(after);
+    public CountedGenericQueryResult<DiskEncryptionDeviceStatus> page(List<String> organizationIds,
+                                                                     List<DiskEncryptionState> states, Integer first,
+                                                                     String after) {
+        int size = FailedFirstPages.pageSize(first, DEFAULT_PAGE_SIZE, DEVICES);
+        String position = FailedFirstPages.position(after, INVALID_CURSOR);
         String tenantId = tenantIdProvider.getTenantId();
         Set<String> organizations = organizationsOf(organizationIds);
         Set<DiskEncryptionState> requested = statesOf(states);
-        List<Entry> entries = new ArrayList<>();
-        if (shouldReadFailedGroup(position, requested)) {
-            String afterFailedId = FailedFirstCursor.afterFailed(position);
-            List<Machine> failed = deviceRepository.page(tenantId, organizations, Set.of(FAILED), afterFailedId,
-                    size + 1);
-            entries.addAll(entries(failed, true));
-        }
-        Set<DiskEncryptionState> others = EnumSet.noneOf(DiskEncryptionState.class);
-        others.addAll(requested);
+        Set<DiskEncryptionState> failed = EnumSet.copyOf(requested);
+        failed.retainAll(Set.of(FAILED));
+        Set<DiskEncryptionState> others = EnumSet.copyOf(requested);
         others.remove(FAILED);
-        int remaining = size + 1 - entries.size();
-        if (remaining > 0) {
-            String afterOtherId = FailedFirstCursor.afterOther(position);
-            List<Machine> rest = deviceRepository.page(tenantId, organizations, others, afterOtherId, remaining);
-            entries.addAll(entries(rest, false));
-        }
+        List<DiskEncryptionDeviceStatus> fetched = FailedFirstPages.read(position, size + 1,
+                (afterId, rows) -> group(tenantId, organizations, failed, afterId, rows),
+                (afterId, rows) -> group(tenantId, organizations, others, afterId, rows));
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(size).cursor(position).build();
+        Function<DiskEncryptionDeviceStatus, DiskEncryptionDeviceStatus> asIs = Function.identity();
+        GenericQueryResult<DiskEncryptionDeviceStatus> page = cursorPageAssembler.toPage(fetched, pagination, asIs,
+                WindowsDiskEncryptionDevices::cursorOf);
         long filteredCount = deviceRepository.count(tenantId, organizations, requested);
-        return DiskEncryptionDevicePage.builder()
-                .entries(entries.stream().limit(size).toList())
-                .hasNextPage(entries.size() > size)
-                .hasPreviousPage(position != null)
-                .filteredCount(Math.toIntExact(filteredCount))
+        int filtered = Math.toIntExact(filteredCount);
+        return CountedGenericQueryResult.<DiskEncryptionDeviceStatus>builder()
+                .items(page.getItems())
+                .pageInfo(page.getPageInfo())
+                .filteredCount(filtered)
                 .build();
+    }
+
+    public static String cursorOf(DiskEncryptionDeviceStatus device) {
+        boolean failed = device.getState() == FAILED;
+        return FailedFirstPages.cursor(failed, device.getMachineId());
     }
 
     public Map<DiskEncryptionState, Integer> countByState(Collection<String> organizationIds) {
@@ -90,15 +92,13 @@ public class WindowsDiskEncryptionDevices {
         return counts;
     }
 
-    private static boolean shouldReadFailedGroup(String position, Set<DiskEncryptionState> requested) {
-        return !FailedFirstCursor.isPastFailed(position) && requested.contains(FAILED);
-    }
-
-    private List<Entry> entries(List<Machine> machines, boolean failed) {
-        return machines.stream()
-                .map(machine -> new Entry(deviceMdmResponseMapper.toDiskEncryptionDeviceStatus(machine),
-                        CursorCodec.encode(FailedFirstCursor.of(failed, machine.getMachineId()))))
-                .toList();
+    private List<DiskEncryptionDeviceStatus> group(String tenantId, Set<String> organizations,
+                                                   Set<DiskEncryptionState> states, String afterMachineId, int rows) {
+        if (states.isEmpty()) {
+            return List.of();
+        }
+        List<Machine> machines = deviceRepository.page(tenantId, organizations, states, afterMachineId, rows);
+        return machines.stream().map(deviceMdmResponseMapper::toDiskEncryptionDeviceStatus).toList();
     }
 
     private Set<String> organizationsOf(List<String> filter) {
@@ -118,24 +118,5 @@ public class WindowsDiskEncryptionDevices {
             states.retainAll(Set.copyOf(filter));
         }
         return states;
-    }
-
-    private static int pageSize(Integer first) {
-        int size = first == null ? DEFAULT_PAGE_SIZE : first;
-        if (size < MIN_PAGE_SIZE || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("Request between " + MIN_PAGE_SIZE + " and " + MAX_PAGE_SIZE + " devices");
-        }
-        return size;
-    }
-
-    private static String position(String after) {
-        if (after == null) {
-            return null;
-        }
-        String position = CursorCodec.decode(after);
-        if (!FailedFirstCursor.isValid(position)) {
-            throw new BadRequestException(INVALID_CURSOR);
-        }
-        return position;
     }
 }
