@@ -188,6 +188,17 @@ describe('createMingoDecoder: the table', () => {
     ]);
   });
 
+  it('a run drops the "null" an absent argument was stored as', () => {
+    const [, input] = decodeAll({
+      type: 'EXECUTING_TOOL',
+      toolFunction: 'getDeviceVulnerabilities',
+      title: 'Get device vulnerabilities',
+      parameters: { machineIds: '[m-1]', query: 'null', severity: 'null', offset: '0' },
+      toolExecutionRequestId: 'x',
+    });
+    expect(input).toHaveProperty('input', { machineIds: '[m-1]', offset: '0' });
+  });
+
   it('a tool row that names no run draws nothing', () => {
     expect(
       decodeAll(
