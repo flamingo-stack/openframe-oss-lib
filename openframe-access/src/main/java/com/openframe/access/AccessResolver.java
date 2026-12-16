@@ -83,7 +83,7 @@ public class AccessResolver implements RoleLookup {
     private User user(String tenantId, String userId) {
         return users.findById(userId)
                 .filter(user -> Objects.equals(user.getTenantId(), tenantId))
-                .orElseThrow(() -> new AccessRefusedException("user not found: " + userId));
+                .orElseThrow(() -> new UnknownUserException(userId));
     }
 
     private ApiKey apiKey(String tenantId, String keyId) {

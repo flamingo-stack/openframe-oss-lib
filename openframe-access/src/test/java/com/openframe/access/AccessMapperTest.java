@@ -55,7 +55,28 @@ class AccessMapperTest {
 
         assertThat(admin).isEqualTo(Access.staff(BuiltInRole.ADMIN));
         assertThat(owner).isEqualTo(Access.staff(BuiltInRole.OWNER));
-        assertThat(noRoles).isEqualTo(Access.staff(BuiltInRole.ADMIN));
+        assertThat(noRoles).isEqualTo(AccessMapper.noAccess(PrincipalType.STAFF));
+    }
+
+    @Test
+    void aPersonWithNeitherAnAssignmentNorALegacyRoleGetsNothing() {
+        User neither = user(null);
+        neither.setRoles(null);
+
+        Access.WithRole access = AccessMapper.forUser(PrincipalType.STAFF, neither, roles);
+
+        assertThat(access.levels()).isEqualTo(AccessLevels.none());
+        assertThat(access.scope()).isEqualTo(CustomerScope.of(Set.of()));
+        assertThat(access.authorities()).containsExactly(PrincipalType.STAFF.authority());
+    }
+
+    @Test
+    void anAssignmentWithoutARoleGetsNothing() {
+        User blankRole = user(assignment(" ", null), UserRole.ADMIN);
+
+        Access.WithRole access = AccessMapper.forUser(PrincipalType.STAFF, blankRole, roles);
+
+        assertThat(access).isEqualTo(AccessMapper.noAccess(PrincipalType.STAFF));
     }
 
     @Test
@@ -110,10 +131,11 @@ class AccessMapperTest {
     }
 
     @Test
-    void aRoleThatDoesNotExistIsRefused() {
-        assertThatThrownBy(() -> AccessMapper.forUser(PrincipalType.STAFF, user(assignment(CUSTOM_ID, null)), roles))
-                .isInstanceOf(AccessRefusedException.class)
-                .hasMessageContaining(CUSTOM_ID);
+    void aRoleThatDoesNotExistGrantsNothingButDoesNotSignThePersonOut() {
+        Access.WithRole access = AccessMapper.forUser(PrincipalType.STAFF, user(assignment(CUSTOM_ID, null)), roles);
+
+        assertThat(access.levels()).isEqualTo(AccessLevels.none());
+        assertThat(access.authorities()).containsExactly(PrincipalType.STAFF.authority());
     }
 
     @Test
