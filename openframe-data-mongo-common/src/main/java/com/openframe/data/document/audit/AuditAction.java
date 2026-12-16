@@ -61,6 +61,8 @@ public enum AuditAction {
             CHANGE, WEBHOOK_ENDPOINT),
     WEBHOOK_ENDPOINT_SECRET_ROTATE("webhook_endpoint.secret.rotate", "Webhook signing secret rotated", CHANGE,
             WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_SECRET_REVEAL("webhook_endpoint.secret.reveal", "Webhook signing secret viewed", SENSITIVE_READ,
+            WEBHOOK_ENDPOINT),
     WEBHOOK_ENDPOINT_TEST("webhook_endpoint.test", "Test webhook sent", CHANGE, WEBHOOK_ENDPOINT),
     WEBHOOK_EVENT_RESEND("webhook_event.resend", "Webhook event resent", CHANGE, WEBHOOK_EVENT),
     WEBHOOK_SETTINGS_UPDATE("webhook_settings.update", "Webhook delivery settings changed", CHANGE, WEBHOOK_SETTINGS),
