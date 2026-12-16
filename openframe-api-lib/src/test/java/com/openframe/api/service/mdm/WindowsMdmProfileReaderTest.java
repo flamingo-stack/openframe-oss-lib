@@ -10,6 +10,7 @@ import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceMdmEnrollmentState;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository;
@@ -27,13 +28,19 @@ import java.util.List;
 import static com.openframe.data.document.device.BitLockerConversionStatus.FULLY_DECRYPTED;
 import static com.openframe.data.document.device.BitLockerConversionStatus.FULLY_ENCRYPTED;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,6 +49,7 @@ class WindowsMdmProfileReaderTest {
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
     private static final String ORGANIZATION_ID = "org-1";
+    private static final String PROFILE_ID = "profile-1";
     private static final Instant ENROLLED_AT = Instant.parse("2026-12-14T08:00:00Z");
     private static final Instant REQUIRED_AT = Instant.parse("2026-12-15T10:00:00Z");
 
@@ -131,6 +139,88 @@ class WindowsMdmProfileReaderTest {
     }
 
     @Test
+    void devicesPage_firstPage_readsFailedPcsBeforeTheOthers() {
+        // setup
+        Row failed = row("Wi-Fi");
+        Row verified = row("VPN");
+        when(profiles.get(PROFILE_ID)).thenReturn(profile());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), null, 2)).thenReturn(List.of(failed));
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED, VERIFYING, PENDING), null, 1))
+                .thenReturn(List.of(verified));
+        DeviceState failedState = new DeviceState(PROFILE_ID, null, FAILED, null, REQUIRED_AT);
+        DeviceState verifiedState = new DeviceState(PROFILE_ID, null, VERIFIED, null, REQUIRED_AT);
+        when(mapper.toDeviceState(failed)).thenReturn(failedState);
+        when(mapper.toDeviceState(verified)).thenReturn(verifiedState);
+
+        // execution
+        List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(), null, 2);
+
+        // verifications
+        assertThat(page).containsExactly(failedState, verifiedState);
+    }
+
+    @Test
+    void devicesPage_failedPcsFillThePage_othersAreNotRead() {
+        // setup
+        Row failed = row("Wi-Fi");
+        when(profiles.get(PROFILE_ID)).thenReturn(profile());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), "pc-0", 1)).thenReturn(List.of(failed));
+        DeviceState failedState = new DeviceState(PROFILE_ID, null, FAILED, null, REQUIRED_AT);
+        when(mapper.toDeviceState(failed)).thenReturn(failedState);
+
+        // execution
+        List<DeviceState> page = reader.devicesPage(PROFILE_ID, null, FailedFirstCursor.of(true, "pc-0"), 1);
+
+        // verifications
+        assertThat(page).containsExactly(failedState);
+        verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(VERIFIED, VERIFYING, PENDING)),
+                nullable(String.class), anyInt());
+    }
+
+    @Test
+    void devicesPage_cursorPastTheFailedPcs_readsOnlyTheOthersAfterIt() {
+        // setup
+        when(profiles.get(PROFILE_ID)).thenReturn(profile());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED, VERIFYING, PENDING), "pc-5", 3)).thenReturn(List.of());
+
+        // execution
+        List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(), FailedFirstCursor.of(false, "pc-5"), 3);
+
+        // verifications
+        assertThat(page).isEmpty();
+        verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(FAILED)), nullable(String.class), anyInt());
+    }
+
+    @Test
+    void devicesPage_filterWithoutFailed_skipsTheFailedGroup() {
+        // setup
+        when(profiles.get(PROFILE_ID)).thenReturn(profile());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED), null, 3)).thenReturn(List.of());
+
+        // execution
+        List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(VERIFIED), null, 3);
+
+        // verifications
+        assertThat(page).isEmpty();
+        verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(FAILED)), nullable(String.class), anyInt());
+    }
+
+    @Test
+    void devicesPage_onlyFailedRequested_readsNoOtherGroup() {
+        // setup
+        when(profiles.get(PROFILE_ID)).thenReturn(profile());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), null, 3)).thenReturn(List.of());
+
+        // execution
+        List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(FAILED), null, 3);
+
+        // verifications
+        assertThat(page).isEmpty();
+        verify(statuses).page(TENANT_ID, PROFILE_ID, List.of(FAILED), null, 3);
+        verifyNoMoreInteractions(statuses);
+    }
+
+    @Test
     void sortKey_failedPc_sortsInTheFailedGroup() {
         // setup
         Machine machine = managed(TENANT_ID, null);
@@ -166,6 +256,10 @@ class WindowsMdmProfileReaderTest {
                 .error(error)
                 .requirementUpdatedAt(REQUIRED_AT)
                 .build();
+    }
+
+    private static WindowsMdmProfile profile() {
+        return WindowsMdmProfile.builder().id(PROFILE_ID).tenantId(TENANT_ID).build();
     }
 
     private static Row row(String profileName) {
