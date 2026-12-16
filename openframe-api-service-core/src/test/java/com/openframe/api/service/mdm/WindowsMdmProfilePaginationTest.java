@@ -157,6 +157,18 @@ class WindowsMdmProfilePaginationTest {
     }
 
     @Test
+    void firstPageExactlyFullHasNoNextOrPreviousPage() {
+        when(statuses.page(TENANT, PROFILE, List.of(FAILED), "", 3)).thenReturn(List.of(row("failed", FAILED)));
+        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, "", 2)).thenReturn(List.of(row("pending", PENDING)));
+
+        var page = dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, null, TECHNICIAN);
+
+        assertThat(page.getEdges()).extracting(edge -> edge.getNode().status()).containsExactly(FAILED, PENDING);
+        assertThat(page.getPageInfo().isHasPreviousPage()).isFalse();
+        assertThat(page.getPageInfo().isHasNextPage()).isFalse();
+    }
+
+    @Test
     void emptyPageAfterACursorHasNullBoundaryCursorsAndNoNextPage() {
         when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, "last", 3)).thenReturn(List.of());
 
