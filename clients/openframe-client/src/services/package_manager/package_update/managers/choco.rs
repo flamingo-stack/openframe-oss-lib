@@ -25,7 +25,7 @@ ConvertTo-Json -Compress -InputObject @{ installed = $installed; upgrade = $upgr
 "#;
 
 const UPGRADE_SCRIPT: &str = r#"$ErrorActionPreference = 'Continue'
-$env:TEMP = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp'
+$env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
 $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 $global:LASTEXITCODE = 1

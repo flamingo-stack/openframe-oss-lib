@@ -61,7 +61,7 @@ fn a_customer_choco_from_the_floor_up_is_managed() {
 
 #[test]
 fn a_customer_choco_below_the_floor_asks_for_the_silent_upgrade() {
-    for version in ["2.0.0", "2.3.0", "2.4.0"] {
+    for version in ["0.10.15", "1.4.0", "2.0.0", "2.3.0", "2.4.0"] {
         assert_eq!(
             verdict_of(&customer(version)),
             (Status::UpgradeRequired, None),
@@ -81,10 +81,13 @@ fn a_pin_blocks_only_an_upgrade_below_the_floor() {
         pinned: true,
         ..customer(version)
     };
-    assert_eq!(
-        verdict_of(&pinned("2.3.0")),
-        (Status::ActionRequired, Some(Reason::Pinned))
-    );
+    for version in ["1.4.0", "2.3.0"] {
+        assert_eq!(
+            verdict_of(&pinned(version)),
+            (Status::ActionRequired, Some(Reason::Pinned)),
+            "{version}"
+        );
+    }
     assert_eq!(verdict_of(&pinned("2.7.5")), (Status::Managed, None));
 }
 
@@ -106,19 +109,8 @@ fn a_blocked_upgrade_holds_until_the_version_changes() {
 }
 
 #[test]
-fn version_1_is_never_upgraded_silently() {
-    for version in ["1.4.0", "0.10.15"] {
-        assert_eq!(
-            verdict_of(&customer(version)),
-            (Status::ActionRequired, Some(Reason::Version1)),
-            "{version}"
-        );
-    }
-}
-
-#[test]
 fn a_licensed_choco_is_left_to_the_admin_at_any_version() {
-    for version in ["2.3.0", "2.7.5"] {
+    for version in ["1.4.0", "2.3.0", "2.7.5"] {
         let facts = Facts {
             licensed: true,
             ..customer(version)
@@ -224,10 +216,6 @@ fn updates_run_only_on_a_managed_choco() {
         assess(&weak).refusal().as_deref(),
         Some("Chocolatey on this device needs action: WEAK_ACL")
     );
-    assert_eq!(
-        assess(&customer("1.4.0")).refusal().as_deref(),
-        Some("Chocolatey on this device needs action: VERSION_1")
-    );
 }
 
 #[test]
@@ -271,11 +259,25 @@ fn report_serialises_to_the_agreed_wire_shape() {
         r#"{"version":"2.7.5","edition":"OPEN_SOURCE","ours":true,"status":"MANAGED","packages":["7zip","GoogleChrome"],"existingPackages":[]}"#
     );
 
-    let action = serde_json::to_string(&assess(&customer("1.4.0"))).unwrap();
+    let pinned = Facts {
+        pinned: true,
+        ..customer("1.4.0")
+    };
+    let action = serde_json::to_string(&assess(&pinned)).unwrap();
     assert_eq!(
         action,
-        r#"{"version":"1.4.0","edition":"OPEN_SOURCE","ours":false,"status":"ACTION_REQUIRED","reason":"VERSION_1","packages":[],"existingPackages":["7zip","GoogleChrome"]}"#
+        r#"{"version":"1.4.0","edition":"OPEN_SOURCE","ours":false,"status":"ACTION_REQUIRED","reason":"PINNED","packages":[],"existingPackages":["7zip","GoogleChrome"]}"#
     );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn the_facts_script_calls_no_dotnet_members() {
+    for script in [SCRIPT_PRELUDE, FACTS_SCRIPT] {
+        for blocked in ["::", "New-Object", "[pscustomobject]", ".GetAccessRules("] {
+            assert!(!script.contains(blocked), "{blocked}");
+        }
+    }
 }
 
 #[test]

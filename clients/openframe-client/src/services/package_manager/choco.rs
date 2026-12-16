@@ -14,21 +14,25 @@ function Invoke-Choco {
     $ErrorActionPreference = 'Continue'
     $global:LASTEXITCODE = 1
     $output = @(& $choco @args 2>$null)
-    [pscustomobject]@{ exit = $LASTEXITCODE; output = $output }
+    @{ exit = $LASTEXITCODE; output = $output }
 }
 
 "#;
 
 #[cfg(target_os = "windows")]
-const FACTS_SCRIPT: &str = r#"$trustedSids = 'S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1856292015-1694553232', 'S-1-3-0'
+const FACTS_SCRIPT: &str = r#"$trusted = 'SY', 'BA', 'CO', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 $writeRights = 0x500C0006
 function Test-WeakAcl($path) {
     if (-not (Test-Path -LiteralPath $path)) { return $false }
-    $acl = Get-Acl -LiteralPath $path
-    if ($trustedSids -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value) { return $true }
-    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
-        if ($rule.AccessControlType -ne 'Allow') { continue }
-        if (($trustedSids -notcontains $rule.IdentityReference.Value) -and (([int64]$rule.FileSystemRights -band $writeRights) -ne 0)) { return $true }
+    $sddl = (Get-Acl -LiteralPath $path).Sddl
+    if (($sddl -notmatch '^O:(.+?)(G:|D:|S:)') -or ($trusted -notcontains $Matches[1])) { return $true }
+    if ($sddl -notmatch 'D:[^(]*\(') { return $true }
+    foreach ($ace in ($sddl -split '\(')) {
+        $type, $flags, $rights, $object, $inherited, $sid = $ace -split ';'
+        if (($type -notin 'A', 'XA') -or ($trusted -contains ($sid -split '\)')[0])) { continue }
+        if ($rights -match '^0x') {
+            if (([int64]$rights -band $writeRights) -ne 0) { return $true }
+        } elseif ($rights -match '^(..)*(DC|LC|WD|WO|GA|GW|FA|FW)') { return $true }
     }
     return $false
 }
@@ -92,7 +96,7 @@ $json = ConvertTo-Json -Compress -InputObject @{
     upgradeBlocked = $upgradeBlocked
     recorded = $recorded
 }
-[regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+-join ($json.ToCharArray() | ForEach-Object { if ([int]$_ -gt 127) { '\u{0:x4}' -f [int]$_ } else { $_ } })
 "#;
 
 const MANAGED_FROM: Version = Version::new(2, 4, 1);
@@ -150,8 +154,6 @@ enum Status {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 enum Reason {
-    #[serde(rename = "VERSION_1")]
-    Version1,
     UpgradeBlocked,
     Pinned,
     Licensed,
@@ -298,7 +300,6 @@ fn verdict(facts: &Facts, version: Option<&Version>) -> Verdict {
         _ if !facts.signed => Reason::Unsigned,
         None => Reason::Broken,
         Some(_) if facts.licensed => Reason::Licensed,
-        Some(version) if version.major < 2 => Reason::Version1,
         Some(version) if precedence(version, &MANAGED_FROM) != Ordering::Less => {
             return Verdict::Managed
         }
