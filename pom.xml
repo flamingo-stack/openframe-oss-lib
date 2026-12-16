@@ -266,6 +266,13 @@
                 <version>${revision}</version>
             </dependency>
             <dependency>
+                <groupId>com.openframe.oss</groupId>
+                <artifactId>openframe-security-core</artifactId>
+                <version>${revision}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
                 <groupId>com.github.f4b6a3</groupId>
                 <artifactId>ulid-creator</artifactId>
                 <version>${ulid-creator.version}</version>
