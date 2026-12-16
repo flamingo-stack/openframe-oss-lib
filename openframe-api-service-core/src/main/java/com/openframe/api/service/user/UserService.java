@@ -326,7 +326,7 @@ public class UserService {
         }
     }
 
-    /** Moves the tenant's ownerId to the new Owner, so the tenant record names who owns it. */
+    /** Points the tenant's ownerId at the new Owner. */
     private void pointTenantOwnerAt(User newOwner) {
         String tenantId = newOwner.getTenantId();
         long updated = tenantRepository.updateOwnerId(tenantId, newOwner.getId(), LocalDateTime.now());

@@ -13,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -142,6 +143,24 @@ class TimeEntryAccessTest {
 
     private String entryId() {
         return codec.encode(NodeType.TIME_ENTRY, RAW_ENTRY);
+    }
+
+    @Test
+    void deviceToken_isNeitherSelfNorAuthor() {
+        // setup
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("machine-1")
+                .claim("roles", List.of("AGENT")).build();
+        Authentication device = new JwtAuthenticationToken(jwt);
+        String machineAsUser = codec.encode(NodeType.USER, "machine-1");
+
+        // execution
+        boolean self = access().isSelf(machineAsUser, device);
+        boolean author = access().isAuthor(entryId(), device);
+
+        // verifications
+        assertThat(self).isFalse();
+        assertThat(author).isFalse();
+        verifyNoInteractions(timeEntryService);
     }
 
     private static Authentication caller(String userId) {

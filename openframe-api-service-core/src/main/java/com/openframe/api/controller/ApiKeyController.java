@@ -22,10 +22,7 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_DELETE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_ROTATE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_UPDATE;
 
-/**
- * The caller's own external API keys. Admin and Owner only until roles ship: a key acts with its owner's
- * access, so only a person who has full access today may create one.
- */
+/** The caller's own API keys; Admin and Owner only until roles ship. */
 @Slf4j
 @RestController
 @RequestMapping("/api-keys")

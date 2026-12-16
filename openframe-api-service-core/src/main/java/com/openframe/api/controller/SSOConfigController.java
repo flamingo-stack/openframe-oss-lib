@@ -27,9 +27,7 @@ import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_TOGGLE;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
 import static org.springframework.http.HttpStatus.*;
 
-/**
- * The tenant's SSO providers. Admin and Owner only: they decide how everyone signs in.
- */
+/** The tenant's SSO providers; Admin and Owner only. */
 @RestController
 @RequestMapping("/sso")
 @PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")

@@ -27,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
@@ -50,7 +51,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -213,6 +216,20 @@ class UserServiceTest {
         userService.transferOwnership("u-2", "u-1");
 
         verify(tenantRepository).updateOwnerId(eq("tenant-1"), eq("u-2"), any());
+    }
+
+    @Test
+    void transferOwnership_grantsThenMovesOwnerIdThenDemotes_soAFailureLeavesTwoOwnersNotNone() {
+        User admin = transferableAdmin();
+        admin.setTenantId("tenant-1");
+        when(tenantRepository.updateOwnerId(eq("tenant-1"), eq("u-2"), any())).thenReturn(1L);
+
+        userService.transferOwnership("u-2", "u-1");
+
+        InOrder order = inOrder(userRepository, tenantRepository);
+        order.verify(userRepository).save(argThat(user -> "u-2".equals(user.getId())));
+        order.verify(tenantRepository).updateOwnerId(eq("tenant-1"), eq("u-2"), any());
+        order.verify(userRepository).save(argThat(user -> "u-1".equals(user.getId())));
     }
 
     @Test

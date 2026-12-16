@@ -25,6 +25,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -177,6 +179,19 @@ class TimeEntryDataFetcherSecurityTest {
 
         assertThat(unlink).isNull();
         assertThat(delete).isNull();
+    }
+
+    @Test
+    void createTimeEntry_deviceTokenForItsOwnMachineId_refused() {
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("machine-1")
+                .claim("roles", List.of("AGENT")).build();
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(jwt, AuthorityUtils.createAuthorityList("AGENT")));
+
+        Throwable create = catchThrowable(() -> fetcher.createTimeEntry(createFor("machine-1")));
+
+        assertThat(create).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(timeEntryService);
     }
 
     @Test
