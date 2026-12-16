@@ -60,6 +60,22 @@ public class WindowsDiskEncryptionService {
     public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds, @NotBlank String updatedBy) {
         refuseBlank(organizationIds);
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
+        return update(settings, organizationIds, updatedBy);
+    }
+
+    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true, details = "organizationIds=#organizationIds")
+    public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds, @NotBlank String updatedBy,
+                                                             long expectedGeneration) {
+        refuseBlank(organizationIds);
+        WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
+        boolean changedMeanwhile = settings.getGeneration() != expectedGeneration;
+        if (changedMeanwhile) {
+            throw new ConflictException(CHANGED_MEANWHILE);
+        }
+        return update(settings, organizationIds, updatedBy);
+    }
+
+    private WindowsDiskEncryption update(WindowsDiskEncryptionSettings settings, List<String> organizationIds, String updatedBy) {
         Set<String> required = diskEncryptionOrganizations.required(organizationIds, settings.getOrganizationIds());
         FleetMdmClient fleet = fleetMdmClientProvider.client();
         WindowsDiskEncryptionSettings saved = store(settings, required, updatedBy);
@@ -131,6 +147,7 @@ public class WindowsDiskEncryptionService {
                 .failed(counts.get(DiskEncryptionState.FAILED))
                 .updatedAt(settings.getUpdatedAt())
                 .updatedBy(settings.getUpdatedBy())
+                .generation(settings.getGeneration())
                 .build();
     }
 

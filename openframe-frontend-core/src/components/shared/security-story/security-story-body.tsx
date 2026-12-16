@@ -132,7 +132,7 @@ export function SecurityStoryBody({
       {!loading && story.software.length > 0 && (
         <PageSection title={SECURITY_STORY_SECTION_TITLES.software}>
           <div data-loading-optional>
-            <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
+            <StorySoftware software={story.software} />
           </div>
         </PageSection>
       )}
