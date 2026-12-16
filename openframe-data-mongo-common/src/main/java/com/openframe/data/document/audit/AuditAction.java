@@ -219,6 +219,8 @@ public enum AuditAction {
     OS_UPDATE_UNSKIP("os_update.unskip", "OS update unskipped", CHANGE, OS_UPDATE),
     OS_UPDATE_SCAN("os_update.scan", "OS update scan sent", CHANGE, DEVICE),
     OS_UPDATE_RESTART("os_update.restart", "Restart for OS updates sent", CHANGE, DEVICE),
+    OS_UPDATE_INSTALL("os_update.install", "OS update install sent", CHANGE, DEVICE),
+    OS_UPDATE_RETRY("os_update.retry", "Failed OS update retry sent", CHANGE, DEVICE),
     SCRIPT_SCHEDULE_CREATE("script_schedule.create", "Script schedule created", CHANGE, SCRIPT_SCHEDULE),
     SCRIPT_SCHEDULE_UPDATE("script_schedule.update", "Script schedule edited", CHANGE, SCRIPT_SCHEDULE),
     SCRIPT_SCHEDULE_DELETE("script_schedule.delete", "Script schedule deleted", CHANGE, SCRIPT_SCHEDULE),

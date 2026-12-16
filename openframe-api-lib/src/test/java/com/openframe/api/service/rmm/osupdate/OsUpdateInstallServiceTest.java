@@ -7,8 +7,12 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
@@ -19,6 +23,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -33,6 +38,8 @@ import com.openframe.delivery.spec.DeliverySeed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
@@ -102,6 +109,7 @@ class OsUpdateInstallServiceTest {
     @Mock private OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
+    @Mock private MachineRepository machineRepository;
     @Mock private DeviceService deviceService;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private DeliveryProperties deliveryProperties;
@@ -127,7 +135,7 @@ class OsUpdateInstallServiceTest {
     void setUp() {
         OsUpdateInstallDispatchService osUpdateInstallDispatchService = new OsUpdateInstallDispatchService(
                 osUpdateRepository, osUpdateInstallRequestDeviceRepository, deviceOsStateRepository,
-                osUpdatePolicyRepository, deliveryRouter, deliveryProperties, tenantIdProvider);
+                osUpdatePolicyRepository, machineRepository, deliveryRouter, deliveryProperties, tenantIdProvider);
         osUpdateInstallService = new OsUpdateInstallService(osUpdateService, osUpdateOnDeviceRepository, deviceService,
                 osUpdateInstallDispatchService, osUpdateResponseMapper, tenantIdProvider);
         everyDeviceAndUpdate = new OsUpdateInstallInput();
@@ -142,6 +150,10 @@ class OsUpdateInstallServiceTest {
         Policy osUpdateInstallPolicy = new Policy();
         osUpdateInstallPolicy.setReconnectWindowSeconds(RECONNECT_WINDOW_SECONDS);
         lenient().when(deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL)).thenReturn(osUpdateInstallPolicy);
+        lenient().when(machineRepository.findByMachineIdInAndStatusIn(anyCollection(), eq(DeviceStatus.CONNECTED)))
+                .thenAnswer(invocation -> invocation.<Set<String>>getArgument(0).stream()
+                        .map(OsUpdateInstallServiceTest::managedMachine)
+                        .toList());
     }
 
     @Test
@@ -282,31 +294,28 @@ class OsUpdateInstallServiceTest {
     }
 
     @Test
-    void installOsUpdates_driverNamed_sentToEveryDeviceItWaitsOn() {
+    void installOsUpdates_driverNamed_throwsBadRequestAndNothingStoredOrDispatched() {
         // setup
         OsUpdateOnDevice waitingOnTheMachine = row(MACHINE_ID, DRIVER_IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
         OsUpdateOnDevice failedOnTheOtherMachine =
                 row(OTHER_MACHINE_ID, DRIVER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED);
         Set<String> identifiers = Set.of(DRIVER_IDENTIFIER);
-        List<String> identifiersOfEachMachine = List.of(DRIVER_IDENTIFIER);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(driver);
         when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
                 OsPlatform.WINDOWS, DRIVER_IDENTIFIER, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, failedOnTheOtherMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(DRIVER_IDENTIFIER, driver));
-        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, BOTH_MACHINES)).thenReturn(BOTH_MACHINES);
-        stubEveryCommandStoredAndCarried();
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, NO_MACHINE)).thenReturn(NO_MACHINE);
 
         // execution
-        osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice, TECHNICIAN_ID);
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice, TECHNICIAN_ID));
 
         // verifications
-        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
-        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
-                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getIdentifiers)
-                .containsExactlyInAnyOrder(
-                        tuple(MACHINE_ID, identifiersOfEachMachine), tuple(OTHER_MACHINE_ID, identifiersOfEachMachine));
+        assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
+        verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
+        verify(deliveryRouter, never()).dispatchAll(anyCollection());
     }
 
     @Test
@@ -1079,6 +1088,21 @@ class OsUpdateInstallServiceTest {
         verifyNoInteractions(osUpdateService);
     }
 
+    @ParameterizedTest
+    @CsvSource({"installOsUpdates, OS_UPDATE_INSTALL", "retryFailedOsUpdates, OS_UPDATE_RETRY"})
+    void installAndRetry_auditedEveryTimeTheyAreSent(String methodName, AuditAction auditAction)
+            throws NoSuchMethodException {
+        // execution
+        Audited audited = OsUpdateInstallService.class
+                .getMethod(methodName, OsUpdateInstallInput.class, String.class)
+                .getAnnotation(Audited.class);
+
+        // verifications
+        assertThat(audited.action()).isEqualTo(auditAction);
+        assertThat(audited.compare()).isFalse();
+        assertThat(audited.targetId()).isEqualTo("#osUpdateInstallInput.machineId");
+    }
+
     private void stubUpdatesWaitingOnTwoDevices() {
         OsUpdateIdentifiersOfMachine waitingOnTheMachine = waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B);
         OsUpdateIdentifiersOfMachine waitingOnTheOtherMachine = waiting(OTHER_MACHINE_ID, IDENTIFIER_A);
@@ -1179,5 +1203,12 @@ class OsUpdateInstallServiceTest {
                 .osUpdate(osUpdateResponse)
                 .deviceCount(deviceCount)
                 .build();
+    }
+
+    private static Machine managedMachine(String machineId) {
+        Machine machine = new Machine();
+        machine.setMachineId(machineId);
+        machine.setStatus(DeviceStatus.MANAGED);
+        return machine;
     }
 }

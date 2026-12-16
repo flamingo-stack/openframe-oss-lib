@@ -1,15 +1,19 @@
 package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -69,6 +73,7 @@ class OsUpdateInstallDispatchServiceTest {
     @Mock private OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
+    @Mock private MachineRepository machineRepository;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private DeliveryProperties deliveryProperties;
     @Mock private TenantIdProvider tenantIdProvider;
@@ -169,7 +174,7 @@ class OsUpdateInstallDispatchServiceTest {
         when(osUpdateInstallRequestDeviceRepository.findByStatusAndMachineIdInAndCreatedAtAfter(
                 eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(Set.of(MACHINE_ID)), any(Instant.class)))
                 .thenReturn(List.of(expired, stillStartable));
-        stubEveryDeviceReachable();
+        stubEveryDeviceConnectedAndReachable();
 
         // execution
         List<OsUpdateIdentifiersOfMachine> sendable =
@@ -188,7 +193,7 @@ class OsUpdateInstallDispatchServiceTest {
         OsUpdate tooNew = osUpdate(IDENTIFIER_B, OsUpdateType.SOFTWARE, AFTER_THE_DAY, null);
         List<OsUpdateIdentifiersOfMachine> waiting = List.of(waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B));
         stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A, IDENTIFIER_B), released, tooNew);
-        stubEveryDeviceReachable();
+        stubEveryDeviceConnectedAndReachable();
 
         // execution
         List<OsUpdateIdentifiersOfMachine> sendable =
@@ -207,7 +212,7 @@ class OsUpdateInstallDispatchServiceTest {
         OsUpdate seenRecently = osUpdate(IDENTIFIER_B, OsUpdateType.SOFTWARE, null, AFTER_THE_DAY);
         List<OsUpdateIdentifiersOfMachine> waiting = List.of(waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B));
         stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A, IDENTIFIER_B), seenLongAgo, seenRecently);
-        stubEveryDeviceReachable();
+        stubEveryDeviceConnectedAndReachable();
 
         // execution
         List<OsUpdateIdentifiersOfMachine> sendable =
@@ -246,21 +251,122 @@ class OsUpdateInstallDispatchServiceTest {
         String unknownIdentifier = "update-d:1";
         List<OsUpdateIdentifiersOfMachine> waiting = List.of(waiting(MACHINE_ID, unknownIdentifier));
         stubUpdatesOfTheTenant(Set.of(unknownIdentifier));
-        stubEveryDeviceReachable();
+        stubEveryDeviceConnectedAndReachable();
 
         // execution
         List<OsUpdateIdentifiersOfMachine> sendable =
-                osUpdateInstallDispatchService.findSendable(waiting, true, null);
+                osUpdateInstallDispatchService.findSendable(waiting, null);
 
         // verifications
         assertThat(sendable).extracting(OsUpdateIdentifiersOfMachine::getIdentifiers)
                 .containsExactly(List.of(unknownIdentifier));
     }
 
+    @Test
+    void findSendable_archivedOrPendingDeletionDevice_leftOutAndOnlyTheConnectedOnesAskedForTheRoute() {
+        // setup
+        String archivedMachineId = "machine-archived";
+        List<OsUpdateIdentifiersOfMachine> waiting = List.of(waiting(MACHINE_ID, IDENTIFIER_A),
+                waiting(OTHER_MACHINE_ID, IDENTIFIER_A), waiting(archivedMachineId, IDENTIFIER_A));
+        stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A));
+        Machine offline = machine(MACHINE_ID, DeviceStatus.OFFLINE);
+        when(machineRepository.findByMachineIdInAndStatusIn(
+                Set.of(MACHINE_ID, OTHER_MACHINE_ID, archivedMachineId), DeviceStatus.CONNECTED))
+                .thenReturn(List.of(offline));
+        stubEveryDeviceReachable();
+
+        // execution
+        List<OsUpdateIdentifiersOfMachine> sendable =
+                osUpdateInstallDispatchService.findSendable(waiting, null);
+
+        // verifications
+        assertThat(sendable).extracting(OsUpdateIdentifiersOfMachine::getMachineId).containsExactly(MACHINE_ID);
+        verify(deliveryRouter).reachable(DeliveryType.OS_UPDATE_INSTALL, Set.of(MACHINE_ID));
+    }
+
+    @Test
+    void findSendableOfPolicy_deviceOfThePolicyArchived_noCommandForIt() {
+        // setup
+        OsUpdate released = osUpdate(IDENTIFIER_A, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        List<OsUpdateIdentifiersOfMachine> waiting = List.of(waiting(MACHINE_ID, IDENTIFIER_A));
+        stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A), released);
+        when(machineRepository.findByMachineIdInAndStatusIn(Set.of(MACHINE_ID), DeviceStatus.CONNECTED))
+                .thenReturn(List.of());
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, Set.of())).thenReturn(Set.of());
+
+        // execution
+        List<OsUpdateIdentifiersOfMachine> sendable =
+                osUpdateInstallDispatchService.findSendableOfPolicy(waiting, RELEASED_BEFORE);
+
+        // verifications
+        assertThat(sendable).isEmpty();
+    }
+
+    @Test
+    void findSendable_updatesTheAgentRefusesNamedByTheTechnician_leftOutAndTheOthersSent() {
+        // setup
+        String identifierD = "update-d:1";
+        String identifierE = "update-e:1";
+        OsUpdate driver = osUpdate(IDENTIFIER_A, OsUpdateType.DRIVER, BEFORE_THE_DAY, null);
+        OsUpdate optional = osUpdate(IDENTIFIER_B, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        optional.setBrowseOnly(true);
+        OsUpdate upgrade = osUpdate(IDENTIFIER_C, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        upgrade.setClassification(OsUpdateClassification.OS_VERSION);
+        OsUpdate asksTheUser = osUpdate(identifierD, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        asksTheUser.setCanRequestUserInput(true);
+        OsUpdate security = osUpdate(identifierE, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        security.setClassification(OsUpdateClassification.SECURITY);
+        security.setBrowseOnly(false);
+        security.setCanRequestUserInput(false);
+        List<OsUpdateIdentifiersOfMachine> waiting =
+                List.of(waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B, IDENTIFIER_C, identifierD, identifierE));
+        stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A, IDENTIFIER_B, IDENTIFIER_C, identifierD, identifierE),
+                driver, optional, upgrade, asksTheUser, security);
+        stubEveryDeviceConnectedAndReachable();
+
+        // execution
+        List<OsUpdateIdentifiersOfMachine> sendable = osUpdateInstallDispatchService.findSendable(waiting, MACHINE_ID);
+
+        // verifications
+        assertThat(sendable).extracting(OsUpdateIdentifiersOfMachine::getIdentifiers)
+                .containsExactly(List.of(identifierE));
+    }
+
+    @Test
+    void findSendableOfPolicy_updatesTheAgentRefuses_leftOut() {
+        // setup
+        OsUpdate optional = osUpdate(IDENTIFIER_A, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        optional.setBrowseOnly(true);
+        OsUpdate upgrade = osUpdate(IDENTIFIER_B, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        upgrade.setClassification(OsUpdateClassification.OS_VERSION);
+        OsUpdate quality = osUpdate(IDENTIFIER_C, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
+        quality.setClassification(OsUpdateClassification.QUALITY);
+        List<OsUpdateIdentifiersOfMachine> waiting =
+                List.of(waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B, IDENTIFIER_C));
+        stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A, IDENTIFIER_B, IDENTIFIER_C), optional, upgrade, quality);
+        stubEveryDeviceConnectedAndReachable();
+
+        // execution
+        List<OsUpdateIdentifiersOfMachine> sendable =
+                osUpdateInstallDispatchService.findSendableOfPolicy(waiting, RELEASED_BEFORE);
+
+        // verifications
+        assertThat(sendable).extracting(OsUpdateIdentifiersOfMachine::getIdentifiers)
+                .containsExactly(List.of(IDENTIFIER_C));
+    }
+
     private void stubEveryCommandStoredAndCarried() {
         List<DeliverySeed> noSeed = List.of();
         when(osUpdateInstallRequestDeviceRepository.saveAll(anyList())).thenAnswer(returnsFirstArg());
         when(deliveryRouter.dispatchAll(anyCollection())).thenReturn(noSeed);
+    }
+
+    private void stubEveryDeviceConnectedAndReachable() {
+        when(machineRepository.findByMachineIdInAndStatusIn(anySet(), eq(DeviceStatus.CONNECTED)))
+                .thenAnswer(invocation -> invocation.<Set<String>>getArgument(0).stream()
+                        .map(machineId -> machine(machineId, DeviceStatus.MANAGED))
+                        .toList());
+        stubEveryDeviceReachable();
     }
 
     private void stubEveryDeviceReachable() {
@@ -271,6 +377,13 @@ class OsUpdateInstallDispatchServiceTest {
     private void stubUpdatesOfTheTenant(Set<String> identifiers, OsUpdate... osUpdates) {
         when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(TENANT_ID, OsPlatform.WINDOWS, identifiers))
                 .thenReturn(List.of(osUpdates));
+    }
+
+    private static Machine machine(String machineId, DeviceStatus status) {
+        Machine machine = new Machine();
+        machine.setMachineId(machineId);
+        machine.setStatus(status);
+        return machine;
     }
 
     private static OsUpdateIdentifiersOfMachine waiting(String machineId, String... identifiers) {
