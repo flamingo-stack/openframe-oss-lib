@@ -1,6 +1,8 @@
 package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -11,6 +13,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -50,6 +53,7 @@ public class OsUpdateInstallDispatchService {
     private final OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
+    private final MachineRepository machineRepository;
     private final DeliveryRouter deliveryRouter;
     private final DeliveryProperties deliveryProperties;
     private final TenantIdProvider tenantIdProvider;
@@ -156,11 +160,23 @@ public class OsUpdateInstallDispatchService {
             return !identifiersOnTheWay.contains(identifier);
         });
         Set<String> notOnTheWayMachineIds = toMachineIds(notOnTheWay);
+        Set<String> connectedMachineIds = findConnectedMachineIds(notOnTheWayMachineIds);
         Set<String> reachableMachineIds =
-                deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, notOnTheWayMachineIds);
+                deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, connectedMachineIds);
         return notOnTheWay.stream()
                 .filter(notOnTheWayOfMachine -> reachableMachineIds.contains(notOnTheWayOfMachine.getMachineId()))
                 .toList();
+    }
+
+    // WARNING: an archived or a pending-deletion device keeps its OS rows and its policy: only the status of the
+    // machine tells it gets no command. OFFLINE is connected: the delivery waits for the device.
+    private Set<String> findConnectedMachineIds(Set<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return Set.of();
+        }
+        return machineRepository.findByMachineIdInAndStatusIn(machineIds, DeviceStatus.CONNECTED).stream()
+                .map(Machine::getMachineId)
+                .collect(Collectors.toSet());
     }
 
     // A device with no identifier left is dropped.
