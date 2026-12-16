@@ -1,5 +1,6 @@
 package com.openframe.data.config;
 
+import com.openframe.data.document.access.Role;
 import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import org.assertj.core.groups.Tuple;
@@ -94,6 +95,25 @@ class MongoIndexConfigTest {
 
         // verifications
         verify(mongoTemplate.indexOps("agent_token_keys"), times(2)).createIndex(indexCaptor.capture());
+        assertThat(indexCaptor.getAllValues())
+                .extracting(IndexDefinition::getIndexKeys, IndexDefinition::getIndexOptions)
+                .containsExactlyInAnyOrderElementsOf(keysAndOptionsOf(declared));
+    }
+
+    @Test
+    void initIndexes_roles_sameIndexesAsTheDocumentDeclares() {
+        // setup
+        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
+        MongoMappingContext mappingContext = new MongoMappingContext();
+        mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
+        MongoPersistentEntityIndexResolver declaredIndexes = new MongoPersistentEntityIndexResolver(mappingContext);
+        Iterable<? extends IndexDefinition> declared = declaredIndexes.resolveIndexFor(Role.class);
+
+        // execution
+        mongoIndexConfig.initIndexes();
+
+        // verifications
+        verify(mongoTemplate.indexOps(Role.class), times(2)).createIndex(indexCaptor.capture());
         assertThat(indexCaptor.getAllValues())
                 .extracting(IndexDefinition::getIndexKeys, IndexDefinition::getIndexOptions)
                 .containsExactlyInAnyOrderElementsOf(keysAndOptionsOf(declared));

@@ -4,7 +4,6 @@ use std::process::{Output, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::Command;
 use tokio::sync::{Notify, RwLock};
 use tokio::time::{sleep, timeout};
 use tracing::{error, info, warn};
@@ -12,6 +11,7 @@ use tracing::{error, info, warn};
 use crate::models::installed_tool::InstalledTool;
 use crate::models::ToolConnection;
 use crate::platform::orphan_reaper;
+use crate::platform::process_command::tokio_command;
 use crate::platform::process_tree::ProcessTree;
 use crate::platform::DirectoryManager;
 use crate::services::agent_configuration_service::AgentConfigurationService;
@@ -372,7 +372,7 @@ async fn run_agent_id_command(
     args: &[String],
     limit: Duration,
 ) -> std::io::Result<Option<Output>> {
-    let mut cmd = Command::new(command_path);
+    let mut cmd = tokio_command(command_path);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

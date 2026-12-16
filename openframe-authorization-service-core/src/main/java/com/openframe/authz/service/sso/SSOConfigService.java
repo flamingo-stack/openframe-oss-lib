@@ -3,6 +3,7 @@ package com.openframe.authz.service.sso;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.sso.SsoDomainVerificationProperties;
 import com.openframe.data.document.sso.SSOConfig;
 import com.openframe.data.document.tenant.SSOPerTenantConfig;
 import com.openframe.data.repository.tenant.SSOPerTenantConfigRepository;
@@ -25,6 +26,7 @@ public class SSOConfigService {
     private final SSOPerTenantConfigRepository ssoPerTenantConfigRepository;
     private final EncryptionService encryptionService;
     private final List<DefaultProviderConfig> defaultProviderConfigs;
+    private final SsoDomainVerificationProperties domainVerificationProperties;
 
     /**
      * Get ACTIVE SSO configuration by tenant and provider.
@@ -133,10 +135,30 @@ public class SSOConfigService {
         if (!StringUtils.hasText(domain)) {
             return Optional.empty();
         }
-        return ssoPerTenantConfigRepository.findByAllowedDomainsIn(List.of(domain.toLowerCase(Locale.ROOT))).stream()
+        String normalized = domain.toLowerCase(Locale.ROOT);
+        return ssoPerTenantConfigRepository.findByAllowedDomainsIn(List.of(normalized)).stream()
                 .filter(SSOPerTenantConfig::isEnabled)
                 .filter(SSOPerTenantConfig::isAutoProvisionUsers)
+                .filter(config -> countsAtSignIn(config, normalized))
                 .findFirst();
+    }
+
+    private boolean countsAtSignIn(SSOConfig config, String domain) {
+        if (!domainVerificationProperties.isEnabled()) {
+            return true;
+        }
+        return effectiveAllowedDomains(config).contains(domain);
+    }
+
+    /**
+     * The config's allowed domains that count at sign-in: with domain verification on, a domain the
+     * tenant has not proven control of yet is left out.
+     */
+    public List<String> effectiveAllowedDomains(SSOConfig config) {
+        boolean verificationRequired = domainVerificationProperties.isEnabled();
+        return config.effectiveDomains(verificationRequired).stream()
+                .map(allowed -> allowed.toLowerCase(Locale.ROOT))
+                .toList();
     }
 
     /**

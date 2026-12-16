@@ -5,5 +5,6 @@ public enum DeviceMdmEnrollmentState {
     PENDING,
     UNENROLLED,
     NOT_SUPPORTED,
-    OTHER_MDM
+    OTHER_MDM,
+    ENROLLMENT_FAILED
 }

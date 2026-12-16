@@ -270,9 +270,9 @@ impl Service {
                     installed_binary_path.display()
                 );
 
-                use tokio::process::Command;
+                use crate::platform::process_command::tokio_command;
 
-                let status = Command::new(&installed_binary_path)
+                let status = tokio_command(&installed_binary_path)
                     .arg("uninstall")
                     .env(REINSTALL_ENV, "1")
                     .status()

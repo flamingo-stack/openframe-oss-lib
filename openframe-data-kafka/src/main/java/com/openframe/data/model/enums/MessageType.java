@@ -40,6 +40,10 @@ public enum MessageType {
     FLEET_MDM_HOST_SOFTWARE_EVENT(IntegratedToolType.FLEET, DataEnrichmentServiceType.INTEGRATED_TOOLS_EVENTS,
             List.of(Destination.MONGO_DEVICE_SOFTWARE), EventHandlerType.COMMON_TYPE),
     FLEET_MDM_WINDOWS_PROFILE_STATUS_EVENT(IntegratedToolType.FLEET, DataEnrichmentServiceType.PRE_ENRICHED,
+            List.of(), EventHandlerType.COMMON_TYPE),
+    FLEET_MDM_HOST_MDM_STATE_EVENT(IntegratedToolType.FLEET, DataEnrichmentServiceType.PRE_ENRICHED,
+            List.of(), EventHandlerType.COMMON_TYPE),
+    FLEET_MDM_HOST_DISK_ENCRYPTION_EVENT(IntegratedToolType.FLEET, DataEnrichmentServiceType.PRE_ENRICHED,
             List.of(), EventHandlerType.COMMON_TYPE);
 
     private final IntegratedToolType integratedToolType;

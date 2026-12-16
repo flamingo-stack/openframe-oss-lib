@@ -1,9 +1,9 @@
 use anyhow::{anyhow, Context, Result};
 use std::path::PathBuf;
-use std::process::Command;
 use tracing::info;
 
 use crate::models::{DeviceTag, InitialConfiguration, RemoteAccessMode};
+use crate::platform::process_command::std_command;
 use crate::platform::DirectoryManager;
 use crate::services::InitialConfigurationService;
 
@@ -85,7 +85,7 @@ impl InstallationInitialConfigService {
         // Only resolve local CA path via mkcert if running in local mode
         if params.local_mode {
             info!("Resolving mkcert CAROOT during install (local mode enabled)...");
-            let output = Command::new("mkcert")
+            let output = std_command("mkcert")
                 .arg("-CAROOT")
                 .output()
                 .context("Failed to execute 'mkcert -CAROOT' during install")?;

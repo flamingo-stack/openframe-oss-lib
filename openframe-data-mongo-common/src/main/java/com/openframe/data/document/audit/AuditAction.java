@@ -41,6 +41,7 @@ public enum AuditAction {
     SSO_CONFIG_TOGGLE("sso.config.toggle", "SSO provider enabled or disabled", CHANGE, SSO_CONFIG),
     SSO_CONFIG_DELETE("sso.config.delete", "SSO provider deleted", CHANGE, SSO_CONFIG),
     SSO_CONFIG_SECRET_VIEW("sso.config_secret.view", "SSO client secret viewed", SENSITIVE_READ, SSO_CONFIG),
+    SSO_DOMAIN_VERIFY("sso.domain.verify", "SSO domain verified", CHANGE, SSO_CONFIG),
     SSO_IDENTITY_LINK("sso.identity.link", "SSO identity linked", CHANGE, USER),
     AUTH_PASSWORD_LOGIN_TOGGLE("auth.password_login.toggle", "Password sign-in enabled or disabled",
             CHANGE, SSO_CONFIG),
