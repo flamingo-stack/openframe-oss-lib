@@ -1,71 +1,65 @@
 'use client';
 
-import { Fragment, type KeyboardEvent, type MouseEvent, useId } from 'react';
-import { SLASH_COMMAND_SECTION_LABELS } from '../../chat-protocol/slash-command-sections';
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useRef } from 'react';
+import { arrangeSlashCommands } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
-import { MingoOnboardingCard } from './mingo-onboarding-card';
+import { Button } from '../ui/button';
 import type { SlashCommandActionId, SlashCommandSourceMeta, SlashCommandSummary } from './types';
 import { resolveIcon } from './utils/icon-library';
 
 interface SlashCommandSuggestionsProps {
-  /** Filtered command list to render, in section order (`inSectionOrder`). Empty list → component renders null. */
+  /** The commands to list, in the order drawn (`arrangeSlashCommands`). Empty list → component renders null. */
   commands: SlashCommandSummary[];
+  /** What is typed after the slash: its letters are bolded in each row, and it picks the best match. */
+  query?: string;
   /** Index of the currently-highlighted suggestion (keyboard cursor or hover). */
   highlightedIdx: number;
   /** Hover callback so keyboard + mouse stay in sync. */
   onHover: (idx: number) => void;
-  /** Click / Enter callback — the row's "default" action (clicking
-   *  anywhere on the row body, NOT one of the explicit action buttons).
-   *  The host typically maps this to "Search-mode pre-fill" (setValue
-   *  `/<cmd> ` with cursor at end). */
+  /** Click / Enter: the row's default action (the host writes `/<cmd> ` for the person to go on). */
   onSelect: (cmd: SlashCommandSummary) => void;
-  /** Legacy `primarySourceId` → icon resolver. Used as a FALLBACK only
-   *  when `cmd.iconName` is missing. Newer command summaries carry
-   *  `iconName` directly and route through `resolveIcon` so
-   *  the dropdown row uses the same icon registry as the empty-state
-   *  onboarding cards. */
+  /** `primarySourceId` → icon, used only when `cmd.iconName` is missing. */
   resolveSourceIcon?: (sourceId: string) => SlashCommandSourceMeta | undefined;
-  /** Generic action handler — fires when the user clicks any of the
-   *  command's action buttons. The action's id discriminates the
-   *  dispatch behavior (browse / search / find / …); the host owns
-   *  the mapping. When undefined, NO action buttons render. */
+  /** The command's own actions (Recent, Search, Find…), shown on the highlighted row. None when undefined. */
   onAction?: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => void;
   /** Optional className override for positioning (e.g. `absolute bottom-full`). */
   className?: string;
 }
 
+/** The letters typed, bolded where the text starts with them or a word in it does; the rest as it is. */
+function withMatch(text: string, query: string): ReactNode {
+  const q = query.trim().toLowerCase();
+  if (!q) return text;
+  const lower = text.toLowerCase();
+  const at = lower.startsWith(q)
+    ? 0
+    : lower.search(new RegExp(`(?<=[\\s/-])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="font-bold text-ods-text-primary">{text.slice(at, at + q.length)}</span>
+      {text.slice(at + q.length)}
+    </>
+  );
+}
+
 /**
- * Slash-command autocomplete dropdown.
+ * The `/` menu: what a person can type, as a command palette draws it (Raycast, Linear, Slack, VS Code).
  *
- * Visually mirrors the empty-state onboarding list: each row is rendered
- * via `MingoOnboardingCard` (Figma node `7363:205939`) so the dropdown
- * and the empty-state share one card design. Rows are stacked inside a
- * `rounded-md` container whose `overflow-hidden` clips each card's
- * `border-b` divider into a clean 1-px frame.
+ * - **Best match first**: the command whose name is typed (whole, else by its start) leads under "Best match", so
+ *   sections never bury what Enter takes; then sections (Playbooks, Actions, Look up, Knowledge base, General), each
+ *   with its heading and count. A section with no match is not drawn.
+ * - **Compact rows**: icon, title, the command to type, one line of description. The typed letters are bold.
+ * - **Actions on the highlighted row only** (Recent, Search, Find), so the list scans as a list.
+ * - **Keyboard**: the highlighted row is kept in view; a footer says how to move, choose and close.
  *
- * Icon resolution priority:
- *   1. `cmd.iconName` → `resolveIcon` (production path —
- *      matches the keys returned by `/api/docs/commands`).
- *   2. `cmd.primarySourceId` → consumer-provided `resolveSourceIcon`
- *      (legacy fallback for command feeds without `iconName`).
- *   3. `FileIcon` (default inside `resolveIcon`).
- *
- * Clicking the row body fires `onSelect` (the host typically maps this
- * to Search-mode pre-fill so the user can refine). Clicking an action
- * button fires `onAction(cmd, actionId)` — the card's action buttons
- * already `stopPropagation` so the row click doesn't double-fire.
- *
- * Sections: a heading opens each run of commands of one `section` (the list comes in section order), so a section
- * with no command matching what is typed is not drawn. The heading is a `role="group"` label; arrow keys skip it.
- *
- * Accessibility: the outer container is `role="menu"`; each row is
- * `role="menuitem"` with `aria-current` for the highlighted row. The
- * menu (not listbox) is used because ARIA 1.2 forbids interactive
- * descendants inside `role="option"`, and our rows host inline action
- * buttons.
+ * Accessibility: `role="menu"` with `menuitem` rows (`aria-current` on the highlighted one), each row described by its
+ * section's heading. Not a listbox: ARIA 1.2 forbids interactive children inside an `option`, and a row hosts buttons.
  */
 export function SlashCommandSuggestions({
   commands,
+  query = '',
   highlightedIdx,
   onHover,
   onSelect,
@@ -74,90 +68,128 @@ export function SlashCommandSuggestions({
   className,
 }: SlashCommandSuggestionsProps) {
   const headingId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
+    // Not every renderer lays rows out (a test's DOM has no scrolling).
+    if (typeof row?.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+  }, [highlightedIdx, commands]);
   if (commands.length === 0) return null;
+  const rows = arrangeSlashCommands(commands, query);
+  // Each heading's count: the rows from it to the next heading.
+  const counts = rows.map((row, at) => {
+    if (!row.heading) return 0;
+    const next = rows.findIndex((later, after) => after > at && later.heading !== null);
+    return (next < 0 ? rows.length : next) - at;
+  });
+  // Each row's heading: the nearest one at or above it.
+  const headingAt = rows.reduce<number[]>(
+    (at, row, idx) => [...at, row.heading !== null ? idx : (at[idx - 1] ?? 0)],
+    [],
+  );
   return (
     <div
       role="menu"
       aria-label="Slash command suggestions"
       className={cn(
-        'absolute bottom-full left-0 right-0 z-50 mb-2 max-h-96 overflow-y-auto overscroll-contain',
+        'absolute bottom-full left-0 right-0 z-50 mb-2 flex max-h-[26rem] flex-col overflow-hidden',
         'rounded-md border border-ods-border bg-ods-card shadow-lg',
         className,
       )}
     >
-      {commands.map((cmd, idx) => {
-        const Icon = resolveIcon(cmd.iconName);
-        // Legacy resolver runs ONLY when `iconName` is missing — otherwise
-        // the v2 registry above is authoritative.
-        const legacyMeta =
-          !cmd.iconName && cmd.primarySourceId && resolveSourceIcon
-            ? resolveSourceIcon(cmd.primarySourceId)
-            : undefined;
-        const LegacyIcon = legacyMeta?.Icon;
-        // Display label priority — single source of truth, same field
-        // that drives the empty-state chip title so the dropdown row
-        // and the chip never drift:
-        //   1. `cmd.label` — DB-projected per-command label.
-        //   2. `legacyMeta.label` — legacy resolver fallback.
-        //   3. `cmd.id` — raw slug, last-resort identifier.
-        const title = cmd.label ?? legacyMeta?.label ?? cmd.id;
-        const isHighlighted = idx === highlightedIdx;
-        // `/cmd [arg-hint]` rendered in the slashCommand slot so the
-        // card's existing right-rail typography (h6 / secondary text)
-        // applies uniformly to both segments.
-        const slashLabel = cmd.argumentHint ? `/${cmd.id} ${cmd.argumentHint}` : `/${cmd.id}`;
-        const cardActions =
-          onAction && cmd.actions.length > 0
-            ? cmd.actions.map(action => ({
-                id: action.id,
-                label: action.label,
-                onClick: (e: MouseEvent<HTMLButtonElement>) => {
-                  e.stopPropagation();
-                  onAction(cmd, action.id);
-                },
-              }))
-            : undefined;
-        const opensSection = cmd.section && cmd.section !== commands[idx - 1]?.section;
-        return (
-          <Fragment key={cmd.id}>
-            {opensSection && cmd.section && (
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-[var(--spacing-system-xxs)]">
+        {rows.map(({ command: cmd, heading }, idx) => {
+          const sectionId = `${headingId}-${headingAt[idx]}`;
+          const Icon = resolveIcon(cmd.iconName);
+          const legacy = !cmd.iconName && cmd.primarySourceId ? resolveSourceIcon?.(cmd.primarySourceId) : undefined;
+          const LegacyIcon = legacy?.Icon;
+          const title = cmd.label ?? legacy?.label ?? cmd.id;
+          const isHighlighted = idx === highlightedIdx;
+          const showActions = isHighlighted && !!onAction && cmd.actions.length > 0;
+          return (
+            <div key={cmd.id}>
+              {heading && (
+                <div
+                  id={`${headingId}-${idx}`}
+                  role="presentation"
+                  className={cn(
+                    'flex items-center justify-between px-[var(--spacing-system-m)] pb-[var(--spacing-system-xxs)] pt-[var(--spacing-system-sf)] text-ods-text-secondary text-h5',
+                    idx > 0 && 'mt-[var(--spacing-system-xxs)] border-t border-ods-border',
+                  )}
+                >
+                  <span>{heading}</span>
+                  <span className="text-ods-text-tertiary">{counts[idx]}</span>
+                </div>
+              )}
               <div
-                role="presentation"
-                id={`${headingId}-${cmd.section}`}
-                className="sticky top-0 z-10 border-b border-ods-border bg-ods-card px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-ods-text-secondary text-h5"
+                role="menuitem"
+                aria-current={isHighlighted ? 'true' : undefined}
+                aria-describedby={sectionId}
+                tabIndex={-1}
+                onMouseEnter={() => onHover(idx)}
+                onClick={() => onSelect(cmd)}
+                onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+                  // Enter/Space activate; arrow keys are owned by the parent input (which manages `highlightedIdx`).
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelect(cmd);
+                  }
+                }}
+                className={cn(
+                  'mx-[var(--spacing-system-xxs)] flex cursor-pointer gap-[var(--spacing-system-sf)] rounded-sm px-[var(--spacing-system-s)] py-[var(--spacing-system-xs)] outline-none transition-colors',
+                  isHighlighted ? 'bg-ods-bg-hover' : 'hover:bg-ods-bg-hover',
+                )}
               >
-                {SLASH_COMMAND_SECTION_LABELS[cmd.section]}
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center text-ods-text-secondary">
+                  {LegacyIcon ? <LegacyIcon className="size-4" /> : <Icon size={16} />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex min-w-0 items-baseline gap-[var(--spacing-system-xsf)]">
+                    <span className="truncate text-ods-text-primary text-h6">{withMatch(title, query)}</span>
+                    <span className="ml-auto shrink-0 text-ods-text-secondary text-code">
+                      {withMatch(`/${cmd.id}`, `/${query}`)}
+                      {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
+                    </span>
+                  </span>
+                  <span className="truncate text-ods-text-tertiary text-h6">{cmd.description}</span>
+                  {showActions && (
+                    <span className="mt-[var(--spacing-system-xs)] flex flex-wrap gap-[var(--spacing-system-xs)]">
+                      {cmd.actions.map(action => (
+                        <Button
+                          key={action.id}
+                          type="button"
+                          variant="outline"
+                          size="small"
+                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                            e.stopPropagation();
+                            onAction(cmd, action.id);
+                          }}
+                        >
+                          {action.label}
+                        </Button>
+                      ))}
+                    </span>
+                  )}
+                </span>
               </div>
-            )}
-            <div
-              aria-describedby={cmd.section ? `${headingId}-${cmd.section}` : undefined}
-              role="menuitem"
-              aria-current={isHighlighted ? 'true' : undefined}
-              tabIndex={-1}
-              onMouseEnter={() => onHover(idx)}
-              onClick={() => onSelect(cmd)}
-              onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-                // Enter/Space activate; arrow keys are owned by the
-                // parent input (which manages `highlightedIdx`).
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onSelect(cmd);
-                }
-              }}
-              className="cursor-pointer outline-none"
-            >
-              <MingoOnboardingCard
-                icon={LegacyIcon ? <LegacyIcon className="size-4" /> : <Icon size={16} />}
-                title={title}
-                slashCommand={slashLabel}
-                description={cmd.description}
-                actions={cardActions}
-                className={cn('transition-colors', isHighlighted && 'bg-ods-bg-hover')}
-              />
             </div>
-          </Fragment>
-        );
-      })}
+          );
+        })}
+      </div>
+      <div
+        aria-hidden
+        className="flex shrink-0 items-center gap-[var(--spacing-system-m)] border-t border-ods-border px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-ods-text-tertiary text-h6"
+      >
+        <span>
+          <kbd className="text-ods-text-secondary text-code">↑↓</kbd> move
+        </span>
+        <span>
+          <kbd className="text-ods-text-secondary text-code">↵</kbd> choose
+        </span>
+        <span>
+          <kbd className="text-ods-text-secondary text-code">esc</kbd> close
+        </span>
+      </div>
     </div>
   );
 }

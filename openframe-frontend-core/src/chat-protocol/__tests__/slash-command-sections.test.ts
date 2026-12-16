@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSectionOrder } from '../slash-command-sections';
+import { arrangeSlashCommands, inSectionOrder } from '../slash-command-sections';
 
 describe('inSectionOrder', () => {
   it('lists playbooks, then actions, then look-ups, then the knowledge base, then general, keeping each section in its order', () => {
@@ -23,5 +23,34 @@ describe('inSectionOrder', () => {
       'what-can-you-do',
       'old',
     ]);
+  });
+});
+
+describe('arrangeSlashCommands', () => {
+  const rows = [
+    { id: 'opensec', section: 'actions' as const },
+    { id: 'faqs', section: 'knowledge' as const },
+    { id: 'blogs', section: 'knowledge' as const },
+    { id: 'devices', section: 'playbooks' as const },
+  ];
+
+  it('puts the command whose name is typed first, under Best match', () => {
+    const arranged = arrangeSlashCommands(rows, 'faq');
+    expect(arranged.map(r => [r.command.id, r.heading])).toEqual([
+      ['faqs', 'Best match'],
+      ['devices', 'Playbooks'],
+      ['opensec', 'Actions'],
+      ['blogs', 'Knowledge base'],
+    ]);
+  });
+
+  it('draws sections only when nothing typed names a command', () => {
+    expect(arrangeSlashCommands(rows, '').map(r => r.heading)).toEqual([
+      'Playbooks',
+      'Actions',
+      'Knowledge base',
+      null,
+    ]);
+    expect(arrangeSlashCommands(rows, 'zzz')[0].heading).toBe('Playbooks');
   });
 });
