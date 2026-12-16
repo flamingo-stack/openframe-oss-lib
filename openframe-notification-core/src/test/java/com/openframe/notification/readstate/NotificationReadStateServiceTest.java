@@ -223,15 +223,15 @@ class NotificationReadStateServiceTest {
     }
 
     @Test
-    @DisplayName("Given two notifications about one insight unread for two users, when markEntityAsReadForAllRecipients runs, then exactly the snapshotted ids flip and every recipient row gets a READ event")
-    void mark_entity_as_read_for_all_recipients_flips_the_snapshot_and_publishes_per_row() {
-        when(repository.findUnreadByEntity(NotificationEntityType.INSIGHT, "insight-1", null)).thenReturn(List.of(
+    @DisplayName("Given two notifications about one insight unread for two users, when markEntitiesAsReadForAllRecipients runs, then exactly the snapshotted ids flip and every recipient row gets a READ event")
+    void mark_entities_as_read_for_all_recipients_flips_the_snapshot_and_publishes_per_row() {
+        when(repository.findUnreadByEntities(NotificationEntityType.INSIGHT, List.of("insight-1"), null)).thenReturn(List.of(
                 row(ALICE, U, "n-1", ReadStatus.UNREAD),
                 row("user-bob", U, "n-1", ReadStatus.UNREAD),
                 row(ALICE, U, "n-2", ReadStatus.UNREAD)));
-        when(repository.markEntityReadForAllRecipients(null, NotificationEntityType.INSIGHT, "insight-1", List.of("n-1", "n-1", "n-2"))).thenReturn(3L);
+        when(repository.markEntitiesReadForAllRecipients(null, NotificationEntityType.INSIGHT, List.of("insight-1"), List.of("n-1", "n-1", "n-2"))).thenReturn(3L);
 
-        assertThat(service.markEntityAsReadForAllRecipients(NotificationEntityType.INSIGHT, "insight-1")).isEqualTo(3L);
+        assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, List.of("insight-1"))).isEqualTo(3L);
 
         assertThat(listener.events).extracting(NotificationReadEvent::recipientId)
                 .containsExactly(ALICE, "user-bob", ALICE);
@@ -240,13 +240,13 @@ class NotificationReadStateServiceTest {
     }
 
     @Test
-    @DisplayName("Given nothing unread about the insight, when markEntityAsReadForAllRecipients runs, then nothing is flipped and no event fires")
-    void mark_entity_as_read_for_all_recipients_with_nothing_unread_stays_silent() {
-        when(repository.findUnreadByEntity(NotificationEntityType.INSIGHT, "insight-1", null)).thenReturn(List.of());
+    @DisplayName("Given nothing unread about the insight, when markEntitiesAsReadForAllRecipients runs, then nothing is flipped and no event fires")
+    void mark_entities_as_read_for_all_recipients_with_nothing_unread_stays_silent() {
+        when(repository.findUnreadByEntities(NotificationEntityType.INSIGHT, List.of("insight-1"), null)).thenReturn(List.of());
 
-        assertThat(service.markEntityAsReadForAllRecipients(NotificationEntityType.INSIGHT, "insight-1")).isZero();
+        assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, List.of("insight-1"))).isZero();
 
-        verify(repository, never()).markEntityReadForAllRecipients(any(), any(), any(), anyCollection());
+        verify(repository, never()).markEntitiesReadForAllRecipients(any(), any(), anyCollection(), anyCollection());
         assertThat(listener.events).isEmpty();
     }
 

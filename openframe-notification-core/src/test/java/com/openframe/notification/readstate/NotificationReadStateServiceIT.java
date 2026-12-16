@@ -321,27 +321,29 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    @DisplayName("Given an insight's notifications unread for two users, read by one, archived and deleted for others, plus another insight and another tenant, when markEntityAsReadForAllRecipients runs, then only the UNREAD rows on that insight turn READ")
-    void mark_entity_as_read_for_all_recipients_reads_only_unread_rows_on_the_entity() {
+    @DisplayName("Given an insight's notifications unread for two users, read by one and archived for a machine, plus a second and a third insight and another tenant, when markEntitiesAsReadForAllRecipients runs for the first two, then only their UNREAD rows turn READ")
+    void mark_entities_as_read_for_all_recipients_reads_only_unread_rows_on_the_entities() {
         NotificationEntityRef insight = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-1").orElseThrow();
-        NotificationEntityRef other = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-2").orElseThrow();
+        NotificationEntityRef second = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-2").orElseThrow();
+        NotificationEntityRef other = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-3").orElseThrow();
         service.createForAudience("n1", CAT_TICKETS, "title", insight, U, Set.of(ALICE, BOB));
         service.createForAudience("n2", CAT_TICKETS, "title", insight, U, Set.of(ALICE));
         service.createForAudience("n3", CAT_TICKETS, "title", other, U, Set.of(ALICE));
         service.createForAudience("n4", CAT_TICKETS, "title", insight, M, Set.of(MACHINE_1));
+        service.createForAudience("n6", CAT_TICKETS, "title", second, U, Set.of(BOB));
         archive("n4");
         service.markRead(ALICE, U, "n2");
         mongoTemplate.getCollection("notification_read_states").insertOne(new Document("tenantId", "another-tenant")
                 .append("notificationId", "n5").append("entityType", "INSIGHT").append("entityId", "insight-1")
                 .append("status", "UNREAD"));
 
-        assertThat(service.markEntityAsReadForAllRecipients(NotificationEntityType.INSIGHT, "insight-1")).isEqualTo(2L);
+        assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, Set.of("insight-1", "insight-2"))).isEqualTo(3L);
 
         assertThat(service.hasUnread(BOB, U)).isFalse();
         assertThat(statusOf("n4")).isEqualTo(ReadStatus.ARCHIVED);
         assertThat(mongoTemplate.getCollection("notification_read_states")
                 .countDocuments(new Document("notificationId", "n5").append("status", "UNREAD"))).isEqualTo(1L);
-        assertThat(service.unreadCountsByEntity(ALICE, U, NotificationEntityType.INSIGHT)).containsOnly(entry("insight-2", 1L));
+        assertThat(service.unreadCountsByEntity(ALICE, U, NotificationEntityType.INSIGHT)).containsOnly(entry("insight-3", 1L));
     }
 
     private void archive(String notificationId) {
