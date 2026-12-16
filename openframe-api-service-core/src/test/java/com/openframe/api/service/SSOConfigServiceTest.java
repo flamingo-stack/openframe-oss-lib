@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,11 +42,11 @@ class SSOConfigServiceTest {
     private final EncryptionService encryptionService = TestEncryption.SERVICE;
     private final SSOConfigRepository repository = mock(SSOConfigRepository.class);
     private final SsoDomainVerificationProperties domainVerificationProperties = new SsoDomainVerificationProperties();
+    private final DomainValidationService domainValidation = mock(DomainValidationService.class);
     private SSOConfigService service;
 
     @BeforeEach
     void setUp() {
-        DomainValidationService domainValidation = mock(DomainValidationService.class);
         SSOConfigProcessor processor = mock(SSOConfigProcessor.class);
         SSODomainVerificationService domainVerification = new SSODomainVerificationService(
                 domainVerificationProperties, mock(DomainTxtLookup.class), repository, domainValidation, processor);
@@ -147,6 +148,29 @@ class SSOConfigServiceTest {
         assertThat(stored.effectiveDomains(true)).containsExactly("acme.com");
         assertThat(response.getDomainVerifications()).extracting(SSODomainVerificationResponse::getStatus)
                 .containsExactly(SSODomainVerificationStatus.VERIFIED, SSODomainVerificationStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("upsertConfig: with domain verification on, saving does not ask whether the domain is held elsewhere")
+    void upsertConfig_verificationOn_doesNotAskWhetherDomainIsHeldElsewhere() {
+        domainVerificationProperties.setEnabled(true);
+        when(repository.findByProvider("google")).thenReturn(Optional.empty());
+        when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
+
+        service.upsertConfig("google", requestWithDomains("acme.com"));
+
+        verify(domainValidation, never()).validateExists(any());
+    }
+
+    @Test
+    @DisplayName("upsertConfig: with domain verification off, saving still refuses a domain held elsewhere")
+    void upsertConfig_verificationOff_asksWhetherDomainIsHeldElsewhere() {
+        when(repository.findByProvider("google")).thenReturn(Optional.empty());
+        when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
+
+        service.upsertConfig("google", requestWithDomains("acme.com"));
+
+        verify(domainValidation).validateExists(List.of("acme.com"));
     }
 
     @Test

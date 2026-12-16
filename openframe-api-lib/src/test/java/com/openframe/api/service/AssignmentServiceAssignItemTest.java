@@ -218,6 +218,20 @@ class AssignmentServiceAssignItemTest {
         verify(repository, never()).findItemIdsByTarget(any(), any(), any());
     }
 
+    @Test
+    void findAssignedTargetIds_targetsOfTheType_theirIds() {
+        // setup
+        ItemAssignment first = ItemAssignment.builder().itemId("group-1").targetType(TICKET).targetId("t1").build();
+        ItemAssignment second = ItemAssignment.builder().itemId("group-1").targetType(TICKET).targetId("t2").build();
+        when(repository.findByItemIdAndTargetType("group-1", TICKET)).thenReturn(List.of(first, second));
+
+        // execution
+        List<String> ids = service.findAssignedTargetIds("group-1", TICKET);
+
+        // verifications
+        assertThat(ids).containsExactly("t1", "t2");
+    }
+
     private AuditCall linkCall() {
         ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
         verify(auditedMethodRunner).run(call.capture(), any());
