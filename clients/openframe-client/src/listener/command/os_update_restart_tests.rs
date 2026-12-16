@@ -177,9 +177,15 @@ async fn ask_owes_the_prompt_again_and_restarts_nothing() {
 }
 
 #[tokio::test]
-async fn the_user_is_asked_again_after_a_restart_windows_refused() {
+async fn the_user_is_asked_again_unless_windows_restarts() {
+    for answer in [RestartAnswer::ShutdownScheduled, RestartAnswer::Started] {
+        asked_again_after(answer).await;
+    }
+}
+
+async fn asked_again_after(answer: RestartAnswer) {
     let machine = Arc::new(FakeMachine {
-        restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
+        restart_answer: Some(Ok(answer)),
         ..server(RebootPending::Yes)
     });
     let handler = handler(&machine, &InProgress::default());
@@ -200,7 +206,12 @@ async fn the_user_is_asked_again_after_a_restart_windows_refused() {
 
     handler.restart(&command(None)).await;
 
-    assert_eq!(handler.queue.prompt(), Some(owed));
+    assert_eq!(handler.queue.prompt(), Some(owed), "{answer:?}");
+    assert_eq!(
+        handler.updater.restart_coming(),
+        answer == RestartAnswer::Started,
+        "nobody is asked while it comes"
+    );
 }
 
 #[tokio::test]

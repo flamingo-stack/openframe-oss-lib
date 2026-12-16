@@ -77,6 +77,8 @@ pub struct InstallWorker {
     /// Windows has said since the agent started whether the prompt it left is still owed.
     prompt_confirmed: Arc<AtomicBool>,
     restart_grace: Duration,
+    /// How long Windows has run, in seconds.
+    uptime: fn() -> u64,
     /// Starts the chat, so that the user sees the prompt.
     wake_chat: Arc<dyn Fn() + Send + Sync>,
     /// How long a chat it started takes to listen.
@@ -148,6 +150,7 @@ impl InstallWorker {
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
             restart_grace: RESTART_GRACE,
+            uptime: System::uptime,
             wake_chat,
             chat_start: CHAT_START,
         }
@@ -281,9 +284,12 @@ impl InstallWorker {
                     let unread = matches!(answer, Err(RestartError::Unreadable));
                     return Some(self.retry_after(unread));
                 }
-                Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
-                | Err(RestartError::NotNeeded) => {
-                    info!(%request_id, ?answer, "The forced restart that waited is over")
+                Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway) => {
+                    info!(%request_id, ?answer, "The forced restart that waited is made");
+                    self.ask_again();
+                }
+                Err(RestartError::NotNeeded) => {
+                    info!(%request_id, "The forced restart that waited is not needed any more")
                 }
                 Err(
                     RestartError::NotManageable | RestartError::Server | RestartError::UserSignedIn,
@@ -291,16 +297,19 @@ impl InstallWorker {
             }
         } else {
             warn!(%request_id, "The forced restart waited too long or Windows started since: it is dropped");
-            // The chat took the prompt down for it, and the backend asks no more.
-            if let Err(e) = self.queue.ask_again() {
-                error!("Cannot write down that the user is asked again: {e:#}");
-            }
+            self.ask_again();
         }
         if let Err(e) = self.queue.drop_forced(&forced) {
             error!("Cannot write down that the forced restart is over: {e:#}");
             return Some(RETRY);
         }
         None
+    }
+
+    fn ask_again(&self) {
+        if let Err(e) = self.queue.ask_again() {
+            error!("Cannot write down that the user is asked again: {e:#}");
+        }
     }
 
     fn retry_after(&self, unread: bool) -> Duration {
@@ -528,16 +537,19 @@ impl InstallWorker {
 
     /// The ASKED is sent once, at once, so that the policy's deadline runs; the chat shows it once
     /// someone works at the device. Asking again is the backend's: an ASK command owes a new prompt.
-    /// One shown long ago and still owed, with no answer that brought an ASK, is asked again.
+    /// One shown long ago or before Windows started and still owed, with no answer that brought an
+    /// ASK, is asked again.
     /// Offline a user at work is not asked yet: the chat would hear of it at any time later, and more
     /// than once.
     async fn ask(&self, prompt: Prompt, clock: ClockReading) -> Then {
         if self.updater.restart_coming() {
             return Then::Wait(RETRY);
         }
+        // The chat takes a prompt from before Windows started down, and it is still owed.
+        let started_at = clock.now - TimeDelta::seconds((self.uptime)() as i64);
         let stale = prompt
             .seen_at
-            .is_some_and(|seen_at| clock.now - seen_at >= SHOW_AGAIN);
+            .is_some_and(|seen_at| clock.now - seen_at >= SHOW_AGAIN || seen_at < started_at);
         let to_show = (prompt.seen_at.is_none() || stale) && self.updater.someone_at_work();
         if to_show && !self.results.connected().await {
             return Then::Wait(RETRY);

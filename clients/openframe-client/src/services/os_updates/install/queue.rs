@@ -263,7 +263,8 @@ impl InstallQueue {
         Ok(())
     }
 
-    /// The prompt owed, if any, is asked anew: the restart it brought was not made.
+    /// The prompt owed, if any, is asked anew once no restart is coming: the chat took it down for one
+    /// that was refused, or that someone may still cancel. It is dropped when the restart came.
     pub fn ask_again(&self) -> Result<()> {
         let mut state = self.state()?;
         if state.saved.prompt.is_none() {

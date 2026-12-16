@@ -31,6 +31,13 @@ impl OsUpdateRestartHandler {
         Self { updater, queue }
     }
 
+    /// The backend asks no more after a restart order: the agent does, if Windows is not restarted.
+    fn ask_again(&self) {
+        if let Err(e) = self.queue.ask_again() {
+            error!("Cannot write down that the user is asked again: {e:#}");
+        }
+    }
+
     async fn restart(&self, command: &OsUpdateRestartMessage) -> Outcome {
         let countdown = command
             .countdown_seconds
@@ -55,13 +62,13 @@ impl OsUpdateRestartHandler {
                 };
                 self.queue.force(waits).into()
             }
-            Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
-            | Err(RestartError::NotNeeded) => Outcome::Done,
+            Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway) => {
+                self.ask_again();
+                Outcome::Done
+            }
+            Err(RestartError::NotNeeded) => Outcome::Done,
             refused => {
-                // The chat took the prompt down for it, and the backend asks no more.
-                if let Err(e) = self.queue.ask_again() {
-                    error!("Cannot write down that the user is asked again: {e:#}");
-                }
+                self.ask_again();
                 Outcome::Failed(match refused {
                     Ok(_) => "another shutdown is already scheduled".to_string(),
                     Err(error) => format!("not restarted: {error:?}"),

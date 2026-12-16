@@ -161,6 +161,7 @@ impl Device {
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
             restart_grace: Duration::ZERO,
+            uptime: || 30 * 24 * 60 * 60,
             wake_chat: Arc::new(move || *chats.lock().unwrap() += 1),
             chat_start: Duration::ZERO,
         };
@@ -936,6 +937,27 @@ async fn a_prompt_shown_long_ago_and_still_owed_is_asked_again() {
     assert_eq!(asked.len(), 1);
     assert_ne!(asked[0].event_id, "e-1");
     assert_eq!(device.chats_started(), 1);
+}
+
+#[tokio::test]
+async fn a_prompt_from_before_windows_started_and_still_owed_is_asked_again() {
+    let mut device = Device::new(someone_at(world(restart_first())));
+    let shown = Prompt {
+        event_id: Some("e-1".into()),
+        sent: true,
+        seen_at: Some(Utc::now() - TimeDelta::hours(1)),
+        ..owed("r-1")
+    };
+    device.worker.queue.set_prompt(Some(shown)).unwrap();
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert!(device.asked().is_empty(), "Windows has run all along");
+
+    device.worker.uptime = || 10 * 60;
+    assert_eq!(device.step().await, Then::Next);
+
+    let asked = device.asked();
+    assert_eq!(asked.len(), 1);
+    assert_ne!(asked[0].event_id, "e-1");
 }
 
 #[tokio::test]
