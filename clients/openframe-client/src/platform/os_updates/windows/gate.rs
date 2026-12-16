@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    Manageability, NotManageableReason, Reading, RegValue, SystemFacts, WindowsInventory,
-    DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
+    Manageability, MdmEnrollment, NotManageableReason, Reading, RegValue, SystemFacts,
+    WindowsInventory, DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
 
 const GENERAL_EDITIONS: [&str; 12] = [
@@ -32,6 +32,8 @@ const BUILT_IN_ENROLLMENTS: [(&str, u32); 4] = [
     ("Deploy Authority", 30),
     ("Cloud Authority", 31),
 ];
+/// What OpenFrame's own Fleet enrolls a device as; so does anyone else's.
+const FLEET: &str = "Fleet";
 const ENGINE_SERVICES: [&str; 2] = ["wuauserv", "TrustedInstaller"];
 const DISABLED_START: u32 = 4;
 const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [2, 4, 5, 6];
@@ -103,7 +105,7 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
         let managed = enrollments.iter().any(|enrollment| {
             !BUILT_IN_ENROLLMENTS.iter().any(|(provider_id, kind)| {
                 enrollment.provider_id == *provider_id && enrollment.enrollment_type == Some(*kind)
-            })
+            }) && !our_fleet(enrollment, management.our_server.as_deref())
         });
         if managed {
             reasons.insert(Mdm);
@@ -140,6 +142,20 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
             reasons: reasons.into_iter().collect(),
         }
     }
+}
+
+/// Our Fleet enrolls the device when the agent is installed and leaves its updates alone; update
+/// policies from any MDM close the gate on their own.
+fn our_fleet(enrollment: &MdmEnrollment, our_server: Option<&str>) -> bool {
+    let host = |url: &str| {
+        reqwest::Url::parse(url)
+            .ok()?
+            .host_str()
+            .map(str::to_string)
+    };
+    let enrolled_at = enrollment.discovery_url.as_deref().and_then(host);
+    let ours = our_server.and_then(|server| host(&format!("https://{server}")));
+    enrollment.provider_id == FLEET && enrolled_at.is_some() && enrolled_at == ours
 }
 
 fn known<'a, T>(

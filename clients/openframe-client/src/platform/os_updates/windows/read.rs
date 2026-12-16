@@ -42,6 +42,7 @@ pub fn read_inventory() -> WindowsInventory {
         update_policy_settings: machine::values(UPDATE_POLICY_SETTINGS),
         mdm_update_policies: machine::values(MDM_UPDATE_POLICIES),
         mdm_enrollments: machine::mdm_enrollments(),
+        our_server: crate::platform::os_updates::our_server(),
         domain_joined: machine::domain_joined(),
         entra_joined: machine::has_subkeys(ENTRA_JOIN_INFO),
         config_mgr_client: machine::key_exists(CONFIG_MGR_SERVICE),

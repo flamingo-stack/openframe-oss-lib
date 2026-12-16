@@ -184,6 +184,7 @@ fn enrollments_under(root: &RegKey) -> Reading<Vec<MdmEnrollment>> {
         }
         enrollments.push(MdmEnrollment {
             provider_id,
+            discovery_url: optional(&key, "DiscoveryServiceFullURL"),
             enrollment_type: optional(&key, "EnrollmentType"),
             enrollment_state: optional(&key, "EnrollmentState"),
         });

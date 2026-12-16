@@ -43,6 +43,7 @@ fn bitlocker(protection_status: u32, protector_types: &[u32]) -> Option<BitLocke
 fn enrollment() -> MdmEnrollment {
     MdmEnrollment {
         provider_id: "MS DM Server".into(),
+        discovery_url: None,
         enrollment_type: Some(6),
         enrollment_state: Some(1),
     }
@@ -326,6 +327,7 @@ fn mdm_closes_the_gate_by_enrollment_or_by_update_policy() {
 fn enrolled(provider_id: &str, enrollment_type: Option<u32>) -> MdmEnrollment {
     MdmEnrollment {
         provider_id: provider_id.into(),
+        discovery_url: None,
         enrollment_type,
         enrollment_state: Some(1),
     }
@@ -373,6 +375,57 @@ fn a_built_in_enrollment_needs_both_its_name_and_its_type() {
         });
         assert_eq!(reasons, [Mdm], "{provider_id} {enrollment_type:?}");
     }
+}
+
+fn fleet_at(discovery_url: Option<&str>) -> MdmEnrollment {
+    MdmEnrollment {
+        discovery_url: discovery_url.map(str::to_string),
+        ..enrolled("Fleet", Some(0))
+    }
+}
+
+#[test]
+fn our_own_fleet_is_no_mdm_and_someone_elses_is() {
+    const OURS: &str = "https://acme.openframe.test/mdm/api/mdm/microsoft/discovery";
+    let cases = [
+        (Some(OURS), Some("acme.openframe.test"), true),
+        (Some(OURS), Some("ACME.openframe.test:443"), true),
+        (Some(OURS), Some("other.openframe.test"), false),
+        (Some(OURS), None, false),
+        (
+            Some("https://fleet.customer.test/api/mdm"),
+            Some("acme.openframe.test"),
+            false,
+        ),
+        (
+            Some("https://acme.openframe.test.evil.test/"),
+            Some("acme.openframe.test"),
+            false,
+        ),
+        (Some("not a url"), Some("acme.openframe.test"), false),
+        (None, Some("acme.openframe.test"), false),
+    ];
+    for (discovery_url, our_server, manageable) in cases {
+        let reasons = reasons_after(|inventory| {
+            inventory.management.mdm_enrollments = Ok(vec![fleet_at(discovery_url)]);
+            inventory.management.our_server = our_server.map(str::to_string);
+        });
+        assert_eq!(
+            reasons.is_empty(),
+            manageable,
+            "{discovery_url:?} {our_server:?}"
+        );
+    }
+
+    let beside_intune = reasons_after(|inventory| {
+        inventory.management.mdm_enrollments = Ok(vec![fleet_at(Some(OURS)), enrollment()]);
+    });
+    let with_update_policies = reasons_after(|inventory| {
+        inventory.management.mdm_enrollments = Ok(vec![fleet_at(Some(OURS))]);
+        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
+    });
+    assert_eq!(beside_intune, [Mdm]);
+    assert_eq!(with_update_policies, [Mdm]);
 }
 
 #[test]
