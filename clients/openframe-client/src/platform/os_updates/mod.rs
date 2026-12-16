@@ -1,5 +1,7 @@
 pub mod windows;
 
+use std::sync::OnceLock;
+
 #[cfg(target_os = "windows")]
 use tracing::warn;
 use windows::{Manageability, Source, StabilitySignals, WindowsInventory};
@@ -20,6 +22,19 @@ pub fn read_from(source: Source) -> Option<(WindowsInventory, Manageability)> {
 #[cfg(not(target_os = "windows"))]
 pub fn read_from(_source: Source) -> Option<(WindowsInventory, Manageability)> {
     None
+}
+
+static OUR_SERVER: OnceLock<String> = OnceLock::new();
+
+/// The host of the agent's own server. Until it is set a device our Fleet enrolled counts as
+/// managed by someone else.
+pub fn set_our_server(host: String) {
+    let _ = OUR_SERVER.set(host);
+}
+
+#[cfg(target_os = "windows")]
+fn our_server() -> Option<String> {
+    OUR_SERVER.get().cloned()
 }
 
 #[cfg(target_os = "windows")]
