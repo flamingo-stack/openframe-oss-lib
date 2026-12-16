@@ -114,33 +114,33 @@ async fn run_updater(
         .await
         .with_context(|| format!("Failed to prepare update for: {}", tool_id))?;
 
-    info!(tool_id = %tool_id, "Phase 3: Applying update");
-    let new_installation = match updater.apply(tool, config, fetched).await {
-        Ok(new_installation) => new_installation,
-        Err(e) => {
-            error!(tool_id = %tool_id, error = %e, "Update failed, rolling back");
-            if let Err(rollback_err) = updater.rollback(tool, &ctx).await {
-                error!(tool_id = %tool_id, error = %rollback_err, "Rollback also failed");
-            }
-            return Err(e).with_context(|| format!("Update failed for: {}", tool_id));
-        }
-    };
+    // A new binary that cannot start (e.g. blocked by security software) must not replace a working one
+    let result = async {
+        info!(tool_id = %tool_id, "Phase 3: Applying update");
+        let new_installation = updater
+            .apply(tool, config, fetched)
+            .await
+            .with_context(|| format!("Update failed for: {}", tool_id))?;
 
-    info!(tool_id = %tool_id, "Phase 4: Finalizing update");
-    let finalize_tool = match &new_installation {
-        Some(installation) => {
-            let mut updated = tool.clone();
-            updated.installation = installation.clone();
-            updated
+        info!(tool_id = %tool_id, "Phase 4: Finalizing update");
+        let mut finalize_tool = tool.clone();
+        if let Some(installation) = &new_installation {
+            finalize_tool.installation = installation.clone();
         }
-        None => tool.clone(),
-    };
-    updater
-        .finalize(&finalize_tool, &ctx)
-        .await
-        .with_context(|| format!("Failed to finalize update for: {}", tool_id))?;
-
-    Ok(new_installation)
+        updater
+            .finalize(&finalize_tool, &ctx)
+            .await
+            .with_context(|| format!("Failed to finalize update for: {}", tool_id))?;
+        Ok(new_installation)
+    }
+    .await;
+    if let Err(e) = &result {
+        error!(tool_id = %tool_id, error = %format!("{e:#}"), "Update failed, rolling back");
+        if let Err(rollback_err) = updater.rollback(tool, &ctx).await {
+            error!(tool_id = %tool_id, error = %rollback_err, "Rollback also failed");
+        }
+    }
+    result
 }
 
 pub async fn run_migration(

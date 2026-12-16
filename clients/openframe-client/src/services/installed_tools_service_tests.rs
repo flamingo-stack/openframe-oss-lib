@@ -35,7 +35,7 @@ async fn a_saved_tool_reads_back() {
 }
 
 #[tokio::test]
-async fn a_tool_that_becomes_installed_drops_its_pending_install() {
+async fn a_tool_that_becomes_installed_keeps_its_install_message_as_a_repair() {
     let dir = tempfile::tempdir().unwrap();
     let service = InstalledToolsService::new(directories(&dir)).unwrap();
     for id in ["saved", "set"] {
@@ -43,7 +43,7 @@ async fn a_tool_that_becomes_installed_drops_its_pending_install() {
             .save(InstalledTool {
                 tool_agent_id: id.into(),
                 state: ToolRecordState::Installing,
-                pending_install: Some(serde_json::json!({"toolAgentId": id})),
+                pending_install: Some(serde_json::json!({"toolAgentId": id, "reinstall": true})),
                 ..Default::default()
             })
             .await
@@ -54,7 +54,7 @@ async fn a_tool_that_becomes_installed_drops_its_pending_install() {
         .save(InstalledTool {
             tool_agent_id: "saved".into(),
             state: ToolRecordState::Installed,
-            pending_install: Some(serde_json::json!({})),
+            pending_install: Some(serde_json::json!({"reinstall": true})),
             ..Default::default()
         })
         .await
@@ -66,7 +66,10 @@ async fn a_tool_that_becomes_installed_drops_its_pending_install() {
 
     let tools = service.get_all().await.unwrap();
     assert!(
-        tools.iter().all(|t| t.pending_install.is_none()),
+        tools.iter().all(|t| t
+            .pending_install
+            .as_ref()
+            .is_some_and(|m| m["reinstall"] == false)),
         "{tools:?}"
     );
 }

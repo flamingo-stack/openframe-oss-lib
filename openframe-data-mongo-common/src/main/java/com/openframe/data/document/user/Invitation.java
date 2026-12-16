@@ -1,5 +1,6 @@
 package com.openframe.data.document.user;
 import com.openframe.data.document.TenantScoped;
+import com.openframe.data.document.access.AccessAssignment;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -28,6 +29,11 @@ public class Invitation implements TenantScoped {
     private String email;
     @Builder.Default
     private List<UserRole> roles = new ArrayList<>();
+    /**
+     * The role and customers from RBAC; null keeps today's meaning: Admin or Owner (from {@code roles}) with
+     * every customer.
+     */
+    private AccessAssignment access;
     private Instant expiresAt;
 
     /**

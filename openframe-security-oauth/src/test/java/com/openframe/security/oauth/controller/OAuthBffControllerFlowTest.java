@@ -163,6 +163,55 @@ class OAuthBffControllerFlowTest {
     }
 
     @Test
+    void callback_mobileLoginWithDevTicket_authCookiesNotSet() {
+        // setup
+        when(redirectTargetResolver.canReceiveDevTicket(NATIVE_APP)).thenReturn(true);
+        when(oauthBffService.handleCallback("code", "st", request))
+                .thenReturn(Mono.just(new OAuthCallbackResult("acme", NATIVE_APP, TOKENS, true)));
+
+        // execution
+        ResponseEntity<Void> response = controller.callback("code", "st", request).block();
+
+        // verifications
+        assertThat(location(response)).startsWith(NATIVE_APP + "?devTicket=");
+        assertThat(setCookies(response)).isNotEmpty()
+                .allSatisfy(c -> assertThat(c).startsWith("of_oauth_st=;").contains("Max-Age=0"));
+    }
+
+    @Test
+    void callback_mobileLoginTargetCannotTakeDevTicket_authCookiesKept() {
+        // setup
+        when(redirectTargetResolver.canReceiveDevTicket("https://acme.openframe.ai/")).thenReturn(false);
+        when(oauthBffService.handleCallback("code", "st", request))
+                .thenReturn(Mono.just(new OAuthCallbackResult("acme", "https://acme.openframe.ai/", TOKENS, true)));
+
+        // execution
+        ResponseEntity<Void> response = controller.callback("code", "st", request).block();
+
+        // verifications
+        assertThat(location(response)).isEqualTo("https://acme.openframe.ai/");
+        assertThat(setCookies(response))
+                .anyMatch(c -> c.startsWith("access_token=" + ACCESS))
+                .anyMatch(c -> c.startsWith("refresh_token=" + REFRESH));
+    }
+
+    @Test
+    void callback_webLoginWithDevTicketFlagOn_authCookiesKept() {
+        // setup
+        ReflectionTestUtils.setField(controller, "devTicketEnabled", true);
+        when(redirectTargetResolver.canReceiveDevTicket("/devices")).thenReturn(true);
+        when(oauthBffService.handleCallback("code", "st", request))
+                .thenReturn(Mono.just(new OAuthCallbackResult("acme", "/devices", TOKENS, false)));
+
+        // execution
+        ResponseEntity<Void> response = controller.callback("code", "st", request).block();
+
+        // verifications
+        assertThat(location(response)).startsWith("/devices?devTicket=");
+        assertThat(setCookies(response)).anyMatch(c -> c.startsWith("refresh_token=" + REFRESH));
+    }
+
+    @Test
     void shouldNotAppendDevTicketForWebCallbackWhenDevTicketsAreOff() {
         when(oauthBffService.handleCallback("code", "st", request))
                 .thenReturn(Mono.just(new OAuthCallbackResult("acme", "https://acme.openframe.ai/", TOKENS, false)));

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { cn } from '../../utils/cn';
 import { personFirstName } from '../../utils/format';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
@@ -31,9 +32,11 @@ export interface PersonCellProps {
   /**
    * The second line: a job title, an email, a department. Omitted keeps the
    * two-line height with an empty line; `null` or `''` (a value that is
-   * expected but missing) renders a `·` placeholder.
+   * expected but missing) renders a `·` placeholder. Text truncates with a
+   * tooltip; a component (where something came from, as a mark and a name) is
+   * drawn on the same one-line height, so every row keeps one rhythm.
    */
-  secondary?: string | null;
+  secondary?: ReactNode;
   /** Shown when there is no name — "Unassigned", "Unknown", … */
   fallbackName?: string;
   /** Makes the whole cell a button and the name an accent link (e.g. filter by this person). */
@@ -92,11 +95,7 @@ export function PersonCell({
       <SquareAvatar size={scale.avatar} src={avatarUrl ?? undefined} alt={displayName} fallback={displayName} />
       <div className="min-w-0 flex-1">
         {nameLine}
-        {lines === 2 ? (
-          <TruncateText variant="h6" tone="secondary">
-            {secondary === undefined ? ' ' : secondary || '·'}
-          </TruncateText>
-        ) : null}
+        {lines === 2 ? <SecondLine secondary={secondary} /> : null}
       </div>
     </div>
   );
@@ -117,11 +116,34 @@ export function PersonCell({
   );
   // One line: the second line is not drawn, so it is the cell's tooltip.
   return lines === 1 && secondary ? (
-    <FloatingTooltip content={`${displayName} · ${secondary}`} triggerClassName="min-w-0 max-w-full">
+    <FloatingTooltip
+      content={
+        <>
+          {displayName} · {secondary}
+        </>
+      }
+      triggerClassName="min-w-0 max-w-full"
+    >
       {cell}
     </FloatingTooltip>
   ) : (
     cell
+  );
+}
+
+/** The second line: text truncates (`TruncateText`), a component sits on the text's own line height. */
+function SecondLine({ secondary }: { secondary: ReactNode }) {
+  if (secondary === undefined || secondary === null || typeof secondary === 'string') {
+    return (
+      <TruncateText variant="h6" tone="secondary">
+        {secondary === undefined ? ' ' : secondary || '·'}
+      </TruncateText>
+    );
+  }
+  return (
+    <div className="flex h-[1lh] min-w-0 items-center overflow-x-clip whitespace-nowrap text-ods-text-secondary text-h6">
+      {secondary}
+    </div>
   );
 }
 
@@ -151,7 +173,7 @@ export interface PeopleCellPerson {
   name?: string | null;
   avatarUrl?: string | null;
   /** The single-person second line — see `PersonCellProps.secondary`. */
-  secondary?: string | null;
+  secondary?: ReactNode;
 }
 
 export interface PeopleCellProps {

@@ -38,6 +38,7 @@ export const BRAND_PRODUCT_NAMES = {
   codeReview: `${BRAND_NAME} Code Review`,
   codeGraph: `${BRAND_NAME} Code Graph`,
   codeDocumentation: `${BRAND_NAME} Code Documentation`,
+  preview: `${BRAND_NAME} Preview`,
 } as const;
 
 /** A hub's full name: the company name and the hub's own ("flamingo Coding Hub"). */

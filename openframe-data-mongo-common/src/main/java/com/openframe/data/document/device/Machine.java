@@ -91,6 +91,9 @@ public class Machine implements TenantScoped {
     private DeviceLock lock;
     private EnrolledVia enrolledVia;
     private DeviceWipe wipe;
+    // Windows MDM enrollment as Fleet last reported it; null until the enrollment sync reads the PC
+    private DeviceMdmEnrollment mdmEnrollment;
+    private DeviceDiskEncryption diskEncryption;
 
     @Version
     private Long version;
@@ -105,5 +108,33 @@ public class Machine implements TenantScoped {
 
     public boolean isManagedWindows() {
         return DeviceStatus.CONNECTED.contains(this.getStatus()) && this.getOsType() == OsType.WINDOWS;
+    }
+
+    public boolean isLockPending() {
+        return lock != null && lock.isPending();
+    }
+
+    public boolean isLocked() {
+        return lock != null && lock.isLocked();
+    }
+
+    public boolean isWipePending() {
+        return wipe != null && wipe.isPending();
+    }
+
+    public boolean isWiped() {
+        return wipe != null && wipe.isWiped();
+    }
+
+    public boolean hasPendingMdmAction() {
+        return isLockPending() || isWipePending();
+    }
+
+    public boolean isMdmManaged() {
+        return mdmEnrollment != null && mdmEnrollment.isManaged();
+    }
+
+    public boolean hasRecoveryKeyStored() {
+        return diskEncryption != null && diskEncryption.isRecoveryKeyStored();
     }
 }
