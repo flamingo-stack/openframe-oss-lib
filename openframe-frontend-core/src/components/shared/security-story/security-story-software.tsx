@@ -8,7 +8,7 @@ import { StoryNamedLink } from './security-story-named-link';
 
 /**
  * "The software with the problem": each product the story is about (the one a reader checks they run), its
- * open-source alternatives, and the margin report.
+ * open-source alternatives, and the margin report when the host names one (`marginReportHref`).
  */
 export function StorySoftware({
   software,
@@ -33,8 +33,9 @@ export function StorySoftware({
                   <StoryNamedLink name={a.name} url={a.url} />
                 </span>
               ))}
-              . Most companies do not switch over one incident; if you are reviewing this software anyway, the margin
-              report shows what switching would save.
+              .
+              {marginReportHref &&
+                ' Most companies do not switch over one incident; if you are reviewing this software anyway, the margin report shows what switching would save.'}
             </P>
           ) : (
             <P size="h4" tone="secondary">
