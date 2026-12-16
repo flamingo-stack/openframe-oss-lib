@@ -114,7 +114,8 @@ public class OsUpdateInstallDispatchService {
     }
 
     private static boolean isAllowedToPolicy(OsUpdate osUpdate, Instant releasedBefore) {
-        if (osUpdate == null || osUpdate.getSkippedAt() != null || isRefusedByTheAgent(osUpdate)) {
+        boolean notSendable = osUpdate == null || osUpdate.getSkippedAt() != null || isRefusedByTheAgent(osUpdate);
+        if (notSendable) {
             return false;
         }
         Instant publishedAt = osUpdate.getPublishedAt();

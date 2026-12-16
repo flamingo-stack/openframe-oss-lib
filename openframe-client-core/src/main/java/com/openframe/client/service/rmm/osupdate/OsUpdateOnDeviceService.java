@@ -217,7 +217,9 @@ public class OsUpdateOnDeviceService {
     public void applyInstallResult(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage,
                                    Instant receivedAt) {
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
-        if (outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED || isRefusal(osUpdateInstallResultMessage)) {
+        boolean didNotStart = outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED
+                || isRefusal(osUpdateInstallResultMessage);
+        if (didNotStart) {
             closeNotStarted(machineId, osUpdateInstallResultMessage, receivedAt);
             return;
         }
