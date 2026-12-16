@@ -33,6 +33,7 @@ public class OsUpdateRestartDeliverySpec implements DeliverySpec<OsUpdateRestart
                 .requestId(seed.getRequestId())
                 .mode(seed.getMode())
                 .countdownSeconds(seed.getCountdownSeconds())
+                .validUntil(seed.getValidUntil())
                 .build();
         return DeliveryRequest.<OsUpdateRestartMessage>builder()
                 .type(DeliveryType.OS_UPDATE_RESTART)
@@ -40,6 +41,7 @@ public class OsUpdateRestartDeliverySpec implements DeliverySpec<OsUpdateRestart
                 .machineId(seed.getMachineId())
                 .payload(message)
                 .offlineBehavior(seed.getOfflineBehavior())
+                .reconnectWindowSeconds(seed.getReconnectWindowSeconds())
                 .build();
     }
 

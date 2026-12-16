@@ -21,6 +21,10 @@ import java.util.stream.Collectors;
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 public class OsUpdatePolicyDeviceChecker {
 
+    // WARNING: the one rule of which machine is gone for OS update policies: the counts, the assignable devices query
+    // (by the ids of the machines in these statuses) and the save of a policy all go through it.
+    public static final Set<DeviceStatus> GONE_STATUSES = DeviceStatus.FROZEN;
+
     public List<String> selectAssignableMachineIds(Collection<DeviceOsState> deviceOsStates) {
         return deviceOsStates.stream()
                 .filter(deviceOsState -> isAssignable(true, deviceOsState))
@@ -32,7 +36,7 @@ public class OsUpdatePolicyDeviceChecker {
                                                         Collection<Machine> machines,
                                                         Collection<DeviceOsState> deviceOsStates) {
         Set<String> existingMachineIds = machines.stream()
-                .filter(machine -> machine.getStatus() != DeviceStatus.DELETED)
+                .filter(machine -> !GONE_STATUSES.contains(machine.getStatus()))
                 .map(Machine::getMachineId)
                 .collect(Collectors.toSet());
         Map<String, DeviceOsState> deviceOsStateByMachineId = deviceOsStates.stream()
@@ -50,7 +54,7 @@ public class OsUpdatePolicyDeviceChecker {
 
     // WARNING: the one rule of which device a policy can take; the assignable devices query and the save of a
     // policy both go through it, so a change of the rule goes here and nowhere else. The query passes
-    // deviceExists = true: the device listing drops deleted machines itself.
+    // deviceExists = true: OsUpdatePolicyService drops the OS states of gone machines before.
     private boolean isAssignable(boolean deviceExists, DeviceOsState deviceOsState) {
         return deviceExists
                 && deviceOsState != null

@@ -1,9 +1,11 @@
 package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
@@ -11,6 +13,8 @@ import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -50,6 +54,7 @@ public class OsUpdateInstallDispatchService {
     private final OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
+    private final MachineRepository machineRepository;
     private final DeliveryRouter deliveryRouter;
     private final DeliveryProperties deliveryProperties;
     private final TenantIdProvider tenantIdProvider;
@@ -64,9 +69,9 @@ public class OsUpdateInstallDispatchService {
 
     // machineId null = more than one device was asked.
     public List<OsUpdateIdentifiersOfMachine> findSendable(List<OsUpdateIdentifiersOfMachine> waiting,
-                                                           boolean driversLeftOut, String machineId) {
-        Predicate<OsUpdate> allowedOsUpdate = osUpdate -> isAllowedToTechnician(osUpdate, driversLeftOut);
-        List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, allowedOsUpdate);
+                                                           String machineId) {
+        List<OsUpdateIdentifiersOfMachine> allowed =
+                findAllowed(waiting, OsUpdateInstallDispatchService::isAllowedToTechnician);
         List<OsUpdateInstallRequestDevice> commandsOnTheWay = findCommandsOnTheWay(machineId);
         return findReachableNotOnTheWay(allowed, commandsOnTheWay);
     }
@@ -101,21 +106,30 @@ public class OsUpdateInstallDispatchService {
         return dispatch(requestId, createdAt, commands, machineId -> osUpdatePolicy);
     }
 
-    private static boolean isAllowedToTechnician(OsUpdate osUpdate, boolean driversLeftOut) {
+    private static boolean isAllowedToTechnician(OsUpdate osUpdate) {
         if (osUpdate == null) {
             return true;
         }
-        boolean leftOutDriver = driversLeftOut && osUpdate.getUpdateType() == OsUpdateType.DRIVER;
-        return osUpdate.getSkippedAt() == null && !leftOutDriver;
+        return osUpdate.getSkippedAt() == null && !isRefusedByTheAgent(osUpdate);
     }
 
     private static boolean isAllowedToPolicy(OsUpdate osUpdate, Instant releasedBefore) {
-        if (osUpdate == null || osUpdate.getSkippedAt() != null || osUpdate.getUpdateType() == OsUpdateType.DRIVER) {
+        boolean notSendable = osUpdate == null || osUpdate.getSkippedAt() != null || isRefusedByTheAgent(osUpdate);
+        if (notSendable) {
             return false;
         }
         Instant publishedAt = osUpdate.getPublishedAt();
         Instant releasedAt = publishedAt == null ? osUpdate.getFirstSeenAt() : publishedAt;
         return releasedAt != null && releasedAt.isBefore(releasedBefore);
+    }
+
+    // WARNING: the agent never installs these (os_updates/update/plan.rs of the client) and refuses every command
+    // that names them; a change of its rule goes here too.
+    private static boolean isRefusedByTheAgent(OsUpdate osUpdate) {
+        return osUpdate.getUpdateType() == OsUpdateType.DRIVER
+                || osUpdate.getClassification() == OsUpdateClassification.OS_VERSION
+                || Boolean.TRUE.equals(osUpdate.getBrowseOnly())
+                || Boolean.TRUE.equals(osUpdate.getCanRequestUserInput());
     }
 
     private List<OsUpdateIdentifiersOfMachine> findAllowed(List<OsUpdateIdentifiersOfMachine> waiting,
@@ -156,11 +170,23 @@ public class OsUpdateInstallDispatchService {
             return !identifiersOnTheWay.contains(identifier);
         });
         Set<String> notOnTheWayMachineIds = toMachineIds(notOnTheWay);
+        Set<String> connectedMachineIds = findConnectedMachineIds(notOnTheWayMachineIds);
         Set<String> reachableMachineIds =
-                deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, notOnTheWayMachineIds);
+                deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, connectedMachineIds);
         return notOnTheWay.stream()
                 .filter(notOnTheWayOfMachine -> reachableMachineIds.contains(notOnTheWayOfMachine.getMachineId()))
                 .toList();
+    }
+
+    // WARNING: an archived or a pending-deletion device keeps its OS rows and its policy: only the status of the
+    // machine tells it gets no command. OFFLINE is connected: the delivery waits for the device.
+    private Set<String> findConnectedMachineIds(Set<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return Set.of();
+        }
+        return machineRepository.findMachineIdsByMachineIdInAndStatusIn(machineIds, DeviceStatus.CONNECTED).stream()
+                .map(MachineIdView::getMachineId)
+                .collect(Collectors.toSet());
     }
 
     // A device with no identifier left is dropped.

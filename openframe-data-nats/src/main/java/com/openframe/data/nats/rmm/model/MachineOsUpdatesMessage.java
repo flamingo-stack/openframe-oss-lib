@@ -87,6 +87,7 @@ public class MachineOsUpdatesMessage {
         private String rebootBehavior;
         private Boolean browseOnly;
         private String updateType;
+        private Boolean canRequestUserInput;
     }
 
     @Data
