@@ -53,6 +53,29 @@ class WindowsProfileStatusRowTest {
     }
 
     @Test
+    void read_incrementalBackfill_keepsTheBinlogPositionAndSnapshotFlag() {
+        // setup
+        String row = "{\"team_id\":12,\"host_id\":31,\"profile_uuid\":\"%s\","
+                + "\"operation_type\":\"install\",\"status\":\"verified\"}";
+        CommonDebeziumMessage live = message("u", true, 454, 0, row);
+        CommonDebeziumMessage recovered = message("r", true, 455, 0, row);
+        CommonDebeziumMessage initial = message("r", true, 455, 0, row);
+        recovered.getPayload().getSource().setSnapshot("incremental");
+        initial.getPayload().getSource().setSnapshot("last");
+
+        // execution
+        WindowsProfileStatusRow update = WindowsProfileStatusRow.read(live).orElseThrow();
+        WindowsProfileStatusRow recovery = WindowsProfileStatusRow.read(recovered).orElseThrow();
+        WindowsProfileStatusRow bootstrap = WindowsProfileStatusRow.read(initial).orElseThrow();
+
+        // verifications
+        assertThat(recovery.isSnapshot()).isTrue();
+        assertThat(recovery.getSourcePosition()).isGreaterThan(update.getSourcePosition())
+                .endsWith(":0000000000000000455:0000000000");
+        assertThat(bootstrap.getSourcePosition()).isEqualTo("snapshot");
+    }
+
+    @Test
     void read_unattributedStatusAndNonSnapshotWithoutPosition_areRejected() {
         // setup
         CommonDebeziumMessage ambiguous = message("u", true, 455, 0,

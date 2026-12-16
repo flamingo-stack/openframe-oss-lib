@@ -13,6 +13,7 @@ import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceState;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.ProfileListRow;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.ProfileResults;
+import com.openframe.api.service.shared.FailedFirstPages;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.UnauthorizedException;
@@ -43,6 +44,7 @@ import java.util.function.Function;
 import static com.openframe.api.service.mdm.WindowsMdmProfileReader.SELECTED_ORGANIZATIONS;
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 import static com.openframe.api.support.CurrentPrincipalSupport.requireTenantId;
+import static org.springframework.util.StringUtils.hasText;
 import static com.openframe.graphql.relay.NodeType.MACHINE;
 import static com.openframe.graphql.relay.NodeType.ORGANIZATION;
 import static com.openframe.graphql.relay.NodeType.TICKET_STATUS_DEFINITION;
@@ -54,9 +56,8 @@ import static com.openframe.graphql.relay.NodeType.USER;
 @RequiredArgsConstructor
 public class WindowsMdmProfileDashboardService {
 
-    private static final int MIN_PAGE_SIZE = 1;
     private static final int DEFAULT_PAGE_SIZE = 25;
-    private static final int MAX_PAGE_SIZE = 100;
+    private static final String PROFILE_DEVICES = "profile devices";
 
     private final WindowsMdmProfileService profiles;
     private final WindowsMdmProfileReader reader;
@@ -116,12 +117,25 @@ public class WindowsMdmProfileDashboardService {
 
     public Connection<DeviceState> getWindowsProfileDevicePage(
             String profileId, List<WindowsProfileStatus> statuses, Integer first, String after, AuthPrincipal principal) {
+        return getWindowsProfileDevicePage(profileId, List.of(), statuses, first, after, principal);
+    }
+
+    public Connection<DeviceState> getWindowsProfileDevicePage(
+            String profileId, List<String> organizationIds, List<WindowsProfileStatus> statuses, Integer first,
+            String after, AuthPrincipal principal) {
         requireProfileAccess(principal);
-        String cursor = decodeDevicePageCursor(after);
-        int size = resolveDevicePageSize(first);
-        List<DeviceState> matching = reader.devicesPage(profileId, statuses, cursor, size + 1);
+        String position = FailedFirstPages.position(after, WindowsMdmProfileReader.INVALID_DEVICE_CURSOR);
+        int size = FailedFirstPages.pageSize(first, DEFAULT_PAGE_SIZE, PROFILE_DEVICES);
+        List<DeviceState> matching = reader.devicesPage(profileId, organizationIds, statuses, position, size + 1);
         List<Edge<DeviceState>> edges = matching.stream().limit(size).map(WindowsMdmProfileDashboardService::toDeviceResultEdge).toList();
-        return new DefaultConnection<>(edges, devicePageInfo(edges, cursor != null, matching.size() > size));
+        boolean hasPreviousPage = hasText(position);
+        return new DefaultConnection<>(edges, devicePageInfo(edges, hasPreviousPage, matching.size() > size));
+    }
+
+    public int countWindowsProfileDevices(String profileId, List<String> organizationIds,
+                                          List<WindowsProfileStatus> statuses, AuthPrincipal principal) {
+        requireProfileAccess(principal);
+        return reader.countDevices(profileId, organizationIds, statuses);
     }
 
     public Profile createWindowsProfile(CreateInput input, AuthPrincipal principal) {
@@ -212,22 +226,6 @@ public class WindowsMdmProfileDashboardService {
             return info.startCursor(edges.getFirst().getCursor()).endCursor(edges.getLast().getCursor()).build();
         }
         return info.build();
-    }
-
-    private static String decodeDevicePageCursor(String after) {
-        String cursor = CursorCodec.decode(after);
-        if (after != null && cursor == null) {
-            throw new BadRequestException("Invalid MDM profile device cursor");
-        }
-        return cursor;
-    }
-
-    private static int resolveDevicePageSize(Integer first) {
-        int size = first == null ? DEFAULT_PAGE_SIZE : first;
-        if (size < MIN_PAGE_SIZE || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("Request between " + MIN_PAGE_SIZE + " and " + MAX_PAGE_SIZE + " profile devices");
-        }
-        return size;
     }
 
     private static Edge<DeviceState> toDeviceResultEdge(DeviceState row) {

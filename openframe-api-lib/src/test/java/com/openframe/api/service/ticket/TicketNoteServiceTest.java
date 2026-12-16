@@ -45,6 +45,19 @@ class TicketNoteServiceTest {
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
     @Test
+    void saveSystemNote_noteWithItsOwnId_savedAsGiven() {
+        // setup
+        TicketNote note = TicketNote.builder().id(NOTE_ID).ticketId(TICKET_ID).content(OLD_TEXT).build();
+        when(noteRepository.save(note)).thenReturn(note);
+
+        // execution
+        TicketNote saved = service.saveSystemNote(note);
+
+        // verifications
+        assertThat(saved).isSameAs(note);
+    }
+
+    @Test
     void updateNote_newContent_storesTheEvent() {
         TicketNote note = existingNote();
         runsTheAuditedWork();

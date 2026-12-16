@@ -22,7 +22,9 @@ import com.openframe.client.service.agentregistration.MachineIdGenerator;
 import com.openframe.client.service.agentregistration.OrganizationIdResolver;
 import com.openframe.client.service.agentregistration.RegistrationTagAssignmentService;
 import com.openframe.client.service.agentregistration.processor.AgentRegistrationProcessor;
+import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
+import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DirectorySource;
@@ -268,14 +270,17 @@ class MachineFieldLevelWritesIT {
         private static AgentRegistrationService registrationService(MachineRepository machines) {
             OrganizationIdResolver organizations = mock(OrganizationIdResolver.class);
             when(organizations.resolve("org-2")).thenReturn("org-2");
+            AgentRegistrationSecretValidator secretValidator = mock(AgentRegistrationSecretValidator.class);
+            when(secretValidator.validate("initial-key")).thenReturn(new RegistrationCredential.TenantKey("secret-1"));
             return new AgentRegistrationService(knownClient(true), machines, machineWriter, organizations,
-                    mock(AgentRegistrationSecretValidator.class), mock(ClientSecretValidator.class),
+                    secretValidator, mock(ClientSecretValidator.class),
                     mock(AgentSecretGenerator.class), mock(PasswordEncoder.class), mock(MachineIdGenerator.class),
                     mock(AgentRegistrationToolInstallationService.class), mock(AgentRegistrationProcessor.class),
                     mock(RegistrationTagAssignmentService.class), mock(InstalledAgentService.class),
                     mock(ToolConnectionService.class), mock(AgentRegistrationClientFeatureFlagsService.class),
                     mock(AgentRegistrationClientUpdateService.class), mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-                    mock(AuditRecorder.class, CALLS_REAL_METHODS), mock(DeletedMachineCleanup.class));
+                    mock(AuditRecorder.class, CALLS_REAL_METHODS), mock(DeletedMachineCleanup.class),
+                    mock(RegistrationTicketService.class));
         }
 
         private static OAuthClientRepository knownClient(boolean concurrentWriteAfterTheRead) {

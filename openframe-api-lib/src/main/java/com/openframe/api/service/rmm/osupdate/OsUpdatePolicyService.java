@@ -303,6 +303,7 @@ public class OsUpdatePolicyService {
         List<String> machineIds = mergeMachineIds(givenMachineIds, allAssignableMachineIds);
         String id = savedOsUpdatePolicy.getId();
         osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds);
+        osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(savedOsUpdatePolicy, storedMachineIds);
         return osUpdatePolicyResponseMapper.toResponse(savedOsUpdatePolicy, machineIds);
     }
 
@@ -324,7 +325,8 @@ public class OsUpdatePolicyService {
         String tenantId = tenantIdProvider.getTenantId();
         List<DeviceOsState> deviceOsStates =
                 deviceOsStateRepository.findByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
-        return osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates);
+        List<DeviceOsState> deviceOsStatesOfExistingDevices = keepOfExistingDevices(deviceOsStates);
+        return osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStatesOfExistingDevices);
     }
 
     // Each device once: a device of machineIds can match Add All Devices as well.
@@ -362,15 +364,27 @@ public class OsUpdatePolicyService {
         osUpdatePolicyValidator.validate(withTheAddedDevices);
     }
 
-    // WARNING: deleted devices are not filtered out here: deleting a device removes its OS state
-    // (DeletedMachineCleanup). No organization = the devices of every organization.
+    // No organization = the devices of every organization.
     private List<DeviceOsState> findWindowsDeviceOsStates(List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
-        if (CollectionUtils.isEmpty(organizationIds)) {
-            return deviceOsStateRepository.findByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
-        }
-        return deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
-                tenantId, OsPlatform.WINDOWS, organizationIds);
+        List<DeviceOsState> deviceOsStates = CollectionUtils.isEmpty(organizationIds)
+                ? deviceOsStateRepository.findByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS)
+                : deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
+                        tenantId, OsPlatform.WINDOWS, organizationIds);
+        return keepOfExistingDevices(deviceOsStates);
+    }
+
+    // WARNING: an archived or pending-deletion device keeps its OS state, and a deleted one can get it back from a
+    // report that raced the delete: only the status of the machine leaves them out.
+    private List<DeviceOsState> keepOfExistingDevices(List<DeviceOsState> deviceOsStates) {
+        List<String> machineIds = deviceOsStates.stream()
+                .map(DeviceOsState::getMachineId)
+                .toList();
+        Set<String> goneMachineIds =
+                deviceService.findMachineIdsWithStatusIn(machineIds, OsUpdatePolicyDeviceChecker.GONE_STATUSES);
+        return deviceOsStates.stream()
+                .filter(deviceOsState -> !goneMachineIds.contains(deviceOsState.getMachineId()))
+                .toList();
     }
 
     private static boolean isEnabledPolicy(OsUpdatePolicy osUpdatePolicy) {

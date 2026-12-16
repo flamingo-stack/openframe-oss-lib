@@ -1,6 +1,7 @@
 package com.openframe.data.repository.ticket;
 
 import com.openframe.data.document.ticket.TicketCreationSource;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
 import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
@@ -42,6 +43,9 @@ class TicketRepositoryOperationsFilterTest {
     private static final String ESCALATED_BY_USER = "escalatedByUser";
     private static final String HAS_PENDING_APPROVAL = "hasPendingApproval";
     private static final String CREATION_SOURCE = "creationSource";
+    private static final String TYPE = "type";
+    private static final String EXTERNAL_SYSTEM = "externalRef.system";
+    private static final String EXTERNAL_ID = "externalRef.externalId";
     private static final String OWNER_MACHINE_ID = "owner.machineId";
     private static final String OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String REQUESTER_ACCOUNT_ID = "requester.accountId";
@@ -508,5 +512,114 @@ class TicketRepositoryOperationsFilterTest {
 
         // verifications
         assertThat(query).contains("e2e-search-42", OWNER_MACHINE_ID, REQUESTER_ACCOUNT_ID, "account-1");
+    }
+
+    @Test
+    void buildTicketQuery_typesIncident_inClauseWithIncidentOnly() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().types(List.of(TicketType.INCIDENT)).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(typesIn(query)).containsExactly(TicketType.INCIDENT);
+    }
+
+    @Test
+    void buildTicketQuery_typesSupportRequest_inClauseAlsoMatchesTicketsWithoutType() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().types(List.of(TicketType.SUPPORT_REQUEST)).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(typesIn(query)).containsExactlyInAnyOrder(TicketType.SUPPORT_REQUEST, null);
+    }
+
+    @Test
+    void buildTicketQuery_bothTypes_inClauseMatchesEveryTicket() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder()
+                .types(List.of(TicketType.INCIDENT, TicketType.SUPPORT_REQUEST))
+                .build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(typesIn(query)).containsExactlyInAnyOrder(TicketType.INCIDENT, TicketType.SUPPORT_REQUEST, null);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void buildTicketQuery_typesNullOrEmpty_noNarrowing(List<TicketType> types) {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().types(types).build();
+        TicketQueryFilter incidents = TicketQueryFilter.builder().types(List.of(TicketType.INCIDENT)).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+        Document incidentQuery = repository.buildTicketQuery(incidents, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKey(TYPE);
+        assertThat(incidentQuery).containsKey(TYPE);
+    }
+
+    @Test
+    void buildTicketQuery_externalRef_matchesSystemAndId() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().externalSystem("halo").externalId("48213").build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(EXTERNAL_SYSTEM, "halo").containsEntry(EXTERNAL_ID, "48213");
+    }
+
+    @Test
+    void buildTicketQuery_noExternalRef_noNarrowing() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKeys(EXTERNAL_SYSTEM, EXTERNAL_ID);
+    }
+
+    @Test
+    void buildTicketQuery_updatedFrom_editedOrActiveFromThatTime() {
+        // setup
+        Instant from = Instant.parse("2026-12-10T12:00:00Z");
+        TicketQueryFilter filter = TicketQueryFilter.builder().updatedFrom(from).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query.getList("$or", Document.class)).containsExactlyInAnyOrder(
+                new Document("updatedAt", new Document("$gte", from)),
+                new Document("lastActivityAt", new Document("$gte", from)));
+    }
+
+    @Test
+    void buildTicketQuery_noUpdatedFrom_noNarrowing() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKeys("$or", "updatedAt", "lastActivityAt");
+    }
+
+    private static Collection<Object> typesIn(Document query) {
+        return query.get(TYPE, Document.class).get("$in", Collection.class);
     }
 }

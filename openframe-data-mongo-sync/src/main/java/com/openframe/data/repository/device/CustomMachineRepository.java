@@ -65,6 +65,8 @@ public interface CustomMachineRepository {
     /** Reserves the eligible devices for a software assignment without publishing inventory changes. */
     long reserveForSoftwareAssignments(String tenantId, Collection<String> machineIds, Collection<DeviceStatus> managedStatuses);
 
+    long countWindowsInMdm(String tenantId);
+
     boolean isSortableField(String field);
 
     String getDefaultSortField();

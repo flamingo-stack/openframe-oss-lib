@@ -17,6 +17,7 @@ import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
+import com.openframe.data.service.mdm.WindowsMdmMachines;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
@@ -1013,4 +1014,10 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         return new Criteria().orOperator(anyManageable.toArray(new Criteria[0]));
     }
 
+
+    @Override
+    public long countWindowsInMdm(String tenantId) {
+        Criteria inMdm = WindowsMdmMachines.inMdm(tenantId);
+        return mongoTemplate.count(Query.query(inMdm), Machine.class);
+    }
 }

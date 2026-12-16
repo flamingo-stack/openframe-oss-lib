@@ -42,11 +42,12 @@ public class WindowsProfileStatusProjector {
 
     private void updateProjection(WindowsProfileStatusUpdate update, String machineId,
                                   WindowsProfileDeviceStatus stored) {
-        if (isReplay(update, stored)) {
-            replayProjection(update, machineId, stored);
+        int precedence = comparePrecedence(update, stored);
+        if (precedence < 0) {
             return;
         }
-        if (isOlder(update, stored)) {
+        if (precedence == 0) {
+            replayProjection(update, machineId, stored);
             return;
         }
         mapper.updateProjectionMetadata(update, resolveMachineLink(update, machineId, stored), stored);
@@ -144,21 +145,18 @@ public class WindowsProfileStatusProjector {
         }
     }
 
-    private static boolean isReplay(WindowsProfileStatusUpdate update, WindowsProfileDeviceStatus stored) {
-        return stored.getSourcePosition().equals(update.getSourcePosition());
-    }
-
-    private static boolean isOlder(WindowsProfileStatusUpdate update, WindowsProfileDeviceStatus stored) {
-        return update.isSnapshot() || !stored.isSnapshot()
-                && compareSourcePositions(stored.getSourcePosition(), update.getSourcePosition()) > 0;
-    }
-
-    private static int compareSourcePositions(String storedPosition, String incomingPosition) {
-        String storedOffset = binlogOrderKey(storedPosition);
-        String incomingOffset = binlogOrderKey(incomingPosition);
-        if (storedOffset != null && incomingOffset != null) {
-            return storedOffset.compareTo(incomingOffset);
+    private static int comparePrecedence(WindowsProfileStatusUpdate update, WindowsProfileDeviceStatus stored) {
+        String incomingOffset = binlogOrderKey(update.getSourcePosition());
+        String storedOffset = binlogOrderKey(stored.getSourcePosition());
+        boolean incomingBootstrap = update.isSnapshot() && incomingOffset == null;
+        boolean storedBootstrap = stored.isSnapshot() && storedOffset == null;
+        boolean hasBootstrap = incomingBootstrap || storedBootstrap;
+        if (hasBootstrap) {
+            return Boolean.compare(storedBootstrap, incomingBootstrap);
         }
-        return storedPosition.compareTo(incomingPosition);
+        int order = incomingOffset != null && storedOffset != null
+                ? incomingOffset.compareTo(storedOffset)
+                : update.getSourcePosition().compareTo(stored.getSourcePosition());
+        return order != 0 ? order : Boolean.compare(stored.isSnapshot(), update.isSnapshot());
     }
 }
