@@ -592,6 +592,33 @@ class TicketRepositoryOperationsFilterTest {
         assertThat(query).doesNotContainKeys(EXTERNAL_SYSTEM, EXTERNAL_ID);
     }
 
+    @Test
+    void buildTicketQuery_updatedFrom_editedOrActiveFromThatTime() {
+        // setup
+        Instant from = Instant.parse("2026-12-10T12:00:00Z");
+        TicketQueryFilter filter = TicketQueryFilter.builder().updatedFrom(from).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query.getList("$or", Document.class)).containsExactlyInAnyOrder(
+                new Document("updatedAt", new Document("$gte", from)),
+                new Document("lastActivityAt", new Document("$gte", from)));
+    }
+
+    @Test
+    void buildTicketQuery_noUpdatedFrom_noNarrowing() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKeys("$or", "updatedAt", "lastActivityAt");
+    }
+
     private static Collection<Object> typesIn(Document query) {
         return query.get(TYPE, Document.class).get("$in", Collection.class);
     }

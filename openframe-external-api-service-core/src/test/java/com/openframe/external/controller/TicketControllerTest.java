@@ -1160,4 +1160,25 @@ class TicketControllerTest {
 
         verifyNoInteractions(ticketService);
     }
+
+    @Test
+    void list_updatedFrom_passedToTheFilter() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        stubEmptyPage(principal);
+
+        mockMvc.perform(get(BASE).param("updatedFrom", "2026-12-10T12:00:00Z"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<TicketFilterInput> filter = ArgumentCaptor.forClass(TicketFilterInput.class);
+        verify(ticketService).getTickets(same(principal), filter.capture(), any(), any(), any());
+        assertEquals(Instant.parse("2026-12-10T12:00:00Z"), filter.getValue().getUpdatedFrom());
+    }
+
+    @Test
+    void list_updatedFromNotADateTime_400() throws Exception {
+        mockMvc.perform(get(BASE).param("updatedFrom", "yesterday"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(ticketService);
+    }
 }

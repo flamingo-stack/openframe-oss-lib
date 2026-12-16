@@ -29,6 +29,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.query.Query;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -287,6 +288,24 @@ class TicketServiceExternalRefTest {
         verify(ticketRepository).buildTicketQuery(filter.capture(), any(), any(), any());
         assertThat(filter.getValue().getExternalSystem()).isEqualTo("halo");
         assertThat(filter.getValue().getExternalId()).isEqualTo("48213");
+    }
+
+    @Test
+    void getTickets_updatedFrom_passedToTheQuery() {
+        // setup
+        Instant from = Instant.parse("2026-12-10T12:00:00Z");
+        Query query = new Query();
+        when(ticketRepository.buildTicketQuery(any(), any(), any(), any())).thenReturn(query);
+        when(ticketRepository.findTicketsWithCursor(eq(query), any(), anyBoolean(), anyInt(), any(), any()))
+                .thenReturn(List.of());
+
+        // execution
+        service.getTickets(admin, TicketFilterInput.builder().updatedFrom(from).build(), null, null, null);
+
+        // verifications
+        ArgumentCaptor<TicketQueryFilter> filter = ArgumentCaptor.forClass(TicketQueryFilter.class);
+        verify(ticketRepository).buildTicketQuery(filter.capture(), any(), any(), any());
+        assertThat(filter.getValue().getUpdatedFrom()).isEqualTo(from);
     }
 
     @Test
