@@ -1,9 +1,9 @@
 /**
- * The sections of the `/` menu, in the order the menu shows them: what acts on your own things first, then what reads
- * the knowledge base, then what is about the chat itself. The server names each command's section; the menu draws a
+ * The sections of the `/` menu, in the order the menu shows them: what acts on your own things first, then what looks
+ * one of them up, then what reads the knowledge base, then what is about the chat itself. The server names each command's section; the menu draws a
  * heading where the section changes and leaves out a section with no command.
  */
-export const SLASH_COMMAND_SECTIONS = ['playbooks', 'actions', 'knowledge', 'general'] as const;
+export const SLASH_COMMAND_SECTIONS = ['playbooks', 'actions', 'lookups', 'knowledge', 'general'] as const;
 
 export type SlashCommandSection = (typeof SLASH_COMMAND_SECTIONS)[number];
 
@@ -11,6 +11,7 @@ export type SlashCommandSection = (typeof SLASH_COMMAND_SECTIONS)[number];
 export const SLASH_COMMAND_SECTION_LABELS: Record<SlashCommandSection, string> = {
   playbooks: 'Playbooks',
   actions: 'Actions',
+  lookups: 'Look up',
   knowledge: 'Knowledge base',
   general: 'General',
 };
