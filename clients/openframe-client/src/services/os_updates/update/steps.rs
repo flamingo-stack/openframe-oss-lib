@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::plan::{next_batch, screen, Candidate, Screened};
 use super::{InstallOutcome, InstallReport, InstallResult, Skip, UpdateError, UpdateState};
@@ -11,6 +11,23 @@ use crate::platform::os_updates::windows::{
     WU_E_OPERATIONINPROGRESS, WU_E_UH_NEEDANOTHERDOWNLOAD,
 };
 use crate::utils::in_progress::InProgressGuard;
+
+/// Whether Windows waits for a restart, on a device the agent manages.
+pub(super) fn restart_needed(session: &mut dyn UpdateSession) -> Result<bool, UpdateError> {
+    let gate = session.gate();
+    if let Manageability::NotManageable { reasons } = gate.manageability {
+        return Err(if reasons == [NotManageableReason::Unreadable] {
+            UpdateError::Unreadable
+        } else {
+            UpdateError::NotManageable(reasons)
+        });
+    }
+    match gate.reboot_pending {
+        RebootPending::No => Ok(false),
+        RebootPending::Yes => Ok(true),
+        RebootPending::Unknown => Err(UpdateError::Unreadable),
+    }
+}
 
 /// Installs `ids` one batch at a time until each has a result or Windows wants a restart.
 /// `begin` marks the install as running and says whether it may start now. No batch starts
@@ -22,18 +39,13 @@ pub(super) fn install(
     begin: &dyn Fn() -> Option<InProgressGuard>,
     deadline: Instant,
 ) -> Result<InstallReport, UpdateError> {
-    let gate = session.gate();
-    if let Manageability::NotManageable { reasons } = gate.manageability {
-        return Err(if reasons == [NotManageableReason::Unreadable] {
-            UpdateError::Unreadable
-        } else {
-            UpdateError::NotManageable(reasons)
-        });
+    if restart_needed(session)? {
+        return Err(UpdateError::RestartPending);
     }
-    match gate.reboot_pending {
-        RebootPending::No => {}
-        RebootPending::Yes => return Err(UpdateError::RestartPending),
-        RebootPending::Unknown => return Err(UpdateError::Unreadable),
+    match session.lift_pause() {
+        Ok(true) => info!("Updates paused on this device are resumed for the install"),
+        Ok(false) => {}
+        Err(error) => warn!("Paused updates could not be resumed: {error}"),
     }
 
     let mut outcomes = HashMap::new();
@@ -58,6 +70,7 @@ pub(super) fn install(
 
     let mut installed = false;
     let mut restart_required = false;
+    let mut bound_passed = false;
     loop {
         let remaining: Vec<UpdateId> = ids
             .iter()
@@ -106,7 +119,8 @@ pub(super) fn install(
             continue;
         }
         if Instant::now() >= deadline {
-            warn!("The install limit passed; Windows is asked to install no more");
+            warn!("The install bound passed; Windows is asked to install no more");
+            bound_passed = true;
             break;
         }
 
@@ -192,6 +206,8 @@ pub(super) fn install(
 
     let unfinished = if restart_required {
         InstallOutcome::Skipped(Skip::RestartFirst)
+    } else if bound_passed {
+        InstallOutcome::Skipped(Skip::StartBoundPassed)
     } else {
         InstallOutcome::Skipped(Skip::NotAttempted)
     };

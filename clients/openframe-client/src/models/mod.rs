@@ -15,6 +15,9 @@ pub mod machine_timezone_message;
 pub mod openframe_client_info;
 pub mod openframe_client_update_message;
 pub mod os_info_report_message;
+pub mod os_update_install;
+pub mod os_update_restart;
+pub mod os_update_scan;
 pub mod os_version_number;
 pub mod package_adopt;
 pub mod package_adopt_status;
@@ -63,6 +66,16 @@ pub use machine_timezone_message::MachineTimezoneMessage;
 pub use openframe_client_info::OpenFrameClientInfo;
 pub use openframe_client_update_message::OpenFrameClientUpdateMessage;
 pub use os_info_report_message::{OsInfoReportMessage, OS_INFO_KIND};
+pub use os_update_install::{
+    os_update_install_result_subject, OsUpdateInstallMessage, OsUpdateInstallOutcome,
+    OsUpdateInstallResultMessage, OS_UPDATE_INSTALL_KIND, OS_UPDATE_INSTALL_RESULT_KIND,
+};
+pub use os_update_restart::{
+    os_update_restart_status_subject, OsUpdateRestartMessage, OsUpdateRestartMode,
+    OsUpdateRestartState, OsUpdateRestartStatusMessage, OS_UPDATE_RESTART_KIND,
+    OS_UPDATE_RESTART_STATUS_KIND,
+};
+pub use os_update_scan::{OsUpdateScanMessage, OS_UPDATE_SCAN_KIND};
 pub use os_version_number::OsVersionNumber;
 pub use package_adopt::{PackageAdoptMessage, PACKAGE_ADOPT_KIND};
 pub use package_adopt_status::{

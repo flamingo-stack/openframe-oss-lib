@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::str::FromStr;
@@ -158,6 +158,23 @@ pub struct WindowsInventory {
     pub defender: Reading<Option<DefenderFacts>>,
     pub bitlocker: Reading<Option<BitLockerFacts>>,
     pub write_filter: Reading<Option<WriteFilterFacts>>,
+    /// When the agent last ended a user's pause, since it started.
+    pub pause_lifted_at: Option<DateTime<Utc>>,
+}
+
+impl WindowsInventory {
+    /// Until when a user paused updates in Settings: Windows offers none meanwhile.
+    pub fn paused_until(&self) -> Option<DateTime<Utc>> {
+        let settings = self.management.wu_ux_settings.as_ref().ok()?.as_ref()?;
+        ["PauseUpdatesExpiryTime", "PauseQualityUpdatesEndTime"]
+            .iter()
+            .filter_map(|name| match settings.get(*name)? {
+                RegValue::Text(text) => text.parse::<DateTime<Utc>>().ok(),
+                _ => None,
+            })
+            .max()
+            .filter(|until| *until > self.read_at)
+    }
 }
 
 impl WindowsInventory {
@@ -402,6 +419,106 @@ pub struct HistoryWindow {
     pub complete: bool,
     /// Newest first: the window, then the newest OS install before it when the window has none.
     pub entries: Vec<HistoryEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub struct StabilitySignals {
+    pub read_at: DateTime<Utc>,
+    /// Since `HISTORY_WINDOW` before the read, as the install history.
+    pub failures: Failures,
+    /// Windows' own rating of the device, 1 to 10; `None` when it keeps none.
+    pub reliability_index: Reading<Option<f64>>,
+    /// When Windows last started.
+    pub booted_at: Reading<DateTime<Utc>>,
+}
+
+impl StabilitySignals {
+    /// Why the parts that could not be read could not be.
+    pub fn unread(&self) -> Vec<&ReadError> {
+        let failures = &self.failures;
+        [
+            failures.blue_screens.as_ref().err(),
+            failures.unexpected_shutdowns.as_ref().err(),
+            failures.app_crashes.as_ref().err(),
+            failures.system_since.as_ref().err(),
+            failures.application_since.as_ref().err(),
+            self.reliability_index.as_ref().err(),
+            self.booted_at.as_ref().err(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+/// What went wrong on the device since a moment, as the Windows event logs keep it.
+#[derive(Debug, Clone)]
+pub struct Failures {
+    pub blue_screens: Reading<Vec<DateTime<Utc>>>,
+    pub unexpected_shutdowns: Reading<Vec<DateTime<Utc>>>,
+    /// The time and, when the event names it, the program of each crash.
+    pub app_crashes: Reading<Vec<(DateTime<Utc>, Option<String>)>>,
+    /// From when the System log's counts are whole: its oldest event, or later when a count
+    /// was capped; `None` when the log is empty.
+    pub system_since: Reading<Option<DateTime<Utc>>>,
+    pub application_since: Reading<Option<DateTime<Utc>>>,
+}
+
+/// A crash report this long after a power loss is the same blue screen: it is written once the dump
+/// is copied out of the page file.
+const DUMP_WRITTEN: TimeDelta = TimeDelta::hours(1);
+/// Both may be written in one boot, the report first.
+const SAME_BOOT: TimeDelta = TimeDelta::minutes(1);
+/// The two come in either order within this.
+const SAME_CRASH: TimeDelta = TimeDelta::minutes(10);
+
+/// Blue screens and unexpected shutdowns, oldest first, from Kernel-Power 41 (the boot after any
+/// unclean stop, with its BugcheckCode when read) and WER 1001 (a blue screen that left a dump),
+/// both oldest first. A 1001 belongs to the coded 41 of its boot, else to the latest 41 before it. A 41 with a non-zero code is a blue
+/// screen, and so is a 1001 that belongs to no such 41, so one crash counts once; a 41 with neither
+/// is an unexpected shutdown.
+pub fn split_crashes(
+    power_losses: &[(DateTime<Utc>, Option<u32>)],
+    bugcheck_reports: &[DateTime<Utc>],
+) -> (Vec<DateTime<Utc>>, Vec<DateTime<Utc>>) {
+    let coded = |(_, code): &(DateTime<Utc>, Option<u32>)| code.is_some_and(|code| code != 0);
+    let loss_of = |report: &DateTime<Utc>| {
+        let after = |within: TimeDelta, any: bool| {
+            power_losses.iter().position(|loss| {
+                let (at, _) = loss;
+                at > report && *at - *report <= within && (any || coded(loss))
+            })
+        };
+        let before = || {
+            power_losses
+                .iter()
+                .rposition(|(at, _)| at <= report && *report - *at <= DUMP_WRITTEN)
+        };
+        after(SAME_BOOT, false)
+            .or_else(before)
+            .or_else(|| after(SAME_CRASH, true))
+    };
+    let mut blue_screens: Vec<DateTime<Utc>> = power_losses
+        .iter()
+        .filter(|loss| coded(loss))
+        .map(|(at, _)| *at)
+        .collect();
+    let mut reported = HashSet::new();
+    for report in bugcheck_reports {
+        let loss = loss_of(report);
+        if loss.is_none_or(|loss| !coded(&power_losses[loss])) {
+            blue_screens.push(*report);
+            reported.extend(loss);
+        }
+    }
+    blue_screens.sort();
+    let shutdowns = power_losses
+        .iter()
+        .enumerate()
+        .filter(|(index, loss)| !coded(loss) && !reported.contains(index))
+        .map(|(_, (at, _))| *at)
+        .collect();
+    (blue_screens, shutdowns)
 }
 
 #[derive(Debug, Clone, Serialize)]

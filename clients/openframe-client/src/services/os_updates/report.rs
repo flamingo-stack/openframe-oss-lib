@@ -1,20 +1,24 @@
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 
 use super::message::{
-    HistoryEntry, LastOsInstall, ListConfidence, MachineOsUpdatesMessage, OsPlatform,
-    OsProductType, OsUpdateAuthorization, PatchState, ScanState, UpdateItem, UpdateSet,
+    AppCrash, HistoryEntry, LastOsInstall, ListConfidence, MachineOsUpdatesMessage, OsPlatform,
+    OsProductType, OsUpdateAuthorization, PatchState, ScanState, Stability, UpdateItem, UpdateSet,
     UpdateState, WindowsDetails, WindowsUpdateDetails,
 };
 use crate::platform::os_updates::windows::{
-    self, Manageability, SystemFacts, UpdateId, UpdateType, WindowsInventory, HISTORY_WINDOW,
+    self, Manageability, Reading, StabilitySignals, SystemFacts, UpdateId, UpdateType,
+    WindowsInventory, HISTORY_WINDOW,
 };
 
 const FRESH_SCAN: TimeDelta = TimeDelta::hours(48);
 const AGING_SCAN: TimeDelta = TimeDelta::days(7);
+/// A program that crashes in a loop must not swell the report; past it the oldest are left out.
+const MAX_FAILURES: usize = 500;
 
 pub fn report(
     inventory: &WindowsInventory,
     manageability: &Manageability,
+    stability: Option<&StabilitySignals>,
 ) -> MachineOsUpdatesMessage {
     let system = inventory.system.as_ref().ok();
     MachineOsUpdatesMessage {
@@ -28,7 +32,9 @@ pub fn report(
         os_update_authorization: OsUpdateAuthorization::NotRequired,
         manageability: manageability.clone(),
         state: match (manageability, system) {
-            (Manageability::Manageable, Some(system)) => Some(update_state(inventory, system)),
+            (Manageability::Manageable, Some(system)) => {
+                Some(update_state(inventory, system, stability))
+            }
             _ => None,
         },
     }
@@ -66,7 +72,11 @@ fn os_build(system: &SystemFacts) -> String {
     }
 }
 
-fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateState {
+fn update_state(
+    inventory: &WindowsInventory,
+    system: &SystemFacts,
+    stability: Option<&StabilitySignals>,
+) -> UpdateState {
     let last_scan_at = inventory
         .last_scan
         .as_ref()
@@ -89,10 +99,13 @@ fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateSta
             && !update.browse_only
             && !update.is_upgrade()
     });
+    let paused_until = inventory.paused_until();
     UpdateState {
         reboot_pending: inventory.reboot_pending,
         patch_state: match (confidence, behind, scan_state) {
             (ListConfidence::Confirmed, true, _) => PatchState::UpdatesAvailable,
+            // Windows offers nothing while updates are paused.
+            _ if paused_until.is_some() => PatchState::Unknown,
             (ListConfidence::Confirmed, false, ScanState::Fresh | ScanState::Aging) => {
                 PatchState::UpToDate
             }
@@ -105,6 +118,7 @@ fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateSta
             items: applicable.map(|updates| updates.into_iter().map(update_item).collect()),
         },
         last_os_install: last_os_install(inventory),
+        stability: stability.map(self::stability),
         windows: WindowsDetails {
             edition_id: system.edition_id.clone(),
             display_version: system.display_version.clone(),
@@ -115,9 +129,76 @@ fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateSta
             cluster_node: system.cluster_node,
             defender: inventory.defender.as_ref().ok().cloned().flatten(),
             update_services: inventory.management.update_services.as_ref().ok().cloned(),
+            paused_until: paused_until.map(|until| until.trunc_subsecs(0)),
+            pause_lifted_at: inventory.pause_lifted_at.map(|at| at.trunc_subsecs(0)),
             history: history(inventory),
         },
     }
+}
+
+fn stability(signals: &StabilitySignals) -> Stability {
+    let failures = &signals.failures;
+    let whole_from = signals.read_at - HISTORY_WINDOW;
+    let (blue_screens, blue_screens_from) = newest(dates(&failures.blue_screens), |at| at);
+    let (unexpected_shutdowns, shutdowns_from) =
+        newest(dates(&failures.unexpected_shutdowns), |at| at);
+    let (app_crashes, crashes_from) = newest(
+        failures.app_crashes.as_ref().ok().map(|crashes| {
+            crashes
+                .iter()
+                .map(|(at, program)| AppCrash {
+                    at: *at,
+                    program: program.clone(),
+                })
+                .collect()
+        }),
+        |crash| &mut crash.at,
+    );
+    // An empty log holds nothing from before the read.
+    let since = |log: &Reading<Option<DateTime<Utc>>>, kept_from: &[Option<DateTime<Utc>>]| {
+        let log_from = log.as_ref().ok()?.unwrap_or(signals.read_at);
+        let latest = kept_from.iter().flatten().copied().fold(log_from, Ord::max);
+        Some(latest.max(whole_from).trunc_subsecs(0))
+    };
+    Stability {
+        windows_index: signals.reliability_index.as_ref().ok().copied().flatten(),
+        since: since(&failures.system_since, &[blue_screens_from, shutdowns_from]),
+        blue_screens,
+        unexpected_shutdowns,
+        app_crashes_since: since(&failures.application_since, &[crashes_from]),
+        app_crashes,
+        last_boot_at: signals
+            .booted_at
+            .as_ref()
+            .ok()
+            .map(|booted_at| booted_at.trunc_subsecs(0)),
+    }
+}
+
+fn dates(reading: &Reading<Vec<DateTime<Utc>>>) -> Option<Vec<DateTime<Utc>>> {
+    reading.as_ref().ok().cloned()
+}
+
+/// The newest `MAX_FAILURES` of `events`, oldest first, to the second, and the time of the oldest
+/// kept when some were left out.
+fn newest<T>(
+    events: Option<Vec<T>>,
+    at: impl Fn(&mut T) -> &mut DateTime<Utc>,
+) -> (Option<Vec<T>>, Option<DateTime<Utc>>) {
+    let Some(mut events) = events else {
+        return (None, None);
+    };
+    let left_out = events.len().saturating_sub(MAX_FAILURES);
+    let mut kept = events.split_off(left_out);
+    for event in &mut kept {
+        let at = at(event);
+        *at = at.trunc_subsecs(0);
+    }
+    let from = kept
+        .first_mut()
+        .map(|event| *at(event))
+        .filter(|_| left_out > 0);
+    (Some(kept), from)
 }
 
 fn scan_state(now: DateTime<Utc>, last_scan_at: Option<DateTime<Utc>>) -> ScanState {

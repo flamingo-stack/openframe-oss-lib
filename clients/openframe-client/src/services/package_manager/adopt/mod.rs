@@ -275,7 +275,7 @@ impl Shared {
                         &event.event_id,
                         bytes,
                     )
-                    .await
+                    .await;
             }
             Err(e) => error!("Cannot serialize a package adoption status event: {:#}", e),
         }

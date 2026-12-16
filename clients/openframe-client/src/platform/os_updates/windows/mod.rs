@@ -14,7 +14,11 @@ mod cim;
 #[cfg(target_os = "windows")]
 mod defender;
 #[cfg(target_os = "windows")]
+mod event_log;
+#[cfg(target_os = "windows")]
 mod machine;
+#[cfg(target_os = "windows")]
+mod pause;
 #[cfg(target_os = "windows")]
 mod read;
 #[cfg(target_os = "windows")]
@@ -30,5 +34,9 @@ pub(super) use defender::refresh_definitions;
 pub(crate) use gate::manageability;
 pub use model::*;
 #[cfg(target_os = "windows")]
-pub(super) use read::read_inventory;
+pub(super) use pause::take_over_and_resume;
+#[cfg(target_os = "windows")]
+pub(super) use read::{read_inventory, read_stability};
 pub use session::*;
+#[cfg(target_os = "windows")]
+pub(super) use wua::search_online;

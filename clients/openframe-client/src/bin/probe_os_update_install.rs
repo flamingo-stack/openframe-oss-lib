@@ -114,7 +114,7 @@ async fn main() -> anyhow::Result<()> {
                 .filter(|arg| *arg != "--accept-eula")
                 .cloned()
                 .collect::<Vec<_>>())?;
-            println!("{:#?}", updater.install(ids, accept_eula).await);
+            println!("{:#?}", updater.install(ids, accept_eula, None).await);
         }
         "restart" => {
             let unattended = rest.first().map(String::as_str) == Some("--unattended");
@@ -125,7 +125,7 @@ async fn main() -> anyhow::Result<()> {
                 .context("grace-seconds is a whole number")?;
             let grace = Duration::from_secs(grace);
             let answer = if unattended {
-                updater.restart_unattended(grace).await
+                updater.restart_unattended(grace, || true).await
             } else {
                 updater.restart(grace).await
             };

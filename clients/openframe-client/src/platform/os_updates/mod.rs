@@ -2,7 +2,27 @@ pub mod windows;
 
 use std::sync::OnceLock;
 
-use windows::{Manageability, WindowsInventory};
+#[cfg(target_os = "windows")]
+use tracing::warn;
+use windows::{Manageability, Source, StabilitySignals, WindowsInventory};
+
+/// `Source::Online` asks Microsoft for updates first, where the device is manageable. Blocking.
+#[cfg(target_os = "windows")]
+pub fn read_from(source: Source) -> Option<(WindowsInventory, Manageability)> {
+    let known = read()?;
+    if source == Source::Cache || known.1 != Manageability::Manageable {
+        return Some(known);
+    }
+    if let Err(error) = windows::search_online() {
+        warn!(?error, "Windows did not finish looking for updates");
+    }
+    read()
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn read_from(_source: Source) -> Option<(WindowsInventory, Manageability)> {
+    None
+}
 
 static OUR_SERVER: OnceLock<String> = OnceLock::new();
 
@@ -29,12 +49,30 @@ pub fn read() -> Option<(WindowsInventory, Manageability)> {
     None
 }
 
+/// What the backend rates the stability of updates from. Blocking. `None` off Windows.
+#[cfg(target_os = "windows")]
+pub fn read_stability() -> Option<StabilitySignals> {
+    Some(windows::read_stability())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn read_stability() -> Option<StabilitySignals> {
+    None
+}
+
 /// Windows stops installing updates by itself; it keeps scanning and downloading, and Defender
 /// keeps its definitions. The caller checks
 /// first that the device is manageable.
 #[cfg(target_os = "windows")]
 pub fn take_over_auto_update() -> std::io::Result<()> {
     windows::take_over()
+}
+
+/// Windows stops installing updates by itself, then a pause the user set in Settings ends;
+/// `Ok(false)` when there was none. The caller checks first that the device is manageable.
+#[cfg(target_os = "windows")]
+pub fn take_over_and_resume() -> std::io::Result<bool> {
+    windows::take_over_and_resume()
 }
 
 /// Gives Windows its own automatic updates back; `Ok(false)` when the agent had not taken them.
@@ -65,6 +103,11 @@ pub fn take_over_auto_update() -> std::io::Result<()> {
         std::io::ErrorKind::Unsupported,
         "Windows Update exists on Windows only",
     ))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn take_over_and_resume() -> std::io::Result<bool> {
+    Ok(false)
 }
 
 #[cfg(not(target_os = "windows"))]

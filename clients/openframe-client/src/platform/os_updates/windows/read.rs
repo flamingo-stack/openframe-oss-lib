@@ -1,7 +1,12 @@
+use std::time::Duration;
+
 use super::auto_update::AU_POLICY;
 use super::machine;
-use super::model::{ManagementSignals, RebootPending, RebootSignals, WindowsInventory};
-use super::{cim, wua};
+use super::model::{
+    ManagementSignals, RebootPending, RebootSignals, StabilitySignals, WindowsInventory,
+    HISTORY_WINDOW,
+};
+use super::{cim, event_log, pause, wua};
 
 const WU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
 const WU_UX_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
@@ -23,6 +28,22 @@ const CBS_REBOOT_PENDING: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending";
 const CBS_REBOOT_IN_PROGRESS: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootInProgress";
+
+/// With the two CIM reads it stays under the report's limit for the stability.
+const EVENT_LOG_LIMIT: Duration = Duration::from_secs(25);
+
+pub fn read_stability() -> StabilitySignals {
+    let read_at = chrono::Utc::now();
+    // The logs last, within their own limit: a huge one costs only its own lists.
+    let booted_at = cim::last_boot();
+    let reliability_index = cim::reliability_index();
+    StabilitySignals {
+        read_at,
+        failures: event_log::read_failures(read_at - HISTORY_WINDOW, EVENT_LOG_LIMIT),
+        reliability_index,
+        booted_at,
+    }
+}
 
 pub fn read_inventory() -> WindowsInventory {
     let started = std::time::Instant::now();
@@ -67,6 +88,7 @@ pub fn read_inventory() -> WindowsInventory {
         defender: machine::defender(),
         bitlocker: cim::bitlocker(),
         write_filter,
+        pause_lifted_at: pause::lifted_at(),
         read_at: chrono::Utc::now(),
         read_duration_ms: started.elapsed().as_millis() as u64,
     }

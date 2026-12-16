@@ -10,18 +10,18 @@ use crate::platform::os_updates::windows::{
     UpdateSession, WindowsUpdate,
 };
 
-pub(super) const LCU: &str = "11111111-2222-3333-4444-555555555555:200";
-pub(super) const SSU: &str = "22222222-2222-3333-4444-555555555555:7";
-pub(super) const NET: &str = "33333333-2222-3333-4444-555555555555:3";
+pub(crate) const LCU: &str = "11111111-2222-3333-4444-555555555555:200";
+pub(crate) const SSU: &str = "22222222-2222-3333-4444-555555555555:7";
+pub(crate) const NET: &str = "33333333-2222-3333-4444-555555555555:3";
 /// What Windows answers for a download the disk has no room for.
-pub(super) const DISK_FULL: i32 = 0x8007_0070_u32 as i32;
+pub(crate) const DISK_FULL: i32 = 0x8007_0070_u32 as i32;
 
-pub(super) fn id(text: &str) -> UpdateId {
+pub(crate) fn id(text: &str) -> UpdateId {
     text.parse().unwrap()
 }
 
 /// A downloaded, offered update.
-pub(super) fn offered(text: &str) -> Found {
+pub(crate) fn offered(text: &str) -> Found {
     let id = id(text);
     Found {
         update: WindowsUpdate {
@@ -36,12 +36,12 @@ pub(super) fn offered(text: &str) -> Found {
     }
 }
 
-pub(super) fn with(mut found: Found, change: impl FnOnce(&mut Found)) -> Found {
+pub(crate) fn with(mut found: Found, change: impl FnOnce(&mut Found)) -> Found {
     change(&mut found);
     found
 }
 
-pub(super) fn succeeded() -> Attempt {
+pub(crate) fn succeeded() -> Attempt {
     Attempt {
         result: Some(OperationResult::Succeeded),
         hresult: 0,
@@ -49,7 +49,7 @@ pub(super) fn succeeded() -> Attempt {
     }
 }
 
-pub(super) fn error(hresult: i32) -> ReadError {
+pub(crate) fn error(hresult: i32) -> ReadError {
     ReadError {
         step: "Install",
         hresult: Some(hresult),
@@ -58,31 +58,33 @@ pub(super) fn error(hresult: i32) -> ReadError {
 }
 
 /// What the fake Windows Update knows and how it answers; every call is recorded.
-pub(super) struct World {
-    pub(super) gate: Gate,
-    pub(super) updates: Vec<Found>,
-    pub(super) online_fails: bool,
+pub(crate) struct World {
+    pub(crate) gate: Gate,
+    pub(crate) updates: Vec<Found>,
+    pub(crate) online_fails: bool,
+    /// A user paused updates: none is found.
+    pub(crate) paused: bool,
     /// Revisions an online search no longer returns.
-    pub(super) online_missing: Vec<UpdateId>,
+    pub(crate) online_missing: Vec<UpdateId>,
     /// What the last search returned; the other calls act only on those, as the real session.
-    pub(super) last_found: Vec<UpdateId>,
-    pub(super) download_fails: Vec<UpdateId>,
-    pub(super) results: HashMap<UpdateId, Attempt>,
-    pub(super) batch_reboot: bool,
-    pub(super) install_error: Option<ReadError>,
+    pub(crate) last_found: Vec<UpdateId>,
+    pub(crate) download_fails: Vec<UpdateId>,
+    pub(crate) results: HashMap<UpdateId, Attempt>,
+    pub(crate) batch_reboot: bool,
+    pub(crate) install_error: Option<ReadError>,
     /// The install call fails after Windows did the work, as when reading its result fails.
-    pub(super) install_error_after: Option<ReadError>,
-    pub(super) restart_first: bool,
-    pub(super) eula_error: Option<ReadError>,
-    pub(super) find_errors: Vec<Option<ReadError>>,
-    pub(super) searches: Vec<(Vec<UpdateId>, Source)>,
-    pub(super) downloads: Vec<Vec<UpdateId>>,
-    pub(super) installs: Vec<Vec<UpdateId>>,
-    pub(super) accepted: Vec<UpdateId>,
+    pub(crate) install_error_after: Option<ReadError>,
+    pub(crate) restart_first: bool,
+    pub(crate) eula_error: Option<ReadError>,
+    pub(crate) find_errors: Vec<Option<ReadError>>,
+    pub(crate) searches: Vec<(Vec<UpdateId>, Source)>,
+    pub(crate) downloads: Vec<Vec<UpdateId>>,
+    pub(crate) installs: Vec<Vec<UpdateId>>,
+    pub(crate) accepted: Vec<UpdateId>,
     /// The install call waits for this before Windows answers.
-    pub(super) install_hold: Option<Receiver<()>>,
+    pub(crate) install_hold: Option<Receiver<()>>,
     /// How many searches came before each gate read.
-    pub(super) gate_reads: Vec<usize>,
+    pub(crate) gate_reads: Vec<usize>,
 }
 
 impl Default for World {
@@ -94,6 +96,7 @@ impl Default for World {
             },
             updates: Vec::new(),
             online_fails: false,
+            paused: false,
             online_missing: Vec::new(),
             last_found: Vec::new(),
             download_fails: Vec::new(),
@@ -128,10 +131,10 @@ impl World {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct FakeSession(pub(super) Arc<Mutex<World>>);
+pub(crate) struct FakeSession(pub(crate) Arc<Mutex<World>>);
 
 impl FakeSession {
-    pub(super) fn world(&self) -> std::sync::MutexGuard<'_, World> {
+    pub(crate) fn world(&self) -> std::sync::MutexGuard<'_, World> {
         self.0.lock().unwrap()
     }
 }
@@ -142,6 +145,10 @@ impl UpdateSession for FakeSession {
         let searches = world.searches.len();
         world.gate_reads.push(searches);
         world.gate.clone()
+    }
+
+    fn lift_pause(&mut self) -> std::io::Result<bool> {
+        Ok(std::mem::take(&mut self.world().paused))
     }
 
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>> {
@@ -158,7 +165,7 @@ impl UpdateSession for FakeSession {
         let found: Vec<Found> = world
             .updates
             .iter()
-            .filter(|found| ids.contains(&found.id))
+            .filter(|found| !world.paused && ids.contains(&found.id))
             .filter(|found| source == Source::Cache || !world.online_missing.contains(&found.id))
             .cloned()
             .collect();
@@ -239,6 +246,9 @@ impl UpdateSession for FakeSession {
                 }
             }
         }
+        if attempts.iter().any(|(_, attempt)| attempt.reboot_required) {
+            world.gate.reboot_pending = RebootPending::Yes;
+        }
         if let Some(error) = world.install_error_after.clone() {
             return Err(error);
         }
@@ -251,14 +261,18 @@ impl UpdateSession for FakeSession {
 
 /// A device whose sessions are `FakeSession`s over one world; opening may be held back.
 #[derive(Default)]
-pub(super) struct FakeMachine {
-    pub(super) session: FakeSession,
-    pub(super) hold: Mutex<Option<Receiver<()>>>,
-    pub(super) restart: Mutex<Vec<Duration>>,
-    pub(super) restart_answer: Option<Result<RestartAnswer, RestartFailure>>,
-    pub(super) panics: bool,
+pub(crate) struct FakeMachine {
+    pub(crate) session: FakeSession,
+    pub(crate) hold: Mutex<Option<Receiver<()>>>,
+    pub(crate) restart: Mutex<Vec<Duration>>,
+    pub(crate) restart_answer: Option<Result<RestartAnswer, RestartFailure>>,
+    pub(crate) panics: bool,
     /// What each read of who is signed in answers, the last one from then on; empty: nobody.
-    pub(super) presence: Mutex<Vec<Reading<Presence>>>,
+    pub(crate) presence: Mutex<Vec<Reading<Presence>>>,
+    /// `None`: one.
+    pub(crate) signed_in: Option<Reading<usize>>,
+    /// `None`: a workstation.
+    pub(crate) server: Option<Reading<Option<bool>>>,
 }
 
 impl Machine for FakeMachine {
@@ -275,6 +289,14 @@ impl Machine for FakeMachine {
     fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartFailure> {
         self.restart.lock().unwrap().push(grace);
         self.restart_answer.unwrap_or(Ok(RestartAnswer::Started))
+    }
+
+    fn signed_in(&self) -> Reading<usize> {
+        self.signed_in.clone().unwrap_or(Ok(1))
+    }
+
+    fn is_server(&self) -> Reading<Option<bool>> {
+        self.server.clone().unwrap_or(Ok(Some(false)))
     }
 
     fn presence(&self) -> Reading<Presence> {
