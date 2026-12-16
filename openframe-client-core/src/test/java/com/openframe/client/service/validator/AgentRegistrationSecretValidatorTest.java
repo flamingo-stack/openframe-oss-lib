@@ -172,6 +172,7 @@ class AgentRegistrationSecretValidatorTest {
 
         // verifications
         assertThat(credential).isEqualTo(TICKET_CREDENTIAL);
+        verify(registrationTicketService).requireUsable(eq(TICKET), anyRefusal());
     }
 
     @Test
