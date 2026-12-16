@@ -41,6 +41,7 @@ public enum AuditTargetType {
     INSIGHT("Insight"),
     INSIGHT_CHECK("Insight check"),
     INSIGHT_GROUP("Insight group"),
+    INSTALL_CODE("Installer file"),
     INTEGRATED_TOOL("Integrated tool"),
     INVITATION("Invitation"),
     INVOICE("Invoice"),
