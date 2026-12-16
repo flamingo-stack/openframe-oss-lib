@@ -25,11 +25,11 @@ class AccessModelTest {
 
     @Test
     void levelsAreOrdered() {
-        assertThat(Level.MANAGE.covers(Level.VIEW)).isTrue();
-        assertThat(Level.MANAGE.covers(Level.MANAGE)).isTrue();
-        assertThat(Level.VIEW.covers(Level.MANAGE)).isFalse();
-        assertThat(Level.NONE.covers(Level.NONE)).isTrue();
-        assertThat(Level.NONE.covers(Level.VIEW)).isFalse();
+        assertThat(Level.MANAGE.isAtLeast(Level.VIEW)).isTrue();
+        assertThat(Level.MANAGE.isAtLeast(Level.MANAGE)).isTrue();
+        assertThat(Level.VIEW.isAtLeast(Level.MANAGE)).isFalse();
+        assertThat(Level.NONE.isAtLeast(Level.NONE)).isTrue();
+        assertThat(Level.NONE.isAtLeast(Level.VIEW)).isFalse();
         assertThat(Level.max(Level.VIEW, Level.MANAGE)).isEqualTo(Level.MANAGE);
         assertThat(Level.max(Level.MANAGE, Level.NONE)).isEqualTo(Level.MANAGE);
         assertThat(Level.max(Level.NONE, Level.VIEW)).isEqualTo(Level.VIEW);
@@ -40,7 +40,7 @@ class AccessModelTest {
     void everyAreaHasAGroupAndItsPermissionsFollowItsName(Area area) {
         assertThat(area.getGroup()).isNotNull();
         assertThat(area.permission(Level.MANAGE)).isEqualTo(area.name() + "_MANAGE");
-        if (area.allows(Level.VIEW)) {
+        if (area.canSet(Level.VIEW)) {
             assertThat(area.allowedLevels()).isEqualTo(EnumSet.allOf(Level.class));
             assertThat(area.permission(Level.VIEW)).isEqualTo(area.name() + "_VIEW");
         } else {
