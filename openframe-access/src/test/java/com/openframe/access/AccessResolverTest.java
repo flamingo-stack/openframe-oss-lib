@@ -18,9 +18,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,6 +38,8 @@ import static org.mockito.Mockito.when;
 class AccessResolverTest {
 
     private static final String TENANT = "tenant-a";
+    /** Real time: the mapper itself checks a key's expiry against the system clock. */
+    private static final Instant NOW = Instant.now();
 
     @Mock private UserRepository users;
     @Mock private ApiKeyRepository apiKeys;
@@ -163,6 +171,118 @@ class AccessResolverTest {
         assertThatThrownBy(() -> resolver.resolveApiKey(TENANT, "k-1"))
                 .isInstanceOf(AccessRefusedException.class)
                 .hasMessageContaining("API key not found");
+    }
+
+    @Test
+    void resolveApiKeyWithOwner_namesTheStoredOwner() {
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(key("k-1", TENANT, "u-1")));
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        AccessResolver.ApiKeyAccess key = resolver.resolveApiKeyWithOwner(TENANT, "k-1");
+
+        assertThat(key.getKeyId()).isEqualTo("k-1");
+        assertThat(key.getOwnerId()).isEqualTo("u-1");
+        assertThat(key.getAccess().type()).isEqualTo(PrincipalType.API_KEY);
+    }
+
+    @Test
+    void resolveApiKey_aKeyExpiringBeforeTheTtlIsReadAgainOnceItExpired() {
+        AtomicLong nanos = new AtomicLong();
+        MutableClock clock = new MutableClock(NOW);
+        AccessResolver timed = new AccessResolver(users, apiKeys, roles, clock, nanos::get);
+        ApiKey expiring = key("k-1", TENANT, "u-1");
+        expiring.setExpiresAt(NOW.plusSeconds(10));
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(expiring));
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        timed.resolveApiKey(TENANT, "k-1");
+
+        advance(nanos, clock, Duration.ofSeconds(9));
+        timed.resolveApiKey(TENANT, "k-1");
+        verify(apiKeys, times(1)).findById("k-1");
+
+        advance(nanos, clock, Duration.ofSeconds(2));
+        timed.resolveApiKey(TENANT, "k-1");
+        verify(apiKeys, times(2)).findById("k-1");
+    }
+
+    @Test
+    void resolveApiKey_aKeyExpiringAfterTheTtlStaysAtMostTheTtl() {
+        AtomicLong nanos = new AtomicLong();
+        MutableClock clock = new MutableClock(NOW);
+        AccessResolver timed = new AccessResolver(users, apiKeys, roles, clock, nanos::get);
+        ApiKey longLived = key("k-1", TENANT, "u-1");
+        longLived.setExpiresAt(NOW.plus(Duration.ofDays(30)));
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(longLived));
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        timed.resolveApiKey(TENANT, "k-1");
+
+        advance(nanos, clock, AccessResolver.TTL.minusSeconds(1));
+        timed.resolveApiKey(TENANT, "k-1");
+        advance(nanos, clock, Duration.ofSeconds(2));
+        timed.resolveApiKey(TENANT, "k-1");
+
+        verify(apiKeys, times(2)).findById("k-1");
+    }
+
+    @Test
+    void resolveUser_aPersonStaysTheTtlAndNoLonger() {
+        AtomicLong nanos = new AtomicLong();
+        MutableClock clock = new MutableClock(NOW);
+        AccessResolver timed = new AccessResolver(users, apiKeys, roles, clock, nanos::get);
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        timed.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+
+        advance(nanos, clock, AccessResolver.TTL.minusSeconds(1));
+        timed.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        advance(nanos, clock, Duration.ofSeconds(2));
+        timed.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+
+        verify(users, times(2)).findById("u-1");
+    }
+
+    @Test
+    void untilKeyExpiry_anAlreadyExpiredEntryIsNotKept() {
+        AccessResolver.UntilKeyExpiry expiry = new AccessResolver.UntilKeyExpiry(new MutableClock(NOW));
+        AccessResolver.Entry expired =
+                new AccessResolver.Entry(Access.staff(BuiltInRole.ADMIN), "u-1", NOW.minusSeconds(1));
+
+        assertThat(expiry.expireAfterCreate(null, expired, 0)).isZero();
+        assertThat(expiry.expireAfterUpdate(null, expired, 0, 5)).isZero();
+        assertThat(expiry.expireAfterRead(null, expired, 0, 5)).isEqualTo(5);
+    }
+
+    private static void advance(AtomicLong nanos, MutableClock clock, Duration by) {
+        nanos.addAndGet(by.toNanos());
+        clock.advance(by);
+    }
+
+    /** A wall clock the test moves together with the cache's ticker. */
+    private static final class MutableClock extends Clock {
+
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     private static User user(String id, String tenantId, UserRole role) {
