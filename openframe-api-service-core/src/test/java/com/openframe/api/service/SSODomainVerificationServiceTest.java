@@ -210,14 +210,24 @@ class SSODomainVerificationServiceTest {
     }
 
     @Test
-    @DisplayName("verify: a domain another tenant holds is refused before DNS is asked")
+    @DisplayName("verify: with the record found, a domain another organization holds is refused and nothing is saved")
     void verify_domainHeldElsewhere_refused() {
         givenStored(withPending(config("acme.com"), "acme.com", "token-1"));
+        when(lookup.txtRecords(RECORD)).thenReturn(List.of("token-1"));
         when(domainValidation.heldElsewhere(List.of("acme.com"))).thenReturn(true);
 
         assertRefusedWith(() -> service.verify("google", "acme.com"), DOMAIN_VERIFIED_ELSEWHERE);
-        verifyNoInteractions(lookup);
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("verify: without the record, the answer does not depend on whether the domain is held elsewhere")
+    void verify_recordMissing_doesNotAskWhetherHeldElsewhere() {
+        givenStored(withPending(config("acme.com"), "acme.com", "token-1"));
+        when(lookup.txtRecords(RECORD)).thenReturn(List.of());
+
+        assertRefusedWith(() -> service.verify("google", "acme.com"), TXT_RECORD_NOT_FOUND);
+        verifyNoInteractions(domainValidation);
     }
 
     @Test

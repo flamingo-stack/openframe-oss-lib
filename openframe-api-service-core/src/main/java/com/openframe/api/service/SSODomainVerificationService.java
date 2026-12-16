@@ -138,13 +138,15 @@ public class SSODomainVerificationService {
         if (pending.isEmpty()) {
             return describe(config, domain);
         }
-        if (domainValidationService.heldElsewhere(List.of(domain))) {
-            throw new ConflictException(DOMAIN_VERIFIED_ELSEWHERE,
-                    "This domain is already verified by another organization");
-        }
         if (!tokenPublished(domain, pending.get().getToken())) {
             throw new ConflictException(TXT_RECORD_NOT_FOUND,
                     "The TXT record was not found. DNS changes can take a while to become visible");
+        }
+        // Asked only after the record was found: whether a domain is held elsewhere is told to nobody
+        // but the one who controls its DNS.
+        if (domainValidationService.heldElsewhere(List.of(domain))) {
+            throw new ConflictException(DOMAIN_VERIFIED_ELSEWHERE,
+                    "This domain is already verified by another organization");
         }
         pending.get().setVerifiedAt(Instant.now());
         SSOConfig saved = ssoConfigRepository.save(config);
