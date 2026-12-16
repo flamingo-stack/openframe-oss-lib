@@ -489,7 +489,7 @@ pub async fn enable_if_disabled(service_name: &str) -> Result<bool> {
         }
         let output = tokio::time::timeout(
             Duration::from_secs(SCM_QUERY_TIMEOUT_SECS),
-            tokio::process::Command::new("sc.exe")
+            crate::platform::process_command::tokio_command("sc.exe")
                 .args(["config", service_name, "start=", "auto"])
                 .kill_on_drop(true)
                 .output(),
