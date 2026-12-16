@@ -13,6 +13,11 @@ impl Latch {
         self.0.load(Ordering::SeqCst)
     }
 
+    /// For a step that set it and then could not go through.
+    pub fn clear(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+
     pub fn view(&self) -> LatchView {
         LatchView(self.0.clone())
     }

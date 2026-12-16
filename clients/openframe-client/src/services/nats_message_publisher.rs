@@ -1,5 +1,6 @@
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use anyhow::{Context, Result};
+use async_nats::connection::State;
 use serde::Serialize;
 
 #[derive(Clone)]
@@ -12,6 +13,13 @@ impl NatsMessagePublisher {
         Self {
             nats_connection_manager,
         }
+    }
+
+    pub async fn connected(&self) -> bool {
+        self.nats_connection_manager
+            .get_client()
+            .await
+            .is_ok_and(|client| client.connection_state() == State::Connected)
     }
 
     pub async fn publish<T: Serialize>(&self, subject: &str, payload: T) -> Result<()> {
