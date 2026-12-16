@@ -132,7 +132,7 @@ async fn update_downloads_before_it_stops_the_tool() {
 }
 
 #[tokio::test]
-async fn rollback_moves_the_backup_over_the_new_binary() {
+async fn rollback_replaces_the_new_binary_with_the_backup() {
     let dir = tempfile::tempdir().unwrap();
     let agent = dir.path().join("agent");
     binary_writer::write_executable(b"old", &agent)
