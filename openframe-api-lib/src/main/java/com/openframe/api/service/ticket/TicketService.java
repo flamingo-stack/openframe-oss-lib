@@ -101,7 +101,7 @@ public class TicketService {
     private final TicketNumberService ticketNumberService;
     private final TicketTagService ticketTagService;
     private final TicketIdsForFilter ticketIdsForFilter;
-    private final TicketStalenessResolver ticketStalenessResolver;
+    private final TicketQueryFilterMapper ticketQueryFilterMapper;
     private final MachineRepository machineRepository;
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
@@ -627,29 +627,9 @@ public class TicketService {
 
     private Query buildTicketQuery(AuthPrincipal principal, TicketFilterInput filter,
                                    String search, ClientOwnerScope ownerScope) {
-        TicketQueryFilter queryFilter = toQueryFilter(filter);
+        TicketQueryFilter queryFilter = ticketQueryFilterMapper.toQueryFilter(filter);
         List<String> restrictToTicketIds = ticketIdsForFilter.resolve(principal, filter);
         return ticketRepository.buildTicketQuery(queryFilter, search, restrictToTicketIds, ownerScope);
-    }
-
-    private TicketQueryFilter toQueryFilter(TicketFilterInput filter) {
-        if (filter == null) {
-            return new TicketQueryFilter();
-        }
-        return TicketQueryFilter.builder()
-                .statusIds(filter.getStatusIds())
-                .organizationIds(filter.getOrganizationIds())
-                .deviceIds(filter.getDeviceIds())
-                .assigneeIds(filter.getAssigneeIds())
-                .activity(ticketStalenessResolver.resolve(filter.getActivity()))
-                .escalatedByUser(filter.getEscalatedByUser())
-                .hasPendingApproval(filter.getHasPendingApproval())
-                .creationSources(filter.getCreationSources())
-                .types(filter.getTypes())
-                .externalSystem(TicketExternalRef.normalizeSystem(filter.getExternalSystem()))
-                .externalId(TicketExternalRef.normalizeId(filter.getExternalId()))
-                .updatedFrom(filter.getUpdatedFrom())
-                .build();
     }
 
     public void setPendingApproval(String ticketId, boolean pending) {

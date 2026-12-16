@@ -42,6 +42,7 @@ class TicketLifecycleServiceSystemStatusTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private TicketTagService ticketTagService;
     @Mock private TicketIdsForFilter ticketIdsForFilter;
+    @Mock private TicketQueryFilterMapper ticketQueryFilterMapper;
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private TicketStatusHistoryService historyService;
     @Mock private TicketEventListener listener;
@@ -54,8 +55,8 @@ class TicketLifecycleServiceSystemStatusTest {
     @BeforeEach
     void setUp() {
         service = new TicketLifecycleService(ticketRepository, statusRepository, transitionPolicy,
-                tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketResolverStamp,
-                historyService, List.of(listener), mock(AuditedMethodRunner.class), mock(AuditRecorder.class));
+                tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketQueryFilterMapper,
+                ticketResolverStamp, historyService, List.of(listener), mock(AuditedMethodRunner.class), mock(AuditRecorder.class));
         ticket = new Ticket();
         techRequired = definition(TECH_REQUIRED_ID, TicketStatusKind.TECH_REQUIRED);
     }
