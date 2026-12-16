@@ -1,7 +1,6 @@
 package com.openframe.gateway.config.ws;
 
 import tools.jackson.databind.ObjectMapper;
-import com.openframe.gateway.config.ws.nats.session.NatsDeliveryWebSocketDecorator;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.metrics.WebSocketKind;
@@ -47,7 +46,6 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
     private final RelayAccessWatcher relayAccessWatcher;
     private final RemoteSessionCapProperties remoteSessionCapProperties;
     private final NatsSubjectFilter natsSubjectFilter;
-    private final NatsDeliveryWebSocketDecorator natsDeliveryDecorator;
 
     private final ConcurrentMap<String, SessionInfo> sessionRegistry = new ConcurrentHashMap<>();
     private record SessionInfo(Instant createdAt, String path, String sub) {}
@@ -75,15 +73,10 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
 
         try {
             registerSessionLifecycle(socket, context);
-            return connectSecuredSession(socket, context, defaultWebSocketHandler);
+            return defaultWebSocketHandler.handle(decorateSession(socket, context));
         } catch (Exception e) {
             return closeAfterSetupFailure(socket, e);
         }
-    }
-
-    private Mono<Void> connectSecuredSession(SecuredWebSocket socket, ContextView context, WebSocketHandler handler) {
-        return natsDeliveryDecorator.decorate(socket.getExchange(), decorateIncoming(socket, context))
-                .flatMap(outgoing -> handleDecoratedSession(socket, outgoing, handler));
     }
 
     private void registerSessionLifecycle(SecuredWebSocket socket, ContextView context) {
@@ -96,7 +89,7 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         processSessionClosedEvent(socket.getSession(), socket.getPath(), socket.getSub(), kind, expiry);
     }
 
-    private WebSocketSession decorateIncoming(SecuredWebSocket socket, ContextView context) {
+    private WebSocketSession decorateSession(SecuredWebSocket socket, ContextView context) {
         ServerWebExchange exchange = socket.getExchange();
         String path = socket.getPath();
         WebSocketSession delegate = socket.getSession();
@@ -106,17 +99,9 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
                     delegate, path, tenantId(exchange), meshControlProperties, objectMapper);
         }
         if (natsSubjectFilter.isEnabledFor(exchange)) {
-            return natsSubjectFilter.decorate(exchange, delegate, path, tenantId(exchange), context);
+            delegate = natsSubjectFilter.decorate(exchange, delegate, path, tenantId(exchange), context);
         }
-        return delegate;
-    }
-
-    private Mono<Void> handleDecoratedSession(SecuredWebSocket socket, WebSocketSession decorated, WebSocketHandler handler) {
-        try {
-            return handler.handle(withFrameLogging(decorated, socket.getPath(), socket.getExchange()));
-        } catch (Exception e) {
-            return closeAfterSetupFailure(socket, e);
-        }
+        return withFrameLogging(delegate, path, exchange);
     }
 
     private Mono<Void> closeAfterSetupFailure(SecuredWebSocket socket, Exception failure) {

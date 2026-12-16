@@ -48,7 +48,8 @@ public class NatsSubjectFilterProperties {
      *  anything above its own {@code max_payload} (5MB in the configmap), so this only has to match it. */
     private long maxPayloadBytes = NATS_DEFAULT_MAX_PAYLOAD_BYTES;
 
-    /** How long the gateway may wait for command validation or delivery authorization. */
+    /** How long one command may wait for its validators (a consumer-create reads the database);
+     *  past it the command is undecided: relayed while observing, refused while enforcing. */
     private Duration validationTimeout = Duration.ofSeconds(3);
 
     private List<String> deviceSubscribe = List.of(

@@ -1,8 +1,5 @@
 package com.openframe.gateway.config.ws;
 
-import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
-import com.openframe.gateway.config.ws.nats.session.NatsDeliveryTransformer;
-import com.openframe.gateway.config.ws.nats.session.NatsDeliveryWebSocketDecorator;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilteringWebSocketSessionDecorator;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
@@ -18,7 +15,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -91,11 +87,9 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         deviceWatch = Disposables.single();
         RemoteSessionCapProperties sessionCap = new RemoteSessionCapProperties();
         sessionCap.setMaxDurationSeconds(SESSION_CAP.getSeconds());
-        NatsDeliveryWebSocketDecorator natsDeliveryDecorator = new NatsDeliveryWebSocketDecorator(
-                new StaticListableBeanFactory().getBeanProvider(NatsDeliveryTransformer.class), new NatsSubjectFilterProperties());
         decorator = new WebSocketServiceSecurityDecorator(defaultWebSocketService, requestJwtReader,
                 gatewayTrafficMetrics, new WebSocketLoggingProperties(), new MeshControlCommandProperties(),
-                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter, natsDeliveryDecorator);
+                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter);
     }
 
     @AfterEach
