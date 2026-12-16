@@ -15,9 +15,9 @@ public enum Level {
     MANAGE;
 
     /**
-     * Whether this level covers {@code other}: {@code MANAGE} covers {@code VIEW} and {@code NONE}.
+     * Whether this level is {@code other} or higher: {@code MANAGE} is at least {@code VIEW} and {@code NONE}.
      */
-    public boolean covers(Level other) {
+    public boolean isAtLeast(Level other) {
         return compareTo(other) >= 0;
     }
 
@@ -25,6 +25,6 @@ public enum Level {
      * The higher of two levels.
      */
     public static Level max(Level a, Level b) {
-        return a.covers(b) ? a : b;
+        return a.isAtLeast(b) ? a : b;
     }
 }
