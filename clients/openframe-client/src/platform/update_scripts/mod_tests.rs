@@ -44,8 +44,7 @@ fn windows_update_script_stays_powershell3_compatible() {
 
 #[cfg(target_os = "windows")]
 #[test]
-fn windows_update_script_announces_every_service_stop() {
-    let announcement = format!("Write-Output \"{}\"", super::windows::STOPPING_SERVICE_LINE);
+fn windows_update_script_claims_every_service_stop() {
     let lines: Vec<&str> = super::windows::UPDATE_SCRIPT_WINDOWS
         .lines()
         .map(str::trim)
@@ -55,7 +54,7 @@ fn windows_update_script_announces_every_service_stop() {
         .collect();
     assert_eq!(stops.len(), 2);
     for stop in stops {
-        assert_eq!(lines[stop - 1], announcement);
+        assert_eq!(lines[stop - 1], "Lock-ServiceStop");
     }
 }
 

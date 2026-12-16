@@ -345,6 +345,7 @@ impl OpenFrameClientUpdateService {
             transcript_path: self
                 .last_known_good_service
                 .new_transcript_path(&update_state.target_version),
+            stop_claim_path: staged_path.with_extension("stop-claim"),
             rollback_only: false,
         };
 
@@ -404,7 +405,14 @@ impl OpenFrameClientUpdateService {
         let this = self.clone();
         tokio::spawn(async move {
             let _guard = guard;
-            if let Ok(Some(early_exit)) = exit_watch.await {
+            if exit_watch.left_running.await.is_ok() {
+                error!(
+                    "Updater for {} is stuck and left running: resuming the tools, but until it exits or the service restarts, client and tool updates are refused and package updates and restarts wait",
+                    target_version
+                );
+                this.resume_tools(&target_version).await;
+            }
+            if let Ok(Some(early_exit)) = exit_watch.exit.await {
                 this.handle_updater_early_exit(early_exit, &staged_path, &target_version)
                     .await;
             }
@@ -474,9 +482,13 @@ impl OpenFrameClientUpdateService {
         }
 
         self.tool_run_manager.clear_client_update_pending();
+        self.resume_tools(target_version).await;
+    }
+
+    async fn resume_tools(&self, target_version: &str) {
         if let Err(e) = self.tool_run_manager.resume_after_update_failure().await {
             warn!(
-                "Failed to resume tool supervision after the aborted update to {}: {:#}",
+                "Failed to resume tool supervision after the update to {} did not stop the service: {:#}",
                 target_version, e
             );
         }

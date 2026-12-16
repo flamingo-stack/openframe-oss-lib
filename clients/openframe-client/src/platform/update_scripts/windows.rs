@@ -1,8 +1,5 @@
 //! Windows PowerShell self-update script: the Rust side extracts the binary, the script only stops, swaps, starts and verifies.
 
-/// The line the script prints right before each `Stop-Service`; from then on the launcher must not end it.
-pub const STOPPING_SERVICE_LINE: &str = "Stopping the service";
-
 pub const UPDATE_SCRIPT_WINDOWS: &str = r#"
 # Requires Windows PowerShell 3.0+ (ConvertFrom-Json, Get-Content -Raw); never use 5.0-only cmdlets such as New-Guid or Expand-Archive.
 param(
@@ -14,6 +11,7 @@ param(
     [string]$BootMarkerPath,
     [string]$LkgPath,
     [string]$TranscriptPath,
+    [string]$StopClaimPath,
     [int]$BootMarkerWaitSecs = 90,
     [switch]$RollbackOnly
 )
@@ -26,6 +24,7 @@ if ($TranscriptPath) {
 
 $PrevPath = "$TargetExe.prev"
 $SwapReached = $false
+$script:StopClaimed = $false
 
 function Set-UpdatePhase {
     param([string]$Phase, [string]$Reason)
@@ -48,6 +47,12 @@ function Set-UpdatePhase {
             Write-Output "Failed to stamp update phase '$Phase': $_"
         }
     }
+}
+
+function Lock-ServiceStop {
+    if ($script:StopClaimed) { return }
+    New-Item -ItemType File -Path $StopClaimPath -ErrorAction Stop | Out-Null
+    $script:StopClaimed = $true
 }
 
 function Remove-NewExe {
@@ -123,7 +128,7 @@ try {
     }
 
     if ($service.Status -ne 'Stopped') {
-        Write-Output "Stopping the service"
+        Lock-ServiceStop
         Stop-Service -Name $ServiceName -Force -ErrorAction Stop
     }
 
@@ -213,7 +218,7 @@ catch {
         try {
             $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
             if ($service -and $service.Status -ne 'Stopped') {
-                Write-Output "Stopping the service"
+                Lock-ServiceStop
                 Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
                 $rbStop = 0
                 while ((Get-Service -Name $ServiceName).Status -ne 'Stopped' -and $rbStop -lt 30) {

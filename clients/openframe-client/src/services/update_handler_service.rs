@@ -2,6 +2,7 @@ use crate::config::update_config::{CRASH_LOOP_MAX_BOOT_ATTEMPTS, UPDATER_TRANSCR
 use crate::models::openframe_client_info::ClientUpdateStatus;
 use crate::models::update_state::{UpdatePhase, UpdateState};
 use crate::models::{DeliveryResult, CLIENT_UPDATE_DELIVERY_TYPE};
+use crate::platform::directories::get_update_staging_directory;
 use crate::platform::updater_launcher::{self, UpdaterParams};
 use crate::service::FULL_SERVICE_NAME;
 use crate::services::agent_configuration_service::AgentConfigurationService;
@@ -14,6 +15,7 @@ use crate::services::update_state_service::UpdateStateService;
 use anyhow::Result;
 use std::sync::Arc;
 use tracing::{info, warn};
+use uuid::Uuid;
 
 const ERROR_INTERRUPTED_BEFORE_LAUNCH: &str =
     "interrupted by agent restart before the updater started";
@@ -117,6 +119,8 @@ impl UpdateHandlerService {
                 .to_path_buf(),
             lkg_path: self.last_known_good_service.reserve_path().to_path_buf(),
             transcript_path: self.last_known_good_service.new_transcript_path("rollback"),
+            stop_claim_path: get_update_staging_directory()
+                .join(format!("openframe-update-{}.stop-claim", Uuid::new_v4())),
             rollback_only: true,
         };
 
