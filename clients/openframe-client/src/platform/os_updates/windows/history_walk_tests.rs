@@ -282,6 +282,10 @@ fn only_an_update_of_windows_itself_is_an_os_install() {
         ("2026-12 .NET 8.0.30 Security Update for x64 Client (KB5070005)", false),
         ("Security Update for Microsoft Office 2016 (KB5070006) 32-Bit Edition", false),
         ("Update for Microsoft Excel 2016 (KB5070007) 64-Bit Edition", false),
+        ("Security Update For Exchange Server 2019 CU15 (KB5070008)", false),
+        ("Security Update for Microsoft SharePoint Server 2019 Core (KB5070009)", false),
+        ("Security Update for Microsoft Visual C++ 2015-2022 Redistributable (KB5070010)", false),
+        ("Update for Microsoft Defender for Endpoint EDR Sensor (KB5005292)", false),
     ];
     for (title, expected) in cases {
         let mut update = entry("update", Some(DAY), true);

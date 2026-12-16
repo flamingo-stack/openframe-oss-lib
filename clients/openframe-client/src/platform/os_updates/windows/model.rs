@@ -16,10 +16,12 @@ pub const DEFENDER_DEFINITIONS_KB: &str = "2267602";
 pub const DEFENDER_PLATFORM_KB: &str = "4052623";
 pub const MALICIOUS_SOFTWARE_REMOVAL_KB: &str = "890830";
 pub const SECURITY_PLATFORM_KB: &str = "5007651";
+pub const DEFENDER_ENDPOINT_KB: &str = "5005292";
 /// Products Windows Update also updates, as its titles name them in every language. Not "names
 /// Windows": the titles of Windows Server and of newer Windows updates do not.
-const OTHER_PRODUCTS: [&str; 14] = [
+const OTHER_PRODUCTS: [&str; 17] = [
     ".NET",
+    "Exchange Server",
     "Microsoft Office",
     "Microsoft Access",
     "Microsoft Excel",
@@ -30,8 +32,10 @@ const OTHER_PRODUCTS: [&str; 14] = [
     "Microsoft Publisher",
     "Microsoft Visio",
     "Microsoft Word",
+    "SharePoint",
     "Skype for Business",
     "SQL Server",
+    "Visual C++",
     "Visual Studio",
 ];
 const DEFINITION_UPDATES: &str = "e0789628-ce08-4437-be74-2495b842f43b";
@@ -413,11 +417,12 @@ pub struct HistoryEntry {
     pub client_application_id: String,
 }
 
-/// The Defender platform, the Windows Security platform and the Malicious Software Removal Tool:
+/// The Defender platform, the Defender for Endpoint sensor, the Windows Security platform and the Malicious Software Removal Tool:
 /// Windows Update brings them, but they change nothing about the OS. By KB: titles are translated.
 pub fn is_maintenance_update(title: &str) -> bool {
     [
         DEFENDER_PLATFORM_KB,
+        DEFENDER_ENDPOINT_KB,
         SECURITY_PLATFORM_KB,
         MALICIOUS_SOFTWARE_REMOVAL_KB,
     ]
@@ -538,6 +543,8 @@ pub struct ManagementSignals {
     pub update_policy_settings: Reading<Option<RegValues>>,
     pub mdm_update_policies: Reading<Option<RegValues>>,
     pub mdm_enrollments: Reading<Vec<MdmEnrollment>>,
+    /// The host of the agent's own server, where its Fleet is too.
+    pub our_server: Option<String>,
     pub domain_joined: Reading<bool>,
     pub entra_joined: Reading<bool>,
     pub config_mgr_client: Reading<bool>,
@@ -549,6 +556,8 @@ pub struct ManagementSignals {
 #[serde(rename_all = "camelCase")]
 pub struct MdmEnrollment {
     pub provider_id: String,
+    /// The MDM server the device was enrolled at.
+    pub discovery_url: Option<String>,
     pub enrollment_type: Option<u32>,
     pub enrollment_state: Option<u32>,
 }
