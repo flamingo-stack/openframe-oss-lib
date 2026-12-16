@@ -85,6 +85,7 @@
         <module>openframe-tool-agent-nats-installation</module>
         <module>openframe-security-core</module>
         <module>openframe-audit</module>
+        <module>openframe-access</module>
         <module>openframe-authorization-service-core</module>
         <module>openframe-client-core</module>
         <module>openframe-api-service-core</module>
@@ -252,6 +253,11 @@
             <dependency>
                 <groupId>com.openframe.oss</groupId>
                 <artifactId>openframe-audit</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.openframe.oss</groupId>
+                <artifactId>openframe-access</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

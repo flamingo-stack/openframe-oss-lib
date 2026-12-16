@@ -71,6 +71,26 @@ class TenantRepositoryUpdateProfileIT extends BaseMongoIntegrationTest {
         assertThat(repository.updateProfile(new ObjectId().toHexString(), "Acme", null, NOW)).isZero();
     }
 
+    @Test
+    void updateOwnerId_setsOwnerIdAndUpdatedAtOnly() {
+        ObjectId id = new ObjectId();
+        mongoTemplate.getCollection("tenants").insertOne(new Document("_id", id).append("name", "Acme")
+                .append("ownerId", "old-owner").append("status", "ACTIVE").append("unknownToThisLib", "kept"));
+
+        long matched = repository.updateOwnerId(id.toHexString(), "new-owner", NOW);
+
+        Document tenant = mongoTemplate.getCollection("tenants").find(new Document("_id", id)).first();
+        assertThat(matched).isEqualTo(1);
+        assertThat(tenant).containsEntry("ownerId", "new-owner").containsEntry("name", "Acme")
+                .containsEntry("status", "ACTIVE").containsEntry("unknownToThisLib", "kept")
+                .containsKey("updatedAt");
+    }
+
+    @Test
+    void updateOwnerId_unknownTenant_matchesNothing() {
+        assertThat(repository.updateOwnerId(new ObjectId().toHexString(), "new-owner", NOW)).isZero();
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EnableMongoRepositories(basePackageClasses = TenantRepository.class,
