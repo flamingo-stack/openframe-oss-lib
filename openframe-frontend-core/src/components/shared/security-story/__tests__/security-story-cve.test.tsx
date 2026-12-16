@@ -219,7 +219,7 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getByText('86%')).toBeInTheDocument();
     expect(screen.getByText('Higher than 99% of scored flaws')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Who this affects/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /For your IT person/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /In-depth technical details/ })).toBeInTheDocument();
     // The record's facts.
     expect(
       screen.getByText('Microsoft SharePoint Server Subscription Edition: 16.0.0 to before 16.0.18526.20508'),
