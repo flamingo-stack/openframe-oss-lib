@@ -20,6 +20,9 @@ import java.util.stream.Collectors;
 @Slf4j
 public class OsUpdateService {
 
+    // Windows names each revision of an update UpdateID:RevisionNumber.
+    private static final char REVISION_SEPARATOR = ':';
+
     private final OsUpdateRepository osUpdateRepository;
     private final OsUpdateClassifier osUpdateClassifier;
     private final StoredOsUpdateRefresher storedOsUpdateRefresher;
@@ -90,7 +93,7 @@ public class OsUpdateService {
     }
 
     private static String toUpdateId(String identifier) {
-        int revisionSeparator = identifier.indexOf(':');
+        int revisionSeparator = identifier.indexOf(REVISION_SEPARATOR);
         return revisionSeparator < 0 ? identifier : identifier.substring(0, revisionSeparator);
     }
 
