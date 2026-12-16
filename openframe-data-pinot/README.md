@@ -67,6 +67,9 @@ before 1.48.0 can also print the token when `com.google.api.client` logs at DEBU
   - Date range conversion (LocalDate to epoch millis with timezone)
   - SQL injection protection via value escaping
   - Limit validation (1-10,000 records)
+  - Where the broker runs the OpenFrame access-control plugin, a tenant may use only the functions on its allow-list
+    and filters that compare a column with constants. A query with a new function or another kind of filter needs a
+    change in the plugin (`openframe-saas-shared`, `openframe/plugins/openframe-saas-pinot-auth`) first.
 - **PinotQueryException** - Custom exception for query construction and execution errors.
 
 ### Repositories
