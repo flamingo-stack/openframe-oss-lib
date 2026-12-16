@@ -223,6 +223,12 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
     return rows.map(sourcePartOfRow).filter((part): part is ChatSourcePart => part !== null);
   }
 
+  // The backend once stringified absent arguments, and stored rows still carry that "null".
+  function runParameters(parameters: unknown): Record<string, unknown> {
+    if (!isRecord(parameters)) return {};
+    return Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== 'null'));
+  }
+
   function toolInput(data: Record<string, unknown>, toolCallId: string): UiChunk {
     const metadata: ChatToolMetadata = {
       started: true,
@@ -237,7 +243,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
       type: 'tool-input-available',
       toolCallId,
       toolName: str(data.toolFunction) ?? '',
-      input: isRecord(data.parameters) ? data.parameters : {},
+      input: runParameters(data.parameters),
       dynamic: true,
       ...(title ? { title } : {}),
       toolMetadata: metadata,

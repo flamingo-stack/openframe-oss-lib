@@ -84,11 +84,7 @@ class MongoIndexConfigTest {
     @Test
     void initIndexes_agentTokenKeys_sameIndexesAsTheDocumentDeclares() {
         // setup
-        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
-        MongoMappingContext mappingContext = new MongoMappingContext();
-        mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
-        MongoPersistentEntityIndexResolver declaredIndexes = new MongoPersistentEntityIndexResolver(mappingContext);
-        Iterable<? extends IndexDefinition> declared = declaredIndexes.resolveIndexFor(AgentTokenKey.class);
+        Iterable<? extends IndexDefinition> declared = declaredIndexesOf(AgentTokenKey.class);
 
         // execution
         mongoIndexConfig.initIndexes();
@@ -103,11 +99,7 @@ class MongoIndexConfigTest {
     @Test
     void initIndexes_roles_sameIndexesAsTheDocumentDeclares() {
         // setup
-        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
-        MongoMappingContext mappingContext = new MongoMappingContext();
-        mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
-        MongoPersistentEntityIndexResolver declaredIndexes = new MongoPersistentEntityIndexResolver(mappingContext);
-        Iterable<? extends IndexDefinition> declared = declaredIndexes.resolveIndexFor(Role.class);
+        Iterable<? extends IndexDefinition> declared = declaredIndexesOf(Role.class);
 
         // execution
         mongoIndexConfig.initIndexes();
@@ -151,6 +143,14 @@ class MongoIndexConfigTest {
         IndexInfo index = mock(IndexInfo.class);
         when(index.getName()).thenReturn(name);
         return index;
+    }
+
+    /** The indexes the document's annotations declare, as Spring Data would create them. */
+    private static Iterable<? extends IndexDefinition> declaredIndexesOf(Class<?> document) {
+        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
+        MongoMappingContext mappingContext = new MongoMappingContext();
+        mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
+        return new MongoPersistentEntityIndexResolver(mappingContext).resolveIndexFor(document);
     }
 
     private static List<Tuple> keysAndOptionsOf(Iterable<? extends IndexDefinition> indexes) {

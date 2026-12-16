@@ -287,13 +287,14 @@ pub(crate) async fn restore_from_backup(
     info!(tool_id = %tool_agent_id, "Restoring from backup: {} -> {}",
           backup.display(), target_path.display());
 
-    fs::copy(backup, target_path)
+    let bytes = fs::read(backup)
+        .await
+        .with_context(|| "Failed to read the backup")?;
+    binary_writer::replace_executable(&bytes, target_path)
         .await
         .with_context(|| "Failed to restore from backup")?;
 
-    fs::remove_file(backup)
-        .await
-        .with_context(|| "Failed to remove backup after restore")?;
+    cleanup_backup(backup_path, tool_agent_id).await;
 
     info!(tool_id = %tool_agent_id, "Rollback completed");
     Ok(())

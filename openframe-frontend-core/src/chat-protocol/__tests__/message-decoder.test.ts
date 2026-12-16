@@ -188,6 +188,27 @@ describe('createMingoDecoder: the table', () => {
     ]);
   });
 
+  describe('a run drops the "null" the backend stored for an absent argument', () => {
+    const run = {
+      type: 'EXECUTING_TOOL',
+      toolFunction: 'getDeviceVulnerabilities',
+      title: 'Get device vulnerabilities',
+      parameters: { machineIds: '[m-1]', query: 'null', severity: 'null', offset: '0' },
+      toolExecutionRequestId: 'x',
+    };
+    const inputOf = (chunks: readonly UiChunk[]) => chunks.find(chunk => chunk.type === 'tool-input-available');
+
+    it('from a stored row', () => {
+      const { chunks } = createMingoDecoder().decode(run, { row: { createdAt: '2026-12-01T10:00:00Z' } });
+      expect(inputOf(chunks)).toHaveProperty('input', { machineIds: '[m-1]', offset: '0' });
+    });
+
+    // Run parameters cannot tell a supplied "null" from an absent one, so it goes too: the row shows it, the run is unchanged.
+    it('from a live event, a supplied "null" included', () => {
+      expect(inputOf(decodeAll(run))).toHaveProperty('input', { machineIds: '[m-1]', offset: '0' });
+    });
+  });
+
   it('a tool row that names no run draws nothing', () => {
     expect(
       decodeAll(
