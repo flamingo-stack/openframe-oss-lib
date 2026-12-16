@@ -57,6 +57,19 @@ class OpenApiConfigTest {
                 "changelog does not name the conversation endpoint");
     }
 
+    @Test
+    void openApi_requesterOnTickets_version170InTheChangelog() {
+        // setup
+
+        // execution
+        Info info = config.openAPI().getInfo();
+
+        // verifications
+        assertEquals("1.7.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.7.0**"));
+        assertTrue(info.getDescription().contains("`requesterId`"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Devices", "Customers", "Tickets", "Knowledge Base", "Logs", "Tools"})
     void descriptionListsEveryResource(String resource) {
