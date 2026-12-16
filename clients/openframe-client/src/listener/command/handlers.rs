@@ -14,11 +14,14 @@ use crate::services::installed_agent_message_publisher::InstalledAgentMessagePub
 use crate::services::openframe_client_update_service::{
     OpenFrameClientUpdateService, UpdateGuard, UpdateLaunch,
 };
+use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_agent_update_service::ToolAgentUpdateService;
 use crate::services::tool_installation_service::ToolInstallationService;
 use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::services::tool_run_manager::{ClientUpdatePending, ToolRunManager};
 use crate::services::ToolUninstallService;
+
+const OS_UPDATE_INSTALLING: &str = "Windows update install in progress";
 
 #[derive(Clone)]
 pub struct FeatureFlagsHandler {
@@ -286,12 +289,17 @@ impl CommandHandler for ClientUpdateHandler {
 #[derive(Clone)]
 pub struct ClientUninstallHandler {
     deactivation_service: Arc<DeactivationService>,
+    os_update_installs: WindowsInstallsView,
 }
 
 impl ClientUninstallHandler {
-    pub fn new(deactivation_service: Arc<DeactivationService>) -> Self {
+    pub fn new(
+        deactivation_service: Arc<DeactivationService>,
+        os_update_installs: WindowsInstallsView,
+    ) -> Self {
         Self {
             deactivation_service,
+            os_update_installs,
         }
     }
 }
@@ -308,6 +316,9 @@ impl CommandHandler for ClientUninstallHandler {
     }
 
     fn begin(&self, _command: &Self::Command) -> Begin<()> {
+        if self.os_update_installs.is_active() {
+            return Begin::Busy(OS_UPDATE_INSTALLING.to_string());
+        }
         Begin::Accepted(())
     }
 
