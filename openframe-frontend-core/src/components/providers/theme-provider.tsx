@@ -23,10 +23,9 @@ import { THEME_ATTRIBUTE } from '../../utils/theme-attribute';
  * Public API exposed by this module:
  *   • `<ThemeProvider>` — preconfigured next-themes provider.
  *   • `useTheme()`      — raw next-themes hook (advanced cases).
- *   • `useThemeToggle()`— headless convenience hook for building toggle UI
- *                         in consumer apps (no styled component on purpose;
- *                         apps own their button visuals via the lib's
- *                         existing `<Button>`).
+ *   • `useThemeToggle()`— the hook behind `ThemeToggleButton`
+ *                         (components/navigation), for a control with
+ *                         another shape.
  */
 
 export type Theme = 'light' | 'dark';

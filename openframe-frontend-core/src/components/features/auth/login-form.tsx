@@ -8,7 +8,7 @@ import { accentSentenceMarks } from '../../layout/page-heading';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { LabeledDivider } from './labeled-divider';
-import { LegalLinks } from './legal-links';
+import { LegalLinks, type LegalLinksProps } from './legal-links';
 import type { AuthSsoProvider } from './sso-providers';
 import { SsoProviderButtons } from './sso-providers';
 
@@ -86,12 +86,11 @@ export interface LoginFormProps {
   /** Overrides the default sub-heading. */
   subtitle?: ReactNode;
   /**
-   * Public legal pages, linked in a quiet "Terms of Service • Privacy Policy" row at the foot of
-   * the card. Both are needed for the row to render: this screen has no consent checkbox to carry
-   * the links, so the row is the only place they appear.
+   * The quiet "Terms of Service • Privacy Policy [• System Status]" row at the foot of the card.
+   * Omit it to render no row: this screen has no consent checkbox to carry the links, so the row is
+   * the only place they appear.
    */
-  termsUrl?: string;
-  privacyPolicyUrl?: string;
+  legalLinks?: LegalLinksProps;
   className?: string;
 }
 
@@ -124,8 +123,7 @@ export function LoginForm({
   onEmailEnter,
   title = 'Login to OpenFrame',
   subtitle = 'Enter your email to access your organization.',
-  termsUrl,
-  privacyPolicyUrl,
+  legalLinks,
   className,
 }: LoginFormProps) {
   const fieldDisabled = disabled || loading;
@@ -261,7 +259,7 @@ export function LoginForm({
         </div>
       )}
 
-      {termsUrl && privacyPolicyUrl && <LegalLinks termsUrl={termsUrl} privacyPolicyUrl={privacyPolicyUrl} />}
+      {legalLinks && <LegalLinks {...legalLinks} />}
     </div>
   );
 }

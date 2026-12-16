@@ -146,11 +146,11 @@ fn binary_cleanup_command(
 /// PowerShell reads the script from stdin and runs it detached; it waits for the
 /// current process to exit and then cleans up the binary.
 pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathBuf>) -> Result<()> {
+    use super::process_command::{std_command, CREATE_NO_WINDOW};
     use std::io::Write;
     use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
-    const CREATE_NO_WINDOW: u32 = 0x08000000;
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x01000000;
     const ERROR_ACCESS_DENIED: i32 = 5;
 
@@ -168,7 +168,7 @@ pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathB
     info!("Using PowerShell: {}", ps_path);
 
     let spawn = |flags: u32| {
-        Command::new(&ps_path)
+        std_command(&ps_path)
             .args([
                 "-NoProfile",
                 "-WindowStyle",

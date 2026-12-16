@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 export type PlatformName =
   | 'openmsp'
+  | 'opensec'
   | 'tmcg'
   | 'flamingo'
   | 'universal'
@@ -39,6 +40,8 @@ export interface PlatformRecord {
   // When false, skip activity-tracking + HubSpot sync for this platform's principals
   // (formerly keyed on is_internal). Read by platformTracksActivity (hub lib/platform-utils.ts).
   tracks_activity: boolean;
+  // The platform whose content this one serves (a `platforms` row's id); null when it serves its own.
+  content_of_platform_id?: string | null;
   // Chat (Ask AI) wiring — populated only for platforms that host a chat surface.
   // `chat_source_id` is the doc-source binding (`chat_admin_personas.chat_source_id`).
   // `chat_source_rag_tables_version` is the per-platform RAG-table override version

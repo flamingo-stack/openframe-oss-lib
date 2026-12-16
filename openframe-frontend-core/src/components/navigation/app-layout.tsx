@@ -210,6 +210,15 @@ export interface AppLayoutProps {
 /** The floating dock's height on `<main>`, for a page that runs on under it (`composerDockFloats`). */
 const COMPOSER_DOCK_INSET_VAR = '--composer-dock-inset';
 
+/**
+ * The column's clipping boxes stop clipping while a page holds `WORK_AREA_RAISE_ATTRIBUTE` (a `fixed inset-0`
+ * overlay in document fullscreen, such as a remote screen). WebKit (Safari, and the desktop app's WKWebView)
+ * composites that overlay clipped to the nearest box with `overflow` other than `visible`, though a fixed
+ * element escapes it by spec and its clicks do: the window showed the banner and both sidebars over the
+ * overlay, none of them clickable. Chrome draws it whole. Literal for Tailwind: keyed on the same attribute.
+ */
+const RAISED_PAGE_UNCLIPS = 'has-[[data-work-area-raise]]:overflow-visible';
+
 export function AppLayout({
   children,
   sidebarConfig,
@@ -555,7 +564,7 @@ export function AppLayout({
                 Next's scroll to a new page segment (`scrollIntoView`) scrolled it, sliding the column headers out of
                 view until the next layout. A clipped box cannot be scrolled. It is no scroll container, so the flex
                 item's minimum size is restated (`min-h-0 min-w-0`) as overflow-hidden gave it. */}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
+            <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-clip', RAISED_PAGE_UNCLIPS)}>
               <AppHeader
                 {...resolvedHeaderProps}
                 className={
@@ -579,6 +588,7 @@ export function AppLayout({
                 ref={setDrawerContainer}
                 className={cn(
                   'relative flex min-h-0 min-w-0 flex-1 overflow-clip',
+                  RAISED_PAGE_UNCLIPS,
                   sidePanel ? 'flex-row' : 'flex-col',
                 )}
               >

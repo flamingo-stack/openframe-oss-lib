@@ -1,6 +1,7 @@
 package com.openframe.data.document.apikey;
 
 import com.openframe.data.document.TenantScoped;
+import com.openframe.data.document.access.AccessAssignment;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -32,6 +33,12 @@ public class ApiKey implements TenantScoped {
     // Permissions & Scopes TODO
     private List<String> scopes;
     private List<String> roles;
+
+    /**
+     * The key's own role and customers from RBAC, never wider than its owner's; null keeps today's meaning: the
+     * owner's access.
+     */
+    private AccessAssignment access;
 
     // Metadata
     private boolean enabled = true;

@@ -1,0 +1,91 @@
+package com.openframe.data.service.mdm;
+
+import com.openframe.data.document.device.DeviceMdmEnrollment;
+import com.openframe.data.document.device.mdm.HostDiskEncryptionFacts;
+import com.openframe.data.document.device.mdm.HostMdmFacts;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.service.machine.MachineField;
+import com.openframe.data.service.machine.MachineUpdate;
+import com.openframe.data.service.machine.MachineWriter;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.Optional;
+
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_BITLOCKER_ON;
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_CONVERSION_STATUS;
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_ERROR;
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_KEY_PROTECTOR_ID;
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_RECOVERY_KEY_STORED;
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_RECOVERY_KEY_STORED_AT;
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_REQUIRED;
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT;
+import static com.openframe.data.service.machine.MachineFields.MDM_ENROLLMENT;
+import static com.openframe.data.service.machine.MachineFields.MDM_ENROLLMENT_FLEET_UPDATED_AT;
+import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class DeviceMdmStateRecorder {
+
+    private static final String TENANT_ID_FIELD = "tenantId";
+
+    private final MachineRepository machines;
+    private final MachineWriter machineWriter;
+
+    public boolean recordHostMdm(String tenantId, String machineId, HostMdmFacts facts) {
+        return machines.findMdmEnrollmentByTenantIdAndMachineId(tenantId, machineId)
+                .map(machine -> Optional.ofNullable(machine.getMdmEnrollment()).orElseGet(DeviceMdmEnrollment::new))
+                .map(current -> recordHostMdm(tenantId, machineId, current.after(facts), facts))
+                .orElseGet(() -> {
+                    log.info("No machineId={} of tenantId={} for its Fleet MDM state", machineId, tenantId);
+                    return false;
+                });
+    }
+
+    private boolean recordHostMdm(String tenantId, String machineId, DeviceMdmEnrollment enrollment,
+                                  HostMdmFacts facts) {
+        MachineUpdate update = machineUpdate()
+                .set(MDM_ENROLLMENT, enrollment)
+                .set(DISK_ENCRYPTION_BITLOCKER_ON, facts.bitLockerOn().orElse(null))
+                .set(DISK_ENCRYPTION_CONVERSION_STATUS, facts.conversionStatus().orElse(null));
+        Instant fleetUpdatedAt = facts.getFleetUpdatedAt();
+        boolean recorded = updateIfNewer(tenantId, machineId, MDM_ENROLLMENT_FLEET_UPDATED_AT, fleetUpdatedAt, update);
+        if (recorded) {
+            log.info("MDM state of machineId={} tenantId={} is {}", machineId, tenantId, enrollment.getState());
+        }
+        return recorded;
+    }
+
+    public boolean recordDiskEncryption(String tenantId, String machineId, HostDiskEncryptionFacts facts) {
+        Optional<Instant> keyStoredAt = facts.recoveryKeyStoredAt();
+        Instant fleetUpdatedAt = facts.getFleetUpdatedAt();
+        MachineUpdate update = machineUpdate()
+                .set(DISK_ENCRYPTION_REQUIRED, facts.encryptionRequired())
+                .set(DISK_ENCRYPTION_ERROR, facts.error().orElse(null))
+                .set(DISK_ENCRYPTION_RECOVERY_KEY_STORED, keyStoredAt.isPresent())
+                .set(DISK_ENCRYPTION_RECOVERY_KEY_STORED_AT, keyStoredAt.orElse(null))
+                .set(DISK_ENCRYPTION_KEY_PROTECTOR_ID, facts.recoveryKeyId().orElse(null))
+                .set(DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT, fleetUpdatedAt);
+        boolean recorded = updateIfNewer(tenantId, machineId, DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT, fleetUpdatedAt,
+                update);
+        if (recorded) {
+            log.info("Disk encryption of machineId={} tenantId={}: required={}, recoveryKeyStored={}", machineId,
+                    tenantId, facts.encryptionRequired(), keyStoredAt.isPresent());
+        }
+        return recorded;
+    }
+
+    private boolean updateIfNewer(String tenantId, String machineId, MachineField<Instant> fleetUpdatedAt, Instant at,
+                                  MachineUpdate update) {
+        String path = fleetUpdatedAt.path();
+        Criteria tenant = Criteria.where(TENANT_ID_FIELD).is(tenantId);
+        Criteria older = new Criteria().orOperator(Criteria.where(path).is(null), Criteria.where(path).lt(at));
+        Criteria guard = new Criteria().andOperator(tenant, older);
+        return machineWriter.update(machineId, guard, update).isPresent();
+    }
+}

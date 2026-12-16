@@ -75,11 +75,10 @@ public class TicketNoteService {
         TicketNote note = requireNote(noteId);
         Map<String, Object> details = Map.of("noteIds", List.of(noteId));
         AuditCall auditCall = AuditCall.of(TICKET_NOTE_DELETE, TICKET, note.getTicketId(), details).withCompare(false);
-        auditedMethodRunner.run(auditCall, () -> {
+        auditedMethodRunner.runWithoutResult(auditCall, () -> {
             validateAdminAccess(principal);
             requireAuthor(note, principal, "Only the author can delete this note");
             noteRepository.delete(note);
-            return null;
         });
         log.info("Note deleted: {}", noteId);
     }

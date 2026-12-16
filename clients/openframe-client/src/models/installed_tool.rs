@@ -87,7 +87,7 @@ pub struct InstalledTool {
     pub assets: Vec<InstalledAsset>,
     #[serde(default)]
     pub state: ToolRecordState,
-    /// The message of an install that has not finished, replayed by ToolInstallRetryService; kept raw so a change to the message never makes the records unreadable
+    /// The last install message: replayed while Installing, kept after for self-heal reinstalls; raw so a schema change never breaks the records
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_install: Option<serde_json::Value>,
 }
