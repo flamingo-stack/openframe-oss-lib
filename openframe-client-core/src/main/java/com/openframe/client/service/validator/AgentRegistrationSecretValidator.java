@@ -2,6 +2,7 @@ package com.openframe.client.service.validator;
 
 import com.openframe.client.exception.AgentRegistrationSecretValidationErrorException;
 import com.openframe.client.exception.AgentRegistrationSecretValidationException;
+import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
@@ -24,26 +25,42 @@ public class AgentRegistrationSecretValidator {
     private final AgentRegistrationSecretRepository secretRepository;
     private final EncryptionService encryptionService;
     private final TenantIdProvider tenantIdProvider;
+    private final RegistrationTicketService registrationTicketService;
 
-    public String validate(String initialKey) {
+    public RegistrationCredential validate(String initialKey) {
         if (isBlank(initialKey)) {
             throw new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_EMPTY, "Initial key is empty");
         }
 
-        AgentRegistrationSecret secret = secretRepository.findByActiveTrue()
-                .orElseThrow(() -> new AgentRegistrationSecretValidationErrorException("No active agent secret found"));
+        return secretRepository.findByActiveTrue()
+                .map(secret -> credentialFor(secret, initialKey))
+                .orElseGet(() -> registrationTicketService.requireUsable(initialKey,
+                        AgentRegistrationSecretValidator::noActiveSecret));
+    }
 
+    private RegistrationCredential credentialFor(AgentRegistrationSecret secret, String initialKey) {
+        if (isTenantKey(secret, initialKey)) {
+            return new RegistrationCredential.TenantKey(secret.getId());
+        }
+        return registrationTicketService.requireUsable(initialKey, AgentRegistrationSecretValidator::invalidInitialKey);
+    }
+
+    private boolean isTenantKey(AgentRegistrationSecret secret, String initialKey) {
         String tenantId = tenantIdProvider.getTenantId();
         EncryptionContext context = EncryptionContext.forTenant(tenantId, AGENT_REGISTRATION_SECRET);
         String storedSecretKey = secret.getSecretKey();
         String decryptedSecretKey = encryptionService.decrypt(storedSecretKey, context);
-        boolean matches = MessageDigest.isEqual(
+        return MessageDigest.isEqual(
                 decryptedSecretKey.getBytes(StandardCharsets.UTF_8),
                 initialKey.getBytes(StandardCharsets.UTF_8));
-        if (!matches) {
-            throw new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key");
-        }
-        return secret.getId();
+    }
+
+    private static RuntimeException noActiveSecret() {
+        return new AgentRegistrationSecretValidationErrorException("No active agent secret found");
+    }
+
+    private static RuntimeException invalidInitialKey() {
+        return new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key");
     }
 
 }
