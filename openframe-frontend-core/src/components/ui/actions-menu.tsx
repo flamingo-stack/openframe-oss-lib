@@ -486,6 +486,24 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   );
 
   if (renderAsLink && item.href) {
+    // A link row of an open dropdown is one of its rows (CU-17tkuw6fm0v): a `menuitem`, so the menu's keys reach it
+    // (`ACTIONS_MENU_ROWS`) and it takes the focus on open. Enter follows the link natively; Space, which on a link
+    // only scrolls, clicks it as it activates a plain row. A submenu's rows are Radix items already, and a menu drawn
+    // on its own (a sheet: no dropdown, so no `keyboardMoved`) keeps plain links.
+    // Spread, never `role={undefined}`: a submenu row's Radix `Item` gives the role through its `Slot`, where the
+    // row's own props win, so an explicit `undefined` would take the role away again.
+    const dropdownRow =
+      depth === 0 && keyboardMoved !== undefined
+        ? {
+            role: 'menuitem',
+            onKeyDown: (event: React.KeyboardEvent<HTMLAnchorElement>) => {
+              if (event.key !== ' ') return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.click();
+            },
+          }
+        : {};
     return (
       <div className={wrapperClasses}>
         {registerRow(
@@ -496,6 +514,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
             rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
             className={itemClasses}
             onClick={handleLinkClick}
+            {...dropdownRow}
             aria-disabled={item.disabled}
             tabIndex={item.disabled ? -1 : undefined}
           >
