@@ -294,9 +294,7 @@ pub(crate) async fn restore_from_backup(
         .await
         .with_context(|| "Failed to restore from backup")?;
 
-    fs::remove_file(backup)
-        .await
-        .with_context(|| "Failed to remove backup after restore")?;
+    cleanup_backup(backup_path, tool_agent_id).await;
 
     info!(tool_id = %tool_agent_id, "Rollback completed");
     Ok(())

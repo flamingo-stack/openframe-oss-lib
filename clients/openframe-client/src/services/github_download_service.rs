@@ -527,6 +527,14 @@ impl GithubDownloadService {
                     })?;
                 }
 
+                match fs::remove_file(&dest_path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(e).with_context(|| {
+                            format!("Failed to remove existing file: {}", dest_path.display())
+                        });
+                    }
+                    _ => {}
+                }
                 let mut file = std::fs::File::create(&dest_path)
                     .with_context(|| format!("Failed to create file: {}", dest_path.display()))?;
                 std::io::copy(&mut entry, &mut file)

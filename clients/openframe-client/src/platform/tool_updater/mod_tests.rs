@@ -160,6 +160,46 @@ async fn rollback_replaces_the_new_binary_with_the_backup() {
     }
 }
 
+#[tokio::test]
+async fn a_failed_restore_is_reported_and_keeps_the_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let backup = dir.path().join("agent.backup");
+    std::fs::write(&backup, b"old").unwrap();
+    let not_a_folder = dir.path().join("file");
+    std::fs::write(&not_a_folder, b"").unwrap();
+
+    restore_from_backup(Some(&backup), &not_a_folder.join("agent"), "tool")
+        .await
+        .unwrap_err();
+
+    assert_eq!(std::fs::read(&backup).unwrap(), b"old");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_restore_succeeds_when_its_backup_cannot_be_removed() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+
+    let dir = tempfile::tempdir().unwrap();
+    let agent = dir.path().join("agent");
+    let backup = dir.path().join("agent.backup");
+    std::fs::write(&agent, b"broken").unwrap();
+    std::fs::write(&backup, b"old").unwrap();
+    let _holder = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&backup)
+        .unwrap();
+
+    restore_from_backup(Some(&backup), &agent, "tool")
+        .await
+        .unwrap();
+
+    assert_eq!(std::fs::read(&agent).unwrap(), b"old");
+    assert!(backup.exists());
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn updating_a_tool_gives_its_binary_a_new_inode() {
