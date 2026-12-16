@@ -123,6 +123,70 @@ class WindowsDiskEncryptionServiceTest {
     }
 
     @Test
+    void updateWindowsDiskEncryption_expectedGenerationIsTheSaved_savesTheNextGeneration() {
+        // setup
+        givenOrganizations(organization(NORTHWIND, "Northwind Logistics"), organization(HARBOR, "Harbor Logistics"));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(generation(settings(NORTHWIND), 3L)));
+        givenHosts(Set.of(NORTHWIND, HARBOR), 7L, 9L);
+        givenFleet();
+        when(fleet.replaceHostDiskEncryption(List.of(7L, 9L), 4L)).thenReturn(new DiskEncryptionHosts(2, 1, 0));
+        givenSaves();
+
+        // execution
+        WindowsDiskEncryption result = service.updateWindowsDiskEncryption(List.of(NORTHWIND, HARBOR), USER_ID, 3L);
+
+        // verifications
+        assertThat(saves).singleElement().satisfies(saved -> {
+            assertThat(saved.organizationIds()).containsExactly(NORTHWIND, HARBOR);
+            assertThat(saved.generation()).isEqualTo(4L);
+        });
+        assertThat(result.getGeneration()).isEqualTo(4L);
+    }
+
+    @Test
+    void updateWindowsDiskEncryption_noSettingsYetAndExpectedGenerationZero_savesTheFirstGeneration() {
+        // setup
+        givenOrganizations(organization(ACME, "Acme"));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.empty());
+        when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
+        givenHosts(Set.of(ACME));
+        givenFleet();
+        when(fleet.replaceHostDiskEncryption(List.of(), 1L)).thenReturn(new DiskEncryptionHosts(0, 0, 0));
+        givenSaves();
+
+        // execution
+        service.updateWindowsDiskEncryption(List.of(ACME), USER_ID, 0L);
+
+        // verifications
+        assertThat(saves).singleElement().satisfies(saved -> assertThat(saved.generation()).isEqualTo(1L));
+    }
+
+    @Test
+    void updateWindowsDiskEncryption_settingsSavedSinceTheExpectedGeneration_refusedWithoutCallingFleetOrSaving() {
+        // setup
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(generation(settings(NORTHWIND, HARBOR), 4L)));
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.updateWindowsDiskEncryption(List.of(NORTHWIND), USER_ID, 3L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage(WindowsDiskEncryptionService.CHANGED_MEANWHILE);
+        verifyNoInteractions(organizationRepository, fleetMdmClientProvider);
+        verify(settingsRepository, never()).save(any());
+    }
+
+    @Test
+    void updateWindowsDiskEncryption_expectedGenerationAndBlankOrganizationId_refusedWithoutReading() {
+        // setup
+        List<String> ids = new ArrayList<>();
+        ids.add(" ");
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.updateWindowsDiskEncryption(ids, USER_ID, 0L))
+                .isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(settingsRepository, fleetMdmClientProvider);
+    }
+
+    @Test
     void updateWindowsDiskEncryption_noOrganizations_sendsAnEmptySet() {
         // setup
         givenOrganizations(organization(HARBOR, "Harbor Logistics"));
@@ -324,7 +388,7 @@ class WindowsDiskEncryptionServiceTest {
     void getWindowsDiskEncryption_savedSettings_returnsTheRequiredOrganizationsAndWhoSavedThem() {
         // setup
         Instant updatedAt = Instant.parse("2026-12-08T09:30:00Z");
-        WindowsDiskEncryptionSettings saved = settings(NORTHWIND, HARBOR);
+        WindowsDiskEncryptionSettings saved = generation(settings(NORTHWIND, HARBOR), 6L);
         saved.setUpdatedAt(updatedAt);
         saved.setUpdatedBy(USER_ID);
         when(settingsRepository.findFirstBy()).thenReturn(Optional.of(saved));
@@ -337,6 +401,7 @@ class WindowsDiskEncryptionServiceTest {
         assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND, HARBOR);
         assertThat(result.getUpdatedAt()).isEqualTo(updatedAt);
         assertThat(result.getUpdatedBy()).isEqualTo(USER_ID);
+        assertThat(result.getGeneration()).isEqualTo(6L);
     }
 
     @Test

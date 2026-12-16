@@ -21,4 +21,5 @@ public class WindowsDiskEncryption {
     private Integer failed;
     private Instant updatedAt;
     private String updatedBy;
+    private long generation;
 }
