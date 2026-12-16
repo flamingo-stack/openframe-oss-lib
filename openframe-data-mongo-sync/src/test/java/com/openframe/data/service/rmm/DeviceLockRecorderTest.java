@@ -129,6 +129,22 @@ class DeviceLockRecorderTest {
     }
 
     @Test
+    void recordLockFailed_withThePcsReason_recordsTheReasonAsTheStepDetail() {
+        // setup
+        givenWritten();
+
+        // execution
+        boolean failed = recorder.recordLockFailed(TENANT_ID, MACHINE_ID, "The lock task failed", AT);
+
+        // verifications
+        assertThat(failed).isTrue();
+        verify(eventRecorder).record(recorded.capture());
+        MdmDeviceEventEntry event = recorded.getValue();
+        assertThat(event.getType()).isEqualTo(MdmDeviceEventType.LOCK_FAILED);
+        assertThat(event.getDetail()).isEqualTo("The lock task failed");
+    }
+
+    @Test
     void recordLockFailed_noPendingLock_recordsNothing() {
         // setup
         givenNothingWritten();

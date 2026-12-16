@@ -333,14 +333,34 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
         assertThat(stored.getState()).isEqualTo(DeviceLockState.LOCK_FAILED);
         assertThat(stored.getRequestId()).isEqualTo("lock-1");
         assertThat(stored.getLockedAt()).isNull();
+        assertThat(stored.getFailedAt()).isEqualTo(REQUESTED_AT.plusSeconds(40));
+        assertThat(stored.getError()).isNull();
         assertThat(stored(OTHER_MACHINE_ID).getLock().getState()).isEqualTo(DeviceLockState.LOCK_PENDING);
+    }
+
+    @Test
+    void recordLockFailed_withThePcsReason_keepsWhenAndWhy() {
+        // setup
+        recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        Instant failedAt = REQUESTED_AT.plusSeconds(40);
+
+        // execution
+        boolean failed = recorder.recordLockFailed(TENANT_ID, MACHINE_ID, "BitLocker is not protecting the drive",
+                failedAt);
+
+        // verifications
+        assertThat(failed).isTrue();
+        DeviceLock stored = stored(MACHINE_ID).getLock();
+        assertThat(stored.getState()).isEqualTo(DeviceLockState.LOCK_FAILED);
+        assertThat(stored.getFailedAt()).isEqualTo(failedAt);
+        assertThat(stored.getError()).isEqualTo("BitLocker is not protecting the drive");
     }
 
     @Test
     void recordLocked_afterAFailure_locksTheDevice() {
         // setup
         recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
-        recorder.recordLockFailed(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(20));
+        recorder.recordLockFailed(TENANT_ID, MACHINE_ID, "The lock task failed", REQUESTED_AT.plusSeconds(20));
         Instant lockedAt = REQUESTED_AT.plusSeconds(40);
 
         // execution
@@ -351,6 +371,8 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
         DeviceLock stored = stored(MACHINE_ID).getLock();
         assertThat(stored.getState()).isEqualTo(DeviceLockState.LOCKED);
         assertThat(stored.getLockedAt()).isEqualTo(lockedAt);
+        assertThat(stored.getFailedAt()).isNull();
+        assertThat(stored.getError()).isNull();
     }
 
     @Test

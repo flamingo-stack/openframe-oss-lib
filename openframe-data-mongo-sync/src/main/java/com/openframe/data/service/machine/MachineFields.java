@@ -90,6 +90,10 @@ public final class MachineFields {
             field("lock.requestedAt", (machine, requestedAt) -> machine.getLock().setRequestedAt(requestedAt));
     public static final MachineField<Instant> LOCK_LOCKED_AT =
             field("lock.lockedAt", (machine, lockedAt) -> machine.getLock().setLockedAt(lockedAt));
+    public static final MachineField<Instant> LOCK_FAILED_AT =
+            field("lock.failedAt", (machine, failedAt) -> machine.getLock().setFailedAt(failedAt));
+    public static final MachineField<String> LOCK_ERROR =
+            field("lock.error", (machine, error) -> machine.getLock().setError(error));
 
     // Windows wipe: the nested fields are written only while the machine holds a wipe
     public static final MachineField<DeviceWipe> WIPE = field("wipe", Machine::setWipe);

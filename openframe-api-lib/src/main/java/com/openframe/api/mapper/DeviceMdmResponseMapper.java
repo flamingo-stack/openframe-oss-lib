@@ -24,6 +24,8 @@ public class DeviceMdmResponseMapper {
                 .requestedBy(lock.getRequestedBy())
                 .requestedAt(lock.getRequestedAt())
                 .lockedAt(lock.getLockedAt())
+                .failedAt(lock.getFailedAt())
+                .error(lock.getError())
                 .build();
     }
 
