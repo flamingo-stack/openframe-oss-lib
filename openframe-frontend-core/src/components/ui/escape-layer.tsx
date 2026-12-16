@@ -14,6 +14,11 @@ import type { ReactElement } from 'react';
  *
  * Only the place on the stack is wanted: no dismissal is wired here, so the popup keeps its own Esc, outside-click and
  * focus rules. Render it only while the popup is shown; a hidden popup on the stack would keep the dialog from closing.
+ *
+ * The stack is per copy of `@radix-ui/react-dismissable-layer`: this layer and the dialog must use the SAME copy, or
+ * each sits on a stack of its own and Esc closes the dialog again. So the package.json range is wide (`^1.1.0`): npm
+ * reuses the copy the app's `@radix-ui/react-dialog` already installed (the hub's 1.1.10, the app's 1.1.11) instead of
+ * adding one beside it. Check an app's lockfile after a pin: no copy nested under this package.
  */
 export function EscapeLayer({ children }: { children: ReactElement }) {
   return <DismissableLayer asChild>{children}</DismissableLayer>;
