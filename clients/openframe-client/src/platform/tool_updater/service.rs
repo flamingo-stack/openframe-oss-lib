@@ -201,7 +201,7 @@ impl ToolUpdater for ServiceToolUpdater {
         }
 
         // Standard single binary update
-        binary_writer::write_executable(&fetched, &exec_path)
+        binary_writer::replace_executable(&fetched, &exec_path)
             .await
             .with_context(|| format!("Failed to write binary for: {}", tool_agent_id))?;
         Ok(None)
