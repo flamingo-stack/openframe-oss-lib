@@ -144,7 +144,7 @@ public class SSODomainVerificationService {
         }
         // Asked only after the record was found: whether a domain is held elsewhere is told to nobody
         // but the one who controls its DNS.
-        if (domainValidationService.heldElsewhere(List.of(domain))) {
+        if (domainValidationService.isHeldElsewhere(List.of(domain))) {
             throw new ConflictException(DOMAIN_VERIFIED_ELSEWHERE,
                     "This domain is already verified by another organization");
         }

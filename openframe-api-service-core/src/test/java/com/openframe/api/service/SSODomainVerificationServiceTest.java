@@ -214,7 +214,7 @@ class SSODomainVerificationServiceTest {
     void verify_domainHeldElsewhere_refused() {
         givenStored(withPending(config("acme.com"), "acme.com", "token-1"));
         when(lookup.txtRecords(RECORD)).thenReturn(List.of("token-1"));
-        when(domainValidation.heldElsewhere(List.of("acme.com"))).thenReturn(true);
+        when(domainValidation.isHeldElsewhere(List.of("acme.com"))).thenReturn(true);
 
         assertRefusedWith(() -> service.verify("google", "acme.com"), DOMAIN_VERIFIED_ELSEWHERE);
         verify(repository, never()).save(any());

@@ -93,12 +93,12 @@ public class DomainValidationService {
     /**
      * Whether another tenant already holds any of the domains.
      */
-    public boolean heldElsewhere(List<String> domains) {
+    public boolean isHeldElsewhere(List<String> domains) {
         return !domains.isEmpty() && domainExistenceValidator.anyExists(domains);
     }
 
     public void validateExists(List<String> domains) {
-        if (heldElsewhere(domains)) {
+        if (isHeldElsewhere(domains)) {
             throw new IllegalArgumentException("One or more domains already exist in the system");
         }
     }
