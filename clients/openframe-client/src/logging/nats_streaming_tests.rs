@@ -118,29 +118,20 @@ fn the_offset_file_name_is_the_fnv1a_hash_of_the_log_path() {
     assert_eq!(path_hash(Path::new("a")), 0xaf63_dc4c_8601_ec8c);
 }
 
-/// Starts the shipper on `log_path` against the NATS server at `url`, once its client is connected.
-async fn start_shipper(
+/// A log connection to the NATS server at `url`, returned once its client is connected.
+async fn connected_log_connection(
     tmp: &tempfile::TempDir,
     url: String,
-    log_path: &Path,
-    batch_interval: Duration,
     deactivation: &Arc<DeactivationService>,
-) -> tokio::task::JoinHandle<()> {
+) -> NatsLogConnection {
     let dm = crate::test_support::directories(tmp);
     let initial = InitialConfigurationService::new(dm.clone()).unwrap();
-    let agent = AgentConfigurationService::new(dm.clone()).unwrap();
-    let offset_path = tmp.path().join("log_stream_offset");
-    let mut registry = LogSourceRegistry::new();
-    registry.register(Box::new(FileLogSource::new(
-        LogSourceKind::Openframe,
-        log_path.to_path_buf(),
-        offset_path.clone(),
-    )));
+    let agent = AgentConfigurationService::new(dm).unwrap();
     let log_key_service = Arc::new(LogKeyService::new(
         reqwest::Client::new(),
         "http://127.0.0.1:9".into(),
-        initial.clone(),
-        agent.clone(),
+        initial,
+        agent,
         deactivation.clone(),
     ));
     let mut connection = NatsLogConnection::new(
@@ -160,6 +151,28 @@ async fn start_shipper(
     })
     .await
     .expect("the logs client connects");
+    connection
+}
+
+/// Starts the shipper on `log_path` against the NATS server at `url`, once its client is connected.
+async fn start_shipper(
+    tmp: &tempfile::TempDir,
+    url: String,
+    log_path: &Path,
+    batch_interval: Duration,
+    deactivation: &Arc<DeactivationService>,
+) -> tokio::task::JoinHandle<()> {
+    let dm = crate::test_support::directories(tmp);
+    let initial = InitialConfigurationService::new(dm.clone()).unwrap();
+    let agent = AgentConfigurationService::new(dm).unwrap();
+    let offset_path = tmp.path().join("log_stream_offset");
+    let mut registry = LogSourceRegistry::new();
+    registry.register(Box::new(FileLogSource::new(
+        LogSourceKind::Openframe,
+        log_path.to_path_buf(),
+        offset_path.clone(),
+    )));
+    let connection = connected_log_connection(tmp, url, deactivation).await;
     let (_source_tx, source_rx) = mpsc::channel(1);
 
     tokio::spawn(log_streaming_loop(
@@ -173,6 +186,83 @@ async fn start_shipper(
         initial,
         agent,
     ))
+}
+
+/// A TCP proxy in front of `nats_url` that reports each accepted connection.
+struct Proxy {
+    url: String,
+    accepted: mpsc::UnboundedReceiver<()>,
+    /// While false, new connections are closed at once.
+    open: Arc<std::sync::atomic::AtomicBool>,
+    links: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Proxy {
+    async fn start(nats_url: String) -> Self {
+        let nats_addr = nats_url.replace("nats://", "");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("nats://{}", listener.local_addr().unwrap());
+        let (accepted_tx, accepted) = mpsc::unbounded_channel();
+        let open = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let links = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (task_open, task_links) = (open.clone(), links.clone());
+        let task = tokio::spawn(async move {
+            while let Ok((mut inbound, _)) = listener.accept().await {
+                let _ = accepted_tx.send(());
+                if !task_open.load(std::sync::atomic::Ordering::Relaxed) {
+                    continue;
+                }
+                let nats_addr = nats_addr.clone();
+                task_links.lock().unwrap().push(tokio::spawn(async move {
+                    let mut outbound = tokio::net::TcpStream::connect(nats_addr).await.unwrap();
+                    let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+                }));
+            }
+        });
+        Self {
+            url,
+            accepted,
+            open,
+            links,
+            task,
+        }
+    }
+
+    /// Cuts every open connection and refuses new ones.
+    fn cut(&self) {
+        self.open.store(false, std::sync::atomic::Ordering::Relaxed);
+        for link in self.links.lock().unwrap().drain(..) {
+            link.abort();
+        }
+    }
+
+    async fn accepts_within(&mut self, wait: Duration) -> usize {
+        let mut count = 0;
+        let _ = tokio::time::timeout(wait, async {
+            while self.accepted.recv().await.is_some() {
+                count += 1;
+            }
+        })
+        .await;
+        count
+    }
+}
+
+impl Drop for Proxy {
+    fn drop(&mut self) {
+        self.task.abort();
+        self.cut();
+    }
+}
+
+async fn pause(deactivation: &DeactivationService) {
+    for _ in 0..5 {
+        deactivation
+            .on_gateway_status(reqwest::StatusCode::FORBIDDEN)
+            .await;
+    }
+    assert!(deactivation.is_suspended());
 }
 
 fn write_log(tmp: &tempfile::TempDir, lines: usize) -> (PathBuf, String) {
@@ -231,39 +321,80 @@ async fn a_client_whose_publishes_keep_failing_is_replaced() {
         return;
     };
     let tmp = tempfile::TempDir::new().unwrap();
-    let nats_addr = server.url().replace("nats://", "");
-    let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let proxy_url = format!("nats://{}", proxy.local_addr().unwrap());
-    let (accepted_tx, mut accepted) = mpsc::unbounded_channel();
-    let proxy_task = tokio::spawn(async move {
-        while let Ok((mut inbound, _)) = proxy.accept().await {
-            let _ = accepted_tx.send(());
-            let nats_addr = nats_addr.clone();
-            tokio::spawn(async move {
-                let mut outbound = tokio::net::TcpStream::connect(nats_addr).await.unwrap();
-                let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
-            });
-        }
-    });
+    let mut proxy = Proxy::start(server.url()).await;
     // No stream on the subject, so every publish fails.
     let (log_path, _) = write_log(&tmp, 1);
 
     let shipper = start_shipper(
         &tmp,
-        proxy_url,
+        proxy.url.clone(),
         &log_path,
         Duration::from_millis(100),
         &DeactivationService::new(&crate::test_support::directories(&tmp)),
     )
     .await;
 
-    accepted.recv().await.expect("the first connection");
-    tokio::time::timeout(Duration::from_secs(20), accepted.recv())
+    proxy.accepted.recv().await.expect("the first connection");
+    tokio::time::timeout(Duration::from_secs(20), proxy.accepted.recv())
         .await
         .expect("a new connection after repeated publish failures")
         .unwrap();
     shipper.abort();
-    proxy_task.abort();
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
+async fn a_paused_client_that_loses_its_connection_waits_before_reconnecting() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let mut proxy = Proxy::start(server.url()).await;
+    let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
+    let _connection = connected_log_connection(&tmp, proxy.url.clone(), &deactivation).await;
+    proxy.accepted.recv().await.expect("the first connection");
+    pause(&deactivation).await;
+
+    proxy.cut();
+
+    assert_eq!(
+        proxy.accepts_within(Duration::from_secs(7)).await,
+        0,
+        "no reconnect within the 5 s delay used outside a pause"
+    );
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
+async fn a_client_replaced_before_the_pause_keeps_retrying_until_it_runs_out() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let mut proxy = Proxy::start(server.url()).await;
+    let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
+    let mut connection = connected_log_connection(&tmp, proxy.url.clone(), &deactivation).await;
+    proxy.accepted.recv().await.expect("the first connection");
+    // The old client is reconnecting when it is replaced, as after repeated publish failures.
+    proxy.cut();
+    let old_client = connection.jetstream.as_ref().unwrap().client();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while old_client.connection_state() == async_nats::connection::State::Connected {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the old client notices the cut");
+    drop(old_client);
+    connection.connect().await.unwrap();
+    pause(&deactivation).await;
+    // Delays chosen before the pause still run out: the first attempts of both clients.
+    proxy.accepts_within(Duration::from_secs(6)).await;
+
+    assert!(
+        proxy.accepts_within(Duration::from_secs(7)).await >= 1,
+        "the replaced client keeps the 5 s delay, so it does not linger for hours"
+    );
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -292,12 +423,7 @@ async fn a_paused_agent_ships_no_logs_until_the_pause_ends() {
         &deactivation,
     )
     .await;
-    for _ in 0..5 {
-        deactivation
-            .on_gateway_status(reqwest::StatusCode::FORBIDDEN)
-            .await;
-    }
-    assert!(deactivation.is_suspended());
+    pause(&deactivation).await;
 
     let (_, line) = write_log(&tmp, 1);
     tokio::time::sleep(Duration::from_secs(1)).await;

@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use async_nats::jetstream;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::time::{interval, timeout, Duration, MissedTickBehavior};
@@ -65,6 +66,8 @@ pub struct NatsLogConnection {
     machine_id: String,
     log_key_service: Arc<LogKeyService>,
     deactivation: Arc<DeactivationService>,
+    /// Set once the client is replaced: a dropped client keeps the short delay while paused, so it runs out.
+    replaced: Arc<AtomicBool>,
 }
 
 impl NatsLogConnection {
@@ -84,6 +87,7 @@ impl NatsLogConnection {
             machine_id,
             log_key_service,
             deactivation,
+            replaced: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -99,6 +103,9 @@ impl NatsLogConnection {
         let log_key_service = self.log_key_service.clone();
         let (key_header, key_value) = self.key.header();
         let deactivation = self.deactivation.clone();
+        self.replaced.store(true, Ordering::Relaxed);
+        self.replaced = Arc::new(AtomicBool::new(false));
+        let replaced = self.replaced.clone();
         let client = async_nats::ConnectOptions::new()
             .custom_header("x-tenant-domain", &self.tenant_domain)
             .custom_header(key_header, key_value)
@@ -106,7 +113,7 @@ impl NatsLogConnection {
             .retry_on_initial_connect()
             .max_reconnects(MAX_RECONNECTS)
             .reconnect_delay_callback(move |attempt| {
-                if deactivation.is_suspended() {
+                if deactivation.is_suspended() && !replaced.load(Ordering::Relaxed) {
                     return SUSPENDED_RECONNECT_DELAY;
                 }
                 error!("NATS logs: reconnecting, attempt {}", attempt);
