@@ -47,7 +47,6 @@ function DisruptionTile({ disruption, loading }: { disruption?: FixDisruption | 
     <SecurityStoryImpactTile
       caption={FIX_COST_CAPTION}
       headline={loading || !level ? undefined : DISRUPTION_LEVEL_LABELS[level]}
-      largeHeadline
       label={`${DISRUPTION_LABEL.toLowerCase()} while you apply the fix`}
       meter={
         disruption && level

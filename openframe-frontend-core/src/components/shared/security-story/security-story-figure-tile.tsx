@@ -6,8 +6,8 @@ import { compactMoneyValue } from '../../../utils/security-story-copy';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
-import { figureShare, isFigureValue, isSingleFigure } from './security-story-figures';
-import { SecurityStoryImpactTile } from './security-story-impact-tile';
+import { figureShare } from './security-story-figures';
+import { SecurityStoryFigureValue, SecurityStoryImpactTile } from './security-story-impact-tile';
 import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
 import { SecurityStoryStudyLink } from './security-story-study-link';
 
@@ -44,9 +44,10 @@ function FigureShare({ value }: { value: string }) {
 }
 
 /**
- * THE impact figure, wherever a story states one, one anatomy everywhere: its label (`text-h5`), the figure (primary
- * text, `text-h2`: the brand's yellow is the call to action's), what it counts and where it is from. The story page's
- * cost grid and its money figure draw it.
+ * THE impact figure, wherever a story states one, one anatomy everywhere: its label (`text-h5`), the figure
+ * (`SecurityStoryFigureValue`: its numbers at one size, the words around them smaller; primary text, since the brand's
+ * yellow is the call to action's), what it counts and where it is from. The story page's cost grid and its money figure
+ * draw it.
  */
 export function SecurityStoryFigureTile({
   figure,
@@ -62,7 +63,6 @@ export function SecurityStoryFigureTile({
       <SecurityStoryImpactTile
         caption={caption ?? ''}
         headline={loading || !figure ? undefined : compactMoneyValue(figure.value)}
-        largeHeadline={figure ? isSingleFigure(compactMoneyValue(figure.value)) : true}
         label={figure?.label}
         meter={share ? { cells: share.cells, filled: share.filled, label: share.words, caption: share.words } : null}
         foot={figure ? <SecurityStoryStudyLink figure={figure} /> : null}
@@ -85,15 +85,7 @@ export function SecurityStoryFigureTile({
         </>
       ) : (
         <>
-          <b
-            className={cn(
-              'text-ods-text-primary',
-              // A number is the headline, at the page's largest step; a phrase stays a sub-heading.
-              isFigureValue(figure.value) ? 'text-h1' : 'text-h3',
-            )}
-          >
-            {compactMoneyValue(figure.value)}
-          </b>
+          <SecurityStoryFigureValue value={compactMoneyValue(figure.value)} />
           {/* What the figure counts, at reading size: the sentence that makes the number mean something. */}
           <Span size="h4" tone="secondary">
             {figure.label}

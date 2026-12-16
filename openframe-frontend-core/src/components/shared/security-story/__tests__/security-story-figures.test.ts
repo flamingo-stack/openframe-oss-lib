@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SecurityStoryImpact } from '../../../../types/security-story';
 import { compactMoneyValue, securityStoryMoneyFigure } from '../../../../utils/security-story-copy';
-import { figureShare, isSingleFigure } from '../security-story-figures';
+import { figureShare, splitFigure } from '../security-story-figures';
 
 describe('figureShare', () => {
   it('draws days as months of a year', () => {
@@ -55,14 +55,19 @@ describe('compactMoneyValue', () => {
   });
 });
 
-describe('isSingleFigure', () => {
-  it('is one number with at most one word after it', () => {
-    expect(isSingleFigure('$142K')).toBe(true);
-    expect(isSingleFigure('241 days')).toBe(true);
-    expect(isSingleFigure('30%')).toBe(true);
+describe('splitFigure', () => {
+  const shape = (value: string) => splitFigure(value).map(p => (p.number ? `#${p.text}` : p.text));
+  it('keeps a number whole, its currency and scale included', () => {
+    expect(shape('$141K')).toEqual(['#$141K']);
+    expect(shape('$62.1M')).toEqual(['#$62.1M']);
+    expect(shape('30%')).toEqual(['#30%']);
   });
-  it('is not a range or a sentence', () => {
-    expect(isSingleFigure('30 to 60 days')).toBe(false);
-    expect(isSingleFigure('Every US state')).toBe(false);
+  it('splits the words around the numbers off', () => {
+    expect(shape('241 days')).toEqual(['#241', 'days']);
+    expect(shape('30 to 60 days')).toEqual(['#30', 'to', '#60', 'days']);
+    expect(shape('up to 4% of revenue')).toEqual(['up to', '#4%', 'of revenue']);
+  });
+  it('is one part of words when there is no number', () => {
+    expect(shape('Every US state')).toEqual(['Every US state']);
   });
 });

@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn';
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { splitFigure } from './security-story-figures';
 import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
 
 /** A tile's meter: a row of blocks, the filled ones in the accent, with one line under it. */
@@ -23,8 +24,6 @@ export interface SecurityStoryImpactTileProps {
   caption: string;
   /** The headline: a number, or a short phrase. Not needed while loading. */
   headline?: string;
-  /** A number or a one-word level takes the page's largest step; a longer phrase the next one, on the same line box. */
-  largeHeadline?: boolean;
   /** What the headline counts. */
   label?: string;
   /** The meter, when the tile has one; the slot is kept either way, so every tile of a row has the same lines. */
@@ -48,6 +47,32 @@ const ONE_LINE_CLASS = 'block truncate';
 const WRAP_CLASS = 'block break-words';
 
 /**
+ * THE way a story draws a figure's value, the stat-card convention: every number at the page's largest step, the same
+ * size on every card ("$141K", "241", "30"), and the words around it ("days", "to") a reading size smaller, in the
+ * secondary tone, on the number's baseline. A value with no number is a phrase: one word ("High") at the largest step,
+ * a longer one ("Every US state") at the next. Its line box is always the largest step's, so a phrase sits where a
+ * number does.
+ */
+export function SecurityStoryFigureValue({ value, className }: { value: string; className?: string }) {
+  const parts = splitFigure(value);
+  const hasNumber = parts.some(part => part.number);
+  return (
+    <b className={cn(WRAP_CLASS, 'text-ods-text-primary text-h1', className)}>
+      {hasNumber ? (
+        parts.map((part, i) => (
+          <span key={i} className={part.number ? undefined : 'text-ods-text-secondary text-h4'}>
+            {i > 0 && ' '}
+            {part.text}
+          </span>
+        ))
+      ) : (
+        <span className={/\s/.test(value.trim()) ? 'text-h2' : undefined}>{value}</span>
+      )}
+    </b>
+  );
+}
+
+/**
  * ONE tile of a story's cost grid, every tile the same parts in the same order: the caption (one line), the headline, what
  * it counts (two lines at least), the meter and its line (kept, empty, when the tile has none) and the foot (at the
  * tile's bottom). Nothing in a tile is cut: a longer headline, label or study name wraps, and the grid's row grows with it.
@@ -56,7 +81,6 @@ const WRAP_CLASS = 'block break-words';
 export function SecurityStoryImpactTile({
   caption,
   headline,
-  largeHeadline,
   label,
   meter,
   foot,
@@ -79,10 +103,7 @@ export function SecurityStoryImpactTile({
         </>
       ) : (
         <>
-          {/* The line box is the largest step's whatever the headline is, so a phrase sits where a number does. */}
-          <b className={cn(WRAP_CLASS, 'text-ods-text-primary text-h1')}>
-            <span className={largeHeadline ? undefined : 'text-h2'}>{headline}</span>
-          </b>
+          <SecurityStoryFigureValue value={headline} />
           <span className={LABEL_CLASS}>{label}</span>
           <div
             className={cn('flex flex-col gap-[var(--spacing-system-xxs)]', !meter && 'invisible')}
