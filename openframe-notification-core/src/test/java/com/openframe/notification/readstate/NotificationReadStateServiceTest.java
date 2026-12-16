@@ -223,20 +223,20 @@ class NotificationReadStateServiceTest {
     }
 
     @Test
-    @DisplayName("Given two notifications about one insight unread for two users, when markEntitiesAsReadForAllRecipients runs, then exactly the snapshotted ids flip and every recipient row gets a READ event")
+    @DisplayName("Given two notifications about one insight unread for a user and a machine, when markEntitiesAsReadForAllRecipients runs, then exactly the rows read before flip and each gets its own READ event")
     void mark_entities_as_read_for_all_recipients_flips_the_snapshot_and_publishes_per_row() {
         when(repository.findUnreadByEntities(NotificationEntityType.INSIGHT, List.of("insight-1"), null)).thenReturn(List.of(
-                row(ALICE, U, "n-1", ReadStatus.UNREAD),
-                row("user-bob", U, "n-1", ReadStatus.UNREAD),
-                row(ALICE, U, "n-2", ReadStatus.UNREAD)));
-        when(repository.markEntitiesReadForAllRecipients(null, NotificationEntityType.INSIGHT, List.of("insight-1"), List.of("n-1", "n-1", "n-2"))).thenReturn(3L);
+                unreadRow("row-1", ALICE, U, "n-1"),
+                unreadRow("row-2", "machine-1", RecipientType.MACHINE, "n-1"),
+                unreadRow("row-3", ALICE, U, "n-2")));
+        when(repository.markRowsAsRead(null, List.of("row-1", "row-2", "row-3"))).thenReturn(3L);
 
         assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, List.of("insight-1"))).isEqualTo(3L);
 
-        assertThat(listener.events).extracting(NotificationReadEvent::recipientId)
-                .containsExactly(ALICE, "user-bob", ALICE);
-        assertThat(listener.events).extracting(NotificationReadEvent::transition)
-                .containsOnly(NotificationReadEvent.Transition.READ);
+        assertThat(listener.events).containsExactly(
+                new NotificationReadEvent(ALICE, U, List.of("n-1"), NotificationReadEvent.Transition.READ),
+                new NotificationReadEvent("machine-1", RecipientType.MACHINE, List.of("n-1"), NotificationReadEvent.Transition.READ),
+                new NotificationReadEvent(ALICE, U, List.of("n-2"), NotificationReadEvent.Transition.READ));
     }
 
     @Test
@@ -246,7 +246,7 @@ class NotificationReadStateServiceTest {
 
         assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, List.of("insight-1"))).isZero();
 
-        verify(repository, never()).markEntitiesReadForAllRecipients(any(), any(), anyCollection(), anyCollection());
+        verify(repository, never()).markRowsAsRead(any(), anyCollection());
         assertThat(listener.events).isEmpty();
     }
 
@@ -262,6 +262,12 @@ class NotificationReadStateServiceTest {
         assertThat(service.markRead(ALICE, U, "n-1")).isTrue();
 
         assertThat(survivor.events).hasSize(1);
+    }
+
+    private static NotificationReadState unreadRow(String id, String recipientId, RecipientType type, String notificationId) {
+        NotificationReadState row = row(recipientId, type, notificationId, ReadStatus.UNREAD);
+        row.setId(id);
+        return row;
     }
 
     private static NotificationReadState row(String recipientId, RecipientType type, String notificationId, ReadStatus status) {

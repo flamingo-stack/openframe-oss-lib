@@ -103,10 +103,9 @@ public interface NotificationReadStateRepository
     List<NotificationReadState> findUnreadByEntities(NotificationEntityType entityType, Collection<String> entityIds,
                                                      String tenantId);
 
-    @Query("{ 'tenantId': ?0, 'entityType': ?1, 'entityId': { '$in': ?2 }, 'notificationId': { '$in': ?3 }, 'status': 'UNREAD' }")
+    @Query("{ 'tenantId': ?0, '_id': { '$in': ?1 }, 'status': 'UNREAD' }")
     @Update(pipeline = "{ '$set': { 'status': 'READ', 'readAt': '$$NOW' } }")
-    long markEntitiesReadForAllRecipients(String tenantId, NotificationEntityType entityType,
-                                          Collection<String> entityIds, Collection<String> notificationIds);
+    long markRowsAsRead(String tenantId, Collection<String> rowIds);
 
     @Query("{ 'tenantId': ?5, 'recipientId': ?0, 'recipientType': ?1, 'entityType': ?2, 'entityId': ?3, 'status': { '$in': ?4 } }")
     List<NotificationReadState> findByRecipientIdAndRecipientTypeAndEntity(String recipientId,

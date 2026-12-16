@@ -16,9 +16,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
 import java.util.List;
@@ -28,6 +30,9 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -51,6 +56,9 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
 
     @Autowired
     private MongoTemplate mongoTemplate;
+
+    @MockitoBean
+    private NotificationReadEventListener readEventListener;
 
     @BeforeEach
     void resetCollections() {
@@ -321,7 +329,7 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    @DisplayName("Given an insight's notifications unread for two users, read by one and archived for a machine, plus a second and a third insight and another tenant, when markEntitiesAsReadForAllRecipients runs for the first two, then only their UNREAD rows turn READ")
+    @DisplayName("Given an insight's notifications unread for two users, read by one and archived for a machine, plus a second and a third insight and another tenant, when markEntitiesAsReadForAllRecipients runs for the first two, then only their UNREAD rows turn READ and only those rows get an event")
     void mark_entities_as_read_for_all_recipients_reads_only_unread_rows_on_the_entities() {
         NotificationEntityRef insight = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-1").orElseThrow();
         NotificationEntityRef second = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-2").orElseThrow();
@@ -335,7 +343,8 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
         service.markRead(ALICE, U, "n2");
         mongoTemplate.getCollection("notification_read_states").insertOne(new Document("tenantId", "another-tenant")
                 .append("notificationId", "n5").append("entityType", "INSIGHT").append("entityId", "insight-1")
-                .append("status", "UNREAD"));
+                .append("status", "UNREAD").append("recipientId", "user-other").append("recipientType", "USER"));
+        clearInvocations(readEventListener);
 
         assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, Set.of("insight-1", "insight-2"))).isEqualTo(3L);
 
@@ -344,6 +353,12 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
         assertThat(mongoTemplate.getCollection("notification_read_states")
                 .countDocuments(new Document("notificationId", "n5").append("status", "UNREAD"))).isEqualTo(1L);
         assertThat(service.unreadCountsByEntity(ALICE, U, NotificationEntityType.INSIGHT)).containsOnly(entry("insight-3", 1L));
+        ArgumentCaptor<NotificationReadEvent> events = ArgumentCaptor.forClass(NotificationReadEvent.class);
+        verify(readEventListener, times(3)).onReadStateChanged(events.capture());
+        assertThat(events.getAllValues()).containsExactlyInAnyOrder(
+                new NotificationReadEvent(ALICE, U, List.of("n1"), NotificationReadEvent.Transition.READ),
+                new NotificationReadEvent(BOB, U, List.of("n1"), NotificationReadEvent.Transition.READ),
+                new NotificationReadEvent(BOB, U, List.of("n6"), NotificationReadEvent.Transition.READ));
     }
 
     private void archive(String notificationId) {

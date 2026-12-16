@@ -152,8 +152,8 @@ public class NotificationReadStateService {
         if (unreadRows.isEmpty()) {
             return 0L;
         }
-        long flipped = repository.markEntitiesReadForAllRecipients(
-                tenantId, entityType, entityIds, notificationIds(unreadRows));
+        List<String> rowIds = unreadRows.stream().map(NotificationReadState::getId).toList();
+        long flipped = repository.markRowsAsRead(tenantId, rowIds);
         for (NotificationReadState row : unreadRows) {
             publish(row.getRecipientId(), row.getRecipientType(),
                     List.of(row.getNotificationId()), NotificationReadEvent.Transition.READ);
