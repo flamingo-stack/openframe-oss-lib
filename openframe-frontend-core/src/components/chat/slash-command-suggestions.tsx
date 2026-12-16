@@ -52,8 +52,13 @@ function withMatch(text: string, query: string): ReactNode {
  *   sections never bury what Enter takes; then sections (Playbooks, Actions, Look up, Knowledge base, General), each
  *   with its heading and count. A section with no match is not drawn.
  * - **Compact rows**: icon, title, the command to type, one line of description. The typed letters are bold.
- * - **Actions on the highlighted row only** (Recent, Search, Find), so the list scans as a list.
+ * - **Actions on the highlighted row only** (Recent, Search, Find), so the list scans as a list. They sit at the row's
+ *   right edge, beside its two lines, so a row never changes height: a row that grew under the pointer pushed the next
+ *   row under it, which then took the highlight, and the list jumped. Where the row is short of room, the command's
+ *   argument hint gives way first; the title keeps up to 60% of the line.
  * - **Keyboard**: the highlighted row is kept in view; a footer says how to move, choose and close.
+ * - **Pointer**: only a pointer that moves takes the highlight (`pointermove`, as cmdk does), so rows that slide under a
+ *   resting pointer change nothing, and a highlight the pointer took never scrolls the list.
  *
  * Accessibility: `role="menu"` with `menuitem` rows (`aria-current` on the highlighted one), each row described by its
  * section's heading. Not a listbox: ARIA 1.2 forbids interactive children inside an `option`, and a row hosts buttons.
@@ -70,7 +75,13 @@ export function SlashCommandSuggestions({
 }: SlashCommandSuggestionsProps) {
   const headingId = useId();
   const listRef = useRef<HTMLDivElement>(null);
+  /** The last highlight came from the pointer: the row is where the pointer is, so the list is not scrolled to it. */
+  const pointerMovedRef = useRef(false);
   useEffect(() => {
+    if (pointerMovedRef.current) {
+      pointerMovedRef.current = false;
+      return;
+    }
     const row = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
     // Not every renderer lays rows out (a test's DOM has no scrolling).
     if (typeof row?.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
@@ -130,7 +141,11 @@ export function SlashCommandSuggestions({
                   aria-current={isHighlighted ? 'true' : undefined}
                   aria-describedby={sectionId}
                   tabIndex={-1}
-                  onMouseEnter={() => onHover(idx)}
+                  onPointerMove={() => {
+                    if (isHighlighted) return;
+                    pointerMovedRef.current = true;
+                    onHover(idx);
+                  }}
                   onClick={() => onSelect(cmd)}
                   onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
                     // Enter/Space activate; arrow keys are owned by the parent input (which manages `highlightedIdx`).
@@ -149,32 +164,34 @@ export function SlashCommandSuggestions({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex min-w-0 items-baseline gap-[var(--spacing-system-xsf)]">
-                      <span className="truncate text-ods-text-primary text-h6">{withMatch(title, query)}</span>
-                      <span className="ml-auto shrink-0 text-ods-text-secondary text-code">
+                      <span className="max-w-[60%] shrink-0 truncate text-ods-text-primary text-h6">
+                        {withMatch(title, query)}
+                      </span>
+                      <span className="ml-auto min-w-0 truncate text-ods-text-secondary text-code">
                         {withMatch(`/${cmd.id}`, `/${query}`)}
                         {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
                       </span>
                     </span>
                     <span className="truncate text-ods-text-tertiary text-h6">{cmd.description}</span>
-                    {showActions && (
-                      <span className="mt-[var(--spacing-system-xs)] flex flex-wrap gap-[var(--spacing-system-xs)]">
-                        {cmd.actions.map(action => (
-                          <Button
-                            key={action.id}
-                            type="button"
-                            variant="outline"
-                            size="small"
-                            onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                              e.stopPropagation();
-                              onAction(cmd, action.id);
-                            }}
-                          >
-                            {action.label}
-                          </Button>
-                        ))}
-                      </span>
-                    )}
                   </span>
+                  {showActions && (
+                    <span className="flex shrink-0 items-center gap-[var(--spacing-system-xs)] self-center">
+                      {cmd.actions.map(action => (
+                        <Button
+                          key={action.id}
+                          type="button"
+                          variant="outline"
+                          size="small"
+                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                            e.stopPropagation();
+                            onAction(cmd, action.id);
+                          }}
+                        >
+                          {action.label}
+                        </Button>
+                      ))}
+                    </span>
+                  )}
                 </div>
               </div>
             );
