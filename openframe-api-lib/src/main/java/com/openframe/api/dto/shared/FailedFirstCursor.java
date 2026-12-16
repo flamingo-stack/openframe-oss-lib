@@ -11,6 +11,13 @@ public class FailedFirstCursor {
     private static final String OTHER_GROUP = "1:";
     private static final String FROM_START = "";
 
+    public static <S extends Enum<S>> String of(String machineId, S state, S failedState) {
+        if (state == failedState) {
+            return failed(machineId);
+        }
+        return other(machineId);
+    }
+
     public static String failed(String machineId) {
         return FAILED_GROUP + machineId;
     }

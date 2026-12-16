@@ -79,10 +79,7 @@ public class WindowsDiskEncryptionDevices {
     }
 
     public static String cursorOf(DiskEncryptionDeviceStatus device) {
-        String machineId = device.getMachineId();
-        String position = device.getState() == FAILED
-                ? FailedFirstCursor.failed(machineId)
-                : FailedFirstCursor.other(machineId);
+        String position = FailedFirstCursor.of(device.getMachineId(), device.getState(), FAILED);
         return FailedFirstPages.cursor(position);
     }
 

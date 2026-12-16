@@ -1,5 +1,6 @@
 package com.openframe.api.dto.shared;
 
+import com.openframe.data.document.device.DiskEncryptionState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -47,5 +48,16 @@ class FailedFirstCursorTest {
     void isValid_unknownGroupOrNoMachine_refused(String position) {
         // execution / verifications
         assertThat(FailedFirstCursor.isValid(position)).isFalse();
+    }
+
+    @Test
+    void of_stateEqualToTheFailedOne_landsInTheFailedGroup() {
+        // execution
+        String failed = FailedFirstCursor.of("pc-1", DiskEncryptionState.FAILED, DiskEncryptionState.FAILED);
+        String other = FailedFirstCursor.of("pc-2", DiskEncryptionState.ENCRYPTED, DiskEncryptionState.FAILED);
+
+        // verifications
+        assertThat(failed).isEqualTo(FailedFirstCursor.failed("pc-1"));
+        assertThat(other).isEqualTo(FailedFirstCursor.other("pc-2"));
     }
 }
