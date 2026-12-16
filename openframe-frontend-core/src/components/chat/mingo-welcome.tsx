@@ -5,8 +5,9 @@ import { PLAYBOOK_TOLD_CHIPS_LIMIT } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
+import { CHAT_LIST_FADE_PX, edgeFadeMask } from '../ui/edge-fade-mask';
 import { useLoadingScope } from '../ui/loading-scope';
-import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
+import { useScrollFade } from '../ui/scroll-fade';
 import { MingoQuickActionWall } from './mingo-quick-action-wall';
 import { MingoSuggestions } from './mingo-suggestions';
 import type { QuickActionAccent } from './quick-action-chip';
@@ -89,6 +90,7 @@ export function MingoWelcome({
           ref={scrollRef}
           onScroll={updateScrollFade}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+          style={edgeFadeMask({ top: fadeTop && CHAT_LIST_FADE_PX, bottom: fadeBottom && CHAT_LIST_FADE_PX })}
         >
           {/* Grows to fill, so it centres; no `min-h-0`, so a short panel scrolls it instead of squeezing it. */}
           <div className="flex flex-1 flex-col items-center justify-center gap-[var(--spacing-system-l)] px-[var(--spacing-system-l)] py-[var(--spacing-system-xxl)] text-center">
@@ -117,8 +119,6 @@ export function MingoWelcome({
             />
           </div>
         </div>
-        <ScrollFadeOverlay edge="top" visible={fadeTop} className="h-12" />
-        <ScrollFadeOverlay edge="bottom" visible={fadeBottom} className="h-12" />
       </div>
 
       <MingoQuickActionWall

@@ -5,9 +5,10 @@ import { useClippedLabelTooltip } from '../../hooks/ui/use-clipped-label-tooltip
 import { cn } from '../../utils/cn';
 import { MediaSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from '../ui/button';
+import { LIST_FADE_PX, edgeFadeMask } from '../ui/edge-fade-mask';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { LoadingItems, loadingItemProps, useLoadingScope } from '../ui/loading-scope';
-import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
+import { useScrollFade } from '../ui/scroll-fade';
 
 export interface ChatNavSidebarItem {
   id: string;
@@ -85,11 +86,10 @@ const ChatNavSidebar = forwardRef<HTMLElement, ChatNavSidebarProps>(
                 ref={scrollRef}
                 onScroll={updateFade}
                 className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-system-xxs)] overflow-y-auto overscroll-contain pb-[var(--spacing-system-mf)]"
+                style={edgeFadeMask({ top: fadeTop && LIST_FADE_PX, bottom: fadeBottom && LIST_FADE_PX })}
               >
                 {children}
               </div>
-              <ScrollFadeOverlay edge="top" visible={fadeTop} />
-              <ScrollFadeOverlay edge="bottom" visible={fadeBottom} />
             </div>
           </div>
         </div>

@@ -15,10 +15,11 @@ import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
 import { Button } from './button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu';
+import { SCROLL_FADE_PX, edgeFadeMask } from './edge-fade-mask';
 import { InertWhileLoading, useLoadingScope } from './loading-scope';
 import { useReportOverlayOpen } from './overlay-open-registry';
 import { COLLISION_PADDING_PX, useCollisionBoundary, usePortalContainer } from './portal-container';
-import { scrollFadeMask, useScrollFade } from './scroll-fade';
+import { useScrollFade } from './scroll-fade';
 
 /** Trigger movement (px) that counts as "the user scrolled away" rather than
  *  touch-momentum jitter or the sub-pixel settle right after opening. */
@@ -787,7 +788,11 @@ function ActionsMenuFrame({
           data-fade-top={fadeTop || undefined}
           data-fade-bottom={fadeBottom || undefined}
           className="min-h-0 flex-1 scroll-py-10 overflow-y-auto overscroll-y-contain"
-          style={scrollFade ? scrollFadeMask('vertical', fadeTop, fadeBottom) : undefined}
+          style={
+            scrollFade
+              ? edgeFadeMask({ top: fadeTop && SCROLL_FADE_PX, bottom: fadeBottom && SCROLL_FADE_PX })
+              : undefined
+          }
         >
           {children}
         </div>

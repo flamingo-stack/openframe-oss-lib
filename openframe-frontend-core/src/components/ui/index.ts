@@ -31,6 +31,7 @@ export * from './page-loader';
 export * from './progress-bar';
 export * from './radio-group';
 export * from './scroll-fade';
+export * from './edge-fade-mask';
 export * from './select';
 export * from './switch';
 export * from './tag-select-dropdown';

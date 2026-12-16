@@ -24,7 +24,7 @@ import {
 import { cn } from '../../utils/cn';
 import { DotsLoaderIcon, Arrow02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
-import { previewFadeMask } from '../ui/fade-preview';
+import { edgeFadeMask } from '../ui/edge-fade-mask';
 import { useLoadingScope } from '../ui/loading-scope';
 import { OverlayOpenRegistryProvider } from '../ui/overlay-open-registry';
 import { ChatMessageEnhanced } from './chat-message-enhanced';
@@ -1070,11 +1070,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                   className,
                 )}
                 {...props}
-                style={
-                  fadeEnd
-                    ? { ...props.style, ...previewFadeMask(`calc(100% - ${CHAT_THREAD_FADE_PX}px)`) }
-                    : props.style
-                }
+                style={fadeEnd ? { ...props.style, ...edgeFadeMask({ bottom: CHAT_THREAD_FADE_PX }) } : props.style}
               >
                 <div
                   ref={setContentRef}

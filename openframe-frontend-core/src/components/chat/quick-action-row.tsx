@@ -7,8 +7,9 @@ import { GridDotsBlankIcon } from '../icons-v2-generated';
 import { ActionsMenu, ActionsMenuDropdown, type ActionsMenuItem } from '../ui/actions-menu';
 import { Button } from '../ui/button';
 import { Drawer, DrawerContent, DrawerTitle } from '../ui/drawer';
+import { SCROLL_FADE_PX, edgeFadeMask } from '../ui/edge-fade-mask';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
-import { scrollFadeMask, useScrollFade } from '../ui/scroll-fade';
+import { useScrollFade } from '../ui/scroll-fade';
 import { Tag } from '../ui/tag';
 import {
   QuickActionChipButton,
@@ -111,7 +112,9 @@ function QuickActionRowBody({
             'scroll-px-10 overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             loading ? 'overflow-x-hidden' : 'overflow-x-auto',
           )}
-          style={loading ? undefined : scrollFadeMask('horizontal', fadeLeft, fadeRight)}
+          style={
+            loading ? undefined : edgeFadeMask({ left: fadeLeft && SCROLL_FADE_PX, right: fadeRight && SCROLL_FADE_PX })
+          }
         >
           {loading ? (
             <LoadingItems count={QUICK_ACTION_ROW_SKELETON_COUNT}>
