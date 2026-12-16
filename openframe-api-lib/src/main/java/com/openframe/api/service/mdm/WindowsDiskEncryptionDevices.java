@@ -57,8 +57,9 @@ public class WindowsDiskEncryptionDevices {
         Set<DiskEncryptionState> requested = statesOf(states);
         List<Entry> entries = new ArrayList<>();
         if (shouldReadFailedGroup(position, requested)) {
-            List<Machine> failed = deviceRepository.page(tenantId, organizations, Set.of(FAILED),
-                    FailedFirstCursor.afterFailed(position), size + 1);
+            String afterFailedId = FailedFirstCursor.afterFailed(position).orElse(null);
+            List<Machine> failed = deviceRepository.page(tenantId, organizations, Set.of(FAILED), afterFailedId,
+                    size + 1);
             entries.addAll(entries(failed, true));
         }
         Set<DiskEncryptionState> others = EnumSet.noneOf(DiskEncryptionState.class);
@@ -66,8 +67,8 @@ public class WindowsDiskEncryptionDevices {
         others.remove(FAILED);
         int remaining = size + 1 - entries.size();
         if (remaining > 0) {
-            List<Machine> rest = deviceRepository.page(tenantId, organizations, others,
-                    FailedFirstCursor.afterOther(position), remaining);
+            String afterOtherId = FailedFirstCursor.afterOther(position).orElse(null);
+            List<Machine> rest = deviceRepository.page(tenantId, organizations, others, afterOtherId, remaining);
             entries.addAll(entries(rest, false));
         }
         long filteredCount = deviceRepository.count(tenantId, organizations, requested);

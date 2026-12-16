@@ -1,8 +1,9 @@
 package com.openframe.api.dto.shared;
 
 import lombok.experimental.UtilityClass;
+import org.springframework.util.StringUtils;
 
-import static org.springframework.util.StringUtils.hasText;
+import java.util.Optional;
 
 /** A position in a list of PCs that shows the failed ones first: the group it is in and the last machine id read. */
 @UtilityClass
@@ -17,27 +18,28 @@ public class FailedFirstCursor {
     }
 
     public static boolean isValid(String position) {
-        String machineId = afterIn(position, FAILED_GROUP);
-        if (machineId == null) {
-            machineId = afterIn(position, OTHER_GROUP);
-        }
-        return hasText(machineId);
+        Optional<String> machineId = afterFailed(position).or(() -> afterOther(position));
+        return machineId.filter(StringUtils::hasText).isPresent();
     }
 
     public static boolean isPastFailed(String position) {
-        return afterOther(position) != null;
+        return afterOther(position).isPresent();
     }
 
-    public static String afterFailed(String position) {
+    public static Optional<String> afterFailed(String position) {
         return afterIn(position, FAILED_GROUP);
     }
 
-    public static String afterOther(String position) {
+    public static Optional<String> afterOther(String position) {
         return afterIn(position, OTHER_GROUP);
     }
 
-    private static String afterIn(String position, String group) {
+    private static Optional<String> afterIn(String position, String group) {
         boolean inGroup = position != null && position.startsWith(group);
-        return inGroup ? position.substring(group.length()) : null;
+        if (!inGroup) {
+            return Optional.empty();
+        }
+        String machineId = position.substring(group.length());
+        return Optional.of(machineId);
     }
 }
