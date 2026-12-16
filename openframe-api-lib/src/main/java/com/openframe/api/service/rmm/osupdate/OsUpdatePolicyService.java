@@ -18,7 +18,6 @@ import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.mapper.OsUpdatePolicyTurnOnResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.audit.Audited;
-import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -381,9 +380,10 @@ public class OsUpdatePolicyService {
         List<String> machineIds = deviceOsStates.stream()
                 .map(DeviceOsState::getMachineId)
                 .toList();
-        Set<String> frozenMachineIds = deviceService.findMachineIdsWithStatusIn(machineIds, DeviceStatus.FROZEN);
+        Set<String> goneMachineIds =
+                deviceService.findMachineIdsWithStatusIn(machineIds, OsUpdatePolicyDeviceChecker.GONE_STATUSES);
         return deviceOsStates.stream()
-                .filter(deviceOsState -> !frozenMachineIds.contains(deviceOsState.getMachineId()))
+                .filter(deviceOsState -> !goneMachineIds.contains(deviceOsState.getMachineId()))
                 .toList();
     }
 
