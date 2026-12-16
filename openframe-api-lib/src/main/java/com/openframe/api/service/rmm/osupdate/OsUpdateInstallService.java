@@ -7,6 +7,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -32,6 +33,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_INSTALL;
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_RETRY;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
 // A technician's install: Install, Update All and Retry.
@@ -53,11 +56,19 @@ public class OsUpdateInstallService {
     private final TenantIdProvider tenantIdProvider;
 
     // requestedBy: User.id of the technician who asked for the install.
+    @Audited(action = OS_UPDATE_INSTALL, compare = false, targetId = "#osUpdateInstallInput.machineId",
+            details = {"osUpdateId=#osUpdateInstallInput.osUpdateId",
+                    "organizationIds=#osUpdateInstallInput.organizationIds", "requestId=#result?.id",
+                    "deviceCount=#result?.deviceCount"})
     public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
                                                            String requestedBy) {
         return send(osUpdateInstallInput, INSTALLABLE_STATUSES, requestedBy);
     }
 
+    @Audited(action = OS_UPDATE_RETRY, compare = false, targetId = "#osUpdateInstallInput.machineId",
+            details = {"osUpdateId=#osUpdateInstallInput.osUpdateId",
+                    "organizationIds=#osUpdateInstallInput.organizationIds", "requestId=#result?.id",
+                    "deviceCount=#result?.deviceCount"})
     public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
                                                                String requestedBy) {
         return send(osUpdateInstallInput, FAILED_STATUSES, requestedBy);

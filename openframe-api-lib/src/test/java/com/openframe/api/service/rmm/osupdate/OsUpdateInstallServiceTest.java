@@ -7,7 +7,9 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
@@ -36,6 +38,8 @@ import com.openframe.delivery.spec.DeliverySeed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
@@ -1082,6 +1086,21 @@ class OsUpdateInstallServiceTest {
         // verifications
         assertThat(previewResponse).isEqualTo(expectedPreview);
         verifyNoInteractions(osUpdateService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"installOsUpdates, OS_UPDATE_INSTALL", "retryFailedOsUpdates, OS_UPDATE_RETRY"})
+    void installAndRetry_auditedEveryTimeTheyAreSent(String methodName, AuditAction auditAction)
+            throws NoSuchMethodException {
+        // execution
+        Audited audited = OsUpdateInstallService.class
+                .getMethod(methodName, OsUpdateInstallInput.class, String.class)
+                .getAnnotation(Audited.class);
+
+        // verifications
+        assertThat(audited.action()).isEqualTo(auditAction);
+        assertThat(audited.compare()).isFalse();
+        assertThat(audited.targetId()).isEqualTo("#osUpdateInstallInput.machineId");
     }
 
     private void stubUpdatesWaitingOnTwoDevices() {
