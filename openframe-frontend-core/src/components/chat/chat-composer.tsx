@@ -272,6 +272,18 @@ export function ChatComposer({
       autoFocus={locked ? false : autoFocus}
       slashCommands={slashCommands}
       onMentionQueryChange={contextEnabled ? onMentionQueryChange : undefined}
+      // A `+` menu a tap opened leaves focus here, so its Esc arrives here: it closes the menu and the caret stays
+      // (the on-screen keyboard stays up). Only the first level can be open with focus here: a row that opens a level
+      // moves focus into the menu, whose own Esc then goes back a level. An `@`-opened menu is the input's own Esc.
+      onEscape={
+        contextEnabled
+          ? () => {
+              if (!contextPickerOpen) return false;
+              onCloseContextPicker?.();
+              return true;
+            }
+          : undefined
+      }
       onValueChange={contextEnabled ? onValueChange : undefined}
       hideBorder={contextEnabled}
       endIcon={menu}
