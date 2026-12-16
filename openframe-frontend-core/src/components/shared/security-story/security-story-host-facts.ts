@@ -36,4 +36,9 @@ export interface SecurityStoryHostFacts {
   mcpSetupHref?: string;
   /** The story as a PDF (the host's file route), offered as a quiet download beside the story's first line. */
   pdfUrl?: string;
+  /**
+   * Where the host's CVE pages live (`SECURITY_STORY_CVE_BASE_PATH`): each CVE id in "Details for your IT person" then
+   * links to its page. Left out when the host has none.
+   */
+  cveBasePath?: string;
 }

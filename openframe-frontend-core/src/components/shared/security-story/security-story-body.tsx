@@ -146,7 +146,7 @@ export function SecurityStoryBody({
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
         <PageSection title={SECURITY_STORY_SECTION_TITLES.itDetails}>
           <div data-loading-optional>
-            <StoryItDetails story={story} />
+            <StoryItDetails story={story} cveBasePath={host.cveBasePath} />
           </div>
         </PageSection>
       )}

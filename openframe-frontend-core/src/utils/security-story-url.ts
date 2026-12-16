@@ -51,6 +51,28 @@ export function securityStoryFixLink(slug: string, source: string): string {
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
 
+/** A CVE id as its record names it (`CVE-2025-53770`): the year, then four or more digits. */
+const CVE_ID_PATTERN = /^CVE-\d{4}-\d{4,}$/;
+
+/** A CVE id in its one spelling (upper case, no spaces), or null for anything that is not one. */
+export function normalizeCveId(value: string | null | undefined): string | null {
+  const id = (value ?? '').trim().toUpperCase();
+  return CVE_ID_PATTERN.test(id) ? id : null;
+}
+
+/** Where a site's CVE pages live (one page per CVE its stories cite), when the host serves them. */
+export const SECURITY_STORY_CVE_BASE_PATH = '/cves';
+
+/** THE address of a CVE's page on a site that serves them: `<basePath>/<CVE id>`. */
+export function securityStoryCvePath(cveId: string, basePath: string = SECURITY_STORY_CVE_BASE_PATH): string {
+  return `${basePath}/${encodeURIComponent(cveId)}`;
+}
+
+/** A CVE's entry in the US National Vulnerability Database (NVD), the official record a CVE page links to. */
+export function nvdCveUrl(cveId: string): string {
+  return `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`;
+}
+
 /**
  * A story's Mingo playbook as an agent reads it over MCP, the way an API product shows the call behind each action:
  * the JSON-RPC request (`tools/call` `retrieve_docs` for the story's record) and the playbook it returns (the command,
