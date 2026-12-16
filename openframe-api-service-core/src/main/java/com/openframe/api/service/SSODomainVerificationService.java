@@ -24,6 +24,7 @@ import static com.openframe.api.dto.SSODomainVerificationStatus.PENDING;
 import static com.openframe.api.dto.SSODomainVerificationStatus.VERIFIED;
 import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_NOT_LISTED;
 import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFICATION_DISABLED;
+import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFIED_ELSEWHERE;
 import static com.openframe.api.exception.SsoDomainErrorCode.NO_VERIFIED_DOMAIN;
 import static com.openframe.api.exception.SsoDomainErrorCode.TXT_RECORD_NOT_FOUND;
 
@@ -137,7 +138,10 @@ public class SSODomainVerificationService {
         if (pending.isEmpty()) {
             return describe(config, domain);
         }
-        domainValidationService.validateExists(List.of(domain));
+        if (domainValidationService.heldElsewhere(List.of(domain))) {
+            throw new ConflictException(DOMAIN_VERIFIED_ELSEWHERE,
+                    "This domain is already verified by another organization");
+        }
         if (!tokenPublished(domain, pending.get().getToken())) {
             throw new ConflictException(TXT_RECORD_NOT_FOUND,
                     "The TXT record was not found. DNS changes can take a while to become visible");

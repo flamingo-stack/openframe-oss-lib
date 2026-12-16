@@ -90,12 +90,15 @@ public class DomainValidationService {
             "runbox.com"
     );
 
+    /**
+     * Whether another tenant already holds any of the domains.
+     */
+    public boolean heldElsewhere(List<String> domains) {
+        return !domains.isEmpty() && domainExistenceValidator.anyExists(domains);
+    }
+
     public void validateExists(List<String> domains) {
-        if (domains.isEmpty()) {
-            return;
-        }
-        boolean anyExists = domainExistenceValidator.anyExists(domains);
-        if (anyExists) {
+        if (heldElsewhere(domains)) {
             throw new IllegalArgumentException("One or more domains already exist in the system");
         }
     }

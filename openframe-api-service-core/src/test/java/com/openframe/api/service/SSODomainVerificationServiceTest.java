@@ -20,6 +20,7 @@ import static com.openframe.api.dto.SSODomainVerificationStatus.PENDING;
 import static com.openframe.api.dto.SSODomainVerificationStatus.VERIFIED;
 import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_NOT_LISTED;
 import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFICATION_DISABLED;
+import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFIED_ELSEWHERE;
 import static com.openframe.api.exception.SsoDomainErrorCode.NO_VERIFIED_DOMAIN;
 import static com.openframe.api.exception.SsoDomainErrorCode.TXT_RECORD_NOT_FOUND;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -213,9 +213,9 @@ class SSODomainVerificationServiceTest {
     @DisplayName("verify: a domain another tenant holds is refused before DNS is asked")
     void verify_domainHeldElsewhere_refused() {
         givenStored(withPending(config("acme.com"), "acme.com", "token-1"));
-        doThrow(new IllegalArgumentException("taken")).when(domainValidation).validateExists(List.of("acme.com"));
+        when(domainValidation.heldElsewhere(List.of("acme.com"))).thenReturn(true);
 
-        assertThatThrownBy(() -> service.verify("google", "acme.com")).isInstanceOf(IllegalArgumentException.class);
+        assertRefusedWith(() -> service.verify("google", "acme.com"), DOMAIN_VERIFIED_ELSEWHERE);
         verifyNoInteractions(lookup);
         verify(repository, never()).save(any());
     }
