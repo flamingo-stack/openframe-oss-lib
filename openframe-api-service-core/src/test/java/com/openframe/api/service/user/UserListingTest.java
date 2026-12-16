@@ -29,6 +29,7 @@ import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.InvitationListFilter;
 import com.openframe.data.repository.user.InvitationRepository;
 import com.openframe.data.repository.user.UserListFilter;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.notification.mail.service.EmailService;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +75,7 @@ class UserListingTest {
 
     private UserService userService() {
         return new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(), userProcessor, emailService,
-                mock(ApiServiceAudit.class));
+                mock(ApiServiceAudit.class), mock(TenantRepository.class));
     }
 
     private InvitationService invitationService() {

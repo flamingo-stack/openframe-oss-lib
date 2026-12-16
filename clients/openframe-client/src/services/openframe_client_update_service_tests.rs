@@ -1,14 +1,16 @@
 use super::*;
 use crate::clients::AuthClient;
 use crate::models::{
-    DeliveryRef, DeliveryResult, DeliveryResultMessage, DownloadConfiguration,
+    DeliveryRef, DeliveryResult, DeliveryResultMessage, DownloadConfiguration, InstalledTool,
     CLIENT_UPDATE_DELIVERY_TYPE,
 };
+use crate::platform::updater_launcher::ExitWatch;
 use crate::platform::DmgExtractor;
 use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
+use crate::services::os_updates::update::WindowsInstalls;
 use crate::services::result_store::{LedgerState, ResultStore};
 use crate::services::shared_token_service::SharedTokenService;
 use crate::services::status_outbox::StatusOutbox;
@@ -33,6 +35,8 @@ struct Fixture {
     tool_run_manager: ToolRunManager,
     #[cfg(unix)]
     package_upgrades: InProgress,
+    os_update_installs: WindowsInstalls,
+    windows_restart: crate::services::agent_work::WindowsRestart,
 }
 
 fn fixture() -> Fixture {
@@ -89,6 +93,8 @@ fn fixture() -> Fixture {
         store.clone(),
     );
     let package_upgrades = InProgress::default();
+    let os_update_installs = WindowsInstalls::default();
+    let windows_restart = crate::services::agent_work::WindowsRestart::default();
     let service = OpenFrameClientUpdateService::new(
         client_info,
         GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
@@ -97,6 +103,8 @@ fn fixture() -> Fixture {
         tool_run_manager.clone(),
         tool_ops.clone(),
         package_upgrades.view(),
+        os_update_installs.view(),
+        windows_restart.clone(),
         update_handler,
     );
     Fixture {
@@ -107,6 +115,8 @@ fn fixture() -> Fixture {
         tool_run_manager,
         #[cfg(unix)]
         package_upgrades,
+        os_update_installs,
+        windows_restart,
     }
 }
 
@@ -199,6 +209,34 @@ async fn only_an_update_to_another_version_waits_for_busy_tools_and_parks_them()
         !f.tool_run_manager.is_client_update_pending(),
         "a skip releases parked tools, like the downgrade skip; a live deferred update parks them again"
     );
+}
+
+#[tokio::test]
+async fn an_update_waits_for_a_windows_update_install_and_is_marked_pending_first() {
+    let f = fixture();
+    let install = f.os_update_installs.begin(None);
+
+    let err = f.service.reserve(&update(OTHER)).err().unwrap();
+
+    assert!(format!("{err:#}").contains("Windows update install in progress"));
+    assert!(
+        f.tool_run_manager.is_client_update_pending(),
+        "the mark comes before the check, so an install starting now sees the update"
+    );
+    drop(install);
+    assert!(f.service.reserve(&update(OTHER)).is_ok());
+}
+
+#[tokio::test]
+async fn an_update_waits_while_windows_is_about_to_restart() {
+    let f = fixture();
+    f.windows_restart.expect(std::time::Duration::from_secs(60));
+
+    let err = f.service.reserve(&update(OTHER)).err().unwrap();
+
+    assert!(format!("{err:#}").contains("Windows restart in progress"));
+    f.windows_restart.set(None);
+    assert!(f.service.reserve(&update(OTHER)).is_ok());
 }
 
 #[cfg(unix)]
@@ -298,20 +336,29 @@ fn failed_with_exit_code_1() -> std::process::ExitStatus {
 
 #[tokio::test]
 async fn an_updater_that_exits_before_stopping_the_service_reports_its_output_to_the_backend() {
+    let exited = || EarlyExitCause::Exited(failed_with_exit_code_1());
     let denied = "Access to the path 'C:\\Program Files\\OpenFrame\\update\\openframe-updater-1.ps1' is denied.";
     let recorded = "Updater failed: Service not found: OpenFrameClient";
-    for (phase, output, expected) in [
+    for (phase, cause, output, expected) in [
         (
             UpdatePhase::UpdaterLaunched,
+            exited(),
             denied,
             format!("before stopping the service: {denied}"),
         ),
         (
             UpdatePhase::UpdaterLaunched,
+            exited(),
             "",
             "before stopping the service".to_string(),
         ),
-        (UpdatePhase::Failed, denied, recorded.to_string()),
+        (
+            UpdatePhase::UpdaterLaunched,
+            EarlyExitCause::Hung(std::time::Duration::from_secs(240)),
+            "Updater starting",
+            "updater was ended after hanging for 240 s before stopping the service: Updater starting".to_string(),
+        ),
+        (UpdatePhase::Failed, exited(), denied, recorded.to_string()),
     ] {
         let f = fixture();
         let delivery = DeliveryRef {
@@ -342,7 +389,7 @@ async fn an_updater_that_exits_before_stopping_the_service_reports_its_output_to
         f.service
             .handle_updater_early_exit(
                 EarlyExit {
-                    status: failed_with_exit_code_1(),
+                    cause,
                     output: output.to_string(),
                 },
                 &f._dir.path().join("staged-openframe-client"),
@@ -363,4 +410,106 @@ async fn an_updater_that_exits_before_stopping_the_service_reports_its_output_to
         let error = result.error.unwrap();
         assert!(error.ends_with(&expected), "{error}");
     }
+}
+
+/// An installed `tool` whose supervision is paused by a launched update, and that update's lock.
+async fn launched_update(f: &Fixture, tool: &str) -> UpdateGuard {
+    InstalledToolsService::new(directories(&f._dir))
+        .unwrap()
+        .save(InstalledTool {
+            tool_agent_id: tool.to_string(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let mut launched = UpdateState::new(OTHER.to_string());
+    launched.set_phase(UpdatePhase::UpdaterLaunched);
+    f.service
+        .update_state_service
+        .save(&launched)
+        .await
+        .unwrap();
+    let guard = f.service.reserve(&update(OTHER)).unwrap();
+    f.tool_run_manager.signal_shutdown();
+    guard
+}
+
+async fn next_update(f: &Fixture, within_secs: u64) -> UpdateGuard {
+    tokio::time::timeout(std::time::Duration::from_secs(within_secs), async {
+        loop {
+            if let Ok(guard) = f.service.reserve(&update(OTHER)) {
+                return guard;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the next update is accepted")
+}
+
+#[tokio::test]
+async fn after_a_hung_updater_is_ended_the_tools_resume_and_the_next_update_is_accepted() {
+    const TOOL: &str = "openframe-hung-updater-test-tool";
+    let f = fixture();
+    let staged = f._dir.path().join("staged-openframe-client");
+    std::fs::write(&staged, b"new").unwrap();
+    let guard = launched_update(&f, TOOL).await;
+    let (end_updater, updater_ended) = tokio::sync::oneshot::channel();
+    let (_, left_running) = tokio::sync::oneshot::channel();
+
+    f.service.watch_updater_exit(
+        LaunchedUpdater {
+            exit_watch: Some(ExitWatch {
+                exit: tokio::spawn(async { updater_ended.await.ok() }),
+                left_running,
+            }),
+        },
+        guard,
+        staged.clone(),
+        OTHER.to_string(),
+    );
+    assert!(f.service.reserve(&update(OTHER)).is_err());
+    assert!(!f.tool_run_manager.supervises(TOOL).await);
+    end_updater
+        .send(EarlyExit {
+            cause: EarlyExitCause::Hung(std::time::Duration::from_secs(240)),
+            output: String::new(),
+        })
+        .ok()
+        .unwrap();
+
+    drop(next_update(&f, 10).await);
+    assert!(f.tool_run_manager.supervises(TOOL).await);
+    assert!(!staged.exists());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn while_the_updater_is_stuck_stopping_the_service_the_tools_run_and_the_lock_is_held() {
+    const TOOL: &str = "openframe-stuck-updater-test-tool";
+    let f = fixture();
+    let guard = launched_update(&f, TOOL).await;
+    let dir = f._dir.path().join("updater");
+    let (launched, release) =
+        crate::platform::updater_launcher::launch_updater_blocked_in_stop(&dir).await;
+
+    f.service.watch_updater_exit(
+        launched,
+        guard,
+        dir.join("update").join("openframe-client.exe"),
+        OTHER.to_string(),
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        while !f.tool_run_manager.supervises(TOOL).await {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the tools resume while the updater is stuck");
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert!(f.service.reserve(&update(OTHER)).is_err());
+
+    std::fs::write(&release, "").unwrap();
+    drop(next_update(&f, 60).await);
+    assert!(f.tool_run_manager.supervises(TOOL).await);
 }

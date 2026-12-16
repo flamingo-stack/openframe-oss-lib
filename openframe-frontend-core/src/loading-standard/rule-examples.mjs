@@ -353,6 +353,62 @@ function DevicesTableReader({ search }: { search: string }) {
     },
   },
   {
+    rule: 'LOADING_PROP',
+    fail: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  return <AdminContentCardGrid items={data ?? []} />;
+}
+`,
+    },
+    pass: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  return <AdminContentCardGrid items={data ?? []} loading={isLoading} />;
+}
+`,
+    },
+  },
+  {
+    rule: 'LOADING_PROP',
+    name: 'a container the read has answered for, or one under a scope of its own',
+    fail: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  return <><DataTable.Body rows={data ?? []} /><UnifiedPagination currentPage={1} totalPages={2} reserveSpace /></>;
+}
+`,
+    },
+    pass: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  if (isLoading) return <DataTable.Body rows={[]} loading />;
+  return <LoadingWhen loading={!data}><DataTable.Body rows={data ?? []} /></LoadingWhen>;
+}
+export function Static() { return <AdminContentCardGrid items={ITEMS} />; }
+export function Suspending() {
+  const { rows } = useLazyLoadQuery(rowsQuery, {});
+  return <DataTable.Body rows={rows} />;
+}
+export function Cells() {
+  const loading = useLoadingScope();
+  const data = useFragment(rowsFragment, ref);
+  return <DataTable.Body rows={data.rows} loadingCells={loading} />;
+}
+`,
+    },
+  },
+  {
+    rule: 'PAGER_RESERVE',
+    fail: {
+      'components/pager.tsx': 'export function P() { return <UnifiedPagination currentPage={1} totalPages={3} />; }\n',
+    },
+    pass: {
+      'components/pager.tsx':
+        'export function P() { return <UnifiedPagination currentPage={1} totalPages={3} reserveSpace />; }\n',
+    },
+  },
+  {
     rule: 'FOLD_PROP',
     fail: { 'components/fold.tsx': 'export function W() { return <Table fold={3} />; }\n' },
     pass: { 'components/fold.tsx': 'export function W() { return <Table skeletonCount={TABLE_PAGE_SIZE} />; }\n' },

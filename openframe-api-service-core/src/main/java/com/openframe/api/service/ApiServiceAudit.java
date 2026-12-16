@@ -6,6 +6,7 @@ import com.openframe.api.dto.NotificationSettingsView;
 import com.openframe.api.dto.NotificationTypeSettingInput;
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.SSOConfigResponse;
+import com.openframe.api.dto.SSODomainVerificationResponse;
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.dto.audit.AuditEventSummary;
 import com.openframe.api.dto.audit.LogDetails;
@@ -53,6 +54,7 @@ import static com.openframe.data.document.audit.AuditAction.PLATFORM_OAUTH_CLIEN
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_DELETE;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_SET;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_TOGGLE;
+import static com.openframe.data.document.audit.AuditAction.SSO_DOMAIN_VERIFY;
 import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_DELETE;
 import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_UPDATE;
@@ -67,6 +69,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.AUTO_PROVISION_US
 import static com.openframe.data.document.audit.AuditDetailKey.CLIENT_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.DEACTIVATED_SECRET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.DOMAIN;
 import static com.openframe.data.document.audit.AuditDetailKey.DURATION_SECONDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ENABLED;
 import static com.openframe.data.document.audit.AuditDetailKey.EVENT_TYPE;
@@ -195,6 +198,13 @@ public class ApiServiceAudit {
     private static SsoSettings savedSettingsOf(SSOConfigResponse saved) {
         return new SsoSettings(saved.getClientId(), saved.getMsTenantId(), saved.isAutoProvisionUsers(),
                 saved.getAllowedDomains(), saved.isEnabled());
+    }
+
+    public SSODomainVerificationResponse verifySsoDomain(String provider, String domain,
+                                                         Supplier<SSODomainVerificationResponse> verify) {
+        AuditCall auditCall = AuditCall.of(SSO_DOMAIN_VERIFY, provider, Map.of(DOMAIN.getKey(), domain))
+                .withTargetNameOf(_ -> provider);
+        return auditedMethodRunner.run(auditCall, verify::get);
     }
 
     public void toggleSsoConfig(String provider, boolean passwordLogin, boolean enabled, BooleanSupplier toggle) {

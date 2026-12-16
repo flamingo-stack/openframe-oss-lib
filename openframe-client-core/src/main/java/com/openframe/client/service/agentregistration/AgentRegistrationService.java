@@ -9,7 +9,9 @@ import com.openframe.client.service.InstalledAgentService;
 import com.openframe.client.service.ToolConnectionService;
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.auth.AgentAudit.Registration;
+import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
+import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.ClientVersionKey;
@@ -37,14 +39,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static com.openframe.client.service.AgentAuthService.CLIENT_CREDENTIALS_GRANT_TYPE;
 import static com.openframe.core.exception.ErrorCode.CLIENT_SECRET_INVALID;
+import static com.openframe.core.exception.ErrorCode.INITIAL_KEY_INVALID;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_AUTH_FAIL;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER_FAIL;
 import static com.openframe.data.service.machine.AgentVersionService.OPENFRAME_CLIENT_AGENT_TYPE;
 import static com.openframe.data.service.machine.MachineFields.AGENT_VERSION;
 import static com.openframe.data.service.machine.MachineFields.AGENT_VERSION_KEY;
+import static com.openframe.data.service.machine.MachineFields.ENROLLED_VIA;
 import static com.openframe.data.service.machine.MachineFields.HOSTNAME;
 import static com.openframe.data.service.machine.MachineFields.LAST_SEEN;
 import static com.openframe.data.service.machine.MachineFields.MANUFACTURER;
@@ -74,6 +79,7 @@ public class AgentRegistrationService {
     private static final String AGENT_ROLE = "AGENT";
     private static final String CLIENT_ID_TEMPLATE = "agent_%s";
     private static final Set<String> AVAILABLE_ZONES = ZoneId.getAvailableZoneIds();
+    private static final String INVALID_INITIAL_KEY = "Invalid initial key";
 
     private final OAuthClientRepository oauthClientRepository;
     private final MachineRepository machineRepository;
@@ -93,25 +99,65 @@ public class AgentRegistrationService {
     private final AgentRegistrationClientUpdateService agentRegistrationClientUpdateService;
     private final AgentAudit agentAudit;
     private final DeletedMachineCleanup deletedMachineCleanup;
+    private final RegistrationTicketService registrationTicketService;
 
     public AgentRegistrationResponse register(String initialKey, AgentRegistrationRequest request) {
-        String enrollmentKeyId = validateInitialKey(initialKey, null, request);
+        RegistrationCredential credential = validateInitialKey(initialKey, null, request);
         String machineId = machineIdGenerator.generate();
-        return agentAudit.register(machineId, enrollmentKeyId, request,
-                registration -> registerMachine(machineId, request, registration));
+        return enrolWith(credential, null, request, () -> agentAudit.register(machineId, credential, request,
+                registration -> registerMachine(machineId, request, credential, registration)));
+    }
+
+    private AgentRegistrationResponse enrolWith(RegistrationCredential credential, String machineIdOfRefusal,
+                                                AgentRegistrationRequest request,
+                                                Supplier<AgentRegistrationResponse> enrolment) {
+        if (!(credential instanceof RegistrationCredential.Ticket ticket)) {
+            return enrolment.get();
+        }
+        useOnce(ticket, machineIdOfRefusal, request);
+        AgentRegistrationResponse response = enrolOrGiveBack(ticket, enrolment);
+        registrationTicketService.countEnrolment(ticket);
+        return response;
+    }
+
+    private void useOnce(RegistrationCredential.Ticket ticket, String machineIdOfRefusal,
+                         AgentRegistrationRequest request) {
+        if (!registrationTicketService.use(ticket)) {
+            log.warn("Registration ticket {} was already used or has expired", ticket.getTicketId());
+            agentAudit.recordRegistrationRefused(DEVICE_REGISTER_FAIL, machineIdOfRefusal, INVALID_INITIAL_KEY, request);
+            throw new AgentRegistrationSecretValidationException(INITIAL_KEY_INVALID, INVALID_INITIAL_KEY);
+        }
+    }
+
+    private AgentRegistrationResponse enrolOrGiveBack(RegistrationCredential.Ticket ticket,
+                                                      Supplier<AgentRegistrationResponse> enrolment) {
+        try {
+            return enrolment.get();
+        } catch (RuntimeException | Error e) {
+            registrationTicketService.giveBack(ticket);
+            throw e;
+        }
+    }
+
+    private String organizationOf(RegistrationCredential credential, AgentRegistrationRequest request) {
+        return switch (credential) {
+            case RegistrationCredential.Ticket ticket -> ticket.getOrganizationId();
+            case RegistrationCredential.TenantKey _ -> organizationIdResolver.resolve(request.getOrganizationId());
+        };
     }
 
     private AgentRegistrationResponse registerMachine(String machineId, AgentRegistrationRequest request,
+                                                      RegistrationCredential credential,
                                                       Registration registration) {
         String clientId = buildClientId(machineId);
         String clientSecret = agentSecretGenerator.generate();
 
-        String resolvedOrganizationId = organizationIdResolver.resolve(request.getOrganizationId());
+        String resolvedOrganizationId = organizationOf(credential, request);
         registration.organizationResolved(request.getOrganizationId(), resolvedOrganizationId);
 
         createOAuthClient(machineId, clientId, clientSecret);
         // TODO(CU-17tkuw6a582): a real serial number matching a WIPED device of the tenant reuses that device instead
-        Machine machine = createMachine(machineId, request, resolvedOrganizationId);
+        Machine machine = createMachine(machineId, request, resolvedOrganizationId, credential);
 
         try {
             postProcessMachine(machine, request, registration);
@@ -158,11 +204,13 @@ public class AgentRegistrationService {
         oauthClientRepository.save(client);
     }
 
-    private Machine createMachine(String machineId, AgentRegistrationRequest request, String organizationId) {
+    private Machine createMachine(String machineId, AgentRegistrationRequest request, String organizationId,
+                                  RegistrationCredential credential) {
         Machine machine = new Machine();
         machine.setMachineId(machineId);
         MachineUpdate update = registrationRequestFields(request);
         backToPending(update);
+        stampEnrolment(update, credential);
         update.applyTo(machine);
         machine.setOrganizationId(organizationId);
         machine.setOrganizationAssignedAt(Instant.now());
@@ -176,19 +224,21 @@ public class AgentRegistrationService {
     }
 
     public AgentRegistrationResponse reinstall(String initialKey, String machineId, String clientSecret, AgentRegistrationRequest request) {
-        String enrollmentKeyId = validateInitialKey(initialKey, machineId, request);
+        RegistrationCredential credential = validateInitialKey(initialKey, machineId, request);
         OAuthClient client = loadOAuthClient(machineId, request);
         clientSecretValidator.validate(client, clientSecret, "reinstall");
-        return agentAudit.reinstall(machineId, List.of(client.getRoles()), enrollmentKeyId, request,
-                registration -> reinstallMachine(machineId, clientSecret, client, request, registration));
+        return enrolWith(credential, machineId, request, () -> agentAudit.reinstall(machineId,
+                List.of(client.getRoles()), credential, request,
+                registration -> reinstallMachine(machineId, clientSecret, client, request, credential, registration)));
     }
 
     private AgentRegistrationResponse reinstallMachine(String machineId, String clientSecret, OAuthClient client,
                                                        AgentRegistrationRequest request,
+                                                       RegistrationCredential credential,
                                                        Registration registration) {
         log.info("Reinstall for existing machine {}", machineId);
 
-        Machine machine = updateMachine(machineId, request, registration);
+        Machine machine = updateMachine(machineId, request, credential, registration);
         toolConnectionService.disconnectAll(machineId);
         installedAgentService.disconnectAll(machineId);
         postProcessMachine(machine, request, registration);
@@ -207,7 +257,8 @@ public class AgentRegistrationService {
                 });
     }
 
-    private String validateInitialKey(String initialKey, String machineId, AgentRegistrationRequest request) {
+    private RegistrationCredential validateInitialKey(String initialKey, String machineId,
+                                                      AgentRegistrationRequest request) {
         try {
             return secretValidator.validate(initialKey);
         } catch (AgentRegistrationSecretValidationException e) {
@@ -235,11 +286,13 @@ public class AgentRegistrationService {
 
     // Field-level: the machine already exists, and a whole-document save would overwrite what other writers set on it
     // (the directory summary, Fleet hardware facts) since it was read
-    private Machine updateMachine(String machineId, AgentRegistrationRequest request, Registration registration) {
+    private Machine updateMachine(String machineId, AgentRegistrationRequest request,
+                                  RegistrationCredential credential, Registration registration) {
         Optional<Machine> existing = machineRepository.findOnPrimaryByMachineId(machineId);
         MachineUpdate update = registrationRequestFields(request);
         backToPending(update);
-        String organizationId = organizationIdResolver.resolve(request.getOrganizationId());
+        stampEnrolment(update, credential);
+        String organizationId = organizationOf(credential, request);
         registration.organizationResolved(request.getOrganizationId(), organizationId);
         update.set(ORGANIZATION_ID, organizationId);
         boolean newEnrollment = isNewEnrollment(existing, organizationId);
@@ -289,6 +342,12 @@ public class AgentRegistrationService {
         }
         copyHardwareFacts(update, request);
         return update;
+    }
+
+    private static void stampEnrolment(MachineUpdate update, RegistrationCredential credential) {
+        if (credential instanceof RegistrationCredential.Ticket ticket) {
+            update.set(ENROLLED_VIA, ticket.enrolledVia());
+        }
     }
 
     // The stuck-in-PENDING clock restarts and the alert re-arms; registeredAt stays the first registration the UI shows

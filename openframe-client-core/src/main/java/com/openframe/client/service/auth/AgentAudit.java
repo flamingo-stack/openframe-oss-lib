@@ -9,6 +9,7 @@ import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.targets.ScheduleRemovals;
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
 import com.openframe.client.dto.agent.AgentRegistrationResponse;
+import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.agentkey.AgentKeyResponse;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
@@ -44,7 +45,6 @@ import static com.openframe.data.document.audit.AuditActorType.DEVICE;
 import static com.openframe.data.document.audit.AuditDetailKey.CLAIMED_HOSTNAME;
 import static com.openframe.data.document.audit.AuditDetailKey.CLAIMED_ORGANIZATION_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.CLAIMED_USER_ID;
-import static com.openframe.data.document.audit.AuditDetailKey.ENROLLMENT_KEY_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.ENTITY_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.GRANT_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.KEY;
@@ -81,28 +81,28 @@ public class AgentAudit {
         }
     }
 
-    public AgentRegistrationResponse register(String machineId, String enrollmentKeyId,
+    public AgentRegistrationResponse register(String machineId, RegistrationCredential credential,
                                               AgentRegistrationRequest request,
                                               Function<Registration, AgentRegistrationResponse> register) {
-        Registration registration = registrationOf(enrollmentKeyId, request);
+        Registration registration = registrationOf(credential, request);
         return auditedMethodRunner.run(DEVICE_REGISTER, machineId, registration.details,
                 () -> register.apply(registration));
     }
 
-    private static Registration registrationOf(String enrollmentKeyId, AgentRegistrationRequest request) {
+    private static Registration registrationOf(RegistrationCredential credential, AgentRegistrationRequest request) {
         Registration registration = new Registration();
-        registration.details.put(ENROLLMENT_KEY_ID.getKey(), enrollmentKeyId);
+        registration.details.putAll(credential.auditDetails());
         if (isNotBlank(request.getUserId())) {
             registration.details.put(CLAIMED_USER_ID.getKey(), request.getUserId());
         }
         return registration;
     }
 
-    public AgentRegistrationResponse reinstall(String machineId, List<String> roles, String enrollmentKeyId,
+    public AgentRegistrationResponse reinstall(String machineId, List<String> roles, RegistrationCredential credential,
                                                AgentRegistrationRequest request,
                                                Function<Registration, AgentRegistrationResponse> reinstall) {
         AuditContext device = auditRecorder.context(AuditActor.fromAgent(machineId, roles, null));
-        Registration registration = registrationOf(enrollmentKeyId, request);
+        Registration registration = registrationOf(credential, request);
         AuditCall auditCall = AuditCall.of(DEVICE_REINSTALL, machineId, registration.details)
                 .withStoreIfUnchanged(_ -> true);
         return auditRecorder.runInContext(device, () -> auditedMethodRunner.run(auditCall,

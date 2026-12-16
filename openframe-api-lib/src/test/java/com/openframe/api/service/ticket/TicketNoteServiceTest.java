@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,6 +36,19 @@ class TicketNoteServiceTest {
     @Mock private TicketNoteRepository noteRepository;
     @Mock private ApiAudit apiAudit;
     @InjectMocks private TicketNoteService service;
+
+    @Test
+    void saveSystemNote_noteWithItsOwnId_savedAsGiven() {
+        // setup
+        TicketNote note = TicketNote.builder().id(NOTE_ID).ticketId(TICKET_ID).content(OLD_TEXT).build();
+        when(noteRepository.save(note)).thenReturn(note);
+
+        // execution
+        TicketNote saved = service.saveSystemNote(note);
+
+        // verifications
+        assertThat(saved).isSameAs(note);
+    }
 
     @Test
     void updateNote_newContent_storesTheEvent() {

@@ -3,27 +3,35 @@ use std::time::Duration;
 use super::*;
 
 #[test]
-fn connect_url_maps_the_server_scheme_to_websockets() {
+fn connect_url_maps_the_server_scheme_to_websockets_and_carries_no_query() {
     assert_eq!(
-        build_connect_url("http://localhost:8100", "t"),
-        "ws://localhost:8100/ws/nats-api?authorization=t"
+        build_connect_url("http://localhost:8100"),
+        "ws://localhost:8100/ws/nats-api"
     );
     assert_eq!(
-        build_connect_url("https://acme.openframe.ai/", "t"),
-        "wss://acme.openframe.ai/ws/nats-api?authorization=t"
+        build_connect_url("https://acme.openframe.ai/"),
+        "wss://acme.openframe.ai/ws/nats-api"
     );
     assert_eq!(
-        build_connect_url("acme.openframe.ai", "t"),
-        "wss://acme.openframe.ai/ws/nats-api?authorization=t"
+        build_connect_url("acme.openframe.ai"),
+        "wss://acme.openframe.ai/ws/nats-api"
     );
 }
 
 #[test]
-fn connect_url_encodes_everything_but_unreserved_characters() {
-    assert_eq!(
-        build_connect_url("https://acme.openframe.ai", "a.b-c_d~e+f/g=h&i"),
-        "wss://acme.openframe.ai/ws/nats-api?authorization=a.b-c_d~e%2Bf%2Fg%3Dh%26i"
-    );
+fn auth_headers_carry_the_token_as_a_sensitive_bearer_value() {
+    let headers = auth_headers("eyJhbGciOiJIUzI1NiJ9.payload.signature");
+
+    assert_eq!(headers.len(), 1);
+    let value = &headers[AUTHORIZATION];
+    assert_eq!(value, "Bearer eyJhbGciOiJIUzI1NiJ9.payload.signature");
+    assert!(value.is_sensitive());
+}
+
+#[test]
+fn auth_headers_are_empty_for_a_token_that_cannot_be_sent() {
+    assert!(auth_headers("").is_empty());
+    assert!(auth_headers("abc\ndef").is_empty());
 }
 
 #[test]
@@ -32,22 +40,6 @@ fn mask_token_hides_short_tokens_and_keeps_four_characters_at_each_end() {
     assert_eq!(mask_token("12345678"), "****");
     assert_eq!(mask_token("eyJhbGciOiJIUzI1NiJ9"), "eyJh...NiJ9 (len 20)");
     assert_eq!(mask_token("ąęółśżźćńą"), "ąęół...źćńą (len 10)");
-}
-
-#[test]
-fn mask_connect_url_leaves_no_token_in_the_url() {
-    let token = "eyJhbGciOiJIUzI1NiJ9.secret-part.signature";
-    let masked = mask_connect_url(&build_connect_url("https://acme.openframe.ai", token));
-
-    assert_eq!(
-        masked,
-        "wss://acme.openframe.ai/ws/nats-api?authorization=eyJh...ture (len 42)"
-    );
-    assert!(!masked.contains("secret-part"));
-    assert_eq!(
-        mask_connect_url("wss://acme.openframe.ai/ws/nats-api"),
-        "wss://acme.openframe.ai/ws/nats-api"
-    );
 }
 
 #[test]

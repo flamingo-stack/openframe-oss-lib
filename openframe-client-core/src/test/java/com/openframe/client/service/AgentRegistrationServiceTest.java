@@ -10,7 +10,9 @@ import com.openframe.client.service.agentregistration.processor.AgentRegistratio
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.auth.AgentAudit.Registration;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
+import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.ClientSecretValidator;
+import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.document.device.DeviceStatus;
@@ -110,6 +112,9 @@ class AgentRegistrationServiceTest {
     @Mock
     private Registration registration;
 
+    @Mock
+    private RegistrationTicketService registrationTicketService;
+
     @Captor
     private ArgumentCaptor<OAuthClient> oauthClientCaptor;
 
@@ -143,8 +148,11 @@ class AgentRegistrationServiceTest {
                 agentRegistrationClientFeatureFlagsService,
                 agentRegistrationClientUpdateService,
                 agentAudit,
-                deletedMachineCleanup
+                deletedMachineCleanup,
+                registrationTicketService
         );
+        lenient().when(agentRegistrationSecretValidator.validate(INITIAL_KEY))
+                .thenReturn(new RegistrationCredential.TenantKey("secret-1"));
         request = createTestRequest();
     }
 

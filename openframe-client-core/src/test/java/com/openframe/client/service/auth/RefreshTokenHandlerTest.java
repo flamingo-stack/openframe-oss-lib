@@ -7,7 +7,6 @@ import com.openframe.client.exception.MachineDeletedException;
 import com.openframe.client.exception.TenantBlockedException;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
-import com.openframe.security.jwt.JwtService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -46,7 +45,7 @@ class RefreshTokenHandlerTest {
     private static final String TOKEN_OF_MACH_7 =
             new PlainJWT(new JWTClaimsSet.Builder().subject("agent_mach-7").build()).serialize();
 
-    @Mock private JwtService jwtService;
+    @Mock private AgentRefreshTokenDecoder refreshTokenDecoder;
     @Mock private OAuthClientRepository clientRepository;
     @Mock private AccessTokenGenerator accessTokenGenerator;
     @Mock private RefreshTokenGenerator refreshTokenGenerator;
@@ -58,7 +57,7 @@ class RefreshTokenHandlerTest {
     void handle_expiredTokenRefusedByTheDecoder_recordsTheFailureForTheClientTheTokenNames() {
         JwtValidationException failure = new JwtValidationException("Jwt expired",
                 List.of(new OAuth2Error("invalid_token")));
-        when(jwtService.decodeToken(TOKEN_OF_MACH_7)).thenThrow(failure);
+        when(refreshTokenDecoder.decode(TOKEN_OF_MACH_7)).thenThrow(failure);
 
         assertThatThrownBy(() -> handler.handle(TOKEN_OF_MACH_7)).isSameAs(failure);
 
@@ -68,7 +67,7 @@ class RefreshTokenHandlerTest {
     @Test
     void handle_tokenWithABadSignature_recordsTheFailureWithoutAClient() {
         BadJwtException failure = new BadJwtException("Invalid signature");
-        when(jwtService.decodeToken(TOKEN_OF_MACH_7)).thenThrow(failure);
+        when(refreshTokenDecoder.decode(TOKEN_OF_MACH_7)).thenThrow(failure);
 
         assertThatThrownBy(() -> handler.handle(TOKEN_OF_MACH_7)).isSameAs(failure);
 
@@ -78,7 +77,7 @@ class RefreshTokenHandlerTest {
     @Test
     void handle_unreadableToken_recordsTheFailureWithoutAClient() {
         BadJwtException failure = new BadJwtException("Malformed token");
-        when(jwtService.decodeToken("garbage")).thenThrow(failure);
+        when(refreshTokenDecoder.decode("garbage")).thenThrow(failure);
 
         assertThatThrownBy(() -> handler.handle("garbage")).isSameAs(failure);
 
@@ -93,7 +92,7 @@ class RefreshTokenHandlerTest {
                 .issuedAt(Instant.parse("2020-01-01T00:00:00Z"))
                 .expiresAt(Instant.parse("2020-01-02T00:00:00Z"))
                 .build();
-        when(jwtService.decodeToken("old")).thenReturn(expired);
+        when(refreshTokenDecoder.decode("old")).thenReturn(expired);
 
         assertThatThrownBy(() -> handler.handle("old"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -159,7 +158,7 @@ class RefreshTokenHandlerTest {
         OAuthClient client = new OAuthClient();
         client.setClientId(CLIENT_ID);
         client.setMachineId(MACHINE_ID);
-        when(jwtService.decodeToken(REFRESH_TOKEN)).thenReturn(jwt);
+        when(refreshTokenDecoder.decode(REFRESH_TOKEN)).thenReturn(jwt);
         when(refreshTokenGenerator.getMaxRefreshCount()).thenReturn(10L);
         when(clientRepository.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
         return client;

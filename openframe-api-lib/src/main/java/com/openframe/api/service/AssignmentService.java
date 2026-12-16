@@ -109,6 +109,12 @@ public class AssignmentService {
         return trimmedField;
     }
 
+    public List<String> findAssignedTargetIds(String itemId, AssignmentTargetType targetType) {
+        return repository.findByItemIdAndTargetType(itemId, targetType).stream()
+                .map(ItemAssignment::getTargetId)
+                .toList();
+    }
+
     public List<String> findAssignedItemIds(AssignmentItemType itemType, AssignmentTarget target) {
         if (!target.resolvable()) {
             return List.of();

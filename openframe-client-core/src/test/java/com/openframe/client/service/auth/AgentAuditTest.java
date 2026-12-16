@@ -10,6 +10,7 @@ import com.openframe.audit.AuditedWork;
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
 import com.openframe.client.dto.agent.AgentRegistrationResponse;
 import com.openframe.client.exception.InvalidClientSecretException;
+import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.agentkey.AgentKeyResponse;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditOutcome;
@@ -57,6 +58,10 @@ import static org.mockito.Mockito.when;
 class AgentAuditTest {
 
     private static final String MACHINE_ID = "mach-7";
+    private static final RegistrationCredential.TenantKey TENANT_KEY =
+            new RegistrationCredential.TenantKey("enrollment-key-1");
+    private static final RegistrationCredential.Ticket TICKET =
+            new RegistrationCredential.Ticket("ticket-1", "code-1", "org-of-the-ticket", "admin-1");
     private static final AgentKeyResponse LOG_KEY =
             new AgentKeyResponse("log-key", Instant.parse("2026-03-01T10:00:00Z"));
 
@@ -74,7 +79,7 @@ class AgentAuditTest {
     void register_tagsAssigned_storesThem() {
         runnerRunsTheRegistration();
 
-        audit.register(MACHINE_ID, "enrollment-key-1", request(), registration -> {
+        audit.register(MACHINE_ID, TENANT_KEY, request(), registration -> {
             registration.tagsAssigned(List.of("env"));
             return null;
         });
@@ -86,7 +91,7 @@ class AgentAuditTest {
     void register_everyTagValueRefused_storesNoTags() {
         runnerRunsTheRegistration();
 
-        audit.register(MACHINE_ID, "enrollment-key-1", request(), registration -> {
+        audit.register(MACHINE_ID, TENANT_KEY, request(), registration -> {
             registration.tagsAssigned(List.of());
             return null;
         });
@@ -99,7 +104,7 @@ class AgentAuditTest {
         AgentRegistrationRequest request = request();
         request.setUserId("installer-1");
 
-        audit.register(MACHINE_ID, "enrollment-key-1", request, _ -> null);
+        audit.register(MACHINE_ID, TENANT_KEY, request, _ -> null);
 
         assertThat(registrationDetails()).containsEntry("claimedUserId", "installer-1");
     }
@@ -109,7 +114,7 @@ class AgentAuditTest {
         AgentRegistrationRequest request = request();
         request.setUserId(" ");
 
-        audit.register(MACHINE_ID, "enrollment-key-1", request, _ -> null);
+        audit.register(MACHINE_ID, TENANT_KEY, request, _ -> null);
 
         assertThat(registrationDetails()).doesNotContainKey("claimedUserId");
     }
@@ -118,7 +123,7 @@ class AgentAuditTest {
     void register_unknownOrganization_storesTheClaimedOne() {
         runnerRunsTheRegistration();
 
-        audit.register(MACHINE_ID, "enrollment-key-1", request(), registration -> {
+        audit.register(MACHINE_ID, TENANT_KEY, request(), registration -> {
             registration.organizationResolved("org-1", "default-org");
             return null;
         });
@@ -130,7 +135,7 @@ class AgentAuditTest {
     void register_knownOrganization_storesNoClaimedOne() {
         runnerRunsTheRegistration();
 
-        audit.register(MACHINE_ID, "enrollment-key-1", request(), registration -> {
+        audit.register(MACHINE_ID, TENANT_KEY, request(), registration -> {
             registration.organizationResolved("org-1", "org-1");
             return null;
         });
@@ -139,12 +144,44 @@ class AgentAuditTest {
     }
 
     @Test
+    void register_ticket_auditDetailsCarryTheCodeAndTicketIdsNotAKeyId() {
+        audit.register(MACHINE_ID, TICKET, request(), _ -> null);
+
+        assertThat(registrationDetails())
+                .containsEntry("installCodeId", "code-1")
+                .containsEntry("registrationTicketId", "ticket-1")
+                .doesNotContainKey("enrollmentKeyId");
+    }
+
+    @Test
+    void register_tenantKey_auditDetailsCarryTheKeyIdOnly() {
+        audit.register(MACHINE_ID, TENANT_KEY, request(), _ -> null);
+
+        assertThat(registrationDetails())
+                .containsEntry("enrollmentKeyId", "enrollment-key-1")
+                .doesNotContainKey("installCodeId")
+                .doesNotContainKey("registrationTicketId");
+    }
+
+    @Test
+    void reinstall_ticket_auditDetailsCarryTheCodeAndTicketIdsNotAKeyId() {
+        deviceContextRunsTheReinstall();
+
+        audit.reinstall(MACHINE_ID, List.of("AGENT"), TICKET, request(), _ -> null);
+
+        assertThat(capturedCall().detailsFromResult().apply(null))
+                .containsEntry("installCodeId", "code-1")
+                .containsEntry("registrationTicketId", "ticket-1")
+                .doesNotContainKey("enrollmentKeyId");
+    }
+
+    @Test
     void reinstall_unknownOrganization_storesTheClaimedOne() {
         deviceContextRunsTheReinstall();
         when(auditedMethodRunner.run(any(AuditCall.class), any()))
                 .thenAnswer(call -> call.<AuditedWork<?, ?>>getArgument(1).run());
 
-        audit.reinstall(MACHINE_ID, List.of("AGENT"), "enrollment-key-1", request(), registration -> {
+        audit.reinstall(MACHINE_ID, List.of("AGENT"), TENANT_KEY, request(), registration -> {
             registration.organizationResolved("org-1", "default-org");
             return null;
         });
@@ -157,7 +194,7 @@ class AgentAuditTest {
         deviceContextRunsTheReinstall();
         AgentRegistrationResponse response = new AgentRegistrationResponse(MACHINE_ID, "agent_" + MACHINE_ID, "secret");
 
-        audit.reinstall(MACHINE_ID, List.of("AGENT"), "enrollment-key-1", request(), _ -> response);
+        audit.reinstall(MACHINE_ID, List.of("AGENT"), TENANT_KEY, request(), _ -> response);
 
         assertThat(capturedCall().storeIfUnchanged().test(response)).isTrue();
     }

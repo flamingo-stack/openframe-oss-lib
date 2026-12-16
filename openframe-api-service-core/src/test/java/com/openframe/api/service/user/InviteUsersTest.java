@@ -16,6 +16,7 @@ import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.InvitationRepository;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.notification.mail.service.EmailService;
 import org.mockito.ArgumentCaptor;
@@ -62,7 +63,7 @@ class InviteUsersTest {
         InvitationMapper mapper = new InvitationMapper();
         ReflectionTestUtils.setField(mapper, "ttl", Duration.ofHours(24));
         UserService userService = new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(),
-                userProcessor, emailService, apiServiceAudit);
+                userProcessor, emailService, apiServiceAudit, mock(TenantRepository.class));
         return new InvitationService(invitationRepository, mapper, emailService, userService,
                 invitationProcessor, emailDomainPolicy, apiServiceAudit);
     }

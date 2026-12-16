@@ -52,14 +52,13 @@ fn spawn_detached_macos(install_path: &Path, subcommand: &str) -> Result<Child> 
 /// Detached child (inherits LocalSystem) so it survives the SCM stopping our service.
 #[cfg(target_os = "windows")]
 fn spawn_detached_windows(install_path: &Path, subcommand: &str) -> Result<Child> {
+    use super::process_command::{std_command, CREATE_NO_WINDOW};
     use anyhow::Context;
     use std::os::windows::process::CommandExt;
-    use std::process::Command;
 
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
 
-    let child = Command::new(install_path)
+    let child = std_command(install_path)
         .arg(subcommand)
         .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
         .spawn()

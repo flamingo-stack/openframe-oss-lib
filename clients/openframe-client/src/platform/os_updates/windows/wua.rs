@@ -1,36 +1,45 @@
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use windows::core::{ComInterface, Error, Result as ComResult, BSTR};
-use windows::Win32::Foundation::{DECIMAL, RPC_E_CHANGED_MODE, VARIANT_FALSE};
+use windows::Win32::Foundation::{DECIMAL, RPC_E_CHANGED_MODE, VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
 use windows::Win32::System::UpdateAgent::{
-    iiRequiresExclusiveHandling, orcSucceeded, AutomaticUpdates, IAutomaticUpdates2,
-    ICategoryCollection, IStringCollection, ISystemInformation, IUpdate, IUpdate2, IUpdate3,
-    IUpdateSearcher, IUpdateService2, IUpdateServiceManager2, IUpdateSession, SystemInformation,
+    iiRequiresExclusiveHandling, orcSucceeded, orcSucceededWithErrors, AutomaticUpdates,
+    IAutomaticUpdates2, ICategoryCollection, IStringCollection, ISystemInformation, IUpdate,
+    IUpdate2, IUpdate3, IUpdateHistoryEntry, IUpdateSearcher, IUpdateService2,
+    IUpdateServiceManager2, IUpdateSession, OperationResultCode, SystemInformation,
     UpdateServiceManager, UpdateSession,
 };
 use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
+use super::history_walk::{row_kind, walk_history, HistoryKeep, Kind, Row};
 use super::model::{
     ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, ReadError,
     Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType, WindowsUpdate,
-    DEFENDER_DEFINITIONS_KB,
+    HISTORY_WINDOW,
 };
 use crate::utils::in_progress::InProgress;
 
 const APPLICABLE_CRITERIA: &str = "IsInstalled=0 and IsHidden=0";
 const OLE_EPOCH_UNIX_MILLIS: i64 = -2_209_161_600_000;
-const HISTORY_SCAN_LIMIT: i32 = 500;
-const HISTORY_KEEP_LIMIT: usize = 200;
+const HISTORY_SCAN_LIMIT: i32 = 5_000;
 const TIMEOUT: Duration = Duration::from_secs(120);
+/// Microsoft's servers answer a search in minutes on a slow device.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const READER_POLL: Duration = Duration::from_millis(250);
 
+/// Inventory reads: the hourly report and the install's gate.
 static READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
+/// When `search_online` last succeeded: Windows counts only its own searches.
+static LAST_SEARCH: Mutex<Option<DateTime<Utc>>> = Mutex::new(None);
+/// Online searches: kept apart, so a slow one never makes an inventory read fail.
+static SEARCHER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
 
 pub(super) struct WuaReadings {
     pub(super) applicable: Reading<ApplicableSet>,
@@ -53,21 +62,21 @@ impl WuaReadings {
 }
 
 impl ReadError {
-    fn com(step: &'static str) -> impl Fn(Error) -> Self {
+    pub(super) fn com(step: &'static str) -> impl Fn(Error) -> Self {
         move |error| Self {
             step,
             hresult: Some(error.code().0),
-            message: error.message().to_string(),
+            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
         }
     }
 }
 
-struct ComApartment {
+pub(super) struct ComApartment {
     initialized: bool,
 }
 
 impl ComApartment {
-    fn enter() -> Reading<Self> {
+    pub(super) fn enter() -> Reading<Self> {
         match unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) } {
             Ok(()) => Ok(Self { initialized: true }),
             Err(error) if error.code() == RPC_E_CHANGED_MODE => Ok(Self { initialized: false }),
@@ -85,31 +94,88 @@ impl Drop for ComApartment {
 }
 
 pub(super) fn read() -> WuaReadings {
-    if READER.view().is_active() {
-        return WuaReadings::failed(ReadError {
-            step: "WUA",
-            hresult: None,
-            message: "the previous read has not finished".to_string(),
-        });
+    on_reader_thread(
+        &READER,
+        "wua-inventory",
+        TIMEOUT,
+        read_in_apartment,
+        WuaReadings::failed,
+    )
+}
+
+/// Asks Microsoft which updates apply, so that the next read knows them.
+pub fn search_online() -> Reading<()> {
+    on_reader_thread(
+        &SEARCHER,
+        "wua-search",
+        SEARCH_TIMEOUT,
+        || {
+            let _apartment = ComApartment::enter()?;
+            let code = unsafe {
+                searcher().and_then(|searcher| {
+                    searcher.SetOnline(VARIANT_TRUE)?;
+                    searcher
+                        .Search(&BSTR::from(APPLICABLE_CRITERIA))?
+                        .ResultCode()
+                })
+            }
+            .map_err(ReadError::com("Search"))?;
+            if search_ended(code) {
+                *LAST_SEARCH.lock().unwrap_or_else(PoisonError::into_inner) = Some(Utc::now());
+                Ok(())
+            } else {
+                Err(ReadError {
+                    step: "Search",
+                    hresult: None,
+                    message: format!("the search ended with result code {}", code.0),
+                })
+            }
+        },
+        Err,
+    )
+}
+
+/// Windows finished looking; with errors it still lists what it found.
+pub(super) fn search_ended(code: OperationResultCode) -> bool {
+    code == orcSucceeded || code == orcSucceededWithErrors
+}
+
+/// One read per `guard` at a time, on its own thread, within `limit`. A read already
+/// running (the hourly report, or an install's gate) is waited for, up to `limit`.
+fn on_reader_thread<T: Send + 'static>(
+    guard: &'static InProgress,
+    name: &str,
+    limit: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+    failed: impl Fn(ReadError) -> T,
+) -> T {
+    let waited_from = Instant::now();
+    while guard.view().is_active() {
+        if waited_from.elapsed() >= limit {
+            return failed(ReadError {
+                step: "WUA",
+                hresult: None,
+                message: "the previous read has not finished".to_string(),
+            });
+        }
+        thread::sleep(READER_POLL);
     }
-    let reading = READER.begin();
+    let reading = guard.begin();
     let (sender, receiver) = mpsc::sync_channel(1);
-    let spawned = thread::Builder::new()
-        .name("wua-inventory".into())
-        .spawn(move || {
-            let readings = read_in_apartment();
-            drop(reading);
-            let _ = sender.send(readings);
-        });
+    let spawned = thread::Builder::new().name(name.into()).spawn(move || {
+        let read = work();
+        drop(reading);
+        let _ = sender.send(read);
+    });
     if let Err(error) = spawned {
-        return WuaReadings::failed(ReadError::io("WUA thread", error));
+        return failed(ReadError::io("WUA thread", error));
     }
-    let message = match receiver.recv_timeout(TIMEOUT) {
-        Ok(readings) => return readings,
-        Err(RecvTimeoutError::Timeout) => format!("no answer within {TIMEOUT:?}"),
+    let message = match receiver.recv_timeout(limit) {
+        Ok(read) => return read,
+        Err(RecvTimeoutError::Timeout) => format!("no answer within {limit:?}"),
         Err(RecvTimeoutError::Disconnected) => "reader thread ended without readings".to_string(),
     };
-    WuaReadings::failed(ReadError {
+    failed(ReadError {
         step: "WUA",
         hresult: None,
         message,
@@ -129,10 +195,20 @@ fn read_in_apartment() -> WuaReadings {
     let history = searcher
         .as_ref()
         .map_err(Clone::clone)
-        .and_then(|searcher| unsafe { history(searcher) }.map_err(ReadError::com("QueryHistory")));
+        .and_then(|searcher| {
+            unsafe { history(searcher, Utc::now() - HISTORY_WINDOW) }
+                .map_err(ReadError::com("QueryHistory"))
+        });
     WuaReadings {
         applicable,
-        last_scan: unsafe { last_scan() }.map_err(ReadError::com("AutomaticUpdates")),
+        last_scan: unsafe { last_scan() }
+            .map_err(ReadError::com("AutomaticUpdates"))
+            .map(|dates| ScanDates {
+                last_search_success_at: dates
+                    .last_search_success_at
+                    .max(*LAST_SEARCH.lock().unwrap_or_else(PoisonError::into_inner)),
+                ..dates
+            }),
         history,
         reboot_required: unsafe { reboot_required() }.map_err(ReadError::com("SystemInformation")),
         update_services: unsafe { update_services() }
@@ -163,7 +239,7 @@ unsafe fn applicable(searcher: &IUpdateSearcher) -> ComResult<ApplicableSet> {
     })
 }
 
-unsafe fn update(update: &IUpdate) -> ComResult<WindowsUpdate> {
+pub(super) unsafe fn update(update: &IUpdate) -> ComResult<WindowsUpdate> {
     let identity = update.Identity()?;
     let behavior = update.InstallationBehavior()?;
     let update2: IUpdate2 = update.cast()?;
@@ -212,43 +288,55 @@ unsafe fn categories(collection: &ICategoryCollection) -> ComResult<Vec<UpdateCa
         .collect()
 }
 
-unsafe fn history(searcher: &IUpdateSearcher) -> ComResult<HistoryWindow> {
+/// Back to `oldest`, newest first, and on to the newest OS install when the window has none;
+/// Defender definitions and blank entries are counted, not kept.
+unsafe fn history(searcher: &IUpdateSearcher, oldest: DateTime<Utc>) -> ComResult<HistoryWindow> {
     let total_count = searcher.GetTotalHistoryCount()?;
-    let mut window = HistoryWindow {
+    let mut keep = HistoryKeep::new(total_count, oldest);
+    let reached_first = walk_history(
         total_count,
-        scanned: 0,
-        dropped_definition_updates: 0,
-        entries: Vec::new(),
+        HISTORY_SCAN_LIMIT,
+        |start, count| history_page(searcher, start, count),
+        |entry| Ok(keep.take(history_row(&entry)?)),
+    )?;
+    Ok(keep.finish(reached_first))
+}
+
+unsafe fn history_page(
+    searcher: &IUpdateSearcher,
+    start: i32,
+    count: i32,
+) -> ComResult<Vec<IUpdateHistoryEntry>> {
+    let page = searcher.QueryHistory(start, count)?;
+    (0..page.Count()?)
+        .map(|index| page.get_Item(index))
+        .collect()
+}
+
+unsafe fn history_row(entry: &IUpdateHistoryEntry) -> ComResult<Row> {
+    let title = entry.Title()?.to_string();
+    let operation = entry.Operation();
+    let code = operation
+        .as_ref()
+        .map(|operation| operation.0)
+        .map_err(|error| error.code().0);
+    let operation = match row_kind(&title, code) {
+        Ok(Kind::Definition) => return Ok(Row::Definition(entry.Date().ok().and_then(ole_date))),
+        Ok(Kind::Unreadable) => return Ok(Row::Unreadable),
+        Ok(Kind::Operation(operation)) => operation,
+        Err(_) => return operation.map(|_| Row::Unreadable),
     };
-    let requested = total_count.min(HISTORY_SCAN_LIMIT);
-    if requested <= 0 {
-        return Ok(window);
-    }
-    let entries = searcher.QueryHistory(0, requested)?;
-    for index in 0..entries.Count()? {
-        let entry = entries.get_Item(index)?;
-        window.scanned += 1;
-        let title = entry.Title()?.to_string();
-        if title.contains(DEFENDER_DEFINITIONS_KB) {
-            window.dropped_definition_updates += 1;
-            continue;
-        }
-        if window.entries.len() >= HISTORY_KEEP_LIMIT {
-            break;
-        }
-        let identity = entry.UpdateIdentity()?;
-        window.entries.push(HistoryEntry {
-            date: ole_date(entry.Date()?),
-            operation: HistoryOperation::from_code(entry.Operation()?.0),
-            result: HistoryResult::from_code(entry.ResultCode()?.0),
-            hresult: entry.HResult()?,
-            update_id: identity.UpdateID()?.to_string(),
-            revision: identity.RevisionNumber()?,
-            title,
-            client_application_id: entry.ClientApplicationID()?.to_string(),
-        });
-    }
-    Ok(window)
+    let identity = entry.UpdateIdentity()?;
+    Ok(Row::Entry(HistoryEntry {
+        date: ole_date(entry.Date()?),
+        operation: HistoryOperation::from_code(operation),
+        result: HistoryResult::from_code(entry.ResultCode()?.0),
+        hresult: entry.HResult()?,
+        update_id: identity.UpdateID()?.to_string(),
+        revision: identity.RevisionNumber()?,
+        title,
+        client_application_id: entry.ClientApplicationID()?.to_string(),
+    }))
 }
 
 unsafe fn last_scan() -> ComResult<ScanDates> {

@@ -13,6 +13,7 @@ import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.notification.mail.service.EmailService;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
@@ -42,9 +44,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +62,7 @@ class UserServiceTest {
     @Mock private EmailService emailService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private ApiServiceAudit apiServiceAudit;
+    @Mock private TenantRepository tenantRepository;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<BooleanSupplier> deleteCaptor;
     @InjectMocks private UserService userService;
@@ -174,6 +180,64 @@ class UserServiceTest {
     }
 
     @Test
+    void transferOwnership_toAnotherActiveUser_movesTheTenantOwnerId() {
+        User admin = transferableAdmin();
+        admin.setTenantId("tenant-1");
+        when(tenantRepository.updateOwnerId(eq("tenant-1"), eq("u-2"), any())).thenReturn(1L);
+
+        userService.transferOwnership("u-2", "u-1");
+
+        verify(tenantRepository).updateOwnerId(eq("tenant-1"), eq("u-2"), any());
+    }
+
+    @Test
+    void transferOwnership_grantsThenMovesOwnerIdThenDemotes_soAFailureLeavesTwoOwnersNotNone() {
+        User admin = transferableAdmin();
+        admin.setTenantId("tenant-1");
+        when(tenantRepository.updateOwnerId(eq("tenant-1"), eq("u-2"), any())).thenReturn(1L);
+
+        userService.transferOwnership("u-2", "u-1");
+
+        InOrder order = inOrder(userRepository, tenantRepository);
+        order.verify(userRepository).save(argThat(user -> "u-2".equals(user.getId())));
+        order.verify(tenantRepository).updateOwnerId(eq("tenant-1"), eq("u-2"), any());
+        order.verify(userRepository).save(argThat(user -> "u-1".equals(user.getId())));
+    }
+
+    @Test
+    void transferOwnership_newOwnerOfAnotherTenant_isRefusedAndNothingChanges() {
+        User stranger = user("u-2", ADMIN);
+        stranger.setTenantId("tenant-2");
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", OWNER)));
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(stranger));
+
+        assertThatThrownBy(() -> userService.transferOwnership("u-2", "u-1"))
+                .isInstanceOf(UserNotFoundException.class);
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(tenantRepository);
+    }
+
+    @Test
+    void transferOwnership_tenantNotFound_stillCompletesTheTransfer() {
+        User admin = transferableAdmin();
+        admin.setTenantId("tenant-1");
+        when(tenantRepository.updateOwnerId(eq("tenant-1"), eq("u-2"), any())).thenReturn(0L);
+
+        userService.transferOwnership("u-2", "u-1");
+
+        verify(apiServiceAudit).recordOwnerDemoted("u-1", List.of("OWNER"), List.of("ADMIN"));
+    }
+
+    @Test
+    void transferOwnership_toThemselves_doesNotTouchTheTenant() {
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", OWNER)));
+
+        userService.transferOwnership("u-1", "u-1");
+
+        verifyNoInteractions(tenantRepository);
+    }
+
+    @Test
     void transferOwnership_callerNotOwner_isRefused() {
         when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", ADMIN)));
 
@@ -243,6 +307,6 @@ class UserServiceTest {
     }
 
     private static User user(String id, UserRole role) {
-        return User.builder().id(id).status(ACTIVE).roles(List.of(role)).build();
+        return User.builder().id(id).tenantId("tenant-1").status(ACTIVE).roles(List.of(role)).build();
     }
 }

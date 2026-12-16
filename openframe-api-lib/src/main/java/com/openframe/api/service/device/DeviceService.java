@@ -27,6 +27,7 @@ import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
 import com.openframe.data.repository.device.MachineNameMatches;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.document.device.TelemetryStatus;
@@ -102,6 +103,12 @@ public class DeviceService {
         List<Machine> result = machineRepository.findByMachineIdIn(machineIds);
         log.debug("Found {} of {} machines", result.size(), machineIds.size());
         return result;
+    }
+
+    public Set<String> findMachineIdsWithStatusIn(Collection<String> machineIds, Collection<DeviceStatus> statuses) {
+        return machineRepository.findMachineIdsByMachineIdInAndStatusIn(machineIds, statuses).stream()
+                .map(MachineIdView::getMachineId)
+                .collect(Collectors.toSet());
     }
 
     // Empty machineIds = 0. A device that never sent a heartbeat is not online.

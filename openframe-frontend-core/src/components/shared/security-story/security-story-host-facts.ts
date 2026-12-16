@@ -22,8 +22,6 @@ export interface SecurityStoryHostFacts {
   downloadUrl: string;
   /** The host's source tag (the site the reader came from), on every Fix and try-free link. */
   sourceTag: string;
-  /** The margin report's page; left out when the host has none. */
-  marginReportHref?: string;
   /** The host's price line for the Fix button ("Free for 30 days, then …"); the lib types no number. */
   priceLine?: string | null;
   /** The host's disclosure under the Fix button (who makes the site, and what it sells). */

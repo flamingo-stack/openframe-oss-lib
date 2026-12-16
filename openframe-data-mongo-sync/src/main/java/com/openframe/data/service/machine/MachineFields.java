@@ -1,12 +1,16 @@
 package com.openframe.data.service.machine;
 
+import com.openframe.data.document.device.BitLockerConversionStatus;
+import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
+import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DirectorySource;
+import com.openframe.data.document.device.EnrolledVia;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.MachinePackageManagerDetails;
@@ -32,6 +36,7 @@ public final class MachineFields {
             field("fetchedLogKeyCreatedAt", Machine::setFetchedLogKeyCreatedAt);
     public static final MachineField<DeviceStatus> STATUS = field("status", Machine::setStatus);
     public static final MachineField<String> ENROLLMENT_ID = field("enrollmentId", Machine::setEnrollmentId);
+    public static final MachineField<EnrolledVia> ENROLLED_VIA = field("enrolledVia", Machine::setEnrolledVia);
     public static final MachineField<TelemetryStatus> TELEMETRY_STATUS =
             field("telemetryStatus", Machine::setTelemetryStatus);
     public static final MachineField<Instant> FIRST_CONNECTED_AT = field("firstConnectedAt", Machine::setFirstConnectedAt);
@@ -99,8 +104,40 @@ public final class MachineFields {
     public static final MachineField<String> WIPE_ERROR =
             field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
 
+    public static final MachineField<DeviceMdmEnrollment> MDM_ENROLLMENT =
+            field("mdmEnrollment", Machine::setMdmEnrollment);
+    public static final MachineField<Instant> MDM_ENROLLMENT_FLEET_UPDATED_AT = field("mdmEnrollment.fleetUpdatedAt",
+            (machine, updatedAt) -> machine.getMdmEnrollment().setFleetUpdatedAt(updatedAt));
+    public static final MachineField<Boolean> DISK_ENCRYPTION_BITLOCKER_ON = field("diskEncryption.bitLockerOn",
+            (machine, on) -> diskEncryptionOf(machine).setBitLockerOn(on));
+    public static final MachineField<BitLockerConversionStatus> DISK_ENCRYPTION_CONVERSION_STATUS =
+            field("diskEncryption.conversionStatus",
+                    (machine, status) -> diskEncryptionOf(machine).setConversionStatus(status));
+    public static final MachineField<Boolean> DISK_ENCRYPTION_REQUIRED = field("diskEncryption.required",
+            (machine, required) -> diskEncryptionOf(machine).setRequired(required));
+    public static final MachineField<String> DISK_ENCRYPTION_ERROR = field("diskEncryption.error",
+            (machine, error) -> diskEncryptionOf(machine).setError(error));
+    public static final MachineField<Boolean> DISK_ENCRYPTION_RECOVERY_KEY_STORED =
+            field("diskEncryption.recoveryKeyStored",
+                    (machine, stored) -> diskEncryptionOf(machine).setRecoveryKeyStored(stored));
+    public static final MachineField<Instant> DISK_ENCRYPTION_RECOVERY_KEY_STORED_AT =
+            field("diskEncryption.recoveryKeyStoredAt",
+                    (machine, storedAt) -> diskEncryptionOf(machine).setRecoveryKeyStoredAt(storedAt));
+    public static final MachineField<String> DISK_ENCRYPTION_KEY_PROTECTOR_ID = field("diskEncryption.keyProtectorId",
+            (machine, id) -> diskEncryptionOf(machine).setKeyProtectorId(id));
+    public static final MachineField<Instant> DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT =
+            field("diskEncryption.requirementUpdatedAt",
+                    (machine, updatedAt) -> diskEncryptionOf(machine).setRequirementUpdatedAt(updatedAt));
+
     public static final MachineField<Instant> UPDATED_AT = field("updatedAt", Machine::setUpdatedAt);
 
     private MachineFields() {
+    }
+
+    private static DeviceDiskEncryption diskEncryptionOf(Machine machine) {
+        if (machine.getDiskEncryption() == null) {
+            machine.setDiskEncryption(new DeviceDiskEncryption());
+        }
+        return machine.getDiskEncryption();
     }
 }

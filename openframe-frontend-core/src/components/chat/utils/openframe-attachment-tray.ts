@@ -8,6 +8,9 @@
  *                          UNREADABLE, TEXT_TOO_LONG, NOT_FOUND, BLOCKED, UPLOAD_FAILED)
  *
  * `scanning` only when the server says a scan is running: the tile must not claim a scan nobody ran.
+ *
+ * A file the pick's own check refused only for MESSAGE_LIMIT or CHAT_LIMIT waits: when a slot frees (the server refuses
+ * another file, one is removed, a failed send's file is let go) it goes to `uploading` (`openFrameLimitRefills`).
  */
 
 import {
@@ -35,6 +38,11 @@ export interface OpenFrameTrayEntry {
   uploadedAt?: number;
   /** Back from a failed send: the thread still shows it on that send's row, though the server never took it. */
   restored?: boolean;
+  /**
+   * Refused by this client's own message or chat limit check, and fine otherwise (`mediaType` is set): it waits for a
+   * slot (`openFrameLimitRefills`). Never set on a file the server refused with a limit code: that one stays refused.
+   */
+  limitRefused?: boolean;
 }
 
 /** A file whose bytes are up and that waits for the server's `ready`. */
@@ -98,7 +106,8 @@ export function stageOpenFrameChecks(
     const id = makeId();
     const { file } = check;
     if (!check.ok) {
-      staged.entries.push([id, { file }]);
+      const waits = isOpenFrameLimitCode(check.error) && check.mediaType !== undefined;
+      staged.entries.push([id, waits ? { file, mediaType: check.mediaType, limitRefused: true } : { file }]);
       staged.additions.push({ id, name: file.name, size: file.size, state: 'error', error: check.error });
       continue;
     }
@@ -115,6 +124,81 @@ export function stageOpenFrameChecks(
     });
   }
   return staged;
+}
+
+/** The refusals that only say the message or the chat is full. */
+export type OpenFrameLimitCode = Extract<OpenFrameAttachmentErrorCode, 'CHAT_LIMIT' | 'MESSAGE_LIMIT'>;
+
+export function isOpenFrameLimitCode(code: OpenFrameAttachmentErrorCode | undefined): code is OpenFrameLimitCode {
+  return code === 'CHAT_LIMIT' || code === 'MESSAGE_LIMIT';
+}
+
+/** The slots left: in the message (its limit less the staged files) and in the chat (its limit less sent and staged). */
+export interface OpenFrameFreeSlots {
+  message: number;
+  chat: number;
+}
+
+/** What a freed slot changes for the files waiting on a limit. */
+export interface OpenFrameLimitRefill {
+  /** The waiting files that fit now, in tray order: they go up as if just picked. */
+  fit: string[];
+  /** The waiting files that still do not fit, whose tile names another limit than the one that holds them now. */
+  relabel: [string, OpenFrameLimitCode][];
+}
+
+/**
+ * The files the client's own limit check refused (`waiting`, by tray id), checked again against the slots left: the
+ * first ones in tray order take them, and each one left is labelled by the limit that holds it now, the chat's first,
+ * as the pick's check does. A file the server refused is never in `waiting`.
+ */
+export function openFrameLimitRefills(
+  items: readonly OpenFrameAttachmentItem[],
+  waiting: ReadonlySet<string>,
+  free: OpenFrameFreeSlots,
+): OpenFrameLimitRefill {
+  const refill: OpenFrameLimitRefill = { fit: [], relabel: [] };
+  let { message, chat } = free;
+  for (const item of items) {
+    if (!waiting.has(item.id) || item.state !== 'error') continue;
+    if (chat > 0 && message > 0) {
+      refill.fit.push(item.id);
+      chat -= 1;
+      message -= 1;
+      continue;
+    }
+    const code: OpenFrameLimitCode = chat > 0 ? 'MESSAGE_LIMIT' : 'CHAT_LIMIT';
+    if (item.error !== code) refill.relabel.push([item.id, code]);
+  }
+  return refill;
+}
+
+/**
+ * Apply a refill: a file that fits goes back to `uploading` at 0% with its checked type (and picture, from
+ * `admitted`); a file still held shows its new limit. Returns `items` itself when the refill changes nothing.
+ */
+export function applyOpenFrameLimitRefill(
+  items: readonly OpenFrameAttachmentItem[],
+  refill: OpenFrameLimitRefill,
+  admitted: ReadonlyMap<string, { mediaType: string; thumbnailUrl?: string }>,
+): readonly OpenFrameAttachmentItem[] {
+  if (refill.fit.length === 0 && refill.relabel.length === 0) return items;
+  const relabel = new Map(refill.relabel);
+  return items.map(item => {
+    const fits = admitted.get(item.id);
+    if (fits) {
+      return {
+        ...item,
+        state: 'uploading',
+        error: undefined,
+        progress: 0,
+        mediaType: fits.mediaType,
+        thumbnailUrl: fits.thumbnailUrl,
+      };
+    }
+    const code = relabel.get(item.id);
+    return code ? { ...item, error: code } : item;
+  });
 }
 
 export function patchOpenFrameItem(

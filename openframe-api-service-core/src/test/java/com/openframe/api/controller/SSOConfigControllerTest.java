@@ -1,8 +1,10 @@
 package com.openframe.api.controller;
 
 import com.openframe.api.dto.SSOConfigRequest;
+import com.openframe.api.dto.SSODomainVerifyRequest;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
+import com.openframe.api.service.SSODomainVerificationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,9 +27,17 @@ import static org.mockito.Mockito.when;
 class SSOConfigControllerTest {
 
     @Mock private SSOConfigService ssoConfigService;
+    @Mock private SSODomainVerificationService domainVerificationService;
     @Mock private ApiServiceAudit apiServiceAudit;
     @Captor private ArgumentCaptor<BooleanSupplier> isNewCaptor;
     @InjectMocks private SSOConfigController controller;
+
+    @Test
+    void verifyDomain_recordedAsADomainVerificationOfThatProvider() {
+        controller.verifyDomain("google", new SSODomainVerifyRequest("acme.com"));
+
+        verify(apiServiceAudit).verifySsoDomain(eq("google"), eq("acme.com"), any());
+    }
 
     @Test
     void toggleEnabled_passwordSignInByItsShortName_recordedAsAPasswordSignInToggle() {

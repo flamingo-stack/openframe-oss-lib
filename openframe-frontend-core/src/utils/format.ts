@@ -1086,3 +1086,12 @@ export function formatUrlForDisplay(url: string, options: { keepWww?: boolean } 
     .replace(/[?#].*$/, '')
     .replace(/\/$/, '');
 }
+
+/**
+ * A sentence read as the second half of another one ("Deleted: its build failed"): its first letter lower case and its
+ * closing full stop dropped. A first word with capitals inside it is kept as written ("OpenFrame", "API").
+ */
+export function lowerFirst(text: string): string {
+  const t = text.trim().replace(/[.]+$/, '');
+  return /^[A-Z][a-z]/.test(t) && !/^[A-Z][a-z]+[A-Z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+}

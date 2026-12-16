@@ -3,12 +3,16 @@ package com.openframe.api.controller;
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.SSOConfigResponse;
 import com.openframe.api.dto.SSOConfigStatusResponse;
+import com.openframe.api.dto.SSODomainVerificationResponse;
+import com.openframe.api.dto.SSODomainVerifyRequest;
 import com.openframe.api.dto.SSOProviderInfo;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
+import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.audit.Audited;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,11 +21,14 @@ import static com.openframe.api.service.SSOConfigService.isOpenframeLogin;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_SECRET_VIEW;
 import static org.springframework.http.HttpStatus.*;
 
+/** The tenant's SSO providers; Admin and Owner only. */
 @RestController
 @RequestMapping("/sso")
+@PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
 @RequiredArgsConstructor
 public class SSOConfigController {
     private final SSOConfigService ssoConfigService;
+    private final SSODomainVerificationService domainVerificationService;
     private final ApiServiceAudit apiServiceAudit;
 
     /**
@@ -69,6 +76,17 @@ public class SSOConfigController {
     private SSOConfigResponse setConfig(String provider, SSOConfigRequest request) {
         return apiServiceAudit.setSsoConfig(provider, request, () -> ssoConfigService.isNewConfig(provider),
                 () -> ssoConfigService.upsertConfig(provider, request));
+    }
+
+    /**
+     * Checks the DNS TXT record of one allowed domain and marks the domain verified when it is there.
+     */
+    @PostMapping("/{provider}/domains/verify")
+    @ResponseStatus(OK)
+    public SSODomainVerificationResponse verifyDomain(@PathVariable String provider,
+                                                      @Valid @RequestBody SSODomainVerifyRequest request) {
+        String domain = request.getDomain();
+        return apiServiceAudit.verifySsoDomain(provider, domain, () -> domainVerificationService.verify(provider, domain));
     }
 
     @PatchMapping("/{provider}/toggle")

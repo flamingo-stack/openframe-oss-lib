@@ -40,6 +40,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import static com.openframe.data.document.audit.AuditAction.SSO_DOMAIN_VERIFY;
 import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_VIEW;
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
@@ -233,6 +234,18 @@ class ApiServiceAuditTest {
 
         // verifications
         assertThat(runCall().targetNameOf().apply(null)).isEqualTo("microsoft");
+    }
+
+    @Test
+    void verifySsoDomain_recordedAsADomainVerificationOfThatProvider() {
+        // execution
+        apiServiceAudit.verifySsoDomain("google", "acme.com", () -> null);
+
+        // verifications
+        AuditCall call = runCall();
+        assertThat(call.action()).isEqualTo(SSO_DOMAIN_VERIFY);
+        assertThat(call.targetIdBeforeCall().get()).isEqualTo("google");
+        assertThat(call.targetNameOf().apply(null)).isEqualTo("google");
     }
 
     @Test
