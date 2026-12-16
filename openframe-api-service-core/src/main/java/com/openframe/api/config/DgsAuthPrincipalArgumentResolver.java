@@ -1,7 +1,10 @@
 package com.openframe.api.config;
 
+import com.netflix.graphql.dgs.context.GraphQLContextContributor;
+import com.netflix.graphql.dgs.internal.DgsRequestData;
 import com.netflix.graphql.dgs.internal.method.ArgumentResolver;
 import com.openframe.security.authentication.AuthPrincipal;
+import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.core.Authentication;
@@ -10,17 +13,23 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
+
 /**
- * DGS argument resolver that lets data fetchers declare {@code @AuthenticationPrincipal AuthPrincipal}
- * exactly like the REST controllers do (e.g. {@code /me}).
- * <p>
- * The MVC {@code AuthPrincipalArgumentResolver} in openframe-security-core only covers Spring MVC
- * controllers; the DGS/graphql invocation path needs its own resolver. This mirrors that logic:
- * the request principal is a JWT, converted to {@link AuthPrincipal}. Resolves to {@code null} for
- * unauthenticated (or non-JWT) requests, so fetchers can guard as needed.
+ * Carries the authenticated request principal to DGS data fetchers across asynchronous execution.
  */
 @Component
-public class DgsAuthPrincipalArgumentResolver implements ArgumentResolver {
+public class DgsAuthPrincipalArgumentResolver implements ArgumentResolver, GraphQLContextContributor {
+
+    private static final Object AUTH_PRINCIPAL_KEY = new Object();
+
+    @Override
+    public void contribute(GraphQLContext.Builder context, Map<String, ?> extensions, DgsRequestData requestData) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+            context.put(AUTH_PRINCIPAL_KEY, AuthPrincipal.fromJwt(jwtAuth.getToken()));
+        }
+    }
 
     @Override
     public boolean supportsParameter(MethodParameter parameter) {
@@ -30,10 +39,6 @@ public class DgsAuthPrincipalArgumentResolver implements ArgumentResolver {
 
     @Override
     public Object resolveArgument(MethodParameter parameter, DataFetchingEnvironment dfe) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-            return AuthPrincipal.fromJwt(jwtAuth.getToken());
-        }
-        return null;
+        return dfe.getGraphQlContext().get(AUTH_PRINCIPAL_KEY);
     }
 }

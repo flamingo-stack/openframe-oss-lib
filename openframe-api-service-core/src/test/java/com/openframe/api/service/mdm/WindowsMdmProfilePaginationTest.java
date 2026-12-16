@@ -110,8 +110,9 @@ class WindowsMdmProfilePaginationTest {
 
     @Test
     void pageUsesTheVisibleEdgesWhenTheLookaheadCrossesStatusGroups() {
-        when(statuses.page(TENANT, PROFILE, List.of(FAILED), "previous", 3)).thenReturn(List.of(row("failed", FAILED)));
-        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, null, 2))
+        when(statuses.page(TENANT, PROFILE, List.of(FAILED), List.of(), "previous", 3))
+                .thenReturn(List.of(row("failed", FAILED)));
+        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, List.of(), null, 2))
                 .thenReturn(List.of(row("pending", PENDING), row("lookahead", VERIFIED)));
 
         var page = dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, CursorCodec.encode("0:previous"), TECHNICIAN);
@@ -125,7 +126,7 @@ class WindowsMdmProfilePaginationTest {
 
     @Test
     void emptyPageAfterACursorHasNullBoundaryCursorsAndNoNextPage() {
-        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, "last", 3)).thenReturn(List.of());
+        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, List.of(), "last", 3)).thenReturn(List.of());
 
         var page = dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, CursorCodec.encode("1:last"), TECHNICIAN);
 
@@ -134,7 +135,7 @@ class WindowsMdmProfilePaginationTest {
         assertThat(page.getPageInfo().getEndCursor()).isNull();
         assertThat(page.getPageInfo().isHasPreviousPage()).isTrue();
         assertThat(page.getPageInfo().isHasNextPage()).isFalse();
-        verify(statuses).page(TENANT, PROFILE, OTHER_STATUSES, "last", 3);
+        verify(statuses).page(TENANT, PROFILE, OTHER_STATUSES, List.of(), "last", 3);
         verifyNoMoreInteractions(statuses);
     }
 
