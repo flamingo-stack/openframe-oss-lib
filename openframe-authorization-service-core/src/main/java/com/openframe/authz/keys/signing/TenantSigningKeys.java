@@ -98,14 +98,14 @@ public class TenantSigningKeys {
 
     /** The key the tenant's next token is signed with; promotes a matured pending key and starts a due rotation. */
     public SigningKey signingKey(String tenantId) {
-        Optional<TenantKey> pending = findPending(tenantId).filter(this::ofCurrentMode);
+        Optional<TenantKey> pending = pendingOfCurrentMode(tenantId);
         TenantKey current = findActive(tenantId)
                 .map(active -> pending.filter(this::matured).map(next -> takeOver(tenantId, active, next)).orElse(active))
                 .orElseGet(() -> pending.flatMap(key -> promote(tenantId, key)).orElseGet(() -> createActive(tenantId)));
         if (rollingBack(current)) {
             return toSigningKey(replaceAtOnce(tenantId, current));
         }
-        if (shouldStartRotation(pending, current)) {
+        if (shouldStartRotation(pending.isPresent(), current)) {
             rotations.execute(() -> startRotation(tenantId, current));
         }
         return toSigningKey(current);
@@ -131,7 +131,7 @@ public class TenantSigningKeys {
 
     private TenantKey activeKey(String tenantId) {
         return findActive(tenantId)
-                .or(() -> findPending(tenantId).filter(this::ofCurrentMode).flatMap(key -> promote(tenantId, key)))
+                .or(() -> pendingOfCurrentMode(tenantId).flatMap(key -> promote(tenantId, key)))
                 .orElseGet(() -> createActive(tenantId));
     }
 
@@ -192,8 +192,8 @@ public class TenantSigningKeys {
         }
     }
 
-    private boolean shouldStartRotation(Optional<TenantKey> pending, TenantKey current) {
-        return pending.isEmpty() && rotationDue(current);
+    private boolean shouldStartRotation(boolean hasPending, TenantKey current) {
+        return !hasPending && rotationDue(current);
     }
 
     private boolean isUnknownTenant(List<JWK> keys, String tenantId) {
@@ -219,13 +219,19 @@ public class TenantSigningKeys {
     }
 
     // A pending key of the mode just switched away from never signs; unpublished, it is disabled like a revoked one
-    private boolean ofCurrentMode(TenantKey pending) {
-        if (isKms(pending) == kmsSigning(properties)) {
-            return true;
-        }
+    private Optional<TenantKey> pendingOfCurrentMode(String tenantId) {
+        Optional<TenantKey> pending = findPending(tenantId);
+        pending.filter(key -> !isOfCurrentMode(key)).ifPresent(this::dropPending);
+        return pending.filter(this::isOfCurrentMode);
+    }
+
+    private boolean isOfCurrentMode(TenantKey pending) {
+        return isKms(pending) == kmsSigning(properties);
+    }
+
+    private void dropPending(TenantKey pending) {
         mongo.updateFirst(query(where(ID).is(pending.getId()).and(PENDING).is(true)), new Update().set(PENDING, false),
                 TenantKey.class);
-        return false;
     }
 
     private boolean rollingBack(TenantKey active) {
