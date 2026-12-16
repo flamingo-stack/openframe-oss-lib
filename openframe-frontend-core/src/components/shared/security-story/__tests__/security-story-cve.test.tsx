@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SecurityStoryCve, SecurityStoryCveRecord } from '../../../../types/security-story';
 import {
@@ -211,10 +211,15 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getByRole('link', { name: 'Jul 20, 2025' })).toHaveAttribute('href', LISTING.url);
     // How serious it is: the three figures.
     expect(screen.getByText('9.8 of 10')).toBeInTheDocument();
-    expect(screen.getByText('Critical. CVSS 3.1 score from Microsoft')).toBeInTheDocument();
-    expect(screen.getByText('CISA has listed it since Jul 20, 2025')).toBeInTheDocument();
+    expect(screen.getByText('Critical: how bad an attack on it could be (CVSS 3.1)')).toBeInTheDocument();
+    expect(screen.getByText('Scored by Microsoft')).toBeInTheDocument();
+    // The band in the header, coloured as the urgency badge: the loud one for a critical flaw.
+    expect(screen.getByText('Critical 9.8')).toBeInTheDocument();
+    expect(screen.getByText('CISA has listed it as used in attacks since Jul 20, 2025')).toBeInTheDocument();
     expect(screen.getByText('86%')).toBeInTheDocument();
-    expect(screen.getByText("FIRST's EPSS, higher than 99% of scored flaws")).toBeInTheDocument();
+    expect(screen.getByText('Higher than 99% of scored flaws')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Who this affects/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /For your IT person/ })).toBeInTheDocument();
     // The record's facts.
     expect(
       screen.getByText('Microsoft SharePoint Server Subscription Edition: 16.0.0 to before 16.0.18526.20508'),
@@ -224,6 +229,8 @@ describe('SecurityStoryCvePage', () => {
       'https://cwe.mitre.org/data/definitions/502.html',
     );
     expect(screen.getByText('Being used in attacks')).toBeInTheDocument();
+    // CISA's deadline is a tile of its own.
+    expect(screen.getByText('Fix deadline')).toBeInTheDocument();
     expect(screen.getByText('Jul 21, 2025')).toBeInTheDocument();
     expect(screen.getByText('Yes, CISA says ransomware campaigns use it')).toBeInTheDocument();
     expect(screen.getByText(/CVSS 3\.1 9\.8 \(microsoft\) CVSS:3\.1\/AV:N/)).toBeInTheDocument();
@@ -241,6 +248,11 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getAllByText('Not scored yet')).toHaveLength(2);
     expect(screen.getByText('Not known')).toBeInTheDocument();
     expect(screen.getByText('No list of exploited flaws names it')).toBeInTheDocument();
+  });
+
+  it("draws the host's slot (its FAQ) inside the article", () => {
+    render(<SecurityStoryCvePage initialData={CVE_PAGE} relatedContent={<p>The page's questions</p>} />);
+    expect(within(screen.getAllByRole('article')[0]).getByText("The page's questions")).toBeInTheDocument();
   });
 
   it('says nothing of a recap on a host that has none', () => {
