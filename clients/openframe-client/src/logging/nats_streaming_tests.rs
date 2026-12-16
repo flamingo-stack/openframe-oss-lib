@@ -265,6 +265,18 @@ async fn pause(deactivation: &DeactivationService) {
     assert!(deactivation.is_suspended());
 }
 
+/// Waits until the shipper has saved `offset` as its position: after the ack, so after the stream holds the batch.
+async fn wait_for_offset(tmp: &tempfile::TempDir, offset: usize, expect: &str) {
+    let path = tmp.path().join("log_stream_offset");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while std::fs::read_to_string(&path).ok() != Some(offset.to_string()) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect(expect);
+}
+
 fn write_log(tmp: &tempfile::TempDir, lines: usize) -> (PathBuf, String) {
     let log_path = tmp.path().join("openframe.log");
     let content: String = (0..lines)
@@ -300,19 +312,15 @@ async fn a_backlog_bigger_than_one_batch_is_shipped_in_one_tick() {
     )
     .await;
 
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while stream.info().await.unwrap().state.messages < 3 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("120 lines shipped as 3 batches in the first tick, not one batch per minute");
+    wait_for_offset(
+        &tmp,
+        backlog.len(),
+        "120 lines shipped in the first tick, not one batch per minute",
+    )
+    .await;
     shipper.abort();
 
-    assert_eq!(
-        std::fs::read_to_string(tmp.path().join("log_stream_offset")).unwrap(),
-        backlog.len().to_string()
-    );
+    assert_eq!(stream.info().await.unwrap().state.messages, 3);
 }
 
 #[tokio::test]
@@ -436,19 +444,13 @@ async fn a_paused_agent_ships_no_logs_until_the_pause_ends() {
     deactivation
         .on_gateway_status(reqwest::StatusCode::OK)
         .await;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while stream.info().await.unwrap().state.messages < 1 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("the line written during the pause is shipped once it ends");
+    wait_for_offset(
+        &tmp,
+        line.len(),
+        "the line written during the pause is shipped once it ends",
+    )
+    .await;
     shipper.abort();
-
-    assert_eq!(
-        std::fs::read_to_string(tmp.path().join("log_stream_offset")).unwrap(),
-        line.len().to_string()
-    );
 }
 
 #[tokio::test]
