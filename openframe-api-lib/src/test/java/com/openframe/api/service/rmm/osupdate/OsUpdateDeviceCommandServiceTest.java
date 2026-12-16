@@ -8,12 +8,16 @@ import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.OsUpdateScanDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.spec.DeliverySeed;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +58,8 @@ class OsUpdateDeviceCommandServiceTest {
     private DeviceService deviceService;
     @Mock
     private DeviceOsStateRepository deviceOsStateRepository;
+    @Mock
+    private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     @Mock
     private DeliveryRouter deliveryRouter;
     @Mock
@@ -275,6 +281,38 @@ class OsUpdateDeviceCommandServiceTest {
     }
 
     @Test
+    void verifyRestartPending_reportNotYetSaysSoButTheRestartPromptIsOpen_passes() {
+        // setup
+        DeviceOsState deviceOsState = givenOsState(OsPlatform.WINDOWS, OsRebootPending.NO);
+        deviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("install-request-1").build());
+
+        // execution
+        osUpdateDeviceCommandService.verifyRestartPending(MACHINE_ID);
+
+        // verifications
+        verifyNoInteractions(osUpdateOnDeviceRepository, deliveryRouter);
+    }
+
+    @Test
+    void verifyRestartPending_reportNotYetSaysSoButAnUpdateWaitsForTheRestart_passes() {
+        // setup
+        givenOsState(OsPlatform.WINDOWS, OsRebootPending.UNKNOWN);
+        OsUpdateOnDevice restartPendingUpdate = OsUpdateOnDevice.builder()
+                .machineId(MACHINE_ID)
+                .status(OsUpdateOnDeviceStatus.RESTART_PENDING)
+                .build();
+        when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(
+                MACHINE_ID, List.of(OsUpdateOnDeviceStatus.RESTART_PENDING)))
+                .thenReturn(List.of(restartPendingUpdate));
+
+        // execution
+        osUpdateDeviceCommandService.verifyRestartPending(MACHINE_ID);
+
+        // verifications
+        verifyNoInteractions(deliveryRouter);
+    }
+
+    @Test
     void verifyRestartPending_deviceWithoutAnOsReport_badRequest() {
         // setup
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.empty());
@@ -296,7 +334,7 @@ class OsUpdateDeviceCommandServiceTest {
                 .thenReturn(Optional.of(deviceOsState));
     }
 
-    private void givenOsState(OsPlatform platform, OsRebootPending rebootPending) {
+    private DeviceOsState givenOsState(OsPlatform platform, OsRebootPending rebootPending) {
         DeviceOsState deviceOsState = DeviceOsState.builder()
                 .machineId(MACHINE_ID)
                 .platform(platform)
@@ -304,5 +342,6 @@ class OsUpdateDeviceCommandServiceTest {
                 .build();
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
                 .thenReturn(Optional.of(deviceOsState));
+        return deviceOsState;
     }
 }

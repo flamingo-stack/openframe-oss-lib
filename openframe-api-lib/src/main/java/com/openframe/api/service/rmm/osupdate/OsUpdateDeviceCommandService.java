@@ -8,12 +8,14 @@ import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.OsUpdateScanDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.spec.DeliverySeed;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,7 @@ public class OsUpdateDeviceCommandService {
 
     private final DeviceService deviceService;
     private final DeviceOsStateRepository deviceOsStateRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final DeliveryRouter deliveryRouter;
     private final TenantIdProvider tenantIdProvider;
 
@@ -71,11 +74,21 @@ public class OsUpdateDeviceCommandService {
     }
 
     // Restart Now only finishes the updates Windows waits on: a device that waits for no restart is refused.
+    // WARNING: rebootPending changes only with the hourly OS report: right after an install only the restart prompt
+    // or an update waiting for the restart tells it.
     public void verifyRestartPending(String machineId) {
         DeviceOsState deviceOsState = findWindowsDeviceOsState(machineId);
-        if (deviceOsState.getRebootPending() != OsRebootPending.YES) {
+        boolean restartPending = deviceOsState.getRebootPending() == OsRebootPending.YES
+                || deviceOsState.getRestartPrompt() != null
+                || hasUpdateWaitingForRestart(machineId);
+        if (!restartPending) {
             throw new BadRequestException("Windows waits for no restart on the device: " + machineId);
         }
+    }
+
+    private boolean hasUpdateWaitingForRestart(String machineId) {
+        List<OsUpdateOnDeviceStatus> restartPending = List.of(OsUpdateOnDeviceStatus.RESTART_PENDING);
+        return !osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(machineId, restartPending).isEmpty();
     }
 
     private DeviceOsState findWindowsDeviceOsState(String machineId) {
