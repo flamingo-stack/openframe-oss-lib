@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
-/** Publishes access changes on a Redis channel every pod listens on. A failed publish is only logged. */
+/** Publishes access changes on Redis; a failed publish is only logged. */
 @Slf4j
 @RequiredArgsConstructor
 public class RedisAccessChangePublisher implements AccessChangePublisher {
@@ -12,7 +12,6 @@ public class RedisAccessChangePublisher implements AccessChangePublisher {
     /** The Redis channel every pod listens on. */
     public static final String CHANNEL = "access:invalidate";
 
-    /** The Redis connection the message goes out on. */
     private final StringRedisTemplate redis;
 
     @Override

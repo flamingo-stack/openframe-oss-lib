@@ -1,5 +1,6 @@
 package com.openframe.access;
 
+import com.openframe.data.config.MongoSyncConfig;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
@@ -7,12 +8,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.data.mongodb.core.MongoExceptionTranslator;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class AccessAutoConfigurationTest {
 
@@ -26,6 +36,18 @@ class AccessAutoConfigurationTest {
             assertThat(context).hasSingleBean(AccessCacheInvalidation.class);
             assertThat(context).doesNotHaveBean(RedisMessageListenerContainer.class);
         });
+    }
+
+    @Test
+    void withTheRepositoriesFromTheMongoAutoConfiguration_theResolverExists() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(AccessAutoConfiguration.class, MongoSyncConfig.class))
+                .withBean("mongoTemplate", MongoTemplate.class, AccessAutoConfigurationTest::mongoTemplateWithoutAServer)
+                .withPropertyValues("spring.data.mongodb.enabled=true")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RoleRepository.class);
+                    assertThat(context).hasSingleBean(AccessResolver.class);
+                });
     }
 
     @Test
@@ -43,6 +65,8 @@ class AccessAutoConfigurationTest {
                     assertThat(context).hasSingleBean(AccessCacheInvalidation.class);
                     assertThat(context).doesNotHaveBean(AccessChangePublisher.class);
                     assertThat(context).doesNotHaveBean(RedisMessageListenerContainer.class);
+                    assertThatCode(() -> context.getBean(AccessCacheInvalidation.class).tenantChanged("tenant-a"))
+                            .doesNotThrowAnyException();
                 });
     }
 
@@ -72,6 +96,18 @@ class AccessAutoConfigurationTest {
         assertThat(container.isRunning()).isFalse();
     }
 
+    @Test
+    void theListenerIsSubscribedToTheInvalidationChannel() {
+        RedisMessageListenerContainer container = mock(RedisMessageListenerContainer.class);
+        AccessCacheInvalidation invalidation =
+                new AccessCacheInvalidation(mock(AccessResolver.class), AccessChangePublisher.LOCAL_ONLY);
+
+        AccessAutoConfiguration.RedisInvalidation.listenOnChannel(container, invalidation);
+
+        verify(container).addMessageListener(any(RedisAccessChangeListener.class),
+                eq(new ChannelTopic(RedisAccessChangePublisher.CHANNEL)));
+    }
+
     /** A mock connection factory can't subscribe, so the listener container is created but never started. */
     private static BeanPostProcessor doNotStartListeners() {
         return new BeanPostProcessor() {
@@ -83,6 +119,13 @@ class AccessAutoConfigurationTest {
                 return bean;
             }
         };
+    }
+
+    /** A template the repositories can be built on; nothing here talks to MongoDB. */
+    private static MongoTemplate mongoTemplateWithoutAServer() {
+        MongoDatabaseFactory factory = mock(MongoDatabaseFactory.class);
+        when(factory.getExceptionTranslator()).thenReturn(new MongoExceptionTranslator());
+        return new MongoTemplate(factory);
     }
 
     private ApplicationContextRunner withRepositories() {

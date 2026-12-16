@@ -4,10 +4,7 @@ import org.springframework.security.core.AuthenticationException;
 
 import java.io.Serial;
 
-/**
- * The stored data refuses the request for good: an inactive person, a key wider than its owner, a role that does
- * not exist. A failed authentication (401), not an outage.
- */
+/** The stored data refuses the request (inactive person, key wider than its owner, unknown role): 401. */
 public class AccessRefusedException extends AuthenticationException {
 
     @Serial

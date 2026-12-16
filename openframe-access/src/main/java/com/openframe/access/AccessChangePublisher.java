@@ -1,10 +1,10 @@
 package com.openframe.access;
 
-/** Tells the other pods that someone's access changed, so they evict it too. */
+/** Tells the other pods that access changed. */
 @FunctionalInterface
 public interface AccessChangePublisher {
 
-    /** Without Redis: only this pod is evicted, and the others catch up within the resolver's expiry. */
+    /** Without Redis: the other pods catch up when the cache expires. */
     AccessChangePublisher LOCAL_ONLY = message -> {
     };
 

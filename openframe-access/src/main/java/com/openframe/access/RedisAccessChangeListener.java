@@ -6,11 +6,10 @@ import org.springframework.data.redis.connection.MessageListener;
 
 import java.nio.charset.StandardCharsets;
 
-/** Hands each message on {@link RedisAccessChangePublisher#CHANNEL} to this pod's cache invalidation. */
+/** Passes messages from the channel to this pod's invalidation. */
 @RequiredArgsConstructor
 public class RedisAccessChangeListener implements MessageListener {
 
-    /** Evicts what each message names. */
     private final AccessCacheInvalidation invalidation;
 
     @Override

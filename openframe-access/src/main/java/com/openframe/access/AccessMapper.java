@@ -23,20 +23,12 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Turns stored documents into an {@link Access}, with no I/O of its own: the blocking resolver and the gateway's
- * reactive one share it.
- */
+/** Turns stored documents into an {@link Access}; no I/O, so the reactive resolver can share it. */
 @Slf4j
 @UtilityClass
 public class AccessMapper {
 
-    /**
-     * A person, or Mingo acting for one. A person without an assignment keeps today's access: Owner or Admin
-     * from the legacy roles, every customer.
-     *
-     * @throws AccessRefusedException for a person who is not active or a role that does not exist
-     */
+    /** A person or Mingo for one; without an assignment, today's Owner or Admin with every customer. */
     public static Access.WithRole forUser(PrincipalType type, User user, RoleLookup roles) {
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw new AccessRefusedException("user is not active: " + user.getId());
@@ -48,12 +40,7 @@ public class AccessMapper {
         return withRole(type, user.getTenantId(), assignment, roles);
     }
 
-    /**
-     * An API key: its own role and customers, or its owner's when it has none, never Owner (a key of the Owner
-     * gets Admin) and never wider than its owner.
-     *
-     * @throws AccessRefusedException for a disabled or expired key, an inactive owner, or a key wider than its owner
-     */
+    /** An API key: its own access or its owner's, never Owner and never wider than the owner. */
     public static Access.WithRole forApiKey(ApiKey key, User owner, RoleLookup roles) {
         if (!key.isActive()) {
             throw new AccessRefusedException("API key is disabled or expired: " + key.getKeyId());
@@ -69,17 +56,14 @@ public class AccessMapper {
         return keyAccess;
     }
 
-    /**
-     * The levels a role sets. A stored role's unknown areas and levels are skipped; an edited built-in keeps the
-     * code default for an area it has never seen.
-     */
+    /** The levels a role sets; unknown stored areas are skipped. */
     public static AccessLevels levelsOf(String tenantId, String roleId, RoleLookup roles) {
         return BuiltInRole.byId(roleId)
                 .map(builtIn -> builtInLevels(tenantId, builtIn, roles))
                 .orElseGet(() -> customLevels(tenantId, roleId, roles));
     }
 
-    /** A locked role's code levels, or an editable one's template with the tenant's edits laid over it. */
+    /** A built-in role's template, with the tenant's edits over it for Technician and Read-only. */
     private static AccessLevels builtInLevels(String tenantId, BuiltInRole builtIn, RoleLookup roles) {
         AccessLevels template = builtIn.getTemplateLevels();
         if (builtIn.isLocked()) {
@@ -90,14 +74,14 @@ public class AccessMapper {
                 .orElse(template);
     }
 
-    /** A custom role's stored levels; a role that doesn't exist is refused. */
+    /** A custom role's stored levels. */
     private static AccessLevels customLevels(String tenantId, String roleId, RoleLookup roles) {
         Role custom = roles.byId(tenantId, roleId)
                 .orElseThrow(() -> new AccessRefusedException("role does not exist: " + roleId));
         return parse(custom.getLevels(), AccessLevels.none());
     }
 
-    /** Stored area and level names over {@code base}; an unknown name or a level the area lacks is skipped. */
+    /** Stored area and level names laid over {@code base}. */
     public static AccessLevels parse(Map<String, String> stored, AccessLevels base) {
         if (stored == null) {
             return base;
@@ -108,21 +92,21 @@ public class AccessMapper {
         return AccessLevels.of(levels);
     }
 
-    /** Puts a stored area and level into {@code levels} when this lib knows both; otherwise skips it. */
+    /** Adds one stored level when this lib knows it. */
     private static void putKnownLevel(Map<Area, Level> levels, String areaName, String levelName) {
         Optional<Map.Entry<Area, Level>> known = knownLevel(areaName, levelName);
         known.ifPresentOrElse(entry -> levels.put(entry.getKey(), entry.getValue()),
                 () -> log.debug("Skipping stored level {}={} unknown to this lib", areaName, levelName));
     }
 
-    /** The area and level a stored pair names, when this lib knows both and the area has that level. */
+    /** The area and level a stored pair names, if this lib knows both. */
     private static Optional<Map.Entry<Area, Level>> knownLevel(String areaName, String levelName) {
         return enumOf(Area.class, areaName).flatMap(area -> enumOf(Level.class, levelName)
                 .filter(area::canSet)
                 .map(level -> Map.entry(area, level)));
     }
 
-    /** All customers for none stored or {@code ALL}, otherwise the listed organizations. */
+    /** The customers an assignment names. */
     public static CustomerScope scopeOf(ScopeAssignment scope) {
         if (isAllCustomers(scope)) {
             return CustomerScope.allCustomers();

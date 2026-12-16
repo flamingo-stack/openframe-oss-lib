@@ -2,10 +2,7 @@ package com.openframe.access;
 
 import java.io.Serial;
 
-/**
- * The access could not be read (a datastore error). The request is refused with 503, never let through and never
- * answered as signed out.
- */
+/** The access could not be read; the request gets 503. */
 public class AccessLookupException extends RuntimeException {
 
     @Serial

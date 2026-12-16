@@ -16,11 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/**
- * The access of a person, Mingo for a person, or an API key, read from Mongo and cached per pod for a minute.
- * {@link AccessCacheInvalidation} evicts earlier across pods when access changes; the expiry is the backstop.
- * A datastore error refuses the request with {@link AccessLookupException}, never lets it through.
- */
+/** Reads a person's or an API key's access from Mongo and caches it per pod for a minute. */
 public class AccessResolver implements RoleLookup {
 
     /** How long a resolved access is reused without a change event. */
@@ -45,23 +41,13 @@ public class AccessResolver implements RoleLookup {
         this.cache = cache;
     }
 
-    /**
-     * A person ({@code STAFF}) or Mingo acting for one ({@code MINGO}).
-     *
-     * @throws AccessRefusedException for an unknown or inactive person, or a person of another tenant
-     * @throws AccessLookupException  when the store can't be read
-     */
+    /** A person ({@code STAFF}) or Mingo for one ({@code MINGO}). */
     public Access.WithRole resolveUser(PrincipalType type, String tenantId, String userId) {
         CacheKey key = new CacheKey(type, tenantId, userId);
         return cache.get(key, k -> lookup(() -> AccessMapper.forUser(type, user(tenantId, userId), this)));
     }
 
-    /**
-     * An API key, checked against its owner's current access.
-     *
-     * @throws AccessRefusedException for an unknown or disabled key, an inactive owner, or a key wider than it
-     * @throws AccessLookupException  when the store can't be read
-     */
+    /** An API key, checked against its owner's current access. */
     public Access.WithRole resolveApiKey(String tenantId, String keyId) {
         CacheKey key = new CacheKey(PrincipalType.API_KEY, tenantId, keyId);
         return cache.get(key, k -> lookup(() -> keyAccess(tenantId, keyId)));
@@ -73,13 +59,13 @@ public class AccessResolver implements RoleLookup {
         return AccessMapper.forApiKey(apiKey, user(tenantId, apiKey.getUserId()), this);
     }
 
-    /** Drops what is cached for a person, and the tenant's keys, since one of them may be the person's. */
+    /** Drops a person and the tenant's keys (one may be theirs). */
     public void evictUser(String tenantId, String userId) {
         cache.asMap().keySet().removeIf(key -> key.tenantId().equals(tenantId)
                 && (key.id().equals(userId) || key.type() == PrincipalType.API_KEY));
     }
 
-    /** Drops everything cached for a tenant: a role was edited, or a key changed. */
+    /** Drops everything cached for a tenant. */
     public void evictTenant(String tenantId) {
         cache.asMap().keySet().removeIf(key -> key.tenantId().equals(tenantId));
     }
@@ -106,7 +92,7 @@ public class AccessResolver implements RoleLookup {
                 .orElseThrow(() -> new AccessRefusedException("API key not found: " + keyId));
     }
 
-    /** Runs a lookup; a refusal passes through, anything else is an outage, reported where it is handled. */
+    /** Runs a lookup; any error other than a refusal becomes {@link AccessLookupException}. */
     private static Access.WithRole lookup(Supplier<Access.WithRole> resolve) {
         try {
             return resolve.get();

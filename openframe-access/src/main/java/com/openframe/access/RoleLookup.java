@@ -4,9 +4,7 @@ import com.openframe.data.document.access.Role;
 
 import java.util.Optional;
 
-/**
- * Where {@link AccessMapper} reads stored roles from: the blocking repository here, a reactive one in the gateway.
- */
+/** Where {@link AccessMapper} reads stored roles from. */
 public interface RoleLookup {
 
     /** A custom role of the tenant. */
