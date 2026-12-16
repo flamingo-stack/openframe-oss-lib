@@ -1,6 +1,7 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -310,6 +312,17 @@ class OsUpdateDeviceCommandServiceTest {
 
         // verifications
         verifyNoInteractions(deliveryRouter);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"scanOsUpdates", "restartDevice"})
+    void deviceCommand_sent_auditedThoughTheDeviceDoesNotChange(String methodName) throws NoSuchMethodException {
+        // execution
+        Audited audited = OsUpdateDeviceCommandService.class.getMethod(methodName, String.class)
+                .getAnnotation(Audited.class);
+
+        // verifications
+        assertThat(audited.storeIfUnchanged()).isTrue();
     }
 
     @Test
