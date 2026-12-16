@@ -385,12 +385,9 @@ public class OsUpdatePolicyService {
         List<String> machineIds = deviceOsStates.stream()
                 .map(DeviceOsState::getMachineId)
                 .toList();
-        Set<String> existingMachineIds = deviceService.findByMachineIds(machineIds).stream()
-                .filter(machine -> !DeviceStatus.FROZEN.contains(machine.getStatus()))
-                .map(Machine::getMachineId)
-                .collect(Collectors.toSet());
+        Set<String> frozenMachineIds = deviceService.findMachineIdsWithStatusIn(machineIds, DeviceStatus.FROZEN);
         return deviceOsStates.stream()
-                .filter(deviceOsState -> existingMachineIds.contains(deviceOsState.getMachineId()))
+                .filter(deviceOsState -> !frozenMachineIds.contains(deviceOsState.getMachineId()))
                 .toList();
     }
 

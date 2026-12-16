@@ -12,7 +12,6 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
@@ -24,6 +23,7 @@ import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -150,9 +150,9 @@ class OsUpdateInstallServiceTest {
         Policy osUpdateInstallPolicy = new Policy();
         osUpdateInstallPolicy.setReconnectWindowSeconds(RECONNECT_WINDOW_SECONDS);
         lenient().when(deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL)).thenReturn(osUpdateInstallPolicy);
-        lenient().when(machineRepository.findByMachineIdInAndStatusIn(anyCollection(), eq(DeviceStatus.CONNECTED)))
+        lenient().when(machineRepository.findMachineIdsByMachineIdInAndStatusIn(anyCollection(), eq(DeviceStatus.CONNECTED)))
                 .thenAnswer(invocation -> invocation.<Set<String>>getArgument(0).stream()
-                        .map(OsUpdateInstallServiceTest::managedMachine)
+                        .map(machineId -> (MachineIdView) () -> machineId)
                         .toList());
     }
 
@@ -1203,12 +1203,5 @@ class OsUpdateInstallServiceTest {
                 .osUpdate(osUpdateResponse)
                 .deviceCount(deviceCount)
                 .build();
-    }
-
-    private static Machine managedMachine(String machineId) {
-        Machine machine = new Machine();
-        machine.setMachineId(machineId);
-        machine.setStatus(DeviceStatus.MANAGED);
-        return machine;
     }
 }

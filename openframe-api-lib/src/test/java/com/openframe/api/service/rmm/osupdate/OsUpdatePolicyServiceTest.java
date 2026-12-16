@@ -52,6 +52,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -481,7 +482,7 @@ class OsUpdatePolicyServiceTest {
 
         // verifications
         assertThat(created.getMachineIds()).containsExactly("machine-7", "machine-8");
-        verify(deviceService, times(1)).findByMachineIds(any());
+        verify(deviceService, never()).findByMachineIds(any());
         OsUpdatePolicyValidationContext expectedValidationContext = expectedValidationContext()
                 .allAssignableDevicesAsked(true)
                 .allAssignableMachineIds(List.of("machine-7", "machine-8"))
@@ -528,7 +529,7 @@ class OsUpdatePolicyServiceTest {
 
         // verifications
         assertThat(updated.getMachineIds()).containsExactly("machine-1", "machine-8");
-        verify(deviceService, times(1)).findByMachineIds(any());
+        verify(deviceService, never()).findByMachineIds(any());
         OsUpdatePolicyValidationContext expectedValidationContext = expectedValidationContext()
                 .allAssignableDevicesAsked(true)
                 .allAssignableMachineIds(List.of("machine-8"))
@@ -552,7 +553,6 @@ class OsUpdatePolicyServiceTest {
         when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID)).thenReturn(osUpdatePolicies);
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
                 .thenReturn(windowsDeviceOsStates);
-        stubExistingDevices(windowsDeviceOsStates);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(windowsDeviceOsStates))
                 .thenReturn(List.of("machine-3", "machine-5"));
         OsUpdatePolicyDeviceCounts expectedDeviceCounts = OsUpdatePolicyDeviceCounts.builder()
@@ -587,7 +587,6 @@ class OsUpdatePolicyServiceTest {
         when(deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
                 TENANT_ID, OsPlatform.WINDOWS, organizationIds))
                 .thenReturn(deviceOsStatesOfTheOrganization);
-        stubExistingDevices(deviceOsStatesOfTheOrganization);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStatesOfTheOrganization))
                 .thenReturn(List.of("machine-3"));
         OsUpdatePolicyDeviceCounts expectedDeviceCounts = OsUpdatePolicyDeviceCounts.builder()
@@ -613,10 +612,8 @@ class OsUpdatePolicyServiceTest {
                 deviceOsState("machine-6", OsPlatform.WINDOWS));
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
                 .thenReturn(windowsDeviceOsStates);
-        when(deviceService.findByMachineIds(List.of("machine-3", "machine-4", "machine-5", "machine-6")))
-                .thenReturn(List.of(machine("machine-3", DeviceStatus.OFFLINE),
-                        machine("machine-4", DeviceStatus.ARCHIVED), machine("machine-5", DeviceStatus.PENDING_DELETION),
-                        machine("machine-6", DeviceStatus.DELETED)));
+        when(deviceService.findMachineIdsWithStatusIn(List.of("machine-3", "machine-4", "machine-5", "machine-6"),
+                DeviceStatus.FROZEN)).thenReturn(Set.of("machine-4", "machine-5", "machine-6"));
         List<DeviceOsState> ofTheExistingDevice = List.of(windowsDeviceOsStates.getFirst());
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(ofTheExistingDevice))
                 .thenReturn(List.of("machine-3"));
@@ -636,9 +633,8 @@ class OsUpdatePolicyServiceTest {
         List<DeviceOsState> windowsDeviceOsStates = List.of(deviceOfTheOrganization, ofAnArchivedDevice);
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
                 .thenReturn(windowsDeviceOsStates);
-        when(deviceService.findByMachineIds(List.of("machine-5", "machine-6")))
-                .thenReturn(List.of(machine("machine-5", DeviceStatus.MANAGED),
-                        machine("machine-6", DeviceStatus.ARCHIVED)));
+        when(deviceService.findMachineIdsWithStatusIn(List.of("machine-5", "machine-6"), DeviceStatus.FROZEN))
+                .thenReturn(Set.of("machine-6"));
         when(osUpdatePolicyTurnOnPlanner.plan(List.of(deviceOfTheOrganization), List.of(laptopsPolicy, kiosksPolicy)))
                 .thenReturn(turnOnPlan());
 
@@ -657,9 +653,8 @@ class OsUpdatePolicyServiceTest {
         DeviceOsState ofAManagedDevice = deviceOsState("machine-7", OsPlatform.WINDOWS);
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
                 .thenReturn(List.of(ofADeletedDevice, ofAManagedDevice));
-        when(deviceService.findByMachineIds(List.of("machine-6", "machine-7")))
-                .thenReturn(List.of(machine("machine-6", DeviceStatus.DELETED),
-                        machine("machine-7", DeviceStatus.MANAGED)));
+        when(deviceService.findMachineIdsWithStatusIn(List.of("machine-6", "machine-7"), DeviceStatus.FROZEN))
+                .thenReturn(Set.of("machine-6"));
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(List.of(ofAManagedDevice)))
                 .thenReturn(List.of("machine-7"));
 
@@ -985,7 +980,6 @@ class OsUpdatePolicyServiceTest {
         OsUpdatePolicyTurnOnPreviewResponse previewOfThePlan = new OsUpdatePolicyTurnOnPreviewResponse();
         when(deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
                 TENANT_ID, OsPlatform.WINDOWS, organizationIds)).thenReturn(devicesOfTheOrganizations);
-        stubExistingDevices(devicesOfTheOrganizations);
         when(osUpdatePolicyTurnOnPlanner.plan(devicesOfTheOrganizations, osUpdatePolicies))
                 .thenReturn(osUpdatePolicyTurnOnPlan);
         when(osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan, Map.of()))
@@ -1030,7 +1024,6 @@ class OsUpdatePolicyServiceTest {
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = turnOnPlan(laptopsTarget);
         when(deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
                 TENANT_ID, OsPlatform.WINDOWS, organizationIds)).thenReturn(devicesOfTheOrganizations);
-        stubExistingDevices(devicesOfTheOrganizations);
         when(osUpdatePolicyTurnOnPlanner.plan(devicesOfTheOrganizations, osUpdatePolicies))
                 .thenReturn(osUpdatePolicyTurnOnPlan);
 
@@ -1148,7 +1141,6 @@ class OsUpdatePolicyServiceTest {
         List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy, kiosksPolicy);
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
                 .thenReturn(askedDeviceOsStates);
-        stubExistingDevices(askedDeviceOsStates);
         when(osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies))
                 .thenReturn(osUpdatePolicyTurnOnPlan);
     }
@@ -1182,7 +1174,6 @@ class OsUpdatePolicyServiceTest {
     private void stubAssignableMachineIds(List<String> assignableMachineIds) {
         List<DeviceOsState> deviceOsStates = List.of(deviceOsState("machine-9", OsPlatform.WINDOWS));
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS)).thenReturn(deviceOsStates);
-        stubExistingDevices(deviceOsStates);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates)).thenReturn(assignableMachineIds);
     }
 
@@ -1229,24 +1220,6 @@ class OsUpdatePolicyServiceTest {
         DeviceOsState deviceOsState = deviceOsState(machineId, OsPlatform.WINDOWS);
         deviceOsState.setOsUpdatePolicyId(osUpdatePolicyId);
         return deviceOsState;
-    }
-
-    // The devices of the states are managed.
-    private void stubExistingDevices(List<DeviceOsState> deviceOsStates) {
-        List<String> machineIds = deviceOsStates.stream()
-                .map(DeviceOsState::getMachineId)
-                .toList();
-        List<Machine> machines = machineIds.stream()
-                .map(machineId -> machine(machineId, DeviceStatus.MANAGED))
-                .toList();
-        when(deviceService.findByMachineIds(machineIds)).thenReturn(machines);
-    }
-
-    private static Machine machine(String machineId, DeviceStatus status) {
-        Machine machine = new Machine();
-        machine.setMachineId(machineId);
-        machine.setStatus(status);
-        return machine;
     }
 
     private static OsUpdatePolicy policy(String id, String name) {

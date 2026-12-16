@@ -2,7 +2,6 @@ package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -14,6 +13,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -269,10 +269,9 @@ class OsUpdateInstallDispatchServiceTest {
         List<OsUpdateIdentifiersOfMachine> waiting = List.of(waiting(MACHINE_ID, IDENTIFIER_A),
                 waiting(OTHER_MACHINE_ID, IDENTIFIER_A), waiting(archivedMachineId, IDENTIFIER_A));
         stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A));
-        Machine offline = machine(MACHINE_ID, DeviceStatus.OFFLINE);
-        when(machineRepository.findByMachineIdInAndStatusIn(
+        when(machineRepository.findMachineIdsByMachineIdInAndStatusIn(
                 Set.of(MACHINE_ID, OTHER_MACHINE_ID, archivedMachineId), DeviceStatus.CONNECTED))
-                .thenReturn(List.of(offline));
+                .thenReturn(List.of(machineIdView(MACHINE_ID)));
         stubEveryDeviceReachable();
 
         // execution
@@ -290,7 +289,7 @@ class OsUpdateInstallDispatchServiceTest {
         OsUpdate released = osUpdate(IDENTIFIER_A, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null);
         List<OsUpdateIdentifiersOfMachine> waiting = List.of(waiting(MACHINE_ID, IDENTIFIER_A));
         stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A), released);
-        when(machineRepository.findByMachineIdInAndStatusIn(Set.of(MACHINE_ID), DeviceStatus.CONNECTED))
+        when(machineRepository.findMachineIdsByMachineIdInAndStatusIn(Set.of(MACHINE_ID), DeviceStatus.CONNECTED))
                 .thenReturn(List.of());
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, Set.of())).thenReturn(Set.of());
 
@@ -362,11 +361,15 @@ class OsUpdateInstallDispatchServiceTest {
     }
 
     private void stubEveryDeviceConnectedAndReachable() {
-        when(machineRepository.findByMachineIdInAndStatusIn(anySet(), eq(DeviceStatus.CONNECTED)))
+        when(machineRepository.findMachineIdsByMachineIdInAndStatusIn(anySet(), eq(DeviceStatus.CONNECTED)))
                 .thenAnswer(invocation -> invocation.<Set<String>>getArgument(0).stream()
-                        .map(machineId -> machine(machineId, DeviceStatus.MANAGED))
+                        .map(OsUpdateInstallDispatchServiceTest::machineIdView)
                         .toList());
         stubEveryDeviceReachable();
+    }
+
+    private static MachineIdView machineIdView(String machineId) {
+        return () -> machineId;
     }
 
     private void stubEveryDeviceReachable() {
@@ -377,13 +380,6 @@ class OsUpdateInstallDispatchServiceTest {
     private void stubUpdatesOfTheTenant(Set<String> identifiers, OsUpdate... osUpdates) {
         when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(TENANT_ID, OsPlatform.WINDOWS, identifiers))
                 .thenReturn(List.of(osUpdates));
-    }
-
-    private static Machine machine(String machineId, DeviceStatus status) {
-        Machine machine = new Machine();
-        machine.setMachineId(machineId);
-        machine.setStatus(status);
-        return machine;
     }
 
     private static OsUpdateIdentifiersOfMachine waiting(String machineId, String... identifiers) {

@@ -80,6 +80,9 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     List<Machine> findByMachineIdInAndStatusIn(Collection<String> machineIds, Collection<DeviceStatus> statuses);
 
+    List<MachineIdView> findMachineIdsByMachineIdInAndStatusIn(Collection<String> machineIds,
+                                                               Collection<DeviceStatus> statuses);
+
     List<Machine> findByMachineIdInAndStatusInAndTelemetryStatus(Collection<String> machineIds,
                                                                  Collection<DeviceStatus> statuses,
                                                                  TelemetryStatus telemetryStatus);

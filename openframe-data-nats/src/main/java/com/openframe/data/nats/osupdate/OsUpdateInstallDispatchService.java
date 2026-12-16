@@ -2,7 +2,6 @@ package com.openframe.data.nats.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -15,6 +14,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -183,8 +183,8 @@ public class OsUpdateInstallDispatchService {
         if (machineIds.isEmpty()) {
             return Set.of();
         }
-        return machineRepository.findByMachineIdInAndStatusIn(machineIds, DeviceStatus.CONNECTED).stream()
-                .map(Machine::getMachineId)
+        return machineRepository.findMachineIdsByMachineIdInAndStatusIn(machineIds, DeviceStatus.CONNECTED).stream()
+                .map(MachineIdView::getMachineId)
                 .collect(Collectors.toSet());
     }
 
