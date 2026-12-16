@@ -12,6 +12,9 @@ use tracing::{error, info, warn};
 use crate::platform::DirectoryManager;
 use crate::services::tool_run_manager::ToolRunManager;
 
+/// Reconnect delay of the NATS connections while suspended (gone or 403), instead of the 5s storm; reverts to 5s on recovery.
+pub(crate) const SUSPENDED_RECONNECT_DELAY: Duration = Duration::from_secs(5 * 60);
+
 /// Five `410 Gone`s, or five `403 Forbidden`s (each status counted on its own), with no 2xx between them before we stop tools and gate outbound calls.
 const STOP_TOOLS_AFTER_CONSECUTIVE: u32 = 5;
 /// First delay between probes once suspended.

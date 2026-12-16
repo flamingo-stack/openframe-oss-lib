@@ -857,6 +857,7 @@ impl Client {
             &self.installed_tools_service,
             &self.directory_manager,
             &self.log_key_service,
+            &self.deactivation_service,
         )?
         .start()
         .await?;
