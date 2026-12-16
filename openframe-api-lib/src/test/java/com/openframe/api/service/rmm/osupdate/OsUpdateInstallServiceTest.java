@@ -7,9 +7,13 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.audit.Audited;
+import com.openframe.audit.AuditAspect;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditExpressions;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -35,16 +39,16 @@ import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.dispatch.DeliveryHandOffFailedException;
 import com.openframe.delivery.spec.DeliverySeed;
+import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.time.Instant;
 import java.util.EnumSet;
@@ -115,10 +119,12 @@ class OsUpdateInstallServiceTest {
     @Mock private DeliveryProperties deliveryProperties;
     private final OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
     @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private AuditedMethodRunner auditedMethodRunner;
 
     @Captor private ArgumentCaptor<List<OsUpdateInstallRequestDevice>> osUpdateInstallRequestDevicesCaptor;
     @Captor private ArgumentCaptor<List<OsUpdateInstallDeliverySeed>> osUpdateInstallDeliverySeedsCaptor;
     @Captor private ArgumentCaptor<Instant> sentAfterCaptor;
+    @Captor private ArgumentCaptor<AuditCall> auditCallCaptor;
 
     private OsUpdateInstallService osUpdateInstallService;
 
@@ -1088,19 +1094,56 @@ class OsUpdateInstallServiceTest {
         verifyNoInteractions(osUpdateService);
     }
 
-    @ParameterizedTest
-    @CsvSource({"installOsUpdates, OS_UPDATE_INSTALL", "retryFailedOsUpdates, OS_UPDATE_RETRY"})
-    void installAndRetry_auditedEveryTimeTheyAreSent(String methodName, AuditAction auditAction)
-            throws NoSuchMethodException {
+    @Test
+    void installOsUpdates_noMachineNamed_auditedEveryTimeWithNoDeviceAndTheRequestInTheDetails() {
+        // setup
+        OsUpdateInstallInput oneUpdateOnTheOrganizations = OsUpdateInstallInput.builder()
+                .osUpdateId(OS_UPDATE_ID)
+                .organizationIds(ORGANIZATION_IDS)
+                .build();
+        OsUpdateInstallRequestResponse sent = OsUpdateInstallRequestResponse.builder()
+                .id(LATER_REQUEST_ID)
+                .deviceCount(2)
+                .build();
+
         // execution
-        Audited audited = OsUpdateInstallService.class
-                .getMethod(methodName, OsUpdateInstallInput.class, String.class)
-                .getAnnotation(Audited.class);
+        audited().installOsUpdates(oneUpdateOnTheOrganizations, TECHNICIAN_ID);
 
         // verifications
-        assertThat(audited.action()).isEqualTo(auditAction);
-        assertThat(audited.compare()).isFalse();
-        assertThat(audited.targetId()).isEqualTo("#osUpdateInstallInput.machineId");
+        AuditCall auditCall = capturedAuditCall();
+        assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_INSTALL);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isNull();
+        assertThat(auditCall.compare()).isFalse();
+        assertThat(auditCall.detailsFromResult().apply(sent)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "osUpdateId", OS_UPDATE_ID,
+                "organizationIds", ORGANIZATION_IDS,
+                "requestId", LATER_REQUEST_ID,
+                "deviceCount", 2));
+    }
+
+    @Test
+    void retryFailedOsUpdates_machineNamed_auditedEveryTimeOnThatDevice() {
+        // execution
+        audited().retryFailedOsUpdates(everyUpdateOfTheMachine, TECHNICIAN_ID);
+
+        // verifications
+        AuditCall auditCall = capturedAuditCall();
+        assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_RETRY);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(auditCall.compare()).isFalse();
+    }
+
+    private OsUpdateInstallService audited() {
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(osUpdateInstallService);
+        proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
+        return proxyFactory.getProxy();
+    }
+
+    private AuditCall capturedAuditCall() {
+        verify(auditedMethodRunner).run(auditCallCaptor.capture(), any());
+        return auditCallCaptor.getValue();
     }
 
     private void stubUpdatesWaitingOnTwoDevices() {

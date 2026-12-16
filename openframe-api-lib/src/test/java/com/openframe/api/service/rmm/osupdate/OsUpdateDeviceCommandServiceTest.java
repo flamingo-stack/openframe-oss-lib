@@ -1,9 +1,14 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.audit.Audited;
+import com.openframe.audit.AuditAspect;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditExpressions;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -21,6 +26,7 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.spec.DeliverySeed;
+import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +38,7 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.util.List;
 import java.util.Optional;
@@ -67,11 +74,17 @@ class OsUpdateDeviceCommandServiceTest {
     @Mock
     private TenantIdProvider tenantIdProvider;
 
+    @Mock
+    private AuditedMethodRunner auditedMethodRunner;
+
     @InjectMocks
     private OsUpdateDeviceCommandService osUpdateDeviceCommandService;
 
     @Captor
     private ArgumentCaptor<DeliverySeed> deliverySeedCaptor;
+
+    @Captor
+    private ArgumentCaptor<AuditCall> auditCallCaptor;
 
     @BeforeEach
     void setUp() {
@@ -314,15 +327,36 @@ class OsUpdateDeviceCommandServiceTest {
         verifyNoInteractions(deliveryRouter);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"scanOsUpdates", "restartDevice"})
-    void deviceCommand_sent_auditedThoughTheDeviceDoesNotChange(String methodName) throws NoSuchMethodException {
+    @Test
+    void scanOsUpdates_sent_auditedOnTheDeviceThoughItDoesNotChange() {
+        // setup
+        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(true);
+
         // execution
-        Audited audited = OsUpdateDeviceCommandService.class.getMethod(methodName, String.class)
-                .getAnnotation(Audited.class);
+        audited().scanOsUpdates(MACHINE_ID);
 
         // verifications
-        assertThat(audited.storeIfUnchanged()).isTrue();
+        AuditCall auditCall = capturedAuditCall();
+        assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_SCAN);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(auditCall.storeIfUnchanged().test(true)).isTrue();
+    }
+
+    @Test
+    void restartDevice_sent_auditedOnTheDeviceThoughItDoesNotChange() {
+        // setup
+        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(true);
+
+        // execution
+        audited().restartDevice(MACHINE_ID);
+
+        // verifications
+        AuditCall auditCall = capturedAuditCall();
+        assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_RESTART);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(auditCall.storeIfUnchanged().test(true)).isTrue();
     }
 
     @Test
@@ -356,5 +390,16 @@ class OsUpdateDeviceCommandServiceTest {
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
                 .thenReturn(Optional.of(deviceOsState));
         return deviceOsState;
+    }
+
+    private OsUpdateDeviceCommandService audited() {
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(osUpdateDeviceCommandService);
+        proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
+        return proxyFactory.getProxy();
+    }
+
+    private AuditCall capturedAuditCall() {
+        verify(auditedMethodRunner).run(auditCallCaptor.capture(), any());
+        return auditCallCaptor.getValue();
     }
 }
