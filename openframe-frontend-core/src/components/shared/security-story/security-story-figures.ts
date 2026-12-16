@@ -51,6 +51,14 @@ export function isFigureValue(value: string): boolean {
   return FIGURE_START.test(value.trim());
 }
 
+/**
+ * A figure a tile sets at its largest step: one number, with at most one word after it ("$142K", "241 days", "30%").
+ * A range or a sentence ("30 to 60 days", "up to 4% of revenue") takes the next step, so it fits its tile.
+ */
+export function isSingleFigure(value: string): boolean {
+  return /^[\d$€£¥]\S*(\s\S+)?$/.test(value.trim());
+}
+
 /** A day count under this is drawn as its number alone (it would round to a month). */
 const SHARE_MIN_DAYS = 15;
 

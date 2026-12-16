@@ -6,7 +6,7 @@ import { compactMoneyValue } from '../../../utils/security-story-copy';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
-import { figureShare, isFigureValue } from './security-story-figures';
+import { figureShare, isFigureValue, isSingleFigure } from './security-story-figures';
 import { SecurityStoryImpactTile } from './security-story-impact-tile';
 import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
 import { SecurityStoryStudyLink } from './security-story-study-link';
@@ -62,7 +62,7 @@ export function SecurityStoryFigureTile({
       <SecurityStoryImpactTile
         caption={caption ?? ''}
         headline={loading || !figure ? undefined : compactMoneyValue(figure.value)}
-        largeHeadline={figure ? isFigureValue(figure.value) : true}
+        largeHeadline={figure ? isSingleFigure(compactMoneyValue(figure.value)) : true}
         label={figure?.label}
         meter={share ? { cells: share.cells, filled: share.filled, label: share.words, caption: share.words } : null}
         foot={figure ? <SecurityStoryStudyLink figure={figure} /> : null}

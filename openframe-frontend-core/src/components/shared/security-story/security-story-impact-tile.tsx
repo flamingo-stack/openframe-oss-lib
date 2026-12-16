@@ -40,14 +40,18 @@ const FRAME_CLASS = cn(
   CONTENT_CARD_FRAME_CLASS,
   'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]',
 );
-/** The label: two lines, always (shorter text keeps their room, longer is cut). */
-const LABEL_CLASS = 'line-clamp-2 min-h-[calc(var(--font-line-space-h4-body)*2)] text-ods-text-secondary text-h4';
+/** The label: at least two lines (shorter text keeps their room); longer text is shown whole, never cut. */
+const LABEL_CLASS = 'min-h-[calc(var(--font-line-space-h4-body)*2)] text-ods-text-secondary text-h4';
+/** The caption: one short word ("Money"), on one line. */
 const ONE_LINE_CLASS = 'block truncate';
+/** Every other line of a tile wraps rather than being cut: a figure, a meter's words and a study's name are read whole. */
+const WRAP_CLASS = 'block break-words';
 
 /**
- * ONE tile of a story's cost grid, every tile the same lines in the same places: the caption (one line), the headline
- * (one line), what it counts (two lines), the meter and its line (kept, empty, when the tile has none) and the foot
- * (one line, at the tile's bottom). Loading draws the same slots as skeletons, so a row never moves when it loads.
+ * ONE tile of a story's cost grid, every tile the same parts in the same order: the caption (one line), the headline, what
+ * it counts (two lines at least), the meter and its line (kept, empty, when the tile has none) and the foot (at the
+ * tile's bottom). Nothing in a tile is cut: a longer headline, label or study name wraps, and the grid's row grows with it.
+ * Loading draws the same slots as skeletons.
  */
 export function SecurityStoryImpactTile({
   caption,
@@ -76,7 +80,7 @@ export function SecurityStoryImpactTile({
       ) : (
         <>
           {/* The line box is the largest step's whatever the headline is, so a phrase sits where a number does. */}
-          <b className={cn(ONE_LINE_CLASS, 'text-ods-text-primary text-h1')}>
+          <b className={cn(WRAP_CLASS, 'text-ods-text-primary text-h1')}>
             <span className={largeHeadline ? undefined : 'text-h2'}>{headline}</span>
           </b>
           <span className={LABEL_CLASS}>{label}</span>
@@ -91,11 +95,11 @@ export function SecurityStoryImpactTile({
             >
               <SecurityStoryMeterBlocks cells={meter?.cells ?? 1} filled={meter?.filled ?? 0} />
             </div>
-            <span aria-hidden className={cn(ONE_LINE_CLASS, 'text-ods-text-secondary text-h6')}>
+            <span aria-hidden className={cn(WRAP_CLASS, 'text-ods-text-secondary text-h6')}>
               {meter?.caption ?? ' '}
             </span>
           </div>
-          <span className={cn(ONE_LINE_CLASS, 'mt-auto pt-[var(--spacing-system-xxs)] text-h6')}>{foot}</span>
+          <span className={cn(WRAP_CLASS, 'mt-auto pt-[var(--spacing-system-xxs)] text-h6')}>{foot}</span>
         </>
       )}
     </div>

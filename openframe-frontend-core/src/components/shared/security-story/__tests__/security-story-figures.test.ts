@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SecurityStoryImpact } from '../../../../types/security-story';
 import { compactMoneyValue, securityStoryMoneyFigure } from '../../../../utils/security-story-copy';
-import { figureShare } from '../security-story-figures';
+import { figureShare, isSingleFigure } from '../security-story-figures';
 
 describe('figureShare', () => {
   it('draws days as months of a year', () => {
@@ -52,5 +52,17 @@ describe('compactMoneyValue', () => {
     expect(compactMoneyValue('241 days')).toBe('241 days');
     expect(compactMoneyValue('$10,000 to $50,000')).toBe('$10,000 to $50,000');
     expect(compactMoneyValue('Fines up to 4% of revenue')).toBe('Fines up to 4% of revenue');
+  });
+});
+
+describe('isSingleFigure', () => {
+  it('is one number with at most one word after it', () => {
+    expect(isSingleFigure('$142K')).toBe(true);
+    expect(isSingleFigure('241 days')).toBe(true);
+    expect(isSingleFigure('30%')).toBe(true);
+  });
+  it('is not a range or a sentence', () => {
+    expect(isSingleFigure('30 to 60 days')).toBe(false);
+    expect(isSingleFigure('Every US state')).toBe(false);
   });
 });
