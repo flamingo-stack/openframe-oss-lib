@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.http.HttpTimeoutException;
@@ -30,6 +31,7 @@ class InstallerFileClientTest {
     private static final byte[] FILE = {77, 90, 1, 2, 3};
     private static final int SMALL_LIMIT = 5;
     private static final Duration SHORT_READ_TIMEOUT = Duration.ofMillis(200);
+    private static final int ANNOUNCED_LENGTH = 10;
 
     private final List<String> machineIds = new CopyOnWriteArrayList<>();
     private final CountDownLatch testFinished = new CountDownLatch(1);
@@ -148,6 +150,29 @@ class InstallerFileClientTest {
 
         // verifications
         assertThat(ex).hasRootCauseInstanceOf(HttpTimeoutException.class);
+    }
+
+    @Test
+    void fetch_bodyCutShort_throwsUnreadable() {
+        // setup
+        serveCutShort(FILE_PATH);
+        InstallerFileClient client = new InstallerFileClient();
+        String url = baseUrl + FILE_PATH;
+
+        // execution
+        UncheckedIOException ex = assertThrows(UncheckedIOException.class, () -> client.fetch(url));
+
+        // verifications
+        assertThat(ex).hasMessage("Installer file could not be read");
+    }
+
+    private void serveCutShort(String path) {
+        server.createContext(path, exchange -> {
+            exchange.sendResponseHeaders(200, ANNOUNCED_LENGTH);
+            exchange.getResponseBody().write(FILE, 0, 2);
+            exchange.getResponseBody().flush();
+            exchange.close();
+        });
     }
 
     private void hang(String path) {

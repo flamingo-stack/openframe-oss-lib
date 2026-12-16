@@ -1,4 +1,20 @@
 package com.openframe.client.dto.installer;
 
-public record InstallerTicketResponse(String ticket, String organizationId, String userId, String mspName) {
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class InstallerTicketResponse {
+
+    @ToString.Exclude
+    private String ticket;
+    private String organizationId;
+    private String userId;
+    private String mspName;
 }

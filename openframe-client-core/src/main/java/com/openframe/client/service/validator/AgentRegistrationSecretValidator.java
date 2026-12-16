@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.Optional;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_REGISTRATION_SECRET;
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -33,20 +32,17 @@ public class AgentRegistrationSecretValidator {
             throw new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_EMPTY, "Initial key is empty");
         }
 
-        Optional<AgentRegistrationSecret> activeSecret = secretRepository.findByActiveTrue();
-        if (activeSecret.isEmpty()) {
-            return registrationTicketService.findUsable(initialKey)
-                    .orElseThrow(() -> new AgentRegistrationSecretValidationErrorException(
-                            "No active agent secret found"));
-        }
+        return secretRepository.findByActiveTrue()
+                .map(secret -> credentialFor(secret, initialKey))
+                .orElseGet(() -> registrationTicketService.requireUsable(initialKey,
+                        AgentRegistrationSecretValidator::noActiveSecret));
+    }
 
-        AgentRegistrationSecret secret = activeSecret.get();
+    private RegistrationCredential credentialFor(AgentRegistrationSecret secret, String initialKey) {
         if (isTenantKey(secret, initialKey)) {
             return new RegistrationCredential.TenantKey(secret.getId());
         }
-        return registrationTicketService.findUsable(initialKey)
-                .orElseThrow(() -> new AgentRegistrationSecretValidationException(
-                        ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key"));
+        return registrationTicketService.requireUsable(initialKey, AgentRegistrationSecretValidator::invalidInitialKey);
     }
 
     private boolean isTenantKey(AgentRegistrationSecret secret, String initialKey) {
@@ -57,6 +53,14 @@ public class AgentRegistrationSecretValidator {
         return MessageDigest.isEqual(
                 decryptedSecretKey.getBytes(StandardCharsets.UTF_8),
                 initialKey.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static RuntimeException noActiveSecret() {
+        return new AgentRegistrationSecretValidationErrorException("No active agent secret found");
+    }
+
+    private static RuntimeException invalidInitialKey() {
+        return new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key");
     }
 
 }

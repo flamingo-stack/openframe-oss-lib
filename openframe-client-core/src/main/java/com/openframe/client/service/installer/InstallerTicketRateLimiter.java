@@ -59,7 +59,7 @@ public class InstallerTicketRateLimiter {
             Long count = stringRedisTemplate.execute(INCREMENT, List.of(key), String.valueOf(windowSeconds));
             return count == null ? 0 : count;
         } catch (RuntimeException e) {
-            log.warn("Installer ticket rate limit not applied: {}", e.toString());
+            log.warn("Installer ticket rate limit not applied", e);
             return 0;
         }
     }

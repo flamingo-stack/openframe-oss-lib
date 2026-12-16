@@ -24,7 +24,6 @@ import org.springframework.util.StringUtils;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import static com.openframe.data.document.audit.AuditAction.REGISTRATION_TICKET_ISSUE;
 
@@ -33,7 +32,6 @@ import static com.openframe.data.document.audit.AuditAction.REGISTRATION_TICKET_
 @Slf4j
 public class InstallerTicketService {
 
-    private static final Pattern CODE_SHAPE = Pattern.compile("[A-Za-z0-9]{32}");
     private static final Duration TICKET_LIFETIME = Duration.ofMinutes(30);
 
     private final InstallerTicketRateLimiter installerTicketRateLimiter;
@@ -46,9 +44,9 @@ public class InstallerTicketService {
 
     public InstallerTicketResponse issue(InstallerTicketRequest request, String clientIp) {
         installerTicketRateLimiter.checkIp(clientIp);
-        String installerVersion = request.installerVersion();
+        String installerVersion = request.getInstallerVersion();
         requireSupportedVersion(installerVersion);
-        String code = request.code();
+        String code = request.getCode();
         InstallCode installCode = requireUsableCode(code);
         String codeId = installCode.getId();
         installerTicketRateLimiter.checkCode(codeId);
@@ -57,12 +55,16 @@ public class InstallerTicketService {
         RegistrationTicket stored = storeTicket(ticket, installCode);
         Instant issuedAt = stored.getCreatedAt();
         installCodeRepository.markUsed(codeId, issuedAt);
-        String platform = request.platform();
+        String platform = request.getPlatform();
         recordIssue(installCode, stored, platform);
         log.info("Registration ticket {} issued for install code {}", stored.getId(), codeId);
 
-        return new InstallerTicketResponse(ticket, installCode.getOrganizationId(), installCode.getCreatedBy(),
-                installCode.getMspName());
+        return InstallerTicketResponse.builder()
+                .ticket(ticket)
+                .organizationId(installCode.getOrganizationId())
+                .userId(installCode.getCreatedBy())
+                .mspName(installCode.getMspName())
+                .build();
     }
 
     private void requireSupportedVersion(String installerVersion) {
@@ -74,7 +76,7 @@ public class InstallerTicketService {
     }
 
     private InstallCode requireUsableCode(String code) {
-        if (!CODE_SHAPE.matcher(code).matches()) {
+        if (!SecretKeyGenerator.hasKeyShape(code)) {
             throw new InstallCodeNotFoundException();
         }
         String codeHash = Sha256.hex(code);

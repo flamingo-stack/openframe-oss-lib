@@ -60,8 +60,8 @@ class InstallerDownloadServiceTest {
         InstallerDownload download = service.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID);
 
         // verifications
-        assertThat(download.fileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.exe");
-        assertThat(download.content()).isEqualTo(FILE);
+        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.exe");
+        assertThat(download.getContent()).isEqualTo(FILE);
     }
 
     @Test
@@ -74,7 +74,7 @@ class InstallerDownloadServiceTest {
         InstallerDownload download = service.download(ORGANIZATION_ID, InstallerPlatform.MACOS, USER_ID);
 
         // verifications
-        assertThat(download.fileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg");
+        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg");
     }
 
     @ParameterizedTest
@@ -95,7 +95,7 @@ class InstallerDownloadServiceTest {
         InstallerDownload download = service.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID);
 
         // verifications
-        assertThat(download.fileName()).isEqualTo("OpenFrame-Setup_" + slug + "_" + CODE + ".exe");
+        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_" + slug + "_" + CODE + ".exe");
     }
 
     @Test

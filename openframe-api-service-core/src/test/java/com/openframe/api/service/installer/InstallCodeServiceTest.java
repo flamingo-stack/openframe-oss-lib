@@ -51,8 +51,8 @@ class InstallCodeServiceTest {
         IssuedInstallCode issued = service.issue(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID, MSP_NAME);
 
         // verifications
-        assertThat(issued.code()).isEqualTo(CODE);
-        assertThat(issued.installCode().getId()).isEqualTo(CODE_ID);
+        assertThat(issued.getCode()).isEqualTo(CODE);
+        assertThat(issued.getInstallCode().getId()).isEqualTo(CODE_ID);
     }
 
     @Test

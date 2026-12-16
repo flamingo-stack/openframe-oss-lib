@@ -233,7 +233,7 @@ class InstallerTicketServiceTest {
         InstallerTicketResponse response = service.issue(current, CLIENT_IP);
 
         // verifications
-        assertThat(response.ticket()).isEqualTo(TICKET);
+        assertThat(response.getTicket()).isEqualTo(TICKET);
     }
 
     @ParameterizedTest
@@ -250,7 +250,7 @@ class InstallerTicketServiceTest {
         InstallerTicketResponse response = service.issue(current, CLIENT_IP);
 
         // verifications
-        assertThat(response.ticket()).isEqualTo(TICKET);
+        assertThat(response.getTicket()).isEqualTo(TICKET);
     }
 
     @ParameterizedTest
@@ -267,7 +267,7 @@ class InstallerTicketServiceTest {
         InstallerTicketResponse response = service.issue(oldest, CLIENT_IP);
 
         // verifications
-        assertThat(response.ticket()).isEqualTo(TICKET);
+        assertThat(response.getTicket()).isEqualTo(TICKET);
     }
 
     @Test

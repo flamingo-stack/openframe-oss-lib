@@ -22,7 +22,7 @@ public class InstallCodeService {
     private final InstallCodeRepository installCodeRepository;
     private final SecretKeyGenerator secretKeyGenerator;
 
-    @Audited(action = INSTALL_CODE_CREATE, targetId = "#result.installCode().id")
+    @Audited(action = INSTALL_CODE_CREATE, targetId = "#result.installCode.id")
     public IssuedInstallCode issue(String organizationId, InstallerPlatform platform, String userId, String mspName) {
         String code = secretKeyGenerator.generate();
         String codeHash = Sha256.hex(code);
@@ -36,6 +36,9 @@ public class InstallCodeService {
         installCode.setCreatedAt(now);
         InstallCode stored = installCodeRepository.save(installCode);
         log.info("Install code {} created for organization {} by user {}", stored.getId(), organizationId, userId);
-        return new IssuedInstallCode(code, stored);
+        return IssuedInstallCode.builder()
+                .code(code)
+                .installCode(stored)
+                .build();
     }
 }

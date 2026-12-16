@@ -22,10 +22,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.within;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -41,6 +43,7 @@ class RegistrationTicketServiceTest {
     private static final String CODE_ID = "code-1";
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "user-1";
+    private static final String REFUSAL = "refused";
 
     @Mock
     private RegistrationTicketRepository ticketRepository;
@@ -57,6 +60,7 @@ class RegistrationTicketServiceTest {
 
     private RegistrationTicket stored;
     private RegistrationCredential.Ticket credential;
+    private Supplier<RuntimeException> refusal;
 
     @BeforeEach
     void setUp() {
@@ -67,98 +71,105 @@ class RegistrationTicketServiceTest {
         stored.setUserId(USER_ID);
         stored.setExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES));
         credential = new RegistrationCredential.Ticket(TICKET_ID, CODE_ID, ORGANIZATION_ID, USER_ID);
+        refusal = () -> new IllegalStateException(REFUSAL);
     }
 
     @Test
-    void findUsable_knownUnusedUnexpiredTicket_returnsItsCredential() {
+    void requireUsable_knownUnusedUnexpiredTicket_returnsItsCredential() {
         // setup
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
         when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+        RegistrationCredential.Ticket usable = service.requireUsable(TICKET, refusal);
 
         // verifications
-        assertThat(usable).contains(credential);
+        assertThat(usable).isEqualTo(credential);
     }
 
     @Test
-    void findUsable_unknownTicket_returnsEmpty() {
+    void requireUsable_unknownTicket_throwsTheGivenRefusal() {
         // setup
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.empty());
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
 
         // verifications
-        assertThat(usable).isEmpty();
+        assertThat(refused).hasMessage(REFUSAL);
     }
 
     @Test
-    void findUsable_usedTicket_returnsEmpty() {
+    void requireUsable_usedTicket_throwsTheGivenRefusal() {
         // setup
         stored.setUsedAt(Instant.now().minus(1, ChronoUnit.MINUTES));
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
 
         // verifications
-        assertThat(usable).isEmpty();
+        assertThat(refused).hasMessage(REFUSAL);
     }
 
     @Test
-    void findUsable_expiredTicket_returnsEmpty() {
+    void requireUsable_expiredTicket_throwsTheGivenRefusal() {
         // setup
         stored.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
 
         // verifications
-        assertThat(usable).isEmpty();
+        assertThat(refused).hasMessage(REFUSAL);
     }
 
     @Test
-    void findUsable_usedTicket_refusedBeforeItsOrganizationIsLookedUp() {
+    void requireUsable_usedTicket_refusedBeforeItsOrganizationIsLookedUp() {
         // setup
         stored.setUsedAt(Instant.now().minus(1, ChronoUnit.MINUTES));
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
 
         // verifications
-        assertThat(usable).isEmpty();
+        assertThat(refused).hasMessage(REFUSAL);
         verifyNoInteractions(organizationService);
     }
 
     @Test
-    void findUsable_expiredTicket_refusedBeforeItsOrganizationIsLookedUp() {
+    void requireUsable_expiredTicket_refusedBeforeItsOrganizationIsLookedUp() {
         // setup
         stored.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
 
         // verifications
-        assertThat(usable).isEmpty();
+        assertThat(refused).hasMessage(REFUSAL);
         verifyNoInteractions(organizationService);
     }
 
     @Test
-    void findUsable_organizationOfTheTicketIsGone_returnsEmpty() {
+    void requireUsable_organizationOfTheTicketIsGone_throwsTheGivenRefusal() {
         // setup
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
         when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
 
         // verifications
-        assertThat(usable).isEmpty();
+        assertThat(refused).hasMessage(REFUSAL);
     }
 
     @ParameterizedTest
@@ -171,14 +182,15 @@ class RegistrationTicketServiceTest {
             "Abcdefghijklmnopqrstuvwxyz01234-",
             "Abcdefghijklmnopqrstuvwxyz01234 "
     })
-    void findUsable_valueNotShapedLikeATicket_returnsEmptyWithoutLookup(String value) {
+    void requireUsable_valueNotShapedLikeATicket_throwsTheGivenRefusalWithoutLookup(String value) {
         // setup
 
         // execution
-        Optional<RegistrationCredential.Ticket> usable = service.findUsable(value);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(value, refusal));
 
         // verifications
-        assertThat(usable).isEmpty();
+        assertThat(refused).hasMessage(REFUSAL);
         verifyNoInteractions(ticketRepository);
     }
 

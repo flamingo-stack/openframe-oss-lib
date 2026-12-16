@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -53,14 +54,18 @@ public class InstallerFileClient {
                 .exchange((request, response) -> read(response));
     }
 
-    private byte[] read(ClientHttpResponse response) throws IOException {
-        if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new IllegalStateException("Installer file source answered " + response.getStatusCode().value());
+    private byte[] read(ClientHttpResponse response) {
+        try {
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                throw new IllegalStateException("Installer file source answered " + response.getStatusCode().value());
+            }
+            byte[] content = response.getBody().readNBytes(maxFileBytes + 1);
+            if (content.length > maxFileBytes) {
+                throw new IllegalStateException("Installer file is larger than " + maxFileBytes + " bytes");
+            }
+            return content;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Installer file could not be read", e);
         }
-        byte[] content = response.getBody().readNBytes(maxFileBytes + 1);
-        if (content.length > maxFileBytes) {
-            throw new IllegalStateException("Installer file is larger than " + maxFileBytes + " bytes");
-        }
-        return content;
     }
 }

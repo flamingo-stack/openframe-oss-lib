@@ -15,14 +15,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.invocation.InvocationOnMock;
 
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_LOG_KEY;
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_REGISTRATION_SECRET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -66,6 +73,7 @@ class AgentRegistrationSecretValidatorTest {
 
     @Test
     void missingActiveSecretIsAnError() {
+        stubNoUsableTicket();
         when(secretRepository.findByActiveTrue()).thenReturn(Optional.empty());
 
         assertThrows(AgentRegistrationSecretValidationErrorException.class, () -> validator.validate(SECRET));
@@ -73,6 +81,7 @@ class AgentRegistrationSecretValidatorTest {
 
     @Test
     void sameLengthWrongKeyIsRejected() {
+        stubNoUsableTicket();
         givenActive(encryptionService.encrypt(SECRET, SECRET_CONTEXT));
 
         AgentRegistrationSecretValidationException ex =
@@ -83,6 +92,7 @@ class AgentRegistrationSecretValidatorTest {
 
     @Test
     void keyDifferingOnlyInLengthIsRejected() {
+        stubNoUsableTicket();
         givenActive(encryptionService.encrypt(SECRET, SECRET_CONTEXT));
 
         AgentRegistrationSecretValidationException ex =
@@ -125,6 +135,7 @@ class AgentRegistrationSecretValidatorTest {
 
     @Test
     void afterRotationTheNewKeyIsAcceptedAndTheOldOneRejected() {
+        stubNoUsableTicket();
         givenActive(encryptionService.encrypt("old-key", SECRET_CONTEXT));
         assertThatCode(() -> validator.validate("old-key")).doesNotThrowAnyException();
 
@@ -154,7 +165,7 @@ class AgentRegistrationSecretValidatorTest {
     void validate_usableTicket_returnsItsTicketCredential() {
         // setup
         givenActive(encryptionService.encrypt(SECRET, SECRET_CONTEXT));
-        when(registrationTicketService.findUsable(TICKET)).thenReturn(Optional.of(TICKET_CREDENTIAL));
+        doReturn(TICKET_CREDENTIAL).when(registrationTicketService).requireUsable(eq(TICKET), anyRefusal());
 
         // execution
         RegistrationCredential credential = validator.validate(TICKET);
@@ -166,8 +177,8 @@ class AgentRegistrationSecretValidatorTest {
     @Test
     void validate_neitherTenantKeyNorUsableTicket_throwsInitialKeyInvalid() {
         // setup
+        stubNoUsableTicket();
         givenActive(encryptionService.encrypt(SECRET, SECRET_CONTEXT));
-        when(registrationTicketService.findUsable(TICKET)).thenReturn(Optional.empty());
 
         // execution
         AgentRegistrationSecretValidationException ex =
@@ -176,14 +187,14 @@ class AgentRegistrationSecretValidatorTest {
         // verifications
         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INITIAL_KEY_INVALID);
         assertThat(ex.getMessage()).isEqualTo("Invalid initial key");
-        verify(registrationTicketService).findUsable(TICKET);
+        verify(registrationTicketService).requireUsable(eq(TICKET), anyRefusal());
     }
 
     @Test
     void validate_noActiveTenantKeyAndUsableTicket_returnsItsTicketCredential() {
         // setup
         when(secretRepository.findByActiveTrue()).thenReturn(Optional.empty());
-        when(registrationTicketService.findUsable(TICKET)).thenReturn(Optional.of(TICKET_CREDENTIAL));
+        doReturn(TICKET_CREDENTIAL).when(registrationTicketService).requireUsable(eq(TICKET), anyRefusal());
 
         // execution
         RegistrationCredential credential = validator.validate(TICKET);
@@ -195,8 +206,8 @@ class AgentRegistrationSecretValidatorTest {
     @Test
     void validate_noActiveTenantKeyAndNoUsableTicket_throwsNoActiveSecret() {
         // setup
+        stubNoUsableTicket();
         when(secretRepository.findByActiveTrue()).thenReturn(Optional.empty());
-        when(registrationTicketService.findUsable(TICKET)).thenReturn(Optional.empty());
 
         // execution
         AgentRegistrationSecretValidationErrorException ex = assertThrows(
@@ -204,7 +215,7 @@ class AgentRegistrationSecretValidatorTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("No active agent secret found");
-        verify(registrationTicketService).findUsable(TICKET);
+        verify(registrationTicketService).requireUsable(eq(TICKET), anyRefusal());
     }
 
     @ParameterizedTest
@@ -229,5 +240,19 @@ class AgentRegistrationSecretValidatorTest {
         secret.setSecretKey(encryptedKey);
         secret.setActive(true);
         when(secretRepository.findByActiveTrue()).thenReturn(Optional.of(secret));
+    }
+
+    private void stubNoUsableTicket() {
+        doAnswer(AgentRegistrationSecretValidatorTest::throwTheRefusal)
+                .when(registrationTicketService).requireUsable(anyString(), anyRefusal());
+    }
+
+    private static Object throwTheRefusal(InvocationOnMock invocation) {
+        Supplier<? extends RuntimeException> refusal = invocation.getArgument(1);
+        throw refusal.get();
+    }
+
+    private static Supplier<? extends RuntimeException> anyRefusal() {
+        return any();
     }
 }

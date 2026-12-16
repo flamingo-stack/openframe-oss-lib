@@ -32,8 +32,11 @@ public class InstallerDownloadService {
         String slug = firstLabelOf(tenantDomain);
 
         IssuedInstallCode issued = installCodeService.issue(organizationId, platform, userId, mspName);
-        String fileName = FILE_NAME_PREFIX + slug + FILE_NAME_SEPARATOR + issued.code() + platform.fileExtension();
-        return new InstallerDownload(fileName, content);
+        String fileName = FILE_NAME_PREFIX + slug + FILE_NAME_SEPARATOR + issued.getCode() + platform.fileExtension();
+        return InstallerDownload.builder()
+                .fileName(fileName)
+                .content(content)
+                .build();
     }
 
     private void requireOrganization(String organizationId) {

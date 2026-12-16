@@ -146,7 +146,7 @@ public class AgentRegistrationService {
     private void useOnce(RegistrationCredential.Ticket ticket, String machineIdOfRefusal,
                          AgentRegistrationRequest request) {
         if (!registrationTicketService.use(ticket)) {
-            log.warn("Registration ticket {} was already used or has expired", ticket.ticketId());
+            log.warn("Registration ticket {} was already used or has expired", ticket.getTicketId());
             recordRefusal(DEVICE_REGISTER_FAIL, machineIdOfRefusal, INVALID_INITIAL_KEY, request);
             throw new AgentRegistrationSecretValidationException(INITIAL_KEY_INVALID, INVALID_INITIAL_KEY);
         }
@@ -164,7 +164,7 @@ public class AgentRegistrationService {
 
     private String organizationOf(RegistrationCredential credential, AgentRegistrationRequest request) {
         return switch (credential) {
-            case RegistrationCredential.Ticket ticket -> ticket.organizationId();
+            case RegistrationCredential.Ticket ticket -> ticket.getOrganizationId();
             case RegistrationCredential.TenantKey _ -> organizationIdResolver.resolve(request.getOrganizationId());
         };
     }
