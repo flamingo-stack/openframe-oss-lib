@@ -258,6 +258,87 @@ export interface SecurityStoryCveListing {
   addedAt: string | null;
   /** The entry on the list's own site. */
   url: string | null;
+  /** The date US federal agencies must fix it by (CISA's list only). */
+  dueDate: string | null;
+  /** Whether ransomware gangs are known to use it: true known, false not known, null when the list does not say. */
+  ransomware: boolean | null;
+}
+
+/** A CVSS version a score was computed under, newest first in `SECURITY_STORY_CVSS_VERSIONS`. */
+export type SecurityStoryCvssVersion = '4.0' | '3.1' | '3.0' | '2.0';
+export const SECURITY_STORY_CVSS_VERSIONS: readonly SecurityStoryCvssVersion[] = ['4.0', '3.1', '3.0', '2.0'];
+
+/** One CVSS score of a CVE, as its record states it. */
+export interface SecurityStoryCvss {
+  version: SecurityStoryCvssVersion;
+  /** 0 to 10. */
+  score: number;
+  /** The record's rating (`CRITICAL`), null when it states none (the score's band is used then). */
+  severity: string | null;
+  /** The vector string (`CVSS:3.1/AV:N/AC:L/...`). */
+  vector: string | null;
+  /** Who scored it: the CVE's assigner (`cisco`) or `CISA-ADP`. */
+  source: string;
+  /** True when the CVE's own assigner (the CNA, usually the software's maker) scored it. */
+  byAssigner: boolean;
+}
+
+/** CISA's decision points for a CVE (SSVC), from its record. */
+export interface SecurityStoryCveSsvc {
+  /** `none`, `poc` (public proof of concept) or `active` (used in attacks). */
+  exploitation: string | null;
+  /** `yes` when an attacker can run it at scale without a person in the loop. */
+  automatable: string | null;
+  /** `partial` or `total` control of the affected system. */
+  technicalImpact: string | null;
+}
+
+/** One product a CVE affects, as its record lists it. */
+export interface SecurityStoryCveAffected {
+  vendor: string | null;
+  product: string | null;
+  /** Version ranges: from `from` (null or `0`: every earlier version) up to `before` (excluded) or `through` (included). */
+  ranges: Array<{ from: string | null; before: string | null; through: string | null }>;
+  /** Single versions listed as affected. */
+  versions: string[];
+}
+
+/** One link a CVE record names. */
+export interface SecurityStoryCveReference {
+  url: string;
+  name: string | null;
+  /** The software maker's own advisory. */
+  vendorAdvisory: boolean;
+}
+
+/** What a CVE's public record (cve.org, CVE JSON 5) says about it: what the CVE Program publishes and NVD republishes. */
+export interface SecurityStoryCveRecord {
+  /** When the CVE was published. */
+  publishedAt: string | null;
+  /** When the record last changed. */
+  updatedAt: string | null;
+  /** Who assigned the CVE (its CNA, often the software's maker): `cisco`. */
+  assigner: string | null;
+  /** The assigner's one technical sentence about it. */
+  description: string | null;
+  /** Every CVSS score the record holds, the assigner's first, newest version first. */
+  cvss: SecurityStoryCvss[];
+  ssvc: SecurityStoryCveSsvc | null;
+  /** The kind of weakness (CWE). */
+  weaknesses: Array<{ id: string; name: string | null }>;
+  affected: SecurityStoryCveAffected[];
+  /** The record's links, the maker's advisories first. */
+  references: SecurityStoryCveReference[];
+}
+
+/** FIRST's EPSS for a CVE: the chance it is used in attacks in the next 30 days. */
+export interface SecurityStoryCveEpss {
+  /** 0 to 1. */
+  score: number;
+  /** Share of scored CVEs with a lower score, 0 to 1. */
+  percentile: number;
+  /** The day it was scored. */
+  date: string | null;
 }
 
 /**
@@ -274,6 +355,10 @@ export interface SecurityStoryCve {
   storyCount: number;
   /** The ids of those stories this week's recap sends; empty on a host with no recap. */
   inRecap: string[];
+  /** Its public record; null until it is read, or when it has none. */
+  record: SecurityStoryCveRecord | null;
+  /** Its EPSS; null when FIRST has not scored it. */
+  epss: SecurityStoryCveEpss | null;
 }
 
 /** The document type a story is, in every registry (cards, routes, chat). */

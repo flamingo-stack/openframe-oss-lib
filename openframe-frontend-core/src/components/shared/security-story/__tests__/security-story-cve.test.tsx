@@ -1,9 +1,23 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SecurityStoryCve } from '../../../../types/security-story';
-import { cvePageSubtitle, cvePageTitle, cveSoftware } from '../../../../utils/security-story-cve-copy';
+import type { SecurityStoryCve, SecurityStoryCveRecord } from '../../../../types/security-story';
+import {
+  affectedProductName,
+  affectedVersionsText,
+  cveAssignerName,
+  cvePageSubtitle,
+  cvePageTitle,
+  cveSoftware,
+  cveSsvcLines,
+  cvssBand,
+  cvssScoreText,
+  epssPercentText,
+  epssRankText,
+} from '../../../../utils/security-story-cve-copy';
 import {
   normalizeCveId,
+  cveRecordUrl,
+  cweUrl,
   nvdCveUrl,
   SECURITY_STORY_CVE_BASE_PATH,
   securityStoryCvePath,
@@ -57,6 +71,37 @@ const LISTING = {
   summary: 'Microsoft SharePoint Server on-premises contains a deserialization of untrusted data vulnerability.',
   addedAt: '2025-07-20T00:00:00.000Z',
   url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=CVE-2025-53770',
+  dueDate: '2025-07-21',
+  ransomware: true,
+};
+const RECORD: SecurityStoryCveRecord = {
+  publishedAt: '2025-07-20T01:00:00.000Z',
+  updatedAt: '2025-07-22T01:00:00.000Z',
+  assigner: 'microsoft',
+  description: 'Deserialization of untrusted data in on-premises Microsoft Office SharePoint Server.',
+  cvss: [
+    {
+      version: '3.1',
+      score: 9.8,
+      severity: 'CRITICAL',
+      vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
+      source: 'microsoft',
+      byAssigner: true,
+    },
+  ],
+  ssvc: { exploitation: 'active', automatable: 'yes', technicalImpact: 'total' },
+  weaknesses: [{ id: 'CWE-502', name: 'Deserialization of Untrusted Data' }],
+  affected: [
+    {
+      vendor: 'Microsoft',
+      product: 'Microsoft SharePoint Server Subscription Edition',
+      ranges: [{ from: '16.0.0', before: '16.0.18526.20508', through: null }],
+      versions: [],
+    },
+  ],
+  references: [
+    { url: 'https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-53770', name: null, vendorAdvisory: true },
+  ],
 };
 const CVE_PAGE: SecurityStoryCve = {
   cveId: 'CVE-2025-53770',
@@ -64,6 +109,8 @@ const CVE_PAGE: SecurityStoryCve = {
   stories: [STORY_FIXTURE],
   storyCount: 1,
   inRecap: [STORY_FIXTURE.id],
+  record: RECORD,
+  epss: { score: 0.86, percentile: 0.993, date: '2025-07-23' },
 };
 
 describe('a CVE page in words', () => {
@@ -71,7 +118,7 @@ describe('a CVE page in words', () => {
     expect(cveSoftware(CVE_PAGE)).toBe('Microsoft SharePoint');
     expect(cvePageTitle(CVE_PAGE)).toBe('CVE-2025-53770 in Microsoft SharePoint: what it means for your business');
     expect(cvePageSubtitle(CVE_PAGE)).toBe(
-      'A security flaw in Microsoft SharePoint that criminals are using in attacks. Our story says whether it affects you and what to do.',
+      'A critical security flaw in Microsoft SharePoint that criminals are using in attacks. Our story says whether it affects you and what to do.',
     );
   });
 
@@ -92,6 +139,54 @@ describe('a CVE page in words', () => {
   });
 });
 
+describe("a CVE's figures in words", () => {
+  it("bands a score as CVSS does, the record's own rating first", () => {
+    expect(cvssBand({ score: 9.8, severity: null, version: '3.1' })).toBe('critical');
+    expect(cvssBand({ score: 7.5, severity: null, version: '3.1' })).toBe('high');
+    expect(cvssBand({ score: 9.8, severity: null, version: '2.0' })).toBe('high');
+    expect(cvssBand({ score: 6.5, severity: 'MEDIUM', version: '3.1' })).toBe('medium');
+    expect(cvssBand({ score: 0, severity: null, version: '4.0' })).toBe('none');
+    expect(cvssScoreText(10)).toBe('10.0');
+  });
+
+  it('words the chance of attack and its rank', () => {
+    expect(epssPercentText(0.553)).toBe('55%');
+    expect(epssPercentText(0.004)).toBe('under 1%');
+    expect(epssRankText({ score: 0.5, percentile: 0.9906, date: null })).toBe('higher than 99% of scored flaws');
+    expect(epssRankText({ score: 0.001, percentile: 0.2, date: null })).toBeNull();
+  });
+
+  it("words CISA's assessment and the affected versions", () => {
+    expect(cveSsvcLines(RECORD.ssvc)).toEqual([
+      'Being used in attacks',
+      'Attackers can run it at scale, with no one at the keyboard',
+      'Full control of the affected system',
+    ]);
+    expect(
+      affectedVersionsText({
+        vendor: 'Drupal',
+        product: 'Drupal core',
+        ranges: [
+          { from: '0.0.0', before: '10.6.23', through: null },
+          { from: '11.0.0', before: '11.3.23', through: null },
+        ],
+        versions: [],
+      }),
+    ).toBe('before 10.6.23, 11.0.0 to before 11.3.23');
+    expect(
+      affectedVersionsText({ vendor: 'Cisco', product: 'Secure Email', ranges: [], versions: ['1', '2', '3', '4'] }),
+    ).toBe('4 listed versions');
+    expect(affectedProductName({ vendor: 'Cisco', product: 'Cisco Secure Email', ranges: [], versions: [] })).toBe(
+      'Cisco Secure Email',
+    );
+    expect(affectedProductName({ vendor: 'Drupal', product: 'core', ranges: [], versions: [] })).toBe('Drupal core');
+    expect(cveAssignerName(RECORD)).toBe('Microsoft');
+    expect(cveAssignerName({ ...RECORD, assigner: 'GitHub_M' })).toBe('GitHub_M, which assigned the CVE');
+    expect(cweUrl('CWE-502')).toBe('https://cwe.mitre.org/data/definitions/502.html');
+    expect(cveRecordUrl('CVE-2025-53770')).toBe('https://www.cve.org/CVERecord?id=CVE-2025-53770');
+  });
+});
+
 describe('SecurityStoryCvePage', () => {
   const fetchMock = vi.fn<typeof fetch>();
   beforeEach(() => {
@@ -105,15 +200,47 @@ describe('SecurityStoryCvePage', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('CVE-2025-53770');
     expect(screen.getByText(cvePageSubtitle(CVE_PAGE))).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CVE-2025-53770 in the National Vulnerability Database' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'The National Vulnerability Database' })).toHaveAttribute(
       'href',
       'https://nvd.nist.gov/vuln/detail/CVE-2025-53770',
     );
+    expect(screen.getByRole('link', { name: 'CVE-2025-53770 on cve.org' })).toHaveAttribute(
+      'href',
+      'https://www.cve.org/CVERecord?id=CVE-2025-53770',
+    );
     expect(screen.getByRole('link', { name: 'Jul 20, 2025' })).toHaveAttribute('href', LISTING.url);
-    expect(screen.getByText('Microsoft SharePoint')).toBeInTheDocument();
+    // How serious it is: the three figures.
+    expect(screen.getByText('9.8 of 10')).toBeInTheDocument();
+    expect(screen.getByText('Critical. CVSS 3.1 score from Microsoft')).toBeInTheDocument();
+    expect(screen.getByText('CISA has listed it since Jul 20, 2025')).toBeInTheDocument();
+    expect(screen.getByText('86%')).toBeInTheDocument();
+    expect(screen.getByText("FIRST's EPSS, higher than 99% of scored flaws")).toBeInTheDocument();
+    // The record's facts.
+    expect(
+      screen.getByText('Microsoft SharePoint Server Subscription Edition: 16.0.0 to before 16.0.18526.20508'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CWE-502: Deserialization of Untrusted Data' })).toHaveAttribute(
+      'href',
+      'https://cwe.mitre.org/data/definitions/502.html',
+    );
+    expect(screen.getByText('Being used in attacks')).toBeInTheDocument();
+    expect(screen.getByText('Jul 21, 2025')).toBeInTheDocument();
+    expect(screen.getByText('Yes, CISA says ransomware campaigns use it')).toBeInTheDocument();
+    expect(screen.getByText(/CVSS 3\.1 9\.8 \(microsoft\) CVSS:3\.1\/AV:N/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'msrc.microsoft.com · CVE-2025-53770' })).toHaveAttribute(
+      'href',
+      RECORD.references[0].url,
+    );
     expect(screen.getByText(LISTING.summary)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: STORY_FIXTURE.title })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'recap' })).toHaveAttribute('href', '/recap');
+  });
+
+  it('says a figure is not known yet when the record or the score is missing', () => {
+    render(<SecurityStoryCvePage initialData={{ ...CVE_PAGE, listings: [], record: null, epss: null }} />);
+    expect(screen.getAllByText('Not scored yet')).toHaveLength(2);
+    expect(screen.getByText('Not known')).toBeInTheDocument();
+    expect(screen.getByText('No list of exploited flaws names it')).toBeInTheDocument();
   });
 
   it('says nothing of a recap on a host that has none', () => {

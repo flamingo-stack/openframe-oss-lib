@@ -109,3 +109,14 @@ export function securityStoryMcpCall(args: {
     playbook: `// The story comes back with its Mingo playbook\n${JSON.stringify(playbook, null, 2)}`,
   };
 }
+
+/** A CVE's record on cve.org (the CVE Program's own page). */
+export function cveRecordUrl(cveId: string): string {
+  return `https://www.cve.org/CVERecord?id=${encodeURIComponent(cveId)}`;
+}
+
+/** A weakness's page in MITRE's CWE list (`CWE-95`); the list itself for an id it cannot read. */
+export function cweUrl(cweId: string): string {
+  const n = /^CWE-(\d+)$/i.exec(cweId.trim())?.[1];
+  return n ? `https://cwe.mitre.org/data/definitions/${n}.html` : 'https://cwe.mitre.org/';
+}

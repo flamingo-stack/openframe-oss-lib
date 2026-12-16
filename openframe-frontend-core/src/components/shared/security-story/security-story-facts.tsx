@@ -49,7 +49,14 @@ export function SecurityStoryFacts({
       {facts.map(f => (
         <div key={f.label} className={ROW_CLASS} data-loading-item>
           <dt className="font-bold text-ods-text-primary text-h6">{f.label}</dt>
-          <dd className={cn('text-ods-text-secondary', f.code ? 'text-code' : 'text-h6')}>{f.value}</dd>
+          <dd
+            className={cn(
+              'min-w-0 text-ods-text-secondary',
+              f.code ? 'text-code [overflow-wrap:anywhere]' : 'break-words text-h6',
+            )}
+          >
+            {f.value}
+          </dd>
         </div>
       ))}
     </dl>
