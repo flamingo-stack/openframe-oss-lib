@@ -714,3 +714,56 @@ fn microsoft_is_not_asked_for_a_device_someone_else_manages() {
 
     assert_eq!(reads, [Source::Cache]);
 }
+
+#[tokio::test]
+async fn a_scan_is_owed_only_where_windows_does_not_know_its_last_one() {
+    let known = manageable();
+    let mut unknown = manageable();
+    unknown.last_scan.as_mut().unwrap().last_search_success_at = None;
+    let managed = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Mdm],
+    };
+    let cases = [
+        (
+            true,
+            Source::Cache,
+            &unknown,
+            Manageability::Manageable,
+            true,
+        ),
+        (
+            true,
+            Source::Cache,
+            &known,
+            Manageability::Manageable,
+            false,
+        ),
+        (
+            true,
+            Source::Online,
+            &unknown,
+            Manageability::Manageable,
+            false,
+        ),
+        (
+            false,
+            Source::Cache,
+            &unknown,
+            Manageability::Manageable,
+            false,
+        ),
+        (true, Source::Cache, &unknown, managed, false),
+    ];
+    for (patching, from, inventory, manageability, owed) in cases {
+        let scan = Arc::new(Notify::new());
+        let read = {
+            let read = (inventory.clone(), manageability.clone());
+            move |_| Some(read.clone())
+        };
+
+        assert!(scanned(patching, read, scan.clone())(from).is_some());
+
+        let woken = timeout(SOON, scan.notified()).await.is_ok();
+        assert_eq!(woken, owed, "{patching} {from:?} {manageability:?}");
+    }
+}

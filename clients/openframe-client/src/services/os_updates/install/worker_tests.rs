@@ -160,6 +160,7 @@ impl Device {
             unread: Arc::default(),
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
+            report: Arc::default(),
             restart_grace: Duration::ZERO,
             uptime: || 30 * 24 * 60 * 60,
             wake_chat: Arc::new(move || *chats.lock().unwrap() += 1),
@@ -281,6 +282,23 @@ async fn a_command_sends_one_result_per_update_and_is_then_done() {
     assert_eq!(device.step().await, Then::Wait(HANG_CHECK));
     assert_eq!(device.restarts(), 0);
     assert_eq!(*device.agent_restarts.lock().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn the_report_goes_out_once_an_update_is_in_and_only_then() {
+    for (machine, woken) in [
+        (world(lcu_then_restart()), true),
+        (offers(&[LCU]), true),
+        (offers(&[]), false),
+    ] {
+        let device = Device::new(machine);
+        device.accept_under("r-1", &[LCU], in_an_hour(), None);
+
+        assert_eq!(device.step().await, Then::Next);
+
+        let report = timeout(Duration::from_millis(50), device.worker.report.notified()).await;
+        assert_eq!(report.is_ok(), woken, "{:?}", device.results());
+    }
 }
 
 #[tokio::test]

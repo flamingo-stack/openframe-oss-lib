@@ -68,7 +68,11 @@ impl OsUpdatesReportRunManager {
         let patching = self.patching;
         tokio::spawn(run(
             self.publisher.clone(),
-            settled(patching, os_updates::read_from, auto_update::settle),
+            scanned(
+                patching,
+                settled(patching, os_updates::read_from, auto_update::settle),
+                self.wake.clone(),
+            ),
             move || patching.then(os_updates::read_stability).flatten(),
             os_updates::refresh_defender_definitions,
             self.wake.clone(),
@@ -222,6 +226,28 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 }
             }
         }
+    }
+}
+
+/// `read`, and a scan right after the report when Windows does not know when it last looked for
+/// updates: after a restart it may not, for it does not count the agent's own searches, and until it
+/// looks by itself the backend cannot tell that an installed update is in.
+fn scanned(
+    patching: bool,
+    read: impl Fn(Source) -> Option<OsUpdates> + Clone,
+    scan: Arc<Notify>,
+) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
+    move |from| {
+        let read = read(from);
+        let never = read.as_ref().is_some_and(|(inventory, manageability)| {
+            let scans = inventory.last_scan.as_ref();
+            *manageability == Manageability::Manageable
+                && scans.is_ok_and(|scans| scans.last_search_success_at.is_none())
+        });
+        if patching && from == Source::Cache && never {
+            scan.notify_one();
+        }
+        read
     }
 }
 

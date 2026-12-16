@@ -675,7 +675,7 @@ impl Client {
         let agent_restart_gate = restart_gate.clone();
         let install_deactivation = deactivation_service.clone();
         let chat_tool_run_manager = tool_run_manager.clone();
-        let os_update_install = os_patching_enabled.then(|| {
+        let mut os_update_install = os_patching_enabled.then(|| {
             let queue = Arc::new(InstallQueue::load(
                 directory_manager
                     .secured_dir()
@@ -822,6 +822,11 @@ impl Client {
                 os_patching_enabled,
             )
         });
+        if let (Some(install), Some(report)) =
+            (&mut os_update_install, &os_updates_report_run_manager)
+        {
+            install.worker.report_to(report.wake_handle());
+        }
         let os_update_scan_listener = os_updates_report_run_manager.as_ref().map(|report| {
             CommandListener::new(
                 OsUpdateScanHandler::new(report.wake_handle(), os_patching_enabled),

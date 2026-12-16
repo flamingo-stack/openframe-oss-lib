@@ -76,6 +76,8 @@ pub struct InstallWorker {
     prompt_checked: Arc<Mutex<Option<Instant>>>,
     /// Windows has said since the agent started whether the prompt it left is still owed.
     prompt_confirmed: Arc<AtomicBool>,
+    /// Wakes the OS updates report: the backend learns from it that Windows waits for a restart.
+    report: Arc<Notify>,
     restart_grace: Duration,
     /// How long Windows has run, in seconds.
     uptime: fn() -> u64,
@@ -149,11 +151,17 @@ impl InstallWorker {
             unread: Arc::default(),
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
+            report: Arc::default(),
             restart_grace: RESTART_GRACE,
             uptime: System::uptime,
             wake_chat,
             chat_start: CHAT_START,
         }
+    }
+
+    /// `report` is woken once an update is in.
+    pub fn report_to(&mut self, report: Arc<Notify>) {
+        self.report = report;
     }
 
     pub fn start(&self) {
@@ -727,8 +735,19 @@ impl InstallWorker {
         } else {
             None
         };
+        let changed = results.iter().any(|result| {
+            matches!(
+                result.outcome,
+                OsUpdateInstallOutcome::Installed | OsUpdateInstallOutcome::RestartPending
+            )
+        });
         match self.queue.finish(&command.request_id, owed, asks) {
-            Ok(()) => Then::Next,
+            Ok(()) => {
+                if changed {
+                    self.report.notify_one();
+                }
+                Then::Next
+            }
             Err(e) => {
                 error!(request_id = %command.request_id, "Cannot mark the OS update install command done, trying again later: {e:#}");
                 // Every result is in the outbox: only the mark is left.
