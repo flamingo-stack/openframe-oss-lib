@@ -7,6 +7,7 @@ export type { LogSourceLabels } from './log-source-labels';
 export { LogCopyIconButton, LogsPageView } from './logs-page-view';
 export type { LogCopyIconButtonProps, LogsPageViewProps } from './logs-page-view';
 export { LOG_COLUMN_WIDTHS } from './logs-table-columns';
+export type { LogsTableColumnWidths } from './logs-table-columns';
 export { LogsTableView } from './logs-table-view';
 export type { LogsTableGuideButton, LogsTableViewProps } from './logs-table-view';
 export { logSeverityVariant } from './types';

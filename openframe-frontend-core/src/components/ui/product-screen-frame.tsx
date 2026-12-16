@@ -4,7 +4,7 @@ import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState }
 import { LAYOUT_STEPS } from '../../styles/layout-steps';
 import { cn } from '../../utils/cn';
 import { PagePicture } from '../layout/page-picture';
-import { LoadingScope } from './loading-scope';
+import { LoadingWhen } from './loading-scope';
 import { CollisionBoundaryContext, PortalContainerContext } from './portal-container';
 
 /** The widest content step: a product screen is drawn at this width and scaled to its frame. */
@@ -136,9 +136,9 @@ export function ProductScreenFrame({
                   component in it draws its skeleton, so the window shows the screen's shape instead of nothing, and
                   the unscaled real screen is never painted. */}
               {/* One tree whether measured or not: only the scope turns off, so nothing inside is mounted twice. */}
-              <LoadingScope bare active={pending}>
+              <LoadingWhen loading={pending}>
                 <PagePicture>{children}</PagePicture>
-              </LoadingScope>
+              </LoadingWhen>
             </div>
             <div ref={setPortalHost} style={{ display: 'contents' }} />
           </div>

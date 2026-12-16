@@ -41,6 +41,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateWithDeviceCountsResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -48,6 +50,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 @ExtendWith(MockitoExtension.class)
 class OsUpdateServiceTest {
@@ -602,5 +606,32 @@ class OsUpdateServiceTest {
 
     private static OsUpdate osUpdate(String id, OsPlatform platform, String identifier) {
         return OsUpdate.builder().id(id).tenantId(TENANT_ID).platform(platform).identifier(identifier).build();
+    }
+
+    @Test
+    void listOsUpdatesWithDeviceCounts_pageOfUpdates_eachWithItsCountsInTheSameScopeAndThePageInfo() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
+        PageInfo pageInfo = PageInfo.builder().hasNextPage(true).build();
+        GenericQueryResult<OsUpdateResponse> page = GenericQueryResult.<OsUpdateResponse>builder()
+                .items(List.of(windowsResponse, otherWindowsResponse))
+                .pageInfo(pageInfo)
+                .build();
+        OsUpdateDeviceCounts windowsCounts = OsUpdateDeviceCounts.builder().pendingDeviceCount(3).build();
+        OsUpdateService spiedOsUpdateService = spy(osUpdateService);
+        doReturn(page).when(spiedOsUpdateService).listOsUpdates(FILTER, ORGANIZATION_DEVICES, NO_SORT, pagination);
+        doReturn(Map.of(WINDOWS_ID, windowsCounts)).when(spiedOsUpdateService)
+                .countDevices(List.of(WINDOWS_ID, OTHER_WINDOWS_ID), ORGANIZATION_DEVICES);
+
+        // execution
+        GenericQueryResult<OsUpdateWithDeviceCountsResponse> result = spiedOsUpdateService
+                .listOsUpdatesWithDeviceCounts(FILTER, ORGANIZATION_DEVICES, NO_SORT, pagination);
+
+        // verifications
+        assertThat(result.getPageInfo()).isSameAs(pageInfo);
+        assertThat(result.getItems()).extracting(OsUpdateWithDeviceCountsResponse::getOsUpdate)
+                .containsExactly(windowsResponse, otherWindowsResponse);
+        assertThat(result.getItems()).extracting(OsUpdateWithDeviceCountsResponse::getDeviceCounts)
+                .containsExactly(windowsCounts, OsUpdateDeviceCounts.NONE);
     }
 }

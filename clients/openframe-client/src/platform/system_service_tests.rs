@@ -127,3 +127,53 @@ fn saved_failure_actions_survive_in_the_registry_until_forgotten() {
         );
     }
 }
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+#[ignore = "needs admin: creates a throwaway service; run in a Windows VM as SYSTEM"]
+async fn a_disabled_service_is_set_back_to_automatic_start() {
+    let name = format!("OpenFrameTestDisabled{}", std::process::id());
+    let sc = |args: &[&str]| {
+        std::process::Command::new("sc.exe")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    sc(&[
+        "create",
+        &name,
+        "binPath=",
+        "C:\\missing.exe",
+        "start=",
+        "disabled",
+    ]);
+
+    let enabled = enable_if_disabled(&name).await;
+    let again = enable_if_disabled(&name).await;
+    let config = String::from_utf8_lossy(&sc(&["qc", &name]).stdout).into_owned();
+    sc(&["delete", &name]);
+
+    assert!(
+        enabled.unwrap(),
+        "the disabled service is reported as enabled"
+    );
+    assert!(!again.unwrap(), "an enabled service is left as it is");
+    assert!(config.contains("AUTO_START"), "{config}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_launchd_job_is_disabled_only_by_its_own_override() {
+    let out = "disabled services = {\n\t\"com.apple.ftpd\" => disabled\n\t\"meshagent\" => disabled\n\t\"meshagent2\" => enabled\n}\n";
+    assert!(launchd_job_disabled(out, "meshagent"));
+    assert!(!launchd_job_disabled(out, "meshagent2"));
+    assert!(!launchd_job_disabled(out, "mesh"));
+    assert!(launchd_job_disabled(
+        "\t\"meshagent\" => true\n",
+        "meshagent"
+    ));
+    assert!(!launchd_job_disabled(
+        "\t\"meshagent\" => false\n",
+        "meshagent"
+    ));
+}

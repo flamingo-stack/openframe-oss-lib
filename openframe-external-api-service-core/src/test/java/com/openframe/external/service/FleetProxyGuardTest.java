@@ -16,9 +16,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,51 +47,29 @@ class FleetProxyGuardTest {
     private TenantIdProvider tenantIdProvider;
 
     @Test
-    void shouldGuard_fleetToolAndEnabled_true() {
+    void admit_listedEndpoint_returnsTenantHeader() {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
 
         // execution
-        boolean shouldGuard = guard.shouldGuard(FLEET);
+        Map<String, String> headers = guard.admit(FLEET, "GET", "/api/v1/fleet/hosts/42");
 
         // verifications
-        assertThat(shouldGuard).isTrue();
+        assertThat(headers).containsExactly(Map.entry("X-Tenant-Id", TENANT_ID));
     }
 
     @Test
-    void shouldGuard_otherTool_false() {
+    void admit_offListEndpoint_throwsEndpointNotAllowedWithoutTenantLookup() {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
 
         // execution
-        boolean shouldGuard = guard.shouldGuard("tactical-rmm");
+        Throwable thrown = catchThrowable(() -> guard.admit(FLEET, "POST", "/api/v1/fleet/hosts/42/refetch"));
 
         // verifications
-        assertThat(shouldGuard).isFalse();
-    }
-
-    @Test
-    void shouldGuard_multiTenancyDisabled_false() {
-        // setup
-        FleetProxyGuard guard = guard(false, ALLOWED);
-
-        // execution
-        boolean shouldGuard = guard.shouldGuard(FLEET);
-
-        // verifications
-        assertThat(shouldGuard).isFalse();
-    }
-
-    @Test
-    void shouldGuard_defaultProperties_false() {
-        // setup
-        FleetProxyGuard guard = new FleetProxyGuard(new FleetProxyProperties(), tenantIdProvider);
-
-        // execution
-        boolean shouldGuard = guard.shouldGuard(FLEET);
-
-        // verifications
-        assertThat(shouldGuard).isFalse();
+        assertEndpointNotAllowed(thrown);
+        verifyNoInteractions(tenantIdProvider);
     }
 
     @ParameterizedTest
@@ -101,7 +81,7 @@ class FleetProxyGuardTest {
     })
     void requireAllowed_eachOfTheFourEndpoints_passes(String toolPath) {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
 
         // execution
         Throwable thrown = catchThrowable(() -> guard.requireAllowed("GET", toolPath));
@@ -128,7 +108,7 @@ class FleetProxyGuardTest {
     })
     void requireAllowed_offListEndpoint_throwsEndpointNotAllowed(String method, String toolPath) {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
 
         // execution
         Throwable thrown = catchThrowable(() -> guard.requireAllowed(method, toolPath));
@@ -153,7 +133,7 @@ class FleetProxyGuardTest {
     })
     void requireAllowed_dotOrEncodedSeparatorSegment_throwsEndpointNotAllowed(String toolPath) {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
 
         // execution
         Throwable thrown = catchThrowable(() -> guard.requireAllowed("GET", toolPath));
@@ -165,7 +145,7 @@ class FleetProxyGuardTest {
     @Test
     void requireAllowed_enabledWithEmptyList_throwsEndpointNotAllowed() {
         // setup
-        FleetProxyGuard guard = guard(true, List.of());
+        FleetProxyGuard guard = guard(List.of());
 
         // execution
         Throwable thrown = catchThrowable(() -> guard.requireAllowed("GET", "/api/v1/fleet/hosts"));
@@ -185,7 +165,7 @@ class FleetProxyGuardTest {
     })
     void requireAllowed_listedEndpointOfAnyMethod_passes(String method, String toolPath) {
         // setup
-        FleetProxyGuard guard = guard(true, READS_AND_WRITES);
+        FleetProxyGuard guard = guard(READS_AND_WRITES);
 
         // execution
         Throwable thrown = catchThrowable(() -> guard.requireAllowed(method, toolPath));
@@ -204,7 +184,7 @@ class FleetProxyGuardTest {
     })
     void requireAllowed_methodNotListedForPath_throwsEndpointNotAllowed(String method, String toolPath) {
         // setup
-        FleetProxyGuard guard = guard(true, READS_AND_WRITES);
+        FleetProxyGuard guard = guard(READS_AND_WRITES);
 
         // execution
         Throwable thrown = catchThrowable(() -> guard.requireAllowed(method, toolPath));
@@ -216,7 +196,7 @@ class FleetProxyGuardTest {
     @Test
     void requireAllowed_offListEndpoint_messageNamesMethodAndPath() {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
 
         // execution
         Throwable thrown = catchThrowable(() -> guard.requireAllowed("POST", "/api/v1/fleet/hosts/42/refetch"));
@@ -228,7 +208,7 @@ class FleetProxyGuardTest {
     @Test
     void tenantId_fromProvider_returned() {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
 
         // execution
@@ -242,7 +222,7 @@ class FleetProxyGuardTest {
     @ValueSource(strings = {"", "  "})
     void tenantId_blank_throwsInternal(String blank) {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
         when(tenantIdProvider.getTenantId()).thenReturn(blank);
 
         // execution
@@ -255,7 +235,7 @@ class FleetProxyGuardTest {
     @Test
     void tenantId_null_throwsInternal() {
         // setup
-        FleetProxyGuard guard = guard(true, ALLOWED);
+        FleetProxyGuard guard = guard(ALLOWED);
         when(tenantIdProvider.getTenantId()).thenReturn(null);
 
         // execution
@@ -265,9 +245,8 @@ class FleetProxyGuardTest {
         assertThat(thrown).isInstanceOf(InternalException.class).hasMessageContaining("tenant");
     }
 
-    private FleetProxyGuard guard(boolean enabled, List<String> allowed) {
+    private FleetProxyGuard guard(List<String> allowed) {
         FleetProxyProperties properties = new FleetProxyProperties();
-        properties.setEnabled(enabled);
         properties.setAllowedEndpoints(allowed);
         return new FleetProxyGuard(properties, tenantIdProvider);
     }

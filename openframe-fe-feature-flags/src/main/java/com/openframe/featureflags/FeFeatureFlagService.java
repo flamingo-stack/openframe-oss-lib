@@ -16,7 +16,8 @@ import java.util.Map;
 
 /**
  * Resolves the effective frontend feature flags by merging DB overrides on top
- * of the yml-configured defaults. For every requested flag:
+ * of the yml-configured defaults. Windows profile availability follows its startup switch.
+ * For the other flags:
  * <ol>
  *     <li>If the per-tenant {@link FeFeatureFlags} document contains the key,
  *         that value wins.</li>
@@ -36,6 +37,7 @@ public class FeFeatureFlagService {
     private final FeFeatureFlagProperties properties;
     private final FeFeatureFlagsRepository repository;
     private final TenantIdProvider tenantIdProvider;
+    private final WindowsMdmProfilesFlag windowsMdmProfiles;
 
     private final Cache<String, Map<String, Boolean>> overridesCache = Caffeine.newBuilder()
             .expireAfterWrite(CACHE_TTL)
@@ -47,13 +49,13 @@ public class FeFeatureFlagService {
      * appends any override-only keys at the end.
      */
     public Map<String, Boolean> getEffectiveFlags() {
-        Map<String, Boolean> defaults = properties.getFeFeatureFlag();
-        Map<String, Boolean> overrides = loadOverrides();
-        if (overrides.isEmpty()) {
-            return defaults;
+        Map<String, Boolean> merged = new LinkedHashMap<>(properties.getFeFeatureFlag());
+        merged.putAll(loadOverrides());
+        if (windowsMdmProfiles.isConfigured()) {
+            merged.put(WindowsMdmProfilesFlag.KEY, windowsMdmProfiles.isEnabled());
+        } else {
+            merged.remove(WindowsMdmProfilesFlag.KEY);
         }
-        Map<String, Boolean> merged = new LinkedHashMap<>(defaults);
-        merged.putAll(overrides);
         return merged;
     }
 

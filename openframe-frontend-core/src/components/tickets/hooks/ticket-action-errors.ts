@@ -152,6 +152,18 @@ export function mapTicketActionError(err: unknown): MappedTicketActionError {
           supportSystemDown: false,
           removeRowFromCache: false,
         };
+      case 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED':
+        // Support's own text says the message went out and not to ask again;
+        // the fallback says the same. Kept as its own case so the code
+        // survives (the default branch reports UNKNOWN).
+        return {
+          code: err.code,
+          message:
+            err.message ||
+            'Your message was sent, but the rest of this update may not have gone through. Check the ticket before asking again.',
+          supportSystemDown: false,
+          removeRowFromCache: false,
+        };
       default:
         return {
           code: 'UNKNOWN',
@@ -167,6 +179,30 @@ export function mapTicketActionError(err: unknown): MappedTicketActionError {
     supportSystemDown: false,
     removeRowFromCache: false,
   };
+}
+
+/** Codes that say the message part of an update failed. A failed reply
+ *  shows them in the inline banner above the drawer composer, with the lib's
+ *  mapped copy (other codes, such as system-down, ticket-gone or rate-limit,
+ *  are row- or system-wide and covered by the toast and supportSystemDown).
+ *  A failed close with a resolution note shows support's own text for them:
+ *  only support knows whether the note landed (it says "may or may not have
+ *  reached the ticket" when it can't tell), so a retry with the kept note
+ *  could post it twice. */
+export const MESSAGE_FAILURE_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
+  'HUBSPOT_5XX',
+  'HUBSPOT_400_VALIDATION',
+  'HUBSPOT_404_THREAD',
+  'HUBSPOT_REPLY_UNKNOWN',
+]);
+
+/** The toast description for a failed close that carried a resolution note:
+ *  support's own text for the note-failure codes, the mapped copy otherwise
+ *  (CU-17tkuw6edpq). A coded answer without usable text already carries the
+ *  unconfirmed copy as its message (`failureFromAnswer`). */
+export function closeWithNoteFailureMessage(err: unknown, mapped: MappedTicketActionError): string {
+  if (err instanceof TicketActionFailure && MESSAGE_FAILURE_CODES.has(err.code) && err.message) return err.message;
+  return mapped.message;
 }
 
 /** Resolve the canonical error code from the server's body + HTTP status.

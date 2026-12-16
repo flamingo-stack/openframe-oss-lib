@@ -1,6 +1,5 @@
 use std::io::Read;
-use std::os::windows::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -10,8 +9,8 @@ use serde::de::DeserializeOwned;
 
 use super::model::{BitLockerFacts, ReadError, Reading, WriteFilterFacts};
 use crate::platform::powershell::get_powershell_path;
+use crate::platform::process_command::std_command;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Two reads share the stability's limit with the event logs; one that hangs must not cost the rest.
 const STABILITY_TIMEOUT: Duration = Duration::from_secs(15);
@@ -91,12 +90,11 @@ fn run<T: DeserializeOwned>(step: &'static str, script: &str, limit: Duration) -
         hresult: None,
         message,
     };
-    let mut child = Command::new(get_powershell_path())
+    let mut child = std_command(get_powershell_path())
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|error| ReadError::io(step, error))?;
     let stdout = child.stdout.take().map(drain);

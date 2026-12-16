@@ -6,6 +6,7 @@ struct RecordingUpdater {
     calls: Mutex<Vec<&'static str>>,
     fail_fetch: bool,
     fail_apply: bool,
+    fail_finalize: bool,
 }
 
 impl RecordingUpdater {
@@ -48,6 +49,9 @@ impl ToolUpdater for RecordingUpdater {
 
     async fn finalize(&self, _tool: &InstalledTool, _ctx: &UpdateContext) -> Result<()> {
         self.record("finalize");
+        if self.fail_finalize {
+            anyhow::bail!("new binary does not start");
+        }
         Ok(())
     }
 
@@ -101,6 +105,21 @@ async fn failed_apply_rolls_back_after_the_stop() {
     run(&updater).await.unwrap_err();
 
     assert_eq!(updater.calls(), ["fetch", "prepare", "apply", "rollback"]);
+}
+
+#[tokio::test]
+async fn failed_finalize_rolls_back_to_the_old_binary() {
+    let updater = RecordingUpdater {
+        fail_finalize: true,
+        ..Default::default()
+    };
+
+    run(&updater).await.unwrap_err();
+
+    assert_eq!(
+        updater.calls(),
+        ["fetch", "prepare", "apply", "finalize", "rollback"]
+    );
 }
 
 #[tokio::test]

@@ -12,7 +12,5 @@ import java.util.List;
 @ConfigurationProperties(prefix = "openframe.fleet.multi-tenancy")
 public class FleetProxyProperties {
 
-    private boolean enabled = false;
-
     private List<String> allowedEndpoints = new ArrayList<>();
 }

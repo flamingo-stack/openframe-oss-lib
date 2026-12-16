@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import com.openframe.core.exception.NotFoundException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -223,5 +224,39 @@ class DeviceOsStateServiceTest {
 
         // verifications
         assertThat(notManageableDeviceCount).isEqualTo(1L);
+    }
+
+    @Test
+    void getOsState_deviceThatReported_itsState() {
+        // setup
+        DeviceOsState state = DeviceOsState.builder()
+                .tenantId(TENANT_ID)
+                .machineId(MACHINE_ID)
+                .receivedAt(NEWEST)
+                .build();
+        DeviceOsStateResponse response = DeviceOsStateResponse.builder().receivedAt(NEWEST).build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.of(state));
+        when(deviceOsResponseMapper.toResponse(state)).thenReturn(response);
+
+        // execution
+        DeviceOsStateResponse found = deviceOsStateService.getOsState(MACHINE_ID);
+
+        // verifications
+        assertThat(found).isSameAs(response);
+    }
+
+    @Test
+    void getOsState_deviceThatNeverReported_notFound() {
+        // setup
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.empty());
+
+        // execution
+        NotFoundException exception =
+                assertThrows(NotFoundException.class, () -> deviceOsStateService.getOsState(MACHINE_ID));
+
+        // verifications
+        assertThat(exception.getMessage()).isEqualTo("The device sent no OS report: " + MACHINE_ID);
     }
 }

@@ -149,6 +149,11 @@ declare module '@tanstack/react-table' {
        * ticked option always shows. The query is dropped when the dropdown closes.
        */
       search?: { placeholder: string };
+      /**
+       * The column's own options hold one pick, for a host whose server answers for one value: picking another replaces
+       * it, there is no Select All, and Reset clears it. Extra `sections` still take several.
+       */
+      single?: boolean;
     };
     /**
      * The column sorts and filters by date. GRID layout only: the header draws its label and a calendar, and opens
