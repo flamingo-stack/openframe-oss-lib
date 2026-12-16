@@ -114,10 +114,13 @@ public class DeviceService {
         return Math.toIntExact(onlineDeviceCount);
     }
 
+    public Machine getByMachineId(@NotBlank String machineId) {
+        return findByMachineId(machineId)
+                .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
+    }
+
     public void verifyExists(String machineId) {
-        if (findByMachineId(machineId).isEmpty()) {
-            throw new DeviceNotFoundException("Device not found: " + machineId);
-        }
+        getByMachineId(machineId);
     }
 
     // The devices of these organizations in the tenant, whatever their status but DELETED.
@@ -133,8 +136,7 @@ public class DeviceService {
     }
 
     public void verifyDispatchable(String machineId) {
-        Machine machine = findByMachineId(machineId)
-                .orElseThrow(() -> new DeviceNotFoundException("Machine not found: " + machineId));
+        Machine machine = getByMachineId(machineId);
         if (!DeviceStatus.CONNECTED.contains(machine.getStatus())) {
             throw new BadRequestException(
                     "Machine is not in a dispatchable state (must be a managed device): " + machineId);

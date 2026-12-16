@@ -51,13 +51,14 @@ public class RestProxyService {
     private final IntegratedToolRepository toolRepository;
     private final ProxyUrlResolver proxyUrlResolver;
     private final ToolUrlService toolUrlService;
-    private final FleetProxyGuard fleetProxyGuard;
+    private final ToolProxyPolicies toolProxyPolicies;
     private final CloseableHttpClient toolProxyHttpClient;
 
     public ResponseEntity<String> proxyApiRequest(String toolId, HttpServletRequest request, String body) {
         log.info("Received proxy request for tool: {}, method: {}, path: {}", toolId, request.getMethod(), request.getRequestURI());
 
-        Optional<String> fleetTenantId = fleetTenantId(toolId, request);
+        String toolPath = toolPath(toolId, request.getRequestURI());
+        Map<String, String> policyHeaders = toolProxyPolicies.forTool(toolId).admit(toolId, request.getMethod(), toolPath);
 
         Optional<IntegratedTool> toolOpt = toolRepository.findByKey(toolId);
         
@@ -103,21 +104,9 @@ public class RestProxyService {
         }
 
         Map<String, String> headers = buildApiRequestHeaders(tool);
-        fleetTenantId.ifPresent(tenantId -> headers.put(X_TENANT_ID, tenantId));
+        headers.putAll(policyHeaders);
         String method = request.getMethod();
         return proxy(tool, targetUri, method, headers, body);
-    }
-
-    private Optional<String> fleetTenantId(String toolId, HttpServletRequest request) {
-        if (!fleetProxyGuard.shouldGuard(toolId)) {
-            return Optional.empty();
-        }
-        String method = request.getMethod();
-        String requestUri = request.getRequestURI();
-        String path = toolPath(toolId, requestUri);
-        fleetProxyGuard.requireAllowed(method, path);
-        String tenantId = fleetProxyGuard.tenantId();
-        return Optional.of(tenantId);
     }
 
     private static String toolPath(String toolId, String requestUri) {

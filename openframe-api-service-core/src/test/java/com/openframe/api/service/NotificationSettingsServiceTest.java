@@ -87,7 +87,8 @@ class NotificationSettingsServiceTest {
                         tuple(NotificationSettingGroup.APPROVAL_TICKET, "Approval required ticket"),
                         tuple(NotificationSettingGroup.APPROVAL_MINGO, "Approval required Mingo"),
                         tuple(NotificationSettingGroup.INSIGHTS, "Insights"),
-                        tuple(NotificationSettingGroup.EMAIL_TO_TICKET, "Email to ticket"));
+                        tuple(NotificationSettingGroup.EMAIL_TO_TICKET, "Email to ticket"),
+                        tuple(NotificationSettingGroup.OS_UPDATE_INSTALL_FAILED, "OS update install failed"));
     }
 
     @Test

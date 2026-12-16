@@ -35,4 +35,6 @@ public @interface Audited {
     String organizationId() default "";
 
     String deviceId() default "";
+
+    boolean everyRead() default false;
 }

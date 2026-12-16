@@ -5,6 +5,7 @@ import { Loader2, Upload } from 'lucide-react';
 import type React from 'react';
 import { Suspense, createContext, useRef, useCallback, useContext, useState, useEffect } from 'react';
 import dynamic from '../../embed-shims/next-dynamic';
+import { useDocumentTheme } from '../../hooks/ui/use-document-theme';
 import { cn } from '../../utils/cn';
 import { IMAGE_FILE_ACCEPT, fileMediaType } from '../../utils/media-type';
 import { LoadingRegion } from '../loading/loading-region';
@@ -191,6 +192,7 @@ export function MarkdownEditor({
   ariaLabel,
 }: MarkdownEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const colorMode = useDocumentTheme();
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
   const [defaultExtraCommands, setDefaultExtraCommands] = useState<ICommand[]>([]);
@@ -444,7 +446,7 @@ export function MarkdownEditor({
                 backgroundColor: disabled ? 'var(--color-bg)' : 'var(--color-bg-card)',
               },
             }}
-            data-color-mode="dark"
+            data-color-mode={colorMode}
           />
         </Suspense>
       </MarkdownEditorHeightContext.Provider>

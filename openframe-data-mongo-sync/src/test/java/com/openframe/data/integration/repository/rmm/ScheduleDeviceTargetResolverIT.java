@@ -187,15 +187,22 @@ class ScheduleDeviceTargetResolverIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    @DisplayName("SPECIFIC: reads the join rows for the schedule (deduped, tenant-scoped), ignoring the machines collection")
-    void specific_readsJoinRows() {
+    @DisplayName("SPECIFIC: resolves assigned devices that are still managed in the schedule's tenant")
+    void specific_resolvesAssignedManagedDevicesInTenant() {
+        machine("m-1", TENANT_A, "org-1", DeviceType.LAPTOP, WINDOWS);
+        machine("m-2", TENANT_A, "org-1", DeviceType.LAPTOP, WINDOWS);
+        machine("m-3", TENANT_B, "org-1", DeviceType.LAPTOP, WINDOWS);
+        machine("m-4", TENANT_A, "org-1", DeviceType.LAPTOP, WINDOWS);
+        machine("m-9", TENANT_A, "org-1", DeviceType.LAPTOP, WINDOWS);
         assignedRepository.save(pair("m-1"));
         assignedRepository.save(pair("m-2"));
+        assignedRepository.save(pair("m-3"));
+        assignedRepository.save(pair("missing-machine"));
         // a join row for a different schedule / tenant must not leak in
         assignedRepository.save(ScheduleScriptMachineAssigned.builder()
                 .tenantId(TENANT_A).scriptScheduleId("other-sch").machineId("m-9").build());
         assignedRepository.save(ScheduleScriptMachineAssigned.builder()
-                .tenantId(TENANT_B).scriptScheduleId("sch-1").machineId("m-3").build());
+                .tenantId(TENANT_B).scriptScheduleId("sch-1").machineId("m-4").build());
 
         ScheduleScript schedule = ScheduleScript.builder()
                 .id("sch-1").tenantId(TENANT_A)

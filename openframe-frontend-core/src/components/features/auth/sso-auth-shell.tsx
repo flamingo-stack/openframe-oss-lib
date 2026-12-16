@@ -2,7 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../../../utils/cn';
-import { OpenFrameWordmark, PoweredByFlamingo } from './auth-branding';
+import { ByFlamingo } from '../../ui/by-flamingo';
+import { OpenFrameWordmark } from './auth-branding';
 
 export interface SsoAuthShellProps {
   /** Centered card content (OpenFrame SSO login / sign-up form). */
@@ -24,7 +25,7 @@ export function SsoAuthShell({ children, className }: SsoAuthShellProps) {
     >
       <OpenFrameWordmark />
       <div className="flex w-full max-w-[600px] flex-col items-center">{children}</div>
-      <PoweredByFlamingo compact />
+      <ByFlamingo lead="Powered by" size="footer" compact />
     </div>
   );
 }
