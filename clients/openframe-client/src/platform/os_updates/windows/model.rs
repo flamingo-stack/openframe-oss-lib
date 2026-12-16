@@ -727,6 +727,17 @@ pub enum Manageability {
     NotManageable { reasons: Vec<NotManageableReason> },
 }
 
+impl Manageability {
+    /// Not manageable only because the device could not be read whole: it may be manageable.
+    pub fn unread(&self) -> bool {
+        matches!(
+            self,
+            Self::NotManageable { reasons }
+                if reasons.iter().all(|reason| *reason == NotManageableReason::Unreadable)
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum NotManageableReason {

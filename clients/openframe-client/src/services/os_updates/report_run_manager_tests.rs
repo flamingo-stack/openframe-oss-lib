@@ -61,6 +61,8 @@ fn the_cadence_is_the_agreed_one() {
     assert_eq!(TIMING.first, Duration::from_secs(120));
     assert_eq!(TIMING.interval, Duration::from_secs(3600));
     assert_eq!(TIMING.retry, Duration::from_secs(900));
+    assert_eq!(TIMING.unread_retry, Duration::from_secs(120));
+    assert_eq!(TIMING.unread_reads, 20);
     assert_eq!(TIMING.read_limit, Duration::from_secs(300));
     assert_eq!(TIMING.scan_limit, Duration::from_secs(1200));
     assert_eq!(TIMING.stability_limit, Duration::from_secs(60));
@@ -78,10 +80,13 @@ async fn the_first_read_waits_for_its_delay() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: QUIET,
             interval: NEVER,
             retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -103,10 +108,13 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
             retry: QUIET,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -133,10 +141,13 @@ async fn a_reader_that_panics_is_tried_again() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
             retry: SOON,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -161,10 +172,13 @@ async fn an_os_without_a_reader_ends_the_run() {
             || None,
             untouched_defender,
             Arc::new(Notify::new()),
+            || false,
             ReportTiming {
                 first: Duration::ZERO,
                 interval: SOON,
                 retry: SOON,
+                unread_retry: SOON,
+                unread_reads: 0,
                 read_limit: BOUND,
                 scan_limit: BOUND,
                 stability_limit: QUIET,
@@ -220,10 +234,13 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: QUIET,
             retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -251,10 +268,13 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: SOON,
             retry: SOON,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -319,10 +339,13 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
             retry: QUIET,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -334,6 +357,113 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
     assert!(second - first >= QUIET);
     assert!(backend.stored_count().await >= 1);
     running.abort();
+}
+
+fn closed(reasons: &[NotManageableReason]) -> Option<OsUpdates> {
+    Some((
+        manageable(),
+        Manageability::NotManageable {
+            reasons: reasons.to_vec(),
+        },
+    ))
+}
+
+/// What the run asked `source` for in its first `reads` reads, which leave `reports` reports.
+async fn unread_run(
+    backend: &Backend,
+    source: impl Fn(u32) -> Option<OsUpdates> + Clone + Send + 'static,
+    installing: impl Fn() -> bool + Send + 'static,
+    reads: usize,
+    reports: u64,
+) -> Vec<Source> {
+    let (asked, mut sources) = unbounded_channel();
+    let count = Arc::new(AtomicU32::new(0));
+    let wake = Arc::new(Notify::new());
+    wake.notify_one();
+    let running = tokio::spawn(run(
+        backend.publisher.clone(),
+        move |from| {
+            let _ = asked.send(from);
+            source(count.fetch_add(1, Ordering::SeqCst))
+        },
+        || None,
+        untouched_defender,
+        wake,
+        installing,
+        ReportTiming {
+            first: NEVER,
+            interval: NEVER,
+            retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 2,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
+        },
+    ));
+    let mut seen = Vec::new();
+    for _ in 0..reads {
+        seen.push(timeout(BOUND, sources.recv()).await.unwrap().unwrap());
+    }
+    timeout(BOUND, async {
+        while backend.stored_count().await < reports {
+            sleep(SOON).await;
+        }
+    })
+    .await
+    .expect("the reports within the bound");
+    running.abort();
+    assert_eq!(backend.stored_count().await, reports);
+    seen
+}
+
+#[tokio::test]
+async fn a_busy_windows_is_not_reported_and_the_scan_is_still_owed() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let busy_twice = |read| match read {
+        0 | 1 => closed(&[NotManageableReason::Unreadable]),
+        _ => readable(),
+    };
+
+    let seen = unread_run(&backend, busy_twice, || false, 3, 1).await;
+
+    assert_eq!(seen, [Source::Online; 3]);
+}
+
+#[tokio::test]
+async fn a_windows_that_never_answers_is_reported_after_the_agreed_reads() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let never = |_| closed(&[NotManageableReason::Unreadable]);
+
+    unread_run(&backend, never, || false, 3, 1).await;
+}
+
+#[tokio::test]
+async fn a_windows_busy_with_the_agents_own_install_is_never_reported_unread() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let never = |_| closed(&[NotManageableReason::Unreadable]);
+
+    unread_run(&backend, never, || true, 8, 0).await;
+}
+
+#[tokio::test]
+async fn a_lasting_reason_is_reported_at_once_though_windows_is_busy() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let managed = |_| closed(&[NotManageableReason::Unreadable, NotManageableReason::Mdm]);
+
+    unread_run(&backend, managed, || false, 1, 1).await;
 }
 
 #[test]
@@ -368,10 +498,13 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
             retry: SOON,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -405,10 +538,13 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
         || None,
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
             retry: SOON,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -435,10 +571,13 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
             async { Err(anyhow!("no network")) }
         },
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: SOON,
             retry: SOON,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -473,10 +612,13 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
         || None,
         untouched_defender,
         wake.clone(),
+        || false,
         ReportTiming {
             first: NEVER,
             interval: NEVER,
             retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -511,10 +653,13 @@ async fn only_scan_now_asks_microsoft() {
         || None,
         untouched_defender,
         wake.clone(),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
             retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: QUIET,
@@ -547,10 +692,13 @@ async fn a_hung_stability_read_costs_the_report_nothing_but_the_stability() {
         },
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: SOON,
             retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: SOON,
@@ -593,10 +741,13 @@ async fn the_stability_is_reported_for_a_manageable_device_only() {
         },
         untouched_defender,
         Arc::new(Notify::new()),
+        || false,
         ReportTiming {
             first: Duration::ZERO,
             interval: SOON,
             retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: BOUND,
@@ -632,10 +783,13 @@ async fn a_scan_whose_read_failed_is_still_owed() {
         || None,
         untouched_defender,
         wake,
+        || false,
         ReportTiming {
             first: NEVER,
             interval: SOON,
             retry: SOON,
+            unread_retry: SOON,
+            unread_reads: 0,
             read_limit: BOUND,
             scan_limit: BOUND,
             stability_limit: BOUND,
