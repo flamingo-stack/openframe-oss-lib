@@ -40,6 +40,8 @@ class DeviceOsWiringTest {
     private static final String STREAM_FLAG = "spring.cloud.stream.enabled";
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withInitializer(context ->
+                    context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             .withBean(Connection.class, () -> mock(Connection.class))
             .withBean(ObjectMapper.class, () -> JsonMapper.builder().build())
             .withBean(NatsTopicMachineIdExtractor.class, () -> mock(NatsTopicMachineIdExtractor.class))

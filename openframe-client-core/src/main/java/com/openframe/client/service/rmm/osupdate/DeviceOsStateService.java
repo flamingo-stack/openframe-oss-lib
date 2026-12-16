@@ -58,6 +58,9 @@ public class DeviceOsStateService {
         reportedState.setOsUpdatePolicyId(storedState.getOsUpdatePolicyId());
         reportedState.setRebootPendingSince(rebootPendingSince);
         reportedState.setRestartPrompt(promptEnds ? null : restartPrompt);
+        if (restartPrompt != null && !promptEnds) {
+            osUpdateRestartPromptService.holdDeadlineRestartAgainIfOver(reportedState);
+        }
         deviceOsStateRepository.save(reportedState);
         if (promptEnds) {
             osUpdateRestartPromptService.endPrompt(reportedState.getMachineId(), restartPrompt);
