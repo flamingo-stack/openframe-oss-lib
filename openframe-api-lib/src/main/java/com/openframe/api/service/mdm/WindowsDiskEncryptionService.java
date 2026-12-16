@@ -6,6 +6,7 @@ import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.InternalException;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -27,6 +28,7 @@ import org.springframework.validation.annotation.Validated;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static com.openframe.data.document.audit.AuditAction.DISK_ENCRYPTION_UPDATE;
@@ -45,6 +47,7 @@ public class WindowsDiskEncryptionService {
     private final WindowsDiskEncryptionHosts windowsDiskEncryptionHosts;
     private final FleetMdmClientProvider fleetMdmClientProvider;
     private final TenantIdProvider tenantIdProvider;
+    private final WindowsDiskEncryptionDevices windowsDiskEncryptionDevices;
 
     public WindowsDiskEncryption getWindowsDiskEncryption() {
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy()
@@ -117,9 +120,15 @@ public class WindowsDiskEncryptionService {
         }
     }
 
-    private static WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings, List<String> organizationIds) {
+    private WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings, List<String> organizationIds) {
+        Map<DiskEncryptionState, Integer> counts = windowsDiskEncryptionDevices.countByState(organizationIds);
         return WindowsDiskEncryption.builder()
                 .organizationIds(List.copyOf(organizationIds))
+                .encrypted(counts.get(DiskEncryptionState.ENCRYPTED))
+                .encrypting(counts.get(DiskEncryptionState.ENCRYPTING))
+                .verifying(counts.get(DiskEncryptionState.VERIFYING))
+                .pending(counts.get(DiskEncryptionState.PENDING))
+                .failed(counts.get(DiskEncryptionState.FAILED))
                 .updatedAt(settings.getUpdatedAt())
                 .updatedBy(settings.getUpdatedBy())
                 .build();
