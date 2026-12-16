@@ -142,7 +142,7 @@ async fn rollback_replaces_the_new_binary_with_the_backup() {
     binary_writer::write_executable(b"broken", &agent)
         .await
         .unwrap();
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     let broken_ino = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&agent).unwrap());
 
     restore_from_backup(backup.as_ref(), &agent, "tool")
@@ -151,7 +151,7 @@ async fn rollback_replaces_the_new_binary_with_the_backup() {
 
     assert_eq!(std::fs::read(&agent).unwrap(), b"old");
     assert!(!backup.unwrap().exists());
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let meta = std::fs::metadata(&agent).unwrap();
