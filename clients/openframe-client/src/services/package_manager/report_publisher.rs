@@ -48,7 +48,6 @@ impl PackageManagerReportPublisher {
 
     pub async fn publish(&self) -> Result<()> {
         let machine_id = self.config_service.get_machine_id()?;
-        let subject = format!("machine.{}.{}", machine_id, PACKAGE_MANAGERS_SUBJECT);
 
         let console_user_present = crate::executor::console_user_present().await;
         let mut package_managers = BTreeMap::new();
@@ -89,16 +88,20 @@ impl PackageManagerReportPublisher {
             console_user_present,
             "Reporting package manager state"
         );
-        self.nats_publisher
-            .publish(
-                &subject,
-                PackageManagerReport {
-                    package_managers,
-                    dependencies,
-                    chocolatey,
-                },
-            )
-            .await
+        self.send(
+            &machine_id,
+            PackageManagerReport {
+                package_managers,
+                dependencies,
+                chocolatey,
+            },
+        )
+        .await
+    }
+
+    async fn send(&self, machine_id: &str, report: PackageManagerReport) -> Result<()> {
+        let subject = format!("machine.{}.{}", machine_id, PACKAGE_MANAGERS_SUBJECT);
+        self.nats_publisher.publish(&subject, report).await
     }
 }
 

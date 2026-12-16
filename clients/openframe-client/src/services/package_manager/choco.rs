@@ -8,7 +8,7 @@ use crate::utils::version_comparator::{parse_version, precedence};
 pub(super) const SCRIPT_PRELUDE: &str = r#"$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = $args[0]
-$choco = Join-Path $root 'bin\choco.exe'
+$choco = Join-Path $root 'choco.exe'
 
 function Invoke-Choco {
     $ErrorActionPreference = 'Continue'
@@ -24,18 +24,23 @@ const FACTS_SCRIPT: &str = r#"$trustedSids = 'S-1-5-18', 'S-1-5-32-544', 'S-1-5-
 $writeRights = 0x500C0006
 function Test-WeakAcl($path) {
     if (-not (Test-Path -LiteralPath $path)) { return $false }
-    foreach ($rule in (Get-Acl -LiteralPath $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+    $acl = Get-Acl -LiteralPath $path
+    if ($trustedSids -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value) { return $true }
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
         if ($rule.AccessControlType -ne 'Allow') { continue }
         if (($trustedSids -notcontains $rule.IdentityReference.Value) -and (([int64]$rule.FileSystemRights -band $writeRights) -ne 0)) { return $true }
     }
     return $false
 }
-$paths = @($root, $choco) + @('bin', 'extensions', 'helpers', 'hooks', 'lib', 'tools' | ForEach-Object { Join-Path $root $_ })
+$paths = @($root, $choco, (Join-Path $root 'bin\choco.exe')) + @('bin', 'config', 'extensions', 'helpers', 'hooks', 'lib', 'tools' | ForEach-Object { Join-Path $root $_ })
 $weakAcl = @($paths | Where-Object { Test-WeakAcl $_ }).Count -gt 0
 
-$signature = Get-AuthenticodeSignature -LiteralPath $choco
-if ($signature.Status -notin 'Valid', 'NotSigned', 'HashMismatch', 'NotTrusted') { exit 4 }
-$signed = ($signature.Status -eq 'Valid') -and $signature.SignerCertificate -and ($signature.SignerCertificate.Subject -like '*Chocolatey Software*')
+$signed = $true
+if (Test-Path -LiteralPath $choco) {
+    $signature = Get-AuthenticodeSignature -LiteralPath $choco
+    if ($signature.Status -notin 'Valid', 'NotSigned', 'HashMismatch', 'NotTrusted') { exit 4 }
+    $signed = ($signature.Status -eq 'Valid') -and $signature.SignerCertificate -and ($signature.SignerCertificate.Subject -like '*Chocolatey Software*')
+}
 
 $versionExit = -1
 $version = ''
@@ -317,4 +322,4 @@ fn same_dir(a: &str, b: &str) -> bool {
 
 #[cfg(test)]
 #[path = "choco_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -121,19 +121,51 @@ fn exit_codes_map_to_outcomes() {
                 reboot_required: true,
             },
         ),
-        (2, UpgradeOutcome::AlreadyLatest),
         (350, UpgradeOutcome::Busy("a reboot is pending".to_string())),
-        (
-            1604,
-            UpgradeOutcome::Busy("a reboot is pending".to_string()),
-        ),
         (
             1618,
             UpgradeOutcome::Busy("another installation is in progress".to_string()),
         ),
     ];
     for (code, expected) in cases {
-        assert_eq!(interpret(&exited(code)), expected, "exit {code}");
+        assert_eq!(interpret(&exited(code), None), expected, "exit {code}");
+    }
+}
+
+#[test]
+fn exit_2_and_1604_are_decided_by_the_version_after_the_run() {
+    let failed_with_2 = UpgradeOutcome::Failed {
+        exit_code: 2,
+        message: "choco exited 2: Chocolatey upgraded 0/1 packages. 1 packages failed.".to_string(),
+    };
+    let cases = [
+        (2, Some(ProbeState::UpToDate), UpgradeOutcome::AlreadyLatest),
+        (2, Some(ProbeState::Outdated), failed_with_2.clone()),
+        (2, None, failed_with_2),
+        (
+            1604,
+            Some(ProbeState::UpToDate),
+            UpgradeOutcome::Upgraded {
+                reboot_required: true,
+            },
+        ),
+        (
+            1604,
+            Some(ProbeState::Outdated),
+            UpgradeOutcome::Busy("a reboot is pending".to_string()),
+        ),
+        (
+            1604,
+            None,
+            UpgradeOutcome::Busy("a reboot is pending".to_string()),
+        ),
+    ];
+    for (code, after, expected) in cases {
+        assert_eq!(
+            interpret(&exited(code), after.clone()),
+            expected,
+            "exit {code} with {after:?} after the run"
+        );
     }
 }
 
@@ -143,13 +175,13 @@ fn a_timeout_fails_whatever_the_exit_code() {
         timed_out: true,
         ..exited(0)
     };
-    assert_eq!(interpret(&result), UpgradeOutcome::TimedOut);
+    assert_eq!(interpret(&result, None), UpgradeOutcome::TimedOut);
 }
 
 #[test]
 fn a_failure_names_the_code_and_the_last_line() {
     assert_eq!(
-        interpret(&exited(1)),
+        interpret(&exited(1), None),
         UpgradeOutcome::Failed {
             exit_code: 1,
             message: "choco exited 1: Chocolatey upgraded 0/1 packages. 1 packages failed."

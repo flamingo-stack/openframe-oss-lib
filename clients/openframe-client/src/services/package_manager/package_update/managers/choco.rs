@@ -25,6 +25,9 @@ ConvertTo-Json -Compress -InputObject @{ installed = $installed; upgrade = $upgr
 "#;
 
 const UPGRADE_SCRIPT: &str = r#"$ErrorActionPreference = 'Continue'
+$env:TEMP = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp'
+$env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 $global:LASTEXITCODE = 1
 & $choco upgrade $args[1] "--source=$($args[2])" -y --no-progress --fail-on-not-installed --execution-timeout=480
 exit $LASTEXITCODE
@@ -118,7 +121,13 @@ pub(super) async fn upgrade(package: &PackageRef) -> UpgradeOutcome {
         env_vars: &[],
     })
     .await;
-    interpret(&result)
+    let after = if !result.timed_out && matches!(result.retcode, NOTHING_TO_DO | INSTALL_SUSPENDED)
+    {
+        probe(package).await.ok().map(|probe| probe.state)
+    } else {
+        None
+    };
+    interpret(&result, after)
 }
 
 fn is_choco(image: &std::path::Path) -> bool {
@@ -211,25 +220,28 @@ fn version_order(a: &str, b: &str) -> Option<Ordering> {
     )
 }
 
-fn interpret(result: &ExecResult) -> UpgradeOutcome {
+fn interpret(result: &ExecResult, after: Option<ProbeState>) -> UpgradeOutcome {
     if result.timed_out {
         return UpgradeOutcome::TimedOut;
     }
-    match result.retcode {
-        0 => UpgradeOutcome::Upgraded {
+    match (result.retcode, after) {
+        (0, _) => UpgradeOutcome::Upgraded {
             reboot_required: false,
         },
-        REBOOT_REQUIRED | REBOOT_INITIATED => UpgradeOutcome::Upgraded {
+        (REBOOT_REQUIRED | REBOOT_INITIATED, _) => UpgradeOutcome::Upgraded {
             reboot_required: true,
         },
-        NOTHING_TO_DO => UpgradeOutcome::AlreadyLatest,
-        PENDING_REBOOT | INSTALL_SUSPENDED => {
+        (NOTHING_TO_DO, Some(ProbeState::UpToDate)) => UpgradeOutcome::AlreadyLatest,
+        (INSTALL_SUSPENDED, Some(ProbeState::UpToDate)) => UpgradeOutcome::Upgraded {
+            reboot_required: true,
+        },
+        (PENDING_REBOOT | INSTALL_SUSPENDED, _) => {
             UpgradeOutcome::Busy("a reboot is pending".to_string())
         }
-        MSI_INSTALL_ALREADY_RUNNING => {
+        (MSI_INSTALL_ALREADY_RUNNING, _) => {
             UpgradeOutcome::Busy("another installation is in progress".to_string())
         }
-        code => UpgradeOutcome::Failed {
+        (code, _) => UpgradeOutcome::Failed {
             exit_code: i64::from(code),
             message: format!("choco exited {code}: {}", last_line(&result.stdout)),
         },

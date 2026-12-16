@@ -30,6 +30,19 @@ fn ours(version: &str) -> Facts {
     }
 }
 
+pub(in crate::services::package_manager) fn managed_report() -> ChocoReport {
+    assess(&customer("2.7.4"))
+}
+
+pub(in crate::services::package_manager) fn weak_acl_report() -> ChocoReport {
+    assess(&Facts {
+        weak_acl: true,
+        version_exit: -1,
+        version: String::new(),
+        ..customer("")
+    })
+}
+
 fn verdict_of(facts: &Facts) -> (Status, Option<Reason>) {
     let report = assess(facts);
     (report.status, report.reason)
