@@ -215,6 +215,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     fullWidth = false,
     allowEmptySend = false,
     onMentionQueryChange,
+    onEscape,
     onValueChange,
     startIcon,
     endIcon,
@@ -600,17 +601,19 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         }
       }
 
+      // No Esc is ours while an IME composition ends: that Esc cancels the composition (WebKit fires compositionend
+      // before that keydown, so keyCode 229 is the only sign of it there).
+      const escape = e.key === 'Escape' && !isComposingRef.current && !e.nativeEvent.isComposing && e.keyCode !== 229;
+
+      // The host's layer over the input first (the `+` menu a tap opened), so one Esc closes the top thing only.
+      if (escape && onEscape?.()) {
+        e.preventDefault();
+        return;
+      }
+
       // Esc stops the reply exactly as the Stop button does, and only when it is armed: the stop endpoint answers 409
-      // with nothing running. Not while an IME composition ends (WebKit fires compositionend before that keydown, so
-      // keyCode 229 is the only sign of it there). preventDefault tells a host's own Esc (the Mingo sheet closing)
-      // that this one is taken.
-      if (
-        e.key === 'Escape' &&
-        isStopMode &&
-        !isComposingRef.current &&
-        !e.nativeEvent.isComposing &&
-        e.keyCode !== 229
-      ) {
+      // with nothing running. preventDefault tells a host's own Esc (the Mingo sheet closing) that this one is taken.
+      if (escape && isStopMode) {
         e.preventDefault();
         void handleStop();
         return;
@@ -636,6 +639,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       mentionQuery,
       applyValue,
       syncFromDom,
+      onEscape,
       isStopMode,
       handleStop,
     ],

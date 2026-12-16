@@ -84,20 +84,30 @@ public class WindowsMdmProfileReader {
     }
 
     public List<DeviceState> devicesPage(String profileId, List<WindowsProfileStatus> filter, String after, int size) {
+        return devicesPage(profileId, List.of(), filter, after, size);
+    }
+
+    public List<DeviceState> devicesPage(String profileId, List<String> organizationIds, List<WindowsProfileStatus> filter,
+                                         String after, int size) {
         validateCursor(after);
         WindowsMdmProfile profile = profiles.get(profileId);
         String afterOtherId = cursorForStatusGroup(after, OTHER_CURSOR_PREFIX);
         List<Row> rows = new ArrayList<>();
         if (afterOtherId == null && (isEmpty(filter) || filter.contains(FAILED))) {
-            rows.addAll(statuses.page(profile.getTenantId(), profileId, List.of(FAILED),
+            rows.addAll(statuses.page(profile.getTenantId(), profileId, List.of(FAILED), organizationIds,
                     cursorForStatusGroup(after, FAILED_CURSOR_PREFIX), size));
         }
         List<WindowsProfileStatus> other = otherStatuses(filter);
         int remaining = size - rows.size();
         if (remaining > 0 && !other.isEmpty()) {
-            rows.addAll(statuses.page(profile.getTenantId(), profileId, other, afterOtherId, remaining));
+            rows.addAll(statuses.page(profile.getTenantId(), profileId, other, organizationIds, afterOtherId, remaining));
         }
         return rows.stream().map(mapper::toDeviceState).toList();
+    }
+
+    public int countDevices(String profileId, List<String> organizationIds, List<WindowsProfileStatus> filter) {
+        WindowsMdmProfile profile = profiles.get(profileId);
+        return statuses.countDevices(profile.getTenantId(), profileId, filter, organizationIds);
     }
 
     public DeviceState failedDevice(String profileId, String machineId) {

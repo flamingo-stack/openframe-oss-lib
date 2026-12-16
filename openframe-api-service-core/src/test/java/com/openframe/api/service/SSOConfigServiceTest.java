@@ -3,6 +3,8 @@ package com.openframe.api.service;
 import com.openframe.api.config.SSOProperties;
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.SSOConfigResponse;
+import com.openframe.api.dto.SSODomainVerificationResponse;
+import com.openframe.api.dto.SSODomainVerificationStatus;
 import com.openframe.api.mapper.SSOConfigMapper;
 import com.openframe.api.service.processor.SSOConfigProcessor;
 import com.openframe.api.support.TestEncryption;
@@ -10,6 +12,7 @@ import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.EncryptionException;
+import com.openframe.core.sso.SsoDomainVerificationProperties;
 import com.openframe.data.document.sso.SSOConfig;
 import com.openframe.data.repository.sso.SSOConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AI_PROVIDER_KEY;
@@ -26,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,13 +41,18 @@ class SSOConfigServiceTest {
 
     private final EncryptionService encryptionService = TestEncryption.SERVICE;
     private final SSOConfigRepository repository = mock(SSOConfigRepository.class);
+    private final SsoDomainVerificationProperties domainVerificationProperties = new SsoDomainVerificationProperties();
+    private final DomainValidationService domainValidation = mock(DomainValidationService.class);
     private SSOConfigService service;
 
     @BeforeEach
     void setUp() {
-        service = new SSOConfigService(repository, encryptionService, new SSOProperties(), mock(SSOConfigProcessor.class),
-                new SSOConfigMapper(TestEncryption.tenant()), mock(DomainValidationService.class),
-                mock(EmailDomainPolicy.class));
+        SSOConfigProcessor processor = mock(SSOConfigProcessor.class);
+        SSODomainVerificationService domainVerification = new SSODomainVerificationService(
+                domainVerificationProperties, mock(DomainTxtLookup.class), repository, domainValidation, processor);
+        service = new SSOConfigService(repository, encryptionService, new SSOProperties(), processor,
+                new SSOConfigMapper(TestEncryption.tenant()), domainValidation,
+                mock(EmailDomainPolicy.class), domainVerification);
     }
 
     private void givenStoredConfig(String encryptedSecret) {
@@ -96,6 +106,83 @@ class SSOConfigServiceTest {
         assertThat(encryptionService.decrypt(stored, SSO_CONTEXT)).isEqualTo("client-secret");
         assertThatThrownBy(() -> encryptionService.decrypt(stored, EncryptionContext.forTenant("tenant-2", SSO_CLIENT_SECRET)))
                 .isInstanceOf(EncryptionException.class);
+    }
+
+    private static SSOConfigRequest requestWithDomains(String... domains) {
+        return SSOConfigRequest.builder().clientId("client-id").clientSecret("client-secret")
+                .allowedDomains(List.of(domains)).build();
+    }
+
+    @Test
+    @DisplayName("upsertConfig (new): with domain verification on, the domain is stored pending and comes back with its TXT record")
+    void upsertConfig_new_verificationOn_domainIsPending() {
+        domainVerificationProperties.setEnabled(true);
+        when(repository.findByProvider("google")).thenReturn(Optional.empty());
+        when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
+
+        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com"));
+
+        ArgumentCaptor<SSOConfig> saved = ArgumentCaptor.forClass(SSOConfig.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().effectiveDomains(true)).isEmpty();
+        assertThat(response.isDomainVerificationRequired()).isTrue();
+        assertThat(response.getDomainVerifications()).singleElement().satisfies(domain -> {
+            assertThat(domain.getStatus()).isEqualTo(SSODomainVerificationStatus.PENDING);
+            assertThat(domain.getTxtRecordName()).isEqualTo("_openframe-verify.acme.com");
+            assertThat(domain.getTxtRecordValue()).isNotBlank();
+        });
+    }
+
+    @Test
+    @DisplayName("upsertConfig (existing): with domain verification on, only the added domain is pending")
+    void upsertConfig_existing_verificationOn_addedDomainIsPending() {
+        domainVerificationProperties.setEnabled(true);
+        SSOConfig stored = new SSOConfig();
+        stored.setProvider("google");
+        stored.setAllowedDomains(List.of("acme.com"));
+        when(repository.findByProvider("google")).thenReturn(Optional.of(stored));
+        when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
+
+        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com", "new.com"));
+
+        assertThat(stored.effectiveDomains(true)).containsExactly("acme.com");
+        assertThat(response.getDomainVerifications()).extracting(SSODomainVerificationResponse::getStatus)
+                .containsExactly(SSODomainVerificationStatus.VERIFIED, SSODomainVerificationStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("upsertConfig: with domain verification on, saving does not ask whether the domain is held elsewhere")
+    void upsertConfig_verificationOn_doesNotAskWhetherDomainIsHeldElsewhere() {
+        domainVerificationProperties.setEnabled(true);
+        when(repository.findByProvider("google")).thenReturn(Optional.empty());
+        when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
+
+        service.upsertConfig("google", requestWithDomains("acme.com"));
+
+        verify(domainValidation, never()).validateExists(any());
+    }
+
+    @Test
+    @DisplayName("upsertConfig: with domain verification off, saving still refuses a domain held elsewhere")
+    void upsertConfig_verificationOff_asksWhetherDomainIsHeldElsewhere() {
+        when(repository.findByProvider("google")).thenReturn(Optional.empty());
+        when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
+
+        service.upsertConfig("google", requestWithDomains("acme.com"));
+
+        verify(domainValidation).validateExists(List.of("acme.com"));
+    }
+
+    @Test
+    @DisplayName("upsertConfig: with domain verification off, the response says so and lists no domain states")
+    void upsertConfig_verificationOff_noDomainStates() {
+        when(repository.findByProvider("google")).thenReturn(Optional.empty());
+        when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
+
+        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com"));
+
+        assertThat(response.isDomainVerificationRequired()).isFalse();
+        assertThat(response.getDomainVerifications()).isEmpty();
     }
 
     @Test

@@ -459,7 +459,8 @@ public class TicketLifecycleService {
                     .assigneeIds(filterInput.getAssigneeIds())
                     .escalatedByUser(filterInput.getEscalatedByUser())
                     .hasPendingApproval(filterInput.getHasPendingApproval())
-                    .creationSources(filterInput.getCreationSources());
+                    .creationSources(filterInput.getCreationSources())
+                    .types(filterInput.getTypes());
         }
         return builder.build();
     }

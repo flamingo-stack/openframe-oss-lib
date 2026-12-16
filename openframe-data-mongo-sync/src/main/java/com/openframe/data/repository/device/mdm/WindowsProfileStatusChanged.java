@@ -6,6 +6,7 @@ import lombok.Value;
 import java.time.Instant;
 
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
+import static com.openframe.data.repository.device.mdm.WindowsProfileStatusUpdate.binlogOrderKey;
 
 /** Reports a Windows profile delivery change for incident processing. */
 @Value
@@ -22,8 +23,11 @@ public class WindowsProfileStatusChanged {
     }
 
     private static Instant findFailureTime(WindowsProfileDeviceStatus current, Instant occurredAt) {
-        if (current.isSnapshot() || current.getStatus() != FAILED) {
+        if (current.getStatus() != FAILED) {
             return null;
+        }
+        if (current.isSnapshot()) {
+            return binlogOrderKey(current.getFailureCycleId()) == null ? null : current.getUnlinkedFailureAt();
         }
         if (current.getUnlinkedFailureAt() != null) {
             return current.getUnlinkedFailureAt();
