@@ -9,6 +9,7 @@ import {
   useEffect,
   useMemo,
   type ReactNode,
+  type FocusEvent,
   type KeyboardEvent,
   type ClipboardEvent,
   type MouseEvent,
@@ -279,20 +280,37 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   const attachmentsBlockSend = attachmentSummary?.sendBlocked ?? false;
   const hasSendableAttachments = (attachmentSummary?.messageCount ?? 0) > 0;
 
-  /** Where the caret goes the next time the editor takes focus: what an imperative write asked for while the editor
-   *  was not focused (a click in the `/` list or a picker). */
-  const pendingCaretRef = useRef<'end' | number | null>(null);
+  // A contenteditable, unlike a textarea, forgets its caret when it loses the focus, and any focus that does not come
+  // from a click into it (code, a picker or the `/` list closing, Tab) puts the caret at its start. So the editor keeps
+  // its own caret, the way a textarea does: `caretRef` is where it last was, and every such focus puts it back there.
+  const caretRef = useRef<Range | null>(null);
+  const pointerFocusRef = useRef(false);
+  const rememberCaret = useCallback(() => {
+    const el = editorRef.current;
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    if (!el || !sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+    caretRef.current = sel.getRangeAt(0).cloneRange();
+  }, []);
+  const restoreCaret = useCallback(() => {
+    const el = editorRef.current;
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    if (!el || !sel) return;
+    const saved = caretRef.current;
+    if (saved && el.contains(saved.startContainer) && el.contains(saved.endContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(saved.cloneRange());
+    } else placeCaretAtEnd(el);
+  }, []);
+  useEffect(() => {
+    const onSelectionChange = () => {
+      if (document.activeElement === editorRef.current) rememberCaret();
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => document.removeEventListener('selectionchange', onSelectionChange);
+  }, [rememberCaret]);
   const focusEditor = useCallback(() => {
     if (disabled) return;
-    const el = editorRef.current;
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    // Focusing a contenteditable from code puts the caret at its start: put it where the last write asked instead.
-    const caret = pendingCaretRef.current;
-    pendingCaretRef.current = null;
-    if (caret === null) return;
-    if (typeof caret === 'number') placeCaretAtOffset(el, caret);
-    else placeCaretAtEnd(el);
+    editorRef.current?.focus({ preventScroll: true });
   }, [disabled]);
 
   useEffect(() => {
@@ -333,23 +351,24 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   // Apply a NEW draft value to BOTH the DOM (imperative rebuild) and state. Used
   // by every imperative mutation (commit, setValue, clear, remove). Typing does
   // NOT go through here — the browser owns the DOM and we only read it back.
-  const applyValue = useCallback((next: string, caret: 'end' | number = 'end') => {
-    const el = editorRef.current;
-    if (el) {
-      rebuildDom(el, next, metaRef.current);
-      if (typeof caret === 'number') placeCaretAtOffset(el, caret);
-      else placeCaretAtEnd(el);
-      // Not focused (a row of a list or a picker was clicked): the focus that follows moves the caret to the start,
-      // so it is placed again then.
-      pendingCaretRef.current = document.activeElement === el ? null : caret;
-      setHasChips(el.querySelector('[data-token]') !== null);
-    }
-    // Advance the mirror HERE, not only on the next render: `fire` clears the
-    // draft and then reads it back within the same tick to decide whether a
-    // refused send may restore it.
-    valueRef.current = next;
-    setValue(next);
-  }, []);
+  const applyValue = useCallback(
+    (next: string, caret: 'end' | number = 'end') => {
+      const el = editorRef.current;
+      if (el) {
+        rebuildDom(el, next, metaRef.current);
+        if (typeof caret === 'number') placeCaretAtOffset(el, caret);
+        else placeCaretAtEnd(el);
+        rememberCaret();
+        setHasChips(el.querySelector('[data-token]') !== null);
+      }
+      // Advance the mirror HERE, not only on the next render: `fire` clears the
+      // draft and then reads it back within the same tick to decide whether a
+      // refused send may restore it.
+      valueRef.current = next;
+      setValue(next);
+    },
+    [rememberCaret],
+  );
 
   // ── send ──────────────────────────────────────────────────────────────────
   const fire = useCallback(
@@ -514,7 +533,34 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   );
 
   // ── the record after a command ──────────────────────────────────────────────
-  const { open: recordCommand, dismiss: dismissRecordPicker } = useRecordCommand(value, slashCommands);
+  const {
+    open: recordCommand,
+    dismiss: dismissRecordPicker,
+    reopen: reopenRecordPicker,
+  } = useRecordCommand(value, slashCommands);
+
+  // ── when the `/` list and the record picker show (the combobox rule) ─────────────────────────────────────────────
+  // Only while the focus is in the composer (the editor or one of them): leaving closes them, coming back opens them
+  // again. Esc closes one until the draft changes or the focus leaves and comes back, never just until the focus
+  // returns from the picker it closed: moving between the editor and a picker is no leave.
+  const [composerFocused, setComposerFocused] = useState(false);
+  const composerFocusedRef = useRef(false);
+  /** The draft the `/` list was closed on with Esc. */
+  const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
+  const onComposerFocus = () => {
+    if (composerFocusedRef.current) return;
+    composerFocusedRef.current = true;
+    setComposerFocused(true);
+    setSlashDismissed(null);
+    reopenRecordPicker();
+  };
+  const onComposerBlur = (e: FocusEvent<HTMLDivElement>) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && e.currentTarget.contains(next)) return;
+    composerFocusedRef.current = false;
+    setComposerFocused(false);
+  };
+  const slashOpen = composerFocused && slashPrefix !== null && slashDismissed !== value && slashSuggestions.length > 0;
   const canPickRecord = useCanPickRecords(recordCommand?.command.recordSource);
   const pickRecord = (record: PickedRecord) => {
     if (!recordCommand) return;
@@ -577,10 +623,10 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
-      if (slashSuggestions.length > 0 && slashPrefix !== null) {
+      if (slashOpen) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setSlashSuggestions([]);
+          setSlashDismissed(valueRef.current);
           return;
         }
         if (e.key === 'ArrowDown') {
@@ -644,7 +690,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     },
     [
       slashSuggestions,
-      slashPrefix,
+      slashOpen,
       highlightedIdx,
       acceptSuggestion,
       handleSubmit,
@@ -768,11 +814,11 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
           <ChatTypingIndicator size="sm" dotClassName="bg-ods-text-secondary" />
         </div>
       ) : (
-        <div className="relative" {...dropZone.handlers}>
+        <div className="relative" {...dropZone.handlers} onFocus={onComposerFocus} onBlur={onComposerBlur}>
           {attachments && openframeDropZone && <OpenFrameDropOverlay visible={dropZone.dragging} />}
           {filePicker.input}
           <SlashCommandSuggestions
-            commands={slashPrefix !== null ? slashSuggestions : []}
+            commands={slashOpen ? slashSuggestions : []}
             query={slashPrefix ?? ''}
             highlightedIdx={highlightedIdx}
             onHover={setHighlightedIdx}
@@ -780,7 +826,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
             resolveSourceIcon={slashCommands?.resolveSourceIcon}
             onAction={slashCommands?.onAction}
           />
-          {recordCommand?.command.recordSource && canPickRecord && (
+          {composerFocused && recordCommand?.command.recordSource && canPickRecord && (
             <RecordPicker
               key={recordCommand.command.id}
               command={recordCommand.command.id}
@@ -902,6 +948,12 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
                   onMouseDown={handleEditorMouseDown}
+                  onPointerDown={() => {
+                    pointerFocusRef.current = true;
+                  }}
+                  onPointerUp={() => {
+                    pointerFocusRef.current = false;
+                  }}
                   onCompositionStart={() => {
                     isComposingRef.current = true;
                   }}
@@ -909,8 +961,20 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                     isComposingRef.current = false;
                     syncFromDom();
                   }}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
+                  onFocus={() => {
+                    setFocused(true);
+                    // A click places the caret where it lands. Any other focus gets back the caret it had, once the
+                    // browser has placed its own (at the start, right after the focus events).
+                    if (pointerFocusRef.current) pointerFocusRef.current = false;
+                    else
+                      queueMicrotask(() => {
+                        if (document.activeElement === editorRef.current) restoreCaret();
+                      });
+                  }}
+                  onBlur={() => {
+                    rememberCaret();
+                    setFocused(false);
+                  }}
                   className={cn(
                     'max-h-[160px] overflow-y-auto overscroll-contain whitespace-pre-wrap break-words outline-none',
                     // While a ghost preview shows, the editor stays IN FLOW (it

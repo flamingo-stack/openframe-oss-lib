@@ -23,7 +23,7 @@ export interface RecordCommand {
 export function useRecordCommand(
   draft: string,
   slashCommands: SlashCommandsProp | undefined,
-): { open: RecordCommand | null; dismiss: () => void } {
+): { open: RecordCommand | null; dismiss: () => void; reopen: () => void } {
   const fetchCommands = slashCommands?.fetchCommands;
   const written = useMemo(() => readPlaybookCommand(draft), [draft]);
   // A space after the name is what asks for the record.
@@ -77,7 +77,9 @@ export function useRecordCommand(
   const dismiss = () => setDismissed(targetId);
   // A record already picked is its link: there is nothing left to choose.
   const open = target !== null && dismissed !== target.command.id && extractRecordLinks(target.typed).length === 0;
-  return { open: open ? target : null, dismiss };
+  /** The focus came back to the composer: a picker closed before opens again. */
+  const reopen = () => setDismissed(null);
+  return { open: open ? target : null, dismiss, reopen };
 }
 
 /** What a group's playbook takes next (`device`), from the group's own list; null while unknown or when it takes none. */
