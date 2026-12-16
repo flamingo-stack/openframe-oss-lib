@@ -17,16 +17,22 @@ import com.openframe.security.access.Level;
 import com.openframe.security.access.PrincipalType;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.StringUtils;
 
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Turns stored documents into an {@link Access}; no I/O, so the reactive resolver can share it. */
 @Slf4j
 @UtilityClass
 public class AccessMapper {
+
+    /** The role id of {@link #noAccess}; never a built-in id, never a document id. */
+    static final String NO_ROLE = "NONE";
 
     /** A person or Mingo for one; without an assignment, today's Owner or Admin with every customer. */
     public static Access.WithRole forUser(PrincipalType type, User user, RoleLookup roles) {
@@ -74,11 +80,17 @@ public class AccessMapper {
                 .orElse(template);
     }
 
-    /** A custom role's stored levels. */
+    /**
+     * A custom role's stored levels; none when the role is gone, so the person keeps signing in but can do
+     * nothing (403) instead of being signed out in a loop (401).
+     */
     private static AccessLevels customLevels(String tenantId, String roleId, RoleLookup roles) {
-        Role custom = roles.byId(tenantId, roleId)
-                .orElseThrow(() -> new AccessRefusedException("role does not exist: " + roleId));
-        return parse(custom.getLevels(), AccessLevels.none());
+        Optional<Role> custom = roles.byId(tenantId, roleId);
+        if (custom.isEmpty()) {
+            log.error("Role {} of tenant {} does not exist; its holders get no access", roleId, tenantId);
+            return AccessLevels.none();
+        }
+        return parse(custom.get().getLevels(), AccessLevels.none());
     }
 
     /** Stored area and level names laid over {@code base}. */
@@ -119,14 +131,38 @@ public class AccessMapper {
         return scope == null || scope.getType() == null || scope.getType() == ScopeType.ALL;
     }
 
+    /**
+     * Without an assignment, exactly what the {@code roles} field grants today: Owner, Admin, or nothing (today
+     * the gateway refuses a person with neither).
+     */
     private static Access.WithRole legacy(PrincipalType type, User user) {
-        BuiltInRole role = user.getRoles().contains(UserRole.OWNER) ? BuiltInRole.OWNER : BuiltInRole.ADMIN;
+        List<UserRole> stored = user.getRoles() == null ? List.of() : user.getRoles();
+        if (stored.contains(UserRole.OWNER)) {
+            return builtIn(type, BuiltInRole.OWNER);
+        }
+        if (stored.contains(UserRole.ADMIN)) {
+            return builtIn(type, BuiltInRole.ADMIN);
+        }
+        log.warn("User {} has neither an assignment nor a legacy role; no access", user.getId());
+        return noAccess(type);
+    }
+
+    private static Access.WithRole builtIn(PrincipalType type, BuiltInRole role) {
         return new Access.WithRole(type, role.getId(), role.getTemplateLevels(), CustomerScope.allCustomers());
+    }
+
+    /** Signed in, nothing granted: no levels and no customers. */
+    static Access.WithRole noAccess(PrincipalType type) {
+        return new Access.WithRole(type, NO_ROLE, AccessLevels.none(), CustomerScope.of(Set.of()));
     }
 
     private static Access.WithRole withRole(PrincipalType type, String tenantId, AccessAssignment assignment,
                                             RoleLookup roles) {
         String roleId = assignment.getRoleId();
+        if (!StringUtils.hasText(roleId)) {
+            log.error("An assignment in tenant {} names no role; no access", tenantId);
+            return noAccess(type);
+        }
         AccessLevels levels = levelsOf(tenantId, roleId, roles);
         boolean locked = BuiltInRole.byId(roleId).map(BuiltInRole::isLocked).orElse(false);
         CustomerScope scope = locked ? CustomerScope.allCustomers() : scopeOf(assignment.getScope());
