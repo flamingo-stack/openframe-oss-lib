@@ -92,15 +92,25 @@ public class WindowsMdmProfileReader {
     }
 
     public List<DeviceState> devicesPage(String profileId, List<WindowsProfileStatus> filter, String after, int size) {
+        return devicesPage(profileId, List.of(), filter, after, size);
+    }
+
+    public List<DeviceState> devicesPage(String profileId, List<String> organizationIds, List<WindowsProfileStatus> filter,
+                                         String after, int size) {
         validateCursor(after);
         WindowsMdmProfile profile = profiles.get(profileId);
         String tenantId = profile.getTenantId();
         List<WindowsProfileStatus> failed = failedStatuses(filter);
         List<WindowsProfileStatus> others = otherStatuses(filter);
         List<Row> rows = FailedFirstPages.read(after, size,
-                (afterId, rowLimit) -> group(tenantId, profileId, failed, afterId, rowLimit),
-                (afterId, rowLimit) -> group(tenantId, profileId, others, afterId, rowLimit));
+                (afterId, rowLimit) -> group(tenantId, profileId, failed, organizationIds, afterId, rowLimit),
+                (afterId, rowLimit) -> group(tenantId, profileId, others, organizationIds, afterId, rowLimit));
         return rows.stream().map(mapper::toDeviceState).toList();
+    }
+
+    public int countDevices(String profileId, List<String> organizationIds, List<WindowsProfileStatus> filter) {
+        WindowsMdmProfile profile = profiles.get(profileId);
+        return statuses.countDevices(profile.getTenantId(), profileId, filter, organizationIds);
     }
 
     public DeviceState failedDevice(String profileId, String machineId) {
@@ -144,12 +154,12 @@ public class WindowsMdmProfileReader {
         return new ProfileListRow(mapper.toProfile(row.profile(), row.counts()), row.profile().getNameKey());
     }
 
-    private List<Row> group(String tenantId, String profileId, List<WindowsProfileStatus> group, String afterMachineId,
-                            int size) {
+    private List<Row> group(String tenantId, String profileId, List<WindowsProfileStatus> group,
+                            List<String> organizationIds, String afterMachineId, int size) {
         if (group.isEmpty()) {
             return List.of();
         }
-        return statuses.page(tenantId, profileId, group, afterMachineId, size);
+        return statuses.page(tenantId, profileId, group, organizationIds, afterMachineId, size);
     }
 
     private static List<WindowsProfileStatus> failedStatuses(List<WindowsProfileStatus> filter) {

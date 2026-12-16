@@ -161,7 +161,7 @@ describe('a chip offers what its card offers', () => {
       ),
     );
     expect(await menuRows('Actions for Patch policies')).toEqual(['Ask Mingo', 'Open Details', 'Open in ClickUp']);
-    expect(screen.getByRole('link', { name: /Open in ClickUp/ })).toHaveAttribute('href', ROADMAP_ROW.clickupUrl);
+    expect(screen.getByRole('menuitem', { name: /Open in ClickUp/ })).toHaveAttribute('href', ROADMAP_ROW.clickupUrl);
     fireEvent.click(screen.getByRole('menuitem', { name: /Ask Mingo/ }));
     expect(onDiscuss).toHaveBeenCalledWith(expect.objectContaining({ type: 'roadmap_item', id: '86ad3qvv5' }));
   });
@@ -179,7 +179,7 @@ describe('a chip offers what its card offers', () => {
       ),
     );
     expect(await menuRows('Roadmap actions')).toEqual(['Ask Mingo', 'Open Details', 'Open in ClickUp']);
-    expect(screen.getByRole('link', { name: /Open in ClickUp/ })).toHaveAttribute('href', ROADMAP_ROW.clickupUrl);
+    expect(screen.getByRole('menuitem', { name: /Open in ClickUp/ })).toHaveAttribute('href', ROADMAP_ROW.clickupUrl);
   });
 
   it('a chip whose row has no ClickUp address offers no ClickUp row', async () => {

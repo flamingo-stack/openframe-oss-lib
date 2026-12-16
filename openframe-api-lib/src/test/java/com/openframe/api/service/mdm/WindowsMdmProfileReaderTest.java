@@ -34,6 +34,7 @@ import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFY
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -143,8 +144,8 @@ class WindowsMdmProfileReaderTest {
         Row failed = row("Wi-Fi");
         Row verified = row("VPN");
         when(profiles.get(PROFILE_ID)).thenReturn(profile());
-        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), "", 2)).thenReturn(List.of(failed));
-        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED, VERIFYING, PENDING), "", 1))
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), List.of(), "", 2)).thenReturn(List.of(failed));
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED, VERIFYING, PENDING), List.of(), "", 1))
                 .thenReturn(List.of(verified));
         DeviceState failedState = new DeviceState(PROFILE_ID, null, FAILED, null, REQUIRED_AT);
         DeviceState verifiedState = new DeviceState(PROFILE_ID, null, VERIFIED, null, REQUIRED_AT);
@@ -163,7 +164,7 @@ class WindowsMdmProfileReaderTest {
         // setup
         Row failed = row("Wi-Fi");
         when(profiles.get(PROFILE_ID)).thenReturn(profile());
-        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), "pc-0", 1)).thenReturn(List.of(failed));
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), List.of(), "pc-0", 1)).thenReturn(List.of(failed));
         DeviceState failedState = new DeviceState(PROFILE_ID, null, FAILED, null, REQUIRED_AT);
         when(mapper.toDeviceState(failed)).thenReturn(failedState);
 
@@ -173,49 +174,49 @@ class WindowsMdmProfileReaderTest {
         // verifications
         assertThat(page).containsExactly(failedState);
         verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(VERIFIED, VERIFYING, PENDING)),
-                anyString(), anyInt());
+                anyList(), anyString(), anyInt());
     }
 
     @Test
     void devicesPage_cursorPastTheFailedPcs_readsOnlyTheOthersAfterIt() {
         // setup
         when(profiles.get(PROFILE_ID)).thenReturn(profile());
-        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED, VERIFYING, PENDING), "pc-5", 3)).thenReturn(List.of());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED, VERIFYING, PENDING), List.of(), "pc-5", 3)).thenReturn(List.of());
 
         // execution
         List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(), FailedFirstCursor.of(false, "pc-5"), 3);
 
         // verifications
         assertThat(page).isEmpty();
-        verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(FAILED)), anyString(), anyInt());
+        verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(FAILED)), anyList(), anyString(), anyInt());
     }
 
     @Test
     void devicesPage_filterWithoutFailed_skipsTheFailedGroup() {
         // setup
         when(profiles.get(PROFILE_ID)).thenReturn(profile());
-        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED), "", 3)).thenReturn(List.of());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(VERIFIED), List.of(), "", 3)).thenReturn(List.of());
 
         // execution
         List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(VERIFIED), null, 3);
 
         // verifications
         assertThat(page).isEmpty();
-        verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(FAILED)), anyString(), anyInt());
+        verify(statuses, never()).page(eq(TENANT_ID), eq(PROFILE_ID), eq(List.of(FAILED)), anyList(), anyString(), anyInt());
     }
 
     @Test
     void devicesPage_onlyFailedRequested_readsNoOtherGroup() {
         // setup
         when(profiles.get(PROFILE_ID)).thenReturn(profile());
-        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), "", 3)).thenReturn(List.of());
+        when(statuses.page(TENANT_ID, PROFILE_ID, List.of(FAILED), List.of(), "", 3)).thenReturn(List.of());
 
         // execution
         List<DeviceState> page = reader.devicesPage(PROFILE_ID, List.of(FAILED), null, 3);
 
         // verifications
         assertThat(page).isEmpty();
-        verify(statuses).page(TENANT_ID, PROFILE_ID, List.of(FAILED), "", 3);
+        verify(statuses).page(TENANT_ID, PROFILE_ID, List.of(FAILED), List.of(), "", 3);
         verifyNoMoreInteractions(statuses);
     }
 

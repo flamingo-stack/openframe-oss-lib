@@ -9,9 +9,13 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile.PendingAssignment;
+import com.openframe.data.document.device.mdm.WindowsProfileStatus;
 import com.openframe.data.repository.device.mdm.WindowsMdmProfileStore;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository.StatusRepairCandidate;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import com.openframe.sdk.fleetmdm.FleetMdmClient.WindowsProfileHostStatus;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +42,10 @@ import static com.openframe.data.document.audit.AuditAction.WINDOWS_MDM_PROFILE_
 import static com.openframe.data.document.device.mdm.WindowsMdmProfile.State.ACTIVE;
 import static com.openframe.data.document.device.mdm.WindowsMdmProfile.State.CREATING;
 import static com.openframe.data.document.device.mdm.WindowsMdmProfile.State.DELETING;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -55,6 +63,7 @@ public class WindowsMdmProfileService {
     private static final int MAX_NAME_LENGTH = 255;
     private static final String APPROVAL_SCOPE_CHANGED =
             "The Windows profile customer scope has changed or was not recorded. Request a new approval.";
+    private static final List<WindowsProfileStatus> REPAIRABLE_STATUSES = List.of(VERIFYING, VERIFIED, FAILED);
     private final WindowsMdmProfileStore store;
     private final WindowsProfileTargetResolver targets;
     private final FleetMdmClientProvider fleetProvider;
@@ -62,6 +71,7 @@ public class WindowsMdmProfileService {
     private final WindowsProfilePayloadValidator payloadValidator;
     private final WindowsProfileTicketRuleValidator ticketRules;
     private final WindowsMdmProfileReservationMapper mapper;
+    private final WindowsProfileDeviceStatusRepository deviceStatuses;
 
     public List<WindowsMdmProfile> list() {
         return store.active(tenants.getTenantId());
@@ -413,6 +423,26 @@ public class WindowsMdmProfileService {
         } else {
             completeAssignment(profile, pending);
         }
+        reconcilePendingStatuses(profile);
+    }
+
+    private void reconcilePendingStatuses(WindowsMdmProfile profile) {
+        String tenant = profile.getTenantId();
+        String profileId = profile.getId();
+        List<StatusRepairCandidate> candidates = deviceStatuses
+                .findByTenantIdAndProfileUuidAndRemovedFalseAndStatusIn(tenant, profileId, REPAIRABLE_STATUSES).stream()
+                .filter(row -> row.version() != null)
+                .toList();
+        if (candidates.isEmpty()) {
+            return;
+        }
+        Map<Long, Boolean> pendingByHost = fleetProvider.client().getWindowsProfileStatuses(profileId).stream()
+                .collect(Collectors.toMap(WindowsProfileHostStatus::hostId,
+                        host -> PENDING.name().equalsIgnoreCase(host.status()), Boolean::logicalAnd));
+        candidates.stream()
+                .filter(row -> Boolean.TRUE.equals(pendingByHost.get(row.fleetHostId())))
+                .forEach(row -> deviceStatuses.updateStatusAndClearDetailIfUnchanged(row.id(), tenant, profileId,
+                        row.version(), PENDING));
     }
 
     private void recoverCreate(WindowsMdmProfile profile) {
