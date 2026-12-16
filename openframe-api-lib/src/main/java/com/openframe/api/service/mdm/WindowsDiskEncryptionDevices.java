@@ -10,9 +10,7 @@ import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.api.service.shared.FailedFirstPages;
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.repository.device.mdm.DiskEncryptionDeviceRepository;
-import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.mdm.DiskEncryptionStates;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +42,6 @@ public class WindowsDiskEncryptionDevices {
     private static final List<DiskEncryptionState> COUNTED = List.of(ENCRYPTED, ENCRYPTING, VERIFYING, PENDING, FAILED);
 
     private final DiskEncryptionDeviceRepository deviceRepository;
-    private final WindowsDiskEncryptionSettingsRepository settingsRepository;
     private final DiskEncryptionOrganizations diskEncryptionOrganizations;
     private final DeviceMdmResponseMapper deviceMdmResponseMapper;
     private final CursorPageAssembler cursorPageAssembler;
@@ -58,13 +55,8 @@ public class WindowsDiskEncryptionDevices {
         String tenantId = tenantIdProvider.getTenantId();
         Set<String> organizations = organizationsOf(organizationIds);
         Set<DiskEncryptionState> requested = statesOf(states);
-        Set<DiskEncryptionState> failed = EnumSet.copyOf(requested);
-        failed.retainAll(Set.of(FAILED));
-        Set<DiskEncryptionState> others = EnumSet.copyOf(requested);
-        others.remove(FAILED);
-        List<DiskEncryptionDeviceStatus> fetched = FailedFirstPages.read(position, size + 1,
-                (afterId, rows) -> group(tenantId, organizations, failed, afterId, rows),
-                (afterId, rows) -> group(tenantId, organizations, others, afterId, rows));
+        List<DiskEncryptionDeviceStatus> fetched = FailedFirstPages.read(position, size + 1, requested, FAILED,
+                (group, afterId, rows) -> group(tenantId, organizations, group, afterId, rows));
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(size).cursor(position).build();
         Function<DiskEncryptionDeviceStatus, DiskEncryptionDeviceStatus> asIs = Function.identity();
         GenericQueryResult<DiskEncryptionDeviceStatus> page = cursorPageAssembler.toPage(fetched, pagination, asIs,
@@ -94,19 +86,13 @@ public class WindowsDiskEncryptionDevices {
     }
 
     private List<DiskEncryptionDeviceStatus> group(String tenantId, Set<String> organizations,
-                                                   Set<DiskEncryptionState> states, String afterMachineId, int rows) {
-        if (states.isEmpty()) {
-            return List.of();
-        }
+                                                   List<DiskEncryptionState> states, String afterMachineId, int rows) {
         List<Machine> machines = deviceRepository.page(tenantId, organizations, states, afterMachineId, rows);
         return machines.stream().map(deviceMdmResponseMapper::toDiskEncryptionDeviceStatus).toList();
     }
 
     private Set<String> organizationsOf(List<String> filter) {
-        List<String> saved = settingsRepository.findFirstBy()
-                .map(WindowsDiskEncryptionSettings::getOrganizationIds)
-                .orElseGet(List::of);
-        Set<String> required = new LinkedHashSet<>(diskEncryptionOrganizations.notDeleted(saved));
+        Set<String> required = new LinkedHashSet<>(diskEncryptionOrganizations.selected());
         if (!isEmpty(filter)) {
             required.retainAll(Set.copyOf(filter));
         }

@@ -73,7 +73,7 @@ class WindowsDiskEncryptionServiceTest {
     @BeforeEach
     void setUp() {
         service = new WindowsDiskEncryptionService(settingsRepository,
-                new DiskEncryptionOrganizations(organizationRepository, deviceRepository, tenantIdProvider),
+                new DiskEncryptionOrganizations(organizationRepository, deviceRepository, settingsRepository, tenantIdProvider),
                 windowsDiskEncryptionHosts, fleetMdmClientProvider, tenantIdProvider, windowsDiskEncryptionDevices);
     }
 

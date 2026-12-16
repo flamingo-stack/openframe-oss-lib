@@ -48,7 +48,7 @@ public class WindowsMdmProfileReader {
     public static final String INVALID_DEVICE_CURSOR = "Invalid MDM profile device cursor";
     static final String DISK_ENCRYPTION_PROFILE = "Disk encryption";
 
-    private static final List<WindowsProfileStatus> OTHER_STATUSES = List.of(VERIFIED, VERIFYING, PENDING);
+    private static final List<WindowsProfileStatus> DEVICE_STATUSES = List.of(FAILED, VERIFIED, VERIFYING, PENDING);
     private static final Map<DiskEncryptionState, WindowsProfileStatus> DISK_ENCRYPTION_PROFILE_STATUS = Map.of(
             DiskEncryptionState.ENCRYPTED, VERIFIED,
             DiskEncryptionState.VERIFYING, VERIFYING,
@@ -100,11 +100,10 @@ public class WindowsMdmProfileReader {
         validateCursor(after);
         WindowsMdmProfile profile = profiles.get(profileId);
         String tenantId = profile.getTenantId();
-        List<WindowsProfileStatus> failed = failedStatuses(filter);
-        List<WindowsProfileStatus> others = otherStatuses(filter);
-        List<Row> rows = FailedFirstPages.read(after, size,
-                (afterId, rowLimit) -> group(tenantId, profileId, failed, organizationIds, afterId, rowLimit),
-                (afterId, rowLimit) -> group(tenantId, profileId, others, organizationIds, afterId, rowLimit));
+        List<WindowsProfileStatus> requested = isEmpty(filter) ? DEVICE_STATUSES : filter;
+        List<Row> rows = FailedFirstPages.read(after, size, requested, FAILED,
+                (group, afterId, rowLimit) -> statuses.page(tenantId, profileId, group, organizationIds, afterId,
+                        rowLimit));
         return rows.stream().map(mapper::toDeviceState).toList();
     }
 
@@ -152,28 +151,6 @@ public class WindowsMdmProfileReader {
 
     private ProfileListRow toProfileListRow(CountedProfile row) {
         return new ProfileListRow(mapper.toProfile(row.profile(), row.counts()), row.profile().getNameKey());
-    }
-
-    private List<Row> group(String tenantId, String profileId, List<WindowsProfileStatus> group,
-                            List<String> organizationIds, String afterMachineId, int size) {
-        if (group.isEmpty()) {
-            return List.of();
-        }
-        return statuses.page(tenantId, profileId, group, organizationIds, afterMachineId, size);
-    }
-
-    private static List<WindowsProfileStatus> failedStatuses(List<WindowsProfileStatus> filter) {
-        if (isEmpty(filter) || filter.contains(FAILED)) {
-            return List.of(FAILED);
-        }
-        return List.of();
-    }
-
-    private static List<WindowsProfileStatus> otherStatuses(List<WindowsProfileStatus> filter) {
-        if (isEmpty(filter)) {
-            return OTHER_STATUSES;
-        }
-        return filter.stream().filter(status -> status != FAILED).toList();
     }
 
     private static void validateCursor(String cursor) {

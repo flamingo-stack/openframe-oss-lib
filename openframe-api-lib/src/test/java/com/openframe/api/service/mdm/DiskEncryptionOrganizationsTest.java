@@ -2,10 +2,12 @@ package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.device.DiskEncryptionState;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
-import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.repository.device.mdm.DiskEncryptionDeviceRepository;
+import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.mdm.DiskEncryptionStates;
@@ -17,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +37,7 @@ class DiskEncryptionOrganizationsTest {
 
     @Mock private OrganizationRepository organizationRepository;
     @Mock private DiskEncryptionDeviceRepository deviceRepository;
+    @Mock private WindowsDiskEncryptionSettingsRepository settingsRepository;
     @Mock private TenantIdProvider tenantIdProvider;
 
     @InjectMocks
@@ -140,6 +144,37 @@ class DiskEncryptionOrganizationsTest {
         assertThatThrownBy(() -> organizations.required(List.of(NORTHWIND, "org-unknown"), List.of()))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Not an active organization of the workspace: org-unknown");
+    }
+
+    @Test
+    void selected_savedOrganizations_deletedOnesLeftOut() {
+        // setup
+        WindowsDiskEncryptionSettings settings = WindowsDiskEncryptionSettings.builder()
+                .organizationIds(List.of(NORTHWIND, HARBOR)).build();
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings));
+        Organization deleted = organization(HARBOR, "Harbor");
+        deleted.setStatus(OrganizationStatus.DELETED);
+        when(organizationRepository.findByOrganizationIdIn(anySet()))
+                .thenReturn(List.of(organization(NORTHWIND, "Northwind"), deleted));
+
+        // execution
+        List<String> result = organizations.selected();
+
+        // verifications
+        assertThat(result).containsExactly(NORTHWIND);
+    }
+
+    @Test
+    void selected_nothingSaved_noOrganizations() {
+        // setup
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.empty());
+
+        // execution
+        List<String> result = organizations.selected();
+
+        // verifications
+        assertThat(result).isEmpty();
+        verifyNoInteractions(organizationRepository);
     }
 
     @Test

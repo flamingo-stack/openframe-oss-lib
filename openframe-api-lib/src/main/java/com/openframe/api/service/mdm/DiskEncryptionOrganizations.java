@@ -3,8 +3,10 @@ package com.openframe.api.service.mdm;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.DiskEncryptionState;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.device.mdm.DiskEncryptionDeviceRepository;
+import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.mdm.DiskEncryptionStates;
@@ -33,6 +35,7 @@ public class DiskEncryptionOrganizations {
 
     private final OrganizationRepository organizationRepository;
     private final DiskEncryptionDeviceRepository deviceRepository;
+    private final WindowsDiskEncryptionSettingsRepository settingsRepository;
     private final TenantIdProvider tenantIdProvider;
 
     public List<DiskEncryptionOrganization> list(Collection<String> requiredOrganizationIds) {
@@ -72,6 +75,13 @@ public class DiskEncryptionOrganizations {
         requested.stream().filter(id -> has(organizations, id, not(Organization::isDeleted))).forEach(required::add);
         saved.stream().filter(id -> has(organizations, id, Organization::isArchived)).forEach(required::add);
         return required;
+    }
+
+    public List<String> selected() {
+        List<String> saved = settingsRepository.findFirstBy()
+                .map(WindowsDiskEncryptionSettings::getOrganizationIds)
+                .orElseGet(List::of);
+        return notDeleted(saved);
     }
 
     public List<String> notDeleted(List<String> organizationIds) {

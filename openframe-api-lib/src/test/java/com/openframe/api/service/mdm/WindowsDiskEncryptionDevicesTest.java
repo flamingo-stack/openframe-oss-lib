@@ -60,7 +60,7 @@ class WindowsDiskEncryptionDevicesTest {
     private static final String HARBOR = "org-harbor";
     private static final String DELETED = "org-deleted";
     private static final Set<String> REQUIRED = Set.of(NORTHWIND, HARBOR);
-    private static final Set<DiskEncryptionState> OTHERS = Set.of(ENCRYPTED, DiskEncryptionState.ENCRYPTING,
+    private static final List<DiskEncryptionState> OTHERS = List.of(ENCRYPTED, DiskEncryptionState.ENCRYPTING,
             DiskEncryptionState.VERIFYING, PENDING, DiskEncryptionState.NOT_REQUIRED);
 
     @Mock private DiskEncryptionDeviceRepository deviceRepository;
@@ -73,8 +73,8 @@ class WindowsDiskEncryptionDevicesTest {
     @BeforeEach
     void setUp() {
         DiskEncryptionOrganizations organizations = new DiskEncryptionOrganizations(organizationRepository,
-                deviceRepository, tenantIdProvider);
-        devices = new WindowsDiskEncryptionDevices(deviceRepository, settingsRepository, organizations,
+                deviceRepository, settingsRepository, tenantIdProvider);
+        devices = new WindowsDiskEncryptionDevices(deviceRepository, organizations,
                 new DeviceMdmResponseMapper(), new CursorPageAssembler(), tenantIdProvider);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         WindowsDiskEncryptionSettings settings = WindowsDiskEncryptionSettings.builder()
@@ -90,7 +90,7 @@ class WindowsDiskEncryptionDevicesTest {
         // setup
         Machine failed = machine("m-9", failed());
         Machine encrypted = machine("m-1", encrypted());
-        when(deviceRepository.page(TENANT_ID, REQUIRED, Set.of(FAILED), "", 3)).thenReturn(List.of(failed));
+        when(deviceRepository.page(TENANT_ID, REQUIRED, List.of(FAILED), "", 3)).thenReturn(List.of(failed));
         when(deviceRepository.page(TENANT_ID, REQUIRED, OTHERS, "", 2)).thenReturn(List.of(encrypted));
         when(deviceRepository.count(TENANT_ID, REQUIRED, DiskEncryptionStates.IN_MDM)).thenReturn(2L);
 
@@ -113,7 +113,7 @@ class WindowsDiskEncryptionDevicesTest {
     @Test
     void page_moreThanAPage_hasNextPageAndKeepsOnlyThePage() {
         // setup
-        when(deviceRepository.page(TENANT_ID, REQUIRED, Set.of(FAILED), "", 2))
+        when(deviceRepository.page(TENANT_ID, REQUIRED, List.of(FAILED), "", 2))
                 .thenReturn(List.of(machine("m-1", failed()), machine("m-2", failed())));
 
         // execution
@@ -144,7 +144,7 @@ class WindowsDiskEncryptionDevicesTest {
     void page_cursorInTheFailedGroup_continuesTheFailedPcsThenStartsTheOthers() {
         // setup
         String after = CursorCodec.encode("0:m-4");
-        when(deviceRepository.page(TENANT_ID, REQUIRED, Set.of(FAILED), "m-4", 51)).thenReturn(List.of());
+        when(deviceRepository.page(TENANT_ID, REQUIRED, List.of(FAILED), "m-4", 51)).thenReturn(List.of());
 
         // execution
         devices.page(null, null, null, after);
@@ -159,7 +159,7 @@ class WindowsDiskEncryptionDevicesTest {
         devices.page(List.of(HARBOR, "org-not-required"), List.of(PENDING, DiskEncryptionState.NOT_MANAGED), 10, null);
 
         // verifications
-        verify(deviceRepository).page(TENANT_ID, Set.of(HARBOR), Set.of(PENDING), "", 11);
+        verify(deviceRepository).page(TENANT_ID, Set.of(HARBOR), List.of(PENDING), "", 11);
         verify(deviceRepository).count(TENANT_ID, Set.of(HARBOR), Set.of(PENDING));
         verify(deviceRepository, never()).page(eq(TENANT_ID), any(), eq(Set.of(FAILED)), anyString(), anyInt());
     }
@@ -183,8 +183,8 @@ class WindowsDiskEncryptionDevicesTest {
         devices.page(null, null, 1, null);
 
         // verifications
-        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), "", CursorPaginationCriteria.MAX_PAGE_SIZE + 1);
-        verify(deviceRepository).page(TENANT_ID, REQUIRED, Set.of(FAILED), "", 2);
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, List.of(FAILED), "", CursorPaginationCriteria.MAX_PAGE_SIZE + 1);
+        verify(deviceRepository).page(TENANT_ID, REQUIRED, List.of(FAILED), "", 2);
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.openframe.core.exception.BadRequestException;
 import lombok.experimental.UtilityClass;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 /** Pages a list of PCs that shows the failed ones first: two groups, each ordered by machine id. */
@@ -17,8 +18,8 @@ public class FailedFirstPages {
     private static final String PAGE_SIZE_RANGE = "Request between %d and %d %s";
 
     @FunctionalInterface
-    public interface Group<T> {
-        List<T> read(String afterMachineId, int size);
+    public interface Group<S, T> {
+        List<T> read(List<S> states, String afterMachineId, int size);
     }
 
     public static String position(String after, String invalidCursorMessage) {
@@ -50,17 +51,27 @@ public class FailedFirstPages {
         return CursorCodec.encode(position);
     }
 
-    public static <T> List<T> read(String position, int size, Group<T> failed, Group<T> others) {
+    public static <S, T> List<T> read(String position, int size, Collection<S> states, S failedState,
+                                      Group<S, T> group) {
+        List<S> failed = states.contains(failedState) ? List.of(failedState) : List.of();
+        List<S> others = states.stream().filter(state -> !failedState.equals(state)).toList();
         List<T> rows = new ArrayList<>();
         if (!FailedFirstCursor.isPastFailed(position)) {
             String afterFailedId = FailedFirstCursor.afterFailed(position);
-            rows.addAll(failed.read(afterFailedId, size));
+            rows.addAll(readGroup(group, failed, afterFailedId, size));
         }
         int remaining = size - rows.size();
         if (remaining > 0) {
             String afterOtherId = FailedFirstCursor.afterOther(position);
-            rows.addAll(others.read(afterOtherId, remaining));
+            rows.addAll(readGroup(group, others, afterOtherId, remaining));
         }
         return rows;
+    }
+
+    private static <S, T> List<T> readGroup(Group<S, T> group, List<S> states, String afterMachineId, int size) {
+        if (states.isEmpty()) {
+            return List.of();
+        }
+        return group.read(states, afterMachineId, size);
     }
 }

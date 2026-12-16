@@ -14,13 +14,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FailedFirstPagesTest {
 
     private static final String INVALID = "Invalid cursor";
+    private static final String FAILED = "FAILED";
+    private static final String OTHER = "OTHER";
+    private static final List<String> BOTH = List.of(FAILED, OTHER);
 
     private final List<String> reads = new ArrayList<>();
 
     @Test
     void read_fromStart_failedPcsFirstThenTheOthersUpToTheSize() {
         // execution
-        List<String> rows = FailedFirstPages.read("", 3, group("failed", "f-1"), group("other", "o-1", "o-2"));
+        List<String> rows = FailedFirstPages.read("", 3, BOTH, FAILED, groups(List.of("f-1"), List.of("o-1", "o-2")));
 
         // verifications
         assertThat(rows).containsExactly("f-1", "o-1", "o-2");
@@ -30,7 +33,7 @@ class FailedFirstPagesTest {
     @Test
     void read_failedPcsFillThePage_othersNotRead() {
         // execution
-        List<String> rows = FailedFirstPages.read(null, 2, group("failed", "f-1", "f-2"), group("other", "o-1"));
+        List<String> rows = FailedFirstPages.read(null, 2, BOTH, FAILED, groups(List.of("f-1", "f-2"), List.of("o-1")));
 
         // verifications
         assertThat(rows).containsExactly("f-1", "f-2");
@@ -40,7 +43,7 @@ class FailedFirstPagesTest {
     @Test
     void read_positionInTheFailedGroup_continuesItThenStartsTheOthers() {
         // execution
-        FailedFirstPages.read("0:f-1", 2, group("failed"), group("other", "o-1"));
+        FailedFirstPages.read("0:f-1", 2, BOTH, FAILED, groups(List.of(), List.of("o-1")));
 
         // verifications
         assertThat(reads).containsExactly("failed after 'f-1' size 2", "other after '' size 2");
@@ -49,11 +52,31 @@ class FailedFirstPagesTest {
     @Test
     void read_positionInTheOtherGroup_skipsTheFailedPcs() {
         // execution
-        List<String> rows = FailedFirstPages.read("1:o-1", 2, group("failed", "f-1"), group("other", "o-2"));
+        List<String> rows = FailedFirstPages.read("1:o-1", 2, BOTH, FAILED, groups(List.of("f-1"), List.of("o-2")));
 
         // verifications
         assertThat(rows).containsExactly("o-2");
         assertThat(reads).containsExactly("other after 'o-1' size 2");
+    }
+
+    @Test
+    void read_failedStateNotRequested_failedGroupNotRead() {
+        // execution
+        List<String> rows = FailedFirstPages.read("", 2, List.of(OTHER), FAILED, groups(List.of("f-1"), List.of("o-1")));
+
+        // verifications
+        assertThat(rows).containsExactly("o-1");
+        assertThat(reads).containsExactly("other after '' size 2");
+    }
+
+    @Test
+    void read_onlyFailedRequested_otherGroupNotRead() {
+        // execution
+        List<String> rows = FailedFirstPages.read("", 2, List.of(FAILED), FAILED, groups(List.of("f-1"), List.of("o-1")));
+
+        // verifications
+        assertThat(rows).containsExactly("f-1");
+        assertThat(reads).containsExactly("failed after '' size 2");
     }
 
     @Test
@@ -110,10 +133,13 @@ class FailedFirstPagesTest {
                 .isInstanceOf(BadRequestException.class).hasMessage("Request between 1 and 100 profile devices");
     }
 
-    private FailedFirstPages.Group<String> group(String name, String... rows) {
-        return (afterMachineId, size) -> {
+    private FailedFirstPages.Group<String, String> groups(List<String> failedRows, List<String> otherRows) {
+        return (states, afterMachineId, size) -> {
+            boolean failedGroup = states.contains(FAILED);
+            String name = failedGroup ? "failed" : "other";
             reads.add(name + " after '" + afterMachineId + "' size " + size);
-            return List.of(rows).subList(0, Math.min(size, rows.length));
+            List<String> rows = failedGroup ? failedRows : otherRows;
+            return rows.subList(0, Math.min(size, rows.size()));
         };
     }
 }
