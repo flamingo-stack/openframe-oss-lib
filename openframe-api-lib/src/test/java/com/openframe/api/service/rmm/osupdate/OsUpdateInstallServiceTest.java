@@ -156,10 +156,6 @@ class OsUpdateInstallServiceTest {
         Policy osUpdateInstallPolicy = new Policy();
         osUpdateInstallPolicy.setReconnectWindowSeconds(RECONNECT_WINDOW_SECONDS);
         lenient().when(deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL)).thenReturn(osUpdateInstallPolicy);
-        lenient().when(machineRepository.findMachineIdsByMachineIdInAndStatusIn(anyCollection(), eq(DeviceStatus.CONNECTED)))
-                .thenAnswer(invocation -> invocation.<Set<String>>getArgument(0).stream()
-                        .map(machineId -> (MachineIdView) () -> machineId)
-                        .toList());
     }
 
     @Test
@@ -245,6 +241,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(FAILED_STATUS_NAMES, TENANT_ID))
                 .thenReturn(List.of(failedOnTheMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -269,6 +266,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine, updateBOnTheMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -338,6 +336,7 @@ class OsUpdateInstallServiceTest {
                 OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, waitingOnTheOtherMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -359,6 +358,7 @@ class OsUpdateInstallServiceTest {
         Map<String, OsUpdate> osUpdateByIdentifier = Map.of(IDENTIFIER_A, skippedUpdateA, IDENTIFIER_B, updateB);
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_B);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -380,6 +380,7 @@ class OsUpdateInstallServiceTest {
         Map<String, OsUpdate> osUpdateByIdentifier = Map.of(DRIVER_IDENTIFIER, driver, IDENTIFIER_B, updateB);
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_B);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -400,6 +401,7 @@ class OsUpdateInstallServiceTest {
         List<OsUpdateIdentifiersOfMachine> waitingOnDevices = List.of(waitingOnTheMachine);
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_A);
         stubWaitingOnEveryDevice(waitingOnDevices, NO_UPDATE_OF_THE_TENANT);
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -423,6 +425,7 @@ class OsUpdateInstallServiceTest {
         Set<String> otherMachine = Set.of(OTHER_MACHINE_ID);
         List<String> identifiersOfTheOtherMachine = List.of(IDENTIFIER_B);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubConnected(otherMachine);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, otherMachine)).thenReturn(otherMachine);
         stubEveryCommandStoredAndCarried();
 
@@ -453,6 +456,7 @@ class OsUpdateInstallServiceTest {
                 .thenReturn(List.of(skippedOnWindows, waitingOnMac));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, skippedUpdateA));
         stubUpdatesOfTheTenant(OsPlatform.MACOS, identifiers, Map.of(IDENTIFIER_A, macUpdateA));
+        stubConnected(macMachine);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, macMachine)).thenReturn(macMachine);
         stubEveryCommandStoredAndCarried();
 
@@ -476,6 +480,7 @@ class OsUpdateInstallServiceTest {
         Map<String, OsUpdate> osUpdateByIdentifier = Map.of(IDENTIFIER_A, updateA);
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_A);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubConnected(BOTH_MACHINES);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, BOTH_MACHINES)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -498,6 +503,7 @@ class OsUpdateInstallServiceTest {
         List<OsUpdateIdentifiersOfMachine> waitingOnDevices = List.of(waitingOnTheUnreachedMachine);
         Map<String, OsUpdate> osUpdateByIdentifier = Map.of(IDENTIFIER_A, updateA);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(NO_MACHINE);
 
         // execution
@@ -620,6 +626,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatusesInOrganizations(
                 WAITING_STATUS_NAMES, ORGANIZATION_IDS, TENANT_ID)).thenReturn(List.of(waitingOnTheMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -670,6 +677,7 @@ class OsUpdateInstallServiceTest {
                 OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingInTheOrganization, waitingInAnotherOrganization));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -739,6 +747,7 @@ class OsUpdateInstallServiceTest {
         laterCommandOnItsWay.setRequestId(LATER_REQUEST_ID);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
         stubCommandsOnTheirWayInTheTenant(commandOnItsWay, laterCommandOnItsWay);
+        stubConnected(THE_OTHER_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, THE_OTHER_MACHINE))
                 .thenReturn(THE_OTHER_MACHINE);
         stubEveryCommandStoredAndCarried();
@@ -786,6 +795,7 @@ class OsUpdateInstallServiceTest {
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_A);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
         stubCommandsOnTheirWayInTheTenant(commandOnItsWayToTheOtherMachine);
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -833,6 +843,7 @@ class OsUpdateInstallServiceTest {
                 .thenReturn(List.of(waitingOnTheMachine, waitingOnTheOtherMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
+        stubConnected(THE_OTHER_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, THE_OTHER_MACHINE))
                 .thenReturn(THE_OTHER_MACHINE);
         stubEveryCommandStoredAndCarried();
@@ -862,6 +873,7 @@ class OsUpdateInstallServiceTest {
                 .thenReturn(List.of(updateAOnTheMachine, updateBOnTheMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
         stubCommandsOnTheirWayToTheMachine(commandOnItsWay);
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -884,6 +896,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
         Instant earliestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
@@ -912,6 +925,7 @@ class OsUpdateInstallServiceTest {
                 .thenReturn(List.of(failedOnTheMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
         stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -939,6 +953,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 1);
         OsUpdateInstallPreviewUpdateResponse previewOfC = previewUpdate(IDENTIFIER_C, null, 1);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubConnected(BOTH_MACHINES);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, BOTH_MACHINES)).thenReturn(BOTH_MACHINES);
         when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, responseA, IDENTIFIER_B, responseB));
@@ -990,6 +1005,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, FAILED_STATUSES))
                 .thenReturn(List.of(failedOnTheMachine));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, responseA));
@@ -1026,6 +1042,7 @@ class OsUpdateInstallServiceTest {
                 OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingInTheOrganization, waitingInAnotherOrganization));
         stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
+        stubConnected(ONE_MACHINE);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, responseA));
@@ -1146,12 +1163,21 @@ class OsUpdateInstallServiceTest {
         return auditCallCaptor.getValue();
     }
 
+    private void stubConnected(Set<String> machineIds) {
+        List<MachineIdView> connectedMachineIds = machineIds.stream()
+                .map(machineId -> (MachineIdView) () -> machineId)
+                .toList();
+        when(machineRepository.findMachineIdsByMachineIdInAndStatusIn(machineIds, DeviceStatus.CONNECTED))
+                .thenReturn(connectedMachineIds);
+    }
+
     private void stubUpdatesWaitingOnTwoDevices() {
         OsUpdateIdentifiersOfMachine waitingOnTheMachine = waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B);
         OsUpdateIdentifiersOfMachine waitingOnTheOtherMachine = waiting(OTHER_MACHINE_ID, IDENTIFIER_A);
         List<OsUpdateIdentifiersOfMachine> waitingOnDevices = List.of(waitingOnTheMachine, waitingOnTheOtherMachine);
         Map<String, OsUpdate> osUpdateByIdentifier = Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubConnected(BOTH_MACHINES);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, BOTH_MACHINES)).thenReturn(BOTH_MACHINES);
     }
 
