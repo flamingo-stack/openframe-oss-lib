@@ -15,6 +15,8 @@ const PAST_WINDOW_RUN: u32 = 20;
 /// What a blank history row answers when asked for its operation (Server 2016):
 /// `WU_E_UNEXPECTED`.
 const WU_E_UNEXPECTED: i32 = 0x8024_0FFF_u32 as i32;
+#[cfg(target_os = "windows")]
+const _: () = assert!(WU_E_UNEXPECTED == windows::Win32::System::UpdateAgent::WU_E_UNEXPECTED.0);
 
 /// One history row, as far as the reader cares.
 pub(super) enum Row {

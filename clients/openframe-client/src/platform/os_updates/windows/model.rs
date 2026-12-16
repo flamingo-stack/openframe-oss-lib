@@ -1,4 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::str::FromStr;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
@@ -40,6 +43,98 @@ const UPGRADES: &str = "3689bdc8-b205-4af4-8d4a-a63924c5e9d5";
 
 pub type Reading<T> = Result<T, ReadError>;
 
+/// `<updateId>:<revision>`, as the report sends it; compared ignoring ASCII case.
+#[derive(Debug, Clone)]
+pub struct UpdateId {
+    text: String,
+    revision: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("not an update id of the form <guid>:<revision>: {0:?}")]
+pub struct InvalidUpdateId(pub String);
+
+impl UpdateId {
+    pub fn new(update_id: &str, revision: i32) -> Self {
+        Self {
+            text: format!("{update_id}:{revision}"),
+            revision,
+        }
+    }
+
+    pub fn update_id(&self) -> &str {
+        self.text
+            .rsplit_once(':')
+            .map_or(self.text.as_str(), |(id, _)| id)
+    }
+
+    pub fn revision(&self) -> i32 {
+        self.revision
+    }
+}
+
+impl FromStr for UpdateId {
+    type Err = InvalidUpdateId;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let invalid = || InvalidUpdateId(text.to_string());
+        let (guid, revision) = text.split_once(':').ok_or_else(invalid)?;
+        let is_guid = guid.len() == 36
+            && guid.char_indices().all(|(index, c)| match index {
+                8 | 13 | 18 | 23 => c == '-',
+                _ => c.is_ascii_hexdigit(),
+            });
+        let canonical = revision == "0" || !revision.starts_with('0');
+        if !is_guid
+            || revision.is_empty()
+            || !canonical
+            || !revision.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(invalid());
+        }
+        let revision = revision.parse().map_err(|_| invalid())?;
+        Ok(Self {
+            text: text.to_string(),
+            revision,
+        })
+    }
+}
+
+/// One WUA search for every id, in any state: `UpdateID='..' and RevisionNumber=N or ...`.
+/// `and` binds before `or`; the ids are parsed, so nothing else reaches the criteria.
+pub fn search_criteria(ids: &[UpdateId]) -> String {
+    ids.iter()
+        .map(|id| {
+            format!(
+                "UpdateID='{}' and RevisionNumber={}",
+                id.update_id(),
+                id.revision()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" or ")
+}
+
+impl fmt::Display for UpdateId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl PartialEq for UpdateId {
+    fn eq(&self, other: &Self) -> bool {
+        self.text.eq_ignore_ascii_case(&other.text)
+    }
+}
+
+impl Eq for UpdateId {}
+
+impl Hash for UpdateId {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.text.to_ascii_lowercase().hash(state);
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadError {
@@ -63,6 +158,49 @@ pub struct WindowsInventory {
     pub defender: Reading<Option<DefenderFacts>>,
     pub bitlocker: Reading<Option<BitLockerFacts>>,
     pub write_filter: Reading<Option<WriteFilterFacts>>,
+    /// When the agent last ended a user's pause, since it started.
+    pub pause_lifted_at: Option<DateTime<Utc>>,
+}
+
+impl WindowsInventory {
+    /// Until when a user paused updates in Settings: Windows offers none meanwhile.
+    pub fn paused_until(&self) -> Option<DateTime<Utc>> {
+        let settings = self.management.wu_ux_settings.as_ref().ok()?.as_ref()?;
+        ["PauseUpdatesExpiryTime", "PauseQualityUpdatesEndTime"]
+            .iter()
+            .filter_map(|name| match settings.get(*name)? {
+                RegValue::Text(text) => text.parse::<DateTime<Utc>>().ok(),
+                _ => None,
+            })
+            .max()
+            .filter(|until| *until > self.read_at)
+    }
+}
+
+impl WindowsInventory {
+    /// Why the readings the gate decides by could not be made: one is enough for it to refuse.
+    pub fn unread(&self) -> Vec<&ReadError> {
+        let (management, reboot) = (&self.management, &self.reboot);
+        [
+            self.system.as_ref().err(),
+            self.write_filter.as_ref().err(),
+            self.bitlocker.as_ref().err(),
+            management.wu_policy.as_ref().err(),
+            management.wu_au_policy.as_ref().err(),
+            management.mdm_update_policies.as_ref().err(),
+            management.mdm_enrollments.as_ref().err(),
+            management.config_mgr_client.as_ref().err(),
+            management.service_start_types.as_ref().err(),
+            management.update_services.as_ref().err(),
+            reboot.wua_reboot_required.as_ref().err(),
+            reboot.wu_reboot_required_key.as_ref().err(),
+            reboot.cbs_reboot_pending.as_ref().err(),
+            reboot.cbs_reboot_in_progress.as_ref().err(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -283,6 +421,106 @@ pub struct HistoryWindow {
     pub entries: Vec<HistoryEntry>,
 }
 
+#[derive(Debug, Clone)]
+pub struct StabilitySignals {
+    pub read_at: DateTime<Utc>,
+    /// Since `HISTORY_WINDOW` before the read, as the install history.
+    pub failures: Failures,
+    /// Windows' own rating of the device, 1 to 10; `None` when it keeps none.
+    pub reliability_index: Reading<Option<f64>>,
+    /// When Windows last started.
+    pub booted_at: Reading<DateTime<Utc>>,
+}
+
+impl StabilitySignals {
+    /// Why the parts that could not be read could not be.
+    pub fn unread(&self) -> Vec<&ReadError> {
+        let failures = &self.failures;
+        [
+            failures.blue_screens.as_ref().err(),
+            failures.unexpected_shutdowns.as_ref().err(),
+            failures.app_crashes.as_ref().err(),
+            failures.system_since.as_ref().err(),
+            failures.application_since.as_ref().err(),
+            self.reliability_index.as_ref().err(),
+            self.booted_at.as_ref().err(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+/// What went wrong on the device since a moment, as the Windows event logs keep it.
+#[derive(Debug, Clone)]
+pub struct Failures {
+    pub blue_screens: Reading<Vec<DateTime<Utc>>>,
+    pub unexpected_shutdowns: Reading<Vec<DateTime<Utc>>>,
+    /// The time and, when the event names it, the program of each crash.
+    pub app_crashes: Reading<Vec<(DateTime<Utc>, Option<String>)>>,
+    /// From when the System log's counts are whole: its oldest event, or later when a count
+    /// was capped; `None` when the log is empty.
+    pub system_since: Reading<Option<DateTime<Utc>>>,
+    pub application_since: Reading<Option<DateTime<Utc>>>,
+}
+
+/// A crash report this long after a power loss is the same blue screen: it is written once the dump
+/// is copied out of the page file.
+const DUMP_WRITTEN: TimeDelta = TimeDelta::hours(1);
+/// Both may be written in one boot, the report first.
+const SAME_BOOT: TimeDelta = TimeDelta::minutes(1);
+/// The two come in either order within this.
+const SAME_CRASH: TimeDelta = TimeDelta::minutes(10);
+
+/// Blue screens and unexpected shutdowns, oldest first, from Kernel-Power 41 (the boot after any
+/// unclean stop, with its BugcheckCode when read) and WER 1001 (a blue screen that left a dump),
+/// both oldest first. A 1001 belongs to the coded 41 of its boot, else to the latest 41 before it. A 41 with a non-zero code is a blue
+/// screen, and so is a 1001 that belongs to no such 41, so one crash counts once; a 41 with neither
+/// is an unexpected shutdown.
+pub fn split_crashes(
+    power_losses: &[(DateTime<Utc>, Option<u32>)],
+    bugcheck_reports: &[DateTime<Utc>],
+) -> (Vec<DateTime<Utc>>, Vec<DateTime<Utc>>) {
+    let coded = |(_, code): &(DateTime<Utc>, Option<u32>)| code.is_some_and(|code| code != 0);
+    let loss_of = |report: &DateTime<Utc>| {
+        let after = |within: TimeDelta, any: bool| {
+            power_losses.iter().position(|loss| {
+                let (at, _) = loss;
+                at > report && *at - *report <= within && (any || coded(loss))
+            })
+        };
+        let before = || {
+            power_losses
+                .iter()
+                .rposition(|(at, _)| at <= report && *report - *at <= DUMP_WRITTEN)
+        };
+        after(SAME_BOOT, false)
+            .or_else(before)
+            .or_else(|| after(SAME_CRASH, true))
+    };
+    let mut blue_screens: Vec<DateTime<Utc>> = power_losses
+        .iter()
+        .filter(|loss| coded(loss))
+        .map(|(at, _)| *at)
+        .collect();
+    let mut reported = HashSet::new();
+    for report in bugcheck_reports {
+        let loss = loss_of(report);
+        if loss.is_none_or(|loss| !coded(&power_losses[loss])) {
+            blue_screens.push(*report);
+            reported.extend(loss);
+        }
+    }
+    blue_screens.sort();
+    let shutdowns = power_losses
+        .iter()
+        .enumerate()
+        .filter(|(index, loss)| !coded(loss) && !reported.contains(index))
+        .map(|(_, (at, _))| *at)
+        .collect();
+    (blue_screens, shutdowns)
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntry {
@@ -370,6 +608,49 @@ pub enum RegValue {
 
 pub type RegValues = BTreeMap<String, RegValue>;
 
+/// The value the agent writes next to its own Windows Update policy.
+pub const AUTO_UPDATE_MARK: &str = "OpenFrameAutoUpdate";
+/// What the agent writes in the AU policy key to take Windows' automatic updates over, mark
+/// first: Windows keeps scanning and downloads, but installs nothing by itself except Defender
+/// definitions.
+pub const OUR_AU_VALUES: [(&str, u32); 3] =
+    [(AUTO_UPDATE_MARK, 1), ("NoAutoUpdate", 0), ("AUOptions", 3)];
+/// The mark's data when Windows Server's stock policy was there before the agent: giving back
+/// leaves it.
+pub const MARK_OVER_STOCK: u32 = 2;
+/// Windows Server ships the AU policy key with this value alone (sconfig "Download only"): the
+/// same mode the agent sets.
+pub const STOCK_SERVER_AU: (&str, u32) = ("AUOptions", 3);
+
+/// The AU policy key holds the agent's mark and nothing but the agent's own values.
+pub fn ours_au(values: &RegValues) -> bool {
+    let mark = |name: &str, value: &RegValue| {
+        name.eq_ignore_ascii_case(AUTO_UPDATE_MARK)
+            && (dword(value, OUR_AU_VALUES[0].1) || dword(value, MARK_OVER_STOCK))
+    };
+    let ours = |name: &str, value: &RegValue| {
+        mark(name, value)
+            || OUR_AU_VALUES[1..]
+                .iter()
+                .any(|(our_name, data)| our_name.eq_ignore_ascii_case(name) && dword(value, *data))
+    };
+    values.iter().any(|(name, value)| mark(name, value))
+        && values.iter().all(|(name, value)| ours(name, value))
+}
+
+/// The AU policy key is the one Windows Server ships, untouched.
+pub fn stock_server_au(values: &RegValues) -> bool {
+    let (stock_name, stock_data) = STOCK_SERVER_AU;
+    values.len() == 1
+        && values
+            .iter()
+            .all(|(name, value)| name.eq_ignore_ascii_case(stock_name) && dword(value, stock_data))
+}
+
+fn dword(value: &RegValue, data: u32) -> bool {
+    matches!(value, RegValue::Number(number) if *number == u64::from(data))
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManagementSignals {
@@ -413,9 +694,15 @@ pub struct UpdateService {
 pub struct DefenderFacts {
     pub signature_version: Option<String>,
     pub engine_version: Option<String>,
+    /// The last time Defender got definitions; absent until its first update.
     pub signatures_updated_at: Option<DateTime<Utc>>,
+    /// When the definitions in use were published: what Defender counts their age from.
+    pub signatures_published_at: Option<DateTime<Utc>>,
     pub passive_mode: Option<u32>,
     pub service_start: Option<u32>,
+    /// 1 when Defender's real-time protection is off: another antivirus took over, or someone
+    /// switched it off.
+    pub realtime_monitoring_disabled: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

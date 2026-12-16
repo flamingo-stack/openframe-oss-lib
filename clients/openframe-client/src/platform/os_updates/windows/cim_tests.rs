@@ -99,3 +99,51 @@ fn a_missing_class_is_an_error_and_not_an_absence() {
         .replace("Win32_EncryptableVolume", "Win32_NoSuchClass");
     message_of(run::<Option<BitLockerFacts>>("test", &script, BOUND));
 }
+
+#[test]
+fn the_newest_index_is_read_whatever_the_decimal_separator() {
+    let metrics = |rows: &str| {
+        format!(
+            "[cultureinfo]::CurrentCulture = 'de-DE'; \
+             function Get-CimInstance {{ {rows} }}; {RELIABILITY_SCRIPT}"
+        )
+    };
+    let row = |hours_ago: u32, index: &str| {
+        format!(
+            "[pscustomobject]@{{ TimeGenerated = (Get-Date).AddHours(-{hours_ago}); \
+             SystemStabilityIndex = {index} }}; "
+        )
+    };
+    let rows = row(9, "2.5") + &row(1, "4.5") + &row(5, "3.5");
+
+    let newest: Option<f64> = run("test", &metrics(&rows), BOUND).unwrap();
+    let none: Option<f64> = run("test", &metrics(""), BOUND).unwrap();
+
+    let stale: Option<f64> = run("test", &metrics(&row(60, "2.5")), BOUND).unwrap();
+
+    assert_eq!(newest, Some(4.5));
+    assert_eq!(stale, None, "Windows stopped rating");
+    assert_eq!(none, None);
+}
+
+#[test]
+fn the_last_boot_is_read_and_is_not_ahead() {
+    let booted_at: DateTime<Utc> = run("test", LAST_BOOT_SCRIPT, BOUND).unwrap();
+
+    assert!(booted_at <= Utc::now(), "{booted_at}");
+    assert!(
+        booted_at > Utc::now() - chrono::TimeDelta::days(3650),
+        "{booted_at}"
+    );
+}
+
+#[test]
+fn a_read_that_fails_answers_what_the_last_one_did() {
+    let known = Mutex::new(None);
+    let failed = || run::<u32>("test", "exit 1", BOUND);
+
+    assert!(or_known(&known, failed()).is_err(), "nothing known yet");
+    assert_eq!(or_known(&known, Ok(1)).unwrap(), 1);
+    assert_eq!(or_known(&known, failed()).unwrap(), 1);
+    assert_eq!(or_known(&known, Ok(2)).unwrap(), 2, "the newest counts");
+}
