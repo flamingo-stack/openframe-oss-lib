@@ -44,6 +44,23 @@ fn windows_update_script_stays_powershell3_compatible() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn windows_update_script_announces_every_service_stop() {
+    let announcement = format!("Write-Output \"{}\"", super::windows::STOPPING_SERVICE_LINE);
+    let lines: Vec<&str> = super::windows::UPDATE_SCRIPT_WINDOWS
+        .lines()
+        .map(str::trim)
+        .collect();
+    let stops: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].starts_with("Stop-Service"))
+        .collect();
+    assert_eq!(stops.len(), 2);
+    for stop in stops {
+        assert_eq!(lines[stop - 1], announcement);
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn windows_update_script_records_the_innermost_error_reason() {
     let script = super::windows::UPDATE_SCRIPT_WINDOWS;
     assert!(script.contains("$failure = Get-ErrorReason $_"));

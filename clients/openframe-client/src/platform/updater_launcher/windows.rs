@@ -12,7 +12,7 @@ use crate::config::update_config::{
     BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS, UPDATER_SERVICE_STOP_TIMEOUT_SECS,
 };
 use crate::platform::process_command::tokio_command;
-use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
+use crate::platform::update_scripts::{STOPPING_SERVICE_LINE, UPDATE_SCRIPT_WINDOWS};
 use crate::platform::{get_powershell_path, run_script_from_stdin};
 
 const EARLY_EXIT_OUTPUT_CHARS: usize = 1000;
@@ -117,24 +117,39 @@ fn script_invocation(params: &UpdaterParams) -> String {
 }
 
 /// Resolves only while this process is still alive, i.e. before the updater stopped the service: on its exit, or once it is ended at `limit`.
+/// An updater that has begun stopping the service is never ended: the stop may still go through, and only the updater starts the service again.
 async fn watch_exit(mut child: Child, output_path: PathBuf, limit: Duration) -> Option<EarlyExit> {
     let mut hung = false;
     let waited = match timeout(limit, child.wait()).await {
         Ok(waited) => waited,
-        Err(_) => match child.start_kill() {
-            Ok(()) => {
+        Err(_) => {
+            let may_be_stopping = match tokio::fs::read(&output_path).await {
+                Ok(data) => String::from_utf8_lossy(&data)
+                    .lines()
+                    .any(|line| line.trim() == STOPPING_SERVICE_LINE),
+                Err(e) => {
+                    warn!("Failed to read the PowerShell updater output: {:#}", e);
+                    true
+                }
+            };
+            if may_be_stopping {
                 warn!(
-                    "PowerShell updater did not stop the service within {} s, ended it",
+                    "PowerShell updater is still running after {} s and may be stopping the service, not ending it",
+                    limit.as_secs()
+                );
+                child.wait().await
+            } else if let Err(e) = child.start_kill() {
+                warn!("Failed to end the hung PowerShell updater: {:#}", e);
+                child.wait().await
+            } else {
+                warn!(
+                    "PowerShell updater did not begin to stop the service within {} s, ended it",
                     limit.as_secs()
                 );
                 hung = true;
                 Ok(ExitStatus::from_raw(1))
             }
-            Err(e) => {
-                warn!("Failed to end the hung PowerShell updater: {:#}", e);
-                child.wait().await
-            }
-        },
+        }
     };
     let status = match waited {
         Ok(status) => status,

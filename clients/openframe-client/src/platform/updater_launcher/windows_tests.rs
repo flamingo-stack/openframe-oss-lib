@@ -5,6 +5,7 @@ use tokio::time::{timeout, Duration};
 use super::*;
 
 const BOUND: Duration = Duration::from_secs(120);
+const QUIET: Duration = Duration::from_secs(2);
 const SERVICE: &str = "OpenFrameUpdaterTestNoSuchService\u{416}";
 
 fn params(dir: &Path) -> UpdaterParams {
@@ -154,4 +155,69 @@ async fn an_updater_that_hangs_before_the_service_stops_is_ended_and_reported() 
     .await
     .expect("the hung updater is gone, so its output closes")
     .unwrap();
+}
+
+#[tokio::test]
+async fn an_updater_that_is_stopping_the_service_is_not_ended_at_the_limit() {
+    const BLOCKED_STOP: &str = "function Get-Service { New-Object PSObject -Property @{ Status = 'Running' } }; function Stop-Service { while (-not (Test-Path $env:RELEASE_STOP)) { Start-Sleep -Milliseconds 100 }; throw 'stop released' }; ";
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("files");
+    let release = root.path().join("release");
+    let output_path = root.path().join("updater.out.log");
+    let invocation = format!("{BLOCKED_STOP}{}", script_invocation(&params(&dir)));
+    let mut updater = tokio::process::Command::new(get_powershell_path())
+        .args([
+            "-ExecutionPolicy",
+            "Bypass",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+        ])
+        .arg(invocation)
+        .env("RELEASE_STOP", &release)
+        .stdin(Stdio::piped())
+        .stdout(std::fs::File::create(&output_path).unwrap())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut script_input = updater.stdin.take().unwrap();
+    script_input
+        .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
+        .await
+        .unwrap();
+    drop(script_input);
+    timeout(BOUND, async {
+        while !std::fs::read_to_string(&output_path)
+            .unwrap()
+            .contains(STOPPING_SERVICE_LINE)
+        {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the script announces the stop before it makes the request");
+
+    let mut watch = tokio::spawn(watch_exit(updater, output_path, Duration::ZERO));
+    assert!(
+        timeout(QUIET, &mut watch).await.is_err(),
+        "the updater is left running"
+    );
+    std::fs::write(&release, "").unwrap();
+    let early_exit = timeout(BOUND, watch)
+        .await
+        .expect("the updater exits once its stop request returns")
+        .unwrap()
+        .expect("the exit is seen");
+
+    assert_eq!(early_exit.status.code(), Some(1));
+    assert!(
+        early_exit.output.contains("Updater failed: stop released"),
+        "{}",
+        early_exit.output
+    );
+    assert!(
+        !early_exit.output.contains("ended after hanging"),
+        "{}",
+        early_exit.output
+    );
 }
