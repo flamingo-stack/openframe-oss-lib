@@ -592,6 +592,13 @@ export interface ChatInputProps extends Omit<TextareaHTMLAttributes<HTMLTextArea
    */
   onMentionQueryChange?: (query: string | null) => void;
   /**
+   * An Esc in the message box that the input itself does not take (no slash suggestions, no `@` query open): the
+   * host answers true when it took it, and the input then prevents the default, so a panel or sheet around the chat
+   * that closes on an untaken Esc stays open. Checked before Esc stops a reply, and never while an IME composition
+   * ends. The composer closes a `+` menu a tap opened with it.
+   */
+  onEscape?: () => boolean;
+  /**
    * Fires on EVERY draft value change (typing + imperative `setValue` /
    * `commitMention`). The composer uses it to keep `@<type>:<id>` mention
    * tokens in sync with the context chips — when the user deletes the token

@@ -1753,6 +1753,9 @@ function EmbeddableChatInner({
       if (contextItems.length > 0) {
         setContextItems([]);
       }
+      // A sent message closes the `+` menu: the `+` is disabled while the reply streams, so a menu left open could
+      // only be closed by an Esc that the user meant for stopping the reply.
+      setContextPickerOpen(false);
       return sent;
     },
     [
