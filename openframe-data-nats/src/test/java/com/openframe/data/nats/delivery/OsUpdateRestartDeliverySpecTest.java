@@ -10,12 +10,15 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class OsUpdateRestartDeliverySpecTest {
 
     private static final String MACHINE_ID = "m-1";
     private static final String REQUEST_ID = "req-1";
+    private static final Instant VALID_UNTIL = Instant.parse("2026-12-13T13:00:00Z");
 
     private final OsUpdateRestartDeliverySpec spec = new OsUpdateRestartDeliverySpec();
     private final JsonMapper mapper = new JsonMapper();
@@ -111,13 +114,34 @@ class OsUpdateRestartDeliverySpecTest {
     }
 
     @Test
-    void message_onTheWire_requestIdModeCountdownAndTheDeliveryBlockTheAgentCopiesBack() {
+    void request_restartForcedWithinAReconnectWindow_windowOnTheRowAndValidUntilOnTheWire() {
+        // setup
+        OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
+                .machineId(MACHINE_ID)
+                .requestId(REQUEST_ID)
+                .mode(OsUpdateRestartMode.FORCE)
+                .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
+                .reconnectWindowSeconds(14400L)
+                .validUntil(VALID_UNTIL)
+                .build();
+
+        // execution
+        DeliveryRequest<OsUpdateRestartMessage> request = spec.request(seed);
+
+        // verifications
+        assertThat(request.getReconnectWindowSeconds()).isEqualTo(14400L);
+        assertThat(request.getPayload().getValidUntil()).isEqualTo(VALID_UNTIL);
+    }
+
+    @Test
+    void message_onTheWire_requestIdModeCountdownValidUntilAndTheDeliveryBlockTheAgentCopiesBack() {
         // setup
         OsUpdateRestartMessage message = OsUpdateRestartMessage.builder()
                 .delivery(new DeliveryRef(DeliveryType.OS_UPDATE_RESTART, REQUEST_ID, "disp-1"))
                 .requestId(REQUEST_ID)
                 .mode(OsUpdateRestartMode.FORCE)
                 .countdownSeconds(300)
+                .validUntil(VALID_UNTIL)
                 .build();
 
         // execution
@@ -125,10 +149,11 @@ class OsUpdateRestartDeliverySpecTest {
 
         // verifications
         assertThat(json.propertyNames())
-                .containsExactlyInAnyOrder("delivery", "requestId", "mode", "countdownSeconds");
+                .containsExactlyInAnyOrder("delivery", "requestId", "mode", "countdownSeconds", "validUntil");
         assertThat(json.get("requestId").asString()).isEqualTo(REQUEST_ID);
         assertThat(json.get("mode").asString()).isEqualTo("FORCE");
         assertThat(json.get("countdownSeconds").asInt()).isEqualTo(300);
+        assertThat(json.get("validUntil").asString()).isEqualTo("2026-12-13T13:00:00Z");
         assertThat(json.get("delivery").get("type").asString()).isEqualTo("OS_UPDATE_RESTART");
         assertThat(json.get("delivery").get("targetId").asString()).isEqualTo(REQUEST_ID);
         assertThat(json.get("delivery").get("dispatchId").asString()).isEqualTo("disp-1");
