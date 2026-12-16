@@ -128,6 +128,12 @@ public final class MachineFields {
     public static final MachineField<Instant> DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT =
             field("diskEncryption.requirementUpdatedAt",
                     (machine, updatedAt) -> diskEncryptionOf(machine).setRequirementUpdatedAt(updatedAt));
+    public static final MachineField<Instant> RECOVERY_KEY_LAST_VIEWED_AT = field(
+            "diskEncryption.recoveryKeyLastViewedAt",
+            (machine, viewedAt) -> diskEncryptionOf(machine).setRecoveryKeyLastViewedAt(viewedAt));
+    public static final MachineField<String> RECOVERY_KEY_LAST_VIEWED_BY = field(
+            "diskEncryption.recoveryKeyLastViewedBy",
+            (machine, viewedBy) -> diskEncryptionOf(machine).setRecoveryKeyLastViewedBy(viewedBy));
 
     public static final MachineField<Instant> UPDATED_AT = field("updatedAt", Machine::setUpdatedAt);
 

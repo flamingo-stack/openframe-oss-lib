@@ -369,6 +369,21 @@ class DeviceMdmServiceTest {
         assertThat(diskEncryption.getError()).isNull();
     }
 
+    @Test
+    void mdmOf_recoveryKeyViewed_carriesWhenAndByWhom() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.getDiskEncryption().setRecoveryKeyLastViewedAt(ANSWERED_AT);
+        machine.getDiskEncryption().setRecoveryKeyLastViewedBy("technician");
+
+        // execution
+        DiskEncryptionResponse diskEncryption = service.mdmOf(machine).getDiskEncryption();
+
+        // verifications
+        assertThat(diskEncryption.getRecoveryKeyLastViewedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(diskEncryption.getRecoveryKeyLastViewedByUserId()).isEqualTo("technician");
+    }
+
     private Machine windows(DeviceMdmEnrollment enrollment) {
         Machine machine = new Machine();
         machine.setMachineId("m-1");

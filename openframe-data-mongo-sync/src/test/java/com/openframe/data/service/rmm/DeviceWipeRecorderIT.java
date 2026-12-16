@@ -11,6 +11,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.mdm.DeviceWipeRecorder;
+import com.openframe.data.service.mdm.MdmDeviceEventRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,8 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        recorder = new DeviceWipeRecorder(machineWriter, mock(DeletedMachineCleanup.class));
+        recorder = new DeviceWipeRecorder(machineWriter, new MdmDeviceEventRecorder(mongoTemplate),
+                mock(DeletedMachineCleanup.class));
         mongoTemplate.dropCollection(Machine.class);
         saveMachine(MACHINE_ID);
         saveMachine(OTHER_MACHINE_ID);

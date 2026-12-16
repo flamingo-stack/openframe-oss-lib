@@ -3,6 +3,7 @@ package com.openframe.data.service.mdm;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
@@ -26,9 +27,10 @@ public class DeviceWipeRecorder extends MdmRequestRecorder<DeviceWipe> {
 
     private final DeletedMachineCleanup machineCleanup;
 
-    public DeviceWipeRecorder(MachineWriter machineWriter, DeletedMachineCleanup machineCleanup) {
-        super(machineWriter, new MdmRequestFields<>("wipe", WIPE, WIPE_REQUEST_ID, WIPE_REQUESTED_AT, WIPE_STATE,
-                DeviceWipeState.WIPE_PENDING));
+    public DeviceWipeRecorder(MachineWriter machineWriter, MdmDeviceEventRecorder eventRecorder,
+                              DeletedMachineCleanup machineCleanup) {
+        super(machineWriter, eventRecorder, new MdmRequestFields<>("wipe", WIPE, WIPE_REQUEST_ID, WIPE_REQUESTED_AT,
+                WIPE_STATE, DeviceWipeState.WIPE_PENDING, MdmDeviceEventType.WIPE_SENT));
         this.machineCleanup = machineCleanup;
     }
 
@@ -47,7 +49,7 @@ public class DeviceWipeRecorder extends MdmRequestRecorder<DeviceWipe> {
                 .set(WIPE_STATE, DeviceWipeState.WIPED)
                 .set(WIPE_WIPED_AT, wipedAt)
                 .set(WIPE_ERROR, null);
-        boolean wiped = updateOfTenant(tenantId, machineId, completable, update);
+        boolean wiped = answer(tenantId, machineId, completable, update, MdmDeviceEventType.WIPED, wipedAt, null);
         if (wiped) {
             machineCleanup.cleanUpWipedMachine(tenantId, machineId);
             log.info("Wiped machineId={} tenantId={}", machineId, tenantId);
@@ -61,7 +63,7 @@ public class DeviceWipeRecorder extends MdmRequestRecorder<DeviceWipe> {
         MachineUpdate update = machineUpdate()
                 .set(WIPE_STATE, DeviceWipeState.FAILED)
                 .set(WIPE_ERROR, error);
-        boolean failed = updateOfTenant(tenantId, machineId, pending, update);
+        boolean failed = answer(tenantId, machineId, pending, update, MdmDeviceEventType.WIPE_FAILED, failedAt, error);
         if (failed) {
             log.info("Wipe of machineId={} tenantId={} failed: {}", machineId, tenantId, error);
         }

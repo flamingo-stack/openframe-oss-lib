@@ -11,6 +11,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.mdm.DeviceLockRecorder;
+import com.openframe.data.service.mdm.MdmDeviceEventRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,7 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        recorder = new DeviceLockRecorder(machineWriter);
+        recorder = new DeviceLockRecorder(machineWriter, new MdmDeviceEventRecorder(mongoTemplate));
         mongoTemplate.remove(Query.query(Criteria.where("machineId").in(MACHINE_ID, OTHER_MACHINE_ID)), Machine.class);
         saveMachine(MACHINE_ID);
         saveMachine(OTHER_MACHINE_ID);

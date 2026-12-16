@@ -50,7 +50,9 @@ public class DeviceMdmResponseMapper {
             response.bitLockerOn(encryption.getBitLockerOn())
                     .keyProtectorId(encryption.getKeyProtectorId())
                     .recoveryKeyStored(encryption.isRecoveryKeyStored())
-                    .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt());
+                    .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt())
+                    .recoveryKeyLastViewedAt(encryption.getRecoveryKeyLastViewedAt())
+                    .recoveryKeyLastViewedByUserId(encryption.getRecoveryKeyLastViewedBy());
         }
         return response.build();
     }
