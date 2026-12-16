@@ -1,13 +1,14 @@
 'use client';
 
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { Fragment, type KeyboardEvent, type MouseEvent, useId } from 'react';
+import { SLASH_COMMAND_SECTION_LABELS } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
 import { MingoOnboardingCard } from './mingo-onboarding-card';
 import type { SlashCommandActionId, SlashCommandSourceMeta, SlashCommandSummary } from './types';
 import { resolveIcon } from './utils/icon-library';
 
 interface SlashCommandSuggestionsProps {
-  /** Filtered command list to render. Empty list → component renders null. */
+  /** Filtered command list to render, in section order (`inSectionOrder`). Empty list → component renders null. */
   commands: SlashCommandSummary[];
   /** Index of the currently-highlighted suggestion (keyboard cursor or hover). */
   highlightedIdx: number;
@@ -54,6 +55,9 @@ interface SlashCommandSuggestionsProps {
  * button fires `onAction(cmd, actionId)` — the card's action buttons
  * already `stopPropagation` so the row click doesn't double-fire.
  *
+ * Sections: a heading opens each run of commands of one `section` (the list comes in section order), so a section
+ * with no command matching what is typed is not drawn. The heading is a `role="group"` label; arrow keys skip it.
+ *
  * Accessibility: the outer container is `role="menu"`; each row is
  * `role="menuitem"` with `aria-current` for the highlighted row. The
  * menu (not listbox) is used because ARIA 1.2 forbids interactive
@@ -69,6 +73,7 @@ export function SlashCommandSuggestions({
   onAction,
   className,
 }: SlashCommandSuggestionsProps) {
+  const headingId = useId();
   if (commands.length === 0) return null;
   return (
     <div
@@ -112,33 +117,45 @@ export function SlashCommandSuggestions({
                 },
               }))
             : undefined;
+        const opensSection = cmd.section && cmd.section !== commands[idx - 1]?.section;
         return (
-          <div
-            key={cmd.id}
-            role="menuitem"
-            aria-current={isHighlighted ? 'true' : undefined}
-            tabIndex={-1}
-            onMouseEnter={() => onHover(idx)}
-            onClick={() => onSelect(cmd)}
-            onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-              // Enter/Space activate; arrow keys are owned by the
-              // parent input (which manages `highlightedIdx`).
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onSelect(cmd);
-              }
-            }}
-            className="cursor-pointer outline-none"
-          >
-            <MingoOnboardingCard
-              icon={LegacyIcon ? <LegacyIcon className="size-4" /> : <Icon size={16} />}
-              title={title}
-              slashCommand={slashLabel}
-              description={cmd.description}
-              actions={cardActions}
-              className={cn('transition-colors', isHighlighted && 'bg-ods-bg-hover')}
-            />
-          </div>
+          <Fragment key={cmd.id}>
+            {opensSection && cmd.section && (
+              <div
+                role="presentation"
+                id={`${headingId}-${cmd.section}`}
+                className="sticky top-0 z-10 border-b border-ods-border bg-ods-card px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-ods-text-secondary text-h5"
+              >
+                {SLASH_COMMAND_SECTION_LABELS[cmd.section]}
+              </div>
+            )}
+            <div
+              aria-describedby={cmd.section ? `${headingId}-${cmd.section}` : undefined}
+              role="menuitem"
+              aria-current={isHighlighted ? 'true' : undefined}
+              tabIndex={-1}
+              onMouseEnter={() => onHover(idx)}
+              onClick={() => onSelect(cmd)}
+              onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+                // Enter/Space activate; arrow keys are owned by the
+                // parent input (which manages `highlightedIdx`).
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelect(cmd);
+                }
+              }}
+              className="cursor-pointer outline-none"
+            >
+              <MingoOnboardingCard
+                icon={LegacyIcon ? <LegacyIcon className="size-4" /> : <Icon size={16} />}
+                title={title}
+                slashCommand={slashLabel}
+                description={cmd.description}
+                actions={cardActions}
+                className={cn('transition-colors', isHighlighted && 'bg-ods-bg-hover')}
+              />
+            </div>
+          </Fragment>
         );
       })}
     </div>

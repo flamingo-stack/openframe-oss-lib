@@ -16,6 +16,7 @@ import {
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PLAYBOOK_NAME_PATTERN } from '../../chat-protocol/playbook';
 import { extractRecordLinks, parseRecordHref, recordHref, recordLinkMarkdown } from '../../chat-protocol/record-link';
+import { inSectionOrder } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
 import { Send01Icon, StopCircleIcon } from '../icons-v2-generated';
 import { AvatarStack } from '../ui/avatar-stack';
@@ -466,7 +467,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       try {
         const next = await slashCommands.fetchCommands(slashPrefix, ctrl.signal);
         if (!cancelled) {
-          setSlashSuggestions(next);
+          // Drawn by section, so the keyboard walks the rows in the order they are shown.
+          setSlashSuggestions(inSectionOrder(next));
           setHighlightedIdx(0);
         }
       } catch (err) {

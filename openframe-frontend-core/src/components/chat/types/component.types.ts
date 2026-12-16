@@ -14,6 +14,7 @@ import type {
   ChatPart,
   OpenFrameTicketFilesReceipt,
 } from '../../../chat-protocol/chat-message';
+import type { SlashCommandSection } from '../../../chat-protocol/slash-command-sections';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
 import type { ChatRef } from '../chat-ref.types';
@@ -424,8 +425,8 @@ export interface SlashCommandSummary {
    *  autocomplete dropdown row glyph. Optional; falls back to the
    *  `primarySourceId`-based resolution when missing. */
   iconName?: string;
-  /** Admin-UI bucket id. */
-  category?: string;
+  /** The menu section the command is listed under (`SLASH_COMMAND_SECTIONS`). */
+  section?: SlashCommandSection;
   /** Empty-state chip-grid sort key. Undefined = NOT a chip (utility /
    *  thematic command — autocomplete dropdown only). Lower = earlier. */
   displayOrder?: number;
