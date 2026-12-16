@@ -7,7 +7,8 @@ import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
 import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.SSOConfigService;
-import com.openframe.api.service.device.DeviceWipeService;
+import com.openframe.api.service.SSODomainVerificationService;
+import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -50,6 +51,7 @@ class AdminEndpointsSecurityTest {
 
     @MockitoBean private ApiKeyService apiKeyService;
     @MockitoBean private SSOConfigService ssoConfigService;
+    @MockitoBean private SSODomainVerificationService ssoDomainVerificationService;
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
     @MockitoBean private DeviceWipeService deviceWipeService;
 
