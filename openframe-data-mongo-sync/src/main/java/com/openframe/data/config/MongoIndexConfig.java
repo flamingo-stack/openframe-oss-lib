@@ -67,6 +67,12 @@ public class MongoIndexConfig implements SmartLifecycle {
     }
 
     public void initIndexes() {
+        // One service client per tenant: two would leave the tenant reading a secret the auth-server no longer accepts
+        mongoTemplate.indexOps("tenant_service_clients")
+            .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
+                                    .unique()
+                                    .named("tenant_service_clients_tenant_unique"));
+
         mongoTemplate.indexOps(WindowsMdmProfile.class)
             .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
                                     .on("nameKey", Sort.Direction.ASC)

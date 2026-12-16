@@ -15,6 +15,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -83,6 +84,31 @@ class TenantKeyRepositoryIT extends BaseMongoIntegrationTest {
 
         assertThat(repository.findFirstByTenantIdAndActiveTrue(TENANT_A)).isPresent();
         assertThat(repository.findFirstByTenantIdAndActiveTrue(TENANT_B)).isPresent();
+    }
+
+    @Test
+    @DisplayName("findPublished matches the keys JWKS publishes: active, pending, rotated within the grace; never revoked, expired or another tenant's")
+    void findPublished_matchesOnlyPublishedKeysOfTheTenant() {
+        Instant graceStart = Instant.parse("2026-12-15T10:00:00Z");
+        TenantKey active = repository.save(newKey(TENANT_A, true));
+        TenantKey pending = newKey(TENANT_A, false);
+        pending.setPending(true);
+        repository.save(pending);
+        TenantKey inGrace = newKey(TENANT_A, false);
+        inGrace.setRetiredAt(graceStart.plusSeconds(1));
+        repository.save(inGrace);
+        TenantKey expired = newKey(TENANT_A, false);
+        expired.setRetiredAt(graceStart);
+        repository.save(expired);
+        TenantKey revoked = repository.save(newKey(TENANT_A, false));
+        TenantKey otherTenant = repository.save(newKey(TENANT_B, true));
+
+        assertThat(repository.findPublished(TENANT_A, active.getKeyId(), graceStart)).isPresent();
+        assertThat(repository.findPublished(TENANT_A, pending.getKeyId(), graceStart)).isPresent();
+        assertThat(repository.findPublished(TENANT_A, inGrace.getKeyId(), graceStart)).isPresent();
+        assertThat(repository.findPublished(TENANT_A, expired.getKeyId(), graceStart)).isEmpty();
+        assertThat(repository.findPublished(TENANT_A, revoked.getKeyId(), graceStart)).isEmpty();
+        assertThat(repository.findPublished(TENANT_A, otherTenant.getKeyId(), graceStart)).isEmpty();
     }
 
     private static TenantKey newKey(String tenantId, boolean active) {
