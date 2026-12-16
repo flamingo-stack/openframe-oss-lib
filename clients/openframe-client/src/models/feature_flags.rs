@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::DeliveryRef;
-use crate::config::update_config::DEV_CLIENT_VERSION;
+use crate::config::update_config::{DEV_CLIENT_VERSION, MAIN_CLIENT_VERSION};
 use crate::utils::version_comparator::{parse_version, precedence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -79,7 +79,7 @@ pub struct FeatureFlag {
 
 impl FeatureFlag {
     fn effective(&self, running_version: &str, default: bool) -> bool {
-        if running_version == DEV_CLIENT_VERSION {
+        if [DEV_CLIENT_VERSION, MAIN_CLIENT_VERSION].contains(&running_version) {
             return self.enabled;
         }
         match (
