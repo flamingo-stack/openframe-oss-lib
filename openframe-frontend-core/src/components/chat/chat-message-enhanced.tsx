@@ -659,6 +659,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                             status={view.status}
                             answerPending={view.answerPending}
                             resolvedByName={view.resolvedByName}
+                            approvedRuleScope={view.approvedRuleScope}
                             {...approvalHandlers(actions, view.data.approvalRequestId)}
                             assistantType={assistantType}
                             variant={approvalVariant}

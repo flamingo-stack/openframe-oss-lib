@@ -11,7 +11,7 @@ import { DropdownButton } from '../ui/dropdown-button';
 import { useLoadingScope } from '../ui/loading-scope';
 import { StatusLine } from '../ui/status-line';
 import { CHAT_BLOCK_CLASS, CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
-import { type ApprovalInputState, useChatHostExtensions } from './chat-host-extensions';
+import { type ApprovalInputState, type ChatToolCallView, useChatHostExtensions } from './chat-host-extensions';
 import { ExpandChevron } from './expand-chevron';
 import { useCollapsible } from './hooks/use-collapsible';
 import { PolicyEscalationAlert, PolicyReviewRows, hasPolicyReviewRows, isPolicyEscalated } from './policy-review';
@@ -49,6 +49,8 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
   maxBodyHeight?: number | string;
   /** Display name of the user who resolved the request; shown as "by {name}" beside the status tag. */
   resolvedByName?: string | null;
+  /** The standing approval the answer gave; shown beside an approved status ("for this chat", "always"). */
+  approvedRuleScope?: ChatApprovalRuleScope;
   /**
    * Per-tool execution status icon (queued dots → check/cross). On in dialog messages where tool
    * execution is tracked live; turn off for notifications, which have no execution state and would
@@ -129,6 +131,12 @@ function defaultRuleScopeLabel(scope: ChatApprovalRuleScope): string {
   return 'Always approve';
 }
 
+/** How long an approved answer stands, beside its status: the same call needs no approval again for that long. */
+function approvedRuleScopeText(scope: ChatApprovalRuleScope): string {
+  if (scope === 'SESSION') return 'for this chat';
+  return 'always';
+}
+
 export interface ApprovalStatusTagProps {
   status?: ChatApprovalPartStatus;
   resolvedByName?: string | null;
@@ -168,9 +176,10 @@ export function ApprovalWaitingLine() {
 export function ApprovalFootStatus({
   status,
   resolvedByName,
+  approvedRuleScope,
   inlineResolver = false,
   notices,
-}: ApprovalStatusTagProps & { notices: readonly string[] }) {
+}: ApprovalStatusTagProps & { approvedRuleScope?: ChatApprovalRuleScope; notices: readonly string[] }) {
   return (
     <div role="status" aria-atomic="true" className="flex w-full flex-col items-start gap-[var(--spacing-system-xxs)]">
       {status === 'pending' ? (
@@ -183,6 +192,9 @@ export function ApprovalFootStatus({
             status !== 'approving' &&
             status !== 'failed' &&
             status !== 'unknown' && <span className="text-ods-text-secondary text-h6">by {resolvedByName}</span>}
+          {status === 'approved' && approvedRuleScope && (
+            <span className="text-ods-text-secondary text-h6">{approvedRuleScopeText(approvedRuleScope)}</span>
+          )}
         </div>
       )}
       {notices.map(notice => (
@@ -291,15 +303,30 @@ function ToolCallRow({
   showExecutionStatus,
   showEscalationAlert,
 }: ToolCallRowProps) {
-  const command = getCommandText(call);
-  const args = getArgEntries(call);
+  const { toolCall: hostToolCall } = useChatHostExtensions();
   const toolType = (call.toolType as ToolType) || 'OPENFRAME';
   const { innerRef, containerStyle } = useCollapsible({ expanded });
-  const result = execution?.status === 'done' ? execution.result : undefined;
+  const ended = execution?.status === 'done' ? execution : undefined;
+  // A call the host knows draws the host's words; a refusal or an unknown outcome is the card's own sentence, kept.
+  const hostView: ChatToolCallView | undefined =
+    hostToolCall?.handles(call.toolName) && !ended?.refused && !ended?.outcomeUnknown
+      ? {
+          toolName: call.toolName,
+          ...(call.toolCallArguments ? { arguments: call.toolCallArguments } : {}),
+          ...(ended?.result !== undefined ? { result: ended.result } : {}),
+          ...(ended?.success !== undefined ? { success: ended.success } : {}),
+        }
+      : undefined;
+  const command = (hostView && hostToolCall?.summary?.(hostView)) || getCommandText(call);
+  const hostDetails = hostView ? hostToolCall?.details?.(hostView) : undefined;
+  const args = hostView ? [] : getArgEntries(call);
+  const result = hostView ? undefined : ended?.result;
   const review = call.policyReview;
   const escalated = isPolicyEscalated(review);
   const reviewRows = hasPolicyReviewRows(review);
-  const hasExpandableBody = args.length > 0 || reviewRows || (typeof result === 'string' && result.length > 0);
+  const hasHostDetails = hostDetails !== undefined && hostDetails !== null && hostDetails !== false;
+  const hasExpandableBody =
+    hasHostDetails || args.length > 0 || reviewRows || (typeof result === 'string' && result.length > 0);
 
   return (
     <div className="flex w-full flex-col items-start border-b border-ods-border bg-ods-card last:border-b-0">
@@ -335,13 +362,14 @@ function ToolCallRow({
         <div ref={innerRef}>
           {hasExpandableBody && (
             <div className="flex w-full flex-col items-start gap-0 bg-ods-card px-[var(--spacing-system-sf)] pb-[var(--spacing-system-sf)] text-h6">
+              {hasHostDetails && <div className="w-full">{hostDetails}</div>}
               {args.map(([key, value]) => (
                 <ArgRow key={key} argKey={key} value={value} />
               ))}
               {reviewRows && (
                 <PolicyReviewRows
                   review={review}
-                  className={args.length > 0 ? 'mt-[var(--spacing-system-xsf)]' : undefined}
+                  className={args.length > 0 || hasHostDetails ? 'mt-[var(--spacing-system-xsf)]' : undefined}
                 />
               )}
               {result && (
@@ -462,6 +490,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
       answerPending = false,
       maxBodyHeight,
       resolvedByName,
+      approvedRuleScope,
       showExecutionStatus = true,
       assistantType: _assistantType,
       variant = 'admin',
@@ -606,7 +635,13 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
             <p className="w-full text-ods-text-primary text-h4">Approval required</p>
           )}
           {showFooterActions && (
-            <ApprovalFootStatus status={status} resolvedByName={resolvedByName} inlineResolver notices={notices} />
+            <ApprovalFootStatus
+              status={status}
+              resolvedByName={resolvedByName}
+              approvedRuleScope={approvedRuleScope}
+              inlineResolver
+              notices={notices}
+            />
           )}
           {showFooterActions && keepsButtons && (
             <div className="flex w-full items-center gap-[var(--spacing-system-xsf)]">{actionButtons}</div>
@@ -670,7 +705,12 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
                 />
               ))}
             {showFooterActions && (
-              <ApprovalFootStatus status={status} resolvedByName={resolvedByName} notices={notices} />
+              <ApprovalFootStatus
+                status={status}
+                resolvedByName={resolvedByName}
+                approvedRuleScope={approvedRuleScope}
+                notices={notices}
+              />
             )}
             {showFooterActions && keepsButtons && (
               <div className="flex items-center gap-[var(--spacing-system-xsf)]">{actionButtons}</div>

@@ -246,6 +246,8 @@ export type ChatToolMetadata = {
   batchId?: string;
   /** The standing approvals the server allows for this call (`PendingToolCall.allowedApprovalRuleScopes`). */
   allowedApprovalRuleScopes?: Array<'SESSION' | 'ALWAYS'>;
+  /** The standing approval an answer gave (`ApprovalResultData.ruleScope`): for this chat, or always. Absent: this once. */
+  approvedRuleScope?: 'SESSION' | 'ALWAYS';
   /** The server said this row began. A batch's row with no approval of its own has no state that says it runs. */
   started?: boolean;
   /** Nothing said how this approved row ended: its stream was cut or stopped. The hub finishes a write it started, so it may have run. */

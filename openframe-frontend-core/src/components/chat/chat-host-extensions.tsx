@@ -12,6 +12,17 @@ export interface ApprovalInputState {
   input?: ChatApprovalInputValues;
 }
 
+/** One tool call as the host reads it: a row of an approval card, or a run of its own. */
+export interface ChatToolCallView {
+  toolName: string;
+  /** The call's arguments as the model sent them. */
+  arguments?: Record<string, unknown>;
+  /** The run's output, as text (JSON for most tools). Only once it ended. */
+  result?: string;
+  /** `false`: the run failed, and `result` is its error. */
+  success?: boolean;
+}
+
 export interface ApprovalInputEditorProps {
   approvalRequestId: string;
   call: PendingToolCallData;
@@ -34,6 +45,18 @@ export interface ChatHostExtensions {
     /** Does the host draw an editor for this call? Asked on every render, so it must be cheap. */
     handles: (call: PendingToolCallData) => boolean;
     render: (props: ApprovalInputEditorProps) => ReactNode;
+  };
+  /**
+   * What the host shows of a call it knows, in place of its raw arguments and result (ids and machine fields a person
+   * cannot read): the opened row of an approval card, and a tool run's row.
+   */
+  toolCall?: {
+    /** Does the host describe this tool? Asked on every render, so it must be cheap. */
+    handles: (toolName: string) => boolean;
+    /** The row's one line, in place of the tool's title; the title when it returns nothing. */
+    summary?: (call: ChatToolCallView) => string | undefined;
+    /** The opened row's body. Nothing: the row does not open. */
+    details?: (call: ChatToolCallView) => ReactNode;
   };
   /** The words of a standing approval in the card's Approve menu; the card's own when absent. */
   approvalRuleScopeLabel?: (scope: ChatApprovalRuleScope, call: PendingToolCallData) => string;

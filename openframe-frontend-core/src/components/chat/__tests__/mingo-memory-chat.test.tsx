@@ -15,6 +15,7 @@ import { mingoMessagesQuery } from '../../../chat-protocol/mingo-graphql';
 import { AppliedRulesNote } from '../applied-rules-note';
 import { ApprovalBatchMessage } from '../approval-batch-message';
 import { ChatHostExtensionsProvider, type ApprovalInputEditorProps } from '../chat-host-extensions';
+import { ToolExecutionDisplay } from '../tool-execution-display';
 import type { ApprovalBatchData, HistoricalMessage, PendingToolCallData } from '../types';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
 import { approvalBatchViewOf } from '../utils/tool-part-display';
@@ -264,6 +265,125 @@ describe('standing approvals', () => {
   it('are not offered when no call allows one', () => {
     render(<ApprovalBatchMessage data={batch([call()])} onApprove={vi.fn()} onReject={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'More ways to approve' })).toBeNull();
+  });
+
+  it('say how long an approved answer stands, from the live result', () => {
+    const messages = liveThread([
+      {
+        type: 'APPROVAL_REQUEST',
+        approvalRequestId: 'req-1',
+        approvalType: 'ADMIN',
+        toolCalls: [{ toolExecutionRequestId: 'call-1', toolName: 'restartService', requiresApproval: true }],
+      },
+      { type: 'APPROVAL_RESULT', approvalRequestId: 'req-1', approved: true, displayName: 'Ann', ruleScope: 'SESSION' },
+    ]);
+    const view = approvalBatchViewOf(messages.flatMap(message => message.parts.filter(isToolPart)));
+    expect(view).toMatchObject({ status: 'approved', resolvedByName: 'Ann', approvedRuleScope: 'SESSION' });
+    render(
+      <ApprovalBatchMessage
+        data={view.data}
+        status={view.status}
+        resolvedByName={view.resolvedByName}
+        approvedRuleScope={view.approvedRuleScope}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/Approved\s*by Ann\s*for this chat/);
+  });
+
+  it('keep the scope of a stored answer whose status is known from elsewhere', () => {
+    const { messages } = processHistoricalMessages(
+      [
+        {
+          id: 'm-1',
+          dialogId: 'd-1',
+          chatType: 'ADMIN_AI_CHAT',
+          createdAt: '2026-12-01T10:00:00Z',
+          owner: { type: 'ASSISTANT' },
+          parts: [
+            {
+              type: 'APPROVAL_REQUEST',
+              approvalRequestId: 'req-1',
+              approvalType: 'ADMIN',
+              toolCalls: [{ toolExecutionRequestId: 'call-1', toolName: 'restartService', requiresApproval: true }],
+            },
+            { type: 'APPROVAL_RESULT', approvalRequestId: 'req-1', approved: true, ruleScope: 'ALWAYS' },
+          ],
+        },
+      ] as unknown as HistoricalMessage[],
+      { approvalStatuses: { 'req-1': 'approved' } },
+    );
+    const view = approvalBatchViewOf(messages.flatMap(message => message.parts.filter(isToolPart)));
+    expect(view.approvedRuleScope).toBe('ALWAYS');
+  });
+
+  it('ask the history for the scope only with the standing approvals capability', () => {
+    expect(mingoMessagesQuery({ approvalRuleScopes: true })).toMatch(/resolvedByName\s+ruleScope/);
+    expect(mingoMessagesQuery()).not.toMatch(/\bruleScope\b/);
+  });
+});
+
+describe("the host's words for a tool call", () => {
+  const toolCall = {
+    handles: (toolName: string) => toolName === 'rememberConversationMemoryRule',
+    summary: () => 'Keep a rule: Patch on Sundays',
+    details: () => <p>Who recalls it: Workspace</p>,
+  };
+
+  it('replace the raw arguments and result of an approval row', () => {
+    render(
+      <ChatHostExtensionsProvider value={{ toolCall }}>
+        <ApprovalBatchMessage
+          data={{
+            ...batch([
+              call({
+                toolName: 'rememberConversationMemoryRule',
+                toolCallArguments: { text: 'Patch on Sundays', sourcePassageHash: 'abc123' },
+              }),
+            ]),
+            executions: { 'call-1': { status: 'done', success: true, result: '{"factId":"f-1"}' } },
+          }}
+          status="approved"
+        />
+      </ChatHostExtensionsProvider>,
+    );
+    const row = screen.getByRole('button', { name: /Keep a rule: Patch on Sundays/ });
+    fireEvent.click(row);
+    expect(screen.getByText('Who recalls it: Workspace')).toBeInTheDocument();
+    expect(screen.queryByText(/abc123/)).toBeNull();
+    expect(screen.queryByText(/factId/)).toBeNull();
+  });
+
+  it('replace the raw arguments and result of a tool run', () => {
+    render(
+      <ChatHostExtensionsProvider value={{ toolCall }}>
+        <ToolExecutionDisplay
+          message={{
+            type: 'EXECUTED_TOOL',
+            integratedToolType: '',
+            toolFunction: 'rememberConversationMemoryRule',
+            toolTitle: 'Remember a rule',
+            toolExecutionRequestId: 'run-1',
+            parameters: { sourcePassageHash: 'abc123' },
+            result: '{"factId":"f-1"}',
+            success: true,
+          }}
+          assistantType="mingo"
+        />
+      </ChatHostExtensionsProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Keep a rule: Patch on Sundays/ }));
+    expect(screen.getByText('Who recalls it: Workspace')).toBeInTheDocument();
+    expect(screen.queryByText(/abc123/)).toBeNull();
+  });
+
+  it('leave a tool the host does not know as it was', () => {
+    render(
+      <ChatHostExtensionsProvider value={{ toolCall }}>
+        <ApprovalBatchMessage data={batch([call()])} onApprove={vi.fn()} onReject={vi.fn()} />
+      </ChatHostExtensionsProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Restart service/ }));
+    expect(screen.getByText('spooler')).toBeInTheDocument();
   });
 });
 

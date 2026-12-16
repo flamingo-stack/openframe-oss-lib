@@ -291,7 +291,8 @@ export function processHistoricalMessages(
         // A status known from elsewhere overrules what the row says, and the row still says who gave the answer.
         if (chunk.type === 'tool-approval-response' && isAnsweredStatus(approvalStatuses[chunk.approvalId])) {
           const name = chunk.toolMetadata?.resolvedByName;
-          applyChunks(resolutionChunks(chunk.approvalId, approvalStatuses[chunk.approvalId], name));
+          const scope = chunk.toolMetadata?.approvedRuleScope;
+          applyChunks(resolutionChunks(chunk.approvalId, approvalStatuses[chunk.approvalId], name, scope));
           continue;
         }
         if (chunk.type === 'tool-output-denied' && isAnsweredStatus(approvalStatuses[chunk.toolCallId])) continue;

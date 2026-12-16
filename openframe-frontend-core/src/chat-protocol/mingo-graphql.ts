@@ -81,7 +81,10 @@ export interface MingoMessagesQueryOptions {
   attachments?: boolean;
   /** The saved rules each answer followed (`Message.appliedMingoRules`). Only for a backend with Mingo Memory. */
   appliedRules?: boolean;
-  /** Approval capabilities on saved pending calls, only on the compatible Mingo backend. */
+  /**
+   * Standing approvals: what each saved pending call allows (`allowedApprovalRuleScopes`) and what each answer gave
+   * (`ApprovalResultData.ruleScope`). Only on the compatible Mingo backend.
+   */
   approvalRuleScopes?: boolean;
 }
 
@@ -93,6 +96,7 @@ const messagesQuery = (
   ticketFilesPart: string,
   appliedRules: string,
   approvalRuleScopes: string,
+  approvalResultRuleScope: string,
 ) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
@@ -229,7 +233,7 @@ const messagesQuery = (
               approvalRequestId
               approved
               approvalType
-              resolvedByName
+              resolvedByName${approvalResultRuleScope}
             }
             ... on EscalationOfferData {
               offerId
@@ -286,6 +290,7 @@ export function mingoMessagesQuery({
     attachments ? TICKET_FILES_PART_SELECTION : '',
     appliedRules ? MINGO_APPLIED_RULES_SELECTION : '',
     approvalRuleScopes ? '\n                allowedApprovalRuleScopes' : '',
+    approvalRuleScopes ? '\n              ruleScope' : '',
   );
 }
 

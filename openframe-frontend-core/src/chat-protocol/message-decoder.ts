@@ -62,6 +62,11 @@ function str(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+/** A standing approval's scope, or nothing for any other value. */
+function ruleScopeOf(value: unknown): 'SESSION' | 'ALWAYS' | undefined {
+  return value === 'SESSION' || value === 'ALWAYS' ? value : undefined;
+}
+
 function nonEmpty(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
@@ -282,9 +287,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
   /** The standing approvals a call allows (`allowedApprovalRuleScopes`). */
   function ruleScopeFields(call: Record<string, unknown>): Partial<ChatToolMetadata> {
     const scopes = Array.isArray(call.allowedApprovalRuleScopes)
-      ? call.allowedApprovalRuleScopes.filter(
-          (scope): scope is 'SESSION' | 'ALWAYS' => scope === 'SESSION' || scope === 'ALWAYS',
-        )
+      ? call.allowedApprovalRuleScopes.flatMap(scope => ruleScopeOf(scope) ?? [])
       : [];
     return {
       ...(scopes.length > 0 ? { allowedApprovalRuleScopes: scopes } : {}),
@@ -458,11 +461,16 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         const approvalId = nonEmpty(raw.approvalRequestId);
         if (!approvalId) break;
         const approved = raw.approved === true;
+        const approvedRuleScope = approved ? ruleScopeOf(raw.ruleScope) : undefined;
+        const toolMetadata: ChatToolMetadata = {
+          ...(resolvedByName !== undefined ? { resolvedByName } : {}),
+          ...(approvedRuleScope ? { approvedRuleScope } : {}),
+        };
         out.push({
           type: 'tool-approval-response',
           approvalId,
           approved,
-          ...(resolvedByName !== undefined ? { toolMetadata: { resolvedByName } } : {}),
+          ...(Object.keys(toolMetadata).length > 0 ? { toolMetadata } : {}),
         });
         if (!approved) out.push({ type: 'tool-output-denied', toolCallId: approvalId });
         break;
