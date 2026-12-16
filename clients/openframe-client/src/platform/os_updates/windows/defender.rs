@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::process::Stdio;
 
 use anyhow::{anyhow, bail, Context, Result};
-use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 
+use crate::platform::process_command::tokio_command;
+
 const REFRESH_LIMIT: Duration = Duration::from_secs(600);
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Asks Defender to download and install its latest definitions now.
 pub async fn refresh_definitions() -> Result<()> {
@@ -14,13 +14,12 @@ pub async fn refresh_definitions() -> Result<()> {
     let mpcmdrun = PathBuf::from(program_files).join(r"Windows Defender\MpCmdRun.exe");
     let status = timeout(
         REFRESH_LIMIT,
-        Command::new(&mpcmdrun)
+        tokio_command(&mpcmdrun)
             .arg("-SignatureUpdate")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true)
-            .creation_flags(CREATE_NO_WINDOW)
             .status(),
     )
     .await
