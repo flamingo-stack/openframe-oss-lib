@@ -1,6 +1,5 @@
 package com.openframe.authz.keys.signing;
 
-import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -26,10 +25,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
-import static java.util.UUID.randomUUID;
+import static com.openframe.authz.keys.signing.KmsKeyVersions.isKms;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
@@ -38,7 +43,9 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * published (pending) before it signs, and a key retired by rotation stays published for the grace. With KMS signing
  * on, new keys are Cloud KMS key versions; otherwise encrypted local keys as before. One rotation at a time per
  * tenant across pods: whoever sets {@code rotationStartedAt} on the active key creates the next one. Before its first
- * KMS key a tenant gets its internal service client: from then on it cannot sign its service tokens itself.
+ * KMS key a tenant gets its internal service client: from then on it cannot sign its service tokens itself. Within a
+ * pod one call creates a tenant's first key and calls arriving meanwhile wait for it, so they make no versions of
+ * their own.
  */
 @Slf4j
 @Component
@@ -51,20 +58,19 @@ public class TenantSigningKeys {
     private static final String RETIRED_AT = "retiredAt";
     private static final String ROTATED_AT = "rotatedAt";
     private static final String ROTATION_STARTED_AT = "rotationStartedAt";
-    private static final String KMS_KEY_VERSION = "kmsKeyVersion";
-    private static final String KMS_DISABLED_AT = "kmsDisabledAt";
     // a rotation whose start failed is tried again after this
     private static final Duration ROTATION_LOCK = Duration.ofMinutes(5);
+    // longer than a KMS version takes to generate, with its request timeouts
+    private static final Duration CREATION_WAIT = Duration.ofMinutes(1);
 
     private final MongoTemplate mongo;
     private final LocalSigningKeys local;
-    private final KmsSigningClient kms;
+    private final KmsKeyVersions versions;
     private final SigningProperties properties;
     private final TenantService tenants;
-    private final TenantServiceClients serviceClients;
     private final Clock clock;
-    private final SigningKeyTemplate template;
     private final Executor rotations;
+    private final ConcurrentMap<String, CompletableFuture<TenantKey>> creating = new ConcurrentHashMap<>();
 
     @Autowired
     public TenantSigningKeys(MongoTemplate mongo, LocalSigningKeys local, ObjectProvider<KmsSigningClient> kms,
@@ -83,12 +89,10 @@ public class TenantSigningKeys {
                       TenantService tenants, TenantServiceClients serviceClients, Clock clock, Executor rotations) {
         this.mongo = mongo;
         this.local = local;
-        this.kms = kms;
+        this.versions = new KmsKeyVersions(mongo, kms, properties, serviceClients, clock);
         this.properties = properties;
         this.tenants = tenants;
-        this.serviceClients = serviceClients;
         this.clock = clock;
-        this.template = kmsSigning(properties) ? new SigningKeyTemplate(properties.getKmsKeyTemplate()) : null;
         this.rotations = rotations;
     }
 
@@ -136,6 +140,41 @@ public class TenantSigningKeys {
             log.debug("Refusing to create a signing key for unknown tenantId='{}'", tenantId);
             throw new UnknownTenantException(tenantId);
         }
+        CompletableFuture<TenantKey> mine = new CompletableFuture<>();
+        CompletableFuture<TenantKey> running = creating.putIfAbsent(tenantId, mine);
+        if (running != null) {
+            return awaitCreated(tenantId, running);
+        }
+        try {
+            TenantKey created = findActive(tenantId).orElseGet(() -> insertActive(tenantId));
+            mine.complete(created);
+            return created;
+        } catch (RuntimeException e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            creating.remove(tenantId, mine);
+            mine.completeExceptionally(new IllegalStateException("Signing key creation did not finish"));
+        }
+    }
+
+    // Each waiting caller gets its own exception: a shared one would collect the others' suppressed ones
+    private static TenantKey awaitCreated(String tenantId, CompletableFuture<TenantKey> creation) {
+        try {
+            return creation.get(CREATION_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException("Signing key of tenantId='" + tenantId + "' could not be created",
+                    e.getCause());
+        } catch (TimeoutException e) {
+            throw new IllegalStateException("Signing key of tenantId='" + tenantId + "' is still being created", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted waiting for the signing key of tenantId='" + tenantId + "'",
+                    e);
+        }
+    }
+
+    private TenantKey insertActive(String tenantId) {
         TenantKey key = newKey(tenantId);
         key.setActive(true);
         try {
@@ -145,10 +184,10 @@ public class TenantSigningKeys {
         } catch (DuplicateKeyException e) {
             // another pod created the tenant's active key first (unique tenantId+active index): use theirs
             log.info("Signing key for tenantId='{}' was created concurrently, using the stored one", tenantId);
-            disableQuietly(key);
+            versions.disableQuietly(key);
             return findActive(tenantId).orElseThrow(() -> e);
         } catch (RuntimeException e) {
-            disableQuietly(key);
+            versions.disableQuietly(key);
             throw e;
         }
     }
@@ -231,7 +270,7 @@ public class TenantSigningKeys {
                     next.getActivatesAt());
         } catch (RuntimeException e) {
             if (next != null) {
-                disableQuietly(next);
+                versions.disableQuietly(next);
             }
             log.warn("Could not start signing key rotation for tenantId='{}', kid='{}' keeps signing", tenantId,
                     active.getKeyId(), e);
@@ -248,64 +287,13 @@ public class TenantSigningKeys {
     }
 
     private TenantKey newKey(String tenantId) {
-        TenantKey key = kmsSigning(properties) ? newKmsKey(tenantId) : local.newKey(tenantId);
+        TenantKey key = kmsSigning(properties) ? versions.newKey(tenantId) : local.newKey(tenantId);
         key.setCreatedAt(clock.instant());
         return key;
     }
 
-    private TenantKey newKmsKey(String tenantId) {
-        serviceClients.ensure(tenantId);
-        disableRetiredVersions(tenantId);
-        String version = kms.createVersion(template.keyName(tenantId));
-        String publicPem;
-        try {
-            publicPem = kms.publicKeyPem(version);
-        } catch (RuntimeException e) {
-            disableQuietly(version, tenantId);
-            throw e;
-        }
-        TenantKey key = new TenantKey();
-        key.setId(randomUUID().toString());
-        key.setTenantId(tenantId);
-        key.setKeyId(thumbprint(publicPem));
-        key.setPublicPem(publicPem);
-        key.setKmsKeyVersion(version);
-        return key;
-    }
-
-    // Versions of revoked keys and of rotated keys past their grace no longer sign or verify anything
-    private void disableRetiredVersions(String tenantId) {
-        Instant now = clock.instant();
-        Criteria retired = new Criteria().orOperator(where(RETIRED_AT).is(null),
-                where(RETIRED_AT).lte(now.minus(properties.getRetiredKeyGrace())));
-        Criteria stillEnabled = new Criteria().andOperator(where(TENANT_ID).is(tenantId), where(ACTIVE).is(false),
-                where(PENDING).ne(true), where(KMS_KEY_VERSION).ne(null), where(KMS_DISABLED_AT).is(null), retired);
-        for (TenantKey key : mongo.find(query(stillEnabled), TenantKey.class)) {
-            if (disableQuietly(key)) {
-                mongo.updateFirst(query(where(ID).is(key.getId())), new Update().set(KMS_DISABLED_AT, now),
-                        TenantKey.class);
-            }
-        }
-    }
-
-    private boolean disableQuietly(TenantKey key) {
-        return isKms(key) && disableQuietly(key.getKmsKeyVersion(), key.getTenantId());
-    }
-
-    private boolean disableQuietly(String version, String tenantId) {
-        try {
-            kms.disableVersion(version);
-            return true;
-        } catch (RuntimeException e) {
-            log.warn("Could not disable Cloud KMS version '{}' of tenantId='{}'", version, tenantId, e);
-            return false;
-        }
-    }
-
     private SigningKey toSigningKey(TenantKey key) {
-        return isKms(key)
-                ? new KmsSigningKey(key.getTenantId(), key.getKeyId(), key.getKmsKeyVersion(), kms)
-                : local.signingKey(key);
+        return isKms(key) ? versions.signingKey(key) : local.signingKey(key);
     }
 
     private Optional<TenantKey> findActive(String tenantId) {
@@ -318,10 +306,6 @@ public class TenantSigningKeys {
                 TenantKey.class));
     }
 
-    private static boolean isKms(TenantKey key) {
-        return key.getKmsKeyVersion() != null;
-    }
-
     private static boolean kmsSigning(SigningProperties properties) {
         return properties.getKms().isEnabled();
     }
@@ -332,13 +316,5 @@ public class TenantSigningKeys {
                 .keyUse(KeyUse.SIGNATURE)
                 .algorithm(JWSAlgorithm.RS256)
                 .build();
-    }
-
-    private static String thumbprint(String publicPem) {
-        try {
-            return new RSAKey.Builder(PemUtil.parsePublicKey(publicPem)).build().computeThumbprint().toString();
-        } catch (JOSEException e) {
-            throw new IllegalStateException("Cannot compute the kid of a Cloud KMS public key", e);
-        }
     }
 }

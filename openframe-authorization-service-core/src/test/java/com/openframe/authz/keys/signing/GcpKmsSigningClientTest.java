@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -61,7 +62,31 @@ class GcpKmsSigningClientTest {
         assertThat(calls.getFirst()).startsWith("POST " + KEY + "/cryptoKeyVersions");
         assertThat(calls.subList(1, 3)).allMatch(call -> call.startsWith("GET " + VERSION));
         // a pause between the two polls: KMS is not asked in a busy loop
-        assertThat(waitedMillis).isGreaterThanOrEqualTo(250);
+        assertThat(waitedMillis).isGreaterThanOrEqualTo(500);
+    }
+
+    @Test
+    void thePauseBetweenPollsDoublesUpToTwoSeconds() {
+        assertThat(GcpKmsSigningClient.nextPause(Duration.ofMillis(500))).isEqualTo(Duration.ofSeconds(1));
+        assertThat(GcpKmsSigningClient.nextPause(Duration.ofSeconds(1))).isEqualTo(Duration.ofSeconds(2));
+        assertThat(GcpKmsSigningClient.nextPause(Duration.ofSeconds(2))).isEqualTo(Duration.ofSeconds(2));
+        assertThat(GcpKmsSigningClient.nextPause(Duration.ofMillis(1500))).isEqualTo(Duration.ofSeconds(2));
+    }
+
+    @Test
+    void aSlowGenerationIsPolledLessOftenEachTime() {
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        respond(enabled("RSA_SIGN_PKCS1_2048_SHA256"));
+
+        long started = System.nanoTime();
+        client.createVersion(KEY);
+        long waitedMillis = (System.nanoTime() - started) / 1_000_000;
+
+        assertThat(calls).hasSize(4);
+        // 500 ms, then 1 s: three reads, not the dozen a fixed quarter-second poll would make
+        assertThat(waitedMillis).isGreaterThanOrEqualTo(1500).isLessThan(3500);
     }
 
     @Test

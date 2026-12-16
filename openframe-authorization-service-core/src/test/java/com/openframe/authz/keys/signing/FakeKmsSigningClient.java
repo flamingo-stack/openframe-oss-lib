@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -28,12 +30,16 @@ class FakeKmsSigningClient implements KmsSigningClient {
     volatile boolean failSign;
     volatile boolean failDisable;
     volatile boolean failPublicKey;
+    volatile CountDownLatch holdCreate;
+    final CountDownLatch createStarted = new CountDownLatch(1);
 
     @Override
     public String createVersion(String keyName) {
         if (failCreate) {
             throw new IllegalStateException("KMS unavailable");
         }
+        createStarted.countDown();
+        awaitRelease();
         int n = counters.merge(keyName, 1, Integer::sum);
         String version = keyName + "/cryptoKeyVersions/" + n;
         versions.put(version, newPair());
@@ -71,6 +77,18 @@ class FakeKmsSigningClient implements KmsSigningClient {
             throw new IllegalStateException("KMS unavailable");
         }
         disabled.add(versionName);
+    }
+
+    private void awaitRelease() {
+        CountDownLatch hold = holdCreate;
+        try {
+            if (hold != null && !hold.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("createVersion was never released");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     RSAPublicKey publicKey(String versionName) {

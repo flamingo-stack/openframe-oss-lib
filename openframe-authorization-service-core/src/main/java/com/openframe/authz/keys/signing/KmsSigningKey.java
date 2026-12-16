@@ -11,11 +11,6 @@ record KmsSigningKey(String tenantId, String kid, String version, KmsSigningClie
 
     @Override
     public byte[] sign(byte[] signingInput) {
-        // only while pods disagree on the switch can a pod with it off meet a KMS key: that needs the template
-        if (kms == null) {
-            throw new IllegalStateException("Signing key " + kid + " is in Cloud KMS but no KMS client is configured "
-                    + "(security.signing.kms-key-template)");
-        }
         try {
             return kms.sign(version, sha256(signingInput));
         } catch (RuntimeException e) {

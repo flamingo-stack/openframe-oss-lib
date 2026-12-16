@@ -27,7 +27,12 @@ import java.util.ArrayList;
 import java.util.concurrent.Executor;
 import java.util.List;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.bson.Document;
@@ -55,6 +60,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -204,6 +210,70 @@ class TenantSigningKeysIT {
                 .isEqualTo(1);
     }
 
+    @Test
+    void callsArrivingWhileTheFirstKmsKeyIsCreatedWaitForItAndCreateNoVersionOfTheirOwn() throws Exception {
+        TenantSigningKeys keys = kmsOn();
+        kms.holdCreate = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<String>> kids = new ArrayList<>();
+            kids.add(pool.submit(() -> keys.signingKey("acme").kid()));
+            assertThat(kms.createStarted.await(10, TimeUnit.SECONDS)).isTrue();
+            for (int i = 0; i < 3; i++) {
+                kids.add(pool.submit(() -> keys.signingKey("acme").kid()));
+            }
+            Thread.sleep(300);
+            kms.holdCreate.countDown();
+
+            Set<String> distinct = new HashSet<>();
+            for (Future<String> kid : kids) {
+                distinct.add(kid.get(10, TimeUnit.SECONDS));
+            }
+            assertThat(distinct).hasSize(1);
+            assertThat(kms.created).hasSize(1);
+            assertThat(kms.disabled).isEmpty();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void callsWaitingForAFailedFirstKeyFailWithTheirOwnErrorAndCreateNothing() throws Exception {
+        TenantSigningKeys keys = kmsOn();
+        kms.holdCreate = new CountDownLatch(1);
+        kms.failPublicKey = true;
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            Future<String> leader = pool.submit(() -> keys.signingKey("acme").kid());
+            assertThat(kms.createStarted.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<String> first = pool.submit(() -> keys.signingKey("acme").kid());
+            Future<String> second = pool.submit(() -> keys.signingKey("acme").kid());
+            Thread.sleep(300);
+            kms.holdCreate.countDown();
+
+            Throwable a = catchThrowable(() -> first.get(10, TimeUnit.SECONDS)).getCause();
+            Throwable b = catchThrowable(() -> second.get(10, TimeUnit.SECONDS)).getCause();
+            assertThatThrownBy(() -> leader.get(10, TimeUnit.SECONDS)).hasRootCauseMessage("KMS unavailable");
+            assertThat(a).isInstanceOf(IllegalStateException.class).hasRootCauseMessage("KMS unavailable");
+            assertThat(b).isInstanceOf(IllegalStateException.class).isNotSameAs(a);
+            assertThat(kms.created).hasSize(1);
+            assertThat(mongo.count(new Query(where("tenantId").is("acme")), TenantKey.class)).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void aFirstKeyCreatedByAnotherCallIsReusedNotCreatedAgain() {
+        TenantSigningKeys keys = kmsOn();
+        String first = keys.signingKey("acme").kid();
+
+        String second = keys.signingKey("acme").kid();
+
+        assertThat(second).isEqualTo(first);
+        assertThat(kms.created).hasSize(1);
+    }
+
     // --- criterion 4: what JWKS publishes
 
     @Test
@@ -336,6 +406,27 @@ class TenantSigningKeysIT {
         assertThat(mongo.count(new Query(where("pending").is(true)), TenantKey.class)).isZero();
     }
 
+    @Test
+    void aPendingKmsKeyThatMaturedAfterTheRollbackNeverSignsAndTheLocalKeyStaysActive() {
+        TenantKey localKey = storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        kmsOn().signingKey("acme");
+        TenantKey pending = mongo.findOne(new Query(where("pending").is(true)), TenantKey.class);
+        clock.advance(Duration.ofMinutes(3));
+        TenantSigningKeys off = kmsOff();
+
+        String kid = off.signingKey("acme").kid();
+
+        assertThat(kid).isEqualTo(localKey.getKeyId());
+        assertThat(onlyActive("acme").getId()).isEqualTo(localKey.getId());
+        assertThat(mongo.findById(localKey.getId(), TenantKey.class).getRetiredAt()).isNull();
+        TenantKey dropped = mongo.findById(pending.getId(), TenantKey.class);
+        assertThat(dropped.isPending()).isFalse();
+        assertThat(dropped.isActive()).isFalse();
+        assertThat(off.publishedKeys("acme").getKeyByKeyId(pending.getKeyId())).isNull();
+        assertThat(mongo.count(new Query(where("tenantId").is("acme")), TenantKey.class)).isEqualTo(2);
+        assertThat(kms.signedWith).isEmpty();
+    }
+
     // --- revocation racing a promotion: the revoked key never signs again
 
     @Test
@@ -412,7 +503,9 @@ class TenantSigningKeysIT {
         String kid = kmsOff().signingKey("acme").kid();
 
         assertThat(kid).isEqualTo(pending.getKeyId());
+        assertThat(onlyActive("acme").getId()).isEqualTo(pending.getId());
         assertThat(onlyActive("acme").isPending()).isFalse();
+        assertThat(mongo.count(new Query(where("tenantId").is("acme")), TenantKey.class)).isOne();
     }
 
     // --- criterion 9: versions of revoked and expired keys are disabled, never destroyed
@@ -587,7 +680,7 @@ class TenantSigningKeysIT {
 
     @Test
     void aRollbackPromotesAStoredLocalPendingKeyInsteadOfCreatingAnother() {
-        storedKms("acme", "v-1", true, null);
+        TenantKey kmsKey = storedKms("acme", "v-1", true, null);
         TenantKey pending = storedLocal("acme", false, T0);
         pending.setPending(true);
         pending.setActivatesAt(T0.plus(Duration.ofMinutes(2)));
@@ -596,6 +689,11 @@ class TenantSigningKeysIT {
         String kid = kmsOff().signingKey("acme").kid();
 
         assertThat(kid).isEqualTo(pending.getKeyId());
+        assertThat(onlyActive("acme").getId()).isEqualTo(pending.getId());
+        assertThat(mongo.findById(kmsKey.getId(), TenantKey.class).getRetiredAt()).isEqualTo(T0);
+        assertThat(mongo.count(new Query(where("tenantId").is("acme")), TenantKey.class)).isEqualTo(2);
+        clock.advance(Duration.ofMinutes(3));
+        assertThat(kmsOff().signingKey("acme").kid()).isEqualTo(pending.getKeyId());
         assertThat(mongo.count(new Query(where("tenantId").is("acme")), TenantKey.class)).isEqualTo(2);
     }
 

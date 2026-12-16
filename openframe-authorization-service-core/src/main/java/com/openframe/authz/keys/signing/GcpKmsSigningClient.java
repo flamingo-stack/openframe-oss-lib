@@ -11,14 +11,12 @@ import com.google.api.services.cloudkms.v1.model.CryptoKeyVersion;
 import com.google.api.services.cloudkms.v1.model.Digest;
 import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
-import com.google.common.base.Suppliers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
-import java.util.function.Supplier;
 
 /**
  * Cloud KMS through its REST API (the client tink-gcpkms already brings), with Workload Identity credentials, read on
@@ -32,12 +30,13 @@ class GcpKmsSigningClient implements KmsSigningClient {
     private static final String DISABLED = "DISABLED";
     static final String RS256_ALGORITHM = "RSA_SIGN_PKCS1_2048_SHA256";
     private static final Duration GENERATION_WAIT = Duration.ofSeconds(30);
-    private static final long POLL_MILLIS = 250;
+    private static final Duration FIRST_POLL = Duration.ofMillis(500);
+    private static final Duration MAX_POLL = Duration.ofSeconds(2);
 
     private final CloudKMS kms;
 
     static GcpKmsSigningClient withDefaultCredentials(Duration timeout) {
-        Supplier<HttpCredentialsAdapter> auth = Suppliers.memoize(GcpKmsSigningClient::applicationDefault);
+        DefaultCredentials auth = new DefaultCredentials();
         int millis = (int) timeout.toMillis();
         HttpRequestInitializer initializer = request -> authorizeWithTimeout(request, auth.get(), millis);
         try {
@@ -56,11 +55,32 @@ class GcpKmsSigningClient implements KmsSigningClient {
         request.setReadTimeout(millis);
     }
 
-    private static HttpCredentialsAdapter applicationDefault() {
-        try {
-            return new HttpCredentialsAdapter(GoogleCredentials.getApplicationDefault().createScoped(CloudKMSScopes.all()));
-        } catch (IOException e) {
-            throw new UncheckedIOException("No Google credentials for Cloud KMS signing", e);
+    // Read on the first call, not at startup: a pod without credentials starts, and fails only when it uses KMS
+    private static final class DefaultCredentials {
+
+        private volatile HttpCredentialsAdapter adapter;
+
+        HttpCredentialsAdapter get() {
+            HttpCredentialsAdapter read = adapter;
+            if (read == null) {
+                synchronized (this) {
+                    read = adapter;
+                    if (read == null) {
+                        read = applicationDefault();
+                        adapter = read;
+                    }
+                }
+            }
+            return read;
+        }
+
+        private static HttpCredentialsAdapter applicationDefault() {
+            try {
+                GoogleCredentials credentials = GoogleCredentials.getApplicationDefault();
+                return new HttpCredentialsAdapter(credentials.createScoped(CloudKMSScopes.all()));
+            } catch (IOException e) {
+                throw new UncheckedIOException("No Google credentials for Cloud KMS signing", e);
+            }
         }
     }
 
@@ -74,9 +94,9 @@ class GcpKmsSigningClient implements KmsSigningClient {
         }
         try {
             return awaitEnabled(created);
-        } catch (IOException e) {
+        } catch (UncheckedIOException e) {
             disableAbandoned(created);
-            throw new UncheckedIOException("Cloud KMS version " + created + " did not become usable", e);
+            throw new UncheckedIOException("Cloud KMS version " + created + " did not become usable", e.getCause());
         }
     }
 
@@ -120,16 +140,20 @@ class GcpKmsSigningClient implements KmsSigningClient {
         }
     }
 
-    // An asymmetric version is generated asynchronously; it cannot sign or show its public key before ENABLED
-    private String awaitEnabled(String versionName) throws IOException {
+    // An asymmetric version is generated asynchronously; it cannot sign or show its public key before ENABLED.
+    // The pause between polls grows, so a slow generation costs a few reads, not one every quarter second.
+    private String awaitEnabled(String versionName) {
         long deadline = System.nanoTime() + GENERATION_WAIT.toNanos();
-        CryptoKeyVersion version = versions().get(versionName).execute();
+        Duration pause = FIRST_POLL;
+        CryptoKeyVersion version = readVersion(versionName);
         while (!ENABLED.equals(version.getState())) {
             if (System.nanoTime() > deadline) {
-                throw new IOException("Cloud KMS version " + versionName + " is not enabled after " + GENERATION_WAIT);
+                throw new UncheckedIOException(new IOException(
+                        "Cloud KMS version " + versionName + " is not enabled after " + GENERATION_WAIT));
             }
-            sleep();
-            version = versions().get(versionName).execute();
+            sleep(pause);
+            pause = nextPause(pause);
+            version = readVersion(versionName);
         }
         if (!RS256_ALGORITHM.equals(version.getAlgorithm())) {
             disableVersion(versionName);
@@ -139,12 +163,25 @@ class GcpKmsSigningClient implements KmsSigningClient {
         return versionName;
     }
 
-    private static void sleep() throws IOException {
+    static Duration nextPause(Duration pause) {
+        Duration doubled = pause.multipliedBy(2);
+        return doubled.compareTo(MAX_POLL) < 0 ? doubled : MAX_POLL;
+    }
+
+    private CryptoKeyVersion readVersion(String versionName) {
         try {
-            Thread.sleep(POLL_MILLIS);
+            return versions().get(versionName).execute();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void sleep(Duration pause) {
+        try {
+            Thread.sleep(pause);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while waiting for a Cloud KMS version", e);
+            throw new UncheckedIOException(new IOException("Interrupted while waiting for a Cloud KMS version", e));
         }
     }
 
