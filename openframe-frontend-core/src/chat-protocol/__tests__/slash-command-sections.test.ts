@@ -17,6 +17,7 @@ describe('inSectionOrder', () => {
       'devices',
       'tickets',
       'open-ticket',
+      'my-tickets',
       'blogs',
       'cli',
       'what-can-you-do',
