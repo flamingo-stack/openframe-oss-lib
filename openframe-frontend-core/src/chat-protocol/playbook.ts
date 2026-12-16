@@ -82,7 +82,14 @@ export interface PlaybookSummary {
 export interface ChatPlaybookOption {
   value: string;
   label: string;
+  /** A playbook picked from its group that works on one record: the kind it takes next (`device`), and what it is called. */
+  takes?: { source: string; noun: string };
 }
+
+/** The record source of a group command (`/devices`): what it takes first is one of its playbooks. */
+export const PLAYBOOK_GROUP_SOURCE = 'playbooks';
+/** What a group command calls what it takes first. */
+export const PLAYBOOK_GROUP_NOUN = 'playbook';
 
 /** The name the form card gives the command's own record. Not an input name a playbook can have. */
 export const PLAYBOOK_RECORD_FIELD = '$record';
@@ -168,10 +175,17 @@ export const PLAYBOOK_FORM_TOOL = 'get_playbook';
 /** The tool OpenFrame's agent reports a run with. Its result is the run's progress, so it is never drawn as a tool. */
 export const PLAYBOOK_STEP_TOOL = 'playbookStep';
 
-const optionOf = (raw: unknown): ChatPlaybookOption | null =>
-  isRecord(raw) && typeof raw.value === 'string' && typeof raw.label === 'string'
-    ? { value: raw.value, label: raw.label }
-    : null;
+const optionOf = (raw: unknown): ChatPlaybookOption | null => {
+  if (!isRecord(raw) || typeof raw.value !== 'string' || typeof raw.label !== 'string') return null;
+  const takes = isRecord(raw.takes) ? raw.takes : null;
+  return {
+    value: raw.value,
+    label: raw.label,
+    ...(takes && typeof takes.source === 'string' && typeof takes.noun === 'string'
+      ? { takes: { source: takes.source, noun: takes.noun } }
+      : {}),
+  };
+};
 /** Values to pick, off the wire: one that is not a value with a label is left out. */
 export const parsePlaybookOptions = (raw: unknown): ChatPlaybookOption[] =>
   Array.isArray(raw) ? raw.map(optionOf).filter((option): option is ChatPlaybookOption => option !== null) : [];

@@ -14,7 +14,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PLAYBOOK_NAME_PATTERN } from '../../chat-protocol/playbook';
+import { PLAYBOOK_GROUP_SOURCE, PLAYBOOK_NAME_PATTERN } from '../../chat-protocol/playbook';
 import { extractRecordLinks, parseRecordHref, recordHref, recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { inSectionOrder } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
@@ -507,7 +507,9 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     if (!recordCommand) return;
     dismissRecordPicker();
     if (!slashCommands?.onPickRecord?.(recordCommand.command, record)) {
-      applyValue(`/${recordCommand.command.id} ${record.value}`);
+      // A playbook picked from its group is followed by a space: the record it works on, if any, is asked for next.
+      const next = recordCommand.command.recordSource === PLAYBOOK_GROUP_SOURCE ? ' ' : '';
+      applyValue(`/${recordCommand.command.id} ${record.value}${next}`);
     }
     requestAnimationFrame(() => focusEditor());
   };

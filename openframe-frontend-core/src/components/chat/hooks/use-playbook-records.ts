@@ -37,7 +37,7 @@ async function searchHubRecords(commandsUrl: string, search: PlaybookRecordSearc
   return isRecord(body) ? parsePlaybookOptions(body.records) : [];
 }
 
-async function searchPlaybookRecords(
+export async function searchPlaybookRecords(
   runtime: ChatRuntime | null,
   search: PlaybookRecordSearch,
 ): Promise<ChatPlaybookOption[]> {

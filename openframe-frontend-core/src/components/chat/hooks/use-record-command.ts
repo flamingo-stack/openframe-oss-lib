@@ -3,13 +3,16 @@
 /**
  * The command in the draft that takes a record (`/release-email `), so the composer can open the record picker for it.
  * The command's own row (`recordSource`) says whether it takes one; a command written by a link or pasted is looked up
- * by its name, once.
+ * by its name, once. A group command (`/devices`) takes one of its playbooks first; once one is written and followed by
+ * a space (`/devices disk-scan `), the record that playbook works on is asked for next, as `/devices disk-scan <device>`.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { readPlaybookCommand } from '../../../chat-protocol/playbook';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ChatPlaybookOption, PLAYBOOK_GROUP_SOURCE, readPlaybookCommand } from '../../../chat-protocol/playbook';
 import { extractRecordLinks } from '../../../chat-protocol/record-link';
+import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import type { SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
+import { searchPlaybookRecords } from './use-playbook-records';
 
 export interface RecordCommand {
   command: SlashCommandSummary;
@@ -51,13 +54,54 @@ export function useRecordCommand(
     return () => ctrl.abort();
   }, [name, fetchCommands]);
 
-  const dismiss = useCallback(() => setDismissed(name), [name]);
+  // A playbook written after its group, then a space: what it takes next, looked up once by its name.
+  const isGroup = command !== null && command.id === name && command.recordSource === PLAYBOOK_GROUP_SOURCE;
+  const member = isGroup ? /^(\S+)\s+([\s\S]*)$/.exec(written?.typed ?? '') : null;
+  const memberName = member?.[1] ?? null;
+  const takes = useMemberTakes(name, memberName);
+  const target: RecordCommand | null =
+    command === null || command.id !== name
+      ? null
+      : memberName !== null
+        ? takes
+          ? {
+              command: { ...command, id: `${name} ${memberName}`, recordSource: takes.source, recordType: takes.noun },
+              typed: member?.[2]?.trim() ?? '',
+            }
+          : null
+        : command.recordSource
+          ? { command, typed }
+          : null;
+
+  const targetId = target?.command.id ?? null;
+  const dismiss = () => setDismissed(targetId);
   // A record already picked is its link: there is nothing left to choose.
-  const open =
-    command !== null &&
-    command.id === name &&
-    !!command.recordSource &&
-    dismissed !== name &&
-    extractRecordLinks(typed).length === 0;
-  return { open: open ? { command, typed } : null, dismiss };
+  const open = target !== null && dismissed !== target.command.id && extractRecordLinks(target.typed).length === 0;
+  return { open: open ? target : null, dismiss };
+}
+
+/** What a group's playbook takes next (`device`), from the group's own list; null while unknown or when it takes none. */
+function useMemberTakes(group: string | null, member: string | null): ChatPlaybookOption['takes'] | null {
+  const runtime = useChatRuntime();
+  const [found, setFound] = useState<{ key: string; takes: ChatPlaybookOption['takes'] | null } | null>(null);
+  const key = group && member ? `${group} ${member}` : null;
+  useEffect(() => {
+    if (!group || !member || !key) return undefined;
+    const ctrl = new AbortController();
+    searchPlaybookRecords(runtime, {
+      command: group,
+      source: PLAYBOOK_GROUP_SOURCE,
+      query: member,
+      signal: ctrl.signal,
+    })
+      .then(options => {
+        if (!ctrl.signal.aborted)
+          setFound({ key, takes: options.find(option => option.value === member)?.takes ?? null });
+      })
+      .catch((err: unknown) => {
+        if ((err as Error)?.name !== 'AbortError') console.warn('[chat] playbook lookup failed:', err);
+      });
+    return () => ctrl.abort();
+  }, [runtime, group, member, key]);
+  return found && found.key === key ? (found.takes ?? null) : null;
 }

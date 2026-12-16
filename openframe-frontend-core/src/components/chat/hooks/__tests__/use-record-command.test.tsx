@@ -1,0 +1,46 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SlashCommandSummary } from '../../types/component.types';
+
+const search = vi.fn();
+vi.mock('../use-playbook-records', () => ({ searchPlaybookRecords: (...args: unknown[]) => search(...args) }));
+
+import { useRecordCommand } from '../use-record-command';
+
+const devices: SlashCommandSummary = {
+  id: 'devices',
+  description: 'Device playbooks',
+  actions: [],
+  recordSource: 'playbooks',
+  recordType: 'playbook',
+};
+const slashCommands = { fetchCommands: async () => [devices] };
+
+describe('useRecordCommand on a group', () => {
+  beforeEach(() => {
+    search.mockReset();
+    search.mockResolvedValue([
+      { value: 'disk-scan', label: 'Disk scan', takes: { source: 'device', noun: 'device' } },
+      { value: 'patch-everything', label: 'Patch everything' },
+    ]);
+  });
+
+  it('offers the group playbooks first', async () => {
+    const { result } = renderHook(() => useRecordCommand('/devices ', slashCommands));
+    await waitFor(() => expect(result.current.open?.command.recordSource).toBe('playbooks'));
+  });
+
+  it('asks for the record a playbook picked from the group works on', async () => {
+    const { result } = renderHook(() => useRecordCommand('/devices disk-scan ', slashCommands));
+    await waitFor(() =>
+      expect(result.current.open?.command).toMatchObject({ id: 'devices disk-scan', recordSource: 'device' }),
+    );
+    expect(result.current.open?.typed).toBe('');
+  });
+
+  it('asks for nothing after a playbook that takes no record', async () => {
+    const { result } = renderHook(() => useRecordCommand('/devices patch-everything ', slashCommands));
+    await waitFor(() => expect(search).toHaveBeenCalled());
+    expect(result.current.open).toBeNull();
+  });
+});
