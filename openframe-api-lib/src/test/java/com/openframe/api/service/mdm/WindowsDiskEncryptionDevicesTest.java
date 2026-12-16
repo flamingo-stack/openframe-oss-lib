@@ -96,7 +96,7 @@ class WindowsDiskEncryptionDevicesTest {
         DiskEncryptionDevicePage page = devices.page(null, null, 2, null);
 
         // verifications
-        assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getMachine().getMachineId())
+        assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getMachineId())
                 .containsExactly("m-9", "m-1");
         assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getState()).containsExactly(FAILED, ENCRYPTED);
         assertThat(page.getEntries().getFirst().getDevice().getError()).isEqualTo("TPM not found");
@@ -132,7 +132,7 @@ class WindowsDiskEncryptionDevicesTest {
         DiskEncryptionDevicePage page = devices.page(null, null, null, after);
 
         // verifications
-        assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getMachine().getMachineId())
+        assertThat(page.getEntries()).extracting(entry -> entry.getDevice().getMachineId())
                 .containsExactly("m-5");
         assertThat(page.isHasPreviousPage()).isTrue();
         verify(deviceRepository, never()).page(eq(TENANT_ID), any(), eq(Set.of(FAILED)), any(), anyInt());

@@ -1,18 +1,23 @@
 package com.openframe.api.dto.mdm;
 
 import com.openframe.data.document.device.DiskEncryptionState;
-import com.openframe.data.document.device.Machine;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Value;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-@Value
+@Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class DiskEncryptionDeviceStatus {
-    Machine machine;
-    DiskEncryptionState state;
-    String error;
-    Instant updatedAt;
-    String incidentId;
+    private String machineId;
+    private String name;
+    private String organizationId;
+    private DiskEncryptionState state;
+    private String error;
+    private Instant updatedAt;
+    private String incidentId;
 }

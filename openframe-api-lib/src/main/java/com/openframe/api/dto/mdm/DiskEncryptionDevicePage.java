@@ -1,21 +1,28 @@
 package com.openframe.api.dto.mdm;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Value;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.List;
 
-@Value
+@Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class DiskEncryptionDevicePage {
-    List<Entry> entries;
-    boolean hasNextPage;
-    boolean hasPreviousPage;
-    int filteredCount;
+    private List<Entry> entries;
+    private boolean hasNextPage;
+    private boolean hasPreviousPage;
+    private int filteredCount;
 
-    @Value
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class Entry {
-        DiskEncryptionDeviceStatus device;
-        String cursor;
+        private DiskEncryptionDeviceStatus device;
+        private String cursor;
     }
 }

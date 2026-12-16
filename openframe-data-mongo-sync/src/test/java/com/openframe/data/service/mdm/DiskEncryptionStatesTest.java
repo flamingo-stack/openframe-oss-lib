@@ -32,7 +32,7 @@ class DiskEncryptionStatesTest {
         Machine machine = managed(encryption(true, FULLY_ENCRYPTED, true, "TPM not found"));
 
         assertThat(DiskEncryptionStates.of(machine)).isEqualTo(DiskEncryptionState.ENCRYPTED);
-        assertThat(DiskEncryptionStates.errorOf(machine)).isNull();
+        assertThat(DiskEncryptionStates.errorOf(machine)).isEmpty();
     }
 
     @Test
@@ -40,7 +40,7 @@ class DiskEncryptionStatesTest {
         Machine machine = managed(encryption(true, FULLY_DECRYPTED, false, "TPM not found"));
 
         assertThat(DiskEncryptionStates.of(machine)).isEqualTo(DiskEncryptionState.FAILED);
-        assertThat(DiskEncryptionStates.errorOf(machine)).isEqualTo("TPM not found");
+        assertThat(DiskEncryptionStates.errorOf(machine)).contains("TPM not found");
     }
 
     @Test
@@ -102,8 +102,8 @@ class DiskEncryptionStatesTest {
         Machine machine = managed(encryption);
         machine.getMdmEnrollment().setFleetUpdatedAt(NOW);
 
-        assertThat(DiskEncryptionStates.updatedAt(machine)).isEqualTo(NOW);
-        assertThat(DiskEncryptionStates.updatedAt(new Machine())).isNull();
+        assertThat(DiskEncryptionStates.updatedAt(machine)).contains(NOW);
+        assertThat(DiskEncryptionStates.updatedAt(new Machine())).isEmpty();
     }
 
     @Test

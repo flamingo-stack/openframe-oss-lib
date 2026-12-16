@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -67,19 +68,22 @@ public final class DiskEncryptionStates {
         return fullyEncrypted ? DiskEncryptionState.VERIFYING : DiskEncryptionState.PENDING;
     }
 
-    public static String errorOf(Machine machine) {
-        return of(machine) == DiskEncryptionState.FAILED ? machine.getDiskEncryption().getError() : null;
+    public static Optional<String> errorOf(Machine machine) {
+        DiskEncryptionState state = of(machine);
+        if (state != DiskEncryptionState.FAILED) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(machine.getDiskEncryption().getError());
     }
 
-    public static Instant updatedAt(Machine machine) {
+    public static Optional<Instant> updatedAt(Machine machine) {
         DeviceMdmEnrollment enrollment = machine.getMdmEnrollment();
         DeviceDiskEncryption encryption = machine.getDiskEncryption();
         Instant enrollmentUpdatedAt = enrollment == null ? null : enrollment.getFleetUpdatedAt();
         Instant requirementUpdatedAt = encryption == null ? null : encryption.getRequirementUpdatedAt();
         return Stream.of(enrollmentUpdatedAt, requirementUpdatedAt)
                 .filter(Objects::nonNull)
-                .max(Comparator.naturalOrder())
-                .orElse(null);
+                .max(Comparator.naturalOrder());
     }
 
     public static boolean isInMdm(Machine machine) {

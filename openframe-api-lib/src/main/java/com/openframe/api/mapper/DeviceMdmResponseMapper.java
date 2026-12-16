@@ -47,20 +47,22 @@ public class DeviceMdmResponseMapper {
         return DiskEncryptionResponse.builder()
                 .state(DiskEncryptionStates.of(machine))
                 .bitLockerOn(encryption.getBitLockerOn())
-                .error(DiskEncryptionStates.errorOf(machine))
+                .error(DiskEncryptionStates.errorOf(machine).orElse(null))
                 .keyProtectorId(encryption.getKeyProtectorId())
                 .recoveryKeyStored(encryption.isRecoveryKeyStored())
                 .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt())
-                .updatedAt(DiskEncryptionStates.updatedAt(machine))
+                .updatedAt(DiskEncryptionStates.updatedAt(machine).orElse(null))
                 .build();
     }
 
     public DiskEncryptionDeviceStatus toDiskEncryptionDeviceStatus(Machine machine) {
         return DiskEncryptionDeviceStatus.builder()
-                .machine(machine)
+                .machineId(machine.getMachineId())
+                .name(machine.deviceName())
+                .organizationId(machine.getOrganizationId())
                 .state(DiskEncryptionStates.of(machine))
-                .error(DiskEncryptionStates.errorOf(machine))
-                .updatedAt(DiskEncryptionStates.updatedAt(machine))
+                .error(DiskEncryptionStates.errorOf(machine).orElse(null))
+                .updatedAt(DiskEncryptionStates.updatedAt(machine).orElse(null))
                 .build();
     }
 }

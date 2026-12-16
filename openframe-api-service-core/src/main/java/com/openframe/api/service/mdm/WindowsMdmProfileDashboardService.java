@@ -1,5 +1,6 @@
 package com.openframe.api.service.mdm;
 
+import com.openframe.api.dto.EdgePageInfo;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorCodec;
@@ -206,12 +207,7 @@ public class WindowsMdmProfileDashboardService {
     }
 
     private static PageInfo profilePageInfo(CursorPage<ProfileListRow> page, List<GenericEdge<Profile>> edges) {
-        PageInfo.PageInfoBuilder info = PageInfo.builder()
-                .hasNextPage(page.hasNextPage()).hasPreviousPage(page.hasPreviousPage());
-        if (!edges.isEmpty()) {
-            return info.startCursor(edges.getFirst().getCursor()).endCursor(edges.getLast().getCursor()).build();
-        }
-        return info.build();
+        return EdgePageInfo.of(edges, page.hasNextPage(), page.hasPreviousPage());
     }
 
     private static String decodeDevicePageCursor(String after) {

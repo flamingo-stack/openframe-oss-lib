@@ -15,6 +15,7 @@ import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionDevices;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.core.exception.UnauthorizedException;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.security.authentication.ActorType;
@@ -45,6 +46,7 @@ class WindowsDiskEncryptionDataFetcherTest {
     @Mock private WindowsDiskEncryptionDevices windowsDiskEncryptionDevices;
     @Mock private DgsDataFetchingEnvironment dfe;
     @Mock private DataLoader<String, Organization> organizationLoader;
+    @Mock private DataLoader<String, Machine> machineLoader;
 
     @InjectMocks
     private WindowsDiskEncryptionDataFetcher dataFetcher;
@@ -172,5 +174,20 @@ class WindowsDiskEncryptionDataFetcherTest {
 
         // verifications
         assertThat(result).isSameAs(organization);
+    }
+
+    @Test
+    void machine_loadsThePcByItsMachineId() {
+        // setup
+        Machine machine = new Machine();
+        when(dfe.getSource()).thenReturn(DiskEncryptionDeviceStatus.builder().machineId("pc-1").build());
+        when(dfe.<String, Machine>getDataLoader("machineDataLoader")).thenReturn(machineLoader);
+        when(machineLoader.load("pc-1")).thenReturn(CompletableFuture.completedFuture(machine));
+
+        // execution
+        Machine result = dataFetcher.machine(dfe).join();
+
+        // verifications
+        assertThat(result).isSameAs(machine);
     }
 }

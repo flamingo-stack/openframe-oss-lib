@@ -55,6 +55,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import com.netflix.graphql.dgs.DgsDataLoader;
+import lombok.RequiredArgsConstructor;
+import org.dataloader.BatchLoader;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -173,7 +182,7 @@ class WindowsDiskEncryptionDevicesDgsIT extends BaseMongoIntegrationTest {
     @Import({WindowsDiskEncryptionDataFetcher.class, WindowsDiskEncryptionDevices.class,
             DiskEncryptionOrganizations.class, DiskEncryptionDeviceRepository.class, DeviceMdmResponseMapper.class,
             DgsAuthPrincipalArgumentResolver.class, InstantScalarConfig.class, DateScalarConfig.class,
-            LongScalarConfig.class, JsonScalarConfig.class})
+            LongScalarConfig.class, JsonScalarConfig.class, MongoMachineLoader.class})
     static class DevicesGraphQlApp {
 
         @Bean
@@ -184,6 +193,22 @@ class WindowsDiskEncryptionDevicesDgsIT extends BaseMongoIntegrationTest {
         @Bean
         MongoTemplate mongoTemplate(MongoClient client) {
             return new MongoTemplate(client, "disk_encryption_devices_" + UUID.randomUUID());
+        }
+    }
+
+    @DgsDataLoader(name = "machineDataLoader")
+    @RequiredArgsConstructor
+    static class MongoMachineLoader implements BatchLoader<String, Machine> {
+
+        private final MongoTemplate mongo;
+
+        @Override
+        public CompletionStage<List<Machine>> load(List<String> machineIds) {
+            Query byIds = Query.query(Criteria.where("machineId").in(machineIds));
+            Map<String, Machine> machines = mongo.find(byIds, Machine.class).stream()
+                    .collect(Collectors.toMap(Machine::getMachineId, Function.identity()));
+            List<Machine> loaded = machineIds.stream().map(machines::get).toList();
+            return CompletableFuture.completedFuture(loaded);
         }
     }
 }

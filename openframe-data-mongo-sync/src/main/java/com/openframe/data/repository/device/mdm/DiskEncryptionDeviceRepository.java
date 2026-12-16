@@ -20,6 +20,7 @@ import java.util.Map;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.group;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.match;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.newAggregation;
+import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Repository
 @RequiredArgsConstructor
@@ -34,7 +35,7 @@ public class DiskEncryptionDeviceRepository {
 
     public List<Machine> page(String tenantId, Collection<String> organizationIds, Collection<DiskEncryptionState> states,
                               String afterMachineId, int size) {
-        if (organizationIds.isEmpty() || states.isEmpty()) {
+        if (isEmpty(organizationIds) || isEmpty(states)) {
             return List.of();
         }
         Criteria devices = devices(tenantId, organizationIds, states);
@@ -45,7 +46,7 @@ public class DiskEncryptionDeviceRepository {
     }
 
     public long count(String tenantId, Collection<String> organizationIds, Collection<DiskEncryptionState> states) {
-        if (organizationIds.isEmpty() || states.isEmpty()) {
+        if (isEmpty(organizationIds) || isEmpty(states)) {
             return 0;
         }
         Query query = Query.query(devices(tenantId, organizationIds, states));
@@ -53,7 +54,7 @@ public class DiskEncryptionDeviceRepository {
     }
 
     public Map<String, Integer> countByOrganization(String tenantId, Collection<DiskEncryptionState> states) {
-        if (states.isEmpty()) {
+        if (isEmpty(states)) {
             return Map.of();
         }
         Criteria devices = new Criteria().andOperator(DiskEncryptionStates.inMdm(tenantId), anyOf(states));
