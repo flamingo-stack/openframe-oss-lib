@@ -648,6 +648,7 @@ public class TicketService {
                 .types(filter.getTypes())
                 .externalSystem(TicketExternalRef.normalizeSystem(filter.getExternalSystem()))
                 .externalId(TicketExternalRef.normalizeId(filter.getExternalId()))
+                .updatedFrom(filter.getUpdatedFrom())
                 .build();
     }
 

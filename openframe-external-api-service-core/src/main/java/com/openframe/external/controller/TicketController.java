@@ -33,8 +33,10 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.springframework.http.HttpStatus.*;
@@ -92,6 +94,8 @@ public class TicketController {
             @RequestParam(required = false) @Size(max = 50) String externalSystem,
             @Parameter(description = "PSA ticket id of the reference to look up; requires externalSystem")
             @RequestParam(required = false) @Size(max = 100) String externalId,
+            @Parameter(description = "Only tickets changed at or after this time (ISO-8601): edited, moved or with a new message")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant updatedFrom,
             @Parameter(hidden = true) ApiCaller caller) {
         if (hasText(externalSystem) != hasText(externalId)) {
             throw new ValidationException("externalSystem and externalId must be given together");
@@ -106,6 +110,7 @@ public class TicketController {
             filter.setExternalSystem(externalSystem);
             filter.setExternalId(externalId);
         }
+        filter.setUpdatedFrom(updatedFrom);
         CountedGenericQueryResult<Ticket> result = ticketService.getTickets(
                 principal,
                 filter,

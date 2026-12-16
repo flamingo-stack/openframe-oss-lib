@@ -74,6 +74,8 @@ public class OpenApiConfig {
                     
                     ## Changelog
                     
+                    - **1.6.0** – `updatedFrom` on `GET /api/v1/tickets`: tickets edited, moved or with a new message at or
+                      after that time, so an integration can catch up after missed webhooks.
                     - **1.5.0** – PSA reference on tickets: `externalRef` (`system`, `id`, `url`) on create and in every ticket
                       response, `PUT`/`DELETE /api/v1/tickets/{id}/external-ref`, and the `externalSystem` + `externalId`
                       list filter. A reference belongs to one ticket; using it on another returns `409`.
@@ -85,7 +87,7 @@ public class OpenApiConfig {
                       no longer match any device and are removed in the next release: filter on `connectivity` instead.
                     - **1.2.0** – `connectivity` (`ONLINE`/`OFFLINE`) on devices, as a list filter and on `/devices/filters`.
                     """)
-                .version("1.5.0")
+                .version("1.6.0")
                 .contact(new Contact()
                     .name("OpenFrame Team")
                     .email("support@openframe.com")

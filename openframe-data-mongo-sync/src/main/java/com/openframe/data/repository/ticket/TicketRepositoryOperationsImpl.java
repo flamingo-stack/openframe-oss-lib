@@ -143,8 +143,9 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         Optional<Criteria> visibleUnion = applyOwnerScope(query, ownerScope);
         applyCreatedAtRange(query, createdAtFrom(filter, ownerScope), filter == null ? null : filter.getCreatedAtTo());
         Optional<Criteria> activity = activityCriteria(filter);
+        Optional<Criteria> updatedFrom = updatedFromCriteria(filter);
         Optional<Criteria> searchText = searchCriteria(search);
-        List<Criteria> keyless = Stream.of(visibleUnion, activity, searchText)
+        List<Criteria> keyless = Stream.of(visibleUnion, activity, updatedFrom, searchText)
                 .flatMap(Optional::stream)
                 .toList();
         boolean hasVisibleUnion = visibleUnion.isPresent();
@@ -214,6 +215,17 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
                 .and(FIELD_REQUESTER_ACCOUNT_ID).in(requesterAccountIds);
     }
 
+
+    // Messages stamp only lastActivityAt (updatedAt means "the ticket itself changed"), so either one counts.
+    private static Optional<Criteria> updatedFromCriteria(TicketQueryFilter filter) {
+        Instant from = filter == null ? null : filter.getUpdatedFrom();
+        if (from == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Criteria().orOperator(
+                Criteria.where(FIELD_UPDATED_AT).gte(from),
+                Criteria.where(FIELD_LAST_ACTIVITY_AT).gte(from)));
+    }
 
     private void applyExternalRef(Query query, TicketQueryFilter filter) {
         if (hasExternalRef(filter)) {

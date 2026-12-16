@@ -9,6 +9,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.util.List;
 
 @Data
@@ -44,6 +45,8 @@ public class TicketFilterInput {
     private String externalSystem;
     @Size(max = 100)
     private String externalId;
+    /** Edited or with new activity at or after this time; null does not filter. */
+    private Instant updatedFrom;
     //TODO Backward compatibility alias. Remove after FE alignment
     @Deprecated
     private List<String> labelIds;
