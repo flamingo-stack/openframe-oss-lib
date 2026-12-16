@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import static org.springframework.util.StringUtils.hasText;
+
 /**
  * Signs the request tenant's tokens with its current signing key (Cloud KMS or local), RS256 only. A signing failure
  * fails the token: there is no fallback key.
@@ -41,7 +43,7 @@ public class TenantJwtEncoder implements JwtEncoder {
     @Override
     public Jwt encode(JwtEncoderParameters parameters) throws JwtEncodingException {
         String tenant = tenantId.get();
-        if (tenant == null || tenant.isBlank()) {
+        if (!hasText(tenant)) {
             throw new JwtEncodingException("Tenant id not resolved for token signing");
         }
         JwsHeader requested = parameters.getJwsHeader();
@@ -55,15 +57,17 @@ public class TenantJwtEncoder implements JwtEncoder {
             SignedJWT jwt = new SignedJWT(header, nimbusClaims(claims));
             jwt.sign(new KeySigner(key));
             return Jwt.withTokenValue(jwt.serialize())
-                    .headers(h -> {
-                        h.putAll(header.toJSONObject());
-                        h.put("alg", SignatureAlgorithm.RS256);
-                    })
+                    .headers(headers -> copyHeader(header, headers))
                     .claims(c -> c.putAll(claims.getClaims()))
                     .build();
         } catch (JOSEException | RuntimeException e) {
             throw new JwtEncodingException("Token signing failed for tenant " + tenant + ": " + e.getMessage(), e);
         }
+    }
+
+    private static void copyHeader(JWSHeader header, Map<String, Object> headers) {
+        headers.putAll(header.toJSONObject());
+        headers.put("alg", SignatureAlgorithm.RS256);
     }
 
     private static JWSHeader header(JwsHeader requested, String kid) {
