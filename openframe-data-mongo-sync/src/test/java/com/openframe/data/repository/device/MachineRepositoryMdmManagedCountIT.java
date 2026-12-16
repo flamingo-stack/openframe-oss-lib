@@ -3,6 +3,8 @@ package com.openframe.data.repository.device;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceMdmEnrollmentState;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
@@ -25,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MachineRepositoryMdmManagedCountIT extends BaseMongoIntegrationTest {
 
     private static final String TENANT_ID = "tenant-mdm-managed-count-it";
+    private static final String OTHER_TENANT_ID = "tenant-mdm-managed-count-it-other";
 
     @Autowired
     private MongoTemplate mongoTemplate;
@@ -34,11 +37,11 @@ class MachineRepositoryMdmManagedCountIT extends BaseMongoIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        mongoTemplate.remove(Query.query(Criteria.where("tenantId").is(TENANT_ID)), Machine.class);
+        mongoTemplate.remove(Query.query(Criteria.where("tenantId").in(TENANT_ID, OTHER_TENANT_ID)), Machine.class);
     }
 
     @Test
-    void countByStatusInAndOsTypeAndMdmEnrollmentState_countsConnectedWindowsPcsInTheEnrollmentState() {
+    void countWindowsInMdm_countsTheTenantsWindowsPcsInTheOrganizationEnrolledAndNotWiped() {
         // setup
         save("mdm-count-it-1", OsType.WINDOWS, DeviceStatus.MANAGED, DeviceMdmEnrollmentState.MANAGED);
         save("mdm-count-it-2", OsType.WINDOWS, DeviceStatus.OFFLINE, DeviceMdmEnrollmentState.MANAGED);
@@ -47,16 +50,22 @@ class MachineRepositoryMdmManagedCountIT extends BaseMongoIntegrationTest {
         save("mdm-count-it-5", OsType.WINDOWS, DeviceStatus.ARCHIVED, DeviceMdmEnrollmentState.MANAGED);
         save("mdm-count-it-6", OsType.MAC_OS, DeviceStatus.MANAGED, DeviceMdmEnrollmentState.MANAGED);
         save("mdm-count-it-7", OsType.WINDOWS, DeviceStatus.MANAGED, null);
+        save("mdm-count-it-8", OsType.WINDOWS, DeviceStatus.PENDING, DeviceMdmEnrollmentState.MANAGED);
+        Machine wiped = save("mdm-count-it-9", OsType.WINDOWS, DeviceStatus.MANAGED, DeviceMdmEnrollmentState.MANAGED);
+        wiped.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
+        mongoTemplate.save(wiped);
+        Machine otherTenant = save("mdm-count-it-10", OsType.WINDOWS, DeviceStatus.MANAGED, DeviceMdmEnrollmentState.MANAGED);
+        otherTenant.setTenantId(OTHER_TENANT_ID);
+        mongoTemplate.save(otherTenant);
 
         // execution
-        long count = repository.countByStatusInAndOsTypeAndMdmEnrollmentState(DeviceStatus.CONNECTED, OsType.WINDOWS,
-                DeviceMdmEnrollmentState.MANAGED);
+        long count = repository.countWindowsInMdm(TENANT_ID);
 
         // verifications
-        assertThat(count).isEqualTo(2);
+        assertThat(count).isEqualTo(3);
     }
 
-    private void save(String machineId, OsType osType, DeviceStatus status, DeviceMdmEnrollmentState enrollmentState) {
+    private Machine save(String machineId, OsType osType, DeviceStatus status, DeviceMdmEnrollmentState enrollmentState) {
         Machine machine = new Machine();
         machine.setMachineId(machineId);
         machine.setTenantId(TENANT_ID);
@@ -65,6 +74,6 @@ class MachineRepositoryMdmManagedCountIT extends BaseMongoIntegrationTest {
         if (enrollmentState != null) {
             machine.setMdmEnrollment(DeviceMdmEnrollment.builder().state(enrollmentState).build());
         }
-        mongoTemplate.save(machine);
+        return mongoTemplate.save(machine);
     }
 }
