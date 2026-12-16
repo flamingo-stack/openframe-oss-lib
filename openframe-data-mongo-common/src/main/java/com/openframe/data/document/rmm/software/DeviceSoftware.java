@@ -39,6 +39,12 @@ public class DeviceSoftware implements TenantScoped {
 
     private String machineId;
 
+    /**
+     * The customer the device belongs to now. Unlike a run, the inventory follows the device: a reconcile rewrites a
+     * row whose customer is not the device's current one. Null on rows written before the stamp until the backfill.
+     */
+    private String organizationId;
+
     private Long softwareTitleId;
 
     private String name;

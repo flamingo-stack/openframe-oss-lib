@@ -90,6 +90,8 @@ class ScriptDispatchServiceTest {
     private ObjectProvider<ScriptSecretSealer> secretSealer;
     @Mock(answer = Answers.CALLS_REAL_METHODS)
     private AuditedMethodRunner auditedMethodRunner;
+    @Mock
+    private com.openframe.data.repository.device.MachineRepository machineRepository;
 
     @InjectMocks
     private ScriptDispatchService scriptDispatchService;
@@ -500,9 +502,15 @@ class ScriptDispatchServiceTest {
                         .privilegeLevel(PrivilegeLevel.USER)
                         .build()));
         when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
+        when(machineRepository.findCurrentOrganizationIds("tenant-1", List.of(MACHINE_ID)))
+                .thenReturn(java.util.Map.of(MACHINE_ID, "org-a"));
 
         scriptDispatchService.runSchedule(scheduleId, USER_ID);
 
+        ArgumentCaptor<com.openframe.data.document.rmm.schedule.ScheduleScriptExecution> header =
+                ArgumentCaptor.forClass(com.openframe.data.document.rmm.schedule.ScheduleScriptExecution.class);
+        verify(scheduleScriptExecutionRepository).save(header.capture());
+        assertThat(header.getValue().getOrganizationIds()).containsExactly("org-a");
         ArgumentCaptor<com.openframe.data.nats.delivery.ScriptScheduleDeliverySeed> seedCaptor =
                 ArgumentCaptor.forClass(com.openframe.data.nats.delivery.ScriptScheduleDeliverySeed.class);
         verify(deliveryRouter).dispatch(seedCaptor.capture());

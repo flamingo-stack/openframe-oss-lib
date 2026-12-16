@@ -95,7 +95,7 @@ class SoftwareInstallUpdateManagementServiceTest {
                 platformResolver, packageUpdateEligibility, packageUpdateDispatchService, deviceService,
                 new SoftwarePackageSelectionResolver(softwareInventoryService), softwareActionResultRepository,
                 tenantIdProvider, packageAdoptReach, softwareInventoryService, packageManagerAvailability,
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), machineRepository);
         // A real brew handler so we exercise real script-code + arg building.
         when(registry.handlerFor(PackageManagerType.BREW)).thenReturn(new BrewPackageManagerHandler());
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -241,6 +241,8 @@ class SoftwareInstallUpdateManagementServiceTest {
         when(scriptService.getSoftwareScript(SoftwareScriptCode.BREW_UPDATE)).thenReturn(updateScript);
         when(packageUpdateEligibility.eligibleMachines(SoftwareAction.UPDATE, MACHINES))
                 .thenReturn(Set.of("m1"));   // m1 order, m2 legacy
+        when(machineRepository.findCurrentOrganizationIds(TENANT, MACHINES))
+                .thenReturn(Map.of("m1", "org-b", "m2", "org-a"));
 
         service.update(input(pkg(PackageManagerType.BREW, "slack", BrewPackageType.CASK)), USER, ExecutionSource.MANUAL);
 
@@ -274,6 +276,7 @@ class SoftwareInstallUpdateManagementServiceTest {
         assertThat(row.getStatus()).isEqualTo(SoftwareActionStatus.IN_PROGRESS);
         assertThat(row.getMode()).isEqualTo(SoftwareBundleMode.NOW);
         assertThat(row.getMachineIds()).containsExactly("m1", "m2");
+        assertThat(row.getOrganizationIds()).containsExactly("org-a", "org-b");
         assertThat(row.getTotalMachineCount()).isEqualTo(2);
         assertThat(row.getInitiatedBy()).isEqualTo(USER);
         assertThat(row.getDispatchedAt()).isNotNull();

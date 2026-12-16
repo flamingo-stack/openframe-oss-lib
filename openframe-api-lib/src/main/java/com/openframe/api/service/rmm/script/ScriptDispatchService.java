@@ -30,6 +30,8 @@ import com.openframe.data.nats.rmm.model.ScriptScheduleExecutionItem;
 import com.openframe.data.nats.rmm.model.ScriptScheduleExecutionMessage;
 import com.openframe.data.nats.rmm.publisher.ScriptNatsPublisher;
 import com.openframe.data.nats.rmm.util.ScriptArgsTokenizer;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.ScheduleScriptExecutionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
@@ -80,6 +82,7 @@ public class ScriptDispatchService {
     private final ScriptTimeoutValidator timeoutValidator;
     private final ObjectProvider<ScriptSecretSealer> secretSealer;
     private final AuditedMethodRunner auditedMethodRunner;
+    private final MachineRepository machineRepository;
 
     public DispatchResponse runScript(RunScriptInput input, String initiatedBy, ExecutionSource source) {
         AuditCall auditCall = auditCallOfRun(input.getScriptId(), List.of(input.getMachineId()),
@@ -220,13 +223,16 @@ public class ScriptDispatchService {
         //    (status/finishedAt). What was attempted is derivable from the leaves below.
         //    Persisted BEFORE the leaves + NATS publish so the fact of the fire is durably
         //    recorded even if downstream persistence/publish fails midway.
+        String tenantId = tenantIdProvider.getTenantId();
+        Map<String, String> organizationByMachine = machineRepository.findCurrentOrganizationIds(tenantId, machineIds);
         scheduleScriptExecutionRepository.save(ScheduleScriptExecution.builder()
-                .tenantId(tenantIdProvider.getTenantId())
+                .tenantId(tenantId)
                 .executionId(executionId)
                 .scheduleId(scheduleId)
                 .initiatedBy(initiatedBy)
                 .status(ExecutionStatus.RUNNING)
                 .totalMachineCount(machineIds.size())
+                .organizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, machineIds))
                 .dispatchedAt(now)
                 .build());
 

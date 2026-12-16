@@ -18,6 +18,7 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.script.ScriptShell;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.rmm.publisher.ScriptNatsPublisher;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.ScheduleScriptExecutionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,8 @@ class ScriptDispatchServiceAuditTest {
     private ObjectProvider<ScriptSecretSealer> secretSealer;
     @Mock
     private AuditedMethodRunner auditedMethodRunner;
+    @Mock
+    private MachineRepository machineRepository;
 
     @InjectMocks
     private ScriptDispatchService scriptDispatchService;

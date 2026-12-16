@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.PrivilegeLevel;
 import com.openframe.data.document.rmm.script.ScriptShell;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.CommandExecutionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -28,6 +30,7 @@ public class CommandExecutionService {
     private final CommandExecutionRepository commandExecutionRepository;
     private final TenantIdProvider tenantIdProvider;
     private final TestRunPolicy testRunPolicy;
+    private final MachineRepository machineRepository;
 
     /**
      * Bulk-persist one {@link ExecutionStatus#RUNNING} row per target machine under a
@@ -43,9 +46,12 @@ public class CommandExecutionService {
                                               String initiatedBy) {
         Instant now = Instant.now();
         boolean testRun = testRunPolicy.isTestRun();
+        // the customer each device belongs to at dispatch stays on its row when the device later moves
+        Map<String, String> organizationByMachine =
+                machineRepository.findCurrentOrganizationIds(tenantIdProvider.getTenantId(), machineIds);
         List<CommandExecution> rows = machineIds.stream()
                 .map(machineId -> buildRunningRow(executionId, command, shell, machineId,
-                        privilegeLevel, timeoutSeconds, initiatedBy, now, testRun))
+                        organizationByMachine.get(machineId), privilegeLevel, timeoutSeconds, initiatedBy, now, testRun))
                 .toList();
         List<CommandExecution> saved = commandExecutionRepository.saveAll(rows);
         log.info("Persisted batch command execution rows: executionId={} machineCount={} initiatedBy={} testRun={} status=RUNNING",
@@ -72,6 +78,7 @@ public class CommandExecutionService {
                                              String command,
                                              ScriptShell shell,
                                              String machineId,
+                                             String organizationId,
                                              PrivilegeLevel privilegeLevel,
                                              Integer timeoutSeconds,
                                              String initiatedBy,
@@ -83,6 +90,7 @@ public class CommandExecutionService {
                 .command(command)
                 .shell(shell)
                 .machineId(machineId)
+                .organizationId(organizationId)
                 .privilegeLevel(privilegeLevel)
                 .timeoutSeconds(timeoutSeconds)
                 .initiatedBy(initiatedBy)

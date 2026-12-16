@@ -589,6 +589,11 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     }
 
     @Override
+    public Map<String, String> findCurrentOrganizationIds(String tenantId, Collection<String> machineIds) {
+        return MachineOrganizationLookup.currentOrganizations(mongoTemplate, tenantId, machineIds);
+    }
+
+    @Override
     public List<String> findMachineIdsByName(String tenantId, String name) {
         Criteria named = namePatternCriteria(Pattern.quote(name));
         Query query = withTenant(tenantId, new Query(named));

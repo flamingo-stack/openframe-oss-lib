@@ -14,6 +14,7 @@ import com.openframe.data.document.rmm.script.RunningExecutionRows;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
@@ -58,6 +59,7 @@ class SoftwareInstallUpdateManagementServiceAuditTest {
     @Mock private SoftwareActionResultRepository softwareActionResultRepository;
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private MachineRepository machineRepository;
     @InjectMocks private SoftwareInstallUpdateManagementService service;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<RunningExecutionRows> rowsCaptor;
