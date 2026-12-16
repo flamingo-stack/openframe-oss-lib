@@ -35,16 +35,21 @@ public class OsUpdateService {
         Map<String, OsUpdate> skippedByUpdateId = findSkippedByUpdateId(reportedOsUpdates, storedOsUpdates);
         List<OsUpdate> refreshedOsUpdates = new ArrayList<>();
         for (OsUpdate reportedOsUpdate : reportedOsUpdates) {
-            OsUpdate storedOsUpdate = storedOsUpdates.get(reportedOsUpdate.getIdentifier());
-            if (storedOsUpdate == null) {
-                carrySkipOver(reportedOsUpdate, skippedByUpdateId);
-                saveUnlessStoredMeanwhile(reportedOsUpdate);
-            } else if (!refreshedOsUpdates.contains(storedOsUpdate)
-                    && storedOsUpdateRefresher.refresh(storedOsUpdate, reportedOsUpdate)) {
-                refreshedOsUpdates.add(storedOsUpdate);
-            }
+            applyReported(reportedOsUpdate, storedOsUpdates, skippedByUpdateId, refreshedOsUpdates);
         }
         saveRefreshed(refreshedOsUpdates);
+    }
+
+    private void applyReported(OsUpdate reportedOsUpdate, Map<String, OsUpdate> storedOsUpdates,
+                               Map<String, OsUpdate> skippedByUpdateId, List<OsUpdate> refreshedOsUpdates) {
+        OsUpdate storedOsUpdate = storedOsUpdates.get(reportedOsUpdate.getIdentifier());
+        if (storedOsUpdate == null) {
+            carrySkipOver(reportedOsUpdate, skippedByUpdateId);
+            saveUnlessStoredMeanwhile(reportedOsUpdate);
+        } else if (!refreshedOsUpdates.contains(storedOsUpdate)
+                && storedOsUpdateRefresher.refresh(storedOsUpdate, reportedOsUpdate)) {
+            refreshedOsUpdates.add(storedOsUpdate);
+        }
     }
 
     // The updates of one report: one tenant and one platform.
