@@ -105,7 +105,7 @@ public class TenantSigningKeys {
         if (rollingBack(current)) {
             return toSigningKey(replaceAtOnce(tenantId, current));
         }
-        if (pending.isEmpty() && rotationDue(current)) {
+        if (shouldStartRotation(pending, current)) {
             rotations.execute(() -> startRotation(tenantId, current));
         }
         return toSigningKey(current);
@@ -123,7 +123,7 @@ public class TenantSigningKeys {
         List<JWK> keys = mongo.find(query(tenantKeys), TenantKey.class).stream()
                 .map(TenantSigningKeys::publicJwk)
                 .toList();
-        if (keys.isEmpty() && !tenants.exists(tenantId)) {
+        if (isUnknownTenant(keys, tenantId)) {
             throw new UnknownTenantException(tenantId);
         }
         return new JWKSet(keys);
@@ -190,6 +190,14 @@ public class TenantSigningKeys {
             versions.disableQuietly(key);
             throw e;
         }
+    }
+
+    private boolean shouldStartRotation(Optional<TenantKey> pending, TenantKey current) {
+        return pending.isEmpty() && rotationDue(current);
+    }
+
+    private boolean isUnknownTenant(List<JWK> keys, String tenantId) {
+        return keys.isEmpty() && !tenants.exists(tenantId);
     }
 
     private boolean matured(TenantKey pending) {

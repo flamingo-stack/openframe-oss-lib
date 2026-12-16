@@ -249,9 +249,13 @@ public class AuthorizationServerConfig {
      * A tenant service's internal-api token: no user behind it. Only the tenant's own service client gets one, on its
      * own tenant's token endpoint, so a client of one tenant can never get a token signed with another tenant's key.
      */
+    private static boolean isOwnServiceClient(String tenantId, String clientId) {
+        return tenantId != null && TenantServiceClients.clientId(tenantId).equals(clientId);
+    }
+
     private static void serviceTokenClaims(JwtEncodingContext context, String tenantId) {
         String clientId = context.getRegisteredClient().getClientId();
-        if (tenantId == null || !TenantServiceClients.clientId(tenantId).equals(clientId)) {
+        if (!isOwnServiceClient(tenantId, clientId)) {
             log.warn("Refusing a service token to clientId='{}' on the token endpoint of tenantId='{}'", clientId, tenantId);
             throw new OAuth2AuthenticationException(OAuth2ErrorCodes.UNAUTHORIZED_CLIENT);
         }

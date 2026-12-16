@@ -264,6 +264,43 @@ class TenantSigningKeysIT {
     }
 
     @Test
+    void aCallInterruptedWhileWaitingForTheFirstKeyFailsAndKeepsItsInterrupt() throws Exception {
+        TenantSigningKeys keys = kmsOn();
+        kms.holdCreate = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        List<Throwable> failure = new ArrayList<>();
+        List<Boolean> interrupted = new ArrayList<>();
+        try {
+            Future<String> leader = pool.submit(() -> keys.signingKey("acme").kid());
+            assertThat(kms.createStarted.await(10, TimeUnit.SECONDS)).isTrue();
+            Thread waiter = Thread.ofPlatform().start(() -> {
+                try {
+                    keys.signingKey("acme");
+                } catch (RuntimeException e) {
+                    failure.add(e);
+                    interrupted.add(Thread.currentThread().isInterrupted());
+                }
+            });
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (waiter.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            waiter.interrupt();
+            waiter.join(10_000);
+            kms.holdCreate.countDown();
+            leader.get(10, TimeUnit.SECONDS);
+
+            assertThat(failure).singleElement().isInstanceOf(IllegalStateException.class)
+                    .extracting(Throwable::getMessage).asString().contains("Interrupted");
+            assertThat(interrupted).containsExactly(true);
+            assertThat(kms.created).hasSize(1);
+        } finally {
+            kms.holdCreate.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void aFirstKeyCreatedByAnotherCallIsReusedNotCreatedAgain() {
         TenantSigningKeys keys = kmsOn();
         String first = keys.signingKey("acme").kid();
