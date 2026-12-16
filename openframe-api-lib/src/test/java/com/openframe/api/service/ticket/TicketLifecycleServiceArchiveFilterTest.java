@@ -9,6 +9,7 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.cursor.CursorPosition;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.query.Query;
@@ -59,6 +61,7 @@ class TicketLifecycleServiceArchiveFilterTest {
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private TicketStatusHistoryService historyService;
     @Mock private TicketEventListener listener;
+    @Captor private ArgumentCaptor<TicketQueryFilter> filterCaptor;
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
     private final TicketStatusDefinition resolved = definition("st-resolved", TicketStatusKind.RESOLVED);
@@ -197,10 +200,39 @@ class TicketLifecycleServiceArchiveFilterTest {
         assertThat(captured.getStatusIds()).containsExactly(resolved.getId());
     }
 
+    @Test
+    void archiveResolvedTickets_typesIncident_supportRequestsLeftOutOfTheQuery() {
+        // setup
+        TicketFilterInput filter = TicketFilterInput.builder().types(List.of(TicketType.INCIDENT)).build();
+
+        // execution
+        service.archiveResolvedTickets(admin, filter);
+
+        // verifications
+        TicketQueryFilter captured = capturedFilter();
+        assertThat(captured.getTypes()).containsExactly(TicketType.INCIDENT);
+        assertThat(captured.getStatusIds()).containsExactly(resolved.getId());
+    }
+
+    @Test
+    void archiveResolvedTickets_withoutTypes_noTypeNarrowing() {
+        // setup
+        TicketFilterInput incidents = TicketFilterInput.builder().types(List.of(TicketType.INCIDENT)).build();
+
+        // execution
+        service.archiveResolvedTickets(admin, null);
+        service.archiveResolvedTickets(admin, incidents);
+
+        // verifications
+        verify(ticketRepository, atLeastOnce()).buildTicketQuery(filterCaptor.capture(), isNull(), any(), isNull());
+        assertThat(filterCaptor.getAllValues())
+                .extracting(TicketQueryFilter::getTypes)
+                .containsOnly(null, List.of(TicketType.INCIDENT));
+    }
+
     private TicketQueryFilter capturedFilter() {
-        ArgumentCaptor<TicketQueryFilter> captor = ArgumentCaptor.forClass(TicketQueryFilter.class);
-        verify(ticketRepository, atLeastOnce()).buildTicketQuery(captor.capture(), isNull(), any(), isNull());
-        return captor.getValue();
+        verify(ticketRepository, atLeastOnce()).buildTicketQuery(filterCaptor.capture(), isNull(), any(), isNull());
+        return filterCaptor.getValue();
     }
 
     private static Ticket resolvedTicket(String id, String title) {
