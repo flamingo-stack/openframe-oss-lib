@@ -262,12 +262,20 @@ class OpenApiConfigTest {
     }
 
     @Test
-    void openApi_version_1_5_0_announcesThePsaReference() {
+    void openApi_changelog_1_5_0_announcesThePsaReference() {
         Info info = config.openAPI().getInfo();
 
-        assertEquals("1.5.0", info.getVersion());
         assertTrue(info.getDescription().contains("**1.5.0**"), "changelog has no 1.5.0 entry");
         assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/external-ref"),
                 "changelog does not name the external-ref endpoint");
+    }
+
+    @Test
+    void openApi_version_1_6_0_announcesTheUpdatedFromFilter() {
+        Info info = config.openAPI().getInfo();
+
+        assertEquals("1.6.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.6.0**"), "changelog has no 1.6.0 entry");
+        assertTrue(info.getDescription().contains("updatedFrom"), "changelog does not name the updatedFrom filter");
     }
 }
