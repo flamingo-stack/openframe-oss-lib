@@ -4,16 +4,17 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::mpsc;
-use tokio::time::{interval, timeout, Duration};
+use tokio::time::{interval, timeout, Duration, MissedTickBehavior};
 use tracing::{debug, error, info};
 
 use crate::platform::directories::get_chat_logs_directory;
 use crate::platform::user_session::user_homes;
 use crate::platform::DirectoryManager;
+use crate::services::deactivation_service::SUSPENDED_RECONNECT_DELAY;
 use crate::services::device_data_fetcher::DeviceDataFetcher;
 use crate::services::{
-    AgentConfigurationService, InitialConfigurationService, InstalledToolsService, LogKeyService,
-    MachineIdService, MACHINE_ID_HEADER,
+    AgentConfigurationService, DeactivationService, InitialConfigurationService,
+    InstalledToolsService, LogKeyService, MachineIdService, MACHINE_ID_HEADER,
 };
 
 use super::log_parser::LogBatchMessage;
@@ -27,7 +28,7 @@ const PUBLISH_TIMEOUT_SECS: u64 = 30;
 /// Failed publishes in a row after which the logs client is replaced instead of retried forever.
 const MAX_PUBLISH_FAILURES: u32 = 3;
 const RECONNECT_DELAY_SECS: u64 = 5;
-/// About 3 minutes of retries; a dropped client stops instead of reconnecting forever, a live one is rebuilt.
+/// About 3 minutes of retries (3 hours while paused); a dropped client stops instead of reconnecting forever, a live one is rebuilt.
 const MAX_RECONNECTS: usize = 36;
 const KEY_CHECK_INTERVAL_SECS: u64 = 10;
 const SOURCE_DISCOVERY_INTERVAL_SECS: u64 = 30;
@@ -63,6 +64,7 @@ pub struct NatsLogConnection {
     key: LogStreamKey,
     machine_id: String,
     log_key_service: Arc<LogKeyService>,
+    deactivation: Arc<DeactivationService>,
 }
 
 impl NatsLogConnection {
@@ -72,6 +74,7 @@ impl NatsLogConnection {
         key: LogStreamKey,
         machine_id: String,
         log_key_service: Arc<LogKeyService>,
+        deactivation: Arc<DeactivationService>,
     ) -> Self {
         Self {
             jetstream: None,
@@ -80,6 +83,7 @@ impl NatsLogConnection {
             key,
             machine_id,
             log_key_service,
+            deactivation,
         }
     }
 
@@ -94,16 +98,19 @@ impl NatsLogConnection {
         let tenant_domain = self.tenant_domain.clone();
         let log_key_service = self.log_key_service.clone();
         let (key_header, key_value) = self.key.header();
+        let deactivation = self.deactivation.clone();
         let client = async_nats::ConnectOptions::new()
             .custom_header("x-tenant-domain", &self.tenant_domain)
             .custom_header(key_header, key_value)
             .custom_header(MACHINE_ID_HEADER, &self.machine_id)
             .retry_on_initial_connect()
             .max_reconnects(MAX_RECONNECTS)
-            .reconnect_delay_callback(|attempt| {
-                let delay = Duration::from_secs(RECONNECT_DELAY_SECS);
+            .reconnect_delay_callback(move |attempt| {
+                if deactivation.is_suspended() {
+                    return SUSPENDED_RECONNECT_DELAY;
+                }
                 error!("NATS logs: reconnecting, attempt {}", attempt);
-                delay
+                Duration::from_secs(RECONNECT_DELAY_SECS)
             })
             .event_callback(move |event| {
                 let tenant = tenant_domain.clone();
@@ -174,6 +181,7 @@ pub struct LogStreamingRunManager {
     directory_manager: DirectoryManager,
     machine_id: String,
     log_key_service: Arc<LogKeyService>,
+    deactivation: Arc<DeactivationService>,
 }
 
 impl LogStreamingRunManager {
@@ -183,6 +191,7 @@ impl LogStreamingRunManager {
         installed_tools_service: &InstalledToolsService,
         directory_manager: &DirectoryManager,
         log_key_service: &Arc<LogKeyService>,
+        deactivation: &Arc<DeactivationService>,
     ) -> Result<Self> {
         let server_host = initial_config_service.get_server_url()?;
         let tenant_domain = extract_tenant_domain(&server_host);
@@ -208,6 +217,7 @@ impl LogStreamingRunManager {
             directory_manager: directory_manager.clone(),
             machine_id,
             log_key_service: log_key_service.clone(),
+            deactivation: deactivation.clone(),
         })
     }
 
@@ -221,6 +231,7 @@ impl LogStreamingRunManager {
                 key,
                 self.machine_id.clone(),
                 self.log_key_service.clone(),
+                self.deactivation.clone(),
             );
 
             loop {
@@ -409,11 +420,16 @@ async fn log_streaming_loop(
     agent_config_service: AgentConfigurationService,
 ) {
     let mut ticker = interval(batch_interval);
+    // Ticks missed during sleep would fire back to back, and each failed publish counts towards a replacement.
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut file_position: u64 = rotation_manager.load_offset();
     let mut failures: u32 = 0;
 
     loop {
         ticker.tick().await;
+        if connection.deactivation.is_suspended() {
+            continue;
+        }
 
         // Drain any newly discovered sources
         while let Ok(source) = source_rx.try_recv() {

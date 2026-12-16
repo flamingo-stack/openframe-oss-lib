@@ -124,6 +124,7 @@ async fn start_shipper(
     url: String,
     log_path: &Path,
     batch_interval: Duration,
+    deactivation: &Arc<DeactivationService>,
 ) -> tokio::task::JoinHandle<()> {
     let dm = crate::test_support::directories(tmp);
     let initial = InitialConfigurationService::new(dm.clone()).unwrap();
@@ -140,7 +141,7 @@ async fn start_shipper(
         "http://127.0.0.1:9".into(),
         initial.clone(),
         agent.clone(),
-        crate::services::DeactivationService::new(&dm),
+        deactivation.clone(),
     ));
     let mut connection = NatsLogConnection::new(
         url,
@@ -148,6 +149,7 @@ async fn start_shipper(
         LogStreamKey::Log("key".into()),
         "machine".into(),
         log_key_service,
+        deactivation.clone(),
     );
     connection.connect().await.unwrap();
     let client = connection.jetstream.as_ref().unwrap().client();
@@ -204,6 +206,7 @@ async fn a_backlog_bigger_than_one_batch_is_shipped_in_one_tick() {
         server.url(),
         &log_path,
         Duration::from_secs(BATCH_INTERVAL_SECS),
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
     )
     .await;
 
@@ -245,7 +248,14 @@ async fn a_client_whose_publishes_keep_failing_is_replaced() {
     // No stream on the subject, so every publish fails.
     let (log_path, _) = write_log(&tmp, 1);
 
-    let shipper = start_shipper(&tmp, proxy_url, &log_path, Duration::from_millis(100)).await;
+    let shipper = start_shipper(
+        &tmp,
+        proxy_url,
+        &log_path,
+        Duration::from_millis(100),
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
+    )
+    .await;
 
     accepted.recv().await.expect("the first connection");
     tokio::time::timeout(Duration::from_secs(20), accepted.recv())
@@ -254,4 +264,121 @@ async fn a_client_whose_publishes_keep_failing_is_replaced() {
         .unwrap();
     shipper.abort();
     proxy_task.abort();
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
+async fn a_paused_agent_ships_no_logs_until_the_pause_ends() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let tester = async_nats::connect(server.url()).await.unwrap();
+    let mut stream = jetstream::new(tester)
+        .create_stream(jetstream::stream::Config {
+            name: "AGENT_LOGS".into(),
+            subjects: vec![NATS_SUBJECT.into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
+    let (log_path, _) = write_log(&tmp, 0);
+    let shipper = start_shipper(
+        &tmp,
+        server.url(),
+        &log_path,
+        Duration::from_millis(100),
+        &deactivation,
+    )
+    .await;
+    for _ in 0..5 {
+        deactivation
+            .on_gateway_status(reqwest::StatusCode::FORBIDDEN)
+            .await;
+    }
+    assert!(deactivation.is_suspended());
+
+    let (_, line) = write_log(&tmp, 1);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        stream.info().await.unwrap().state.messages,
+        0,
+        "nothing published while paused"
+    );
+
+    deactivation
+        .on_gateway_status(reqwest::StatusCode::OK)
+        .await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while stream.info().await.unwrap().state.messages < 1 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the line written during the pause is shipped once it ends");
+    shipper.abort();
+
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("log_stream_offset")).unwrap(),
+        line.len().to_string()
+    );
+}
+
+#[tokio::test]
+async fn ticks_missed_while_the_process_was_frozen_are_not_replayed() {
+    use futures::StreamExt;
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let tester = async_nats::connect(server.url()).await.unwrap();
+    // A full stream that refuses new messages, so every publish fails at once.
+    let js = jetstream::new(tester.clone());
+    js.create_stream(jetstream::stream::Config {
+        name: "AGENT_LOGS".into(),
+        subjects: vec![NATS_SUBJECT.into()],
+        max_messages: 1,
+        discard: jetstream::stream::DiscardPolicy::New,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    js.publish(NATS_SUBJECT, "full".into())
+        .await
+        .unwrap()
+        .await
+        .unwrap();
+    // Core subscribers see every publish attempt, refused or not.
+    let mut attempts = tester.subscribe(NATS_SUBJECT).await.unwrap();
+    tester.flush().await.unwrap();
+    let (log_path, _) = write_log(&tmp, 1);
+    let interval = Duration::from_secs(1);
+    let shipper = start_shipper(
+        &tmp,
+        server.url(),
+        &log_path,
+        interval,
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(10), attempts.next())
+        .await
+        .expect("the first tick publishes");
+
+    // Freeze the current-thread runtime for 5 intervals, as a suspended process does.
+    std::thread::sleep(interval * 5);
+
+    let mut after_freeze = 0;
+    let _ = tokio::time::timeout(interval / 2, async {
+        while attempts.next().await.is_some() {
+            after_freeze += 1;
+        }
+    })
+    .await;
+    assert_eq!(
+        after_freeze, 1,
+        "one publish right after the freeze, not one per missed tick"
+    );
+    shipper.abort();
 }
