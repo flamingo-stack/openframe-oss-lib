@@ -424,7 +424,7 @@ impl GithubDownloadService {
             Ok(Some(config.target_file_name.clone()))
         } else {
             let bytes = self.extract_binary(archive_bytes, config)?;
-            binary_writer::write_executable(&bytes, default_agent_path).await?;
+            binary_writer::replace_executable(&bytes, default_agent_path).await?;
             Ok(None)
         }
     }
@@ -527,6 +527,14 @@ impl GithubDownloadService {
                     })?;
                 }
 
+                match fs::remove_file(&dest_path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(e).with_context(|| {
+                            format!("Failed to remove existing file: {}", dest_path.display())
+                        });
+                    }
+                    _ => {}
+                }
                 let mut file = std::fs::File::create(&dest_path)
                     .with_context(|| format!("Failed to create file: {}", dest_path.display()))?;
                 std::io::copy(&mut entry, &mut file)
