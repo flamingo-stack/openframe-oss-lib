@@ -6,7 +6,10 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
+import com.openframe.security.jwt.AgentTokenIssuers;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.JwtConfig;
+import com.openframe.security.jwt.SharedKeyUse;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.unix.Errors;
 import lombok.extern.slf4j.Slf4j;
@@ -126,6 +129,24 @@ public class JwtAuthConfig {
                 });
     }
 
+    private static ReactiveAuthenticationManager tenantKeyManager(TenantKeyAuthentication tenantKeyAuthentication,
+                                                                  TokenRevocationChecker tokenRevocationChecker) {
+        return authentication -> tenantKeyAuthentication.authenticate(authentication)
+                .flatMap(authenticated -> rejectRevoked(authenticated, tokenRevocationChecker));
+    }
+
+    private static boolean isAccepted(String issuer,
+                                      JwtConfig jwtConfig,
+                                      AgentTokenProperties agentTokenProperties,
+                                      IssuerUrlProvider issuerUrlProvider) {
+        String sharedKeyIssuer = jwtConfig.getIssuer();
+        if (issuer.equals(sharedKeyIssuer)) {
+            SharedKeyUse sharedKey = agentTokenProperties.getSharedKey();
+            return sharedKey.isAccepted();
+        }
+        return issuerUrlProvider.accepts(issuer);
+    }
+
     /**
      * The client for issuer discovery and JWKS fetches.
      * <p>
@@ -203,17 +224,25 @@ public class JwtAuthConfig {
             LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache,
             JwtConfig jwtConfig,
             IssuerUrlProvider issuerUrlProvider,
-            TokenRevocationChecker tokenRevocationChecker) {
+            TokenRevocationChecker tokenRevocationChecker,
+            AgentTokenIssuers agentTokenIssuers,
+            AgentTokenProperties agentTokenProperties,
+            TenantKeyAuthentication tenantKeyAuthentication) {
 
+        ReactiveAuthenticationManager tenantKeyManager = tenantKeyManager(tenantKeyAuthentication, tokenRevocationChecker);
         Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder()
                 .maximumSize(maximumSize)
                 .expireAfterWrite(discoveryFailureTtl)
                 .build();
 
         return new JwtIssuerReactiveAuthenticationManagerResolver(issuer -> {
+            if (agentTokenIssuers.isOfTenant(issuer)) {
+                return Mono.just(tenantKeyManager);
+            }
             // Empty makes Spring answer 401 "Invalid issuer"; checked first so an untrusted token
             // never reaches the cache or the network.
-            if (!issuer.equals(jwtConfig.getIssuer()) && !issuerUrlProvider.accepts(issuer)) {
+            boolean accepted = isAccepted(issuer, jwtConfig, agentTokenProperties, issuerUrlProvider);
+            if (!accepted) {
                 return Mono.empty();
             }
             if (unreachableIssuers.getIfPresent(issuer) != null) {

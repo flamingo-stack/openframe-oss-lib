@@ -92,6 +92,8 @@ export const EP = {
   // product releases (the hub's public routes are /api/releases + /api/releases/[slug])
   productReleases: `${CONTENT}/releases`,
   productReleaseBySlug: (slug: string) => `${CONTENT}/releases/${slug}`,
+  // OpenSec security stories (the hub's public routes are /api/stories + /api/stories/[slug])
+  stories: `${CONTENT}/stories`,
   // trust center (Vanta-fed public projection). The lib owns the hub path
   // (`TRUST_CENTER_API_PATH` = `/api/trust-center`), so it is prefixed rather
   // than re-spelled.

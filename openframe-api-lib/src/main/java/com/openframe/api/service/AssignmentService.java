@@ -199,10 +199,8 @@ public class AssignmentService {
         String targetId = assignment.getTargetId();
         AuditCall auditCall = auditCallOfAssignment(LINK_DELETE, assignment.getItemType(), itemId, targetType, targetId,
                 assignment.getDisplayName());
-        auditedMethodRunner.run(auditCall, () -> {
-            repository.deleteByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId);
-            return null;
-        });
+        auditedMethodRunner.runWithoutResult(auditCall,
+                () -> repository.deleteByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId));
     }
 
     /**
