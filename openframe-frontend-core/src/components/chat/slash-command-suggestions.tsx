@@ -91,6 +91,8 @@ export function SlashCommandSuggestions({
     <div
       role="menu"
       aria-label="Slash command suggestions"
+      // A click in the list keeps the focus (and the caret) in the input it completes; the click itself still fires.
+      onMouseDown={e => e.preventDefault()}
       className={cn(
         'absolute bottom-full left-0 right-0 z-50 mb-2 flex max-h-[26rem] flex-col overflow-hidden',
         'rounded-md border border-ods-border bg-ods-card shadow-lg',

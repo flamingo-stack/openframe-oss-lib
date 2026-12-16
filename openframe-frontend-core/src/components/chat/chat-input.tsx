@@ -279,9 +279,20 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   const attachmentsBlockSend = attachmentSummary?.sendBlocked ?? false;
   const hasSendableAttachments = (attachmentSummary?.messageCount ?? 0) > 0;
 
+  /** Where the caret goes the next time the editor takes focus: what an imperative write asked for while the editor
+   *  was not focused (a click in the `/` list or a picker). */
+  const pendingCaretRef = useRef<'end' | number | null>(null);
   const focusEditor = useCallback(() => {
     if (disabled) return;
-    editorRef.current?.focus({ preventScroll: true });
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // Focusing a contenteditable from code puts the caret at its start: put it where the last write asked instead.
+    const caret = pendingCaretRef.current;
+    pendingCaretRef.current = null;
+    if (caret === null) return;
+    if (typeof caret === 'number') placeCaretAtOffset(el, caret);
+    else placeCaretAtEnd(el);
   }, [disabled]);
 
   useEffect(() => {
@@ -326,10 +337,11 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     const el = editorRef.current;
     if (el) {
       rebuildDom(el, next, metaRef.current);
-      if (document.activeElement === el || caret === 'end') {
-        if (typeof caret === 'number') placeCaretAtOffset(el, caret);
-        else placeCaretAtEnd(el);
-      }
+      if (typeof caret === 'number') placeCaretAtOffset(el, caret);
+      else placeCaretAtEnd(el);
+      // Not focused (a row of a list or a picker was clicked): the focus that follows moves the caret to the start,
+      // so it is placed again then.
+      pendingCaretRef.current = document.activeElement === el ? null : caret;
       setHasChips(el.querySelector('[data-token]') !== null);
     }
     // Advance the mirror HERE, not only on the next render: `fire` clears the
