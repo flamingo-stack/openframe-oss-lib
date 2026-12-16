@@ -1,5 +1,8 @@
+use std::fmt;
 use std::path::PathBuf;
 use std::process::ExitStatus;
+use std::time::Duration;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 /// Parameters needed to launch the updater
@@ -12,26 +15,52 @@ pub struct UpdaterParams {
     pub boot_marker_path: PathBuf,
     pub lkg_path: PathBuf,
     pub transcript_path: PathBuf,
+    /// Created by whichever acts first: the updater before it stops the service, or the client before it ends the updater. Unique per launch.
+    pub stop_claim_path: PathBuf,
     pub rollback_only: bool,
 }
 
-/// An updater that exited while this process was still alive, i.e. before it stopped the service.
+/// An updater that exited, or hung and was ended, while this process was still alive, i.e. before it stopped the service.
 pub struct EarlyExit {
-    pub status: ExitStatus,
+    pub cause: EarlyExitCause,
     /// The end of what the updater printed, on one line.
     pub output: String,
 }
 
+pub enum EarlyExitCause {
+    Exited(ExitStatus),
+    /// Ended by the client after this long.
+    Hung(Duration),
+}
+
+impl fmt::Display for EarlyExitCause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exited(status) => write!(f, "exited with {status}"),
+            Self::Hung(limit) => write!(f, "was ended after hanging for {} s", limit.as_secs()),
+        }
+    }
+}
+
 /// Handle to a launched updater
 pub struct LaunchedUpdater {
-    /// Resolves if the updater exits while this process is alive (None: the wait failed); absent where it cannot be watched.
-    pub exit_watch: Option<JoinHandle<Option<EarlyExit>>>,
+    /// Absent where the updater cannot be watched.
+    pub exit_watch: Option<ExitWatch>,
+}
+
+pub struct ExitWatch {
+    /// Resolves if the updater exits or is ended while this process is alive (None: the wait failed).
+    pub exit: JoinHandle<Option<EarlyExit>>,
+    /// Sent once if the updater is past its limit and is left running.
+    pub left_running: oneshot::Receiver<()>,
 }
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use windows::launch_updater;
+#[cfg(all(test, windows))]
+pub(crate) use windows::tests::launch_updater_blocked_in_stop;
 
 #[cfg(target_os = "macos")]
 mod macos;

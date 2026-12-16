@@ -7,6 +7,8 @@ import com.openframe.delivery.spec.DeliverySeed;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.time.Instant;
+
 @Getter
 @Builder
 public class OsUpdateRestartDeliverySeed implements DeliverySeed {
@@ -17,6 +19,9 @@ public class OsUpdateRestartDeliverySeed implements DeliverySeed {
     // Null = the restart starts at once.
     private final Integer countdownSeconds;
     private final DeliveryOfflineBehavior offlineBehavior;
+    // Null = the type's window.
+    private final Long reconnectWindowSeconds;
+    private final Instant validUntil;
 
     @Override
     public DeliveryType getType() {
