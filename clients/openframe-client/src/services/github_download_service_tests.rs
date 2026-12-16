@@ -1,4 +1,5 @@
 use super::{safe_join, GithubDownloadService};
+use crate::config::update_config::MIN_BINARY_SIZE_BYTES;
 use crate::models::{DownloadConfiguration, InstallationType};
 use crate::platform::DmgExtractor;
 use bytes::Bytes;
@@ -70,10 +71,16 @@ fn service() -> GithubDownloadService {
     GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
 }
 
+const FILE_CONTENTS: &[u8] = &[7; MIN_BINARY_SIZE_BYTES as usize];
+
 fn tar_gz(entries: &[(&str, u32)]) -> Bytes {
     let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
     for (path, mode) in entries {
-        let contents: &[u8] = if path.ends_with('/') { b"" } else { b"bin" };
+        let contents: &[u8] = if path.ends_with('/') {
+            b""
+        } else {
+            FILE_CONTENTS
+        };
         let mut header = tar::Header::new_gnu();
         if contents.is_empty() {
             header.set_entry_type(tar::EntryType::Directory);
@@ -180,7 +187,7 @@ async fn installing_over_an_existing_agent_gives_it_a_new_inode() {
             .await
             .unwrap();
 
-        assert_eq!(fs::read(&existing).unwrap(), b"bin");
+        assert!(fs::read(&existing).unwrap() == FILE_CONTENTS);
         assert_ne!(
             fs::metadata(&existing).unwrap().ino(),
             old_ino,
