@@ -37,6 +37,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,6 +72,9 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
     private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String FIELD_REQUESTER_ACCOUNT_ID = "requester.accountId";
+    private static final String FIELD_REQUESTER_PROFILE_ID = "requesterPerson.profileId";
+    private static final String FIELD_REQUESTER_NAME = "requesterPerson.name";
+    private static final String FIELD_REQUESTER_PHONE = "requesterPerson.phone";
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_DEVICE_HOSTNAME = "deviceHostname";
     private static final String FIELD_ORGANIZATION_NAME = "organizationName";
@@ -131,6 +135,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             addCriteriaIfNotEmpty(query, FIELD_ORGANIZATION_ID, filter.getOrganizationIds());
             addCriteriaIfNotEmpty(query, FIELD_ASSIGNED_TO, filter.getAssigneeIds());
             addCriteriaIfNotEmpty(query, FIELD_DEVICE_ID, filter.getDeviceIds());
+            addCriteriaIfNotEmpty(query, FIELD_REQUESTER_PROFILE_ID, filter.getRequesterIds());
             addCriteriaIfNotEmpty(query, FIELD_CREATION_SOURCE, filter.getCreationSources());
             addCriteriaIfNotEmpty(query, FIELD_TYPE, typesWithLegacy(filter.getTypes()));
             applyFlag(query, FIELD_ESCALATED_BY_USER, filter.getEscalatedByUser());
@@ -730,6 +735,37 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     @Override
     public long updateDeviceHostname(String deviceId, String deviceHostname) {
         return updateCopiedField(FIELD_DEVICE_ID, deviceId, FIELD_DEVICE_HOSTNAME, deviceHostname);
+    }
+
+    @Override
+    public long moveRequester(Collection<String> fromProfileIds, String toProfileId) {
+        Update moved = new Update().set(FIELD_REQUESTER_PROFILE_ID, toProfileId);
+        return updateTicketsOfRequesters(fromProfileIds, moved);
+    }
+
+    @Override
+    public long keepRemovedRequester(Collection<String> profileIds, String name, String phone) {
+        Update kept = new Update().set(FIELD_REQUESTER_NAME, name);
+        if (phone != null) {
+            kept.set(FIELD_REQUESTER_PHONE, phone);
+        }
+        return updateTicketsOfRequesters(profileIds, kept);
+    }
+
+    @Override
+    public long countByRequesters(Collection<String> profileIds) {
+        Query ofRequesters = ticketsOfRequesters(profileIds);
+        return mongoTemplate.count(ofRequesters, Ticket.class);
+    }
+
+    private long updateTicketsOfRequesters(Collection<String> profileIds, Update update) {
+        Query ofRequesters = ticketsOfRequesters(profileIds);
+        return mongoTemplate.updateMulti(ofRequesters, update, Ticket.class).getModifiedCount();
+    }
+
+    private static Query ticketsOfRequesters(Collection<String> profileIds) {
+        Criteria ofRequesters = Criteria.where(FIELD_REQUESTER_PROFILE_ID).in(profileIds);
+        return new Query(ofRequesters);
     }
 
     // Passing Ticket.class makes Spring add $inc on @Version, so a stale copy of a renamed ticket fails to save.
