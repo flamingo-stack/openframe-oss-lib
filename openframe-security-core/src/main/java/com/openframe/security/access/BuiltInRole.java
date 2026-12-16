@@ -68,7 +68,7 @@ public enum BuiltInRole {
     private static AccessLevels readOnlyLevels() {
         Map<Area, Level> levels = new EnumMap<>(Area.class);
         for (Area area : Area.values()) {
-            if (area.allows(VIEW)) {
+            if (area.canSet(VIEW)) {
                 levels.put(area, VIEW);
             }
         }

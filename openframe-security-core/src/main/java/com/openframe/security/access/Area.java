@@ -61,7 +61,6 @@ public enum Area {
         this(group, true);
     }
 
-
     /**
      * The levels a role may set on this area: {@code NONE} and {@code MANAGE} always, {@code VIEW} unless the
      * area is all-or-nothing.
@@ -71,7 +70,7 @@ public enum Area {
     }
 
     /** Whether a role may set {@code level} on this area. */
-    public boolean allows(Level level) {
+    public boolean canSet(Level level) {
         return level == Level.NONE || level == Level.MANAGE || hasView;
     }
 
@@ -81,9 +80,14 @@ public enum Area {
      * @throws IllegalArgumentException for {@code NONE} or a level the area does not have
      */
     public String permission(Level level) {
-        if (level == Level.NONE || !allows(level)) {
+        if (!hasPermissionAt(level)) {
             throw new IllegalArgumentException(name() + " has no " + level + " permission");
         }
         return name() + "_" + level.name();
+    }
+
+    /** Whether a role at {@code level} on this area holds an authority: a level the area has, other than None. */
+    private boolean hasPermissionAt(Level level) {
+        return level != Level.NONE && canSet(level);
     }
 }
