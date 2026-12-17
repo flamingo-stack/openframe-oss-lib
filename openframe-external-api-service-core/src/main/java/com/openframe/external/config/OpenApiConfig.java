@@ -74,6 +74,10 @@ public class OpenApiConfig {
                     
                     ## Changelog
                     
+                    - **1.8.0** – Alerts from other tools: `dedupKey` on `POST /api/v1/tickets`. While a ticket with the
+                      same key is open, a repeat adds to it (`200`, `repeatCount` and `lastRepeatAt` grow, a note when the
+                      alert changed) instead of opening a new ticket; `dedupKey`, `repeatCount` and `lastRepeatAt` in every
+                      ticket response, and the `dedupKey` list filter.
                     - **1.7.0** – Tickets name the person who raised them: `requesterId` on create and update,
                       `DELETE /tickets/{id}/requester`, and `requesterId`, `requesterName`, `requesterSource` in every ticket.
                     - **1.6.0** – `updatedFrom` on `GET /api/v1/tickets`: tickets edited, moved or with a new message at or
@@ -89,7 +93,7 @@ public class OpenApiConfig {
                       no longer match any device and are removed in the next release: filter on `connectivity` instead.
                     - **1.2.0** – `connectivity` (`ONLINE`/`OFFLINE`) on devices, as a list filter and on `/devices/filters`.
                     """)
-                .version("1.7.0")
+                .version("1.8.0")
                 .contact(new Contact()
                     .name("OpenFrame Team")
                     .email("support@openframe.com")
