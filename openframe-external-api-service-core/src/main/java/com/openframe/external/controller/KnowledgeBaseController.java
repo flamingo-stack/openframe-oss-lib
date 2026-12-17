@@ -18,6 +18,8 @@ import com.openframe.external.security.ApiKeyPrincipalResolver;
 import com.openframe.external.service.KnowledgeBaseReadService;
 import com.openframe.external.util.ExternalCursors;
 import com.openframe.external.web.ApiCaller;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -43,6 +45,7 @@ import static org.springframework.http.HttpStatus.*;
  * (openframe-api-lib) on behalf of the API key owner, so folder/article rules — parent validation,
  * archive semantics, tag and assignment handling — are the same as in the dashboard.
  */
+@RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
 @RestController
 @RequestMapping("/api/v1/knowledge-base")
 @RequiredArgsConstructor
@@ -124,6 +127,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Item or target folder not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/items/{id}/move")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse moveItem(
@@ -141,6 +145,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Item or tag not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/items/{id}/tags/{tagId}")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse addTag(
@@ -160,6 +165,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Item not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @DeleteMapping("/items/{id}/tags/{tagId}")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse removeTag(
@@ -197,6 +203,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "409", description = "Parent is an article, not a folder",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/folders")
     @ResponseStatus(CREATED)
     public KnowledgeBaseItemResponse createFolder(
@@ -212,6 +219,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Folder not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PatchMapping("/folders/{id}")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse renameFolder(
@@ -237,6 +245,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "409", description = "The item is an article, not a folder, or the move target is inside the subtree being deleted",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @DeleteMapping("/folders/{id}")
     @ResponseStatus(NO_CONTENT)
     public void deleteFolder(
@@ -292,6 +301,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "409", description = "Parent is an article, not a folder",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/articles")
     @ResponseStatus(CREATED)
     public KnowledgeBaseItemResponse createArticle(
@@ -315,6 +325,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Article not found, or the target parent folder does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PatchMapping("/articles/{id}")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse updateArticle(
@@ -335,6 +346,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Article not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/articles/{id}/publish")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse publishArticle(
@@ -351,6 +363,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Article not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/articles/{id}/unpublish")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse unpublishArticle(
@@ -369,6 +382,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Article not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/articles/{id}/archive")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse archiveArticle(
@@ -388,6 +402,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "409", description = "Article is not archived",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/articles/{id}/unarchive")
     @ResponseStatus(OK)
     public KnowledgeBaseItemResponse unarchiveArticle(
@@ -433,6 +448,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Article not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @PostMapping("/articles/{id}/attachments")
     @ResponseStatus(CREATED)
     public KnowledgeBaseAttachmentUploadResponse createAttachment(
@@ -473,6 +489,7 @@ public class KnowledgeBaseController {
             @ApiResponse(responseCode = "404", description = "Attachment not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     @DeleteMapping("/attachments/{attachmentId}")
     @ResponseStatus(NO_CONTENT)
     public void deleteAttachment(

@@ -26,6 +26,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -35,6 +36,11 @@ import java.util.List;
 import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
 import static org.springframework.http.HttpStatus.*;
 
+/**
+ * External REST API for the system log. Any API key, whatever its role: the same rule as the console's Logs page,
+ * which every staff member may read ({@code @StaffOnly}); an API key holds {@code API_KEY}, not {@code STAFF}.
+ */
+@PreAuthorize("hasAuthority('API_KEY')")
 @RestController
 @RequestMapping("/api/v1/logs")
 @RequiredArgsConstructor
