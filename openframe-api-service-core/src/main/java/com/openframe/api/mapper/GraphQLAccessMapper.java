@@ -1,6 +1,7 @@
 package com.openframe.api.mapper;
 
 import com.openframe.api.dto.access.CustomerRef;
+import com.openframe.api.dto.access.CustomersInput;
 import com.openframe.api.dto.access.CustomersView;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 
 import static com.openframe.graphql.relay.NodeType.ORGANIZATION;
+import static com.openframe.graphql.relay.NodeType.USER;
 
 /** Customer ids between GraphQL (global Organization ids) and a stored scope (raw organization ids). */
 @Component
@@ -31,6 +33,20 @@ public class GraphQLAccessMapper {
                 .map(customer -> new CustomerRef(
                         relayIdCodec.encode(ORGANIZATION, customer.getOrganizationId()), customer.getName()))
                 .toList());
+    }
+
+    /** The customers an input names; null is every customer. */
+    public CustomerScope toScope(CustomersInput customers) {
+        boolean everyCustomer = customers == null || customers.isAll();
+        if (everyCustomer) {
+            return CustomerScope.allCustomers();
+        }
+        return CustomerScope.of(customers.getIds() == null ? Set.of() : toOrganizationIds(customers.getIds()));
+    }
+
+    /** A person's global id as their raw user id. */
+    public String toUserId(String globalId) {
+        return relayIdCodec.decode(globalId, USER);
     }
 
     /** Global Organization ids as raw organization ids. */

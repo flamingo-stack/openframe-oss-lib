@@ -48,7 +48,7 @@ import static org.mockito.Mockito.when;
 /** The real access.graphqls through DGS: enums bind to the catalogue, levels list every area, errors carry codes. */
 @SpringBootTest(classes = AccessDgsTest.AccessGraphQlApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "dgs.graphql.schema-locations=classpath:schema/shared.graphqls,classpath:schema/access.graphqls")
+        properties = "dgs.graphql.schema-locations=classpath:schema/shared.graphqls,classpath:schema/user.graphqls,classpath:schema/access.graphqls")
 class AccessDgsTest {
 
     @Autowired private DgsQueryExecutor queryExecutor;

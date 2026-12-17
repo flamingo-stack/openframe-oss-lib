@@ -42,4 +42,10 @@ public class RoleConflictException extends ConflictException {
     public static RoleConflictException notEnabled() {
         return new RoleConflictException(ErrorCode.ROLES_NOT_ENABLED, "Roles are not enabled for this tenant");
     }
+
+    /** Access names customers while customer scope is not switched on. */
+    public static RoleConflictException customerScopeNotEnabled() {
+        return new RoleConflictException(ErrorCode.CUSTOMER_SCOPE_NOT_ENABLED,
+                "Access to selected customers is not enabled yet; give all customers");
+    }
 }

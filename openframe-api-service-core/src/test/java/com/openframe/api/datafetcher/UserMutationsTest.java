@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.dto.invitation.InvitationIdInput;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.api.dto.invitation.InviteUsersInput;
@@ -59,7 +60,8 @@ class UserMutationsTest {
     }
 
     private InvitationDataFetcher invitations() {
-        return new InvitationDataFetcher(invitationService, new GraphQLUserMapper(), CODEC);
+        return new InvitationDataFetcher(invitationService, new GraphQLUserMapper(), CODEC,
+                new GraphQLAccessMapper(CODEC));
     }
 
     @Test
@@ -166,10 +168,11 @@ class UserMutationsTest {
     void inviteUsers() {
         InvitationResponse sent = InvitationResponse.builder().id("inv-3").createdAt(Instant.EPOCH).build();
         MutationError refused = MutationError.builder().field(List.of("emails", "1")).message("Invalid email format").build();
-        when(invitationService.inviteUsers(List.of("a@acme.io", "nope")))
+        when(invitationService.inviteUsers(List.of("a@acme.io", "nope"), null))
                 .thenReturn(new InviteUsersResult(List.of(sent), List.of(refused)));
 
-        InviteUsersPayload payload = invitations().inviteUsers(new InviteUsersInput(List.of("a@acme.io", "nope")));
+        InviteUsersPayload payload = invitations().inviteUsers(
+                InviteUsersInput.builder().emails(List.of("a@acme.io", "nope")).build());
 
         assertThat(payload.getInvitationEdges()).singleElement().satisfies(edge -> {
             assertThat(edge.getNode()).isSameAs(sent);

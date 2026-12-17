@@ -1,5 +1,16 @@
 package com.openframe.api.config;
 
+import static org.mockito.Mockito.when;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import com.openframe.data.repository.user.UserRepository;
+import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.user.User;
+import com.openframe.api.service.access.RolesFeature;
+import com.openframe.api.service.access.RoleService;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.security.GrantRules;
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import org.mockito.Answers;
 import com.openframe.audit.AuditedMethodRunner;
 import com.nimbusds.jose.EncryptionMethod;
@@ -59,6 +70,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         UserController.class,
         UserAccess.class,
         RelayIdCodec.class,
+        GrantRules.class,
         SecurityConfig.class,
         AuthenticationConfig.class,
         BaseGlobalExceptionHandler.class
@@ -73,6 +85,19 @@ class SecurityConfigTest {
 
     @MockitoBean(answers = Answers.CALLS_REAL_METHODS)
     private AuditedMethodRunner auditedMethodRunner;
+
+    @MockitoBean private RoleService roleService;
+    @MockitoBean private RolesFeature rolesFeature;
+    @MockitoBean private AccessSettingsService accessSettingsService;
+    @MockitoBean private UserRepository userRepository;
+    @MockitoBean private GraphQLAccessMapper accessMapper;
+
+    @BeforeEach
+    void anotherAdmin() {
+        User other = User.builder().id("user-2").tenantId("tenant-1").email("b@acme.example")
+                .roles(List.of(UserRole.ADMIN)).build();
+        when(userRepository.findById("user-2")).thenReturn(Optional.of(other));
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -123,6 +148,14 @@ class SecurityConfigTest {
                 .andExpect(status().isNoContent());
 
         verify(userService).deleteUser("user-2");
+    }
+
+    @Test
+    void deleteUser_tokenWithoutARole_refusedByTheGrantRules() throws Exception {
+        mockMvc.perform(delete("/users/user-2").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService);
     }
 
     @Test

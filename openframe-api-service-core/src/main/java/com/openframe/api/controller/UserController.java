@@ -50,7 +50,7 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("@userAccess.canChange(#id, authentication)")
+    @PreAuthorize("@grantRules.canRemoveUserById(#id, authentication)")
     public void deleteUser(@PathVariable String id,
                            @AuthenticationPrincipal AuthPrincipal principal) {
         if (principal.getId().equals(id)) {

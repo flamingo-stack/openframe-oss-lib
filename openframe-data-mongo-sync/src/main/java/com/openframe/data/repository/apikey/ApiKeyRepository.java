@@ -45,6 +45,12 @@ public interface ApiKeyRepository extends MongoRepository<ApiKey, String>, BaseA
     @Update("{ '$set': { 'enabled': false, 'updatedAt': ?2 } }")
     long disableAllByTenantIdAndUserId(String tenantId, String userId, Instant updatedAt);
 
+    /** The person's enabled keys that carry their own role ({@code access}); the others follow the person. */
+    List<ApiKey> findByTenantIdAndUserIdAndEnabledTrueAndAccessIsNotNull(String tenantId, String userId);
+
+    /** Every enabled key of the tenant that carries its own role, for a role edit. */
+    List<ApiKey> findByTenantIdAndEnabledTrueAndAccessIsNotNull(String tenantId);
+
     /**
      * How many keys of the tenant, enabled or not, hold each of the roles, in one grouped count; a role no key
      * holds has no row. Names the tenant: the tenant-aware template does not filter aggregations.

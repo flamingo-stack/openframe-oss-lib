@@ -35,6 +35,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Collection;
@@ -43,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -134,6 +138,39 @@ public class RoleService {
             return Optional.empty();
         }
         return storedRoles.byId(tenantIdProvider.getTenantId(), roleId).map(this::customView);
+    }
+
+    /**
+     * The roles people, invitations and keys hold, by id, whatever the roles flag, so a row always names its
+     * role; an id with no role (deleted, or no role at all) is left out. One read of the stored roles at most.
+     */
+    public Map<String, RoleView> describeRoles(Collection<String> roleIds) {
+        Map<String, RoleView> roles = new HashMap<>();
+        Set<String> customIds = new HashSet<>();
+        for (String roleId : roleIds) {
+            BuiltInRole.byId(roleId).ifPresentOrElse(builtIn -> roles.put(roleId, builtInView(builtIn)),
+                    () -> customIds.add(roleId));
+        }
+        customIds.remove(MemberAssignment.NO_ROLE);
+        customIds.remove(null);
+        if (!customIds.isEmpty()) {
+            roleRepository.findByTenantIdOrderByNameAsc(tenantIdProvider.getTenantId()).stream()
+                    .filter(RoleService::isCustom)
+                    .filter(role -> customIds.contains(role.getId()))
+                    .forEach(role -> roles.put(role.getId(), customView(role)));
+        }
+        return roles;
+    }
+
+    /**
+     * The levels a role id sets, whatever the roles flag: a built-in role's (with the tenant's edits), a custom
+     * role's, or none for a role that no longer exists.
+     */
+    public AccessLevels levelsOf(String roleId) {
+        if (!StringUtils.hasText(roleId)) {
+            return AccessLevels.none();
+        }
+        return AccessMapper.levelsOf(tenantIdProvider.getTenantId(), roleId, storedRoles);
     }
 
     /** Who holds a role: active people, open invitations and API keys. */

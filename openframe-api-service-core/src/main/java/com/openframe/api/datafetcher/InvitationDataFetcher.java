@@ -6,6 +6,7 @@ import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.GenericEdge;
+import com.openframe.api.dto.access.AccessAssignmentInput;
 import com.openframe.api.dto.invitation.InvitationFilterInput;
 import com.openframe.api.dto.invitation.InvitationFilters;
 import com.openframe.api.dto.invitation.InvitationIdInput;
@@ -16,7 +17,9 @@ import com.openframe.api.dto.invitation.ResendInvitationPayload;
 import com.openframe.api.dto.invitation.RevokeInvitationPayload;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.mapper.GraphQLUserMapper;
+import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.service.user.InvitationService.InviteUsersResult;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -26,6 +29,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 
 import static com.openframe.graphql.relay.NodeType.INVITATION;
@@ -43,6 +47,7 @@ public class InvitationDataFetcher {
     private final InvitationService invitationService;
     private final GraphQLUserMapper mapper;
     private final RelayIdCodec relayIdCodec;
+    private final GraphQLAccessMapper accessMapper;
 
     @DgsQuery
     public CountedGenericConnection<GenericEdge<InvitationResponse>> invitations(
@@ -65,14 +70,27 @@ public class InvitationDataFetcher {
         return invitationService.invitationFilters(filter, search);
     }
 
+    /**
+     * The grant rules decide the access every invitee gets (the one sent, or the tenant's default): the caller
+     * manages people and gives nothing above their own. With roles off the default is today's Admin, which an
+     * Admin or Owner may always give.
+     */
     @DgsMutation
-    @RequiresPermission(Permissions.USERS_AND_ROLES_MANAGE)
+    @PreAuthorize("@grantRules.canInvite(#input.access, authentication)")
     public InviteUsersPayload inviteUsers(@InputArgument @Valid InviteUsersInput input) {
-        InviteUsersResult result = invitationService.inviteUsers(input.getEmails());
+        InviteUsersResult result = invitationService.inviteUsers(input.getEmails(), requested(input.getAccess()));
         return InviteUsersPayload.builder()
                 .invitationEdges(result.invitations().stream().map(mapper::toInvitationEdge).toList())
                 .userErrors(result.errors())
                 .build();
+    }
+
+    /** The access an input asks for; null for the tenant's default. */
+    private MemberAssignment requested(AccessAssignmentInput access) {
+        if (access == null) {
+            return null;
+        }
+        return MemberAssignment.of(access.getRoleId(), accessMapper.toScope(access.getCustomers()));
     }
 
     @DgsMutation

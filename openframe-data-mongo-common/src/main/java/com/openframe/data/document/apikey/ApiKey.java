@@ -42,6 +42,9 @@ public class ApiKey implements TenantScoped {
 
     // Metadata
     private boolean enabled = true;
+
+    /** Why the system disabled the key; null while it is enabled or when its owner disabled it. */
+    private ApiKeyDisabledReason disabledReason;
     private Instant expiresAt;
 
     // Audit: timestamps are set explicitly by ApiKeyService (keyId is assigned before the first save,

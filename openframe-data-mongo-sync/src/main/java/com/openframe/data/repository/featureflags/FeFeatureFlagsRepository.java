@@ -16,4 +16,10 @@ public interface FeFeatureFlagsRepository extends MongoRepository<FeFeatureFlags
      * single document belonging to the running pod's tenant.
      */
     Optional<FeFeatureFlags> findFirstBy();
+
+    /**
+     * The overrides of a named tenant, for the auth server on the shared side, where no tenant-aware template
+     * adds the tenant.
+     */
+    Optional<FeFeatureFlags> findFirstByTenantId(String tenantId);
 }

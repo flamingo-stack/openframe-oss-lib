@@ -14,6 +14,9 @@ import com.openframe.api.dto.shared.MutationError;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.user.FilterOption;
 import com.openframe.api.mapper.InvitationMapper;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.service.access.MemberAssignment;
+import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.processor.InvitationProcessor;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditRecorder;
@@ -23,6 +26,7 @@ import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.BaseException;
 import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.core.validation.ValidEmail;
+import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
@@ -68,6 +72,8 @@ public class InvitationService {
     private final EmailDomainPolicy emailDomainPolicy;
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
+    private final UserAccessService userAccessService;
+    private final AccessSettingsService accessSettingsService;
 
     @Audited(action = INVITATION_CREATE, targetId = "#result.id",
             targetName = "#request.email.toLowerCase(T(java.util.Locale).ROOT)")
@@ -82,6 +88,10 @@ public class InvitationService {
         // The email is the only place the token goes: the response and the list carry the id, which accepts nothing.
         String acceptToken = InvitationAcceptToken.generate();
         String acceptTokenHash = InvitationAcceptToken.hash(acceptToken);
+        boolean nothingAsked = request.getAccess() == null && request.getRoles() == null;
+        if (nothingAsked) {
+            request.setAccess(defaultAccess());
+        }
         Invitation invitation = invitationMapper.toEntity(request);
         invitation.setAcceptTokenHash(acceptTokenHash);
         Invitation saved = invitationRepository.save(invitation);
@@ -108,8 +118,22 @@ public class InvitationService {
     public record InviteUsersResult(List<InvitationResponse> invitations, List<MutationError> errors) {
     }
 
-    /** Invites each email on its own: one that cannot be invited is reported and the rest are still sent. */
+    /** Invites each email on its own with the tenant's default access. */
     public InviteUsersResult inviteUsers(List<String> emails) {
+        return inviteUsers(emails, null);
+    }
+
+    /**
+     * Invites each email on its own: one that cannot be invited is reported and the rest are still sent. The
+     * access is checked once, before any email goes out.
+     *
+     * @param requested the role and customers every invitee gets; null is the tenant's default (today's Admin
+     *                  while roles are off)
+     */
+    public InviteUsersResult inviteUsers(List<String> emails, MemberAssignment requested) {
+        AccessAssignment access = requested == null
+                ? defaultAccess()
+                : userAccessService.requireAssignable(requested.roleId(), requested.scope()).toAssignment();
         List<InvitationResponse> invitations = new ArrayList<>();
         List<MutationError> errors = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -127,7 +151,10 @@ public class InvitationService {
                 }
             }
             if (problem == null) {
-                CreateInvitationRequest request = CreateInvitationRequest.builder().email(email).build();
+                CreateInvitationRequest request = CreateInvitationRequest.builder()
+                        .email(email)
+                        .access(access)
+                        .build();
                 try {
                     invitations.add(auditedMethodRunner.run(auditCallOfInvite(email), () -> createInvitation(request)));
                 } catch (IllegalArgumentException | IllegalStateException | BaseException e) {
@@ -142,6 +169,11 @@ public class InvitationService {
             }
         }
         return new InviteUsersResult(invitations, errors);
+    }
+
+    /** The tenant's default for new people; null while roles are off, when the invitee gets Admin as today. */
+    private AccessAssignment defaultAccess() {
+        return accessSettingsService.defaultAssignment().map(MemberAssignment::toAssignment).orElse(null);
     }
 
     private static AuditCall auditCallOfInvite(String email) {
@@ -296,6 +328,7 @@ public class InvitationService {
         CreateInvitationRequest req = CreateInvitationRequest.builder()
                 .email(old.getEmail())
                 .roles(old.getRoles().stream().map(r -> Role.valueOf(r.name())).toList())
+                .access(old.getAccess())
                 .build();
 
         InvitationResponse created = createInvitation(req);

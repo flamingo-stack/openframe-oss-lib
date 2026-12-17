@@ -91,7 +91,7 @@ public class UserDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("@userAccess.canChange(#input.id, authentication)")
+    @PreAuthorize("@grantRules.canRemoveUser(#input.id, authentication)")
     public UserPayload deleteUser(@InputArgument @Valid DeleteUserInput input,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
         String id = relayIdCodec.decode(input.getId(), USER);

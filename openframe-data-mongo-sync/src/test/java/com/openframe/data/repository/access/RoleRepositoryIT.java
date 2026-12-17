@@ -1,6 +1,8 @@
 package com.openframe.data.repository.access;
 
 import com.openframe.data.document.access.AccessAssignment;
+import com.openframe.data.document.access.AccessPreset;
+import com.openframe.data.document.access.AccessSettings;
 import com.openframe.data.document.access.Role;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.access.ScopeType;
@@ -61,12 +63,16 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
     @Autowired
     private ApiKeyRepository apiKeys;
 
+    @Autowired
+    private AccessSettingsRepository accessSettings;
+
     @BeforeEach
     void clean() {
         mongoTemplate.dropCollection(Role.class);
         mongoTemplate.dropCollection(User.class);
         mongoTemplate.dropCollection(Invitation.class);
         mongoTemplate.dropCollection(ApiKey.class);
+        mongoTemplate.dropCollection(AccessSettings.class);
         RoleIndexes.ensure(mongoTemplate);
     }
 
@@ -238,6 +244,32 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
                 .containsExactly(new RoleHolderCount("r-1", 1));
         assertThat(apiKeys.countHoldersByRole(TENANT, List.of("r-1", "r-2")))
                 .containsExactly(new RoleHolderCount("r-1", 1));
+    }
+
+    @Test
+    void aTenantsAccessSettingsAreReadByTenant() {
+        accessSettings.save(AccessSettings.builder().tenantId(TENANT).defaultPreset("READ_ONLY_ALL_CUSTOMERS").build());
+
+        assertThat(accessSettings.findFirstByTenantId(TENANT)).get().extracting(AccessSettings::preset)
+                .isEqualTo(AccessPreset.READ_ONLY_ALL_CUSTOMERS);
+        assertThat(accessSettings.findFirstByTenantId(OTHER_TENANT)).isEmpty();
+    }
+
+    @Test
+    void onlyEnabledKeysWithTheirOwnRoleAreCheckedAgainstTheirOwner() {
+        AccessAssignment technician = AccessAssignment.builder().roleId("TECHNICIAN").build();
+        mongoTemplate.save(ApiKey.builder().keyId("k-own").tenantId(TENANT).userId("u-1").enabled(true)
+                .access(technician).build());
+        mongoTemplate.save(ApiKey.builder().keyId("k-inherits").tenantId(TENANT).userId("u-1").enabled(true).build());
+        mongoTemplate.save(ApiKey.builder().keyId("k-off").tenantId(TENANT).userId("u-1").enabled(false)
+                .access(technician).build());
+        mongoTemplate.save(ApiKey.builder().keyId("k-other").tenantId(TENANT).userId("u-2").enabled(true)
+                .access(technician).build());
+
+        assertThat(apiKeys.findByTenantIdAndUserIdAndEnabledTrueAndAccessIsNotNull(TENANT, "u-1"))
+                .extracting(ApiKey::getKeyId).containsExactly("k-own");
+        assertThat(apiKeys.findByTenantIdAndEnabledTrueAndAccessIsNotNull(TENANT))
+                .extracting(ApiKey::getKeyId).containsExactlyInAnyOrder("k-own", "k-other");
     }
 
     private static Role role(String tenantId, String name, Map<String, String> levels) {
