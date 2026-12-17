@@ -1,6 +1,5 @@
 package com.openframe.security.access;
 
-import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -9,8 +8,6 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,11 +18,10 @@ class AccessAuthenticationTransientTest {
 
     @Test
     void anApiKeyAuthentication_isNotSavedInTheSession() {
-        AuthPrincipal owner = AuthPrincipal.builder().id("u-1").build();
-        Access key = new Access.WithRole(PrincipalType.API_KEY, BuiltInRole.ADMIN.getId(),
+        Access.WithRole key = new Access.WithRole(PrincipalType.API_KEY, BuiltInRole.ADMIN.getId(),
                 BuiltInRole.ADMIN.getTemplateLevels(), CustomerScope.allCustomers());
 
-        assertThat(savedSessionOf(new AccessAuthentication(owner, null, key, List.of(LegacyRoles.ADMIN)))).isFalse();
+        assertThat(savedSessionOf(AccessAuthentication.forApiKey("u-1", "tenant-1", key))).isFalse();
     }
 
     @Test

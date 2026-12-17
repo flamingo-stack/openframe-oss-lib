@@ -78,8 +78,9 @@ class WithAccessParityTest {
 
         assertThat(key).isInstanceOf(AccessAuthentication.class);
         assertThat(key.getName()).isEqualTo("user-1");
-        assertThat(authorities(key)).contains(LegacyRoles.ADMIN, PrincipalType.API_KEY.authority())
-                .doesNotContain(LegacyRoles.OWNER, Permissions.OWNERSHIP_TRANSFER);
+        assertThat(authorities(key)).contains(PrincipalType.API_KEY.authority(), Permissions.DEVICES_MANAGE)
+                .doesNotContain(LegacyRoles.ADMIN, LegacyRoles.OWNER, PrincipalType.STAFF.authority(),
+                        Permissions.OWNERSHIP_TRANSFER);
     }
 
     @Test

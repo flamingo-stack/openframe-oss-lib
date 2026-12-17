@@ -84,7 +84,9 @@ public class AccessAuthentication extends AbstractAuthenticationToken implements
 
     /**
      * An External API key's authentication: the key's own access, its stored owner as the principal (so services
-     * act as that person, as today), the legacy roles derived from the key's access, no token.
+     * act as that person, as today), no token. A key carries no legacy role ({@code ADMIN}, {@code OWNER}): those
+     * imply a person, and a key must never pass {@code @StaffOnly}; its checks are the catalogue permissions and
+     * {@code API_KEY} alone.
      *
      * @throws IllegalArgumentException when {@code access} is not an API key's
      */
@@ -92,15 +94,14 @@ public class AccessAuthentication extends AbstractAuthenticationToken implements
         if (access.type() != PrincipalType.API_KEY) {
             throw new IllegalArgumentException("not an API key's access: " + access.type());
         }
-        Set<String> legacyRoles = LegacyRoles.of(access);
         AuthPrincipal owner = AuthPrincipal.builder()
                 .id(ownerId)
                 .tenantId(tenantId)
-                .roles(List.copyOf(legacyRoles))
+                .roles(List.of())
                 .scopes(List.of())
                 .actorType(ActorType.ADMIN)
                 .build();
-        return new AccessAuthentication(owner, null, access, legacyRoles);
+        return new AccessAuthentication(owner, null, access, List.of());
     }
 
     /** The catalogue authorities of {@code access}, then the legacy ones not already among them. */
