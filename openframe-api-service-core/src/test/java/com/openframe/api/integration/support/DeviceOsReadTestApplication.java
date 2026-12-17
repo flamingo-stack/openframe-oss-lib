@@ -36,6 +36,7 @@ import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
 import com.openframe.delivery.track.DeliveryTracker;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import org.mockito.Mockito;
 import org.springframework.boot.SpringBootConfiguration;
@@ -83,6 +84,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         includeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = OsUpdateComponentFilter.class))
 @Import({
         DeviceDataFetcher.class,
+        WindowsMdmProfilesFlag.class,
         MachineDataLoader.class,
         DeviceService.class,
         CursorPageAssembler.class,
