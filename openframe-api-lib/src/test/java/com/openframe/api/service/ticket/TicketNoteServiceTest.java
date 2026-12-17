@@ -260,6 +260,18 @@ class TicketNoteServiceTest {
         verify(ticketActivityService, never()).recordActivity(anyString());
     }
 
+    @Test
+    void updateNote_newContent_returnsNoteWithNewContent() {
+        TicketNote note = existingNote();
+        runsTheAuditedWork();
+        when(noteRepository.save(note)).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TicketNote updated = service.updateNote(admin(AUTHOR_ID), NOTE_ID, NEW_TEXT);
+
+        assertThat(updated).isSameAs(note);
+        assertThat(updated.getContent()).isEqualTo(NEW_TEXT);
+    }
+
     private TicketNote existingNote() {
         TicketNote note = note(OLD_TEXT);
         when(noteRepository.findById(NOTE_ID)).thenReturn(Optional.of(note));
