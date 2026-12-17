@@ -48,5 +48,6 @@ class AccessArchitectureReportTest {
     void noExpressionChecksARoleName() {
         AccessArchitectureRules.NO_ROLE_NAMES_IN_EXPRESSIONS.check(classes);
         AccessArchitectureRules.ONLY_CATALOGUE_AUTHORITIES.check(classes);
+        AccessArchitectureRules.NO_PERMISSION_LITERALS_IN_EXPRESSIONS.check(classes);
     }
 }

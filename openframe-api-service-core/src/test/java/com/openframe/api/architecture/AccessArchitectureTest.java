@@ -45,6 +45,11 @@ class AccessArchitectureTest {
     }
 
     @Test
+    void noExpressionNamesAPermissionLiteral() {
+        AccessArchitectureRules.NO_PERMISSION_LITERALS_IN_EXPRESSIONS.check(classes);
+    }
+
+    @Test
     void noForbiddenExceptionIsThrown() {
         AccessArchitectureRules.NO_FORBIDDEN_EXCEPTION.check(classes);
     }
@@ -66,6 +71,7 @@ class AccessArchitectureTest {
 
         AccessArchitectureRules.OPERATIONS_DECLARE_ACCESS.check(featureFlags);
         AccessArchitectureRules.ONLY_CATALOGUE_AUTHORITIES.check(featureFlags);
+        AccessArchitectureRules.NO_PERMISSION_LITERALS_IN_EXPRESSIONS.check(featureFlags);
         assertThat(featureFlags.contain(FeFeatureFlagDataFetcher.class)).isTrue();
     }
 
