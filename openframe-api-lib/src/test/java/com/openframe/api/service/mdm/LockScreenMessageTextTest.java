@@ -16,13 +16,13 @@ class LockScreenMessageTextTest {
     @ValueSource(strings = {"", "   ", "\n"})
     void of_blank_meansTheDefault(String message) {
         // execution / verifications
-        assertThat(LockScreenMessageText.of(message)).isNull();
+        assertThat(LockScreenMessageText.of(message)).isEmpty();
     }
 
     @Test
     void of_windowsLineBreaks_turnIntoOneCharacterEach() {
         // execution
-        String text = LockScreenMessageText.of("Call IT\r\n+1 555 0142");
+        String text = LockScreenMessageText.of("Call IT\r\n+1 555 0142").orElseThrow();
 
         // verifications
         assertThat(text).isEqualTo("Call IT\n+1 555 0142");
@@ -34,7 +34,7 @@ class LockScreenMessageTextTest {
         String emojis = "🔒".repeat(LockScreenMessageText.MAX_LENGTH);
 
         // execution / verifications
-        assertThat(LockScreenMessageText.of(emojis)).isEqualTo(emojis);
+        assertThat(LockScreenMessageText.of(emojis)).contains(emojis);
     }
 
     @Test
@@ -43,7 +43,7 @@ class LockScreenMessageTextTest {
         String lines = "a\r\n".repeat(LockScreenMessageText.MAX_LENGTH / 2);
 
         // execution / verifications
-        assertThat(LockScreenMessageText.of(lines)).hasSize(LockScreenMessageText.MAX_LENGTH);
+        assertThat(LockScreenMessageText.of(lines).orElseThrow()).hasSize(LockScreenMessageText.MAX_LENGTH);
     }
 
     @Test
@@ -65,6 +65,15 @@ class LockScreenMessageTextTest {
     @Test
     void of_nonAsciiText_isKept() {
         // execution / verifications
-        assertThat(LockScreenMessageText.of("Зателефонуйте в IT")).isEqualTo("Зателефонуйте в IT");
+        assertThat(LockScreenMessageText.of("Зателефонуйте в IT")).contains("Зателефонуйте в IT");
+    }
+
+    @Test
+    void of_characterBeyondTheBasicPlane_isKept() {
+        // setup
+        String musicalSymbol = new String(Character.toChars(0x1D800));
+
+        // execution, verifications
+        assertThat(LockScreenMessageText.of("Call IT " + musicalSymbol)).contains("Call IT " + musicalSymbol);
     }
 }

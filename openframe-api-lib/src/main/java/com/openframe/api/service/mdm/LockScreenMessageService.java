@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Objects;
 
 import static com.openframe.data.document.audit.AuditAction.ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE;
@@ -45,10 +46,10 @@ public class LockScreenMessageService {
             storeIfUnchanged = true, details = "message=#message")
     public OrganizationLockScreenMessage setLockScreenMessage(@NotBlank String organizationId, String message,
                                                               @NotBlank String updatedBy) {
-        String text = LockScreenMessageText.of(message);
+        Optional<String> text = LockScreenMessageText.of(message);
         requireOrganization(organizationId);
         LockScreenMessage lockScreenMessage = savedOrUnset(organizationId);
-        lockScreenMessage.setMessage(text);
+        lockScreenMessage.setMessage(text.orElse(null));
         lockScreenMessage.setUpdatedBy(updatedBy);
         lockScreenMessage.setUpdatedAt(Instant.now());
         try {

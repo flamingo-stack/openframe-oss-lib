@@ -3,6 +3,8 @@ package com.openframe.api.service.mdm;
 import com.openframe.core.exception.BadRequestException;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Optional;
+
 final class LockScreenMessageText {
 
     static final int MAX_LENGTH = 240;
@@ -13,9 +15,9 @@ final class LockScreenMessageText {
     private LockScreenMessageText() {
     }
 
-    static String of(String message) {
+    static Optional<String> of(String message) {
         if (StringUtils.isBlank(message)) {
-            return null;
+            return Optional.empty();
         }
         String text = message.replace(WINDOWS_LINE_BREAK, LINE_BREAK);
         if (text.codePointCount(0, text.length()) > MAX_LENGTH) {
@@ -25,11 +27,11 @@ final class LockScreenMessageText {
             throw new BadRequestException(
                     "The lock screen message has a control character other than a line break, or broken text");
         }
-        return text;
+        return Optional.of(text);
     }
 
     private static boolean isRefused(int codePoint) {
         boolean control = codePoint != '\n' && Character.isISOControl(codePoint);
-        return control || Character.isSurrogate((char) codePoint);
+        return control || Character.getType(codePoint) == Character.SURROGATE;
     }
 }
