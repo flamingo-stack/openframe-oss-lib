@@ -299,6 +299,25 @@ class OsUpdateServiceTest {
     }
 
     @Test
+    void skipOsUpdate_kbPublishedUnderAnotherUpdateIdToo_bothSkippedByTheUserAtTheSameMoment() {
+        // setup
+        windowsUpdate.setKbArticleIds(List.of("5143579"));
+        OsUpdate sameKbOtherEdition = osUpdate(OTHER_WINDOWS_ID, OsPlatform.WINDOWS, OTHER_WINDOWS_IDENTIFIER);
+        when(osUpdateRepository.findByTenantIdAndPlatformAndKbArticleIdsIn(
+                TENANT_ID, OsPlatform.WINDOWS, List.of("5143579"))).thenReturn(List.of(windowsUpdate, sameKbOtherEdition));
+        stubSavedOsUpdateResponse();
+
+        // execution
+        osUpdateService.skipOsUpdate(WINDOWS_ID, USER_ID);
+
+        // verifications
+        verify(osUpdateRepository).saveAll(List.of(sameKbOtherEdition));
+        verify(osUpdateRepository).save(windowsUpdate);
+        assertThat(sameKbOtherEdition.getSkippedBy()).isEqualTo(USER_ID);
+        assertThat(sameKbOtherEdition.getSkippedAt()).isNotNull().isEqualTo(windowsUpdate.getSkippedAt());
+    }
+
+    @Test
     void skipOsUpdate_noSuchUpdateInTheTenant_throwsOsUpdateNotFoundAndNothingSaved() {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
@@ -328,6 +347,27 @@ class OsUpdateServiceTest {
         assertThat(windowsUpdate.getSkippedAt()).isNull();
         assertThat(windowsUpdate.getSkippedBy()).isNull();
         assertThat(unskipped).isSameAs(windowsResponse);
+    }
+
+    @Test
+    void unskipOsUpdate_kbPublishedUnderAnotherUpdateIdToo_bothUnskipped() {
+        // setup
+        windowsUpdate.setKbArticleIds(List.of("5143579"));
+        windowsUpdate.setSkippedAt(SKIPPED_EARLIER);
+        OsUpdate sameKbOtherEdition = osUpdate(OTHER_WINDOWS_ID, OsPlatform.WINDOWS, OTHER_WINDOWS_IDENTIFIER);
+        sameKbOtherEdition.setSkippedAt(SKIPPED_EARLIER);
+        sameKbOtherEdition.setSkippedBy(USER_ID);
+        when(osUpdateRepository.findByTenantIdAndPlatformAndKbArticleIdsIn(
+                TENANT_ID, OsPlatform.WINDOWS, List.of("5143579"))).thenReturn(List.of(windowsUpdate, sameKbOtherEdition));
+        stubSavedOsUpdateResponse();
+
+        // execution
+        osUpdateService.unskipOsUpdate(WINDOWS_ID);
+
+        // verifications
+        verify(osUpdateRepository).saveAll(List.of(sameKbOtherEdition));
+        assertThat(sameKbOtherEdition.getSkippedAt()).isNull();
+        assertThat(sameKbOtherEdition.getSkippedBy()).isNull();
     }
 
     @Test
