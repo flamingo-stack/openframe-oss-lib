@@ -222,8 +222,9 @@ describe('SecurityStoryCvePage', () => {
     );
     expect(screen.getByRole('link', { name: 'Jul 20, 2025' })).toHaveAttribute('href', LISTING.url);
     // How serious it is: the three figures.
-    expect(screen.getByText('9.8 of 10')).toBeInTheDocument();
-    expect(screen.getByText('Critical: how bad an attack on it could be (CVSS 3.1)')).toBeInTheDocument();
+    // A figure draws its number large and its words smaller (`SecurityStoryFigureValue`): the headline reads as one line.
+    expect(screen.getByText((_, el) => el?.tagName === 'B' && el.textContent === '9.8 of 10')).toBeInTheDocument();
+    expect(screen.getByText('Critical: how bad an attack on it could be')).toBeInTheDocument();
     expect(screen.getByText('Scored by Microsoft')).toBeInTheDocument();
     // The band in the header, coloured as the urgency badge: the loud one for a critical flaw.
     expect(screen.getByText('Critical 9.8')).toBeInTheDocument();
@@ -241,8 +242,9 @@ describe('SecurityStoryCvePage', () => {
       'https://cwe.mitre.org/data/definitions/502.html',
     );
     expect(screen.getByText('Being used in attacks')).toBeInTheDocument();
-    // CISA's deadline is a tile of its own.
-    expect(screen.getByText('Fix deadline')).toBeInTheDocument();
+    // CISA's deadline is a technical fact, not a figure tile.
+    expect(screen.queryByText('Fix deadline')).toBeNull();
+    expect(screen.getByText("CISA's fix deadline for US federal agencies")).toBeInTheDocument();
     expect(screen.getByText('Jul 21, 2025')).toBeInTheDocument();
     expect(screen.getByText('Yes, CISA says ransomware campaigns use it')).toBeInTheDocument();
     expect(screen.getByText(/CVSS 3\.1 9\.8 \(microsoft\) CVSS:3\.1\/AV:N/)).toBeInTheDocument();
@@ -286,7 +288,7 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getByText('Not known')).toBeInTheDocument();
     expect(screen.getByText('CISA removed it from its list on Aug 1, 2025')).toBeInTheDocument();
     expect(screen.getByText(/, removed Aug 1, 2025/)).toBeInTheDocument();
-    expect(screen.queryByText('Fix deadline')).toBeNull();
+    expect(screen.queryByText("CISA's fix deadline for US federal agencies")).toBeNull();
   });
 
   it("leads with NVD's own score when the record has none, and shows each source's status", () => {
@@ -297,7 +299,7 @@ describe('SecurityStoryCvePage', () => {
       weaknesses: [{ id: 'CWE-20', name: null }],
     };
     render(<SecurityStoryCvePage initialData={{ ...CVE_PAGE, record: { ...RECORD, cvss: [] }, nvd }} />);
-    expect(screen.getByText('7.5 of 10')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'B' && el.textContent === '7.5 of 10')).toBeInTheDocument();
     expect(screen.getByText('Scored by NVD')).toBeInTheDocument();
     expect(screen.getByText('High 7.5')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Analyzed' })).toHaveAttribute(
