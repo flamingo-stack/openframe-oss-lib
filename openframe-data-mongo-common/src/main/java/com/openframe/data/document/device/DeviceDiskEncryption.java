@@ -7,12 +7,19 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/** Records whether the device’s system-drive recovery key is on file and when it was stored. */
 @Data
 @Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class DeviceDiskEncryption {
+    private boolean required;
+    private String error;
     private boolean recoveryKeyStored;
     private Instant recoveryKeyStoredAt;
+    private String keyProtectorId;
+    private Instant requirementUpdatedAt;
+    private Boolean bitLockerOn;
+    private BitLockerConversionStatus conversionStatus;
+    private Instant recoveryKeyLastViewedAt;
+    private String recoveryKeyLastViewedBy;
 }

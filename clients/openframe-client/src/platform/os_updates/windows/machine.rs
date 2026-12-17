@@ -26,6 +26,7 @@ const ENROLLMENTS: &str = r"SOFTWARE\Microsoft\Enrollments";
 const DEFENDER: &str = r"SOFTWARE\Microsoft\Windows Defender";
 const DEFENDER_SIGNATURES: &str = r"SOFTWARE\Microsoft\Windows Defender\Signature Updates";
 const DEFENDER_SERVICE: &str = r"SYSTEM\CurrentControlSet\Services\WinDefend";
+const DEFENDER_REALTIME: &str = r"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection";
 const SERVICES: &str = r"SYSTEM\CurrentControlSet\Services";
 const FILETIME_TICKS_TO_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
 
@@ -104,12 +105,16 @@ pub(super) fn values(path: &'static str) -> Reading<Option<RegValues>> {
     let Some(key) = open_if_present(path)? else {
         return Ok(None);
     };
+    key_values(&key, path).map(Some)
+}
+
+pub(super) fn key_values(key: &RegKey, path: &'static str) -> Reading<RegValues> {
     let mut values = RegValues::new();
     for entry in key.enum_values() {
         let (name, raw) = entry.map_err(|error| ReadError::io(path, error))?;
         values.insert(name, reg_value(raw));
     }
-    Ok(Some(values))
+    Ok(values)
 }
 
 fn reg_value(raw: winreg::RegValue) -> RegValue {
@@ -184,6 +189,7 @@ fn enrollments_under(root: &RegKey) -> Reading<Vec<MdmEnrollment>> {
         }
         enrollments.push(MdmEnrollment {
             provider_id,
+            discovery_url: optional(&key, "DiscoveryServiceFullURL"),
             enrollment_type: optional(&key, "EnrollmentType"),
             enrollment_state: optional(&key, "EnrollmentState"),
         });
@@ -212,26 +218,33 @@ pub(super) fn defender() -> Reading<Option<DefenderFacts>> {
     let Some(signatures) = open_if_present(DEFENDER_SIGNATURES)? else {
         return Ok(None);
     };
-    let signatures_updated_at = signatures
-        .get_raw_value("SignaturesLastUpdated")
-        .ok()
-        .and_then(|raw| <[u8; 8]>::try_from(raw.bytes.as_slice()).ok())
-        .and_then(|bytes| {
-            let ticks = i64::from_le_bytes(bytes);
-            let hundred_ns = ticks.checked_sub(FILETIME_TICKS_TO_UNIX_EPOCH)?;
-            DateTime::<Utc>::from_timestamp(
-                hundred_ns.div_euclid(10_000_000),
-                (hundred_ns.rem_euclid(10_000_000) * 100) as u32,
-            )
-        });
+    let filetime = |name| {
+        signatures
+            .get_raw_value(name)
+            .ok()
+            .and_then(|raw| <[u8; 8]>::try_from(raw.bytes.as_slice()).ok())
+            .and_then(|bytes| {
+                let ticks = i64::from_le_bytes(bytes);
+                let hundred_ns = ticks.checked_sub(FILETIME_TICKS_TO_UNIX_EPOCH)?;
+                DateTime::<Utc>::from_timestamp(
+                    hundred_ns.div_euclid(10_000_000),
+                    (hundred_ns.rem_euclid(10_000_000) * 100) as u32,
+                )
+            })
+    };
     let root = open_if_present(DEFENDER)?;
     let service = open_if_present(DEFENDER_SERVICE)?;
+    let realtime = open_if_present(DEFENDER_REALTIME)?;
     Ok(Some(DefenderFacts {
         signature_version: optional(&signatures, "AVSignatureVersion"),
         engine_version: optional(&signatures, "EngineVersion"),
-        signatures_updated_at,
+        signatures_updated_at: filetime("SignaturesLastUpdated"),
+        signatures_published_at: filetime("AVSignatureApplied"),
         passive_mode: root.as_ref().and_then(|key| optional(key, "PassiveMode")),
         service_start: service.as_ref().and_then(|key| optional(key, "Start")),
+        realtime_monitoring_disabled: realtime
+            .as_ref()
+            .and_then(|key| optional(key, "DisableRealtimeMonitoring")),
     }))
 }
 

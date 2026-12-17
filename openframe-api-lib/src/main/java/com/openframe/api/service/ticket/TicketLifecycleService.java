@@ -73,6 +73,7 @@ public class TicketLifecycleService {
     private final TenantIdProvider tenantIdProvider;
     private final TicketTagService ticketTagService;
     private final TicketIdsForFilter ticketIdsForFilter;
+    private final TicketQueryFilterMapper ticketQueryFilterMapper;
     private final TicketResolverStamp ticketResolverStamp;
     private final TicketStatusHistoryService historyService;
     private final List<TicketEventListener> listeners;
@@ -451,17 +452,10 @@ public class TicketLifecycleService {
     }
 
     private TicketQueryFilter buildArchiveFilter(String resolvedStatusId, TicketFilterInput filterInput) {
-        TicketQueryFilter.TicketQueryFilterBuilder builder = TicketQueryFilter.builder()
-                .statusIds(List.of(resolvedStatusId));
-        if (filterInput != null) {
-            builder.organizationIds(filterInput.getOrganizationIds())
-                    .deviceIds(filterInput.getDeviceIds())
-                    .assigneeIds(filterInput.getAssigneeIds())
-                    .escalatedByUser(filterInput.getEscalatedByUser())
-                    .hasPendingApproval(filterInput.getHasPendingApproval())
-                    .creationSources(filterInput.getCreationSources());
-        }
-        return builder.build();
+        TicketQueryFilter queryFilter = ticketQueryFilterMapper.toQueryFilter(filterInput);
+        List<String> resolvedOnly = List.of(resolvedStatusId);
+        queryFilter.setStatusIds(resolvedOnly);
+        return queryFilter;
     }
 
     @Builder

@@ -1,14 +1,16 @@
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{
-    at, category, installed, manageable, unreadable, update,
+    at, category, installed, manageable, stable, unreadable, update,
 };
-use crate::platform::os_updates::windows::{DefenderFacts, NotManageableReason};
+use crate::platform::os_updates::windows::{
+    DefenderFacts, HistoryOperation, HistoryResult, NotManageableReason, RegValue,
+};
 use serde_json::{json, Value};
 
 const DRIVERS: &str = "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0";
 
 fn state_of(inventory: &WindowsInventory) -> UpdateState {
-    report(inventory, &Manageability::Manageable)
+    report(inventory, &Manageability::Manageable, None)
         .state
         .expect("a manageable device reports its state")
 }
@@ -51,12 +53,21 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
         signature_version: Some("1.463.436.0".into()),
         engine_version: Some("1.1.26100.4".into()),
         signatures_updated_at: Some(at("2026-11-23T19:07:13Z")),
+        signatures_published_at: Some(at("2026-11-23T11:40:02Z")),
         passive_mode: None,
         service_start: Some(2),
+        realtime_monitoring_disabled: None,
     }));
     inventory.history.as_mut().unwrap().entries = vec![installed()];
+    let mut stability = stable();
+    stability.failures.blue_screens = Ok(vec![at("2026-11-21T08:30:15.987Z")]);
+    stability.failures.app_crashes = Ok(vec![
+        (at("2026-11-22T10:00:00Z"), Some("app.exe".into())),
+        (at("2026-11-23T10:00:00.500Z"), None),
+    ]);
+    stability.failures.application_since = Ok(Some(at("2026-11-01T00:00:00Z")));
 
-    let message = report(&inventory, &Manageability::Manageable);
+    let message = report(&inventory, &Manageability::Manageable, Some(&stability));
 
     assert_eq!(
         serde_json::to_value(&message).unwrap(),
@@ -67,6 +78,7 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
             "osVersion": "11 24H2",
             "osBuild": "26100.4061",
             "osProductName": "Windows 11 Pro",
+            "osProductType": "WORKSTATION",
             "osUpdateAuthorization": "NOT_REQUIRED",
             "manageability": { "state": "MANAGEABLE" },
             "rebootPending": "NO",
@@ -107,6 +119,18 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                 "displayName": "2026-10 Cumulative Update (KB5066835)",
                 "installedAt": "2026-11-20T03:00:00Z"
             },
+            "stability": {
+                "windowsIndex": 9.5,
+                "since": "2026-08-26T12:00:00Z",
+                "blueScreens": ["2026-11-21T08:30:15Z"],
+                "unexpectedShutdowns": [],
+                "appCrashesSince": "2026-11-01T00:00:00Z",
+                "appCrashes": [
+                    { "at": "2026-11-22T10:00:00Z", "program": "app.exe" },
+                    { "at": "2026-11-23T10:00:00Z", "program": null }
+                ],
+                "lastBootAt": "2026-11-24T08:00:00Z"
+            },
             "windows": {
                 "editionId": "Professional",
                 "displayVersion": "24H2",
@@ -119,8 +143,10 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                     "signatureVersion": "1.463.436.0",
                     "engineVersion": "1.1.26100.4",
                     "signaturesUpdatedAt": "2026-11-23T19:07:13Z",
+                    "signaturesPublishedAt": "2026-11-23T11:40:02Z",
                     "passiveMode": null,
-                    "serviceStart": 2
+                    "serviceStart": 2,
+                    "realtimeMonitoringDisabled": null
                 },
                 "updateServices": [{
                     "serviceId": "9482f4b4-e343-43b6-b170-9a65bc822c77",
@@ -129,6 +155,8 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                     "isRegisteredWithAu": true,
                     "isDefaultAuService": true
                 }],
+                "pausedUntil": null,
+                "pauseLiftedAt": null,
                 "history": [{
                     "updateId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
                     "revision": 201,
@@ -152,7 +180,7 @@ fn a_device_that_is_not_manageable_reports_its_os_and_its_reasons_only() {
     };
 
     assert_eq!(
-        serde_json::to_value(report(&inventory, &gate)).unwrap(),
+        serde_json::to_value(report(&inventory, &gate, None)).unwrap(),
         json!({
             "reportedAt": "2026-11-24T12:00:00Z",
             "platform": "WINDOWS",
@@ -160,6 +188,7 @@ fn a_device_that_is_not_manageable_reports_its_os_and_its_reasons_only() {
             "osVersion": "11 24H2",
             "osBuild": "26100.4061",
             "osProductName": "Windows 11 Pro",
+            "osProductType": "WORKSTATION",
             "osUpdateAuthorization": "NOT_REQUIRED",
             "manageability": {
                 "state": "NOT_MANAGEABLE",
@@ -175,7 +204,7 @@ fn a_device_whose_system_is_unreadable_still_reports_why() {
     inventory.system = unreadable();
     let gate = windows::manageability(&inventory);
 
-    let message = serde_json::to_value(report(&inventory, &gate)).unwrap();
+    let message = serde_json::to_value(report(&inventory, &gate, None)).unwrap();
 
     assert_eq!(message["platform"], "WINDOWS");
     assert_eq!(message["manageability"]["reasons"], json!(["UNREADABLE"]));
@@ -183,6 +212,7 @@ fn a_device_whose_system_is_unreadable_still_reports_why() {
     assert_eq!(message["architecture"], Value::Null);
     assert_eq!(message["osBuild"], Value::Null);
     assert_eq!(message["osProductName"], Value::Null);
+    assert_eq!(message["osProductType"], Value::Null);
     assert!(message.get("updates").is_none());
 }
 
@@ -242,7 +272,7 @@ fn the_version_is_the_family_and_the_release() {
         system.display_version = display_version.map(str::to_string);
         system.release_id = release_id.map(str::to_string);
 
-        let message = report(&inventory, &Manageability::Manageable);
+        let message = report(&inventory, &Manageability::Manageable, None);
 
         assert_eq!(
             message.os_version.as_deref(),
@@ -253,11 +283,34 @@ fn the_version_is_the_family_and_the_release() {
 }
 
 #[test]
+fn servers_domain_controllers_and_multi_session_are_servers() {
+    let cases = [
+        ("WinNT", "Professional", Some(OsProductType::Workstation)),
+        ("ServerNT", "ServerStandard", Some(OsProductType::Server)),
+        ("ServerNT", "ServerRdsh", Some(OsProductType::Server)),
+        ("LanmanNT", "ServerStandard", Some(OsProductType::Server)),
+        ("", "Professional", None),
+    ];
+    for (product_type, edition, expected) in cases {
+        let mut inventory = manageable();
+        let system = inventory.system.as_mut().unwrap();
+        system.product_type = product_type.into();
+        system.edition_id = edition.into();
+        let gate = windows::manageability(&inventory);
+        assert_eq!(
+            report(&inventory, &gate, None).os_product_type,
+            expected,
+            "{product_type:?} {edition}"
+        );
+    }
+}
+
+#[test]
 fn the_build_without_a_revision_is_itself() {
     let mut inventory = manageable();
     inventory.system.as_mut().unwrap().ubr = None;
 
-    let message = report(&inventory, &Manageability::Manageable);
+    let message = report(&inventory, &Manageability::Manageable, None);
 
     assert_eq!(message.os_build.as_deref(), Some("26100"));
 }
@@ -305,13 +358,13 @@ fn finished_history_is_sent_by_name_and_unfinished_history_is_not_sent() {
 }
 
 #[test]
-fn history_covers_the_last_thirty_days_and_needs_a_date() {
+fn history_covers_the_last_ninety_days_and_needs_a_date() {
     let mut undated = installed();
     undated.date = None;
     let inventory = with_history(vec![
-        titled("inside", "2026-10-25T12:00:01Z"),
-        titled("on the edge", "2026-10-25T12:00:00Z"),
-        titled("outside", "2026-10-25T11:59:59Z"),
+        titled("inside", "2026-08-26T12:00:01Z"),
+        titled("on the edge", "2026-08-26T12:00:00Z"),
+        titled("outside", "2026-08-26T11:59:59Z"),
         undated,
     ]);
 
@@ -324,6 +377,23 @@ fn history_covers_the_last_thirty_days_and_needs_a_date() {
         .collect();
 
     assert_eq!(titles, ["inside"]);
+}
+
+#[test]
+fn a_size_no_update_downloads_is_not_sent() {
+    let sized = |bytes| changed(|update| update.max_download_bytes = Some(bytes));
+    let updates = vec![sized(97_341_661_933), sized(764_317_696)];
+
+    let state = state_of(&with_updates(updates));
+
+    let sizes: Vec<_> = state
+        .updates
+        .items
+        .unwrap()
+        .iter()
+        .map(|item| item.windows.max_download_bytes)
+        .collect();
+    assert_eq!(sizes, [None, Some(764_317_696)]);
 }
 
 #[test]
@@ -589,4 +659,105 @@ fn server_roles_are_labels() {
 
     assert!(windows.domain_controller);
     assert!(windows.cluster_node);
+}
+
+fn rated(change: impl FnOnce(&mut StabilitySignals)) -> Stability {
+    let mut signals = stable();
+    change(&mut signals);
+    stability(&signals)
+}
+
+#[test]
+fn what_could_not_be_read_of_the_failures_is_not_called_none() {
+    let rated = rated(|signals| {
+        signals.failures.blue_screens = unreadable();
+        signals.failures.app_crashes = unreadable();
+        signals.booted_at = unreadable();
+        signals.failures.application_since = unreadable();
+        signals.reliability_index = unreadable();
+    });
+
+    let rated = serde_json::to_value(rated).unwrap();
+    assert_eq!(rated["blueScreens"], Value::Null);
+    assert_eq!(rated["unexpectedShutdowns"], json!([]));
+    assert_eq!(rated["appCrashes"], Value::Null);
+    assert_eq!(rated["appCrashesSince"], Value::Null);
+    assert_eq!(rated["lastBootAt"], Value::Null);
+    assert_eq!(rated["windowsIndex"], Value::Null);
+}
+
+#[test]
+fn an_empty_log_covers_nothing_before_the_read() {
+    let rated = rated(|signals| signals.failures.system_since = Ok(None));
+
+    assert_eq!(rated.since, Some(stable().read_at));
+}
+
+#[test]
+fn a_list_cut_to_its_newest_says_from_when_it_is_whole() {
+    let first = at("2026-11-20T00:00:00Z");
+    let minutes = || (0..600).map(move |minute| first + TimeDelta::minutes(minute));
+    let whole = Some(stable().read_at - HISTORY_WINDOW);
+    let cut = Some(first + TimeDelta::minutes(100));
+
+    let crashes = rated(|signals| {
+        signals.failures.app_crashes = Ok(minutes().map(|at| (at, None)).collect());
+    });
+    let screens = rated(|signals| signals.failures.blue_screens = Ok(minutes().collect()));
+
+    let kept = crashes.app_crashes.unwrap();
+    assert_eq!((kept.len(), kept.first().map(|crash| crash.at)), (500, cut));
+    assert_eq!((crashes.app_crashes_since, crashes.since), (cut, whole));
+    assert_eq!(screens.blue_screens.unwrap().len(), 500);
+    assert_eq!((screens.app_crashes_since, screens.since), (whole, cut));
+}
+
+#[test]
+fn a_paused_device_is_not_called_up_to_date() {
+    let paused = |until: &str, behind: bool| {
+        let mut inventory = manageable();
+        inventory.management.wu_ux_settings = Ok(Some(
+            [
+                ("PauseUpdatesExpiryTime", until),
+                ("PauseQualityUpdatesEndTime", "not a time"),
+            ]
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), RegValue::Text(value.into())))
+            .collect(),
+        ));
+        if behind {
+            inventory.applicable.as_mut().unwrap().updates = vec![update()];
+        }
+        let state = report(&inventory, &Manageability::Manageable, None)
+            .state
+            .unwrap();
+        (state.patch_state, state.windows.paused_until)
+    };
+    let until = "2026-12-20T09:30:00Z";
+
+    assert_eq!(paused(until, false), (PatchState::Unknown, Some(at(until))));
+    assert_eq!(
+        paused(until, true),
+        (PatchState::UpdatesAvailable, Some(at(until)))
+    );
+    assert_eq!(
+        paused("2026-11-01T00:00:00Z", false),
+        (PatchState::UpToDate, None),
+        "a pause that ended"
+    );
+}
+
+#[test]
+fn a_pause_the_agent_ended_is_reported() {
+    let mut inventory = manageable();
+    inventory.pause_lifted_at = Some(at("2026-11-24T11:00:00.250Z"));
+
+    let state = report(&inventory, &Manageability::Manageable, None)
+        .state
+        .unwrap();
+
+    assert_eq!(
+        state.windows.pause_lifted_at,
+        Some(at("2026-11-24T11:00:00Z"))
+    );
 }

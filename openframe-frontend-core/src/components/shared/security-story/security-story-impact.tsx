@@ -29,9 +29,10 @@ const IMPACT_TILE_LABELS = [
 ] as const;
 /**
  * The tiles: three a row on a tablet, and on a wide screen every tile in one row (`grid-flow-col`), so the grid is one
- * row high whether the story has three tiles or four (a law tile and the disruption tile both).
+ * row high whether the story has three tiles or four (a law tile and the disruption tile both). A CVE's page's figures
+ * are this grid too.
  */
-const IMPACT_GRID_CLASS =
+export const IMPACT_GRID_CLASS =
   'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3 content-lg:grid-flow-col content-lg:auto-cols-fr content-lg:grid-cols-none';
 /** The tile's caption: the cost of FIXING, so it never reads as what the attack disrupts. */
 const FIX_COST_CAPTION = 'Cost of fixing it';
@@ -47,7 +48,6 @@ function DisruptionTile({ disruption, loading }: { disruption?: FixDisruption | 
     <SecurityStoryImpactTile
       caption={FIX_COST_CAPTION}
       headline={loading || !level ? undefined : DISRUPTION_LEVEL_LABELS[level]}
-      largeHeadline
       label={`${DISRUPTION_LABEL.toLowerCase()} while you apply the fix`}
       meter={
         disruption && level

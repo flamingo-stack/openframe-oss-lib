@@ -15,19 +15,27 @@ import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.mdm.WindowsMdmProfileStore;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository.StatusRepairCandidate;
 import com.openframe.data.repository.device.model.MachineOrganizationView;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.organization.OrganizationRepository.OrganizationId;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import com.openframe.sdk.fleetmdm.FleetMdmClient.WindowsProfileHostStatus;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,6 +76,7 @@ class WindowsMdmProfileServiceTest {
     private final WindowsProfileTargetResolver targets = mock(WindowsProfileTargetResolver.class);
     private final FleetMdmClientProvider provider = mock(FleetMdmClientProvider.class);
     private final FleetMdmClient fleet = mock(FleetMdmClient.class);
+    private final WindowsProfileDeviceStatusRepository deviceStatuses = mock(WindowsProfileDeviceStatusRepository.class);
     private final WindowsMdmProfileService service = serviceWithTargets(targets);
 
     @Test
@@ -231,6 +240,37 @@ class WindowsMdmProfileServiceTest {
         // verifications
         verify(store, never()).discardAssignment(TENANT, PROFILE_ID, LEASE);
         verify(store, never()).commitAssignment(eq(TENANT), eq(PROFILE_ID), eq(LEASE), any());
+    }
+
+    @Test
+    void reconcile_assignedDeviceWithMissingInstallRow_readsPendingFromFleet() {
+        // setup
+        WindowsMdmProfile active = leasedProfile(List.of(CUSTOMER));
+        when(store.forReconciliation(TENANT)).thenReturn(List.of(active));
+        when(targets.hostIds(TENANT, List.of(CUSTOMER))).thenReturn(List.of(19L, 23L, 40L));
+        when(provider.client()).thenReturn(fleet);
+        when(deviceStatuses.findByTenantIdAndProfileUuidAndRemovedFalseAndStatusIn(TENANT, PROFILE_ID,
+                List.of(VERIFYING, VERIFIED, FAILED)))
+                .thenReturn(List.of(repairCandidate(19L), repairCandidate(23L), repairCandidate(40L)));
+        when(fleet.getWindowsProfileStatuses(PROFILE_ID)).thenReturn(List.of(
+                new WindowsProfileHostStatus(19L, "host-19", "pending", null),
+                new WindowsProfileHostStatus(40L, "host-40", "pending", null),
+                new WindowsProfileHostStatus(40L, "host-40", "failed", "Rejected")));
+
+        // execution
+        WindowsMdmProfileService.ReconciliationResult result = service.reconcile();
+
+        // verifications
+        InOrder order = inOrder(fleet, store, deviceStatuses);
+        order.verify(fleet).replaceWindowsProfileHosts(PROFILE_ID, List.of(19L, 23L, 40L), GENERATION);
+        order.verify(deviceStatuses).findByTenantIdAndProfileUuidAndRemovedFalseAndStatusIn(TENANT, PROFILE_ID,
+                List.of(VERIFYING, VERIFIED, FAILED));
+        order.verify(fleet).getWindowsProfileStatuses(PROFILE_ID);
+        order.verify(deviceStatuses).updateStatusAndClearDetailIfUnchanged("projection-19", TENANT, PROFILE_ID, 8L, PENDING);
+        order.verify(store).release(TENANT, PROFILE_ID, LEASE);
+        verify(deviceStatuses, never()).updateStatusAndClearDetailIfUnchanged("projection-23", TENANT, PROFILE_ID, 8L, PENDING);
+        verify(deviceStatuses, never()).updateStatusAndClearDetailIfUnchanged("projection-40", TENANT, PROFILE_ID, 8L, PENDING);
+        assertThat(result).isEqualTo(new WindowsMdmProfileService.ReconciliationResult(1, 0, List.of()));
     }
 
     @Test
@@ -404,7 +444,11 @@ class WindowsMdmProfileServiceTest {
     private WindowsMdmProfileService serviceWithTargets(WindowsProfileTargetResolver resolver) {
         return new WindowsMdmProfileService(store, resolver, provider, () -> TENANT,
                 new WindowsProfilePayloadValidator(), mock(WindowsProfileTicketRuleValidator.class),
-                new WindowsMdmProfileReservationMapperImpl());
+                new WindowsMdmProfileReservationMapperImpl(), deviceStatuses);
+    }
+
+    private StatusRepairCandidate repairCandidate(long hostId) {
+        return new StatusRepairCandidate("projection-" + hostId, hostId, 8L);
     }
 
     private WindowsMdmProfile prepareAssignmentUpdate() {

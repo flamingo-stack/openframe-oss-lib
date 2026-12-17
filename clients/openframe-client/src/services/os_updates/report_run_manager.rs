@@ -1,22 +1,32 @@
-use std::thread;
+use std::future::Future;
+use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context, Result};
-use tokio::sync::oneshot;
-use tokio::time::{sleep, timeout, Duration};
+use anyhow::{anyhow, Result};
+use tokio::sync::Notify;
+use tokio::time::{sleep, timeout, Duration, Instant};
 use tracing::{error, info, warn};
 
+use super::auto_update;
+use super::defender::definitions_stale;
+use super::read;
 use super::report::report;
 use super::report_publisher::OsUpdatesReportPublisher;
 use crate::platform::os_updates;
-use crate::platform::os_updates::windows::{Manageability, NotManageableReason, WindowsInventory};
+use crate::platform::os_updates::windows::{
+    Manageability, NotManageableReason, Source, StabilitySignals, WindowsInventory,
+};
 use crate::utils::failure_log_backoff::FailureLogBackoff;
-use crate::utils::in_progress::InProgress;
+use crate::utils::in_progress::{InProgress, InProgressView};
 
 const TIMING: ReportTiming = ReportTiming {
     first: Duration::from_secs(120),
     interval: Duration::from_secs(3600),
     retry: Duration::from_secs(900),
+    unread_retry: Duration::from_secs(120),
+    unread_reads: 20,
     read_limit: Duration::from_secs(300),
+    scan_limit: Duration::from_secs(20 * 60),
+    stability_limit: Duration::from_secs(60),
 };
 const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -26,59 +36,206 @@ struct ReportTiming {
     first: Duration,
     interval: Duration,
     retry: Duration,
+    /// After a read Windows Update did not answer, all else read and open.
+    unread_retry: Duration,
+    /// So many of them in a row are not reported: a busy Windows Update does not answer for a while,
+    /// and the report of a device that cannot be read takes its updates off the backend. Those
+    /// during the agent's own install are not counted.
+    unread_reads: u32,
     read_limit: Duration,
+    /// A read that has Windows look for updates first.
+    scan_limit: Duration,
+    stability_limit: Duration,
 }
 
 pub struct OsUpdatesReportRunManager {
     publisher: OsUpdatesReportPublisher,
+    /// The agent patches the device: without it the inventory is all that is read and reported.
+    patching: bool,
+    installing: InProgressView,
+    wake: Arc<Notify>,
 }
 
 impl OsUpdatesReportRunManager {
-    pub fn new(publisher: OsUpdatesReportPublisher) -> Self {
-        Self { publisher }
+    pub fn new(
+        publisher: OsUpdatesReportPublisher,
+        patching: bool,
+        installing: InProgressView,
+    ) -> Self {
+        Self {
+            publisher,
+            patching,
+            installing,
+            wake: Arc::new(Notify::new()),
+        }
+    }
+
+    /// Scan now: Windows looks for updates and the report is published at once, after a read
+    /// that runs, or once Windows answers.
+    pub fn wake_handle(&self) -> Arc<Notify> {
+        self.wake.clone()
     }
 
     pub fn start(&self) {
         info!("Starting OS updates report run manager");
 
-        tokio::spawn(run(self.publisher.clone(), os_updates::read, TIMING));
+        let patching = self.patching;
+        let installing = self.installing.clone();
+        tokio::spawn(run(
+            self.publisher.clone(),
+            scanned(
+                patching,
+                settled(patching, os_updates::read_from, auto_update::settle),
+                self.wake.clone(),
+            ),
+            move || patching.then(os_updates::read_stability).flatten(),
+            os_updates::refresh_defender_definitions,
+            self.wake.clone(),
+            move || installing.is_active(),
+            TIMING,
+        ));
     }
 }
 
-async fn run(
+async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
-    source: impl Fn() -> Option<OsUpdates> + Clone + Send + 'static,
+    source: impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
+    read_stability: impl Fn() -> Option<StabilitySignals> + Clone + Send + 'static,
+    refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
+    wake: Arc<Notify>,
+    installing: impl Fn() -> bool + Send + 'static,
     timing: ReportTiming,
 ) {
     let reads = InProgress::default();
+    let stability_reads = InProgress::default();
+    let mut logged_unread = String::new();
+    let mut scan_asked = false;
     let mut backoff = FailureLogBackoff::new();
+    let mut defender_backoff = FailureLogBackoff::new();
     let mut logged_manageability = None;
+    let mut logged_history = None;
     let mut unsettled = false;
+    let mut unread_reads = 0;
+    let mut withheld_since = None;
     let mut delay = timing.first;
 
     loop {
-        sleep(delay).await;
-
-        let (inventory, manageability) = match read(&reads, source.clone(), timing.read_limit).await
-        {
-            Ok(Some(read)) => read,
-            Ok(None) => {
-                info!("OS updates are not reported on this OS");
-                return;
+        tokio::select! {
+            _ = sleep(delay) => {}
+            _ = wake.notified() => {
+                info!("OS updates are read now on request");
+                scan_asked = true;
             }
-            Err(e) => {
-                error!("Failed to read OS updates: {:#}", e);
-                delay = next_delay(&timing, &mut unsettled, false);
-                continue;
-            }
+        }
+        let (from, limit) = if scan_asked {
+            (Source::Online, timing.scan_limit)
+        } else {
+            (Source::Cache, timing.read_limit)
         };
+        let source = source.clone();
+
+        let (inventory, manageability) =
+            match read(&reads, "os-updates-report", move || source(from), limit).await {
+                Ok(Some(read)) => read,
+                Ok(None) => {
+                    info!("OS updates are not reported on this OS");
+                    return;
+                }
+                Err(e) => {
+                    error!("Failed to read OS updates: {:#}", e);
+                    delay = next_delay(&timing, &mut unsettled, false);
+                    continue;
+                }
+            };
 
         if logged_manageability.as_ref() != Some(&manageability) {
             log_manageability(&inventory, &manageability);
             logged_manageability = Some(manageability.clone());
         }
 
-        match publish(&publisher, &inventory, &manageability).await {
+        if update_service_silent(&inventory, &manageability) {
+            if !installing() {
+                unread_reads += 1;
+            }
+            if unread_reads <= timing.unread_reads {
+                if withheld_since.is_none() {
+                    info!(
+                        "Windows Update does not answer now: the report waits, the last one stands"
+                    );
+                    withheld_since = Some(Instant::now());
+                }
+                refresh_defender(
+                    &inventory,
+                    &refresh_defender_definitions,
+                    &mut defender_backoff,
+                )
+                .await;
+                delay = timing.unread_retry;
+                continue;
+            }
+            if unread_reads == timing.unread_reads + 1 {
+                warn!(
+                    reads = unread_reads,
+                    "Windows Update has not answered so many reads in a row: the device is reported unread"
+                );
+            }
+        } else {
+            if let Some(since) = withheld_since {
+                info!(
+                    reads = unread_reads,
+                    waited = ?since.elapsed(),
+                    "Windows Update answers again"
+                );
+            }
+            unread_reads = 0;
+        }
+        withheld_since = None;
+        scan_asked = false;
+
+        if let Ok(history) = &inventory.history {
+            let (complete, unreadable) = (history.complete, history.unreadable_entries);
+            let whole = complete && unreadable == 0;
+            if !whole && logged_history != Some((complete, unreadable)) {
+                info!(
+                    complete,
+                    unreadable, "The Windows Update history was not read whole"
+                );
+            }
+            logged_history = Some((complete, unreadable));
+        }
+
+        let stability = match manageability {
+            Manageability::Manageable => {
+                read(
+                    &stability_reads,
+                    "os-updates-stability",
+                    read_stability.clone(),
+                    timing.stability_limit,
+                )
+                .await
+            }
+            Manageability::NotManageable { .. } => Ok(None),
+        };
+        let unread = match &stability {
+            Ok(Some(signals)) => match signals.unread() {
+                unread if unread.is_empty() => String::new(),
+                unread => format!("{unread:?}"),
+            },
+            Ok(None) => String::new(),
+            Err(e) => format!("{e:#}"),
+        };
+        if unread != logged_unread {
+            if !unread.is_empty() {
+                warn!(
+                    unread,
+                    "The stability of updates is not reported whole on this device"
+                );
+            }
+            logged_unread = unread;
+        }
+        let stability = stability.ok().flatten();
+
+        match publish(&publisher, &inventory, &manageability, stability.as_ref()).await {
             Ok(()) => {
                 if let Some((failures, failing_for)) = backoff.record_success() {
                     info!(
@@ -103,6 +260,94 @@ async fn run(
                 delay = next_delay(&timing, &mut unsettled, false);
             }
         }
+
+        refresh_defender(
+            &inventory,
+            &refresh_defender_definitions,
+            &mut defender_backoff,
+        )
+        .await;
+    }
+}
+
+/// Windows Update gave no answer, and nothing else that was read closes the device or failed.
+fn update_service_silent(inventory: &WindowsInventory, manageability: &Manageability) -> bool {
+    let only_unread = matches!(
+        manageability,
+        Manageability::NotManageable { reasons }
+            if reasons.iter().all(|reason| *reason == NotManageableReason::Unreadable)
+    );
+    let unread = inventory.unread();
+    only_unread && !unread.is_empty() && unread.iter().all(|error| error.unanswered())
+}
+
+async fn refresh_defender<Refresh: Future<Output = Result<()>>>(
+    inventory: &WindowsInventory,
+    refresh: &impl Fn() -> Refresh,
+    backoff: &mut FailureLogBackoff,
+) {
+    if !definitions_stale(inventory) {
+        return;
+    }
+    let defender = inventory.defender.as_ref().ok().cloned().flatten();
+    let log = backoff.should_log();
+    if log {
+        info!(
+            ?defender,
+            "Defender definitions are stale, asking Defender to update them"
+        );
+    }
+    match refresh().await {
+        Ok(()) => {
+            backoff.record_success();
+            info!("Defender updated its definitions");
+        }
+        Err(e) => {
+            let failures = backoff.record_failure(log);
+            if log {
+                warn!(failures, "Defender did not update its definitions: {:#}", e);
+            }
+        }
+    }
+}
+
+/// `read`, and a scan right after the report when Windows does not know when it last looked for
+/// updates: after a restart it may not, for it does not count the agent's own searches, and until it
+/// looks by itself the backend cannot tell that an installed update is in.
+fn scanned(
+    patching: bool,
+    read: impl Fn(Source) -> Option<OsUpdates> + Clone,
+    scan: Arc<Notify>,
+) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
+    move |from| {
+        let read = read(from);
+        let never = read.as_ref().is_some_and(|(inventory, manageability)| {
+            let scans = inventory.last_scan.as_ref();
+            *manageability == Manageability::Manageable
+                && scans.is_ok_and(|scans| scans.last_search_success_at.is_none())
+        });
+        if patching && from == Source::Cache && never {
+            scan.notify_one();
+        }
+        read
+    }
+}
+
+/// `read`, after who manages the device is settled: a pause is lifted before Microsoft is asked, so
+/// one search is enough. Read again when that changed what Windows offers.
+fn settled(
+    patching: bool,
+    read: impl Fn(Source) -> Option<OsUpdates> + Clone,
+    settle: impl Fn(bool, &Manageability) -> bool + Clone,
+) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
+    move |from| {
+        let found = read(Source::Cache)?;
+        let changed = settle(patching, &found.1);
+        let search = from == Source::Online && found.1 == Manageability::Manageable;
+        if changed || search {
+            return read(from);
+        }
+        Some(found)
     }
 }
 
@@ -115,38 +360,15 @@ fn next_delay(timing: &ReportTiming, unsettled: &mut bool, settled: bool) -> Dur
     }
 }
 
-async fn read(
-    reads: &InProgress,
-    source: impl Fn() -> Option<OsUpdates> + Send + 'static,
-    limit: Duration,
-) -> Result<Option<OsUpdates>> {
-    if reads.view().is_active() {
-        bail!("the previous read has not finished");
-    }
-    let reading = reads.begin();
-    let (sender, receiver) = oneshot::channel();
-    thread::Builder::new()
-        .name("os-updates-read".into())
-        .spawn(move || {
-            let read = source();
-            drop(reading);
-            let _ = sender.send(read);
-        })
-        .context("spawn the reader thread")?;
-    timeout(limit, receiver)
-        .await
-        .map_err(|_| anyhow!("no answer within {limit:?}"))?
-        .context("the reader thread ended early")
-}
-
 async fn publish(
     publisher: &OsUpdatesReportPublisher,
     inventory: &WindowsInventory,
     manageability: &Manageability,
+    stability: Option<&StabilitySignals>,
 ) -> Result<()> {
     timeout(
         PUBLISH_TIMEOUT,
-        publisher.publish(report(inventory, manageability)),
+        publisher.publish(report(inventory, manageability, stability)),
     )
     .await
     .map_err(|_| anyhow!("timed out after {PUBLISH_TIMEOUT:?}, NATS may be disconnected"))?

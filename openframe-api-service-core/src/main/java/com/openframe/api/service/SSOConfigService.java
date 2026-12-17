@@ -38,6 +38,7 @@ public class SSOConfigService {
     private final SSOConfigMapper ssoConfigMapper;
     private final DomainValidationService domainValidationService;
     private final EmailDomainPolicy emailDomainPolicy;
+    private final SSODomainVerificationService domainVerificationService;
 
     private static final String MICROSOFT = "microsoft";
 
@@ -81,23 +82,32 @@ public class SSOConfigService {
                         .msTenantId(null)
                         .autoProvisionUsers(false)
                         .enabled(false)
+                        .domainVerificationRequired(domainVerificationService.isRequired())
                         .build());
     }
 
     private SSOConfigResponse toResponseWithClientSecret(SSOConfig config) {
         String clientSecret = ssoConfigMapper.decryptClientSecret(config, encryptionService);
-        return ssoConfigMapper.toResponse(config, clientSecret);
+        return toResponse(config, clientSecret);
+    }
+
+    private SSOConfigResponse toResponse(SSOConfig config, String clientSecret) {
+        SSOConfigResponse response = ssoConfigMapper.toResponse(config, clientSecret);
+        response.setDomainVerificationRequired(domainVerificationService.isRequired());
+        response.setDomainVerifications(domainVerificationService.describe(config));
+        return response;
     }
 
     private SSOConfigResponse saveConfig(String provider, @Valid SSOConfigRequest request) {
         validateAutoProvision(provider, request);
         SSOConfig config = ssoConfigMapper.toEntity(provider, request, encryptionService);
+        domainVerificationService.track(config, List.of());
 
         SSOConfig savedConfig = ssoConfigRepository.save(config);
         log.info("Successfully created SSO configuration for provider '{}'", provider);
 
         ssoConfigProcessor.postProcessConfigSaved(savedConfig);
-        return ssoConfigMapper.toResponse(savedConfig, request.getClientSecret());
+        return toResponse(savedConfig, request.getClientSecret());
     }
 
     public boolean isNewConfig(String provider) {
@@ -121,13 +131,15 @@ public class SSOConfigService {
         return ssoConfigRepository.findByProvider(provider)
                 .map(existingConfig -> {
                     validateAutoProvision(provider, request);
+                    List<String> previousDomains = existingConfig.getAllowedDomains();
                     ssoConfigMapper.updateEntity(existingConfig, request, encryptionService);
+                    domainVerificationService.track(existingConfig, previousDomains);
                     SSOConfig savedConfig = ssoConfigRepository.save(existingConfig);
                     log.info("Successfully updated SSO configuration for provider '{}'", provider);
 
                     ssoConfigProcessor.postProcessConfigSaved(savedConfig);
 
-                    return ssoConfigMapper.toResponse(savedConfig, request.getClientSecret());
+                    return toResponse(savedConfig, request.getClientSecret());
                 })
                 .orElseGet(() -> {
                     log.info("SSO configuration for provider '{}' not found. Creating new one.", provider);
@@ -204,7 +216,11 @@ public class SSOConfigService {
         List<String> normalized = normalizeDomains(request.getAllowedDomains());
         domainValidationService.validateGenericPublicDomain(normalized);
         emailDomainPolicy.ensureDomainsAllowed(normalized);
-        domainValidationService.validateExists(normalized);
+        if (!domainVerificationService.isRequired()) {
+            // With verification on, a new domain starts as pending and has no effect, so the question
+            // is asked at verification instead, once control of the domain is proven.
+            domainValidationService.validateExists(normalized);
+        }
 
         request.setAllowedDomains(normalized);
 

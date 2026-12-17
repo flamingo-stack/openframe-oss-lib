@@ -21,6 +21,7 @@ import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.TenantIsolationAutoConfiguration;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
@@ -32,6 +33,8 @@ import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import com.openframe.publishing.transaction.MongoTransactionRunner;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -198,5 +201,21 @@ public class DeviceOsReadTestApplication {
     @Bean
     MeterRegistry meterRegistry() {
         return new SimpleMeterRegistry();
+    }
+
+    // The restart prompt service of the policy assigner sends nothing in these tests: no device has a prompt
+    @Bean
+    DeliveryRouter deliveryRouter() {
+        return Mockito.mock(DeliveryRouter.class);
+    }
+
+    @Bean
+    DeliveryDispatcher deliveryDispatcher() {
+        return Mockito.mock(DeliveryDispatcher.class);
+    }
+
+    @Bean
+    DeliveryTracker deliveryTracker() {
+        return Mockito.mock(DeliveryTracker.class);
     }
 }

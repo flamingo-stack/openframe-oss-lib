@@ -15,7 +15,9 @@ import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.agentregistration.*;
 import com.openframe.client.service.agentregistration.processor.AgentRegistrationProcessor;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
+import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.ClientSecretValidator;
+import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.document.device.DeviceStatus;
@@ -114,6 +116,9 @@ class AgentRegistrationServiceTest {
     @Mock
     private DeletedMachineCleanup deletedMachineCleanup;
 
+    @Mock
+    private RegistrationTicketService registrationTicketService;
+
     @Captor
     private ArgumentCaptor<OAuthClient> oauthClientCaptor;
 
@@ -156,8 +161,11 @@ class AgentRegistrationServiceTest {
                 agentRegistrationClientFeatureFlagsService,
                 agentRegistrationClientUpdateService,
                 auditedMethodRunner, auditRecorder,
-                deletedMachineCleanup
+                deletedMachineCleanup,
+                registrationTicketService
         );
+        lenient().when(agentRegistrationSecretValidator.validate(INITIAL_KEY))
+                .thenReturn(new RegistrationCredential.TenantKey("secret-1"));
         request = createTestRequest();
     }
 

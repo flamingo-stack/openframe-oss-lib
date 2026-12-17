@@ -58,7 +58,7 @@ class RevealRecoveryKeyDgsTest {
         // setup
         signIn("ADMIN");
         Instant storedAt = Instant.parse("2026-10-14T10:20:00Z");
-        when(recoveryKeyService.revealRecoveryKey(MACHINE_ID))
+        when(recoveryKeyService.revealRecoveryKey(MACHINE_ID, "user-1"))
                 .thenReturn(RecoveryKey.builder().machineId(MACHINE_ID).key(KEY).keyProtectorId(KEY_ID).drive("C:")
                         .storedAt(storedAt).build());
 

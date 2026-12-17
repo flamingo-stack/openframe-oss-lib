@@ -41,8 +41,9 @@ public class WindowsProfileStatusRow {
     private static final String STATUS_COLUMN = "status";
     private static final String DETAIL_COLUMN = "detail";
     private static final String UPDATED_AT_COLUMN = "updated_at";
+    private static final String INCREMENTAL_SNAPSHOT = "incremental";
     private static final String SNAPSHOT_POSITION = "snapshot";
-    private static final String LIVE_POSITION_FORMAT = "%019d:%019d:%019d:%010d";
+    private static final String BINLOG_POSITION_FORMAT = "%019d:%019d:%019d:%010d";
     private static final Pattern WINDOWS_PROFILE_ID =
             Pattern.compile("w[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final Pattern BINLOG_FILE_NUMBER = Pattern.compile("\\.([0-9]{1,18})$");
@@ -126,7 +127,8 @@ public class WindowsProfileStatusRow {
     }
 
     private static Optional<String> sourcePosition(Source source, boolean snapshot, long timestamp) {
-        if (snapshot) {
+        boolean initialSnapshot = snapshot && !INCREMENTAL_SNAPSHOT.equals(source.getSnapshot());
+        if (initialSnapshot) {
             return Optional.of(SNAPSHOT_POSITION);
         }
         String file = source.getBinlogFile();
@@ -140,7 +142,7 @@ public class WindowsProfileStatusRow {
             return Optional.empty();
         }
         long fileNumber = Long.parseLong(number.group(1));
-        return Optional.of(String.format(Locale.ROOT, LIVE_POSITION_FORMAT, timestamp, fileNumber, position, row));
+        return Optional.of(String.format(Locale.ROOT, BINLOG_POSITION_FORMAT, timestamp, fileNumber, position, row));
     }
 
     private static boolean isWindowsProfileId(String profileUuid) {

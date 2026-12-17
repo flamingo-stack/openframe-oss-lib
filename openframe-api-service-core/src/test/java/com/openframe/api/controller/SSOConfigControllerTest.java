@@ -2,7 +2,9 @@ package com.openframe.api.controller;
 
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.SSOConfigResponse;
+import com.openframe.api.dto.SSODomainVerifyRequest;
 import com.openframe.api.service.SSOConfigService;
+import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import java.util.Map;
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_DELETE;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_TOGGLE;
+import static com.openframe.data.document.audit.AuditAction.SSO_DOMAIN_VERIFY;
 import static com.openframe.data.document.audit.AuditTargetType.SSO_CONFIG;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,9 +35,21 @@ import static org.mockito.Mockito.when;
 class SSOConfigControllerTest {
 
     @Mock private SSOConfigService ssoConfigService;
+    @Mock private SSODomainVerificationService domainVerificationService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @InjectMocks private SSOConfigController controller;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
+
+    @Test
+    void verifyDomain_recordedAsADomainVerificationOfThatProvider() {
+        controller.verifyDomain("google", new SSODomainVerifyRequest("acme.com"));
+
+        verify(auditedMethodRunner).run(callCaptor.capture(), any());
+        AuditCall call = callCaptor.getValue();
+        assertThat(call.action()).isEqualTo(SSO_DOMAIN_VERIFY);
+        assertThat(call.targetIdBeforeCall().get()).isEqualTo("google");
+        assertThat(call.targetNameOf().apply(null)).isEqualTo("google");
+    }
 
     @Test
     void toggleEnabled_passwordSignInByItsShortName_recordedAsAPasswordSignInToggle() {

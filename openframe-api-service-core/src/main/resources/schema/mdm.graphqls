@@ -139,7 +139,8 @@ extend type DeviceFilters {
     """MDM column filter options, one per MdmStatus name that occurs, each with its count. LOCK_PENDING and
     WIPE_PENDING are options of their own: they are not counted under LOCKED or WIPED."""
     mdmStatuses: [DeviceFilterOption!]!
-    """Disk encryption column filter options, by DiskEncryptionState name. Empty until the filter is available."""
+    """Disk encryption column filter options, one per DiskEncryptionState name that occurs, each with its count. A
+    device that is not a Windows PC in MDM counts as NOT_MANAGED."""
     diskEncryptionStates: [DeviceFilterOption!]!
 }
 
@@ -147,7 +148,7 @@ extend input DeviceFilterInput {
     """Only devices whose mdm.status is one of these; NOT_SUPPORTED also matches devices without mdm. LOCKED does not
     match LOCK_PENDING, and WIPED does not match WIPE_PENDING."""
     mdmStatuses: [MdmStatus!]
-    """Only devices whose mdm.diskEncryption.state is one of these. Not available yet: a non-empty list is rejected."""
+    """Only devices whose mdm.diskEncryption.state is one of these; NOT_MANAGED also matches devices without mdm."""
     diskEncryptionStates: [DiskEncryptionState!]
 }
 

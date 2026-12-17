@@ -229,6 +229,7 @@ class DeviceOsReportParserTest {
                 .sizeBytes(764317696L)
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
+                .canRequestUserInput(false)
                 .firstSeenAt(RECEIVED_AT)
                 .build();
         DeviceOsPendingUpdate expectedPendingUpdate = DeviceOsPendingUpdate.builder()

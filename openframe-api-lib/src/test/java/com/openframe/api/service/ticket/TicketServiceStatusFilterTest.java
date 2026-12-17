@@ -7,6 +7,7 @@ import com.openframe.api.service.ticket.spi.TicketEventListener;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.model.ClientOwnerScope;
 import com.openframe.data.repository.device.MachineRepository;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,7 +52,6 @@ class TicketServiceStatusFilterTest {
     @Mock private TicketNumberService ticketNumberService;
     @Mock private TicketTagService ticketTagService;
     @Mock private TicketIdsForFilter ticketIdsForFilter;
-    @Mock private TicketStalenessResolver ticketStalenessResolver;
     @Mock private MachineRepository machineRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private UserRepository userRepository;
@@ -61,6 +62,8 @@ class TicketServiceStatusFilterTest {
     @Mock private TicketEventListener listener;
 
     @Spy private List<TicketEventListener> listeners = new ArrayList<>();
+    @Spy private TicketQueryFilterMapper ticketQueryFilterMapper =
+            new TicketQueryFilterMapper(mock(TicketStalenessResolver.class));
 
     @InjectMocks private TicketService service;
 
@@ -147,6 +150,33 @@ class TicketServiceStatusFilterTest {
         service.getTickets(agent, TicketFilterInput.builder().build(), null, null, null);
 
         verify(ticketRepository).buildTicketQuery(any(), isNull(), any(), eq(scope));
+    }
+
+    @Test
+    void getTickets_types_passedToTheQuery() {
+        // setup
+        List<TicketType> types = List.of(TicketType.INCIDENT);
+        givenRepositoryReturns(List.of(ticket("ticket-1")));
+
+        // execution
+        service.getTickets(admin, TicketFilterInput.builder().types(types).build(), null, null, null);
+
+        // verifications
+        assertThat(capturedFilter().getTypes()).containsExactly(TicketType.INCIDENT);
+    }
+
+    @Test
+    void getTicketsByPosition_types_passedToTheQuery() {
+        // setup
+        List<TicketType> types = List.of(TicketType.INCIDENT, TicketType.SUPPORT_REQUEST);
+        givenRepositoryReturns(List.of());
+
+        // execution
+        service.getTicketsByPosition(admin, TicketFilterInput.builder().types(types).build(), null, null, null);
+
+        // verifications
+        assertThat(capturedFilter().getTypes())
+                .containsExactly(TicketType.INCIDENT, TicketType.SUPPORT_REQUEST);
     }
 
     private void givenRepositoryReturns(List<Ticket> page) {

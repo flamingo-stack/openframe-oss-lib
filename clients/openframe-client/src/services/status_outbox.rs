@@ -31,13 +31,14 @@ impl StatusOutbox {
         }
     }
 
+    /// `false`: the event is neither kept nor sent.
     pub(crate) async fn publish(
         &self,
         kind: &str,
         subject: String,
         event_id: &str,
         bytes: Vec<u8>,
-    ) {
+    ) -> bool {
         let at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos())
@@ -46,14 +47,16 @@ impl StatusOutbox {
             .enqueue(outbox_key(kind, at, event_id), &subject, &bytes)
             .await
         {
-            return;
+            return true;
         }
-        if let Err(e) = send(&self.publisher, &subject, &bytes).await {
+        let sent = send(&self.publisher, &subject, &bytes).await;
+        if let Err(e) = &sent {
             warn!(
                 event_id,
                 kind, "Failed to publish a status event without a durable store: {:#}", e
             );
         }
+        sent.is_ok()
     }
 
     /// One pending entry per key: an event under a key that is still queued replaces it.

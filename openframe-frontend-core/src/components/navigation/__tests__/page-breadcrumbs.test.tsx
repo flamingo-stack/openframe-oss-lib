@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOVER_MEDIA_QUERY } from '../../../hooks/ui/use-clipped-label-tooltip';
@@ -229,11 +229,14 @@ describe('PageBreadcrumbs', () => {
       row(401);
       render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
       fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
-      expect(await screen.findByRole('link', { name: 'Engineering' })).toHaveAttribute(
+      expect(await screen.findByRole('menuitem', { name: 'Engineering' })).toHaveAttribute(
         'href',
         '/knowledge-base/folders?id=1',
       );
-      expect(screen.getByRole('link', { name: 'Platform' })).toHaveAttribute('href', '/knowledge-base/folders?id=2');
+      expect(screen.getByRole('menuitem', { name: 'Platform' })).toHaveAttribute(
+        'href',
+        '/knowledge-base/folders?id=2',
+      );
     });
 
     it("hands a plain click on a folded level to the host, as a drawn one does; a modifier click is the browser's", async () => {
@@ -245,11 +248,11 @@ describe('PageBreadcrumbs', () => {
 
       openMenu();
       // The host's preventDefault keeps the menu's link from navigating: the host routes it.
-      expect(fireEvent.click(await screen.findByRole('link', { name: 'Engineering' }))).toBe(false);
+      expect(fireEvent.click(await screen.findByRole('menuitem', { name: 'Engineering' }))).toBe(false);
       expect(onClick).toHaveBeenCalledOnce();
 
       openMenu();
-      fireEvent.click(await screen.findByRole('link', { name: 'Engineering' }), { metaKey: true });
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Engineering' }), { metaKey: true });
       expect(onClick).toHaveBeenCalledOnce();
     });
 
@@ -258,7 +261,66 @@ describe('PageBreadcrumbs', () => {
       row(401);
       render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
       fireEvent.pointerDown(screen.getByRole('button', { name: /Hidden levels/ }), { button: 0, pointerType: 'touch' });
-      expect(await screen.findByRole('link', { name: 'Engineering' })).toBeInTheDocument();
+      expect(await screen.findByRole('menuitem', { name: 'Engineering' })).toBeInTheDocument();
+    });
+
+    describe('from the keyboard (CU-17tkuw6fm0v)', () => {
+      const trigger = () => screen.getByRole('button', { name: /Hidden levels/ });
+      const level = (name: string) => screen.getByRole('menuitem', { name });
+
+      async function openByKeyboard() {
+        trigger().focus();
+        fireEvent.keyDown(trigger(), { key: 'Enter' });
+        await waitFor(() => expect(level('Engineering')).toHaveFocus());
+      }
+
+      it('gives the first level the focus when Enter opens the menu, and the arrows move it between levels', async () => {
+        row(401);
+        render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+        expect(screen.getByRole('menu')).toContainElement(level('Engineering'));
+
+        fireEvent.keyDown(level('Engineering'), { key: 'ArrowDown' });
+        expect(level('Platform')).toHaveFocus();
+        fireEvent.keyDown(level('Platform'), { key: 'ArrowDown' });
+        expect(level('Engineering')).toHaveFocus();
+        fireEvent.keyDown(level('Engineering'), { key: 'ArrowUp' });
+        expect(level('Platform')).toHaveFocus();
+        fireEvent.keyDown(level('Platform'), { key: 'Home' });
+        expect(level('Engineering')).toHaveFocus();
+        fireEvent.keyDown(level('Engineering'), { key: 'End' });
+        expect(level('Platform')).toHaveFocus();
+      });
+
+      it('opens a level on Space as on a click: the host routes it and the menu closes', async () => {
+        row(401);
+        const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+        const parents = SEVEN.map((parent, i) => (i === 2 ? { ...parent, onClick } : parent));
+        render(<PageBreadcrumbs parents={parents} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+
+        fireEvent.keyDown(level('Engineering'), { key: 'ArrowDown' });
+        fireEvent.keyDown(level('Platform'), { key: ' ' });
+        expect(onClick).toHaveBeenCalledOnce();
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      });
+
+      it('keeps each level a link to its folder, so Enter follows it', async () => {
+        row(401);
+        render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+        expect(level('Engineering').tagName).toBe('A');
+        expect(level('Engineering')).toHaveAttribute('href', '/knowledge-base/folders?id=1');
+      });
+
+      it('closes on Escape and gives the focus back to "…"', async () => {
+        row(401);
+        render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+        fireEvent.keyDown(level('Engineering'), { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+        expect(trigger()).toHaveFocus();
+      });
     });
   });
 
@@ -289,7 +351,7 @@ describe('PageBreadcrumbs', () => {
       expect(strip().textContent).toBe('Kn../…');
       expect(screen.queryAllByText('/')).toHaveLength(1);
       fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
-      expect(await screen.findByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/knowledge-base/docs');
+      expect(await screen.findByRole('menuitem', { name: 'Docs' })).toHaveAttribute('href', '/knowledge-base/docs');
     });
 
     it('never folds a single parent: with the page left out the trail ends in it, not in "/"', () => {

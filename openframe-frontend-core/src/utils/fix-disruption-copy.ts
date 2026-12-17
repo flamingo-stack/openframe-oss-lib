@@ -5,6 +5,7 @@
  */
 
 import type { DisruptionLevel, FixDisruption, FixRestart, FixUndo } from '../types/fix-disruption';
+import { lowerFirst } from './format';
 
 export const DISRUPTION_LABEL = 'Disruption';
 export const DISRUPTION_LEVEL_LABELS: Record<DisruptionLevel, string> = {
@@ -39,11 +40,6 @@ export const FIX_DISRUPTION_FACT_LABELS = ['Restart', 'Downtime', 'May stop work
 export function fixDisruptionFacts(d: FixDisruption): { label: string; value: string }[] {
   const values = [FIX_RESTART_LABELS[d.restart], d.downtime, d.mayStopWorking, FIX_UNDO_LABELS[d.undo], d.bestTime];
   return FIX_DISRUPTION_FACT_LABELS.map((label, i) => ({ label, value: values[i] }));
-}
-/** A sentence's text inside another sentence: its first letter lower case, a name ("Windows") kept. */
-function lowerFirst(text: string): string {
-  const t = text.trim().replace(/[.]+$/, '');
-  return /^[A-Z][a-z]/.test(t) && !/^[A-Z][a-z]+[A-Z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
 }
 
 /**

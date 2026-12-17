@@ -54,6 +54,11 @@ public class TicketNoteService {
     }
 
     @Transactional
+    public TicketNote saveSystemNote(TicketNote note) {
+        return noteRepository.save(note);
+    }
+
+    @Transactional
     public TicketNote updateNote(AuthPrincipal principal, @NotBlank String noteId, @NotBlank String content) {
         log.info("Updating note {} by: {}", noteId, principal.getDisplayName());
         TicketNote note = requireNote(noteId);

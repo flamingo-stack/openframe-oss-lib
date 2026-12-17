@@ -66,7 +66,7 @@ describe('SecurityStoryDetailPage', () => {
       'What it could cost a company like yours.',
       'What to do.',
       'What fixing it may disrupt.',
-      'Or let Mingo AI do it.',
+      'Or let Mingo AI act on it now.',
       'What people are saying.',
     ]);
     // No accordion: nothing on the page is folded.
@@ -101,9 +101,9 @@ describe('SecurityStoryDetailPage', () => {
 
   it('picks the money figure from the reader revenue band', () => {
     render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
-    expect(screen.getByText('$142,000')).toBeInTheDocument();
+    expect(screen.getByText('$142K')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '$50M to $300M a year' }));
-    expect(screen.getByText('$374,000')).toBeInTheDocument();
+    expect(screen.getByText('$374K')).toBeInTheDocument();
   });
 
   it('draws its loading state while the story is fetched, then the story', async () => {

@@ -5,6 +5,7 @@ import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
 import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
@@ -64,6 +65,9 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_ASSIGNED_TO = "assignedTo";
     private static final String FIELD_DEVICE_ID = "deviceId";
     private static final String FIELD_CREATION_SOURCE = "creationSource";
+    private static final String FIELD_TYPE = "type";
+    private static final String FIELD_EXTERNAL_SYSTEM = "externalRef.system";
+    private static final String FIELD_EXTERNAL_ID = "externalRef.externalId";
     private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
     private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String FIELD_REQUESTER_ACCOUNT_ID = "requester.accountId";
@@ -128,8 +132,10 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             addCriteriaIfNotEmpty(query, FIELD_ASSIGNED_TO, filter.getAssigneeIds());
             addCriteriaIfNotEmpty(query, FIELD_DEVICE_ID, filter.getDeviceIds());
             addCriteriaIfNotEmpty(query, FIELD_CREATION_SOURCE, filter.getCreationSources());
+            addCriteriaIfNotEmpty(query, FIELD_TYPE, typesWithLegacy(filter.getTypes()));
             applyFlag(query, FIELD_ESCALATED_BY_USER, filter.getEscalatedByUser());
             applyFlag(query, FIELD_HAS_PENDING_APPROVAL, filter.getHasPendingApproval());
+            applyExternalRef(query, filter);
         }
 
         applyIdRestriction(query, restrictToTicketIds);
@@ -137,8 +143,9 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         Optional<Criteria> visibleUnion = applyOwnerScope(query, ownerScope);
         applyCreatedAtRange(query, createdAtFrom(filter, ownerScope), filter == null ? null : filter.getCreatedAtTo());
         Optional<Criteria> activity = activityCriteria(filter);
+        Optional<Criteria> updatedFrom = updatedFromCriteria(filter);
         Optional<Criteria> searchText = searchCriteria(search);
-        List<Criteria> keyless = Stream.of(visibleUnion, activity, searchText)
+        List<Criteria> keyless = Stream.of(visibleUnion, activity, updatedFrom, searchText)
                 .flatMap(Optional::stream)
                 .toList();
         boolean hasVisibleUnion = visibleUnion.isPresent();
@@ -209,6 +216,28 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     }
 
 
+    // Messages stamp only lastActivityAt (updatedAt means "the ticket itself changed"), so either one counts.
+    private static Optional<Criteria> updatedFromCriteria(TicketQueryFilter filter) {
+        Instant from = filter == null ? null : filter.getUpdatedFrom();
+        if (from == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Criteria().orOperator(
+                Criteria.where(FIELD_UPDATED_AT).gte(from),
+                Criteria.where(FIELD_LAST_ACTIVITY_AT).gte(from)));
+    }
+
+    private void applyExternalRef(Query query, TicketQueryFilter filter) {
+        if (hasExternalRef(filter)) {
+            query.addCriteria(Criteria.where(FIELD_EXTERNAL_SYSTEM).is(filter.getExternalSystem())
+                    .and(FIELD_EXTERNAL_ID).is(filter.getExternalId()));
+        }
+    }
+
+    private static boolean hasExternalRef(TicketQueryFilter filter) {
+        return filter.getExternalSystem() != null && filter.getExternalId() != null;
+    }
+
     // Inactivity auto-escalations and older tickets carry no value, and the field means false then.
     // A false filter also keeps tickets that never carried the flag.
     private void applyFlag(Query query, String field, Boolean wanted) {
@@ -262,6 +291,20 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             return false;
         }
         return value.chars().allMatch(Character::isDigit);
+    }
+
+    // Tickets stored before the type existed carry no value and are support requests.
+    private static List<TicketType> typesWithLegacy(List<TicketType> types) {
+        if (!hasSupportRequestType(types)) {
+            return types;
+        }
+        List<TicketType> withLegacy = new ArrayList<>(types);
+        withLegacy.add(null);
+        return withLegacy;
+    }
+
+    private static boolean hasSupportRequestType(List<TicketType> types) {
+        return types != null && types.contains(TicketType.SUPPORT_REQUEST);
     }
 
     private void addCriteriaIfNotEmpty(Query query, String field, List<?> values) {

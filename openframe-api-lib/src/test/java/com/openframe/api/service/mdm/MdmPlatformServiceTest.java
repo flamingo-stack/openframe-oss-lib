@@ -3,10 +3,8 @@ package com.openframe.api.service.mdm;
 import com.openframe.api.dto.mdm.MdmPlatform;
 import com.openframe.api.dto.mdm.MdmPlatformStatus;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
-import com.openframe.data.document.device.DeviceMdmEnrollmentState;
-import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
 import org.junit.jupiter.api.Test;
@@ -25,9 +23,12 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class MdmPlatformServiceTest {
 
+    private static final String TENANT_ID = "tenant-1";
+
     @Mock private FleetMdmClientProvider fleetProvider;
     @Mock private FleetMdmClient fleet;
     @Mock private MachineRepository machineRepository;
+    @Mock private TenantIdProvider tenantIdProvider;
 
     @InjectMocks
     private MdmPlatformService service;
@@ -93,7 +94,7 @@ class MdmPlatformServiceTest {
     }
 
     private void givenManagedWindowsPcs(long count) {
-        when(machineRepository.countByStatusInAndOsTypeAndMdmEnrollmentState(DeviceStatus.CONNECTED, OsType.WINDOWS,
-                DeviceMdmEnrollmentState.MANAGED)).thenReturn(count);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(machineRepository.countWindowsInMdm(TENANT_ID)).thenReturn(count);
     }
 }

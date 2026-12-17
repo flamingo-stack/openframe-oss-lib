@@ -1,10 +1,12 @@
 use super::{safe_join, GithubDownloadService};
+use crate::config::update_config::MIN_BINARY_SIZE_BYTES;
+use crate::models::{DownloadConfiguration, InstallationType};
 use crate::platform::DmgExtractor;
 use bytes::Bytes;
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 fn target() -> PathBuf {
@@ -69,10 +71,16 @@ fn service() -> GithubDownloadService {
     GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
 }
 
+const FILE_CONTENTS: &[u8] = &[7; MIN_BINARY_SIZE_BYTES as usize];
+
 fn tar_gz(entries: &[(&str, u32)]) -> Bytes {
     let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
     for (path, mode) in entries {
-        let contents: &[u8] = if path.ends_with('/') { b"" } else { b"bin" };
+        let contents: &[u8] = if path.ends_with('/') {
+            b""
+        } else {
+            FILE_CONTENTS
+        };
         let mut header = tar::Header::new_gnu();
         if contents.is_empty() {
             header.set_entry_type(tar::EntryType::Directory);
@@ -148,4 +156,42 @@ fn current_dir_entry_leaves_the_target_folder_mode_alone() {
 
     assert_eq!(mode_of(target.path()), 0o775);
     assert_eq!(mode_of(&target.path().join("tool")), 0o755);
+}
+
+#[tokio::test]
+async fn installing_over_an_existing_agent_gives_it_a_new_inode() {
+    for target_file_name in ["agent", "Agent.app/Contents/MacOS/agent"] {
+        let folder = tempfile::tempdir().unwrap();
+        let existing = folder.path().join(target_file_name);
+        fs::create_dir_all(existing.parent().unwrap()).unwrap();
+        fs::write(&existing, b"old").unwrap();
+        let old_ino = fs::metadata(&existing).unwrap().ino();
+        let config = DownloadConfiguration {
+            os: "macos".to_string(),
+            file_name: "agent.tar.gz".to_string(),
+            target_file_name: target_file_name.to_string(),
+            link: "https://example.invalid/agent.tar.gz".to_string(),
+            installation_type: InstallationType::Standard,
+            bundle_id: None,
+            service_name: None,
+            min_os_version: None,
+        };
+
+        service()
+            .save_archive(
+                tar_gz(&[(target_file_name, 0o755)]),
+                &config,
+                folder.path(),
+                &folder.path().join("agent"),
+            )
+            .await
+            .unwrap();
+
+        assert!(fs::read(&existing).unwrap() == FILE_CONTENTS);
+        assert_ne!(
+            fs::metadata(&existing).unwrap().ino(),
+            old_ino,
+            "{target_file_name}"
+        );
+    }
 }

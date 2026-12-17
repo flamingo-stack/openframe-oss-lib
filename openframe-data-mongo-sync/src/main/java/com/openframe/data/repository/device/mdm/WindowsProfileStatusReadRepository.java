@@ -73,6 +73,7 @@ public class WindowsProfileStatusReadRepository {
     private static final String PROFILE_COUNTS = "profileCounts";
     private static final String PAGE = "page";
     private static final String TOTAL = "total";
+    private static final String IN_OPERATOR = "$in";
     private static final List<String> VISIBLE_STATUSES = names(List.of(WindowsProfileStatus.values()));
     private static final List<String> CONNECTED = DeviceStatus.CONNECTED.stream().map(Enum::name).toList();
     private static final AggregationOptions READ_ON_PRIMARY = AggregationOptions.builder()
@@ -89,16 +90,33 @@ public class WindowsProfileStatusReadRepository {
 
     public List<Row> page(String tenant, String profileId, Collection<WindowsProfileStatus> statuses,
                           String afterMachineId, int size) {
-        Criteria rows = visibleRows(tenant, names(statuses)).and(PROFILE_ID).is(profileId);
-        if (afterMachineId != null) {
+        return page(tenant, profileId, statuses, List.of(), afterMachineId, size);
+    }
+
+    public List<Row> page(String tenant, String profileId, Collection<WindowsProfileStatus> statuses,
+                          List<String> organizationIds, String afterMachineId, int size) {
+        Criteria rows = profileDeviceRows(tenant, profileId, names(statuses));
+        if (hasText(afterMachineId)) {
             rows.and(MACHINE_ID).gt(afterMachineId);
         }
         var stages = new ArrayList<AggregationOperation>();
         stages.add(match(rows));
         stages.add(sort(ASC, MACHINE_ID));
-        stages.addAll(assignedMachine(tenant));
+        stages.addAll(assignedMachine(tenant, organizationIds));
         stages.add(limit(size));
         return aggregate(stages, Row.class);
+    }
+
+    public int countDevices(String tenant, String profileId, Collection<WindowsProfileStatus> statuses,
+                            List<String> organizationIds) {
+        List<AggregationOperation> stages = new ArrayList<>();
+        List<String> matchingStatuses = isEmpty(statuses) ? VISIBLE_STATUSES : names(statuses);
+        stages.add(match(profileDeviceRows(tenant, profileId, matchingStatuses)));
+        stages.addAll(assignedMachine(tenant, organizationIds));
+        stages.add(count().as(COUNT));
+        return aggregate(stages, Document.class).stream().findFirst()
+                .map(result -> Math.toIntExact(result.get(COUNT, Number.class).longValue()))
+                .orElse(0);
     }
 
     public List<Row> failedDevice(String tenant, String profileId, String machineId) {
@@ -157,8 +175,12 @@ public class WindowsProfileStatusReadRepository {
     }
 
     private List<AggregationOperation> assignedMachine(String tenant) {
+        return assignedMachine(tenant, List.of());
+    }
+
+    private List<AggregationOperation> assignedMachine(String tenant, List<String> organizationIds) {
         return List.of(currentConnection(tenant), unwind(CONNECTION), profileLookup(tenant, null), unwind(PROFILE),
-                machineLookup(tenant), unwind(MACHINE));
+                machineLookup(tenant, field(PROFILE + "." + ORGANIZATIONS), organizationIds), unwind(MACHINE));
     }
 
     private List<AggregationOperation> profilePageStages(String tenant, ProfilePageQuery page) {
@@ -266,13 +288,16 @@ public class WindowsProfileStatusReadRepository {
                         .append(ORGANIZATIONS, 1))));
     }
 
-    private AggregationOperation machineLookup(String tenant) {
-        return machineLookup(tenant, field(PROFILE + "." + ORGANIZATIONS));
+    private AggregationOperation machineLookup(String tenant, String customers) {
+        return machineLookup(tenant, customers, List.of());
     }
 
-    private AggregationOperation machineLookup(String tenant, String customers) {
-        Document connected = new Document(TENANT, tenant).append(STATUS, new Document("$in", CONNECTED));
-        Document selected = new Document("$expr", new Document("$in", List.of(field(ORGANIZATION), "$$customers")));
+    private AggregationOperation machineLookup(String tenant, String customers, List<String> organizationIds) {
+        Document connected = new Document(TENANT, tenant).append(STATUS, new Document(IN_OPERATOR, CONNECTED));
+        if (!isEmpty(organizationIds)) {
+            connected.append(ORGANIZATION, new Document(IN_OPERATOR, organizationIds));
+        }
+        Document selected = new Document("$expr", new Document(IN_OPERATOR, List.of(field(ORGANIZATION), "$$customers")));
         return lookup(Machine.class, MACHINE_ID, MACHINE_ID, MACHINE,
                 new Document("customers", customers),
                 List.of(new Document("$match", connected), new Document("$match", selected), new Document("$limit", 1)));
@@ -294,6 +319,10 @@ public class WindowsProfileStatusReadRepository {
 
     private static Criteria visibleRows(String tenant, List<String> statuses) {
         return where(TENANT).is(tenant).and(REMOVED).is(false).and(STATUS).in(statuses);
+    }
+
+    private static Criteria profileDeviceRows(String tenant, String profileId, List<String> statuses) {
+        return visibleRows(tenant, statuses).and(PROFILE_ID).is(profileId);
     }
 
     private static Map<String, Map<WindowsProfileStatus, Integer>> groupCounts(List<Document> totals) {
