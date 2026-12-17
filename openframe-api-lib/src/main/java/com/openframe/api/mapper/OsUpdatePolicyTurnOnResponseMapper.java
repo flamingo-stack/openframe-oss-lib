@@ -29,8 +29,8 @@ public class OsUpdatePolicyTurnOnResponseMapper {
         List<OsUpdatePolicyTurnOnTargetResponse> targets = osUpdatePolicyTurnOnPlan.getTargets().stream()
                 .map(osUpdatePolicyTurnOnTarget -> toTargetResponse(osUpdatePolicyTurnOnTarget, machineIdsByPolicyId))
                 .toList();
-        List<DeviceOsState> notManageableDeviceOsStates = osUpdatePolicyTurnOnPlan.getNotManageableDeviceOsStates();
-        List<OsUpdateNotManageableDeviceResponse> notManageableDevices = notManageableDeviceOsStates.stream()
+        List<OsUpdateNotManageableDeviceResponse> notManageableDevices =
+                osUpdatePolicyTurnOnPlan.getNotManageableDeviceOsStates().stream()
                 .map(OsUpdatePolicyTurnOnResponseMapper::toNotManageableDeviceResponse)
                 .toList();
         int productTypeNotReportedDeviceCount =
