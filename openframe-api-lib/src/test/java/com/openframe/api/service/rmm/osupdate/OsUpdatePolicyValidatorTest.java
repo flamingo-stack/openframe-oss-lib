@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.time.DayOfWeek;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
@@ -33,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 class OsUpdatePolicyValidatorTest {
 
@@ -42,7 +46,12 @@ class OsUpdatePolicyValidatorTest {
     private static final List<String> NO_ORGANIZATION_CHOSEN = List.of();
     private static final OsProductType NO_PRODUCT_TYPE = null;
 
-    private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(new OsUpdatePolicyDeviceChecker());
+    private static final String TENANT_ID = "tenant-1";
+
+    private final WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator =
+            mock(WindowsProfileTicketRuleValidator.class);
+    private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(
+            new OsUpdatePolicyDeviceChecker(), windowsProfileTicketRuleValidator, () -> TENANT_ID);
 
     private final Map<String, String> osUpdatePolicyIdByMachineId = new HashMap<>();
 
@@ -277,6 +286,21 @@ class OsUpdatePolicyValidatorTest {
         // execution, verifications
         assertThatCode(() -> validate(List.of()))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_ticketStatusAndTechnician_checkedAgainstTheWorkspaceAsForAWindowsProfile() {
+        // setup
+        OsUpdateIncidentSettings incidentSettings = OsUpdateIncidentSettings.builder()
+                .createIncident(true).severity(OsUpdateIncidentSeverity.HIGH).createTicket(true)
+                .ticketStatusId("status-1").ticketAssigneeId("user-1").build();
+        osUpdatePolicyInput.incidentSettings(incidentSettings);
+        BadRequestException refusal = new BadRequestException("Choose an active technician from this workspace");
+        doThrow(refusal).when(windowsProfileTicketRuleValidator).validate(TENANT_ID, "status-1", "user-1");
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of()))
+                .isSameAs(refusal);
     }
 
     @Test

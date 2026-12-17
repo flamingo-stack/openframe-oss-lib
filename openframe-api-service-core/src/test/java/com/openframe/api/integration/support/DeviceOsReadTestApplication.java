@@ -10,6 +10,7 @@ import com.openframe.api.dataloader.MachineDataLoader;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
 import com.openframe.api.service.TagService;
@@ -117,6 +118,11 @@ public class DeviceOsReadTestApplication {
         Mockito.when(scheduleMutationTransaction.run(Mockito.any())).thenAnswer(invocation ->
                 invocation.<MongoTransactionRunner.Transaction<Object>>getArgument(0).execute());
         return scheduleMutationTransaction;
+    }
+
+    @Bean
+    WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator() {
+        return Mockito.mock(WindowsProfileTicketRuleValidator.class);
     }
 
     @Bean

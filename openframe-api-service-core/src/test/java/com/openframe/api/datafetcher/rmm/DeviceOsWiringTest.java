@@ -7,6 +7,7 @@ import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.mapper.OsVersionResponseMapper;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.rmm.osupdate.OsVersionService;
 import com.openframe.api.service.rmm.osupdate.release.WindowsEditionGroupResolver;
 import com.openframe.api.service.rmm.osupdate.release.WindowsReleaseMatcher;
@@ -68,6 +69,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateSettingsRepository.class, () -> mock(OsUpdateSettingsRepository.class))
             .withBean(GraphQLDeviceMapper.class, () -> mock(GraphQLDeviceMapper.class))
             .withBean(OsUpdateRestartPromptService.class, () -> mock(OsUpdateRestartPromptService.class))
+            .withBean(WindowsProfileTicketRuleValidator.class, () -> mock(WindowsProfileTicketRuleValidator.class))
             .withUserConfiguration(DeviceOsDataFetcher.class, DeviceOsStateService.class,
                     DeviceOsPendingUpdateService.class, DeviceOsUpdateHistoryService.class, CursorPageAssembler.class,
                     DeviceOsResponseMapper.class, DeviceOsGraphQLMapper.class,
