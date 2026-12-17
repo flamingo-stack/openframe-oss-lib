@@ -330,12 +330,19 @@ class GrantRulesTest {
     @Test
     void apiKey_roleWithinTheCaller_allowed_aboveRefused_customersFromTheirsOnly() {
         when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
-        Authentication scoped = enforce("u1", "manager", TICKETS_MANAGE, customers("org-1"));
+        Authentication scoped = enforce("u1", "manager", TICKETS_MANAGE.with(Area.API_KEYS, Level.VIEW),
+                customers("org-1"));
 
         assertThat(rules.canGrantKey("helpdesk", new ApiKeyCustomers(false, List.of("org-1")), scoped)).isTrue();
         assertRefused(() -> rules.canGrantKey("helpdesk", ApiKeyCustomers.allCustomers(), scoped),
                 GrantRefusal.CUSTOMERS_OUTSIDE_YOURS);
         assertRefused(() -> rules.canGrantKey("ADMIN", null, scoped), GrantRefusal.ROLE_ABOVE_YOURS);
+    }
+
+    @Test
+    void apiKey_withoutApiKeysView_refusedBeforeTheGrantRules() {
+        assertThat(rules.canGrantKey(null, null, enforce("u1", BuiltInRole.READ_ONLY))).isFalse();
+        assertThat(rules.canGrantKey(null, null, modeOff("u1"))).isFalse();
     }
 
     @Test

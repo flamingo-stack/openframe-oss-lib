@@ -139,7 +139,9 @@ class AccessMatrixTest {
             Map.entry("@grantRules.canRemoveUser(#input.id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canRemoveUserById(#id, authentication)",
-                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)));
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canGrantKey(#request.roleId(), #request.customers(), authentication)",
+                    caller -> caller.has(Area.API_KEYS, Level.VIEW)));
 
     /**
      * Inputs a grant rule reads, filled in: another active Admin of the tenant (never the caller) is given Admin
