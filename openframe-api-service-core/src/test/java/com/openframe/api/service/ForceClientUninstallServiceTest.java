@@ -7,6 +7,7 @@ import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponse;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponseItem;
+import com.openframe.api.service.device.DeviceService;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DeviceStatus;
@@ -35,6 +36,7 @@ import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,6 +50,7 @@ class ForceClientUninstallServiceTest {
     @Mock private MachineRepository machineRepository;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private MachineWriter machineWriter;
+    @Mock private DeviceService deviceService;
     @Mock(answer = CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
     @Captor private ArgumentCaptor<MachineUpdate> updateCaptor;
     @Captor private ArgumentCaptor<ClientUninstallDeliverySeed> seedCaptor;
@@ -60,7 +63,7 @@ class ForceClientUninstallServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientUninstallService(machineRepository, machineWriter, deliveryRouter,
+        service = new ForceClientUninstallService(machineRepository, machineWriter, deliveryRouter, deviceService,
                 auditedMethodRunner);
         machine = new Machine();
         machine.setMachineId(MACHINE_ID);
@@ -90,7 +93,7 @@ class ForceClientUninstallServiceTest {
     }
 
     @Test
-    void process_noRouteReachesTheMachine_failedAndStatusLeftAlone() {
+    void process_noRouteReachesTheMachine_deletedWithoutPendingDeletion() {
         // setup
         when(deliveryRouter.dispatch(any())).thenReturn(false);
 
@@ -98,8 +101,54 @@ class ForceClientUninstallServiceTest {
         ForceClientUninstallResponse response = service.process(request);
 
         // verifications
+        verify(deviceService).updateStatusByMachineId(MACHINE_ID, DeviceStatus.DELETED);
         verify(machineWriter, never()).update(anyString(), any(MachineUpdate.class));
+        assertThat(response.getItems().get(0).getStatus()).isEqualTo(ForceAgentStatus.PROCESSED);
+    }
+
+    @Test
+    void process_routeCarriesIt_notDeletedUntilTheClientReports() {
+        // setup
+        when(deliveryRouter.dispatch(any())).thenReturn(true);
+
+        // execution
+        service.process(request);
+
+        // verifications
+        verify(deviceService, never()).updateStatusByMachineId(anyString(), any());
+    }
+
+    @Test
+    void process_noRouteReachesTheMachineAndDeleteConflicts_failed() {
+        // setup
+        when(deliveryRouter.dispatch(any())).thenReturn(false);
+        doThrow(new ConflictException("Device mach-42 changed during schedule cleanup. Try again."))
+                .when(deviceService).updateStatusByMachineId(MACHINE_ID, DeviceStatus.DELETED);
+
+        // execution
+        ForceClientUninstallResponse response = service.process(request);
+
+        // verifications
         assertThat(response.getItems().get(0).getStatus()).isEqualTo(ForceAgentStatus.FAILED);
+    }
+
+    @Test
+    void process_noRouteReachesOneOfTwoMachines_oneDeletedOtherPendingDeletion() {
+        // setup
+        requestTwoMachines();
+        when(deliveryRouter.dispatch(any())).thenReturn(false, true);
+
+        // execution
+        ForceClientUninstallResponse response = service.process(request);
+
+        // verifications
+        verify(deviceService).updateStatusByMachineId(MACHINE_ID, DeviceStatus.DELETED);
+        verify(deviceService, never()).updateStatusByMachineId(OTHER_MACHINE_ID, DeviceStatus.DELETED);
+        verify(machineWriter).update(eq(OTHER_MACHINE_ID), any(MachineUpdate.class));
+        assertThat(response.getItems())
+                .extracting(ForceClientUninstallResponseItem::getMachineId, ForceClientUninstallResponseItem::getStatus)
+                .containsExactly(tuple(MACHINE_ID, ForceAgentStatus.PROCESSED),
+                        tuple(OTHER_MACHINE_ID, ForceAgentStatus.PROCESSED));
     }
 
     @Test
@@ -137,18 +186,6 @@ class ForceClientUninstallServiceTest {
         assertThatThrownBy(() -> workCaptor.getValue().run())
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Machine mach-42 is already deleted");
-    }
-
-    @Test
-    void process_noRouteReachesTheMachine_refusedAsUnreachable() {
-        when(deliveryRouter.dispatch(any())).thenReturn(false);
-
-        service.process(request);
-
-        verify(auditedMethodRunner).run(any(AuditCall.class), workCaptor.capture());
-        assertThatThrownBy(() -> workCaptor.getValue().run())
-                .isInstanceOf(ConflictException.class)
-                .hasMessage("the device's agent cannot receive this command");
     }
 
     @Test

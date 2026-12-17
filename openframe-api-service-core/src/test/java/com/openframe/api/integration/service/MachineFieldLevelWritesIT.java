@@ -126,7 +126,7 @@ class MachineFieldLevelWritesIT {
         when(deliveryRouter.dispatch(any())).thenReturn(true);
         ForceClientUninstallService service =
                 new ForceClientUninstallService(interleavingMachines, machineWriter, deliveryRouter,
-                        mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+                        mock(DeviceService.class), mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
         ForceClientUninstallRequest request = new ForceClientUninstallRequest();
         request.setMachineIds(List.of(MACHINE_ID));
 
