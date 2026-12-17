@@ -11,6 +11,8 @@ import com.openframe.api.dto.rmm.software.SoftwareManagementInput;
 import com.openframe.api.service.rmm.software.SoftwareInstallUpdateManagementService;
 import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ import static com.openframe.data.document.audit.AuditAction.SOFTWARE_INSTALL;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_UPDATE;
 import static com.openframe.graphql.relay.NodeType.MACHINE;
 
+@RequiresPermission(Permissions.SOFTWARE_MANAGE)
 @DgsComponent
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
 @RequiredArgsConstructor

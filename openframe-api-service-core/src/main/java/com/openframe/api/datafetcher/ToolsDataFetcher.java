@@ -13,6 +13,8 @@ import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.targets.ToolCredentialParts;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolCredentials;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ public class ToolsDataFetcher {
     private final AuditedMethodRunner auditedMethodRunner;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SETTINGS_VIEW)
     public ToolList integratedTools(
             @InputArgument @Valid ToolFilterInput filter,
             @InputArgument String search,
@@ -58,6 +61,7 @@ public class ToolsDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SETTINGS_VIEW)
     public ToolFilters toolFilters() {
         log.debug("Getting available tool filters");
         return toolService.getToolFilters();

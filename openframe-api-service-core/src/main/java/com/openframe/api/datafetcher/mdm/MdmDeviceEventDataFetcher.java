@@ -10,8 +10,11 @@ import com.openframe.api.dto.mdm.MdmDeviceEvent;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.GraphQLMdmDeviceEventMapper;
 import com.openframe.api.service.mdm.MdmDeviceEventService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 
+@RequiresPermission(Permissions.DEVICES_VIEW)
 @DgsComponent
 @RequiredArgsConstructor
 public class MdmDeviceEventDataFetcher {

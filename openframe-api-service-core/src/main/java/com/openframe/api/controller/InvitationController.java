@@ -4,11 +4,14 @@ import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.dto.invitation.InvitationPageResponse;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.api.service.user.InvitationService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+@RequiresPermission(Permissions.USERS_AND_ROLES_MANAGE)
 @RestController
 @RequestMapping("/invitations")
 @RequiredArgsConstructor
@@ -24,6 +27,7 @@ public class InvitationController {
 
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
+    @RequiresPermission(Permissions.USERS_AND_ROLES_VIEW)
     public InvitationPageResponse listInvitations(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size

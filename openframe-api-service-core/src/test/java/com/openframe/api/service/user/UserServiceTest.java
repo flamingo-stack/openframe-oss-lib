@@ -1,5 +1,10 @@
 package com.openframe.api.service.user;
 
+import static org.mockito.Mockito.mock;
+import org.springframework.beans.factory.ObjectProvider;
+import org.mockito.Spy;
+import com.openframe.api.service.access.ApiKeyAccessReconciler;
+import com.openframe.api.service.access.AccessChangeEffects;
 import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
@@ -73,6 +78,9 @@ class UserServiceTest {
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private AuditRecorder auditRecorder;
     @Mock private TenantRepository tenantRepository;
+    /** Real, so a transfer rewrites roles and the assignment as in the service; eviction and keys are mocks. */
+    @Spy private AccessChangeEffects accessChangeEffects =
+            new AccessChangeEffects(mock(ObjectProvider.class), mock(ApiKeyAccessReconciler.class));
     @InjectMocks private UserService userService;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<AuditedWork<Object, RuntimeException>> contextWorkCaptor;

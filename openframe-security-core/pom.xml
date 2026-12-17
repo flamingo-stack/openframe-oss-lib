@@ -78,11 +78,23 @@
             <artifactId>jakarta.servlet-api</artifactId>
             <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- GraphQL fixtures for the access architecture rules -->
+        <dependency>
+            <groupId>com.netflix.graphql.dgs</groupId>
+            <artifactId>graphql-dgs</artifactId>
+            <version>${netflix.dgs.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <plugins>
-            <!-- Test support other modules use in their own tests (@WithAccess); only that package is shipped. -->
+            <!-- Test support shared with other modules as a test-jar: @WithAccess and the access architecture rules; only these packages are shipped. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
@@ -95,6 +107,7 @@
                         <configuration>
                             <includes>
                                 <include>com/openframe/security/access/test/**</include>
+                                <include>com/openframe/security/access/architecture/**</include>
                             </includes>
                         </configuration>
                     </execution>

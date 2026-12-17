@@ -1,6 +1,8 @@
 package com.openframe.api.dto.user;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.openframe.api.dto.image.ImageDto;
+import com.openframe.data.document.access.AccessAssignment;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,6 +26,10 @@ public class UserResponse {
     private ImageDto image;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /** The stored role and customers, for the GraphQL access fields; not part of the REST contract. */
+    @JsonIgnore
+    private AccessAssignment access;
 }
 
 

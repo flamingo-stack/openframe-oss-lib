@@ -14,6 +14,7 @@ import com.openframe.data.repository.notification.impl.CustomNotificationReadSta
 import com.openframe.data.repository.notification.impl.CustomNotificationRepositoryImpl;
 import com.openframe.notification.readstate.NotificationReadStateMapperImpl;
 import com.openframe.notification.readstate.NotificationReadStateService;
+import com.openframe.security.access.AccessSecurityConfiguration;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
@@ -50,6 +51,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
         GraphQLNotificationMapper.class,
         NotificationDataFetcher.class,
         RelayIdCodec.class,
+        AccessSecurityConfiguration.class,
         InstantScalarConfig.class,
         DateScalarConfig.class,
         LongScalarConfig.class
