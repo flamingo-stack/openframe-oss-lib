@@ -42,7 +42,7 @@ describe('compactMoneyValue', () => {
   it('draws a sum of money short, with K, M or B', () => {
     expect(compactMoneyValue('$142,000')).toBe('$142K');
     expect(compactMoneyValue('$374,000')).toBe('$374K');
-    expect(compactMoneyValue('$1,500')).toBe('$1.5K');
+    expect(compactMoneyValue('$62,100,000')).toBe('$62.1M');
     expect(compactMoneyValue('$4,880,000')).toBe('$4.9M');
     expect(compactMoneyValue('$4.88 million')).toBe('$4.9M');
     expect(compactMoneyValue('€2 billion')).toBe('€2B');

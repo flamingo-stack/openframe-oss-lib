@@ -15,6 +15,7 @@ import {
   type SecurityStoryTrend,
   type SecurityStoryUrgency,
 } from '../types/security-story';
+import { formatCompactMetric } from './format';
 import { BRAND_NAME } from './platform-identity';
 
 /** How each urgency reads, and what it means (appendix C). THE labels: the site, the desk, RSS and email read them. */
@@ -154,11 +155,11 @@ const MONEY_WORD_SCALE: Record<string, number> = {
   bn: 1e9,
   b: 1e9,
 };
-const COMPACT_MONEY = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-
 /**
  * THE way a story draws a sum of money: short, with K, M or B ("$142K", "$4.9M"), so a figure fits its tile whole and is
- * never cut. A sum under a thousand, and any value that is not a plain sum (a range, a phrase), is drawn as written.
+ * never cut. A story states its money as text, so this reads the amount from it and writes it with the lib's compact
+ * money formatter (`formatCompactMetric`). A sum under a thousand, and any value that is not a plain sum (a range, a
+ * phrase), is drawn as written.
  */
 export function compactMoneyValue(value: string): string {
   const match = MONEY_VALUE.exec(value.trim());
@@ -166,7 +167,7 @@ export function compactMoneyValue(value: string): string {
   const [, sign, digits, word] = match;
   const amount = Number(digits.replace(/,/g, '')) * (word ? MONEY_WORD_SCALE[word.toLowerCase()] : 1);
   if (!Number.isFinite(amount) || amount < 1000) return value;
-  return `${sign}${COMPACT_MONEY.format(amount)}`;
+  return formatCompactMetric(amount, 'currency', { prefix: sign });
 }
 
 /**
