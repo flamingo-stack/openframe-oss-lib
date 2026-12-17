@@ -110,9 +110,9 @@ class AccessMatrixTest {
             Map.entry("@timeEntryAccess.canChange(#id, authentication)", Caller::isOwnerOrAdmin),
             Map.entry("@grantRules.canPickGrants(authentication)", caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)
                     || caller.has(Area.API_KEYS, Level.VIEW)),
-            Map.entry("@grantRules.canDefineRole(#input.toLevels(), authentication)",
+            Map.entry("@grantRules.canDefineRole(#input.levelsToCheck(), authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
-            Map.entry("@grantRules.canEditRole(#input.id, #input.toLevels(), authentication)",
+            Map.entry("@grantRules.canEditRole(#input.id, #input.levelsToCheck(), authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canDeleteRole(#input.id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)));

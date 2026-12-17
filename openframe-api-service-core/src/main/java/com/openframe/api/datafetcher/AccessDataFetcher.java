@@ -6,6 +6,7 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.RoleHoldersDataLoader;
 import com.openframe.api.dto.access.AccessCatalogueView;
 import com.openframe.api.dto.access.AreaLevel;
 import com.openframe.api.dto.access.CreateRoleCommand;
@@ -29,11 +30,13 @@ import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
+import org.dataloader.DataLoader;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Roles and the permission catalogue (design doc #55). Reads name their permission; role changes and the pickers
@@ -81,7 +84,7 @@ public class AccessDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("@grantRules.canDefineRole(#input.toLevels(), authentication)")
+    @PreAuthorize("@grantRules.canDefineRole(#input.levelsToCheck(), authentication)")
     public RolePayload createRole(@InputArgument @Valid CreateRoleInput input) {
         return new RolePayload(roleService.createRole(CreateRoleCommand.builder()
                 .name(input.getName())
@@ -92,7 +95,7 @@ public class AccessDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("@grantRules.canEditRole(#input.id, #input.toLevels(), authentication)")
+    @PreAuthorize("@grantRules.canEditRole(#input.id, #input.levelsToCheck(), authentication)")
     public RolePayload updateRole(@InputArgument @Valid UpdateRoleInput input) {
         return new RolePayload(roleService.updateRole(UpdateRoleCommand.builder()
                 .id(input.getId())
@@ -117,10 +120,11 @@ public class AccessDataFetcher {
         return AccessCatalogue.everyArea(role.levels());
     }
 
-    /** Who holds the role; counted only when asked for. */
+    /** Who holds the role; counted only when asked for, for every role of the page in one batch. */
     @DgsData(parentType = "Role", field = "holders")
-    public RoleHolders holders(DgsDataFetchingEnvironment environment) {
+    public CompletableFuture<RoleHolders> holders(DgsDataFetchingEnvironment environment) {
         RoleView role = environment.getSource();
-        return roleService.holdersOf(role.id());
+        DataLoader<String, RoleHolders> holders = environment.getDataLoader(RoleHoldersDataLoader.NAME);
+        return holders.load(role.id());
     }
 }

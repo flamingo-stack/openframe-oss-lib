@@ -229,11 +229,15 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
         mongoTemplate.save(ApiKey.builder().keyId("k-1").tenantId(TENANT).userId("u-1").access(helpdesk)
                 .enabled(false).build());
 
-        assertThat(users.countByTenantIdAndAccessRoleIdAndStatus(TENANT, "r-1", UserStatus.ACTIVE)).isEqualTo(1);
-        assertThat(invitations.countByTenantIdAndAccessRoleIdAndStatus(TENANT, "r-1", InvitationStatus.PENDING))
-                .isEqualTo(1);
-        assertThat(apiKeys.countByTenantIdAndAccessRoleId(TENANT, "r-1")).isEqualTo(1);
-        assertThat(apiKeys.countByTenantIdAndAccessRoleId(TENANT, "r-2")).isZero();
+        mongoTemplate.save(User.builder().id("u-4").tenantId(TENANT).email("f@x.io")
+                .access(AccessAssignment.builder().roleId("r-2").build()).build());
+
+        assertThat(users.countHoldersByRole(TENANT, List.of("r-1", "r-2", "r-3"), "ACTIVE"))
+                .containsExactlyInAnyOrder(new RoleHolderCount("r-1", 1), new RoleHolderCount("r-2", 1));
+        assertThat(invitations.countHoldersByRole(TENANT, List.of("r-1"), "PENDING"))
+                .containsExactly(new RoleHolderCount("r-1", 1));
+        assertThat(apiKeys.countHoldersByRole(TENANT, List.of("r-1", "r-2")))
+                .containsExactly(new RoleHolderCount("r-1", 1));
     }
 
     private static Role role(String tenantId, String name, Map<String, String> levels) {

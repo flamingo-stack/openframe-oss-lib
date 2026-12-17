@@ -154,6 +154,19 @@ class AccessDataFetcherSecurityTest {
     }
 
     @Test
+    void createRole_malformedLevels_badRequestFromTheResolverNotAnAuthorizationFailure() {
+        signIn(enforce("u1", "manager", AccessLevels.of(Map.of(
+                Area.USERS_AND_ROLES, Level.MANAGE, Area.DEVICES, Level.VIEW)), CustomerScope.allCustomers()));
+        CreateRoleInput twice = CreateRoleInput.builder().name("Role")
+                .levels(List.of(level(Area.DEVICES, Level.VIEW), level(Area.DEVICES, Level.VIEW))).build();
+
+        Throwable thrown = catchThrowable(() -> fetcher.createRole(twice));
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("listed twice");
+        verify(roleService, never()).createRole(any());
+    }
+
+    @Test
     void updateAndDeleteRole_admin_allowed() {
         signIn(enforce("u1", BuiltInRole.ADMIN));
         UpdateRoleInput update = UpdateRoleInput.builder().id("helpdesk").version(1L)

@@ -37,6 +37,18 @@ public class UpdateRoleInput {
     @Valid
     private List<AreaLevelInput> levels;
 
+    /**
+     * The levels for the grant rules, which run before the resolver: null when the input keeps them, and a
+     * malformed list reads as no levels, so the check never fails on it and the resolver refuses it.
+     */
+    public AccessLevels levelsToCheck() {
+        try {
+            return toLevels();
+        } catch (IllegalArgumentException malformed) {
+            return AccessLevels.none();
+        }
+    }
+
     /** The levels the input names; null when it keeps them. */
     public AccessLevels toLevels() {
         return levels == null ? null : AreaLevelInput.toLevels(levels);

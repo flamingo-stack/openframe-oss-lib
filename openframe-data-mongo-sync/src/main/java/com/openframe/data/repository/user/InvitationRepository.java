@@ -4,6 +4,8 @@ import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import com.openframe.data.repository.access.RoleHolderCount;
+import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
@@ -20,6 +22,12 @@ public interface InvitationRepository extends MongoRepository<Invitation, String
 
     Page<Invitation> findByStatusNotIn(Collection<InvitationStatus> statuses, Pageable pageable);
 
-    /** How many invitations of the tenant in this status give the role ({@code access.roleId}). */
-    long countByTenantIdAndAccessRoleIdAndStatus(String tenantId, String roleId, InvitationStatus status);
+    /**
+     * How many invitations of the tenant in this status give each of the roles, in one grouped count; a role
+     * nobody is invited to has no row. Names the tenant: the tenant-aware template does not filter aggregations.
+     */
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?0, 'access.roleId': { '$in': ?1 }, 'status': ?2 } }",
+            "{ '$group': { '_id': '$access.roleId', 'count': { '$sum': 1 } } }"})
+    List<RoleHolderCount> countHoldersByRole(String tenantId, Collection<String> roleIds, String status);
 }

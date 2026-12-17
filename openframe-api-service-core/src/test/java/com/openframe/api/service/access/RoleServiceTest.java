@@ -11,8 +11,7 @@ import com.openframe.api.exception.RoleNotFoundException;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.document.access.Role;
-import com.openframe.data.document.user.InvitationStatus;
-import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.access.RoleHolderCount;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.InvitationRepository;
@@ -142,13 +141,15 @@ class RoleServiceTest {
 
         @Test
         void holders_countsActivePeoplePendingInvitationsAndKeys() {
-            when(userRepository.countByTenantIdAndAccessRoleIdAndStatus(TENANT, CUSTOM_ID, UserStatus.ACTIVE))
-                    .thenReturn(2L);
-            when(invitationRepository.countByTenantIdAndAccessRoleIdAndStatus(TENANT, CUSTOM_ID,
-                    InvitationStatus.PENDING)).thenReturn(1L);
-            when(apiKeyRepository.countByTenantIdAndAccessRoleId(TENANT, CUSTOM_ID)).thenReturn(3L);
+            when(userRepository.countHoldersByRole(TENANT, List.of(CUSTOM_ID, "r2"), "ACTIVE"))
+                    .thenReturn(List.of(new RoleHolderCount(CUSTOM_ID, 2)));
+            when(invitationRepository.countHoldersByRole(TENANT, List.of(CUSTOM_ID, "r2"), "PENDING"))
+                    .thenReturn(List.of(new RoleHolderCount(CUSTOM_ID, 1)));
+            when(apiKeyRepository.countHoldersByRole(TENANT, List.of(CUSTOM_ID, "r2")))
+                    .thenReturn(List.of(new RoleHolderCount(CUSTOM_ID, 3), new RoleHolderCount("r2", 4)));
 
-            assertThat(service.holdersOf(CUSTOM_ID)).isEqualTo(new RoleHolders(2, 1, 3));
+            assertThat(service.holdersOf(List.of(CUSTOM_ID, "r2"))).isEqualTo(Map.of(
+                    CUSTOM_ID, new RoleHolders(2, 1, 3), "r2", new RoleHolders(0, 0, 4)));
         }
     }
 
@@ -349,23 +350,24 @@ class RoleServiceTest {
 
         @Test
         void heldByAPerson_refused() {
-            when(userRepository.countByTenantIdAndAccessRoleIdAndStatus(TENANT, CUSTOM_ID, UserStatus.ACTIVE))
-                    .thenReturn(1L);
+            when(userRepository.countHoldersByRole(TENANT, List.of(CUSTOM_ID), "ACTIVE"))
+                    .thenReturn(List.of(new RoleHolderCount(CUSTOM_ID, 1)));
 
             assertHeldRoleRefused();
         }
 
         @Test
         void heldByAnOpenInvitation_refused() {
-            when(invitationRepository.countByTenantIdAndAccessRoleIdAndStatus(TENANT, CUSTOM_ID,
-                    InvitationStatus.PENDING)).thenReturn(1L);
+            when(invitationRepository.countHoldersByRole(TENANT, List.of(CUSTOM_ID), "PENDING"))
+                    .thenReturn(List.of(new RoleHolderCount(CUSTOM_ID, 1)));
 
             assertHeldRoleRefused();
         }
 
         @Test
         void heldByAnApiKey_refused() {
-            when(apiKeyRepository.countByTenantIdAndAccessRoleId(TENANT, CUSTOM_ID)).thenReturn(1L);
+            when(apiKeyRepository.countHoldersByRole(TENANT, List.of(CUSTOM_ID)))
+                    .thenReturn(List.of(new RoleHolderCount(CUSTOM_ID, 1)));
 
             assertHeldRoleRefused();
         }

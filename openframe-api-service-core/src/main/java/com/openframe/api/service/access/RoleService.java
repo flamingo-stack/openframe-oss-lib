@@ -16,6 +16,7 @@ import com.openframe.data.document.access.Role;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.access.RoleHolderCount;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.InvitationRepository;
@@ -36,11 +37,14 @@ import org.springframework.util.StringUtils;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import static com.openframe.data.document.audit.AuditAction.ROLE_CREATE;
 import static com.openframe.data.document.audit.AuditAction.ROLE_DELETE;
@@ -134,12 +138,30 @@ public class RoleService {
 
     /** Who holds a role: active people, open invitations and API keys. */
     public RoleHolders holdersOf(String roleId) {
+        return holdersOf(List.of(roleId)).get(roleId);
+    }
+
+    /**
+     * Who holds each of the roles, in three grouped counts whatever the number of roles; every id asked for has
+     * an entry, zero when nobody holds it.
+     */
+    public Map<String, RoleHolders> holdersOf(Collection<String> roleIds) {
         String tenantId = tenantIdProvider.getTenantId();
-        return new RoleHolders(
-                userRepository.countByTenantIdAndAccessRoleIdAndStatus(tenantId, roleId, UserStatus.ACTIVE),
-                invitationRepository.countByTenantIdAndAccessRoleIdAndStatus(tenantId, roleId,
-                        InvitationStatus.PENDING),
-                apiKeyRepository.countByTenantIdAndAccessRoleId(tenantId, roleId));
+        Map<String, Long> users = byRole(userRepository.countHoldersByRole(tenantId, roleIds,
+                UserStatus.ACTIVE.name()));
+        Map<String, Long> invitations = byRole(invitationRepository.countHoldersByRole(tenantId, roleIds,
+                InvitationStatus.PENDING.name()));
+        Map<String, Long> apiKeys = byRole(apiKeyRepository.countHoldersByRole(tenantId, roleIds));
+        Map<String, RoleHolders> holders = new HashMap<>();
+        for (String roleId : roleIds) {
+            holders.put(roleId, new RoleHolders(users.getOrDefault(roleId, 0L),
+                    invitations.getOrDefault(roleId, 0L), apiKeys.getOrDefault(roleId, 0L)));
+        }
+        return holders;
+    }
+
+    private static Map<String, Long> byRole(List<RoleHolderCount> counts) {
+        return counts.stream().collect(Collectors.toMap(RoleHolderCount::getRoleId, RoleHolderCount::getCount));
     }
 
     /**

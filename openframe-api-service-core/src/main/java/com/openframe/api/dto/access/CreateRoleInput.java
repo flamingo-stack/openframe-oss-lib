@@ -36,7 +36,19 @@ public class CreateRoleInput {
     @Valid
     private List<AreaLevelInput> levels;
 
-    /** The levels the input names, for the grant rules and the service. */
+    /**
+     * The levels for the grant rules, which run before the resolver: a malformed list reads as no levels, so the
+     * check never fails on it and the resolver refuses it as a bad request.
+     */
+    public AccessLevels levelsToCheck() {
+        try {
+            return toLevels();
+        } catch (IllegalArgumentException malformed) {
+            return AccessLevels.none();
+        }
+    }
+
+    /** The levels the input names, for the service. */
     public AccessLevels toLevels() {
         return levels == null ? AccessLevels.none() : AreaLevelInput.toLevels(levels);
     }

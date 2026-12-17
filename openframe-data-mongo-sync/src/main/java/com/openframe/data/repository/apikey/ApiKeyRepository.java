@@ -2,12 +2,15 @@ package com.openframe.data.repository.apikey;
 
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.exception.ApiKeyNotFoundException;
+import com.openframe.data.repository.access.RoleHolderCount;
+import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
 import org.springframework.data.mongodb.repository.Update;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,6 +45,12 @@ public interface ApiKeyRepository extends MongoRepository<ApiKey, String>, BaseA
     @Update("{ '$set': { 'enabled': false, 'updatedAt': ?2 } }")
     long disableAllByTenantIdAndUserId(String tenantId, String userId, Instant updatedAt);
 
-    /** How many keys of the tenant hold the role ({@code access.roleId}), enabled or not. */
-    long countByTenantIdAndAccessRoleId(String tenantId, String roleId);
+    /**
+     * How many keys of the tenant, enabled or not, hold each of the roles, in one grouped count; a role no key
+     * holds has no row. Names the tenant: the tenant-aware template does not filter aggregations.
+     */
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?0, 'access.roleId': { '$in': ?1 } } }",
+            "{ '$group': { '_id': '$access.roleId', 'count': { '$sum': 1 } } }"})
+    List<RoleHolderCount> countHoldersByRole(String tenantId, Collection<String> roleIds);
 } 

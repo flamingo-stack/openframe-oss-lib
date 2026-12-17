@@ -6,6 +6,7 @@ import com.openframe.api.config.DateScalarConfig;
 import com.openframe.api.config.InstantScalarConfig;
 import com.openframe.api.config.JsonScalarConfig;
 import com.openframe.api.config.LongScalarConfig;
+import com.openframe.api.dataloader.RoleHoldersDataLoader;
 import com.openframe.api.dto.access.CreateRoleCommand;
 import com.openframe.api.dto.access.RoleHolders;
 import com.openframe.api.dto.access.RoleView;
@@ -40,6 +41,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,7 +92,7 @@ class AccessDgsTest {
         RoleView helpdesk = RoleView.builder().id("r1").name("Helpdesk").levels(
                 AccessLevels.of(Map.of(Area.TICKETS, Level.MANAGE))).version(7L).build();
         when(roleService.listRoles()).thenReturn(List.of(helpdesk));
-        when(roleService.holdersOf("r1")).thenReturn(new RoleHolders(2, 0, 1));
+        when(roleService.holdersOf(anyCollection())).thenReturn(Map.of("r1", new RoleHolders(2, 0, 1)));
 
         Map<String, Object> role = queryExecutor.executeAndExtractJsonPath(
                 "{ roles { id name builtIn locked version levels { area level } holders { users invitations apiKeys } } }",
@@ -162,7 +164,7 @@ class AccessDgsTest {
     @SpringBootConfiguration
     @ImportAutoConfiguration({GraphQlAutoConfiguration.class, DgsSpringGraphQLAutoConfiguration.class,
             RelayAutoConfiguration.class})
-    @Import({AccessDataFetcher.class, GraphQLAccessMapper.class, GraphQLExceptionHandler.class,
+    @Import({AccessDataFetcher.class, RoleHoldersDataLoader.class, GraphQLAccessMapper.class, GraphQLExceptionHandler.class,
             InstantScalarConfig.class, DateScalarConfig.class, LongScalarConfig.class, JsonScalarConfig.class})
     static class AccessGraphQlApp {
     }
