@@ -1,0 +1,99 @@
+package com.openframe.access;
+
+import com.openframe.security.access.Access;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.LegacyRoles;
+import com.openframe.security.access.PrincipalType;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.util.StringUtils;
+
+import java.util.List;
+import java.util.Set;
+
+/**
+ * What a verified token claims to be: a device ({@code AGENT}, no person) or a person of a tenant. Anything else is
+ * refused (401). Shared by the servlet {@link TokenAccess} and the gateway's reactive resolver, so both read a token
+ * the same way.
+ */
+public final class TokenShape {
+
+    static final String ROLES_CLAIM = "roles";
+    static final String USER_ID_CLAIM = "userId";
+    static final String TENANT_ID_CLAIM = "tenant_id";
+
+    private final boolean device;
+    private final String tenantId;
+    private final String userId;
+    private final List<String> roles;
+
+    private TokenShape(boolean device, String tenantId, String userId, List<String> roles) {
+        this.device = device;
+        this.tenantId = tenantId;
+        this.userId = userId;
+        this.roles = roles;
+    }
+
+    /**
+     * @throws BadCredentialsException for a device token that also names a person, or a token that names no tenant
+     *                                 or no person
+     */
+    public static TokenShape of(Jwt jwt) {
+        List<String> roles = rolesOf(jwt);
+        String tenantId = jwt.getClaimAsString(TENANT_ID_CLAIM);
+        String userId = jwt.getClaimAsString(USER_ID_CLAIM);
+        if (roles.contains(LegacyRoles.AGENT)) {
+            if (StringUtils.hasText(userId)) {
+                throw new BadCredentialsException("A device token that also names a person");
+            }
+            return new TokenShape(true, tenantId, null, roles);
+        }
+        if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(userId)) {
+            throw new BadCredentialsException("The token is neither a person's nor a device's");
+        }
+        return new TokenShape(false, tenantId, userId, roles);
+    }
+
+    public boolean isDevice() {
+        return device;
+    }
+
+    /** The person's tenant; null for a device. */
+    public String tenantId() {
+        return device ? null : tenantId;
+    }
+
+    /** The person; null for a device. */
+    public String userId() {
+        return userId;
+    }
+
+    /** No customers until the device's own one is resolved from its machine; nothing reads the scope yet. */
+    public static Access deviceAccess() {
+        return Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of()));
+    }
+
+    /**
+     * A person this tenant's store does not know: super-tenant staff whose token says {@code ADMIN} are Admin here,
+     * as the gateway allows today; anyone else stays refused.
+     *
+     * @throws UnknownUserException {@code unknown}, unless the token is a super-tenant Admin's
+     */
+    public Access.WithRole ofUnknownPerson(UnknownUserException unknown, String superTenantId) {
+        if (isSuperTenantAdmin(superTenantId)) {
+            return Access.staff(BuiltInRole.ADMIN);
+        }
+        throw unknown;
+    }
+
+    private boolean isSuperTenantAdmin(String superTenantId) {
+        boolean superTenant = StringUtils.hasText(superTenantId) && superTenantId.equals(tenantId);
+        return superTenant && roles.contains(LegacyRoles.ADMIN);
+    }
+
+    private static List<String> rolesOf(Jwt jwt) {
+        List<String> roles = jwt.getClaimAsStringList(ROLES_CLAIM);
+        return roles == null ? List.of() : roles;
+    }
+}
