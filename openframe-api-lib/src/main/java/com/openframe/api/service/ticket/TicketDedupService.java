@@ -62,7 +62,6 @@ public class TicketDedupService {
         }
         ticketNoteService.addNote(principal, ticket.getId(), noteContent(input));
         ticketRepository.updateLastRepeatDigest(ticket.getId(), digest);
-        ticket.setLastRepeatDigest(digest);
     }
 
     private static String noteContent(CreateTicketInput input) {
