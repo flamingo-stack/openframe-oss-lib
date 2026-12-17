@@ -1,16 +1,16 @@
 package com.openframe.api.security;
 
-import org.springframework.security.oauth2.jwt.Jwt;
-import com.openframe.security.authentication.AuthPrincipal;
-import com.openframe.security.authentication.ActorType;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.HasAccess;
 import com.openframe.security.access.LegacyRoles;
+import com.openframe.security.authentication.ActorType;
+import com.openframe.security.authentication.AuthPrincipal;
 import lombok.experimental.UtilityClass;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Optional;
 import java.util.Set;

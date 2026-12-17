@@ -67,15 +67,21 @@ public class AccessSettingsService {
         AccessPreset before = settings.preset();
         AuditCall auditCall = AuditCall.of(ACCESS_DEFAULT_CHANGE, TENANT, tenantId, Map.of())
                 .withCompare(false)
-                .withChangesFromResult(_ -> before == preset
-                        ? Map.of()
-                        : Map.of("defaultPreset", new AuditChange(before.name(), preset.name())));
+                .withChangesFromResult(_ -> presetChange(before, preset));
         return auditedMethodRunner.run(auditCall, () -> save(settings, preset, actorUserId));
     }
 
     /** The scope a preset gives; every customer unless it names none. */
     public static CustomerScope scopeOf(AccessPreset preset) {
         return MemberAssignment.of(preset.assignment(), null).scope();
+    }
+
+    /** The audit change of a new default; none when it stays the same. */
+    private static Map<String, AuditChange> presetChange(AccessPreset before, AccessPreset after) {
+        if (before == after) {
+            return Map.of();
+        }
+        return Map.of("defaultPreset", new AuditChange(before.name(), after.name()));
     }
 
     private AccessPreset save(AccessSettings settings, AccessPreset preset, String actorUserId) {
