@@ -1,6 +1,9 @@
 package com.openframe.security.jwt;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.io.IOException;
@@ -24,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * check must refuse. No real private key is kept: the "committed private key" is built from that
  * public key's modulus and exponent with dummy private parts, which is what the check looks at.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class JwtConfigStrictSecretsTest {
 
     private static final String STRICT_ON = "openframe.security.strict-secrets.enabled=true";
@@ -109,6 +113,34 @@ class JwtConfigStrictSecretsTest {
                     assertThat(config.loadPublicKey()).isEqualTo(RsaPems.publicKey(COMMITTED_PUBLIC));
                     assertThat(config.loadPrivateKey()).isEqualTo(RsaPems.privateKey(COMMITTED_PRIVATE));
                 });
+    }
+
+    @Test
+    void strictOff_committedKeyPair_warnsForEachKeyWithoutKeyMaterial(CapturedOutput output) {
+        runner.withPropertyValues(STRICT_OFF, PUBLIC_KEY + COMMITTED_PUBLIC, PRIVATE_KEY + COMMITTED_PRIVATE)
+                .run(context -> {
+                    JwtConfig config = context.getBean(JwtConfig.class);
+                    config.loadPublicKey();
+                    config.loadPrivateKey();
+                });
+
+        assertThat(output.getOut())
+                .contains("WARN")
+                .contains("The JWT public key is the compromised key")
+                .contains("The JWT private key is the compromised key")
+                .doesNotContain(COMMITTED_PUBLIC.lines().skip(1).findFirst().orElseThrow());
+    }
+
+    @Test
+    void strictOff_freshKeyPair_noWarning(CapturedOutput output) {
+        runner.withPropertyValues(STRICT_OFF, PUBLIC_KEY + freshPublicPem(), PRIVATE_KEY + freshPrivatePem())
+                .run(context -> {
+                    JwtConfig config = context.getBean(JwtConfig.class);
+                    config.loadPublicKey();
+                    config.loadPrivateKey();
+                });
+
+        assertThat(output.getOut()).doesNotContain("compromised key");
     }
 
     private static void assertNoKeyMaterial(Throwable failure, String pem) {
