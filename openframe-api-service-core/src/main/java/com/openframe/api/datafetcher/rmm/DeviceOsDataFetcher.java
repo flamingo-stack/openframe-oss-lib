@@ -21,13 +21,10 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
-<<<<<<< HEAD
-import com.openframe.security.access.Permissions;
-import com.openframe.security.access.RequiresPermission;
-=======
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
->>>>>>> origin/main
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
