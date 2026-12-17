@@ -173,7 +173,7 @@ export function PoliciesTable({
   emptyMessage,
   emptyState,
   rowAsLink = false,
-  stickyHeader = false,
+  stickyHeader,
   stickyHeaderOffset,
   rightSlot,
   actions,

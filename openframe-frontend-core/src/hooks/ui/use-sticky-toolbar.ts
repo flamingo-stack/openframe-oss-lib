@@ -12,6 +12,9 @@ interface StickyToolbar {
 }
 
 /**
+ * @deprecated For a new table use `DataTable.Frame` (it measures its toolbar with this hook and pins every header
+ * inside). Kept for the lib's own device and log views and for the consumers that still wire it by hand.
+ *
  * Keeps a sticky filter toolbar pinned above a sticky table header. (The page's
  * OWN header and announcement bar are `useHeaderHeight`'s: that one reads the
  * document's chrome; this one measures the toolbar element it is handed.)
@@ -55,6 +58,7 @@ export function useStickyToolbar(): StickyToolbar {
   return {
     toolbarRef,
     containerStyle: { '--sticky-toolbar-h': `${height}px` } as CSSProperties,
-    stickyHeaderOffset: 'top-[var(--sticky-toolbar-h)]',
+    // Under the page's own pinned chrome too (`--table-pin-top`, `DataTable.Frame`'s `TABLE_PIN_UNDER_TOOLBAR_CLASS`).
+    stickyHeaderOffset: 'top-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,0px))]',
   };
 }

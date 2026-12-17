@@ -308,7 +308,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
           loadingRegion={false}
           emptyMessage={loading ? '' : emptyMessage}
           skeletonRows={pageSize}
-          stickyHeaderOffset="top-[var(--sticky-toolbar-h,96px)]"
+          stickyHeaderOffset="top-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,96px))]"
           deviceFilters={deviceFilters}
           // Loading: the facets have not answered, which is not "this list has
           // no facets". Without it the empty options read as final and each

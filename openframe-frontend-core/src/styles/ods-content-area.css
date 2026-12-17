@@ -29,3 +29,13 @@
 .ods-content-scope {
   display: contents;
 }
+
+/*
+ * Pinned tables (`DataTable.Frame`, `DataTablePinning`) stick `--table-pin-top`
+ * below the top of their scroll area: the page's own pinned chrome. Window
+ * chrome inside the content area (a modal, a drawer: the `.ods-viewport-layer`
+ * elements) scrolls on its own, so the tables in it pin to its own top.
+ */
+.ods-viewport-layer {
+  --table-pin-top: 0px;
+}

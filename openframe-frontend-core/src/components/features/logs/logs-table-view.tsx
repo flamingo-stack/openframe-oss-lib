@@ -541,7 +541,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
             stickyHeader
             // Under the page's search toolbar (`LogsPageView` publishes its height); 96px,
             // the desktop toolbar's, where no page view measures one.
-            stickyHeaderOffset="top-[var(--sticky-toolbar-h,96px)]"
+            stickyHeaderOffset="top-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,96px))]"
             rightSlot={showMetaRow ? undefined : <DataTable.RowCount loading={loading} />}
             loading={loading}
           />

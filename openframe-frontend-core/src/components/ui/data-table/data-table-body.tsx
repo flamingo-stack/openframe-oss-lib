@@ -54,6 +54,11 @@ export interface DataTableBodyProps<T = unknown> {
    * The function form has no item to be called with and is skipped there.
    */
   rowClassName?: string | ((item: T, index: number) => string);
+  /**
+   * The id (`getRowId`) of the row whose details are open beside the table, a drawer for instance: that row is filled
+   * and marked `aria-current` until the host clears it. Grid and card rows alike.
+   */
+  activeRowId?: string | null;
   /** Dense row height. */
   compact?: boolean;
   /**
@@ -135,6 +140,7 @@ function DataTableCardsBody<T = unknown>({
   loadingRegion = true,
   className,
   rowClassName,
+  activeRowId,
   compact,
   rowHeightClassName,
   onRowClick,
@@ -263,6 +269,7 @@ function DataTableCardsBody<T = unknown>({
               compact={compact}
               rowHeightClassName={rowHeightClassName}
               className={cls}
+              active={activeRowId != null && row.id === activeRowId}
               expanded={row.getIsExpanded()}
               subRow={renderSubRow?.(item)}
               data-loading-item

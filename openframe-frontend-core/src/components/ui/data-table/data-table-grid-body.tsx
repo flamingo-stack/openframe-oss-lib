@@ -67,6 +67,7 @@ export function DataTableGridBody<T = unknown>({
   rowHref,
   minRows,
   renderSubRow,
+  activeRowId,
   loadingSubRows = false,
 }: DataTableBodyProps<T>) {
   const table = useDataTableContext<T>();
@@ -166,6 +167,7 @@ export function DataTableGridBody<T = unknown>({
                 onClick={onRowClick}
                 href={rowHref?.(item) ?? undefined}
                 selected={row.getIsSelected()}
+                active={activeRowId != null && row.id === activeRowId}
                 expanded={row.getIsExpanded()}
                 subRow={renderSubRow?.(item)}
                 data-loading-item
