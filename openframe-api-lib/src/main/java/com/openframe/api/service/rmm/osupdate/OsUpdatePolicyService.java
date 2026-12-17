@@ -67,9 +67,11 @@ public class OsUpdatePolicyService {
         return toResponses(osUpdatePolicies);
     }
 
-    public OsUpdatePolicyResponse getPolicy(String id) {
-        OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
-        return toResponse(osUpdatePolicy);
+    // Null = the tenant has no such policy.
+    public OsUpdatePolicyResponse findPolicy(String id) {
+        return osUpdatePolicyRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), id)
+                .map(this::toResponse)
+                .orElse(null);
     }
 
     // Null = no policy names the device.

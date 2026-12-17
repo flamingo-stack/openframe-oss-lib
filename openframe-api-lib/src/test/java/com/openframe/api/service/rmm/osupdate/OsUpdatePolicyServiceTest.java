@@ -919,12 +919,12 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
-    void getPolicy_existingPolicy_itsResponseWithTheDevicesWhoseStatesNameIt() {
+    void findPolicy_existingPolicy_itsResponseWithTheDevicesWhoseStatesNameIt() {
         // setup
         storedDeviceOsState("machine-3").setOsUpdatePolicyId("policy-kiosks");
 
         // execution
-        OsUpdatePolicyResponse found = osUpdatePolicyService.getPolicy("policy-kiosks");
+        OsUpdatePolicyResponse found = osUpdatePolicyService.findPolicy("policy-kiosks");
 
         // verifications
         assertThat(found.getId()).isEqualTo("policy-kiosks");
@@ -954,10 +954,12 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
-    void getPolicy_unknownId_throwsNotFound() {
-        // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyService.getPolicy("policy-x"))
-                .isInstanceOf(OsUpdatePolicyNotFoundException.class);
+    void findPolicy_unknownId_null() {
+        // execution
+        OsUpdatePolicyResponse found = osUpdatePolicyService.findPolicy("policy-x");
+
+        // verifications
+        assertThat(found).isNull();
     }
 
     @ParameterizedTest

@@ -300,6 +300,16 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void policyReadByAnIdTheTenantHasNoPolicyOf_nullWithoutAnError() {
+        // execution
+        ExecutionResult read = queryExecutor.execute(READ, Map.of("id", "999999"));
+
+        // verifications
+        assertThat(read.getErrors()).isEmpty();
+        assertThat(read.<Map<String, Object>>getData()).containsEntry("osUpdatePolicy", null);
+    }
+
+    @Test
     void policyOfTheOldShapeStored_listedWithNoDeviceAndNoSetting() {
         // setup
         saveOldShapePolicy();
