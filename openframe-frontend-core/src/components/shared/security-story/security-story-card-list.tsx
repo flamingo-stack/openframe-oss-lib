@@ -18,7 +18,7 @@ export interface SecurityStoryCardListProps {
   skeletonRows: number;
   /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
   basePath?: string;
-  /** The cards' size: `digest` for an email's list of the week's stories (the recap). Default `default`. */
+  /** The cards' size: `digest` for an email's list of stories (the recap). Default `default`. */
   size?: SecurityStoryCardSize;
   className?: string;
 }

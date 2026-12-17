@@ -49,6 +49,8 @@ public class TicketFilterInput {
     private String externalId;
     /** Edited or with new activity at or after this time; null does not filter. */
     private Instant updatedFrom;
+    /** The alert dedup key the ticket was created with; null does not filter. */
+    private String dedupKey;
     //TODO Backward compatibility alias. Remove after FE alignment
     @Deprecated
     private List<String> labelIds;
