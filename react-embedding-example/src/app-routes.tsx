@@ -10,6 +10,7 @@ import { ReleasesPage } from './pages/releases'
 import { ReleaseDetailRoute } from './pages/release-detail'
 import { StoriesPage } from './pages/stories'
 import { StoryDetailRoute } from './pages/story-detail'
+import { CveDetailRoute } from './pages/cve-detail'
 import { LegalPage } from './pages/legal'
 import { ContactPage } from './pages/contact'
 import { CaseStudiesPage } from './pages/case-studies'
@@ -43,6 +44,7 @@ export function AppRoutes() {
         <Route path="releases/:slug" element={<ReleaseDetailRoute />} />
         <Route path="stories" element={<StoriesPage />} />
         <Route path="stories/:slug" element={<StoryDetailRoute />} />
+        <Route path="cves/:id" element={<CveDetailRoute />} />
         <Route path="authors" element={<AuthorsPage />} />
         <Route path="faqs" element={<FaqsPage />} />
         <Route path="trust-center" element={<TrustCenterPage />} />
