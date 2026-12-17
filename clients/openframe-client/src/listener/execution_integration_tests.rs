@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use futures::StreamExt;
@@ -58,6 +59,9 @@ mod script {
     pub const BOOM_STDERR: &str = "boom\n";
     pub const SLEEPS: &str = "#!/bin/sh\nsleep 30\n";
     pub const CANNOT_LAUNCH: &str = "#!/nonexistent/ofcmd-bad\necho hi\n";
+    pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
+        format!("#!/bin/sh\ntouch '{}'\nsleep 30\n", marker.display())
+    }
     pub const CANNOT_LAUNCH_EXIT: i64 = 85;
 }
 
@@ -72,6 +76,12 @@ mod script {
     pub const BOOM_STDERR: &str = "boom\r\n";
     pub const SLEEPS: &str = "@ping -n 31 127.0.0.1 >nul\r\n";
     pub const CANNOT_LAUNCH: &str = "@exit /b -1073741515\r\n";
+    pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
+        format!(
+            "@echo started>\"{}\"\r\n@ping -n 31 127.0.0.1 >nul\r\n",
+            marker.display()
+        )
+    }
     pub const CANNOT_LAUNCH_EXIT: i64 = -1073741515;
 }
 
@@ -341,6 +351,16 @@ impl Agent {
     }
 }
 
+async fn until_exists(marker: &Path) {
+    timeout(BOUND, async {
+        while !marker.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{} never appeared", marker.display()));
+}
+
 fn schedule(execution_id: &str, scripts: &[(&str, &str, u64)]) -> Value {
     json!({
         "executionId": execution_id,
@@ -590,6 +610,59 @@ async fn a_schedule_cut_by_a_restart_is_reported_interrupted() {
         assert_eq!(result["schedule_id"], SCHEDULE);
         assert_eq!(result["failure_reason"], "INTERRUPTED");
         assert_eq!(legacy_status(&result), "FAILED");
+    }
+}
+
+#[tokio::test]
+async fn a_run_cut_by_a_restart_is_reported_interrupted_on_every_kind() {
+    let Some(mut agent) = Agent::start().await else {
+        return;
+    };
+    let markers = tempfile::tempdir().unwrap();
+    for kind in SINGLE_KINDS {
+        let id = format!("cut-{}", kind.name());
+        let marker = markers.path().join(&id);
+        agent
+            .send(
+                kind.name(),
+                kind.request(&id, &marks_then_sleeps(&marker), 30),
+            )
+            .await;
+        until_exists(&marker).await;
+    }
+
+    agent.store.recover(&agent.flags).await.unwrap();
+    agent.flush.notify_one();
+
+    for kind in SINGLE_KINDS {
+        let id = format!("cut-{}", kind.name());
+        let (subject, result) = agent.result(&id, None).await;
+        assert_eq!(subject, result_subject(kind.name()));
+        assert_wire_shape(&result, true);
+        assert_eq!(result["exit_code"], 85);
+        assert_eq!(
+            result["error"],
+            "interrupted by agent restart; outcome unknown"
+        );
+        assert_eq!(result["failure_reason"], "INTERRUPTED");
+        assert_eq!(legacy_status(&result), "FAILED");
+        match kind {
+            Kind::Command => assert!(result.get("script_id").is_none(), "{result}"),
+            _ => assert_eq!(result["script_id"], format!("{id}-script")),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_reported_run_is_not_reported_again_after_a_restart_on_every_kind() {
+    let Some(mut agent) = Agent::start().await else {
+        return;
+    };
+    for kind in SINGLE_KINDS {
+        let id = format!("done-{}", kind.name());
+        agent.send(kind.name(), kind.request(&id, OK, 30)).await;
+        agent.result(&id, None).await;
+        assert!(!agent.store.has_batch(&id).await.unwrap(), "{id}");
     }
 }
 

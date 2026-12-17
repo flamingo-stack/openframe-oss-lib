@@ -171,7 +171,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
 
         let result_subject = format!("machine.{}.{}.result", machine_id, M::RESULT_KIND);
 
-        if M::DURABLE && self.result_store.enabled() {
+        if self.result_store.enabled() {
             self.handle_durable(
                 requests,
                 machine_id,
@@ -181,14 +181,14 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             )
             .await;
         } else {
-            for request in requests {
-                let script_id = request.script_id.unwrap_or("-").to_string();
-                let result = self.execution_service.execute(&request, machine_id).await;
-                log_finished(&execution_id, &schedule_id, &script_id, &result);
-                let key = entry_key(request.execution_id, request.script_id);
-                let bytes = self.encode_for_publish(&result).await;
-                self.deliver(key, &result_subject, bytes).await;
-            }
+            self.publish_directly(
+                requests,
+                machine_id,
+                &result_subject,
+                &execution_id,
+                &schedule_id,
+            )
+            .await;
         }
 
         if let Some(notify) = &self.message_handled {

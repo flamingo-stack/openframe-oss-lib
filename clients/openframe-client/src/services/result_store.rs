@@ -291,10 +291,7 @@ impl ResultStore {
             self.complete(key, record.subject, bytes).await?;
         }
         if count > 0 {
-            info!(
-                count,
-                "Recovered interrupted scheduled scripts into the outbox"
-            );
+            info!(count, "Recovered interrupted runs into the outbox");
         }
         Ok(count)
     }
