@@ -141,6 +141,9 @@ export interface UseTicketEngagementsReturn {
   engagements: TicketEngagement[];
   isLoading: boolean;
   isFetching: boolean;
+  /** Whether a read of the timeline has succeeded, even one that brought no
+   *  engagements. A later read that fails keeps it true. */
+  hasLoaded: boolean;
   error: Error | null;
   refetch: () => void;
 }
@@ -227,8 +230,13 @@ export function useTicketEngagements(
     // cold query fetch (`data === undefined`). A background poll keeps
     // `query.data` defined, so it never re-flashes the skeleton. Non-fetchable
     // (optimistic/disabled) or a resolved-anon viewer → not loading.
-    isLoading: fetchable && (identity.isLoading || (queryEnabled && query.data === undefined)),
+    // A read that failed for good (retries spent, nothing on its way) is not
+    // loading either: without this the drawer showed its skeleton forever.
+    isLoading:
+      fetchable &&
+      (identity.isLoading || (queryEnabled && query.data === undefined && !(query.isError && !query.isFetching))),
     isFetching: query.isFetching,
+    hasLoaded: query.data !== undefined,
     error: query.error ?? null,
     refetch: () => {
       void query.refetch();

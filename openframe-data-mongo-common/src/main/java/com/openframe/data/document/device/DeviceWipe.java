@@ -17,6 +17,7 @@ public class DeviceWipe implements MdmRequest {
     private String requestedBy;
     private Instant requestedAt;
     private Instant wipedAt;
+    private Instant failedAt;
     private String error;
 
     public boolean isPending() {

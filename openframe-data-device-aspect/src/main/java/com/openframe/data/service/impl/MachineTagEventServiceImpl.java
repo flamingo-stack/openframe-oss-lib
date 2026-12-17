@@ -11,6 +11,8 @@ import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.MachineTagEventService;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.mdm.DeviceMdmStatuses;
+import com.openframe.data.service.mdm.DiskEncryptionStates;
 import com.openframe.kafka.model.MachinePinotMessage;
 import com.openframe.kafka.producer.retry.OssTenantRetryingKafkaProducer;
 import lombok.RequiredArgsConstructor;
@@ -361,6 +363,8 @@ public class MachineTagEventServiceImpl implements MachineTagEventService {
                 .tagKeyValues(tagKeyValues)
                 .directorySources(directorySourceNames(machine))
                 .directoryUserLink(directoryUserLinkName(machine))
+                .mdmStatus(DeviceMdmStatuses.of(machine).name())
+                .diskEncryptionState(DiskEncryptionStates.of(machine).name())
                 .ingestionTime(System.currentTimeMillis())
                 .build();
     }

@@ -4,7 +4,9 @@ use crate::models::openframe_client_update_message::OpenFrameClientUpdateMessage
 use crate::models::update_state::{UpdatePhase, UpdateState};
 use crate::platform::binary_version;
 use crate::platform::directories::get_update_staging_directory;
-use crate::platform::updater_launcher::{self, EarlyExit, LaunchedUpdater, UpdaterParams};
+use crate::platform::updater_launcher::{
+    self, EarlyExit, EarlyExitCause, LaunchedUpdater, UpdaterParams,
+};
 use crate::service::FULL_SERVICE_NAME;
 use crate::services::agent_work::WindowsRestart;
 use crate::services::github_download_service::GithubDownloadService;
@@ -285,9 +287,12 @@ impl OpenFrameClientUpdateService {
         );
 
         // 2. Download and extract binary using GithubDownloadService
-        let binary_bytes = match self
+        let download = self
             .github_download_service
-            .download_and_extract(download_config)
+            .download_and_extract(download_config);
+        let binary_bytes = match self
+            .tool_run_manager
+            .keep_client_update_pending(download)
             .await
         {
             Ok(bytes) => bytes,
@@ -343,6 +348,7 @@ impl OpenFrameClientUpdateService {
             transcript_path: self
                 .last_known_good_service
                 .new_transcript_path(&update_state.target_version),
+            stop_claim_path: staged_path.with_extension("stop-claim"),
             rollback_only: false,
         };
 
@@ -402,7 +408,14 @@ impl OpenFrameClientUpdateService {
         let this = self.clone();
         tokio::spawn(async move {
             let _guard = guard;
-            if let Ok(Some(early_exit)) = exit_watch.await {
+            if exit_watch.left_running.await.is_ok() {
+                error!(
+                    "Updater for {} is stuck and left running: resuming the tools, but until it exits or the service restarts, client and tool updates are refused and package updates and restarts wait",
+                    target_version
+                );
+                this.resume_tools(&target_version).await;
+            }
+            if let Ok(Some(early_exit)) = exit_watch.exit.await {
                 this.handle_updater_early_exit(early_exit, &staged_path, &target_version)
                     .await;
             }
@@ -416,8 +429,8 @@ impl OpenFrameClientUpdateService {
         staged_path: &Path,
         target_version: &str,
     ) {
-        let EarlyExit { status, output } = early_exit;
-        if status.success() {
+        let EarlyExit { cause, output } = early_exit;
+        if matches!(&cause, EarlyExitCause::Exited(status) if status.success()) {
             warn!(
                 "Updater for {} reported success while this process is still running, leaving the update state to the next boot",
                 target_version
@@ -458,12 +471,9 @@ impl OpenFrameClientUpdateService {
         if !matches!(state.phase, UpdatePhase::Failed | UpdatePhase::RolledBack) {
             state.set_phase(UpdatePhase::Failed);
             state.last_error = Some(if output.is_empty() {
-                format!("updater exited with {} before stopping the service", status)
+                format!("updater {} before stopping the service", cause)
             } else {
-                format!(
-                    "updater exited with {} before stopping the service: {}",
-                    status, output
-                )
+                format!("updater {} before stopping the service: {}", cause, output)
             });
         }
 
@@ -475,9 +485,13 @@ impl OpenFrameClientUpdateService {
         }
 
         self.tool_run_manager.clear_client_update_pending();
+        self.resume_tools(target_version).await;
+    }
+
+    async fn resume_tools(&self, target_version: &str) {
         if let Err(e) = self.tool_run_manager.resume_after_update_failure().await {
             warn!(
-                "Failed to resume tool supervision after the aborted update to {}: {:#}",
+                "Failed to resume tool supervision after the update to {} did not stop the service: {:#}",
                 target_version, e
             );
         }

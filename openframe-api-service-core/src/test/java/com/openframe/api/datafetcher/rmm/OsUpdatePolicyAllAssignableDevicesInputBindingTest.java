@@ -4,6 +4,7 @@ import com.netflix.graphql.dgs.internal.DefaultInputObjectMapper;
 import com.netflix.graphql.dgs.internal.InputObjectMapper;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.rmm.script.OsType;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ class OsUpdatePolicyAllAssignableDevicesInputBindingTest {
     private final InputObjectMapper inputObjectMapper = new DefaultInputObjectMapper();
 
     @Test
-    void allAssignableDevices_filterWithAnMdmStateAndASearch_boundWithTheMdmStateSoTheMapperCanRefuseIt() {
+    void allAssignableDevices_filterWithAnMdmStateAndASearch_boundWithTheMdmState() {
         // setup
         Map<String, Object> filter = Map.of(
                 "statuses", List.of("MANAGED"),
@@ -30,7 +31,7 @@ class OsUpdatePolicyAllAssignableDevicesInputBindingTest {
                 .statuses(List.of(DeviceStatus.MANAGED))
                 .osTypes(List.of(OsType.WINDOWS))
                 .organizationIds(List.of("org-1"))
-                .mdmStatuses(List.of("LOCKED"))
+                .mdmStatuses(List.of(DeviceMdmStatus.LOCKED))
                 .build();
 
         // execution
