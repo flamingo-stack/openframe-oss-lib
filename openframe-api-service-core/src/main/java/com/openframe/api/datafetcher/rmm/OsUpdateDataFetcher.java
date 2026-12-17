@@ -18,6 +18,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
@@ -46,6 +47,7 @@ public class OsUpdateDataFetcher {
 
     private static final String DEVICE_COUNTS_DATA_LOADER = "osUpdateDeviceCountsDataLoader";
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
+    private static final String TENANT_STABILITY_DATA_LOADER = "osUpdateTenantStabilityDataLoader";
 
     private final OsUpdateService osUpdateService;
     private final OsUpdateOnDeviceService osUpdateOnDeviceService;
@@ -122,6 +124,14 @@ public class OsUpdateDataFetcher {
     @DgsData(parentType = "OsUpdate", field = "failedDeviceCount")
     public CompletableFuture<Integer> failedDeviceCount(DgsDataFetchingEnvironment dfe) {
         return loadDeviceCounts(dfe).thenApply(OsUpdateDeviceCounts::getFailedDeviceCount);
+    }
+
+    @DgsData(parentType = "OsUpdate", field = "stability")
+    public CompletableFuture<OsUpdateTenantStability> stability(DgsDataFetchingEnvironment dfe) {
+        OsUpdateResponse osUpdate = dfe.getSource();
+        DataLoader<String, OsUpdateTenantStability> tenantStabilityDataLoader =
+                dfe.getDataLoader(TENANT_STABILITY_DATA_LOADER);
+        return tenantStabilityDataLoader.load(osUpdate.getIdentifier());
     }
 
     @DgsData(parentType = "OsUpdateOnDevice", field = "machine")
