@@ -207,6 +207,10 @@ public enum UnifiedEventType {
     IDENTITY_PROFILE_MARKED_NOT_A_PERSON(Severity.INFO, "Profile marked not a person"),
     IDENTITY_POSSIBLE_DUPLICATE_DISMISSED(Severity.INFO, "Possible duplicate dismissed"),
     IDENTITY_PROFILES_JOINED(Severity.INFO, "Profiles joined"),
+    IDENTITY_DEVICE_PRIMARY_USER_SET(Severity.INFO, "Primary user of a device set"),
+    IDENTITY_DEVICE_PRIMARY_USER_CLEARED(Severity.INFO, "Primary user of a device cleared"),
+    IDENTITY_DEVICE_SPARE_SET(Severity.INFO, "Device marked as spare"),
+    IDENTITY_DEVICE_SPARE_CLEARED(Severity.INFO, "Device marked as not spare"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");
