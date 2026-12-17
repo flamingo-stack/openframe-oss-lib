@@ -2,6 +2,7 @@ package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -9,6 +10,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -43,6 +45,8 @@ public class OsUpdatePolicyValidator {
     private static final String DAYS_AFTER_RELEASE_OUT_OF_RANGE = "must be from 0 up to " + MAX_DAYS_AFTER_RELEASE;
 
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
+    private final WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator;
+    private final TenantIdProvider tenantIdProvider;
 
     public void validate(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
         OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
@@ -58,6 +62,7 @@ public class OsUpdatePolicyValidator {
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
         throwIfNotValid(fieldErrors);
+        validateTicket(osUpdatePolicyInput.getIncidentSettings());
         verifyNoPolicyOfTheSameDevices(osUpdatePolicyInput, otherOsUpdatePolicies);
         verifyNoDeviceOfAnotherPolicy(addedDeviceOsStates, otherOsUpdatePolicies);
         validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates);
@@ -235,6 +240,15 @@ public class OsUpdatePolicyValidator {
             fieldErrors.add(new ValidationException.FieldError(
                     "incidentSettings.createTicket", "must be false when createIncident is false"));
         }
+    }
+
+    private void validateTicket(OsUpdateIncidentSettings osUpdateIncidentSettings) {
+        if (osUpdateIncidentSettings == null) {
+            return;
+        }
+        String tenantId = tenantIdProvider.getTenantId();
+        windowsProfileTicketRuleValidator.validate(tenantId, osUpdateIncidentSettings.getTicketStatusId(),
+                osUpdateIncidentSettings.getTicketAssigneeId());
     }
 
     private void validateMachineIds(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext,

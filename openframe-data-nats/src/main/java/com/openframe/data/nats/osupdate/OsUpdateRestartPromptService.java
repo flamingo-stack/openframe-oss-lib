@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -53,8 +54,11 @@ public class OsUpdateRestartPromptService {
     public void applyRestartStatus(String machineId, OsUpdateRestartStatusMessage osUpdateRestartStatusMessage,
                                    Instant receivedAt) {
         String tenantId = tenantIdProvider.getTenantId();
+        // WARNING: Mongo keeps milliseconds. A status delivered again keeps its NATS time in nanoseconds and would
+        // look newer than the stored one: a second FORCE restart, one more postpone.
+        Instant statusAt = receivedAt.truncatedTo(ChronoUnit.MILLIS);
         deviceOsStateRepository.findByTenantIdAndMachineId(tenantId, machineId).ifPresentOrElse(
-                deviceOsState -> applyRestartStatus(deviceOsState, osUpdateRestartStatusMessage, receivedAt),
+                deviceOsState -> applyRestartStatus(deviceOsState, osUpdateRestartStatusMessage, statusAt),
                 () -> log.warn("OS update restart status of a device with no OS report machineId={}", machineId));
     }
 

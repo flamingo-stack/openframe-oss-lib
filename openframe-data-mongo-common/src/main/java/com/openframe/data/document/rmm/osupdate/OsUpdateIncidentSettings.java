@@ -17,4 +17,10 @@ public class OsUpdateIncidentSettings {
     private OsUpdateIncidentSeverity severity;
 
     private boolean createTicket;
+
+    // Null = the workspace's Tech Required status.
+    private String ticketStatusId;
+
+    // Null = the new ticket is left unassigned.
+    private String ticketAssigneeId;
 }
