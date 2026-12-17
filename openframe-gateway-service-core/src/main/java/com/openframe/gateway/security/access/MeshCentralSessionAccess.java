@@ -39,7 +39,7 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     public Mono<AuthorizationResult> authorize(Mono<Authentication> authentication, AuthorizationContext context) {
         Mono<AuthorizationResult> admin = today.authorize(authentication, context);
         String path = context.getExchange().getRequest().getPath().value();
-        if (mode == AccessMode.OFF || !isMeshCentralSession(path)) {
+        if (!isGatedSession(path)) {
             return admin;
         }
         if (mode == AccessMode.SHADOW) {
@@ -48,6 +48,11 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
         return admin.flatMap(decision -> decision.isGranted()
                 ? sessions.authorize(authentication, context)
                 : Mono.just(decision));
+    }
+
+    /** A MeshCentral session with the mode on: the only requests this manager adds anything to. */
+    private boolean isGatedSession(String path) {
+        return mode != AccessMode.OFF && isMeshCentralSession(path);
     }
 
     /** Logs a caller today's rule admits that the session permission would refuse; never changes the answer. */
@@ -67,13 +72,21 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
      * segment ignores case too, so no spelling of the path skips the check.
      */
     static boolean isMeshCentralSession(String path) {
-        if (path == null || !path.regionMatches(true, 0, TOOLS_SOCKET_PREFIX, 0, TOOLS_SOCKET_PREFIX.length())) {
+        if (!isToolSocket(path)) {
             return false;
         }
         String rest = path.substring(TOOLS_SOCKET_PREFIX.length());
-        int toolEnd = rest.indexOf('/');
-        boolean meshCentral = toolEnd > 0 && MESHCENTRAL_TOOL.equalsIgnoreCase(rest.substring(0, toolEnd));
-        return meshCentral && endsWithRelay(rest);
+        return isMeshCentralTool(rest) && endsWithRelay(rest);
+    }
+
+    private static boolean isToolSocket(String path) {
+        return path != null && path.regionMatches(true, 0, TOOLS_SOCKET_PREFIX, 0, TOOLS_SOCKET_PREFIX.length());
+    }
+
+    /** The first segment of what follows {@code /ws/tools/} names MeshCentral. */
+    private static boolean isMeshCentralTool(String afterPrefix) {
+        int toolEnd = afterPrefix.indexOf('/');
+        return toolEnd > 0 && MESHCENTRAL_TOOL.equalsIgnoreCase(afterPrefix.substring(0, toolEnd));
     }
 
     private static boolean endsWithRelay(String path) {
