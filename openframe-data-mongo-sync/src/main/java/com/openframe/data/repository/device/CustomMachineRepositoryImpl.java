@@ -19,9 +19,7 @@ import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
-import com.openframe.data.service.mdm.DeviceMdmStatuses;
-import com.openframe.data.service.mdm.DiskEncryptionStates;
-import com.openframe.data.service.mdm.WindowsMdmMachines;
+import com.openframe.data.repository.device.mdm.WindowsMdmCriteria;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
@@ -894,12 +892,12 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static void addMdmCriteria(List<Criteria> criteriaList, MachineQueryFilter filter) {
         List<DeviceMdmStatus> mdmStatuses = filter.getMdmStatuses();
         if (!isEmpty(mdmStatuses)) {
-            Criteria[] each = mdmStatuses.stream().map(DeviceMdmStatuses::in).toArray(Criteria[]::new);
+            Criteria[] each = mdmStatuses.stream().map(WindowsMdmCriteria::mdmStatusIn).toArray(Criteria[]::new);
             criteriaList.add(new Criteria().orOperator(each));
         }
         List<DiskEncryptionState> diskEncryptionStates = filter.getDiskEncryptionStates();
         if (!isEmpty(diskEncryptionStates)) {
-            Criteria[] each = diskEncryptionStates.stream().map(DiskEncryptionStates::devicesIn).toArray(Criteria[]::new);
+            Criteria[] each = diskEncryptionStates.stream().map(WindowsMdmCriteria::devicesInDiskEncryption).toArray(Criteria[]::new);
             criteriaList.add(new Criteria().orOperator(each));
         }
     }
@@ -1035,7 +1033,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
 
     @Override
     public long countWindowsInMdm(String tenantId) {
-        Criteria inMdm = WindowsMdmMachines.inMdm(tenantId);
+        Criteria inMdm = WindowsMdmCriteria.inMdm(tenantId);
         return mongoTemplate.count(Query.query(inMdm), Machine.class);
     }
 }

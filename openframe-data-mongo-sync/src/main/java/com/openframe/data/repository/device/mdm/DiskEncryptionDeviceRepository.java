@@ -2,8 +2,6 @@ package com.openframe.data.repository.device.mdm;
 
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.service.mdm.DiskEncryptionStates;
-import com.openframe.data.service.mdm.WindowsMdmMachines;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -60,7 +58,7 @@ public class DiskEncryptionDeviceRepository {
         if (isEmpty(states)) {
             return Map.of();
         }
-        Criteria devices = new Criteria().andOperator(WindowsMdmMachines.inMdm(tenantId), anyOf(states));
+        Criteria devices = new Criteria().andOperator(WindowsMdmCriteria.inMdm(tenantId), anyOf(states));
         Aggregation counts = newAggregation(match(devices), group(ORGANIZATION_ID).count().as(COUNT));
         List<Document> rows = mongoTemplate.aggregate(counts, Machine.class, Document.class).getMappedResults();
         Map<String, Integer> byOrganization = new HashMap<>();
@@ -72,12 +70,12 @@ public class DiskEncryptionDeviceRepository {
 
     private static Criteria devices(String tenantId, Collection<String> organizationIds,
                                     Collection<DiskEncryptionState> states) {
-        return new Criteria().andOperator(WindowsMdmMachines.inMdm(tenantId),
+        return new Criteria().andOperator(WindowsMdmCriteria.inMdm(tenantId),
                 Criteria.where(ORGANIZATION_ID).in(organizationIds), anyOf(states));
     }
 
     private static Criteria anyOf(Collection<DiskEncryptionState> states) {
-        Criteria[] each = states.stream().map(DiskEncryptionStates::in).toArray(Criteria[]::new);
+        Criteria[] each = states.stream().map(WindowsMdmCriteria::diskEncryptionIn).toArray(Criteria[]::new);
         return new Criteria().orOperator(each);
     }
 }
