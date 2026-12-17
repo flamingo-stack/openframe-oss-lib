@@ -64,7 +64,7 @@ public class AccessDataFetcher {
     @DgsQuery
     @RequiresPermission(Permissions.USERS_AND_ROLES_VIEW)
     public RoleView role(@InputArgument @NotBlank String id) {
-        return roleService.findRole(id).orElse(null);
+        return roleService.requireRole(id);
     }
 
     @DgsQuery

@@ -88,11 +88,6 @@ public class RoleService {
     private final ObjectProvider<AccessCacheInvalidation> cacheInvalidation;
     private final ObjectProvider<RoleChangeListener> roleChangeListeners;
 
-    /** The name shown for a built-in role id; null for a custom role id. */
-    public static String builtInName(String roleId) {
-        return BuiltInRole.byId(roleId).map(BUILT_IN_NAMES::get).orElse(null);
-    }
-
     /**
      * The roles of the tenant: the four built-in ones, then the custom ones by name. With the roles flag off,
      * only Owner and Admin.
@@ -113,8 +108,17 @@ public class RoleService {
         return roles;
     }
 
+    /**
+     * One role by id.
+     *
+     * @throws RoleNotFoundException for an unknown id, or a role below Admin while the roles flag is off
+     */
+    public RoleView requireRole(String roleId) {
+        return findOffered(roleId).orElseThrow(() -> new RoleNotFoundException(roleId));
+    }
+
     /** One role by id; empty for an unknown id, or a role below Admin while the roles flag is off. */
-    public Optional<RoleView> findRole(String roleId) {
+    private Optional<RoleView> findOffered(String roleId) {
         if (!StringUtils.hasText(roleId)) {
             return Optional.empty();
         }
@@ -126,11 +130,6 @@ public class RoleService {
             return Optional.empty();
         }
         return storedRoles.byId(tenantIdProvider.getTenantId(), roleId).map(this::customView);
-    }
-
-    /** One role by id, or {@link RoleNotFoundException}. */
-    public RoleView requireRole(String roleId) {
-        return findRole(roleId).orElseThrow(() -> new RoleNotFoundException(roleId));
     }
 
     /** Who holds a role: active people, open invitations and API keys. */

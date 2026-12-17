@@ -126,8 +126,9 @@ class RoleServiceTest {
         void technicianWhileRolesOff_notFound() {
             when(rolesFeature.isEnabled()).thenReturn(false);
 
-            assertThat(service.findRole("TECHNICIAN")).isEmpty();
-            assertThat(service.findRole("ADMIN")).isPresent();
+            assertThat(catchThrowableOfType(RoleNotFoundException.class, () -> service.requireRole("TECHNICIAN")))
+                    .isNotNull();
+            assertThat(service.requireRole("ADMIN").name()).isEqualTo("Admin");
         }
 
         @Test
@@ -135,7 +136,8 @@ class RoleServiceTest {
             Role override = override(BuiltInRole.TECHNICIAN, Map.of());
             when(roleRepository.findByTenantIdAndId(TENANT, override.getId())).thenReturn(Optional.of(override));
 
-            assertThat(service.findRole(override.getId())).isEmpty();
+            assertThat(catchThrowableOfType(RoleNotFoundException.class, () -> service.requireRole(override.getId())))
+                    .isNotNull();
         }
 
         @Test
@@ -392,9 +394,14 @@ class RoleServiceTest {
     }
 
     @Test
-    void builtInName_customIdIsNull() {
-        assertThat(RoleService.builtInName("READ_ONLY")).isEqualTo("Read-only");
-        assertThat(RoleService.builtInName(CUSTOM_ID)).isNull();
+    void customRoleOfAnotherTenant_notFound() {
+        when(roleRepository.findByTenantIdAndId("tenant-2", CUSTOM_ID))
+                .thenReturn(Optional.of(custom("Helpdesk", Map.of())));
+
+        assertThat(catchThrowableOfType(RoleNotFoundException.class, () -> service.requireRole(CUSTOM_ID)))
+                .isNotNull();
+        assertThat(catchThrowableOfType(RoleNotFoundException.class, () -> service.deleteRole(CUSTOM_ID)))
+                .isNotNull();
     }
 
     private static CreateRoleCommand command(String name, String template, AccessLevels levels) {

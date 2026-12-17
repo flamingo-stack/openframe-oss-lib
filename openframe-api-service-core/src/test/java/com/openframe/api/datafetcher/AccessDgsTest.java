@@ -10,7 +10,10 @@ import com.openframe.api.dto.access.CreateRoleCommand;
 import com.openframe.api.dto.access.RoleHolders;
 import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.exception.GraphQLExceptionHandler;
+import com.openframe.api.exception.GrantNotAllowedException;
 import com.openframe.api.exception.LevelDependencyException;
+import com.openframe.api.exception.RoleNotFoundException;
+import com.openframe.api.security.GrantRefusal;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.security.GrantRules;
 import com.openframe.api.service.access.CustomerScopeService;
@@ -133,6 +136,27 @@ class AccessDgsTest {
         assertThat(extensions).containsEntry("code", "LEVEL_DEPENDENCY");
         assertThat(extensions.get("dependencies")).isEqualTo(List.of(Map.of("area", "SCRIPT_RUNS", "level", "MANAGE",
                 "requiredArea", "DEVICES", "requiredLevel", "VIEW")));
+    }
+
+    @Test
+    void role_unknownId_roleNotFound() {
+        when(roleService.requireRole("nope")).thenThrow(new RoleNotFoundException("nope"));
+
+        ExecutionResult result = queryExecutor.execute("{ role(id: \"nope\") { id } }");
+
+        assertThat(result.getErrors().getFirst().getExtensions()).containsEntry("code", "ROLE_NOT_FOUND");
+    }
+
+    @Test
+    void grantRefusal_grantNotAllowedWithTheReason() {
+        when(roleService.createRole(any())).thenThrow(new GrantNotAllowedException(GrantRefusal.ROLE_ABOVE_YOURS));
+
+        ExecutionResult result = queryExecutor.execute("""
+                mutation { createRole(input: {name: "x", levels: []}) { role { id } } }
+                """);
+
+        assertThat(result.getErrors().getFirst().getExtensions()).containsEntry("code", "GRANT_NOT_ALLOWED")
+                .containsEntry("reason", "ROLE_ABOVE_YOURS").containsKey("timestamp");
     }
 
     @SpringBootConfiguration
