@@ -146,6 +146,19 @@ class TicketRequesterRepositoryIT {
     }
 
     @Test
+    void keepRemovedRequester_phoneGoneSinceTheFirstTry_oldPhoneDropped() {
+        // setup
+        Ticket ticket = saved(KEPT, TECHNICIAN_PICK);
+        ticketRepository.keepRemovedRequester(List.of(KEPT), "Annie Lee", "+1 555 0100");
+
+        // execution
+        ticketRepository.keepRemovedRequester(List.of(KEPT), "Annie Lee", null);
+
+        // verifications
+        assertThat(stored(ticket).getRequesterPerson()).isEqualTo(removed(KEPT, TECHNICIAN_PICK, null));
+    }
+
+    @Test
     void countByRequesters_severalIds_theirTicketsOnly() {
         // setup
         saved(FOLDED, EMAIL_SENDER);

@@ -746,7 +746,9 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     @Override
     public long keepRemovedRequester(Collection<String> profileIds, String name, String phone) {
         Update kept = new Update().set(FIELD_REQUESTER_NAME, name);
-        if (phone != null) {
+        if (phone == null) {
+            kept.unset(FIELD_REQUESTER_PHONE);
+        } else {
             kept.set(FIELD_REQUESTER_PHONE, phone);
         }
         return updateTicketsOfRequesters(profileIds, kept);
