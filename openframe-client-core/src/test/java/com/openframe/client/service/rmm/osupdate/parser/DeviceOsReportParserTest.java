@@ -230,6 +230,7 @@ class DeviceOsReportParserTest {
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
                 .canRequestUserInput(false)
+                .eulaAccepted(true)
                 .firstSeenAt(RECEIVED_AT)
                 .build();
         DeviceOsPendingUpdate expectedPendingUpdate = DeviceOsPendingUpdate.builder()

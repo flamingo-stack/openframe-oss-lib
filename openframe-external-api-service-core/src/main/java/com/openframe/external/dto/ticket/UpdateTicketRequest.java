@@ -24,6 +24,9 @@ public record UpdateTicketRequest(
         @Schema(description = "User ID to assign the ticket to")
         String assigneeId,
 
+        @Schema(description = "Id of the person who raised the ticket; must be at the ticket's customer")
+        String requesterId,
+
         @Size(max = 20)
         @Schema(description = "Full set of tag ids; replaces the current tags when present")
         List<String> tagIds

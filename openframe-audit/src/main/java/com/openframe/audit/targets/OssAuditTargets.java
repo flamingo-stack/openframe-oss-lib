@@ -62,7 +62,8 @@ public class OssAuditTargets implements AuditTargetProvider {
                 AuditTarget.of(TICKET, Ticket.class, OssAuditTargets::ticketName)
                         .withOrganizationId(Ticket::getOrganizationId)
                         .withDeviceId(Ticket::getDeviceId)
-                        .withIgnoredFields(Set.of("lastActivityAt", "awaitingClientSince", "hasPendingApproval")),
+                        .withIgnoredFields(Set.of("lastActivityAt", "awaitingClientSince", "hasPendingApproval"))
+                        .withMaskedFields(Set.of("requesterPerson.name", "requesterPerson.phone")),
                 AuditTarget.of(DEVICE, Machine.class, Machine::deviceName)
                         .withIdField("machineId")
                         .withOrganizationId(Machine::getOrganizationId)

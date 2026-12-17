@@ -103,6 +103,39 @@ class StoredOsUpdateRefresherTest {
     }
 
     @Test
+    void refresh_eulaAcceptedOnTheDeviceSinceTheLastReport_storedAsAcceptedAndChanged() {
+        // setup
+        OsUpdate stored = osUpdate(List.of(SECURITY_UPDATES_CATEGORY_ID), OsUpdateType.SOFTWARE,
+                OsUpdateClassification.SECURITY);
+        stored.setEulaAccepted(false);
+        OsUpdate reported = osUpdate(List.of(SECURITY_UPDATES_CATEGORY_ID), OsUpdateType.SOFTWARE, null);
+        reported.setEulaAccepted(true);
+
+        // execution
+        boolean changed = refresher.refresh(stored, reported);
+
+        // verifications
+        assertThat(changed).isTrue();
+        assertThat(stored.getEulaAccepted()).isTrue();
+    }
+
+    @Test
+    void refresh_reportOfAnAgentThatSendsNoEulaAccepted_storedValueKeptAndUnchanged() {
+        // setup
+        OsUpdate stored = osUpdate(List.of(SECURITY_UPDATES_CATEGORY_ID), OsUpdateType.SOFTWARE,
+                OsUpdateClassification.SECURITY);
+        stored.setEulaAccepted(false);
+        OsUpdate reported = osUpdate(List.of(SECURITY_UPDATES_CATEGORY_ID), OsUpdateType.SOFTWARE, null);
+
+        // execution
+        boolean changed = refresher.refresh(stored, reported);
+
+        // verifications
+        assertThat(changed).isFalse();
+        assertThat(stored.getEulaAccepted()).isFalse();
+    }
+
+    @Test
     void refresh_storedCategoryIdsNull_filledInFromTheReport() {
         // setup
         OsUpdate stored = osUpdate(null, OsUpdateType.SOFTWARE, OsUpdateClassification.OTHER);

@@ -9,6 +9,7 @@ import com.openframe.data.repository.cursor.KeysetCursor;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,6 +57,12 @@ public interface TicketRepositoryOperations {
     long updateOrganizationName(String organizationId, String organizationName);
 
     long updateDeviceHostname(String deviceId, String deviceHostname);
+
+    long moveRequester(Collection<String> fromProfileIds, String toProfileId);
+
+    long keepRemovedRequester(Collection<String> profileIds, String name, String phone);
+
+    long countByRequesters(Collection<String> profileIds);
 
     void updatePendingApproval(String ticketId, boolean pending);
 

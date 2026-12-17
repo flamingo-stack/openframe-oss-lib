@@ -46,7 +46,8 @@ class TicketIndexesIT extends BaseMongoIntegrationTest {
                 "status_kind",
                 "status_id_order",
                 "tenant_status_activity",
-                "tenant_creation_source");
+                "tenant_creation_source",
+                "tenant_requester_profile");
 
         IndexInfo creationSource = byName.get("tenant_creation_source");
         assertThat(creationSource.isUnique()).isFalse();

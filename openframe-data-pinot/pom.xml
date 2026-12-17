@@ -77,6 +77,17 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- Google ID token for the broker's Authorization header -->
+        <dependency>
+            <groupId>com.google.auth</groupId>
+            <artifactId>google-auth-library-oauth2-http</artifactId>
+        </dependency>
+        <!-- Not used directly: named here so that an application gets it at the version of the one above, and not at the
+             older one google-cloud-storage asks for. The two fail at runtime when they differ. -->
+        <dependency>
+            <groupId>com.google.auth</groupId>
+            <artifactId>google-auth-library-credentials</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.openframe.oss</groupId>
             <artifactId>openframe-data-mongo-sync</artifactId>

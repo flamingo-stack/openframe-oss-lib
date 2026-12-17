@@ -10,6 +10,7 @@ import com.openframe.api.dataloader.MachineDataLoader;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
 import com.openframe.api.service.TagService;
@@ -35,6 +36,7 @@ import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
 import com.openframe.delivery.track.DeliveryTracker;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import com.openframe.publishing.transaction.MongoTransactionRunner;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -85,6 +87,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         includeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = OsUpdateComponentFilter.class))
 @Import({
         DeviceDataFetcher.class,
+        WindowsMdmProfilesFlag.class,
         MachineDataLoader.class,
         DeviceService.class,
         CursorPageAssembler.class,
@@ -115,6 +118,11 @@ public class DeviceOsReadTestApplication {
         Mockito.when(scheduleMutationTransaction.run(Mockito.any())).thenAnswer(invocation ->
                 invocation.<MongoTransactionRunner.Transaction<Object>>getArgument(0).execute());
         return scheduleMutationTransaction;
+    }
+
+    @Bean
+    WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator() {
+        return Mockito.mock(WindowsProfileTicketRuleValidator.class);
     }
 
     @Bean

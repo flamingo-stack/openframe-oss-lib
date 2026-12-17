@@ -22,13 +22,15 @@ public class WindowsProfileTicketRuleValidator {
     private final UserRepository users;
 
     public void validate(String tenant, MdmProfileIncidentRule rule) {
-        String statusId = rule.ticketStatusId();
+        validate(tenant, rule.ticketStatusId(), rule.ticketAssigneeId());
+    }
+
+    public void validate(String tenant, String statusId, String assigneeId) {
         if (statusId != null && ticketStatuses.findById(statusId)
                 .filter(status -> tenant.equals(status.getTenantId()) && ALLOWED_STATUSES.contains(status.getKind()))
                 .isEmpty()) {
             throw new BadRequestException("Choose an open ticket status from this workspace");
         }
-        String assigneeId = rule.ticketAssigneeId();
         if (assigneeId != null && users.findById(assigneeId)
                 .filter(user -> tenant.equals(user.getTenantId()) && user.getStatus() == UserStatus.ACTIVE)
                 .filter(user -> UserRole.effective(user.getRoles()).contains(UserRole.ADMIN))

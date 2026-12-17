@@ -172,7 +172,14 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
 
     if (isLoading) {
       return (
-        <div ref={ref} aria-hidden className={cn(MODEL_DISPLAY_ROW_CLASS, className)} {...props}>
+        <div
+          ref={ref}
+          aria-hidden
+          // With a menu the loaded row is the menu's 24px trigger, taller than the name's line: the skeleton holds
+          // that height, so the composer under it does not grow when the model lands.
+          className={cn(MODEL_DISPLAY_ROW_CLASS, modelMenu && 'min-h-6', className)}
+          {...props}
+        >
           {icon && (
             <span className={PROVIDER_ICON_BOX_CLASS}>
               <MediaSkeleton.Icon size="sm" />

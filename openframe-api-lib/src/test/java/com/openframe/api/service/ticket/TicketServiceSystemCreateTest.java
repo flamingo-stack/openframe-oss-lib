@@ -10,6 +10,8 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
 import com.openframe.data.document.ticket.EmailTicketOwner;
+import com.openframe.data.document.ticket.RequesterPerson;
+import com.openframe.data.document.ticket.RequesterSource;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketEmailOrigin;
@@ -89,6 +91,7 @@ class TicketServiceSystemCreateTest {
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
     @Mock private TicketEventListener listener;
+    @Mock private TicketRequesters ticketRequesters;
 
     @Captor private ArgumentCaptor<Ticket> ticketCaptor;
 
@@ -102,7 +105,8 @@ class TicketServiceSystemCreateTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(listener),
-                mock(AuditedMethodRunner.class), mock(AuditRecorder.class));
+                mock(AuditedMethodRunner.class), mock(AuditRecorder.class),
+                ticketRequesters);
         emailOrigin = TicketEmailOrigin.builder()
                 .mailboxId(MAILBOX_ID)
                 .mailboxAddress(MAILBOX_ADDRESS)
@@ -356,6 +360,31 @@ class TicketServiceSystemCreateTest {
         // verifications
         verify(listener).onTicketCreatedBySystem(result);
         verifyNoMoreInteractions(listener);
+    }
+
+    @Test
+    void createSystemTicket_emailCommand_personAskedForTheFinalCustomerBeforeTheSave() {
+        // setup
+        stubCommon();
+        when(organizationRepository.findByOrganizationId(ORGANIZATION_ID))
+                .thenReturn(Optional.of(organization(OrganizationStatus.ACTIVE)));
+        RequesterPerson sender = RequesterPerson.of("profile-ada", RequesterSource.EMAIL_SENDER);
+        doAnswer(invocation -> {
+            Ticket ticket = invocation.getArgument(0);
+            assertThat(ticket.getOrganizationId()).isEqualTo(ORGANIZATION_ID);
+            ticket.setRequesterPerson(sender);
+            return null;
+        }).when(ticketRequesters).fillFromEmail(any(Ticket.class));
+        SystemTicketCommand command = emailCommand().organizationId(ORGANIZATION_ID).build();
+
+        // execution
+        service.createSystemTicket(command);
+
+        // verifications
+        verify(ticketRepository).save(ticketCaptor.capture());
+        assertThat(ticketCaptor.getValue())
+                .extracting(Ticket::getRequesterPerson, Ticket::getRequester)
+                .containsExactly(sender, requester);
     }
 
     private void stubCommon() {

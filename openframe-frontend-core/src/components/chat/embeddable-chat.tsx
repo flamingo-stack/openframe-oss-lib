@@ -460,6 +460,9 @@ export interface EmbeddableChatProps {
   modelTooltip?: string;
   /** The model is picked from the composer: its model name opens this menu. */
   composerModelMenu?: ModelDisplayProps['modelMenu'];
+  /** The chat's model is not known yet (e.g. the host still reads it): the model row draws its skeleton, at the
+   *  height it will have, instead of a fallback name. */
+  modelLoading?: boolean;
   /** The composer's own ⋯ menu, at the end of its input row (e.g. "Compact
    *  Chat Memory", disabled when there is nothing to compact). */
   composerMenuItems?: ActionsMenuItem[];
@@ -794,6 +797,7 @@ function EmbeddableChatInner({
   onModelClick,
   modelTooltip,
   composerModelMenu,
+  modelLoading = false,
   composerMenuItems,
   composerFooterActions,
   composerContextLeading,
@@ -2506,6 +2510,7 @@ function EmbeddableChatInner({
               onModelClick,
               modelTooltip,
               modelMenu: composerModelMenu,
+              loading: modelLoading,
             }
           : undefined
       }

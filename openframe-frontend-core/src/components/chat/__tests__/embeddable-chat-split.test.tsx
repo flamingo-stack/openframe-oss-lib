@@ -371,6 +371,16 @@ describe('EmbeddableChat: the model row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Claude Opus' }));
     expect(onModelClick).toHaveBeenCalledTimes(1);
   });
+
+  it('draws its skeleton, no name, while the host reads the model (modelLoading)', () => {
+    renderChat(createState({ currentModelLabel: null }), {
+      threadContainer: null,
+      modelLoading: true,
+      composerModelMenu: { disabled: true, groups: [] },
+    });
+    expect(screen.queryByText('Claude')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Claude' })).not.toBeInTheDocument();
+  });
 });
 
 describe('EmbeddableChat renameMode="inline"', () => {
