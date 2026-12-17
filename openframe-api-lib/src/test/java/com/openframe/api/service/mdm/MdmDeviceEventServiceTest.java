@@ -101,6 +101,31 @@ class MdmDeviceEventServiceTest {
     }
 
     @Test
+    void events_exactlyAPageOfEvents_givesThemAllAndSaysThereIsNoMore() {
+        // setup
+        when(mdmDeviceEventRepository.findByMachineId(eq(MACHINE_ID), any(Pageable.class))).thenReturn(List.of(
+                entry("evt-2", MdmDeviceEventType.LOCKED, AT.plusSeconds(60), null),
+                entry("evt-1", MdmDeviceEventType.LOCK_SENT, AT, null)));
+
+        // execution
+        GenericQueryResult<MdmDeviceEvent> result = service.events(MACHINE_ID, criteria(2, null));
+
+        // verifications
+        assertThat(result.getItems()).extracting(MdmDeviceEvent::getId).containsExactly("evt-2", "evt-1");
+        assertThat(result.getPageInfo().isHasNextPage()).isFalse();
+    }
+
+    @Test
+    void events_backwardPage_isRefusedWithoutReadingEvents() {
+        // setup
+        CursorPaginationCriteria backward = CursorPaginationCriteria.builder().limit(2).cursor("evt-2").backward(true).build();
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.events(MACHINE_ID, backward)).isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(mdmDeviceEventRepository);
+    }
+
+    @Test
     void events_afterACursor_continuesFromThatEvent() {
         // setup
         MdmDeviceEventEntry cursor = entry("evt-2", MdmDeviceEventType.LOCKED, AT.plusSeconds(60), null);

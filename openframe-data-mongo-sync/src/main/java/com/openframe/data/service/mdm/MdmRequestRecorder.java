@@ -36,9 +36,10 @@ public abstract class MdmRequestRecorder<R extends MdmRequest> {
         MachineWriteResult started = machineWriter.update(machineId, fields.requestable(stillInFlightSince), update)
                 .orElseThrow(() -> new ConflictException(
                         "The device has changed or its " + fields.name() + " was requested less than a minute ago"));
-        String tenantId = started.after().getTenantId();
-        recordStep(tenantId, machineId, request, fields.sent(), request.getRequestedAt(), request.getRequestedBy(),
-                sentDetail(request));
+        MdmDeviceEventEntry sent = event(fields.sent(), request.getRequestedAt());
+        sent.setByUserId(request.getRequestedBy());
+        sentDetail(request).ifPresent(sent::setDetail);
+        record(sent, started.after().getTenantId(), machineId, request);
         return started;
     }
 
@@ -57,8 +58,8 @@ public abstract class MdmRequestRecorder<R extends MdmRequest> {
 
     protected abstract R requestOf(Machine machine);
 
-    protected String sentDetail(R request) {
-        return null;
+    protected Optional<String> sentDetail(R request) {
+        return Optional.empty();
     }
 
     protected Criteria requestedBy(Instant answeredAt) {
@@ -66,29 +67,34 @@ public abstract class MdmRequestRecorder<R extends MdmRequest> {
     }
 
     protected boolean answer(String tenantId, String machineId, Criteria request, MachineUpdate update,
-                             MdmDeviceEventType step, Instant at, String detail) {
-        Criteria tenant = Criteria.where(TENANT_ID_FIELD).is(tenantId);
-        Criteria guard = new Criteria().andOperator(tenant, request);
-        Optional<MachineWriteResult> written = machineWriter.update(machineId, guard, update);
-        if (written.isEmpty()) {
-            return false;
-        }
-        R answered = requestOf(written.get().before());
-        recordStep(tenantId, machineId, answered, step, at, null, detail);
-        return true;
+                             MdmDeviceEventType step, Instant at) {
+        return answer(tenantId, machineId, request, update, event(step, at));
     }
 
-    private void recordStep(String tenantId, String machineId, R request, MdmDeviceEventType step, Instant at,
-                            String byUserId, String detail) {
-        MdmDeviceEventEntry event = MdmDeviceEventEntry.builder()
-                .id(requestStepId(request.getRequestId(), step))
-                .tenantId(tenantId)
-                .machineId(machineId)
-                .type(step)
-                .at(at)
-                .byUserId(byUserId)
-                .detail(detail)
-                .build();
+    protected boolean answer(String tenantId, String machineId, Criteria request, MachineUpdate update,
+                             MdmDeviceEventType step, Instant at, String detail) {
+        MdmDeviceEventEntry event = event(step, at);
+        event.setDetail(detail);
+        return answer(tenantId, machineId, request, update, event);
+    }
+
+    private boolean answer(String tenantId, String machineId, Criteria request, MachineUpdate update,
+                           MdmDeviceEventEntry event) {
+        Criteria guard = new Criteria().andOperator(Criteria.where(TENANT_ID_FIELD).is(tenantId), request);
+        return machineWriter.update(machineId, guard, update)
+                .map(written -> record(event, tenantId, machineId, requestOf(written.before())))
+                .orElse(false);
+    }
+
+    private static MdmDeviceEventEntry event(MdmDeviceEventType step, Instant at) {
+        return MdmDeviceEventEntry.builder().type(step).at(at).build();
+    }
+
+    private boolean record(MdmDeviceEventEntry event, String tenantId, String machineId, R request) {
+        event.setId(requestStepId(request.getRequestId(), event.getType()));
+        event.setTenantId(tenantId);
+        event.setMachineId(machineId);
         eventRecorder.record(event);
+        return true;
     }
 }

@@ -18,8 +18,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
@@ -62,16 +60,6 @@ public class MachineMdmDataFetcher {
             return CompletableFuture.completedFuture(null);
         }
         DataLoader<String, UserResponse> users = dfe.getDataLoader(USER_DATA_LOADER);
-        return users.load(viewedBy).thenApply(MachineMdmDataFetcher::nameOf);
-    }
-
-    private static String nameOf(UserResponse user) {
-        if (user == null) {
-            return null;
-        }
-        String name = Stream.of(user.getFirstName(), user.getLastName())
-                .filter(part -> part != null && !part.isBlank())
-                .collect(Collectors.joining(" "));
-        return name.isEmpty() ? user.getEmail() : name;
+        return users.load(viewedBy).thenApply(user -> user == null ? null : user.nameOrEmail());
     }
 }

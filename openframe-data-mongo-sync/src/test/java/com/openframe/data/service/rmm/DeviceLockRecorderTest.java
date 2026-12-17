@@ -54,13 +54,15 @@ class DeviceLockRecorderTest {
     void recordRequested_lockStored_recordsThatItWasSentWithItsMessage() {
         // setup
         DeviceLock lock = lock(DeviceLockState.LOCK_PENDING);
+        MachineWriteResult written = new MachineWriteResult(machine(null), machine(lock));
         when(machineWriter.update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class)))
-                .thenReturn(Optional.of(new MachineWriteResult(machine(null), machine(lock))));
+                .thenReturn(Optional.of(written));
 
         // execution
-        recorder.recordRequested(MACHINE_ID, lock, REQUESTED_AT.minusSeconds(60));
+        MachineWriteResult started = recorder.recordRequested(MACHINE_ID, lock, REQUESTED_AT.minusSeconds(60));
 
         // verifications
+        assertThat(started).isSameAs(written);
         verify(eventRecorder).record(recorded.capture());
         MdmDeviceEventEntry event = recorded.getValue();
         assertThat(event.getId()).isEqualTo("lock-1:LOCK_SENT");
