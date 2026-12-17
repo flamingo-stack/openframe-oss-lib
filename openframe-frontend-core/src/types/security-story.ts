@@ -262,7 +262,14 @@ export interface SecurityStoryCveListing {
   dueDate: string | null;
   /** Whether ransomware gangs are known to use it: true known, false not known, null when the list does not say. */
   ransomware: boolean | null;
+  /** The entry's status on the list now: `listed`, or `removed` when the list no longer has it (it is kept, never deleted). */
+  status: SecurityStoryListingStatus;
+  /** When we saw the list drop it; null while it is listed. */
+  removedAt: string | null;
 }
+
+/** A listing's status on its list: still on it, or removed by the list's keeper. */
+export type SecurityStoryListingStatus = 'listed' | 'removed';
 
 /** A CVSS version a score was computed under, newest first in `SECURITY_STORY_CVSS_VERSIONS`. */
 export type SecurityStoryCvssVersion = '4.0' | '3.1' | '3.0' | '2.0';
@@ -313,6 +320,8 @@ export interface SecurityStoryCveReference {
 
 /** What a CVE's public record (cve.org, CVE JSON 5) says about it: what the CVE Program publishes and NVD republishes. */
 export interface SecurityStoryCveRecord {
+  /** The record's state: `published`, or `rejected` (the number was withdrawn; the record then holds only why). */
+  state: 'published' | 'rejected';
   /** When the CVE was published. */
   publishedAt: string | null;
   /** When the record last changed. */
@@ -329,6 +338,20 @@ export interface SecurityStoryCveRecord {
   affected: SecurityStoryCveAffected[];
   /** The record's links, the maker's advisories first. */
   references: SecurityStoryCveReference[];
+}
+
+/** NVD's analysis status of a CVE, as NVD names it (`Awaiting Analysis`, `Undergoing Analysis`, `Analyzed`, ...). */
+export type SecurityStoryNvdStatus = string;
+
+/** What NVD adds to a CVE's record: its analysis status, and its own CVSS scores and weaknesses when it has analysed it. */
+export interface SecurityStoryCveNvd {
+  status: SecurityStoryNvdStatus;
+  /** When NVD last changed its entry. */
+  lastModified: string | null;
+  /** NVD's own scores (source `NVD`), never the assigner's it republishes. */
+  cvss: SecurityStoryCvss[];
+  /** NVD's own weaknesses. */
+  weaknesses: Array<{ id: string; name: string | null }>;
 }
 
 /** FIRST's EPSS for a CVE: the chance it is used in attacks in the next 30 days. */
@@ -359,6 +382,8 @@ export interface SecurityStoryCve {
   record: SecurityStoryCveRecord | null;
   /** Its EPSS; null when FIRST has not scored it. */
   epss: SecurityStoryCveEpss | null;
+  /** Its NVD entry; null until it is read, or when NVD has none. */
+  nvd: SecurityStoryCveNvd | null;
 }
 
 /** The document type a story is, in every registry (cards, routes, chat). */

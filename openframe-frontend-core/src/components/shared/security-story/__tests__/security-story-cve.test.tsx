@@ -73,8 +73,11 @@ const LISTING = {
   url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=CVE-2025-53770',
   dueDate: '2025-07-21',
   ransomware: true,
+  status: 'listed' as const,
+  removedAt: null,
 };
 const RECORD: SecurityStoryCveRecord = {
+  state: 'published',
   publishedAt: '2025-07-20T01:00:00.000Z',
   updatedAt: '2025-07-22T01:00:00.000Z',
   assigner: 'microsoft',
@@ -111,6 +114,7 @@ const CVE_PAGE: SecurityStoryCve = {
   inRecap: [STORY_FIXTURE.id],
   record: RECORD,
   epss: { score: 0.86, percentile: 0.993, date: '2025-07-23' },
+  nvd: null,
 };
 
 describe('a CVE page in words', () => {
@@ -273,6 +277,41 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getByText(CVE_NO_STORY_LINE)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'recap' })).toBeNull();
     expect(screen.queryByText(/0 stories/)).toBeNull();
+  });
+
+  it('keeps a listing its list removed, says so, and no longer counts it as attacks', () => {
+    const removed = { ...LISTING, status: 'removed' as const, removedAt: '2025-08-01T00:00:00.000Z' };
+    const record = { ...RECORD, ssvc: null };
+    render(<SecurityStoryCvePage initialData={{ ...CVE_PAGE, listings: [removed], record }} />);
+    expect(screen.getByText('Not known')).toBeInTheDocument();
+    expect(screen.getByText('CISA removed it from its list on Aug 1, 2025')).toBeInTheDocument();
+    expect(screen.getByText(/, removed Aug 1, 2025/)).toBeInTheDocument();
+    expect(screen.queryByText('Fix deadline')).toBeNull();
+  });
+
+  it("leads with NVD's own score when the record has none, and shows each source's status", () => {
+    const nvd = {
+      status: 'Analyzed',
+      lastModified: '2025-07-25T00:00:00.000',
+      cvss: [{ version: '3.1' as const, score: 7.5, severity: 'HIGH', vector: null, source: 'NVD', byAssigner: false }],
+      weaknesses: [{ id: 'CWE-20', name: null }],
+    };
+    render(<SecurityStoryCvePage initialData={{ ...CVE_PAGE, record: { ...RECORD, cvss: [] }, nvd }} />);
+    expect(screen.getByText('7.5 of 10')).toBeInTheDocument();
+    expect(screen.getByText('Scored by NVD')).toBeInTheDocument();
+    expect(screen.getByText('High 7.5')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Analyzed' })).toHaveAttribute(
+      'href',
+      'https://nvd.nist.gov/vuln/detail/CVE-2025-53770',
+    );
+    expect(screen.getByText('Published')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CWE-20' })).toBeInTheDocument();
+  });
+
+  it('says a rejected CVE names no flaw', () => {
+    expect(cvePageSubtitle({ ...CVE_PAGE, record: { ...RECORD, state: 'rejected' } })).toBe(
+      'This CVE number was rejected: it was withdrawn and names no security flaw.',
+    );
   });
 
   it('says nothing of a recap on a host that has none', () => {
