@@ -25,6 +25,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toList;
+
 /** Creates and updates each recipient's inbox state. */
 @Slf4j
 @Service
@@ -154,10 +158,11 @@ public class NotificationReadStateService {
         }
         List<String> rowIds = unreadRows.stream().map(NotificationReadState::getId).toList();
         long flipped = repository.markRowsAsRead(tenantId, rowIds);
-        for (NotificationReadState row : unreadRows) {
-            publish(row.getRecipientId(), row.getRecipientType(),
-                    List.of(row.getNotificationId()), NotificationReadEvent.Transition.READ);
-        }
+        Map<Recipient, List<String>> notificationIdsByRecipient = unreadRows.stream()
+                .collect(groupingBy(row -> new Recipient(row.getRecipientId(), row.getRecipientType()),
+                        mapping(NotificationReadState::getNotificationId, toList())));
+        notificationIdsByRecipient.forEach((recipient, notificationIds) ->
+                publish(recipient.id(), recipient.type(), notificationIds, NotificationReadEvent.Transition.READ));
         return flipped;
     }
 
@@ -271,5 +276,8 @@ public class NotificationReadStateService {
 
     private static List<String> notificationIds(List<NotificationReadState> rows) {
         return rows.stream().map(NotificationReadState::getNotificationId).toList();
+    }
+
+    private record Recipient(String id, RecipientType type) {
     }
 }

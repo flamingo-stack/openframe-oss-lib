@@ -329,7 +329,7 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    @DisplayName("Given an insight's notifications unread for two users, read by one and archived for a machine, plus a second and a third insight and another tenant, when markEntitiesAsReadForAllRecipients runs for the first two, then only their UNREAD rows turn READ and only those rows get an event")
+    @DisplayName("Given an insight's notifications unread for two users, read by one and archived for a machine, plus a second and a third insight and another tenant, when markEntitiesAsReadForAllRecipients runs for the first two, then only their UNREAD rows turn READ and each of the two users gets one event")
     void mark_entities_as_read_for_all_recipients_reads_only_unread_rows_on_the_entities() {
         NotificationEntityRef insight = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-1").orElseThrow();
         NotificationEntityRef second = NotificationEntityRef.of(NotificationEntityType.INSIGHT, "insight-2").orElseThrow();
@@ -354,11 +354,10 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
                 .countDocuments(new Document("notificationId", "n5").append("status", "UNREAD"))).isEqualTo(1L);
         assertThat(service.unreadCountsByEntity(ALICE, U, NotificationEntityType.INSIGHT)).containsOnly(entry("insight-3", 1L));
         ArgumentCaptor<NotificationReadEvent> events = ArgumentCaptor.forClass(NotificationReadEvent.class);
-        verify(readEventListener, times(3)).onReadStateChanged(events.capture());
+        verify(readEventListener, times(2)).onReadStateChanged(events.capture());
         assertThat(events.getAllValues()).containsExactlyInAnyOrder(
                 new NotificationReadEvent(ALICE, U, List.of("n1"), NotificationReadEvent.Transition.READ),
-                new NotificationReadEvent(BOB, U, List.of("n1"), NotificationReadEvent.Transition.READ),
-                new NotificationReadEvent(BOB, U, List.of("n6"), NotificationReadEvent.Transition.READ));
+                new NotificationReadEvent(BOB, U, List.of("n1", "n6"), NotificationReadEvent.Transition.READ));
     }
 
     @Test

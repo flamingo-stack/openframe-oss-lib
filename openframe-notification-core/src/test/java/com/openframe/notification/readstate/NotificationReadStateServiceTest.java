@@ -223,8 +223,8 @@ class NotificationReadStateServiceTest {
     }
 
     @Test
-    @DisplayName("Given two notifications about one insight unread for a user and a machine, when markEntitiesAsReadForAllRecipients runs, then exactly the rows read before flip and each gets its own READ event")
-    void mark_entities_as_read_for_all_recipients_flips_the_snapshot_and_publishes_per_row() {
+    @DisplayName("Given two notifications about one insight unread for a user and a machine, when markEntitiesAsReadForAllRecipients runs, then exactly the rows read before flip and each recipient gets one READ event with all their notifications")
+    void mark_entities_as_read_for_all_recipients_flips_the_snapshot_and_publishes_per_recipient() {
         when(repository.findUnreadByEntities(NotificationEntityType.INSIGHT, List.of("insight-1"), null)).thenReturn(List.of(
                 unreadRow("row-1", ALICE, U, "n-1"),
                 unreadRow("row-2", "machine-1", RecipientType.MACHINE, "n-1"),
@@ -233,10 +233,9 @@ class NotificationReadStateServiceTest {
 
         assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, List.of("insight-1"))).isEqualTo(3L);
 
-        assertThat(listener.events).containsExactly(
-                new NotificationReadEvent(ALICE, U, List.of("n-1"), NotificationReadEvent.Transition.READ),
-                new NotificationReadEvent("machine-1", RecipientType.MACHINE, List.of("n-1"), NotificationReadEvent.Transition.READ),
-                new NotificationReadEvent(ALICE, U, List.of("n-2"), NotificationReadEvent.Transition.READ));
+        assertThat(listener.events).containsExactlyInAnyOrder(
+                new NotificationReadEvent(ALICE, U, List.of("n-1", "n-2"), NotificationReadEvent.Transition.READ),
+                new NotificationReadEvent("machine-1", RecipientType.MACHINE, List.of("n-1"), NotificationReadEvent.Transition.READ));
     }
 
     @Test
