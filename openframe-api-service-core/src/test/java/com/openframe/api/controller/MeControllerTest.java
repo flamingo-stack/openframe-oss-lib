@@ -1,5 +1,7 @@
 package com.openframe.api.controller;
 
+import static org.mockito.Mockito.mock;
+import com.openframe.api.service.access.MeAccessService;
 import com.openframe.api.service.tenant.SuperUserResolver;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.Test;
@@ -17,22 +19,22 @@ class MeControllerTest {
 
     @Test
     void reportsSuperUserWhenTokenTenantIsTheSuperTenant() {
-        assertThat(isSuperUser(new MeController(new SuperUserResolver(SUPER_TENANT_ID)), SUPER_TENANT_ID)).isTrue();
+        assertThat(isSuperUser(new MeController(new SuperUserResolver(SUPER_TENANT_ID), mock(MeAccessService.class)), SUPER_TENANT_ID)).isTrue();
     }
 
     @Test
     void reportsRegularUserForAnyOtherTenant() {
-        assertThat(isSuperUser(new MeController(new SuperUserResolver(SUPER_TENANT_ID)), CUSTOMER_TENANT_ID)).isFalse();
+        assertThat(isSuperUser(new MeController(new SuperUserResolver(SUPER_TENANT_ID), mock(MeAccessService.class)), CUSTOMER_TENANT_ID)).isFalse();
     }
 
     @Test
     void reportsRegularUserWhenNoSuperTenantIsConfigured() {
-        assertThat(isSuperUser(new MeController(new SuperUserResolver("")), SUPER_TENANT_ID)).isFalse();
+        assertThat(isSuperUser(new MeController(new SuperUserResolver(""), mock(MeAccessService.class)), SUPER_TENANT_ID)).isFalse();
     }
 
     @Test
     void returnsUnauthorizedWithoutPrincipal() {
-        assertThat(new MeController(new SuperUserResolver(SUPER_TENANT_ID)).getCurrentUser(null).getStatusCode().value()).isEqualTo(401);
+        assertThat(new MeController(new SuperUserResolver(SUPER_TENANT_ID), mock(MeAccessService.class)).getCurrentUser(null).getStatusCode().value()).isEqualTo(401);
     }
 
     @SuppressWarnings("unchecked")
