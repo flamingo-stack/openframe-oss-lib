@@ -143,7 +143,7 @@ class GraphQLDeviceMapperTest {
 
         // verifications
         assertThat(criteria.getMdmStatuses()).containsExactly(DeviceMdmStatus.LOCKED, DeviceMdmStatus.WIPE_PENDING);
-        assertThat(criteria.getDiskEncryptionStates()).isNull();
+        assertThat(criteria.getDiskEncryptionStates()).isEmpty();
     }
 
     @Test
@@ -157,7 +157,7 @@ class GraphQLDeviceMapperTest {
         // verifications
         assertThat(criteria.getDiskEncryptionStates())
                 .containsExactly(DiskEncryptionState.FAILED, DiskEncryptionState.NOT_MANAGED);
-        assertThat(criteria.getMdmStatuses()).isNull();
+        assertThat(criteria.getMdmStatuses()).isEmpty();
     }
 
     @Test

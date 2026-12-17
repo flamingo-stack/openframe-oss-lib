@@ -575,6 +575,22 @@ class PinotClientDeviceRepositoryTest {
         }
 
         @Test
+        void getDiskEncryptionStateFilterOptions_rows_givesTheCountOfEachState() {
+            when(pinotConnection.execute(anyString())).thenReturn(resultSetGroup);
+            when(resultSetGroup.getResultSet(0)).thenReturn(resultSet);
+            when(resultSet.getRowCount()).thenReturn(2);
+            when(resultSet.getString(0, 0)).thenReturn("ENCRYPTED");
+            when(resultSet.getLong(0, 1)).thenReturn(7L);
+            when(resultSet.getString(1, 0)).thenReturn("NOT_MANAGED");
+            when(resultSet.getLong(1, 1)).thenReturn(3L);
+
+            Map<String, Integer> result = repository.getDiskEncryptionStateFilterOptions(TENANT_ID, List.of(), List.of(),
+                    null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+
+            assertEquals(Map.of("ENCRYPTED", 7, "NOT_MANAGED", 3), result);
+        }
+
+        @Test
         void getFilteredDeviceCount_mdmFilters_bothApplied() {
             whenQueryReturnsEmptyRows();
             repository.getFilteredDeviceCount(TENANT_ID, List.of(), List.of(), null, List.of(), List.of(), List.of(),

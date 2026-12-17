@@ -56,8 +56,10 @@ public class DeviceMdmStatuses {
             case LOCK_PENDING -> windowsWith(noWipe(), Criteria.where(LOCK_STATE).is(DeviceLockState.LOCK_PENDING.name()));
             case LOCKED -> windowsWith(noWipe(), Criteria.where(LOCK_STATE).is(DeviceLockState.LOCKED.name()));
             case ENROLLED -> enrolledAs(DeviceMdmEnrollmentState.MANAGED.name());
-            case PENDING -> enrolledAs(DeviceMdmEnrollmentState.PENDING.name(),
-                    DeviceMdmEnrollmentState.UNENROLLED.name(), null);
+            case PENDING -> enrolledAs(new Criteria().orOperator(
+                    Criteria.where(ENROLLMENT_STATE).in(DeviceMdmEnrollmentState.PENDING.name(),
+                            DeviceMdmEnrollmentState.UNENROLLED.name()),
+                    Criteria.where(ENROLLMENT_STATE).isNull()));
             case LEAVING -> enrolledAs(LEAVING);
             case REMOVED -> enrolledAs(REMOVED);
             case OTHER_MDM -> enrolledAs(DeviceMdmEnrollmentState.OTHER_MDM.name());
@@ -80,10 +82,12 @@ public class DeviceMdmStatuses {
         };
     }
 
-    private static Criteria enrolledAs(String... enrollmentStates) {
-        List<String> states = Arrays.asList(enrollmentStates);
-        return windowsWith(noWipe(), Criteria.where(LOCK_STATE).nin(LOCK_STATES),
-                Criteria.where(ENROLLMENT_STATE).in(states));
+    private static Criteria enrolledAs(String enrollmentState) {
+        return enrolledAs(Criteria.where(ENROLLMENT_STATE).is(enrollmentState));
+    }
+
+    private static Criteria enrolledAs(Criteria enrollment) {
+        return windowsWith(noWipe(), Criteria.where(LOCK_STATE).nin(LOCK_STATES), enrollment);
     }
 
     private static Criteria noWipe() {

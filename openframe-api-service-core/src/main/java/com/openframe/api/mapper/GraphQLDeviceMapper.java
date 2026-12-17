@@ -11,6 +11,7 @@ import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DirectorySource;
@@ -58,9 +59,17 @@ public class GraphQLDeviceMapper {
 
     private static <E extends Enum<E>> List<E> valuesOf(List<String> names, Class<E> type) {
         if (names == null) {
-            return null;
+            return List.of();
         }
-        return names.stream().map(name -> Enum.valueOf(type, name)).toList();
+        return names.stream().map(name -> valueOf(type, name)).toList();
+    }
+
+    private static <E extends Enum<E>> E valueOf(Class<E> type, String name) {
+        try {
+            return Enum.valueOf(type, name);
+        } catch (IllegalArgumentException unknown) {
+            throw new BadRequestException("Unknown " + type.getSimpleName() + ": " + name);
+        }
     }
 
     public DeviceFilterCriteria toDeviceFilterCriteria(DeviceFilterInput input,
