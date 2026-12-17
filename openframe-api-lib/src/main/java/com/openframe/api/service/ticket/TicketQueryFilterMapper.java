@@ -38,6 +38,7 @@ public class TicketQueryFilterMapper {
                 .externalId(externalId)
                 .updatedFrom(filter.getUpdatedFrom())
                 .requesterIds(requesterIds)
+                .dedupKey(TicketDedupKeys.normalize(filter.getDedupKey()))
                 .build();
     }
 }

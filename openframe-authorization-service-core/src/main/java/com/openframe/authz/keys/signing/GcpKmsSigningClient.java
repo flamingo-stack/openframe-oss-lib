@@ -20,11 +20,12 @@ import java.time.Duration;
 
 /**
  * Cloud KMS through its REST API (the client tink-gcpkms already brings), with Workload Identity credentials, read on
- * the first call. Only RSA_SIGN_PKCS1_2048_SHA256 versions are used: anything else would not verify as RS256.
+ * the first call. Tenant keys are RSA_SIGN_PKCS1_2048_SHA256 versions (anything else would not verify as RS256); the
+ * Apple client secret key is one EC_SIGN_P256_SHA256 version, used through {@link KmsEcClient}.
  */
 @Slf4j
 @RequiredArgsConstructor
-class GcpKmsSigningClient implements KmsSigningClient {
+class GcpKmsSigningClient implements KmsSigningClient, KmsEcClient {
 
     private static final String ENABLED = "ENABLED";
     private static final String DISABLED = "DISABLED";
@@ -127,6 +128,18 @@ class GcpKmsSigningClient implements KmsSigningClient {
             return versions().asymmetricSign(versionName, request).execute().decodeSignature();
         } catch (IOException e) {
             throw new UncheckedIOException("Cloud KMS could not sign with " + versionName, e);
+        }
+    }
+
+    @Override
+    public KmsKeyVersion version(String versionName) {
+        try {
+            CryptoKeyVersion version = versions().get(versionName).execute();
+            String state = version.getState();
+            String algorithm = version.getAlgorithm();
+            return new KmsKeyVersion(state, algorithm);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cloud KMS could not read " + versionName, e);
         }
     }
 

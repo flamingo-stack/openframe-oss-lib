@@ -20,4 +20,10 @@ public class CreateScheduledQueryRequest {
     @JsonProperty("openframe_managed")
     private Boolean openframeManaged;
 
+    @JsonProperty("automations_enabled")
+    private Boolean automationsEnabled;
+
+    @JsonProperty("discard_data")
+    private Boolean discardData;
+
 }
