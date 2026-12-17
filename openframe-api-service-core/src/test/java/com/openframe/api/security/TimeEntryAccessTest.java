@@ -4,6 +4,8 @@ import com.openframe.api.service.TimeEntryService;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.AccessCheck;
+import com.openframe.security.access.AccessRoleHierarchy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -137,8 +139,26 @@ class TimeEntryAccessTest {
         assertThat(device).isFalse();
     }
 
+    @Test
+    void changesEveryonesEntries_ownerAndAdminOnly() {
+        // setup
+        Authentication admin = new TestingAuthenticationToken("admin", null, "ADMIN");
+        Authentication owner = new TestingAuthenticationToken("owner", null, "OWNER");
+        Authentication manager = new TestingAuthenticationToken("tech", null, "STAFF", "TIME_ENTRIES_MANAGE");
+
+        // execution
+        boolean byAdmin = access().changesEveryonesEntries(admin);
+        boolean byOwner = access().changesEveryonesEntries(owner);
+        boolean byManager = access().changesEveryonesEntries(manager);
+
+        // verifications
+        assertThat(byAdmin).isTrue();
+        assertThat(byOwner).isTrue();
+        assertThat(byManager).isFalse();
+    }
+
     private TimeEntryAccess access() {
-        return new TimeEntryAccess(timeEntryService, codec);
+        return new TimeEntryAccess(timeEntryService, codec, new AccessCheck(AccessRoleHierarchy.create()));
     }
 
     private String entryId() {

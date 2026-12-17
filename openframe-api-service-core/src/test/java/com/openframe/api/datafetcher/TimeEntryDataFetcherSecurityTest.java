@@ -40,8 +40,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * The time entry mutations through Spring method security: Time entries Manage (Admin and Owner today) changes any
- * entry; with View a person changes only their own; anyone else is refused before the service runs.
+ * The time entry mutations through Spring method security: with Time entries Manage a person changes only their
+ * own entries, the Owner and Admins change anyone's; View alone logs nothing; anyone else is refused before the
+ * service runs.
  */
 @SpringBootTest(
         classes = TimeEntryDataFetcherSecurityTest.TimeEntryApp.class,
@@ -54,8 +55,8 @@ class TimeEntryDataFetcherSecurityTest {
     private static final String OTHERS_ENTRY = "entry-other";
     private static final RelayIdCodec CODEC = new RelayIdCodec();
 
-    /** A person who sees time entries but does not manage them (Read-only in enforce). */
-    private static final String[] PERSON = {"STAFF", Permissions.TIME_ENTRIES_VIEW};
+    /** A person who manages their own time entries (a Technician in enforce). */
+    private static final String[] PERSON = {"STAFF", Permissions.TIME_ENTRIES_MANAGE};
 
     @MockitoBean private TimeEntryService timeEntryService;
     @MockitoBean(answers = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
@@ -199,14 +200,15 @@ class TimeEntryDataFetcherSecurityTest {
     }
 
     @Test
-    void someoneElsesEntry_timeEntriesManage_allowed() {
-        signIn("STAFF", Permissions.TIME_ENTRIES_MANAGE);
+    void ownEntry_timeEntriesViewOnly_refused() {
+        signIn("STAFF", Permissions.TIME_ENTRIES_VIEW);
 
-        Throwable create = catchThrowable(() -> fetcher.createTimeEntry(createFor(OTHER)));
-        Throwable delete = catchThrowable(() -> fetcher.deleteTimeEntry(entryId(OTHERS_ENTRY)));
+        Throwable create = catchThrowable(() -> fetcher.createTimeEntry(createFor(CALLER)));
+        Throwable delete = catchThrowable(() -> fetcher.deleteTimeEntry(entryId(OWN_ENTRY)));
 
-        assertThat(create).isNull();
-        assertThat(delete).isNull();
+        assertThat(create).isInstanceOf(AccessDeniedException.class);
+        assertThat(delete).isInstanceOf(AccessDeniedException.class);
+        verify(timeEntryService, never()).createTimeEntry(anyString(), any());
     }
 
     @Test

@@ -14,8 +14,7 @@ import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
-import com.openframe.security.access.Permissions;
-import com.openframe.security.access.RequiresPermission;
+import com.openframe.security.access.StaffOnly;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -28,7 +27,7 @@ import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
 
-@RequiresPermission(Permissions.DEVICES_VIEW)
+@StaffOnly
 @DgsComponent
 @Slf4j
 @Validated

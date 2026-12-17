@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -43,7 +44,6 @@ public class ApiKeyController {
     @ResponseStatus(HttpStatus.CREATED)
     @Audited(action = API_KEY_CREATE, targetId = "#result.apiKey.id", targetName = "#request.name()",
             details = "expiresAt=#request.expiresAt()")
-    @RequiresPermission(Permissions.API_KEYS_MANAGE)
     public CreateApiKeyResponse createApiKey(
             @Valid @RequestBody CreateApiKeyRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -52,6 +52,8 @@ public class ApiKeyController {
     }
 
     @GetMapping("/{keyId}")
+    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
+            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
     public ApiKeyResponse getApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -65,7 +67,8 @@ public class ApiKeyController {
                     "description=#result == null ? #request.description() : null",
                     "enabled=#result == null ? #request.enabled() : null",
                     "expiresAt=#result == null ? #request.expiresAt() : null"})
-    @RequiresPermission(Permissions.API_KEYS_MANAGE)
+    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
+            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
     public ApiKeyResponse updateApiKey(
             @PathVariable String keyId,
             @Valid @RequestBody UpdateApiKeyRequest request,
@@ -77,7 +80,8 @@ public class ApiKeyController {
     @DeleteMapping("/{keyId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Audited(action = API_KEY_DELETE, targetId = "#keyId")
-    @RequiresPermission(Permissions.API_KEYS_MANAGE)
+    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
+            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
     public void deleteApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -88,7 +92,8 @@ public class ApiKeyController {
     @PostMapping("/{keyId}/regenerate")
     @Audited(action = API_KEY_ROTATE, targetId = "#keyId",
             details = {"apiKeyIds={#result.apiKey.id}", "enabled=#result.apiKey.enabled"})
-    @RequiresPermission(Permissions.API_KEYS_MANAGE)
+    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
+            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
     public CreateApiKeyResponse regenerateApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {

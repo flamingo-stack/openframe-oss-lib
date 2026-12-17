@@ -3,12 +3,13 @@ package com.openframe.api.architecture;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.openframe.api.config.SecurityConfig;
+import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.security.NodeAccess;
 import com.openframe.api.security.TagAccess;
 import com.openframe.api.security.TimeEntryAccess;
 import com.openframe.api.security.UserAccess;
-import com.openframe.api.service.TagService;
 import com.openframe.api.service.TimeEntryService;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessExempt;
@@ -18,6 +19,7 @@ import com.openframe.security.access.Area;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.DeviceOnly;
+import com.openframe.security.access.LegacyRoles;
 import com.openframe.security.access.Level;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.PrincipalType;
@@ -95,24 +97,24 @@ class AccessMatrixTest {
             Map.entry("@nodeAccess.canManageItem(#itemId, authentication)", caller -> caller.has(Area.TICKETS, Level.MANAGE)
                     && caller.has(Area.KNOWLEDGE_BASE, Level.MANAGE) && caller.has(Area.INCIDENTS, Level.MANAGE)),
             Map.entry("@tagAccess.canView(#entityType, authentication)", caller -> caller.has(Area.DEVICES, Level.VIEW)),
-            Map.entry("@tagAccess.canManageType(#entityType, authentication)", Caller::isStaff),
-            Map.entry("@tagAccess.canManageTag(#id, authentication)", Caller::isStaff),
             Map.entry("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#input.id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
-            Map.entry("hasAuthority('TIME_ENTRIES_MANAGE') or (hasAuthority('TIME_ENTRIES_VIEW') and "
-                    + "@timeEntryAccess.isSelf(#input.userId, authentication))", caller -> caller.has(Area.TIME_ENTRIES, Level.MANAGE)),
-            Map.entry("hasAuthority('TIME_ENTRIES_MANAGE') or (hasAuthority('TIME_ENTRIES_VIEW') and "
-                    + "@timeEntryAccess.isAuthor(#input.id, authentication) and (#input.userId == null or "
-                    + "@timeEntryAccess.isSelf(#input.userId, authentication)))", caller -> caller.has(Area.TIME_ENTRIES, Level.MANAGE)),
-            Map.entry("hasAuthority('TIME_ENTRIES_MANAGE') or (hasAuthority('TIME_ENTRIES_VIEW') and "
-                    + "@timeEntryAccess.isAuthor(#id, authentication))", caller -> caller.has(Area.TIME_ENTRIES, Level.MANAGE)));
+            Map.entry("hasAuthority('API_KEYS_MANAGE') or (hasAuthority('API_KEYS_VIEW') and "
+                    + "@apiKeyAccess.isOwner(#keyId, authentication))", caller -> caller.has(Area.API_KEYS, Level.MANAGE)),
+            Map.entry("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE') "
+                    + "and @timeEntryAccess.isSelf(#input.userId, authentication))", Caller::isOwnerOrAdmin),
+            Map.entry("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE') "
+                    + "and @timeEntryAccess.isAuthor(#input.id, authentication) and (#input.userId == null or "
+                    + "@timeEntryAccess.isSelf(#input.userId, authentication)))", Caller::isOwnerOrAdmin),
+            Map.entry("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE') "
+                    + "and @timeEntryAccess.isAuthor(#id, authentication))", Caller::isOwnerOrAdmin));
 
     @Configuration
     @EnableMethodSecurity
     @Import({AccessSecurityConfiguration.class, NodeAccess.class, TagAccess.class, UserAccess.class,
-            TimeEntryAccess.class})
+            TimeEntryAccess.class, ApiKeyAccess.class})
     static class Config {
 
         @Bean
@@ -121,8 +123,8 @@ class AccessMatrixTest {
         }
 
         @Bean
-        TagService tagService() {
-            return mock(TagService.class);
+        ApiKeyRepository apiKeyRepository() {
+            return mock(ApiKeyRepository.class);
         }
 
         @Bean
@@ -337,6 +339,11 @@ class AccessMatrixTest {
 
         boolean isStaff() {
             return access.type() == PrincipalType.STAFF || access.type() == PrincipalType.MINGO;
+        }
+
+        /** The Owner or an Admin: the {@code ADMIN} legacy role the converter derives from the resolved role. */
+        boolean isOwnerOrAdmin() {
+            return LegacyRoles.of(access).contains(LegacyRoles.ADMIN);
         }
 
         boolean isDevice() {

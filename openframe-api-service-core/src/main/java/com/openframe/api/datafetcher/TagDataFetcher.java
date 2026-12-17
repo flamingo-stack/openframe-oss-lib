@@ -75,7 +75,7 @@ public class TagDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("@tagAccess.canManageType(#entityType, authentication)")
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public Tag createTag(
             @InputArgument @NotBlank String key,
             @InputArgument @NotBlank String entityType,
@@ -87,7 +87,7 @@ public class TagDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("@tagAccess.canManageTag(#id, authentication)")
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public Tag updateTag(
             @InputArgument @NotBlank String id,
             @InputArgument String key,
@@ -99,7 +99,7 @@ public class TagDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("@tagAccess.canManageTag(#id, authentication)")
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public boolean deleteTag(@InputArgument @NotBlank String id) {
         String rawId = relayIdCodec.decode(id, TAG);
         log.info("Deleting tag with global ID: {}, rawId: {}", id, rawId);

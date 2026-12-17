@@ -24,7 +24,7 @@ import static com.openframe.security.access.Area.TIME_ENTRIES;
 
 /**
  * The catalogue area each Relay node type belongs to. A type without an area (a user, a tag, a notification, an
- * assignment) is open to any staff member: it carries no area's data of its own.
+ * assignment, a log event: Dashboard and Logs have no level) is open to any staff member.
  */
 @UtilityClass
 class NodeAreas {
@@ -40,7 +40,7 @@ class NodeAreas {
     private static Map<NodeType, Area> areas() {
         Map<NodeType, Area> areas = new EnumMap<>(NodeType.class);
         put(areas, DEVICES, NodeType.MACHINE, NodeType.MACHINE_TAG, NodeType.TOOL_CONNECTION,
-                NodeType.INSTALLED_AGENT, NodeType.LOG_EVENT, NodeType.LOG_DETAILS);
+                NodeType.INSTALLED_AGENT);
         put(areas, CUSTOMERS, NodeType.ORGANIZATION);
         put(areas, SETTINGS, NodeType.INTEGRATED_TOOL, NodeType.TENANT);
         put(areas, MINGO, NodeType.DIALOG, NodeType.MESSAGE, NodeType.GUARDRAIL_POLICY);
