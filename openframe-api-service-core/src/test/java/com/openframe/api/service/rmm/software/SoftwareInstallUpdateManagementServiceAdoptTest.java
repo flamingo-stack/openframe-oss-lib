@@ -19,6 +19,7 @@ import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.rmm.software.SoftwareScriptCode;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
@@ -75,6 +76,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Mock private SoftwareActionResultRepository softwareActionResultRepository;
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
+    @Mock private MachineRepository machineRepository;
 
     @Captor private ArgumentCaptor<RunningExecutionRows> rowsCaptor;
     @Captor private ArgumentCaptor<SoftwareActionResult> actionResultCaptor;

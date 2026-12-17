@@ -26,6 +26,8 @@ import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareScriptCode;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
@@ -69,6 +71,7 @@ public class SoftwareInstallUpdateManagementService {
     private final SoftwareInventoryService softwareInventoryService;
     private final PackageManagerAvailability packageManagerAvailability;
     private final AuditedMethodRunner auditedMethodRunner;
+    private final MachineRepository machineRepository;
 
     public List<SoftwareDispatchResult> install(SoftwareManagementInput input, String initiatedBy, ExecutionSource source) {
         return dispatch(SoftwareAction.INSTALL, input, initiatedBy, source);
@@ -225,6 +228,7 @@ public class SoftwareInstallUpdateManagementService {
                               List<String> targets, String initiatedBy) {
         Instant now = Instant.now();
         String tenantId = tenantIdProvider.getTenantId();
+        Map<String, String> organizationByMachine = machineRepository.findCurrentOrganizationIds(tenantId, targets);
         SoftwareActionResult row = SoftwareActionResult.builder()
                 .id(executionId)
                 .tenantId(tenantId)
@@ -238,6 +242,7 @@ public class SoftwareInstallUpdateManagementService {
                 .mode(SoftwareBundleMode.NOW)
                 .machineIds(targets)
                 .totalMachineCount(targets.size())
+                .organizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, targets))
                 .dispatchedAt(now)
                 .initiatedBy(initiatedBy)
                 .createdAt(now)
