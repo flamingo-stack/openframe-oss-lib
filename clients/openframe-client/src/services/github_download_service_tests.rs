@@ -68,7 +68,7 @@ fn rejection_names_the_offending_entry() {
 }
 
 fn service() -> GithubDownloadService {
-    GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+    GithubDownloadService::new(crate::test_support::download_clients(), DmgExtractor::new())
 }
 
 const FILE_CONTENTS: &[u8] = &[7; MIN_BINARY_SIZE_BYTES as usize];

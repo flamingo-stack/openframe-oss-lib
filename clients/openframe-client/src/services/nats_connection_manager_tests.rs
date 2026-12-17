@@ -1,6 +1,5 @@
 use super::*;
-use async_nats::rustls::{server::Acceptor, NamedGroup};
-use tokio::io::AsyncReadExt;
+use async_nats::rustls::NamedGroup;
 use tokio::net::TcpListener;
 
 /// The window must widen fast enough that a permanently broken connector stops leaking a task
@@ -91,17 +90,7 @@ async fn the_agent_offers_the_nats_server_post_quantum_key_exchange_first() {
 
     let offered = timeout(Duration::from_secs(30), async {
         manager.connect().await.unwrap();
-        let (mut stream, _) = listener.accept().await.unwrap();
-        let mut acceptor = Acceptor::default();
-        loop {
-            let mut chunk = [0; 4096];
-            let read = stream.read(&mut chunk).await.unwrap();
-            assert!(read > 0, "the agent closed before sending a ClientHello");
-            acceptor.read_tls(&mut &chunk[..read]).unwrap();
-            if let Some(accepted) = acceptor.accept().map_err(|(error, _)| error).unwrap() {
-                break accepted.client_hello().named_groups().unwrap().to_vec();
-            }
-        }
+        crate::test_support::offered_key_exchange_groups(&listener).await
     })
     .await
     .expect("a ClientHello within the deadline");

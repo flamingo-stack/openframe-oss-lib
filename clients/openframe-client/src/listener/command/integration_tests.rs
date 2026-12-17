@@ -342,7 +342,10 @@ impl Agent {
         );
         OpenFrameClientUpdateService::new(
             client_info,
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+            GithubDownloadService::new(
+                crate::test_support::download_clients(),
+                DmgExtractor::new(),
+            ),
             update_state,
             last_known_good,
             self.tool_run_manager.clone(),
@@ -361,7 +364,10 @@ impl Agent {
     fn tool_update_service(&self) -> ToolAgentUpdateService {
         let initial = InitialConfigurationService::new(self.directories.clone()).unwrap();
         ToolAgentUpdateService::new(
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+            GithubDownloadService::new(
+                crate::test_support::download_clients(),
+                DmgExtractor::new(),
+            ),
             InstalledToolsService::new(self.directories.clone()).unwrap(),
             ToolKillService::new(),
             self.tool_run_manager.clone(),
@@ -382,7 +388,10 @@ impl Agent {
         let installed_tools = InstalledToolsService::new(self.directories.clone()).unwrap();
         let connections = ToolConnectionService::new(self.directories.clone()).unwrap();
         ToolInstallationService::new(
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+            GithubDownloadService::new(
+                crate::test_support::download_clients(),
+                DmgExtractor::new(),
+            ),
             ToolApiClient::new(
                 reqwest::Client::new(),
                 "http://127.0.0.1:9".into(),

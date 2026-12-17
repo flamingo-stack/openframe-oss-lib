@@ -4,10 +4,12 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rustls::pki_types::PrivateKeyDer;
+use rustls::{server::Acceptor, NamedGroup, ServerConfig};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::clients::AuthClient;
+use crate::clients::{AuthClient, DownloadClients};
 use crate::platform::directories::DirectoryManager;
 use crate::services::backend_call_retry::RetryTiming;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
@@ -138,6 +140,41 @@ pub(crate) fn connection_manager(
         deactivation,
         MachineIdService::new(directories),
     )
+}
+
+pub(crate) fn download_clients() -> DownloadClients {
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    DownloadClients {
+        default: client.clone(),
+        tls12: client,
+    }
+}
+
+/// TLS server configuration with a certificate for 127.0.0.1 that no OS trusts.
+pub(crate) fn untrusted_tls_config() -> ServerConfig {
+    let issued = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
+    let key = PrivateKeyDer::try_from(issued.signing_key.serialize_der()).unwrap();
+    ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![issued.cert.der().clone()], key)
+        .unwrap()
+}
+
+/// Key exchange groups, in order, of the ClientHello the next connection to `listener` sends.
+pub(crate) async fn offered_key_exchange_groups(
+    listener: &tokio::net::TcpListener,
+) -> Vec<NamedGroup> {
+    let (mut stream, _) = listener.accept().await.unwrap();
+    let mut acceptor = Acceptor::default();
+    loop {
+        let mut chunk = [0; 4096];
+        let read = stream.read(&mut chunk).await.unwrap();
+        assert!(read > 0, "the agent closed before sending a ClientHello");
+        acceptor.read_tls(&mut &chunk[..read]).unwrap();
+        if let Some(accepted) = acceptor.accept().map_err(|(error, _)| error).unwrap() {
+            return accepted.client_hello().named_groups().unwrap().to_vec();
+        }
+    }
 }
 
 pub(crate) async fn wait_until(condition: impl Fn() -> bool) {

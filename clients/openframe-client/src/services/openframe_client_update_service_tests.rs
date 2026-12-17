@@ -97,7 +97,7 @@ fn fixture() -> Fixture {
     let windows_restart = crate::services::agent_work::WindowsRestart::default();
     let service = OpenFrameClientUpdateService::new(
         client_info,
-        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+        GithubDownloadService::new(crate::test_support::download_clients(), DmgExtractor::new()),
         update_state,
         last_known_good,
         tool_run_manager.clone(),

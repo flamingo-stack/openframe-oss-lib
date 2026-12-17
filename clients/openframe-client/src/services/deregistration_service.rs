@@ -4,14 +4,16 @@ use std::time::Duration;
 use tracing::{info, warn};
 
 use crate::clients::{DeregistrationOutcome, RegistrationClient};
+use crate::config::update_config::HTTP_CONNECT_TIMEOUT_SECS;
 use crate::platform::machine_info_persistence::{self, PersistedMachineInfo};
 use crate::platform::DirectoryManager;
+use crate::services::agent_auth_service::REAUTHENTICATION_TIMEOUT;
 use crate::services::{AgentConfigurationService, InitialConfigurationService};
 
 /// Deregistration is best-effort and must never block the local wipe for long.
 const DEREGISTER_ATTEMPTS: u32 = 3;
 const DEREGISTER_RETRY_DELAY: Duration = Duration::from_secs(5);
-const DEREGISTER_HTTP_TIMEOUT_SECS: u64 = 15;
+const DEREGISTER_HTTP_TIMEOUT: Duration = REAUTHENTICATION_TIMEOUT;
 
 /// Reports an uninstall to the platform so the backend can delete this machine.
 pub struct DeregistrationService {
@@ -28,7 +30,8 @@ impl DeregistrationService {
             .context("Failed to initialize agent configuration service")?;
 
         let http_client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(DEREGISTER_HTTP_TIMEOUT_SECS))
+            .timeout(DEREGISTER_HTTP_TIMEOUT)
+            .connect_timeout(Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
             .danger_accept_invalid_certs(initial_config_service.is_local_mode()?)
             .no_proxy()
             .pool_max_idle_per_host(0)
