@@ -12,6 +12,7 @@ import org.springframework.security.authentication.InsufficientAuthenticationExc
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * The authentication a Mingo tool runs under (design doc #55, section 4), so the method security on the tool's
@@ -28,18 +29,35 @@ public class MingoAccess {
     /** The principal of a system run; it names nobody. */
     static final String SYSTEM_ID = "system";
 
-    private final AccessMode mode;
+    /** A person's access for Mingo: today's token role, or the store's with enforce. */
+    private final Function<TokenShape, Access> personAccess;
 
-    /** The store lookup; null while the mode is off. */
-    private final TokenAccess tokenAccess;
+    /** Today's token roles, for subclasses that only change how a principal is authenticated (test fixtures). */
+    protected MingoAccess() {
+        this(MingoAccess::fromTokenRoles);
+    }
+
+    private MingoAccess(Function<TokenShape, Access> personAccess) {
+        this.personAccess = personAccess;
+    }
+
+    /** With {@code openframe.access.mode} off: the person's role is today's token role; no store is read. */
+    public static MingoAccess onTokenRoles() {
+        return new MingoAccess();
+    }
 
     /**
-     * @param tokenAccess the store lookup; required unless {@code mode} is off, so a service that runs the resolver
-     *                    never gives Mingo today's rights instead
+     * With the mode on: shadow still answers with today's token role, enforce reads the store on every call.
+     *
+     * @param tokenAccess the store lookup; required, so a service that runs the resolver never gives Mingo today's
+     *                    rights by accident
      */
-    public MingoAccess(AccessMode mode, TokenAccess tokenAccess) {
-        this.mode = Objects.requireNonNull(mode, "mode");
-        this.tokenAccess = mode == AccessMode.OFF ? null : Objects.requireNonNull(tokenAccess, "tokenAccess");
+    public static MingoAccess onStore(AccessMode mode, TokenAccess tokenAccess) {
+        Objects.requireNonNull(tokenAccess, "tokenAccess");
+        if (mode == AccessMode.ENFORCE) {
+            return new MingoAccess(person -> tokenAccess.person(PrincipalType.MINGO, person));
+        }
+        return onTokenRoles();
     }
 
     /**
@@ -53,7 +71,7 @@ public class MingoAccess {
             return system();
         }
         TokenShape shape = TokenShape.of(asker);
-        Access access = shape.isPerson() ? mingoFor(shape) : TokenShape.deviceAccess();
+        Access access = shape.isPerson() ? personAccess.apply(shape) : TokenShape.deviceAccess();
         return new AccessAuthentication(asker, null, access, LegacyRoles.of(access));
     }
 
@@ -69,11 +87,8 @@ public class MingoAccess {
                 CustomerScope.allCustomers());
     }
 
-    /** Mingo for the person: their stored role with enforce, today's token role otherwise. */
-    private Access mingoFor(TokenShape person) {
-        if (mode == AccessMode.ENFORCE) {
-            return tokenAccess.person(PrincipalType.MINGO, person);
-        }
+    /** Mingo for the person as today's token says: {@code OWNER} the Owner, {@code ADMIN} an Admin. */
+    private static Access fromTokenRoles(TokenShape person) {
         List<String> roles = person.roles();
         if (roles.contains(LegacyRoles.OWNER)) {
             return mingo(BuiltInRole.OWNER);

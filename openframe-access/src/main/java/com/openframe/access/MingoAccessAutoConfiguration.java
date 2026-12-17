@@ -30,7 +30,7 @@ public class MingoAccessAutoConfiguration {
 
         @Bean
         MingoAccess mingoAccess() {
-            return new MingoAccess(AccessMode.OFF, null);
+            return MingoAccess.onTokenRoles();
         }
     }
 
@@ -43,7 +43,7 @@ public class MingoAccessAutoConfiguration {
         @Bean
         MingoAccess mingoAccess(TokenAccess tokenAccess, Environment environment) {
             AccessMode mode = AccessMode.parse(environment.getProperty(AccessModeOnCondition.MODE_PROPERTY));
-            return new MingoAccess(mode, tokenAccess);
+            return MingoAccess.onStore(mode, tokenAccess);
         }
     }
 

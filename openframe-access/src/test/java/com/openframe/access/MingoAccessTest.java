@@ -37,7 +37,7 @@ class MingoAccessTest {
     @Test
     void modeOff_adminToken_actsAsMingoWithTodaysAdminAuthorities() {
         // execution
-        AccessAuthentication authentication = new MingoAccess(AccessMode.OFF, null)
+        AccessAuthentication authentication = MingoAccess.onTokenRoles()
                 .authenticationFor(person(TENANT, "ADMIN"));
 
         // verifications
@@ -50,7 +50,7 @@ class MingoAccessTest {
     @Test
     void modeOff_ownerToken_neverTransfersOwnershipOrHoldsTheLegacyOwner() {
         // execution
-        AccessAuthentication authentication = new MingoAccess(AccessMode.OFF, null)
+        AccessAuthentication authentication = MingoAccess.onTokenRoles()
                 .authenticationFor(person(TENANT, "OWNER", "ADMIN"));
 
         // verifications
@@ -63,7 +63,7 @@ class MingoAccessTest {
     @Test
     void modeShadow_answersWithTodaysRoleWithoutTheStore() {
         // setup
-        MingoAccess mingoAccess = new MingoAccess(AccessMode.SHADOW, new TokenAccess(resolver, SUPER_TENANT));
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.SHADOW, new TokenAccess(resolver, SUPER_TENANT));
 
         // execution
         Access access = mingoAccess.authenticationFor(person(TENANT, "ADMIN")).getAccess();
@@ -76,7 +76,7 @@ class MingoAccessTest {
     @Test
     void modeOff_personWithoutARole_refused() {
         // setup
-        MingoAccess mingoAccess = new MingoAccess(AccessMode.OFF, null);
+        MingoAccess mingoAccess = MingoAccess.onTokenRoles();
         AuthPrincipal person = person(TENANT);
 
         // execution & verifications
@@ -89,7 +89,7 @@ class MingoAccessTest {
         // setup
         Access.WithRole technician = MingoAccess.mingo(BuiltInRole.TECHNICIAN);
         when(resolver.resolveUser(PrincipalType.MINGO, TENANT, USER)).thenReturn(technician);
-        MingoAccess mingoAccess = new MingoAccess(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
 
         // execution
         AccessAuthentication authentication = mingoAccess.authenticationFor(person(TENANT, "ADMIN"));
@@ -105,7 +105,7 @@ class MingoAccessTest {
     void enforce_superTenantAdminNotInThisTenant_isMingoAsAdmin() {
         // setup
         when(resolver.resolveUser(PrincipalType.MINGO, SUPER_TENANT, USER)).thenThrow(new UnknownUserException(USER));
-        MingoAccess mingoAccess = new MingoAccess(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
 
         // execution
         Access access = mingoAccess.authenticationFor(person(SUPER_TENANT, "ADMIN")).getAccess();
@@ -121,7 +121,7 @@ class MingoAccessTest {
                 .roles(List.of("AGENT")).actorType(ActorType.AGENT).build();
 
         // execution
-        AccessAuthentication authentication = new MingoAccess(AccessMode.OFF, null).authenticationFor(device);
+        AccessAuthentication authentication = MingoAccess.onTokenRoles().authenticationFor(device);
 
         // verifications
         assertThat(authentication.getAccess().type()).isEqualTo(PrincipalType.DEVICE);
@@ -131,7 +131,7 @@ class MingoAccessTest {
     @Test
     void nobodyAsked_runsAsTheSystemOnly() {
         // execution
-        AccessAuthentication authentication = new MingoAccess(AccessMode.OFF, null).authenticationFor(null);
+        AccessAuthentication authentication = MingoAccess.onTokenRoles().authenticationFor(null);
 
         // verifications
         assertThat(authentication.getAccess()).isEqualTo(Access.system());
@@ -143,7 +143,7 @@ class MingoAccessTest {
         // setup
         Access.WithRole owner = MingoAccess.mingo(BuiltInRole.OWNER);
         when(resolver.resolveUser(PrincipalType.MINGO, TENANT, USER)).thenReturn(owner);
-        MingoAccess enforce = new MingoAccess(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
+        MingoAccess enforce = MingoAccess.onStore(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
 
         // execution
         Set<String> legacy = LegacyRoles.of(enforce.authenticationFor(person(TENANT, "OWNER", "ADMIN")).getAccess());
@@ -155,7 +155,7 @@ class MingoAccessTest {
     @Test
     void enforceWithoutTheStore_failsAtConstruction() {
         // execution & verifications
-        assertThatThrownBy(() -> new MingoAccess(AccessMode.ENFORCE, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> MingoAccess.onStore(AccessMode.ENFORCE, null)).isInstanceOf(NullPointerException.class);
     }
 
     private static Access.WithRole mingo(BuiltInRole role) {
