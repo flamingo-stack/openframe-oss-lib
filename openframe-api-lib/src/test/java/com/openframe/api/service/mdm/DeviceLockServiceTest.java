@@ -52,13 +52,14 @@ class DeviceLockServiceTest {
     private static final String MACHINE_ID = "machine-1";
     private static final long HOST_ID = 42L;
     private static final String USER_ID = "user-1";
-    private static final String MESSAGE = DeviceLockService.DEFAULT_LOCK_SCREEN_MESSAGE;
+    private static final String MESSAGE = "Call IT on +1 555 0142";
 
     @Mock private DeviceService deviceService;
     @Mock private FleetHostIdResolver fleetHostIdResolver;
     @Mock private FleetMdmClientProvider fleetMdmClientProvider;
     @Mock private FleetMdmClient fleet;
     @Mock private DeviceLockRecorder deviceLockRecorder;
+    @Mock private LockScreenMessageService lockScreenMessageService;
 
     @Captor private ArgumentCaptor<DeviceLock> written;
     @Captor private ArgumentCaptor<Instant> inFlightSince;
@@ -72,7 +73,7 @@ class DeviceLockServiceTest {
     @BeforeEach
     void setUp() {
         FleetDeviceRequests fleetDeviceRequests = new FleetDeviceRequests(deviceService, fleetHostIdResolver, fleetMdmClientProvider);
-        service = new DeviceLockService(fleetDeviceRequests, deviceLockRecorder);
+        service = new DeviceLockService(fleetDeviceRequests, deviceLockRecorder, lockScreenMessageService);
     }
 
     @Test
@@ -240,6 +241,7 @@ class DeviceLockServiceTest {
         stored = machine;
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
         when(fleetHostIdResolver.resolve(MACHINE_ID)).thenReturn(HOST_ID);
+        when(lockScreenMessageService.lockScreenMessageOf(machine)).thenReturn(MESSAGE);
     }
 
     private void givenFleet() {

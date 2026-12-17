@@ -369,6 +369,65 @@ class DeviceMdmServiceTest {
         assertThat(diskEncryption.getError()).isNull();
     }
 
+    @Test
+    void mdmOf_recoveryKeyViewed_carriesWhenAndByWhom() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.getDiskEncryption().setRecoveryKeyLastViewedAt(ANSWERED_AT);
+        machine.getDiskEncryption().setRecoveryKeyLastViewedBy("technician");
+
+        // execution
+        DiskEncryptionResponse diskEncryption = service.mdmOf(machine).getDiskEncryption();
+
+        // verifications
+        assertThat(diskEncryption.getRecoveryKeyLastViewedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(diskEncryption.getRecoveryKeyLastViewedByUserId()).isEqualTo("technician");
+    }
+
+    @Test
+    void mdmOf_lockFailed_carriesWhenAndWhy() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.setLock(DeviceLock.builder()
+                .requestId("lock-1")
+                .state(DeviceLockState.LOCK_FAILED)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .failedAt(ANSWERED_AT)
+                .error("BitLocker is not protecting the drive")
+                .build());
+
+        // execution
+        LockResponse lock = service.mdmOf(machine).getLock();
+
+        // verifications
+        assertThat(lock.getState()).isEqualTo(DeviceLockState.LOCK_FAILED);
+        assertThat(lock.getFailedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(lock.getError()).isEqualTo("BitLocker is not protecting the drive");
+    }
+
+    @Test
+    void mdmOf_wipeFailed_carriesWhen() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.setWipe(DeviceWipe.builder()
+                .requestId("wipe-1")
+                .state(DeviceWipeState.FAILED)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .failedAt(ANSWERED_AT)
+                .error("refused")
+                .build());
+
+        // execution
+        WipeResponse wipe = service.mdmOf(machine).getWipe();
+
+        // verifications
+        assertThat(wipe.getState()).isEqualTo(DeviceWipeState.FAILED);
+        assertThat(wipe.getFailedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(wipe.getError()).isEqualTo("refused");
+    }
+
     private Machine windows(DeviceMdmEnrollment enrollment) {
         Machine machine = new Machine();
         machine.setMachineId("m-1");

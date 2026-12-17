@@ -24,6 +24,8 @@ public class DeviceMdmResponseMapper {
                 .requestedBy(lock.getRequestedBy())
                 .requestedAt(lock.getRequestedAt())
                 .lockedAt(lock.getLockedAt())
+                .failedAt(lock.getFailedAt())
+                .error(lock.getError())
                 .build();
     }
 
@@ -37,6 +39,7 @@ public class DeviceMdmResponseMapper {
                 .requestedBy(wipe.getRequestedBy())
                 .requestedAt(wipe.getRequestedAt())
                 .wipedAt(wipe.getWipedAt())
+                .failedAt(wipe.getFailedAt())
                 .build();
     }
 
@@ -50,7 +53,9 @@ public class DeviceMdmResponseMapper {
             response.bitLockerOn(encryption.getBitLockerOn())
                     .keyProtectorId(encryption.getKeyProtectorId())
                     .recoveryKeyStored(encryption.isRecoveryKeyStored())
-                    .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt());
+                    .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt())
+                    .recoveryKeyLastViewedAt(encryption.getRecoveryKeyLastViewedAt())
+                    .recoveryKeyLastViewedByUserId(encryption.getRecoveryKeyLastViewedBy());
         }
         return response.build();
     }

@@ -491,4 +491,5 @@ export { WORK_AREA_SHARE_CSS_VAR, workAreaShareSeedScript } from './work-area-sh
 // A security story's words, classes and addresses (its shape is types/security-story), server-safe.
 export * from './fix-disruption-copy';
 export * from './security-story-copy';
+export * from './security-story-cve-copy';
 export * from './security-story-url';
