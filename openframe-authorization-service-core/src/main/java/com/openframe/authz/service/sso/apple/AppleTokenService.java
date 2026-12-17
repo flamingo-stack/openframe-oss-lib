@@ -2,7 +2,7 @@ package com.openframe.authz.service.sso.apple;
 
 import com.openframe.authz.config.oidc.AppleSSOProperties;
 import com.openframe.authz.security.AuthAudit;
-import com.openframe.authz.service.auth.strategy.AppleClientSecretFactory;
+import com.openframe.authz.service.auth.strategy.AppleClientSecrets;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
@@ -37,7 +37,7 @@ public class AppleTokenService {
     private final AppleUserTokenRepository tokenRepository;
     private final EncryptionService encryptionService;
     private final SSOConfigService ssoConfigService;
-    private final AppleClientSecretFactory clientSecretFactory;
+    private final AppleClientSecrets clientSecrets;
     private final AppleSSOProperties appleProps;
     private final RestClient restClient;
     private final AuthAudit authAudit;
@@ -45,14 +45,14 @@ public class AppleTokenService {
     public AppleTokenService(AppleUserTokenRepository tokenRepository,
                              EncryptionService encryptionService,
                              SSOConfigService ssoConfigService,
-                             AppleClientSecretFactory clientSecretFactory,
+                             AppleClientSecrets clientSecrets,
                              AppleSSOProperties appleProps,
                              RestClient.Builder restClientBuilder,
                              AuthAudit authAudit) {
         this.tokenRepository = tokenRepository;
         this.encryptionService = encryptionService;
         this.ssoConfigService = ssoConfigService;
-        this.clientSecretFactory = clientSecretFactory;
+        this.clientSecrets = clientSecrets;
         this.appleProps = appleProps;
         this.restClient = restClientBuilder.build();
         this.authAudit = authAudit;
@@ -90,14 +90,17 @@ public class AppleTokenService {
         try {
             SSOConfig cfg = ssoConfigService.getEffectiveSSOConfig(token.getTenantId(), APPLE).orElse(null);
             if (cfg == null) {
+                if (appleProps.getKms().isEnabled()) {
+                    // KMS on without a usable default app is a broken key (CU-17tkuw6g459): keep the token for retry
+                    throw new IllegalStateException("Apple client secret signing in Cloud KMS is on but not configured");
+                }
                 // No Apple key material — nothing we can do; drop the token rather than retry forever.
                 log.warn("event=apple-token-revocation-skipped user={} reason=no-apple-config", token.getUserId());
                 tokenRepository.delete(token);
                 authAudit.recordAppleTokenRevoked(token, false);
                 return true;
             }
-            String pem = ssoConfigService.getDecryptedClientSecret(cfg);
-            String clientSecret = clientSecretFactory.mint(cfg.getTeamId(), cfg.getKeyId(), pem, token.getClientId());
+            String clientSecret = clientSecrets.clientSecret(cfg, token.getClientId());
 
             MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
             form.add("client_id", token.getClientId());

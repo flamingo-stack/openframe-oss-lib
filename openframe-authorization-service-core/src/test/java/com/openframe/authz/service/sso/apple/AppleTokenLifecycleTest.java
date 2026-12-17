@@ -5,6 +5,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.openframe.authz.config.oidc.AppleSSOProperties;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.auth.strategy.AppleClientSecretFactory;
+import com.openframe.authz.service.auth.strategy.AppleClientSecrets;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.service.user.UserService;
 import com.openframe.core.crypto.service.EncryptionContext;
@@ -67,7 +68,7 @@ class AppleTokenLifecycleTest {
 
     private final EncryptionService encryption = tinkEncryption();
     private final SSOConfigService ssoConfigService = mock(SSOConfigService.class);
-    private final AppleClientSecretFactory secretFactory = mock(AppleClientSecretFactory.class);
+    private final AppleClientSecrets clientSecrets = mock(AppleClientSecrets.class);
     private final AuthAudit authAudit = mock(AuthAudit.class);
     private MockRestServiceServer apple;
     private AppleTokenService tokenService;
@@ -76,7 +77,7 @@ class AppleTokenLifecycleTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         apple = MockRestServiceServer.bindTo(builder).build();
-        tokenService = new AppleTokenService(tokenRepository, encryption, ssoConfigService, secretFactory,
+        tokenService = new AppleTokenService(tokenRepository, encryption, ssoConfigService, clientSecrets,
                 new AppleSSOProperties(), builder, authAudit);
     }
 
@@ -98,8 +99,7 @@ class AppleTokenLifecycleTest {
         cfg.setTeamId("TEAM");
         cfg.setKeyId("KEY");
         when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(cfg));
-        when(ssoConfigService.getDecryptedClientSecret(cfg)).thenReturn("pem");
-        when(secretFactory.mint("TEAM", "KEY", "pem", "com.openframe.app")).thenReturn("secret-jwt");
+        when(clientSecrets.clientSecret(cfg, "com.openframe.app")).thenReturn("secret-jwt");
     }
 
     @Test
@@ -185,6 +185,35 @@ class AppleTokenLifecycleTest {
         verify(tokenRepository, never()).delete(any());
     }
 
+    // CU-17tkuw6g459 criterion 12: a KMS outage must not lose the token that still has to be revoked
+    @Test
+    void shouldKeepTokenForRetryWhenKmsCannotSignTheClientSecret() {
+        SSOConfig cfg = new SSOConfig();
+        cfg.setTeamId("TEAM");
+        cfg.setKeyId("KEY");
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(cfg));
+        when(clientSecrets.clientSecret(cfg, "com.openframe.app"))
+                .thenThrow(new IllegalStateException("Cloud KMS could not sign with projects/p/cryptoKeyVersions/1"));
+        AppleUserToken token = storedToken();
+
+        assertThat(tokenService.revokeAndForget(token)).isFalse();
+        verify(tokenRepository, never()).delete(any());
+        apple.verify();
+    }
+
+    // Review CU-17tkuw6g459 #1: a flag on with no key version is a broken key, not "Apple is off": keep for retry
+    @Test
+    void shouldKeepTokenForRetryWhenTheKmsFlagIsOnButAppleIsNotConfigured() {
+        AppleSSOProperties props = new AppleSSOProperties();
+        props.getKms().setEnabled(true);
+        AppleTokenService kmsOn = new AppleTokenService(tokenRepository, encryption, ssoConfigService, clientSecrets,
+                props, RestClient.builder(), authAudit);
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.empty());
+
+        assertThat(kmsOn.revokeAndForget(storedToken())).isFalse();
+        verify(tokenRepository, never()).delete(any());
+    }
+
     @Test
     void shouldForgetTokenWithoutRevocationWhenAppleIsNotConfigured() {
         // Pinned: with no key material the token is dropped rather than retried forever.
@@ -211,8 +240,7 @@ class AppleTokenLifecycleTest {
         cfg.setTeamId(" ");
         cfg.setKeyId("KEY");
         when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(cfg));
-        when(ssoConfigService.getDecryptedClientSecret(cfg)).thenReturn("pem");
-        when(secretFactory.mint(" ", "KEY", "pem", "com.openframe.app"))
+        when(clientSecrets.clientSecret(cfg, "com.openframe.app"))
                 .thenThrow(new IllegalArgumentException("Apple SSO config is missing teamId or keyId"));
 
         AppleUserToken token = storedToken();
