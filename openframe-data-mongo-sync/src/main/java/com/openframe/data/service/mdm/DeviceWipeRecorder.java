@@ -49,7 +49,7 @@ public class DeviceWipeRecorder extends MdmRequestRecorder<DeviceWipe> {
                 .set(WIPE_STATE, DeviceWipeState.WIPED)
                 .set(WIPE_WIPED_AT, wipedAt)
                 .set(WIPE_ERROR, null);
-        boolean wiped = answer(tenantId, machineId, completable, update, MdmDeviceEventType.WIPED, wipedAt, null);
+        boolean wiped = answer(tenantId, machineId, completable, update, MdmDeviceEventType.WIPED, wipedAt);
         if (wiped) {
             machineCleanup.cleanUpWipedMachine(tenantId, machineId);
             log.info("Wiped machineId={} tenantId={}", machineId, tenantId);

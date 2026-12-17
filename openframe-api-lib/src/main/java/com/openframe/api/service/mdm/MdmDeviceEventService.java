@@ -42,6 +42,9 @@ public class MdmDeviceEventService {
                                                      @NotNull CursorPaginationCriteria pagination) {
         deviceService.verifyExists(machineId);
         CursorPaginationCriteria page = pagination.normalize();
+        if (page.isBackward()) {
+            throw new BadRequestException("Device events page forward only: use first and after");
+        }
         int limit = page.getLimit();
         Pageable onePastThePage = PageRequest.of(0, limit + 1, NEWEST_FIRST);
         List<MdmDeviceEventEntry> found = page.hasCursor()
