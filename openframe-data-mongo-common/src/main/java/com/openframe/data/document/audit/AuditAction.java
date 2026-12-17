@@ -62,6 +62,7 @@ public enum AuditAction {
     TENANT_UPDATE("tenant.update", "Tenant details edited", CHANGE, TENANT),
     IMAGE_CHANGE("image.change", "Image uploaded", CHANGE, IMAGE),
     IMAGE_DELETE("image.delete", "Image deleted", CHANGE, IMAGE),
+    BRANDING_UPDATE("branding.update", "Branding changed", CHANGE, BRANDING),
     TENANT_DELETE("tenant.delete", "Tenant deletion started", CHANGE, TENANT),
     TENANT_DATA_DELETE("tenant.data.delete", "Tenant data deleted", CHANGE, TENANT),
     TENANT_BILLING_VERSION_CHANGE("tenant.billing_version.change", "Price list changed", CHANGE, TENANT),
