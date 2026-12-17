@@ -115,7 +115,8 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/api/../api/graphql"})
+    @CsvSource({"/api/../api/graphql", "/api/installer/file/..", "/api/installer/file/../download",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/../../links"})
     void shouldNotOpenAdminApiThroughPathTricks(String path) {
         assertThat(call(path, "agent-token")).isNotEqualTo(200);
     }
@@ -142,7 +143,7 @@ class GatewayRouteAuthorizationTest {
 
     @ParameterizedTest
     @CsvSource({"/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aE", "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEuX",
-            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/other", "/api/installer/file/..",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/other",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info/x", "/api/installer/file",
             "/api/installer/download", "/api/installer/links", "/api/installer/revoke-all", "/api/installer/active-files"})
     void shouldKeepOtherInstallerPathsForAdminsOnly(String path) {
