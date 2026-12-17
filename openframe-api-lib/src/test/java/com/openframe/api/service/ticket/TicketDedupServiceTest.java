@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Instant;
 import java.util.List;
@@ -55,6 +56,7 @@ class TicketDedupServiceTest {
     void setUp() {
         service = new TicketDedupService(ticketService, ticketRepository, ticketNoteService);
         when(ticketRepository.recordRepeat(anyString(), any(Instant.class))).thenReturn(Optional.empty());
+        when(ticketRepository.updateLastRepeatDigest(anyString(), any(), anyString())).thenReturn(true);
     }
 
     @Test
@@ -125,7 +127,7 @@ class TicketDedupServiceTest {
 
         // verifications
         verifyNoInteractions(ticketNoteService);
-        verify(ticketRepository, never()).updateLastRepeatDigest(any(), any());
+        verify(ticketRepository, never()).updateLastRepeatDigest(any(), any(), any());
     }
 
     @Test
@@ -142,7 +144,23 @@ class TicketDedupServiceTest {
         verify(ticketNoteService).addNote(eq(admin), eq(TICKET_ID), note.capture());
         assertThat(note.getValue()).contains("Disk failed").contains("Disk 0 is offline");
         String changed = TicketRepeatDigest.of("Disk failed", "Disk 0 is offline");
-        verify(ticketRepository).updateLastRepeatDigest(TICKET_ID, changed);
+        verify(ticketRepository).updateLastRepeatDigest(TICKET_ID, TicketRepeatDigest.of(TITLE, DESCRIPTION), changed);
+    }
+
+    // Two repeats with the same new text at once: only the one that records the digest adds the note.
+    @Test
+    void repeat_changedContentButAConcurrentRepeatRecordedItFirst_noNote() {
+        // setup
+        Ticket open = openTicket(TicketRepeatDigest.of(TITLE, DESCRIPTION));
+        when(ticketRepository.recordRepeat(eq(KEY), any(Instant.class))).thenReturn(Optional.of(open));
+        when(ticketRepository.updateLastRepeatDigest(anyString(), any(), anyString())).thenReturn(false);
+
+        // execution
+        TicketCreation result = service.createOrRepeat(admin, alert("Disk failed", "Disk 0 is offline"));
+
+        // verifications
+        assertThat(result.created()).isFalse();
+        verifyNoInteractions(ticketNoteService);
     }
 
     @Test
@@ -193,6 +211,36 @@ class TicketDedupServiceTest {
     }
 
     // A duplicate from another index (e.g. externalRef) with no open key holder is not a repeat.
+    // Inside the outbox transaction the loser meets the winner's uncommitted insert: a write conflict, not a duplicate.
+    @Test
+    void createLosesTheRaceAsAWriteConflict_treatedAsARepeat() {
+        // setup
+        Ticket winner = openTicket(TicketRepeatDigest.of(TITLE, DESCRIPTION));
+        when(ticketRepository.recordRepeat(eq(KEY), any(Instant.class)))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        when(ticketService.createTicket(any(), any())).thenThrow(new OptimisticLockingFailureException("write conflict"));
+
+        // execution
+        TicketCreation result = service.createOrRepeat(admin, alert(TITLE, DESCRIPTION));
+
+        // verifications
+        assertThat(result.created()).isFalse();
+        assertThat(result.ticket()).isSameAs(winner);
+    }
+
+    @Test
+    void createHitsAWriteConflictButNoOpenTicketHoldsTheKey_conflictRethrown() {
+        // setup
+        OptimisticLockingFailureException conflict = new OptimisticLockingFailureException("write conflict");
+        when(ticketService.createTicket(any(), any())).thenThrow(conflict);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> service.createOrRepeat(admin, alert(TITLE, DESCRIPTION)));
+
+        // verifications
+        assertThat(thrown).isSameAs(conflict);
+    }
+
     @Test
     void createHitsADuplicateButNoOpenTicketHoldsTheKey_duplicateRethrown() {
         // setup

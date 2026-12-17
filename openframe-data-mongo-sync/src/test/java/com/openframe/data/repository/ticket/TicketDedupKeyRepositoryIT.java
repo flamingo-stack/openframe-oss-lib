@@ -4,6 +4,7 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
 import com.openframe.publishing.persistence.OutboxEvent;
+import com.openframe.publishing.transaction.MongoTransactionRunner;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -11,6 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.index.IndexResolver;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -21,8 +25,11 @@ import org.testcontainers.utility.DockerImageName;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 @SpringBootTest(classes = TicketPublishingIT.TestApplication.class,
         properties = {"openframe.events.topics.tickets.enabled=true", "spring.data.mongodb.enabled=true",
@@ -48,6 +55,7 @@ class TicketDedupKeyRepositoryIT {
 
     @Autowired private TicketRepository ticketRepository;
     @Autowired private TenantAwareMongoTemplate mongoTemplate;
+    @Autowired private MongoTransactionRunner transactions;
 
     @BeforeEach
     void setUp() {
@@ -132,15 +140,93 @@ class TicketDedupKeyRepositoryIT {
     }
 
     @Test
-    void updateLastRepeatDigest_storesTheDigest() {
+    void updateLastRepeatDigest_stillTheExpectedDigest_storedAndTrue() {
         // setup
         insert("open", 1, TicketStatusKind.CUSTOM, true, 1);
+        setField("open", "lastRepeatDigest", "digest-1");
 
         // execution
-        ticketRepository.updateLastRepeatDigest("open", "digest-2");
+        boolean updated = ticketRepository.updateLastRepeatDigest("open", "digest-1", "digest-2");
 
         // verifications
+        assertThat(updated).isTrue();
         assertThat(ticketRepository.findById("open").orElseThrow().getLastRepeatDigest()).isEqualTo("digest-2");
+    }
+
+    @Test
+    void updateLastRepeatDigest_anotherRepeatChangedItFirst_unchangedAndFalse() {
+        // setup
+        insert("open", 1, TicketStatusKind.CUSTOM, true, 1);
+        setField("open", "lastRepeatDigest", "digest-2");
+
+        // execution
+        boolean updated = ticketRepository.updateLastRepeatDigest("open", "digest-1", "digest-2b");
+
+        // verifications
+        assertThat(updated).isFalse();
+        assertThat(ticketRepository.findById("open").orElseThrow().getLastRepeatDigest()).isEqualTo("digest-2");
+    }
+
+    // A repeat is activity, not an edit: the version stays, so a technician's open form still saves.
+    @Test
+    void recordRepeatAndDigestUpdate_keepTheVersion() {
+        // setup
+        insert("open", 1, TicketStatusKind.CUSTOM, true, 1);
+        setField("open", "version", 5L);
+        setField("open", "lastRepeatDigest", "digest-1");
+
+        // execution
+        ticketRepository.recordRepeat(KEY, REPEAT);
+        ticketRepository.updateLastRepeatDigest("open", "digest-1", "digest-2");
+
+        // verifications
+        assertThat(ticketRepository.findById("open").orElseThrow().getVersion()).isEqualTo(5L);
+    }
+
+    // Two creates with the same key at once: the loser meets the winner's uncommitted insert.
+    @Test
+    void concurrentCreatesWithTheSameOpenKey_loserGetsAWriteConflict() throws Exception {
+        // setup
+        Ticket winner = newOpenTicket("winner", 1);
+        Ticket loser = newOpenTicket("loser", 2);
+        IndexOperations indexes = mongoTemplate.indexOps(Ticket.class);
+        IndexResolver.create(mongoTemplate.getConverter().getMappingContext())
+                .resolveIndexFor(Ticket.class)
+                .forEach(indexes::createIndex);
+        ExecutorService otherRequest = Executors.newSingleThreadExecutor();
+
+        // execution
+        Throwable lost;
+        try {
+            lost = transactions.run(() -> {
+                ticketRepository.save(winner);
+                return otherRequest.submit(() -> catchThrowable(() -> ticketRepository.save(loser))).get();
+            });
+        } finally {
+            otherRequest.shutdownNow();
+        }
+
+        // verifications
+        assertThat(lost).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(ticketRepository.findById("winner")).isPresent();
+        assertThat(ticketRepository.findById("loser")).isEmpty();
+    }
+
+    private static Ticket newOpenTicket(String id, int ticketNumber) {
+        return Ticket.builder()
+                .id(id)
+                .tenantId(TENANT_ID)
+                .ticketNumber(ticketNumber)
+                .title(id)
+                .statusKind(TicketStatusKind.CUSTOM)
+                .dedupKey(KEY)
+                .dedupKeyActive(true)
+                .repeatCount(0)
+                .build();
+    }
+
+    private void setField(String id, String field, Object value) {
+        mongoTemplate.getCollection(TICKETS).updateOne(new Document("_id", id), new Document("$set", new Document(field, value)));
     }
 
     private void insert(String id, int ticketNumber, TicketStatusKind kind, boolean active, Integer repeatCount) {

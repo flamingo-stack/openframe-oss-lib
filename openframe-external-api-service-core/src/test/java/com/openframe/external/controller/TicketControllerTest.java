@@ -1278,6 +1278,34 @@ class TicketControllerTest {
         assertEquals("k".repeat(200), input.getValue().getDedupKey());
     }
 
+    // The limit and the blank check apply to the key as stored: trimmed.
+    @ParameterizedTest
+    @ValueSource(strings = {"s1:alert-7\n", "s1:alert\n7", " s1:alert-7 "})
+    void post_dedupKeyWithLineBreaksOrSpaces_accepted(String dedupKey) throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket created = ticket();
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
+        when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
+
+        // execution + verifications
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", dedupKey)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void post_dedupKeyAtTheLimitWithATrailingSpace_accepted() throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket created = ticket();
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
+        when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
+
+        // execution + verifications
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", "k".repeat(200) + " ")))
+                .andExpect(status().isCreated());
+    }
+
     @Test
     void post_dedupKeyOverTheLengthLimit_400() throws Exception {
         mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", "k".repeat(201))))
