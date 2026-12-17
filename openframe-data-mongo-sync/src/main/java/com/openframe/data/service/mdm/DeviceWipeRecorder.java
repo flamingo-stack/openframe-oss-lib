@@ -15,6 +15,7 @@ import java.time.Instant;
 
 import static com.openframe.data.service.machine.MachineFields.WIPE;
 import static com.openframe.data.service.machine.MachineFields.WIPE_ERROR;
+import static com.openframe.data.service.machine.MachineFields.WIPE_FAILED_AT;
 import static com.openframe.data.service.machine.MachineFields.WIPE_REQUESTED_AT;
 import static com.openframe.data.service.machine.MachineFields.WIPE_REQUEST_ID;
 import static com.openframe.data.service.machine.MachineFields.WIPE_STATE;
@@ -48,6 +49,7 @@ public class DeviceWipeRecorder extends MdmRequestRecorder<DeviceWipe> {
         MachineUpdate update = machineUpdate()
                 .set(WIPE_STATE, DeviceWipeState.WIPED)
                 .set(WIPE_WIPED_AT, wipedAt)
+                .set(WIPE_FAILED_AT, null)
                 .set(WIPE_ERROR, null);
         boolean wiped = answer(tenantId, machineId, completable, update, MdmDeviceEventType.WIPED, wipedAt);
         if (wiped) {
@@ -62,6 +64,7 @@ public class DeviceWipeRecorder extends MdmRequestRecorder<DeviceWipe> {
                 .and(WIPE_STATE.path()).is(DeviceWipeState.WIPE_PENDING);
         MachineUpdate update = machineUpdate()
                 .set(WIPE_STATE, DeviceWipeState.FAILED)
+                .set(WIPE_FAILED_AT, failedAt)
                 .set(WIPE_ERROR, error);
         boolean failed = answer(tenantId, machineId, pending, update, MdmDeviceEventType.WIPE_FAILED, failedAt, error);
         if (failed) {

@@ -39,6 +39,7 @@ public class DeviceMdmResponseMapper {
                 .requestedBy(wipe.getRequestedBy())
                 .requestedAt(wipe.getRequestedAt())
                 .wipedAt(wipe.getWipedAt())
+                .failedAt(wipe.getFailedAt())
                 .build();
     }
 

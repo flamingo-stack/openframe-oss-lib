@@ -406,6 +406,28 @@ class DeviceMdmServiceTest {
         assertThat(lock.getError()).isEqualTo("BitLocker is not protecting the drive");
     }
 
+    @Test
+    void mdmOf_wipeFailed_carriesWhen() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.setWipe(DeviceWipe.builder()
+                .requestId("wipe-1")
+                .state(DeviceWipeState.FAILED)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .failedAt(ANSWERED_AT)
+                .error("refused")
+                .build());
+
+        // execution
+        WipeResponse wipe = service.mdmOf(machine).getWipe();
+
+        // verifications
+        assertThat(wipe.getState()).isEqualTo(DeviceWipeState.FAILED);
+        assertThat(wipe.getFailedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(wipe.getError()).isEqualTo("refused");
+    }
+
     private Machine windows(DeviceMdmEnrollment enrollment) {
         Machine machine = new Machine();
         machine.setMachineId("m-1");
