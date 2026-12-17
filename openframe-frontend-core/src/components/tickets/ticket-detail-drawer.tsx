@@ -193,6 +193,7 @@ function TicketTimelinePanel({ ticket }: { ticket: AnyTicket }) {
   const {
     engagements,
     isLoading,
+    hasLoaded: engagementsLoaded,
     error: engagementsError,
     refetch: refetchEngagements,
   } = useTicketEngagements(externalId, !!externalId);
@@ -318,11 +319,12 @@ function TicketTimelinePanel({ ticket }: { ticket: AnyTicket }) {
     );
   }
 
-  // The conversation could not be read (retries spent) and none was read
-  // before: say so, with a Retry, rather than show the ticket body alone or
+  // The conversation could not be read (retries spent) and no read of it ever
+  // succeeded: say so, with a Retry, rather than show the ticket body alone or
   // "No conversation yet" as if the thread were empty. A failed background
-  // refetch keeps the conversation it already has, so it never lands here.
-  if (engagementsError && engagements.length === 0) {
+  // refetch keeps what an earlier read brought, even an empty conversation,
+  // so it never lands here.
+  if (engagementsError && !engagementsLoaded) {
     return (
       <div
         role="alert"

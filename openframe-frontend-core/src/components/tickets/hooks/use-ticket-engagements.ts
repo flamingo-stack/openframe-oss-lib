@@ -141,6 +141,9 @@ export interface UseTicketEngagementsReturn {
   engagements: TicketEngagement[];
   isLoading: boolean;
   isFetching: boolean;
+  /** Whether a read of the timeline has succeeded, even one that brought no
+   *  engagements. A later read that fails keeps it true. */
+  hasLoaded: boolean;
   error: Error | null;
   refetch: () => void;
 }
@@ -233,6 +236,7 @@ export function useTicketEngagements(
       fetchable &&
       (identity.isLoading || (queryEnabled && query.data === undefined && !(query.isError && !query.isFetching))),
     isFetching: query.isFetching,
+    hasLoaded: query.data !== undefined,
     error: query.error ?? null,
     refetch: () => {
       void query.refetch();
