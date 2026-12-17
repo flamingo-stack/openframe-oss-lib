@@ -7,7 +7,6 @@ import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
 import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.api.dto.device.mdm.MdmPlatform;
-import com.openframe.api.dto.device.mdm.MdmStatus;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceMdmStatus;
@@ -34,7 +33,7 @@ public class DeviceMdmService {
                 ? new DeviceMdmEnrollment()
                 : machine.getMdmEnrollment();
         MdmEnrollmentState state = stateOf(machine);
-        MdmStatus status = statusOf(machine);
+        DeviceMdmStatus status = DeviceMdmStatuses.of(machine);
         List<MdmDeviceActionAvailability> actions = new DeviceMdmMenu(machine).actions();
         LockResponse lock = deviceMdmResponseMapper.toLockResponse(machine.getLock());
         WipeResponse wipe = deviceMdmResponseMapper.toWipeResponse(machine.getWipe());
@@ -66,10 +65,5 @@ public class DeviceMdmService {
         }
         String storedState = enrollment.getState().name();
         return MdmEnrollmentState.valueOf(storedState);
-    }
-
-    private MdmStatus statusOf(Machine machine) {
-        DeviceMdmStatus status = DeviceMdmStatuses.of(machine);
-        return MdmStatus.valueOf(status.name());
     }
 }

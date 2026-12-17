@@ -1,6 +1,7 @@
 package com.openframe.api.dto.device.mdm;
 
 import com.openframe.data.document.device.DeviceLockState;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.MdmNotSupportedReason;
@@ -17,7 +18,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class DeviceMdmResponse {
-    private MdmStatus status;
+    private DeviceMdmStatus status;
     private MdmEnrollmentState state;
     private MdmPlatform platform;
     private MdmNotSupportedReason notSupportedReason;
