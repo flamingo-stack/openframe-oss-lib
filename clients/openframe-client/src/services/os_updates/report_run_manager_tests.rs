@@ -446,7 +446,7 @@ async fn unread_run(
         ReportTiming {
             first: NEVER,
             interval: SOON,
-            retry: NEVER,
+            retry: SOON,
             unread_retry: SOON,
             unread_reads: 2,
             read_limit: BOUND,
@@ -535,6 +535,25 @@ async fn an_answer_between_silent_reads_starts_the_count_again() {
     };
 
     unread_run(&backend, answered_once, || false, 4, 1).await;
+}
+
+#[tokio::test]
+async fn an_install_after_the_device_was_reported_unread_is_not_reported_unread_again() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let calls = Arc::new(AtomicU32::new(0));
+    let installing_from_the_fourth_read = move || calls.fetch_add(1, Ordering::SeqCst) >= 3;
+
+    unread_run(
+        &backend,
+        |_| silent(),
+        installing_from_the_fourth_read,
+        5,
+        1,
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -713,6 +732,10 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
         .await
         .expect("a refresh within the bound")
         .expect("the run manager is alive");
+    assert!(
+        timeout(QUIET * 2, refreshes.recv()).await.is_err(),
+        "once an interval, not on every reread"
+    );
     running.abort();
 }
 

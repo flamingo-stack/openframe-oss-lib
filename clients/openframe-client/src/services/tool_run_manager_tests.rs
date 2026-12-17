@@ -15,6 +15,16 @@ use tokio::sync::RwLock;
 
 const LONG_TTL: Duration = Duration::from_secs(3600);
 
+#[tokio::test]
+async fn work_longer_than_the_ttl_stays_pending() {
+    let flag = ClientUpdatePendingFlag::default();
+    let ttl = Duration::from_millis(100);
+    // a client download three TTLs long, renewing the mark every 20 ms
+    flag.keep_marked(Duration::from_millis(20), tokio::time::sleep(ttl * 3))
+        .await;
+    assert!(flag.is_pending(ttl));
+}
+
 #[test]
 fn not_pending_before_first_mark() {
     let flag = ClientUpdatePendingFlag::default();

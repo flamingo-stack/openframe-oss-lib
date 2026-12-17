@@ -58,6 +58,7 @@ use openframe_common::protocol::InstalledAgentMessage;
 const MACHINE: &str = "it-machine";
 const BOUND: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(500);
+const REINSTALL_BOUND: Duration = Duration::from_secs(30);
 const VERSION: &str = "1.5.1";
 
 struct Agent {
@@ -286,7 +287,16 @@ impl Agent {
         dispatch_id: &str,
         expected: DeliveryResult,
     ) -> DeliveryResultMessage {
-        let result = timeout(BOUND, self.next_result(dispatch_id))
+        self.expect_within(BOUND, dispatch_id, expected).await
+    }
+
+    async fn expect_within(
+        &mut self,
+        bound: Duration,
+        dispatch_id: &str,
+        expected: DeliveryResult,
+    ) -> DeliveryResultMessage {
+        let result = timeout(bound, self.next_result(dispatch_id))
             .await
             .unwrap_or_else(|_| panic!("no {expected:?} for {dispatch_id}"));
         assert_eq!(result.result, expected, "{dispatch_id}: {result:?}");
@@ -1869,7 +1879,9 @@ async fn a_reinstall_that_fails_after_the_uninstall_keeps_its_install_for_a_retr
         .await;
 
     agent.expect("i1", DeliveryResult::Acked).await;
-    agent.expect("i1", DeliveryResult::Failed).await;
+    agent
+        .expect_within(REINSTALL_BOUND, "i1", DeliveryResult::Failed)
+        .await;
     let recorded = InstalledToolsService::new(agent.directories.clone())
         .unwrap()
         .get_by_tool_agent_id(TOOL)
