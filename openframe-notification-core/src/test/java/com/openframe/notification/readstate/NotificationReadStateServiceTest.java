@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -222,6 +223,33 @@ class NotificationReadStateServiceTest {
     }
 
     @Test
+    @DisplayName("Given two notifications about one insight unread for a user and a machine, when markEntitiesAsReadForAllRecipients runs, then exactly the rows read before flip and each recipient gets one READ event with all their notifications")
+    void mark_entities_as_read_for_all_recipients_flips_the_snapshot_and_publishes_per_recipient() {
+        when(repository.findUnreadByEntities(NotificationEntityType.INSIGHT, List.of("insight-1"), null)).thenReturn(List.of(
+                unreadRow("row-1", ALICE, U, "n-1"),
+                unreadRow("row-2", "machine-1", RecipientType.MACHINE, "n-1"),
+                unreadRow("row-3", ALICE, U, "n-2")));
+        when(repository.markRowsAsRead(null, List.of("row-1", "row-2", "row-3"))).thenReturn(3L);
+
+        assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, List.of("insight-1"))).isEqualTo(3L);
+
+        assertThat(listener.events).containsExactlyInAnyOrder(
+                new NotificationReadEvent(ALICE, U, List.of("n-1", "n-2"), NotificationReadEvent.Transition.READ),
+                new NotificationReadEvent("machine-1", RecipientType.MACHINE, List.of("n-1"), NotificationReadEvent.Transition.READ));
+    }
+
+    @Test
+    @DisplayName("Given nothing unread about the insight, when markEntitiesAsReadForAllRecipients runs, then nothing is flipped and no event fires")
+    void mark_entities_as_read_for_all_recipients_with_nothing_unread_stays_silent() {
+        when(repository.findUnreadByEntities(NotificationEntityType.INSIGHT, List.of("insight-1"), null)).thenReturn(List.of());
+
+        assertThat(service.markEntitiesAsReadForAllRecipients(NotificationEntityType.INSIGHT, List.of("insight-1"))).isZero();
+
+        verify(repository, never()).markRowsAsRead(any(), anyCollection());
+        assertThat(listener.events).isEmpty();
+    }
+
+    @Test
     @DisplayName("Given a listener that throws, when an event fires, then the next listener still runs and the mutation result is untouched")
     void throwing_listener_neither_breaks_the_mutation_nor_its_neighbours() {
         RecordingListener survivor = new RecordingListener();
@@ -233,6 +261,12 @@ class NotificationReadStateServiceTest {
         assertThat(service.markRead(ALICE, U, "n-1")).isTrue();
 
         assertThat(survivor.events).hasSize(1);
+    }
+
+    private static NotificationReadState unreadRow(String id, String recipientId, RecipientType type, String notificationId) {
+        NotificationReadState row = row(recipientId, type, notificationId, ReadStatus.UNREAD);
+        row.setId(id);
+        return row;
     }
 
     private static NotificationReadState row(String recipientId, RecipientType type, String notificationId, ReadStatus status) {

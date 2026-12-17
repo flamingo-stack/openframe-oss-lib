@@ -37,6 +37,7 @@ public class TicketNoteService {
 
     private final TicketNoteRepository noteRepository;
     private final TicketRepository ticketRepository;
+    private final TicketActivityService ticketActivityService;
     private final AuditedMethodRunner auditedMethodRunner;
 
     @Transactional
@@ -50,7 +51,9 @@ public class TicketNoteService {
                 .content(content)
                 .authorId(principal.getId())
                 .build();
-        return noteRepository.save(note);
+        TicketNote saved = noteRepository.save(note);
+        ticketActivityService.recordActivity(ticketId);
+        return saved;
     }
 
     @Transactional
@@ -70,7 +73,11 @@ public class TicketNoteService {
             validateAdminAccess(principal);
             requireAuthor(note, principal, "Only the author can update this note");
             note.setContent(content);
-            return noteRepository.save(note);
+            TicketNote saved = noteRepository.save(note);
+            if (changed) {
+                ticketActivityService.recordActivity(note.getTicketId());
+            }
+            return saved;
         });
     }
 
@@ -84,6 +91,7 @@ public class TicketNoteService {
             validateAdminAccess(principal);
             requireAuthor(note, principal, "Only the author can delete this note");
             noteRepository.delete(note);
+            ticketActivityService.recordActivity(note.getTicketId());
         });
         log.info("Note deleted: {}", noteId);
     }
