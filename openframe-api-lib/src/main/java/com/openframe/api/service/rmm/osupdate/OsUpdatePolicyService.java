@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
 
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_CREATE;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DELETE;
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_ADD;
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_UPDATE;
 
 @Service
@@ -192,6 +194,31 @@ public class OsUpdatePolicyService {
                 .machineIds(machineIds)
                 .build();
         return update(osUpdatePolicy, withTheDevices, storedMachineIds, osUpdatePolicyAllAssignableDevicesCriteria);
+    }
+
+    // WARNING: the policy itself is not saved: saving it would put back the settings read here over a concurrent
+    // updatePolicy.
+    @Audited(action = OS_UPDATE_POLICY_DEVICES_ADD, targetId = "#id", compare = false,
+            details = "machineIds=#machineIds")
+    public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds) {
+        OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
+        List<String> storedMachineIds = findMachineIds(id);
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
+                .otherOsUpdatePolicies(findOtherPolicies(id))
+                .build();
+        OsUpdatePolicyValidationContext withTheAddedDevices =
+                withAddedDevices(osUpdatePolicyValidationContext, machineIds, storedMachineIds);
+        osUpdatePolicyValidator.verifyAddedDevices(withTheAddedDevices);
+        osUpdatePolicyDeviceAssigner.assignDevices(id, withTheAddedDevices.getAddedMachineIds());
+        return toResponse(osUpdatePolicy);
+    }
+
+    @Audited(action = OS_UPDATE_POLICY_DEVICES_REMOVE, targetId = "#id", compare = false,
+            details = "machineIds=#machineIds")
+    public OsUpdatePolicyResponse removeDevices(String id, List<String> machineIds) {
+        OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
+        osUpdatePolicyDeviceAssigner.releaseDevices(id, machineIds);
+        return toResponse(osUpdatePolicy);
     }
 
     // WARNING: the devices lose the policy before it is deleted: a failure in between leaves the policy with a
@@ -352,6 +379,14 @@ public class OsUpdatePolicyService {
         OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
         List<String> machineIds = osUpdatePolicyInput.getMachineIds() == null
                 ? List.of() : osUpdatePolicyInput.getMachineIds();
+        OsUpdatePolicyValidationContext withTheAddedDevices =
+                withAddedDevices(osUpdatePolicyValidationContext, machineIds, storedMachineIds);
+        osUpdatePolicyValidator.validate(withTheAddedDevices);
+    }
+
+    private OsUpdatePolicyValidationContext withAddedDevices(
+            OsUpdatePolicyValidationContext osUpdatePolicyValidationContext, List<String> machineIds,
+            List<String> storedMachineIds) {
         List<String> addedMachineIds = machineIds.stream()
                 .filter(machineId -> !storedMachineIds.contains(machineId))
                 .toList();
@@ -362,12 +397,11 @@ public class OsUpdatePolicyService {
             addedMachines = deviceService.findByMachineIds(addedMachineIds);
             addedDeviceOsStates = deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantId, addedMachineIds);
         }
-        OsUpdatePolicyValidationContext withTheAddedDevices = osUpdatePolicyValidationContext.toBuilder()
+        return osUpdatePolicyValidationContext.toBuilder()
                 .addedMachineIds(addedMachineIds)
                 .addedMachines(addedMachines)
                 .addedDeviceOsStates(addedDeviceOsStates)
                 .build();
-        osUpdatePolicyValidator.validate(withTheAddedDevices);
     }
 
     // No organization = the devices of every organization.

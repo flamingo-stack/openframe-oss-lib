@@ -17,6 +17,8 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import org.dataloader.DataLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +49,7 @@ class DeviceOsDataFetcherTest {
     @Mock private DeviceOsGraphQLMapper deviceOsGraphQLMapper;
     @Mock private DgsDataFetchingEnvironment dfe;
     @Mock private DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader;
+    @Mock private DataLoader<String, OsProductType> deviceOsProductTypeDataLoader;
 
     @InjectMocks private DeviceOsDataFetcher dataFetcher;
 
@@ -115,6 +118,23 @@ class DeviceOsDataFetcherTest {
 
         // verifications
         assertThat(supportEnded).isTrue();
+    }
+
+    @Test
+    void osProductType_machine_typeOfTheLoaderByItsMachineId() {
+        // setup
+        Machine machine = new Machine();
+        machine.setMachineId(MACHINE_ID);
+        doReturn(machine).when(dfe).getSource();
+        doReturn(deviceOsProductTypeDataLoader).when(dfe).getDataLoader("deviceOsProductTypeDataLoader");
+        when(deviceOsProductTypeDataLoader.load(MACHINE_ID))
+                .thenReturn(CompletableFuture.completedFuture(OsProductType.SERVER));
+
+        // execution
+        CompletableFuture<OsProductType> found = dataFetcher.osProductType(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(OsProductType.SERVER);
     }
 
     @Test
