@@ -1,6 +1,5 @@
 package com.openframe.api.service;
 
-import com.openframe.api.dto.audit.AuditEventDetails;
 import com.openframe.api.dto.knowledgebase.UpdateArticleCommand;
 import com.openframe.api.dto.rmm.DispatchResponse;
 import com.openframe.api.dto.rmm.software.SoftwareBundleResponse;
@@ -57,7 +56,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_EVENT_VIEW;
 import static com.openframe.data.document.audit.AuditAction.EXECUTION_CANCEL;
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_ARCHIVE;
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_PUBLISH;
@@ -89,7 +87,6 @@ import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
-import static com.openframe.data.document.audit.AuditDetailKey.ACTION;
 import static com.openframe.data.document.audit.AuditDetailKey.ADDED;
 import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ASSIGNED_NAME;
@@ -190,15 +187,6 @@ public class ApiAudit {
                              String targetId, String targetName, Runnable unassign) {
         AuditCall auditCall = auditCallOfAssignment(LINK_DELETE, itemType, itemId, targetType, targetId, targetName);
         auditedMethodRunner.runWithoutResult(auditCall, unassign);
-    }
-
-    public AuditEventDetails openAuditEvent(String eventId, Supplier<AuditEventDetails> open) {
-        AuditCall auditCall = AuditCall.of(AUDIT_LOG_EVENT_VIEW, eventId)
-                .withOrganizationIdOf(result -> result instanceof AuditEventDetails event ? event.getOrganizationId() : null)
-                .withDeviceIdOf(result -> result instanceof AuditEventDetails event ? event.getDeviceId() : null)
-                .withDetailsOf(result -> result instanceof AuditEventDetails event
-                        ? Map.of(ACTION.getKey(), event.getAction()) : Map.of());
-        return auditedMethodRunner.run(auditCall, open::get);
     }
 
     public Tag createTag(String key, TagEntityType entityType, String description, String color, Supplier<Tag> create) {

@@ -19,7 +19,6 @@ public enum AuditTargetType {
     ANNOUNCEMENT("Announcement"),
     API_KEY("API key"),
     APPROVAL_REQUEST("AI approval"),
-    AUDIT_LOG("Audit log"),
     BASE_AI_POLICY("Base AI policy"),
     BASE_AI_RULE("Base AI rule"),
     BILLING_PLAN("Billing plan"),

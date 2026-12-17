@@ -137,18 +137,6 @@ class ApiAuditTest {
     }
 
     @Test
-    void openAuditEvent_notFound_storesTheRefusalUnderNoCustomer() {
-        // execution
-        apiAudit.openAuditEvent("event-1", () -> null);
-
-        // verifications
-        AuditCall call = runCall();
-        assertThat(call.organizationIdOf().apply(null)).isNull();
-        assertThat(call.deviceIdOf().apply(null)).isNull();
-        assertThat(call.detailsOf().apply(null)).isEmpty();
-    }
-
-    @Test
     void recordTagRemovals_ticketTag_oneRemovalEventPerTicket() {
         // execution
         apiAudit.recordTagRemovals(removedTag(TagEntityType.TICKET), List.of("ticket-1", "ticket-2"), _ -> List.of());

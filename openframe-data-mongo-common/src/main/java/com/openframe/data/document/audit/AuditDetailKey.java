@@ -7,11 +7,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum AuditDetailKey {
     ACCENT_COLOR("accentColor"),
-    ACTION("action"),
-    ACTIONS("actions"),
     ACTIVE("active"),
-    ACTOR_IDS("actorIds"),
-    ACTOR_TYPES("actorTypes"),
     ACT_AS("actAs"),
     ADDED("added"),
     AFTER_STATUS_ID("afterStatusId"),
@@ -163,8 +159,6 @@ public enum AuditDetailKey {
     NOTE("note"),
     NOTES("notes"),
     NOTE_IDS("noteIds"),
-    OCCURRED_FROM("occurredFrom"),
-    OCCURRED_TO("occurredTo"),
     OFFER_ID("offerId"),
     OFFICE_LOCATION("officeLocation"),
     OFFLINE_BEHAVIOR("offlineBehavior"),
@@ -179,7 +173,6 @@ public enum AuditDetailKey {
     ORIGIN("origin"),
     OS_TYPES("osTypes"),
     OS_UPDATE_ID("osUpdateId"),
-    OUTCOMES("outcomes"),
     OVERRIDES("overrides"),
     OVERRIDE_CLEARED("overrideCleared"),
     PACKAGES("packages"),
@@ -231,7 +224,6 @@ public enum AuditDetailKey {
     RULE_CHANGES("ruleChanges"),
     SCOPES("scopes"),
     SCRIPT_IDS("scriptIds"),
-    SEARCH("search"),
     SECRET_IDS("secretIds"),
     SESSIONS("sessions"),
     SESSION_KIND("sessionKind"),
@@ -266,7 +258,6 @@ public enum AuditDetailKey {
     TARGET_IDS("targetIds"),
     TARGET_NAMES("targetNames"),
     TARGET_TYPE("targetType"),
-    TARGET_TYPES("targetTypes"),
     TEMPLATE_ID("templateId"),
     TENANT("tenant"),
     TENANT_COUNT("tenantCount"),
@@ -286,7 +277,6 @@ public enum AuditDetailKey {
     TOOLS("tools"),
     TOOL_AGENT_IDS("toolAgentIds"),
     TOOL_TYPE("toolType"),
-    TOP_LEVEL_ONLY("topLevelOnly"),
     TO_MONITOR_ID("toMonitorId"),
     TO_STATUS_ID("toStatusId"),
     TRIGGER("trigger"),
@@ -303,7 +293,6 @@ public enum AuditDetailKey {
     VERSION("version"),
     VIA("via"),
     VIEW("view"),
-    WITHOUT_ORGANIZATION("withoutOrganization"),
     WRITE_ENABLED("writeEnabled");
 
     private final String key;

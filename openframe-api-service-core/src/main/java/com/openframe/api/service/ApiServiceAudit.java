@@ -1,11 +1,8 @@
 package com.openframe.api.service;
 
 import com.openframe.api.dto.AgentRegistrationSecretResponse;
-import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.NotificationSettingsView;
 import com.openframe.api.dto.NotificationTypeSettingInput;
-import com.openframe.api.dto.audit.AuditEventFilterCriteria;
-import com.openframe.api.dto.audit.AuditEventSummary;
 import com.openframe.api.dto.audit.LogDetails;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.audit.AuditCall;
@@ -36,7 +33,6 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import static com.openframe.data.document.audit.AuditAction.AGENT_REGISTRATION_SECRET_ROTATE;
-import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_VIEW;
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
@@ -48,36 +44,21 @@ import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_TOGGLE;
 import static com.openframe.data.document.audit.AuditAction.TOOL_CREDENTIALS_VIEW;
 import static com.openframe.data.document.audit.AuditAction.USER_OWNERSHIP_TRANSFER;
 import static com.openframe.data.document.audit.AuditAction.USER_OWN_ACCOUNT_DELETE;
-import static com.openframe.data.document.audit.AuditDetailKey.ACTIONS;
-import static com.openframe.data.document.audit.AuditDetailKey.ACTOR_IDS;
-import static com.openframe.data.document.audit.AuditDetailKey.ACTOR_TYPES;
 import static com.openframe.data.document.audit.AuditDetailKey.CLIENT_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.DEACTIVATED_SECRET_IDS;
-import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ENABLED;
 import static com.openframe.data.document.audit.AuditDetailKey.EVENT_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.FIELDS;
 import static com.openframe.data.document.audit.AuditDetailKey.GRANT_TYPES;
 import static com.openframe.data.document.audit.AuditDetailKey.INGEST_DAY;
 import static com.openframe.data.document.audit.AuditDetailKey.MUTED_GROUPS;
-import static com.openframe.data.document.audit.AuditDetailKey.OCCURRED_FROM;
-import static com.openframe.data.document.audit.AuditDetailKey.OCCURRED_TO;
-import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
-import static com.openframe.data.document.audit.AuditDetailKey.OUTCOMES;
 import static com.openframe.data.document.audit.AuditDetailKey.ROLES;
 import static com.openframe.data.document.audit.AuditDetailKey.SCOPES;
-import static com.openframe.data.document.audit.AuditDetailKey.SEARCH;
 import static com.openframe.data.document.audit.AuditDetailKey.SECRET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
-import static com.openframe.data.document.audit.AuditDetailKey.TARGET_IDS;
-import static com.openframe.data.document.audit.AuditDetailKey.TARGET_TYPES;
 import static com.openframe.data.document.audit.AuditDetailKey.TOOL_TYPE;
-import static com.openframe.data.document.audit.AuditDetailKey.TOP_LEVEL_ONLY;
-import static com.openframe.data.document.audit.AuditDetailKey.WITHOUT_ORGANIZATION;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
 import static com.openframe.data.document.user.UserStatus.SELF_DELETED;
-import static org.springframework.util.CollectionUtils.isEmpty;
-import static org.springframework.util.StringUtils.hasText;
 
 @Component
 @RequiredArgsConstructor
@@ -85,34 +66,6 @@ public class ApiServiceAudit {
 
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
-
-    public GenericQueryResult<AuditEventSummary> viewAuditLog(AuditEventFilterCriteria criteria,
-                                                              Supplier<GenericQueryResult<AuditEventSummary>> find) {
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put(OCCURRED_FROM.getKey(), criteria.getOccurredFrom());
-        details.put(OCCURRED_TO.getKey(), criteria.getOccurredTo());
-        details.put(ACTOR_TYPES.getKey(), criteria.getActorTypes());
-        details.put(ACTOR_IDS.getKey(), criteria.getActorIds());
-        details.put(ACTIONS.getKey(), criteria.getActions());
-        details.put(OUTCOMES.getKey(), criteria.getOutcomes());
-        details.put(TARGET_TYPES.getKey(), criteria.getTargetTypes());
-        details.put(TARGET_IDS.getKey(), criteria.getTargetIds());
-        details.put(ORGANIZATION_IDS.getKey(), criteria.getOrganizationIds());
-        details.put(WITHOUT_ORGANIZATION.getKey(), criteria.isWithoutOrganization() ? true : null);
-        details.put(DEVICE_IDS.getKey(), criteria.getDeviceIds());
-        details.put(TOP_LEVEL_ONLY.getKey(), criteria.isTopLevelOnly() ? true : null);
-        details.put(SEARCH.getKey(), hasText(criteria.getSearch()) ? criteria.getSearch() : null);
-        String organizationId = isOneId(criteria.getOrganizationIds()) && !criteria.isWithoutOrganization()
-                ? criteria.getOrganizationIds().getFirst() : null;
-        AuditCall auditCall = AuditCall.of(AUDIT_LOG_VIEW, null, details)
-                .withOrganizationIdOf(_ -> organizationId)
-                .withOncePerHourWithoutTarget(true);
-        return auditedMethodRunner.run(auditCall, find::get);
-    }
-
-    private static boolean isOneId(List<String> ids) {
-        return !isEmpty(ids) && ids.size() == 1;
-    }
 
     public LogDetails viewLogDetails(String toolEventId, String toolType, String eventType, String ingestDay,
                                      Supplier<LogDetails> find) {

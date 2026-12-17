@@ -33,7 +33,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
-import static com.openframe.data.document.audit.AuditDetailKey.OUTCOMES;
+import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
 import static com.openframe.data.document.audit.AuditDetailKey.PATH;
 import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
@@ -634,7 +634,7 @@ class AuditedMethodsCheckTest {
     static class ParameterNamedResult {
 
         @Audited(action = AuditAction.TICKET_ARCHIVE, targetId = "#id",
-                details = @AuditDetail(key = OUTCOMES, value = "#result"))
+                details = @AuditDetail(key = STATUS, value = "#result"))
         public String archive(String id, String result) {
             return id;
         }

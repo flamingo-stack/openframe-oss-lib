@@ -40,7 +40,6 @@ public class AuditEventQueryService {
     private final AuditEventQueryFilterFactory filterFactory;
     private final TenantIdProvider tenantIdProvider;
     private final AuditEventViewMapper mapper;
-    private final ApiAudit apiAudit;
 
     public GenericQueryResult<AuditEventSummary> findEvents(AuditEventFilterCriteria criteria, SortDirection direction,
                                                             CursorPaginationCriteria paginationCriteria) {
@@ -65,7 +64,9 @@ public class AuditEventQueryService {
     }
 
     public AuditEventDetails openEvent(String eventId) {
-        return apiAudit.openAuditEvent(eventId, () -> getDetails(eventId));
+        return findProjection(eventId)
+                .map(mapper::toDetails)
+                .orElseThrow(() -> archivedOrNotFound(eventId));
     }
 
     public Optional<AuditEventDetails> viewEvent(String eventId) {
@@ -75,12 +76,6 @@ public class AuditEventQueryService {
             log.debug("Audit event {} not found", eventId);
             return Optional.empty();
         }
-    }
-
-    private AuditEventDetails getDetails(String eventId) {
-        return findProjection(eventId)
-                .map(mapper::toDetails)
-                .orElseThrow(() -> archivedOrNotFound(eventId));
     }
 
     private NotFoundException archivedOrNotFound(String eventId) {

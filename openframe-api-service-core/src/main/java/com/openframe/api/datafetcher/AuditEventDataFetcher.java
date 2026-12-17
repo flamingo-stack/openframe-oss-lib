@@ -21,7 +21,6 @@ import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.mapper.GraphQLAuditEventMapper;
-import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.AuditEventFacetService;
 import com.openframe.api.service.AuditEventQueryService;
 import com.openframe.data.document.device.Machine;
@@ -36,14 +35,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
-
-import static org.springframework.util.CollectionUtils.isEmpty;
-import static org.springframework.util.StringUtils.hasText;
 
 @DgsComponent
 @Validated
@@ -58,7 +53,6 @@ public class AuditEventDataFetcher {
     private final AuditEventQueryService auditEventQueryService;
     private final AuditEventFacetService auditEventFacetService;
     private final GraphQLAuditEventMapper mapper;
-    private final ApiServiceAudit apiServiceAudit;
 
     @DgsQuery
     public GenericConnection<GenericEdge<AuditEventSummary>> auditEvents(
@@ -70,10 +64,7 @@ public class AuditEventDataFetcher {
         AuditEventFilterCriteria criteria = filterCriteria(filter, search);
         ConnectionArgs connectionArgs = ConnectionArgs.builder().first(first).after(after).build();
         CursorPaginationCriteria pagination = CursorPaginationCriteria.fromConnectionArgs(connectionArgs);
-        GenericQueryResult<AuditEventSummary> result = pagination.hasCursor() || isPartOfAnotherPage(criteria)
-                ? auditEventQueryService.findEvents(criteria, direction, pagination)
-                : apiServiceAudit.viewAuditLog(criteria,
-                        () -> auditEventQueryService.findEvents(criteria, direction, pagination));
+        GenericQueryResult<AuditEventSummary> result = auditEventQueryService.findEvents(criteria, direction, pagination);
         return mapper.toConnection(result);
     }
 
@@ -132,15 +123,5 @@ public class AuditEventDataFetcher {
 
     private AuditEventFilterCriteria filterCriteria(AuditEventFilterInput filter, String search) {
         return mapper.toFilterCriteria(Objects.requireNonNullElseGet(filter, AuditEventFilterInput::new), search);
-    }
-
-    private static boolean isPartOfAnotherPage(AuditEventFilterCriteria criteria) {
-        return isOneId(criteria.getDeviceIds()) || isOneId(criteria.getTargetIds())
-                || hasText(criteria.getCorrelationId()) || hasText(criteria.getParentEventId())
-                || hasText(criteria.getRootEventId());
-    }
-
-    private static boolean isOneId(List<String> ids) {
-        return !isEmpty(ids) && ids.size() == 1;
     }
 }

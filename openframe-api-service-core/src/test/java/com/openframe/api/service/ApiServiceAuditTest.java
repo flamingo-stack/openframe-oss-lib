@@ -3,7 +3,6 @@ package com.openframe.api.service;
 import com.openframe.api.dto.NotificationSettingsView;
 import com.openframe.api.dto.NotificationTypeSetting;
 import com.openframe.api.dto.NotificationTypeSettingInput;
-import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditContext;
 import com.openframe.audit.AuditRecorder;
@@ -17,8 +16,6 @@ import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -28,7 +25,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
-import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_DELETE;
@@ -72,60 +68,6 @@ class ApiServiceAuditTest {
     private ApiServiceAudit apiServiceAudit;
 
     private Object savedSettings;
-
-    @Test
-    void viewAuditLog_oneCustomersLog_storesTheViewUnderThatCustomer() {
-        // execution
-        apiServiceAudit.viewAuditLog(AuditEventFilterCriteria.builder().organizationIds(List.of("org-1")).build(),
-                () -> null);
-
-        // verifications
-        assertThat(runCall().organizationIdOf().apply(null)).isEqualTo("org-1");
-    }
-
-    @ParameterizedTest
-    @MethodSource("logsOfMoreThanOneCustomer")
-    void viewAuditLog_logOfMoreThanOneCustomer_storesTheViewUnderNone(AuditEventFilterCriteria criteria) {
-        // execution
-        apiServiceAudit.viewAuditLog(criteria, () -> null);
-
-        // verifications
-        assertThat(runCall().organizationIdOf().apply(null)).isNull();
-    }
-
-    static Stream<AuditEventFilterCriteria> logsOfMoreThanOneCustomer() {
-        return Stream.of(
-                AuditEventFilterCriteria.builder().organizationIds(List.of("org-1", "org-2")).build(),
-                AuditEventFilterCriteria.builder().organizationIds(List.of("org-1")).withoutOrganization(true).build());
-    }
-
-    @Test
-    void viewAuditLog_switchesThatAreOff_storesNeither() {
-        // execution
-        apiServiceAudit.viewAuditLog(AuditEventFilterCriteria.builder().search(" ").build(), () -> null);
-
-        // verifications
-        assertThat(runCall().detailsOf().apply(null))
-                .containsEntry("withoutOrganization", null)
-                .containsEntry("topLevelOnly", null)
-                .containsEntry("search", null);
-    }
-
-    @Test
-    void viewAuditLog_switchesThatAreOn_storesThem() {
-        // setup
-        AuditEventFilterCriteria criteria = AuditEventFilterCriteria.builder()
-                .withoutOrganization(true).topLevelOnly(true).search("x").build();
-
-        // execution
-        apiServiceAudit.viewAuditLog(criteria, () -> null);
-
-        // verifications
-        assertThat(runCall().detailsOf().apply(null))
-                .containsEntry("withoutOrganization", true)
-                .containsEntry("topLevelOnly", true)
-                .containsEntry("search", "x");
-    }
 
     @Test
     void viewLogDetails_eventGone_filesTheRefusalUnderNoCustomerOrDevice() {
