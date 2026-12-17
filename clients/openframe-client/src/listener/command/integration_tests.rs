@@ -3068,7 +3068,6 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
             return;
         };
         let report = Arc::new(Notify::new());
-        // Started by hand: a probe would be a scan of its own.
         let (_gate, context) = agent.context();
         CommandListener::new(
             super::OsUpdateScanHandler::new(report.clone(), patching),
@@ -3077,6 +3076,7 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
         .start()
         .await
         .unwrap();
+        agent.until_listening::<super::OsUpdateScanHandler>().await;
         let scan = json!({
             "delivery": {
                 "type": "OS_UPDATE_SCAN",
@@ -3085,20 +3085,10 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
             },
             "requestId": "r-1",
         });
-        timeout(BOUND, async {
-            loop {
-                agent
-                    .send_to(super::OsUpdateScanHandler::subject(MACHINE), scan.clone())
-                    .await;
-                let acked = timeout(Duration::from_millis(200), agent.next_result("scan-1")).await;
-                if let Ok(acked) = acked {
-                    assert_eq!(acked.result, DeliveryResult::Acked);
-                    return;
-                }
-            }
-        })
-        .await
-        .expect("the scan listener never answered");
+        agent
+            .send_to(super::OsUpdateScanHandler::subject(MACHINE), scan)
+            .await;
+        agent.expect("scan-1", DeliveryResult::Acked).await;
         let done = agent.expect("scan-1", DeliveryResult::Done).await;
         assert_eq!(
             done.error
