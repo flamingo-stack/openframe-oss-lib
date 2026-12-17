@@ -272,6 +272,17 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
                 .extracting(ApiKey::getKeyId).containsExactlyInAnyOrder("k-own", "k-other");
     }
 
+    @Test
+    void aPersonOrAnInvitationIsFoundByIdOnlyInItsTenant() {
+        mongoTemplate.save(User.builder().id("u-1").tenantId(TENANT).email("a@x.io").build());
+        mongoTemplate.save(Invitation.builder().id("i-1").tenantId(TENANT).email("b@x.io").build());
+
+        assertThat(users.findByTenantIdAndId(TENANT, "u-1")).isPresent();
+        assertThat(users.findByTenantIdAndId(OTHER_TENANT, "u-1")).isEmpty();
+        assertThat(invitations.findByTenantIdAndId(TENANT, "i-1")).isPresent();
+        assertThat(invitations.findByTenantIdAndId(OTHER_TENANT, "i-1")).isEmpty();
+    }
+
     private static Role role(String tenantId, String name, Map<String, String> levels) {
         return Role.builder().tenantId(tenantId).name(name).levels(new LinkedHashMap<>(levels)).build();
     }

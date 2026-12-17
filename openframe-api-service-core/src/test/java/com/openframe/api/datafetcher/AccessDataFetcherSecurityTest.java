@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.dto.access.AreaLevelInput;
 import com.openframe.api.dto.access.CreateRoleInput;
 import com.openframe.api.dto.access.DeleteRoleInput;
@@ -13,7 +14,6 @@ import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.service.access.RolesFeature;
-import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.security.access.Area;
@@ -63,7 +63,7 @@ class AccessDataFetcherSecurityTest {
     @MockitoBean private CustomerScopeService customerScopeService;
     @MockitoBean private GraphQLAccessMapper mapper;
     @MockitoBean private AccessSettingsService accessSettingsService;
-    @MockitoBean private UserRepository userRepository;
+    @MockitoBean private UserAccessService userAccessService;
 
     @Autowired private AccessDataFetcher fetcher;
 

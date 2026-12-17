@@ -78,18 +78,17 @@ public class InvitationDataFetcher {
     @DgsMutation
     @PreAuthorize("@grantRules.canInvite(#input.access, authentication)")
     public InviteUsersPayload inviteUsers(@InputArgument @Valid InviteUsersInput input) {
-        InviteUsersResult result = invitationService.inviteUsers(input.getEmails(), requested(input.getAccess()));
+        InviteUsersResult result = input.getAccess() == null
+                ? invitationService.inviteUsers(input.getEmails())
+                : invitationService.inviteUsers(input.getEmails(), requested(input.getAccess()));
         return InviteUsersPayload.builder()
                 .invitationEdges(result.invitations().stream().map(mapper::toInvitationEdge).toList())
                 .userErrors(result.errors())
                 .build();
     }
 
-    /** The access an input asks for; null for the tenant's default. */
+    /** The access an input asks for. */
     private MemberAssignment requested(AccessAssignmentInput access) {
-        if (access == null) {
-            return null;
-        }
         return MemberAssignment.of(access.getRoleId(), accessMapper.toScope(access.getCustomers()));
     }
 

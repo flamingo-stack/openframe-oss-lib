@@ -22,7 +22,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -50,10 +49,7 @@ public class ApiKeyAccessReconciler implements RoleChangeListener {
         if (keys.isEmpty()) {
             return 0;
         }
-        return userRepository.findById(userId)
-                .filter(owner -> Objects.equals(owner.getTenantId(), tenantId))
-                .map(owner -> disableWider(owner, keys))
-                .orElse(0);
+        return disableWiderOfOwner(tenantId, userId, keys);
     }
 
     /** After a role edit every key with a role of its own is checked against its owner. */
@@ -62,9 +58,14 @@ public class ApiKeyAccessReconciler implements RoleChangeListener {
         Map<String, List<ApiKey>> byOwner = apiKeyRepository.findByTenantIdAndEnabledTrueAndAccessIsNotNull(tenantId)
                 .stream()
                 .collect(Collectors.groupingBy(ApiKey::getUserId));
-        byOwner.forEach((userId, keys) -> userRepository.findById(userId)
-                .filter(owner -> Objects.equals(owner.getTenantId(), tenantId))
-                .ifPresent(owner -> disableWider(owner, keys)));
+        byOwner.forEach((userId, keys) -> disableWiderOfOwner(tenantId, userId, keys));
+    }
+
+    /** Disables the keys wider than their owner; an owner of another tenant (bad data) touches nothing. */
+    private int disableWiderOfOwner(String tenantId, String userId, List<ApiKey> keys) {
+        return userRepository.findByTenantIdAndId(tenantId, userId)
+                .map(owner -> disableWider(owner, keys))
+                .orElse(0);
     }
 
     private int disableWider(User owner, List<ApiKey> keys) {

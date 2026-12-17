@@ -25,7 +25,6 @@ import com.openframe.api.service.user.UserService;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
-import com.openframe.data.repository.user.UserRepository;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import com.openframe.security.access.BuiltInRole;
 import org.junit.jupiter.api.AfterEach;
@@ -79,7 +78,6 @@ class UserAccessDgsTest {
     @MockitoBean private RoleService roleService;
     @MockitoBean private RolesFeature rolesFeature;
     @MockitoBean private CustomerScopeService customerScopeService;
-    @MockitoBean private UserRepository userRepository;
     @MockitoBean(answers = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
 
     @BeforeEach
@@ -118,7 +116,7 @@ class UserAccessDgsTest {
 
         assertThat(rows).hasSize(3);
         assertThat(rows.get(0)).containsEntry("email", "me@acme.io").containsEntry("canEdit", false)
-                .containsEntry("canRemove", false).containsEntry("reason", "SELF")
+                .containsEntry("canRemove", true).containsEntry("reason", "SELF")
                 .containsEntry("createdAt", "2026-01-02T03:04:05Z")
                 .containsEntry("role", Map.of("id", "ADMIN", "name", "Admin"));
         assertThat(rows.get(1)).containsEntry("reason", "OWNER").containsEntry("canEdit", false);

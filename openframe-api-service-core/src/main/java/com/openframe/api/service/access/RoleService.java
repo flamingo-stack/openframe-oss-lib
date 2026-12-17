@@ -37,7 +37,6 @@ import org.springframework.util.StringUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Collection;
@@ -146,13 +145,14 @@ public class RoleService {
      */
     public Map<String, RoleView> describeRoles(Collection<String> roleIds) {
         Map<String, RoleView> roles = new HashMap<>();
-        Set<String> customIds = new HashSet<>();
         for (String roleId : roleIds) {
-            BuiltInRole.byId(roleId).ifPresentOrElse(builtIn -> roles.put(roleId, builtInView(builtIn)),
-                    () -> customIds.add(roleId));
+            BuiltInRole.byId(roleId).map(this::builtInView).ifPresent(view -> roles.put(roleId, view));
         }
-        customIds.remove(MemberAssignment.NO_ROLE);
-        customIds.remove(null);
+        Set<String> customIds = roleIds.stream()
+                .filter(StringUtils::hasText)
+                .filter(roleId -> !roles.containsKey(roleId))
+                .filter(roleId -> !MemberAssignment.NO_ROLE.equals(roleId))
+                .collect(Collectors.toSet());
         if (!customIds.isEmpty()) {
             roleRepository.findByTenantIdOrderByNameAsc(tenantIdProvider.getTenantId()).stream()
                     .filter(RoleService::isCustom)

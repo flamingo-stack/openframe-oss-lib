@@ -77,7 +77,7 @@ class UserMutationsDgsTest {
     void inviteUsers() {
         InvitationResponse sent = InvitationResponse.builder().id("inv-1").email("a@acme.io")
                 .status(InvitationStatus.PENDING).createdAt(Instant.EPOCH).roles(List.of()).build();
-        when(invitationService.inviteUsers(List.of("a@acme.io", "nope"), null)).thenReturn(new InviteUsersResult(
+        when(invitationService.inviteUsers(List.of("a@acme.io", "nope"))).thenReturn(new InviteUsersResult(
                 List.of(sent),
                 List.of(MutationError.builder().field(List.of("emails", "1")).message("Invalid email format").build())));
 

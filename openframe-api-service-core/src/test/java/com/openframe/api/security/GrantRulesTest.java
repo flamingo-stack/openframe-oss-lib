@@ -1,5 +1,8 @@
 package com.openframe.api.security;
 
+import static org.assertj.core.api.Assertions.catchThrowable;
+import com.openframe.api.exception.UserNotFoundException;
+import com.openframe.api.service.access.UserAccessService;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import com.openframe.graphql.relay.NodeType;
@@ -20,7 +23,6 @@ import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.service.access.RolesFeature;
-import com.openframe.data.repository.user.UserRepository;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessLevels;
@@ -57,16 +59,16 @@ class GrantRulesTest {
     private final RoleService roleService = mock(RoleService.class);
     private final RolesFeature rolesFeature = mock(RolesFeature.class);
     private final AccessSettingsService accessSettingsService = mock(AccessSettingsService.class);
-    private final UserRepository userRepository = mock(UserRepository.class);
-    private final GrantRules rules = new GrantRules(roleService, rolesFeature, accessSettingsService, userRepository,
+    private final UserAccessService userAccessService = mock(UserAccessService.class);
+    private final GrantRules rules = new GrantRules(roleService, rolesFeature, accessSettingsService, userAccessService,
             new GraphQLAccessMapper(CODEC));
 
     @BeforeEach
     void rolesOn() {
         when(rolesFeature.isEnabled()).thenReturn(true);
-        when(roleService.findRole("ADMIN")).thenReturn(Optional.of(builtIn(BuiltInRole.ADMIN)));
-        when(roleService.findRole("TECHNICIAN")).thenReturn(Optional.of(builtIn(BuiltInRole.TECHNICIAN)));
-        when(roleService.findRole("READ_ONLY")).thenReturn(Optional.of(builtIn(BuiltInRole.READ_ONLY)));
+        when(roleService.requireRole("ADMIN")).thenReturn(builtIn(BuiltInRole.ADMIN));
+        when(roleService.requireRole("TECHNICIAN")).thenReturn(builtIn(BuiltInRole.TECHNICIAN));
+        when(roleService.requireRole("READ_ONLY")).thenReturn(builtIn(BuiltInRole.READ_ONLY));
         when(roleService.listRoles()).thenReturn(List.of(builtIn(BuiltInRole.OWNER), builtIn(BuiltInRole.ADMIN),
                 builtIn(BuiltInRole.TECHNICIAN), builtIn(BuiltInRole.READ_ONLY), HELPDESK, DEVICES));
     }
@@ -223,7 +225,7 @@ class GrantRulesTest {
         User helpdeskPerson = target("u2", UserStatus.ACTIVE);
         helpdeskPerson.setAccess(AccessAssignment.builder().roleId("helpdesk").build());
         when(roleService.levelsOf("helpdesk")).thenReturn(HELPDESK.levels());
-        when(roleService.findRole("helpdesk")).thenReturn(Optional.of(HELPDESK));
+        when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
 
         assertThat(rules.canSetAccess(setAccess("u2", "helpdesk"), manager())).isTrue();
     }
@@ -233,7 +235,7 @@ class GrantRulesTest {
         User helpdeskPerson = target("u2", UserStatus.ACTIVE);
         helpdeskPerson.setAccess(AccessAssignment.builder().roleId("helpdesk").build());
         when(roleService.levelsOf("helpdesk")).thenReturn(HELPDESK.levels());
-        when(roleService.findRole("devices")).thenReturn(Optional.of(DEVICES));
+        when(roleService.requireRole("devices")).thenReturn(DEVICES);
 
         assertRefused(() -> rules.canSetAccess(setAccess("u2", "devices"), manager()), GrantRefusal.ROLE_ABOVE_YOURS);
     }
@@ -244,7 +246,7 @@ class GrantRulesTest {
         helpdeskPerson.setAccess(AccessAssignment.builder().roleId("helpdesk").scope(ScopeAssignment.builder()
                 .type(ScopeType.ORGANIZATIONS).organizationIds(List.of("org-1")).build()).build());
         when(roleService.levelsOf("helpdesk")).thenReturn(HELPDESK.levels());
-        when(roleService.findRole("helpdesk")).thenReturn(Optional.of(HELPDESK));
+        when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
         Authentication scopedManager = enforce("u1", "manager", TICKETS_MANAGE, customers("org-1"));
 
         assertRefused(() -> rules.canSetAccess(setAccess("u2", "helpdesk"), scopedManager),
@@ -263,7 +265,7 @@ class GrantRulesTest {
     @Test
     void invite_rolesOffNoRoleSent_legacyAdminMayInviteAsToday() {
         when(rolesFeature.isEnabled()).thenReturn(false);
-        when(accessSettingsService.defaultAssignment()).thenReturn(Optional.empty());
+        when(accessSettingsService.appliesDefault()).thenReturn(false);
 
         assertThat(rules.canInvite(null, modeOff("u1", "ADMIN"))).isTrue();
         assertThat(rules.canInvite(null, modeOff("u1", "OWNER"))).isTrue();
@@ -281,15 +283,16 @@ class GrantRulesTest {
 
     @Test
     void invite_managerWithTheDefaultAboveThem_refused() {
+        when(accessSettingsService.appliesDefault()).thenReturn(true);
         when(accessSettingsService.defaultAssignment())
-                .thenReturn(Optional.of(MemberAssignment.of("TECHNICIAN", CustomerScope.allCustomers())));
+                .thenReturn(MemberAssignment.of("TECHNICIAN", CustomerScope.allCustomers()));
 
         assertRefused(() -> rules.canInvite(null, manager()), GrantRefusal.ROLE_ABOVE_YOURS);
     }
 
     @Test
     void invite_managerWithARoleWithinTheirs_allowed() {
-        when(roleService.findRole("helpdesk")).thenReturn(Optional.of(HELPDESK));
+        when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
 
         assertThat(rules.canInvite(AccessAssignmentInput.builder().roleId("helpdesk").build(), manager())).isTrue();
     }
@@ -324,6 +327,36 @@ class GrantRulesTest {
     }
 
     @Test
+    void setAccess_personOfAnotherTenant_notFound() {
+        when(userAccessService.requirePerson("other-tenant")).thenThrow(new UserNotFoundException("other-tenant"));
+
+        assertThat(catchThrowable(() -> rules.canSetAccess(setAccess("other-tenant", "TECHNICIAN"),
+                enforce("u1", BuiltInRole.ADMIN)))).isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void removeUser_personOfAnotherTenant_notFound() {
+        when(userAccessService.requirePerson("other-tenant")).thenThrow(new UserNotFoundException("other-tenant"));
+
+        assertThat(catchThrowable(() -> rules.canRemoveUserById("other-tenant", modeOff("u1", "ADMIN"))))
+                .isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void removeRow_matchesWhatDeleteUserAllows() {
+        Authentication admin = enforce("u1", BuiltInRole.ADMIN);
+
+        assertThat(rules.decideRemove(row("u1", "ACTIVE", "ADMIN"), admin).isAllowed()).isTrue();
+        assertThat(rules.decideRemove(row("u1", "ACTIVE", "OWNER", "ADMIN"), enforce("u1", BuiltInRole.OWNER))
+                .refusal()).isEqualTo(GrantRefusal.OWNER);
+        assertThat(rules.decideRemove(row("u1", "ACTIVE"), enforce("u1", BuiltInRole.READ_ONLY)).isAllowed())
+                .isTrue();
+        assertThat(rules.decideRemove(row("u2", "ACTIVE", "OWNER", "ADMIN"), admin).refusal())
+                .isEqualTo(GrantRefusal.OWNER);
+        assertThat(rules.decideRemove(row("u4", "ACTIVE", "ADMIN"), admin).isAllowed()).isTrue();
+    }
+
+    @Test
     void employeeRows_reasonPerRow() {
         Authentication admin = enforce("u1", BuiltInRole.ADMIN);
 
@@ -339,7 +372,7 @@ class GrantRulesTest {
 
     private User target(String id, UserStatus status, UserRole... roles) {
         User user = User.builder().id(id).tenantId("tenant-1").status(status).roles(List.of(roles)).build();
-        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(userAccessService.requirePerson(id)).thenReturn(user);
         return user;
     }
 

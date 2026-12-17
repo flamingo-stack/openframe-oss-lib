@@ -1,9 +1,8 @@
 package com.openframe.api.config;
 
 import static org.mockito.Mockito.when;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import com.openframe.data.repository.user.UserRepository;
+import com.openframe.api.service.access.UserAccessService;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.User;
 import com.openframe.api.service.access.RolesFeature;
@@ -89,14 +88,14 @@ class SecurityConfigTest {
     @MockitoBean private RoleService roleService;
     @MockitoBean private RolesFeature rolesFeature;
     @MockitoBean private AccessSettingsService accessSettingsService;
-    @MockitoBean private UserRepository userRepository;
+    @MockitoBean private UserAccessService userAccessService;
     @MockitoBean private GraphQLAccessMapper accessMapper;
 
     @BeforeEach
     void anotherAdmin() {
         User other = User.builder().id("user-2").tenantId("tenant-1").email("b@acme.example")
                 .roles(List.of(UserRole.ADMIN)).build();
-        when(userRepository.findById("user-2")).thenReturn(Optional.of(other));
+        when(userAccessService.requirePerson("user-2")).thenReturn(other);
     }
 
     @Autowired

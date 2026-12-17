@@ -141,6 +141,7 @@ class ApiKeyAccessReconcilerTest {
     }
 
     private void owner(User owner) {
+        when(userRepository.findByTenantIdAndId(owner.getTenantId(), "u1")).thenReturn(Optional.of(owner));
         when(userRepository.findById("u1")).thenReturn(Optional.of(owner));
     }
 

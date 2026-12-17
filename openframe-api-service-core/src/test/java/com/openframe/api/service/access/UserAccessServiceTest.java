@@ -1,5 +1,7 @@
 package com.openframe.api.service.access;
 
+import com.openframe.api.exception.UserNotFoundException;
+import com.openframe.data.service.TenantIdProvider;
 import com.openframe.access.AccessCacheInvalidation;
 import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.exception.OperationNotAllowedException;
@@ -48,6 +50,7 @@ class UserAccessServiceTest {
     private final AccessCacheInvalidation invalidation = mock(AccessCacheInvalidation.class);
     private final ApiKeyAccessReconciler reconciler = mock(ApiKeyAccessReconciler.class);
     private final UserProcessor userProcessor = mock(UserProcessor.class);
+    private final TenantIdProvider tenantIdProvider = mock(TenantIdProvider.class);
 
     private UserAccessService service;
 
@@ -58,8 +61,9 @@ class UserAccessServiceTest {
                 RoleView.builder().id(invocation.getArgument(0)).build());
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         AccessChangeEffects effects = new AccessChangeEffects(provider(invalidation), reconciler);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
         service = new UserAccessService(userRepository, roleService, rolesFeature, customerScopeService, effects,
-                userProcessor);
+                userProcessor, tenantIdProvider);
     }
 
     @Test
@@ -163,6 +167,19 @@ class UserAccessServiceTest {
     }
 
     @Test
+    void personOfAnotherTenant_notFound_nothingWritten() {
+        User elsewhere = User.builder().id("u9").tenantId("tenant-2").status(UserStatus.ACTIVE)
+                .roles(new ArrayList<>(List.of(UserRole.ADMIN))).build();
+        when(userRepository.findById("u9")).thenReturn(Optional.of(elsewhere));
+        when(userRepository.findByTenantIdAndId("tenant-2", "u9")).thenReturn(Optional.of(elsewhere));
+
+        assertThat(catchThrowable(() -> service.setAccess("u9", "TECHNICIAN", CustomerScope.allCustomers())))
+                .isInstanceOf(UserNotFoundException.class);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(invalidation, reconciler);
+    }
+
+    @Test
     void assignmentOf_legacyRolesAndStoredAccess() {
         User owner = User.builder().id("o").roles(List.of(UserRole.OWNER)).build();
         User nobody = User.builder().id("n").roles(List.of()).build();
@@ -175,7 +192,7 @@ class UserAccessServiceTest {
     private User user(String id, UserStatus status, UserRole... roles) {
         User user = User.builder().id(id).tenantId(TENANT).email(id + "@acme.io").status(status)
                 .roles(new ArrayList<>(List.of(roles))).build();
-        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(userRepository.findByTenantIdAndId(TENANT, id)).thenReturn(Optional.of(user));
         return user;
     }
 

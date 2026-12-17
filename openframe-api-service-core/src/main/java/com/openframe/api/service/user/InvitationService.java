@@ -36,6 +36,7 @@ import com.openframe.data.repository.user.InvitationListFilter;
 import com.openframe.data.repository.user.InvitationPageCursor;
 import com.openframe.data.repository.user.InvitationRepository;
 import com.openframe.notification.mail.service.EmailService;
+import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -52,6 +53,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
@@ -74,6 +76,7 @@ public class InvitationService {
     private final AuditRecorder auditRecorder;
     private final UserAccessService userAccessService;
     private final AccessSettingsService accessSettingsService;
+    private final TenantIdProvider tenantIdProvider;
 
     @Audited(action = INVITATION_CREATE, targetId = "#result.id",
             targetName = "#request.email.toLowerCase(T(java.util.Locale).ROOT)")
@@ -89,8 +92,8 @@ public class InvitationService {
         String acceptToken = InvitationAcceptToken.generate();
         String acceptTokenHash = InvitationAcceptToken.hash(acceptToken);
         boolean nothingAsked = request.getAccess() == null && request.getRoles() == null;
-        if (nothingAsked) {
-            request.setAccess(defaultAccess());
+        if (nothingAsked && accessSettingsService.appliesDefault()) {
+            request.setAccess(accessSettingsService.defaultAssignment().toAssignment());
         }
         Invitation invitation = invitationMapper.toEntity(request);
         invitation.setAcceptTokenHash(acceptTokenHash);
@@ -118,22 +121,25 @@ public class InvitationService {
     public record InviteUsersResult(List<InvitationResponse> invitations, List<MutationError> errors) {
     }
 
-    /** Invites each email on its own with the tenant's default access. */
+    /**
+     * Invites each email on its own with the tenant's default access (today's Admin while roles are off): one
+     * that cannot be invited is reported and the rest are still sent.
+     */
     public InviteUsersResult inviteUsers(List<String> emails) {
-        return inviteUsers(emails, null);
+        return send(emails, email -> CreateInvitationRequest.builder().email(email).build());
     }
 
     /**
-     * Invites each email on its own: one that cannot be invited is reported and the rest are still sent. The
-     * access is checked once, before any email goes out.
-     *
-     * @param requested the role and customers every invitee gets; null is the tenant's default (today's Admin
-     *                  while roles are off)
+     * Invites each email on its own with the role and customers asked for, checked once before any email goes
+     * out.
      */
     public InviteUsersResult inviteUsers(List<String> emails, MemberAssignment requested) {
-        AccessAssignment access = requested == null
-                ? defaultAccess()
-                : userAccessService.requireAssignable(requested.roleId(), requested.scope()).toAssignment();
+        AccessAssignment access = userAccessService.requireAssignable(requested.roleId(), requested.scope())
+                .toAssignment();
+        return send(emails, email -> CreateInvitationRequest.builder().email(email).access(access).build());
+    }
+
+    private InviteUsersResult send(List<String> emails, Function<String, CreateInvitationRequest> requestFor) {
         List<InvitationResponse> invitations = new ArrayList<>();
         List<MutationError> errors = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -151,10 +157,7 @@ public class InvitationService {
                 }
             }
             if (problem == null) {
-                CreateInvitationRequest request = CreateInvitationRequest.builder()
-                        .email(email)
-                        .access(access)
-                        .build();
+                CreateInvitationRequest request = requestFor.apply(email);
                 try {
                     invitations.add(auditedMethodRunner.run(auditCallOfInvite(email), () -> createInvitation(request)));
                 } catch (IllegalArgumentException | IllegalStateException | BaseException e) {
@@ -169,11 +172,6 @@ public class InvitationService {
             }
         }
         return new InviteUsersResult(invitations, errors);
-    }
-
-    /** The tenant's default for new people; null while roles are off, when the invitee gets Admin as today. */
-    private AccessAssignment defaultAccess() {
-        return accessSettingsService.defaultAssignment().map(MemberAssignment::toAssignment).orElse(null);
     }
 
     private static AuditCall auditCallOfInvite(String email) {
@@ -314,7 +312,8 @@ public class InvitationService {
     @Audited(action = INVITATION_RESEND, targetId = "#expiredInvitationId",
             details = "invitationIds={T(com.openframe.core.util.Sha256).hex(#result.id)}")
     public InvitationResponse renewInvitation(String expiredInvitationId) {
-        Invitation old = invitationRepository.findById(expiredInvitationId)
+        // By tenant: findById is not tenant-filtered, and a resend copies the invitation's access.
+        Invitation old = invitationRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), expiredInvitationId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
 
         // Validate status and time-based expiration to avoid inconsistent states

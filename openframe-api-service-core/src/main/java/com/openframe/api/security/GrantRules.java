@@ -5,8 +5,6 @@ import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.dto.access.SetUserAccessInput;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.exception.GrantNotAllowedException;
-import com.openframe.api.exception.RoleNotFoundException;
-import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.MemberAssignment;
@@ -16,7 +14,6 @@ import com.openframe.api.service.access.UserAccessService;
 import com.openframe.data.document.access.AccessPreset;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserStatus;
-import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.Area;
@@ -28,7 +25,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -47,7 +43,7 @@ public class GrantRules {
     private final RoleService roleService;
     private final RolesFeature rolesFeature;
     private final AccessSettingsService accessSettingsService;
-    private final UserRepository userRepository;
+    private final UserAccessService userAccessService;
     private final GraphQLAccessMapper accessMapper;
 
     /** A new role: every level at or below the caller's. */
@@ -75,13 +71,12 @@ public class GrantRules {
      */
     public boolean canSetAccess(SetUserAccessInput input, Authentication authentication) {
         String userId = accessMapper.toUserId(input.getUserId());
-        User target = userRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        User target = userAccessService.requirePerson(userId);
         CustomerScope scope = accessMapper.toScope(input.getCustomers());
-        String callerId = CallerAccess.userId(authentication);
+        boolean self = CallerAccess.isCaller(authentication, target.getId());
         return allowed(withRole(authentication)
                 .map(caller -> firstRefusal(
-                        decidePerson(target.getId(), target.getStatus(), UserAccessService.assignmentOf(target),
-                                caller, callerId),
+                        decidePerson(self, target.getStatus(), UserAccessService.assignmentOf(target), caller),
                         () -> decideAssignment(input.getRoleId(), scope, caller)))
                 .orElseGet(GrantRules::noAccess));
     }
@@ -115,23 +110,37 @@ public class GrantRules {
      * them as before, so their answers do not change.
      */
     public boolean canRemoveUserById(String userId, Authentication authentication) {
-        if (Objects.equals(userId, CallerAccess.userId(authentication))) {
+        if (CallerAccess.isCaller(authentication, userId)) {
             return true;
         }
-        User target = userRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        User target = userAccessService.requirePerson(userId);
         MemberAssignment assignment = UserAccessService.assignmentOf(target);
         boolean leftToTheService = assignment.isOwner() || target.getStatus() != UserStatus.ACTIVE;
         if (leftToTheService) {
             return true;
         }
-        return allowed(decideEdit(target.getId(), target.getStatus(), assignment, authentication));
+        return allowed(decideEdit(false, target.getStatus(), assignment, authentication));
     }
 
-    /** Whether the caller may change or remove the person on an employee row, and why not. */
+    /** Whether the caller may change the role and customers of the person on an employee row, and why not. */
     public GrantDecision decideEdit(UserResponse target, Authentication authentication) {
         MemberAssignment assignment = MemberAssignment.of(target.getAccess(), target.getRoles());
         UserStatus status = UserStatus.valueOf(target.getStatus());
-        return decideEdit(target.getId(), status, assignment, authentication);
+        boolean self = CallerAccess.isCaller(authentication, target.getId());
+        return decideEdit(self, status, assignment, authentication);
+    }
+
+    /**
+     * Whether the caller may remove the person on an employee row, as {@code deleteUser} answers: their own
+     * account unless they are the Owner, anyone else as {@link #decideEdit} allows.
+     */
+    public GrantDecision decideRemove(UserResponse target, Authentication authentication) {
+        boolean self = CallerAccess.isCaller(authentication, target.getId());
+        if (!self) {
+            return decideEdit(target, authentication);
+        }
+        boolean owner = MemberAssignment.of(target.getAccess(), target.getRoles()).isOwner();
+        return owner ? GrantDecision.refused(GrantRefusal.OWNER) : GrantDecision.allowed();
     }
 
     /**
@@ -153,22 +162,20 @@ public class GrantRules {
                 .orElseGet(() -> CustomerScope.of(Set.of()));
     }
 
-    private GrantDecision decideEdit(String targetId, UserStatus status, MemberAssignment assignment,
+    private GrantDecision decideEdit(boolean self, UserStatus status, MemberAssignment assignment,
                                      Authentication authentication) {
-        String callerId = CallerAccess.userId(authentication);
         return withRole(authentication)
-                .map(caller -> decidePerson(targetId, status, assignment, caller, callerId))
+                .map(caller -> decidePerson(self, status, assignment, caller))
                 .orElseGet(GrantRules::noAccess);
     }
 
     /** The person may be changed by the caller: never themselves, never the Owner, active, not above them. */
-    GrantDecision decidePerson(String targetId, UserStatus status, MemberAssignment target, Access.WithRole caller,
-                               String callerId) {
+    GrantDecision decidePerson(boolean self, UserStatus status, MemberAssignment target, Access.WithRole caller) {
         GrantDecision managesPeople = decideManagesPeople(caller);
         if (!managesPeople.isAllowed()) {
             return managesPeople;
         }
-        if (Objects.equals(targetId, callerId)) {
+        if (self) {
             return GrantDecision.refused(GrantRefusal.SELF);
         }
         if (target.isOwner()) {
@@ -190,7 +197,7 @@ public class GrantRules {
         if (isOfferedOnlyWithRoles(roleId)) {
             return GrantDecision.refused(GrantRefusal.ROLES_NOT_ENABLED);
         }
-        RoleView role = roleService.findRole(roleId).orElseThrow(() -> new RoleNotFoundException(roleId));
+        RoleView role = roleService.requireRole(roleId);
         return firstRefusal(decideRole(role, caller),
                 () -> decideScope(MemberAssignment.of(roleId, scope).scope(), caller));
     }
@@ -224,8 +231,9 @@ public class GrantRules {
         if (access != null) {
             return decideAssignment(access.getRoleId(), accessMapper.toScope(access.getCustomers()), caller);
         }
-        MemberAssignment assignment = accessSettingsService.defaultAssignment()
-                .orElseGet(() -> MemberAssignment.of(BuiltInRole.ADMIN.getId(), CustomerScope.allCustomers()));
+        MemberAssignment assignment = accessSettingsService.appliesDefault()
+                ? accessSettingsService.defaultAssignment()
+                : MemberAssignment.of(BuiltInRole.ADMIN.getId(), CustomerScope.allCustomers());
         return decideAssignment(assignment.roleId(), assignment.scope(), caller);
     }
 

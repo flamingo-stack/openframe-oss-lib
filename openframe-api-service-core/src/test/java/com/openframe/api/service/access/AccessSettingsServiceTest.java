@@ -43,17 +43,16 @@ class AccessSettingsServiceTest {
     @Test
     void noSettings_technicianWithEveryCustomer() {
         assertThat(service.defaultPreset()).isEqualTo(AccessPreset.TECHNICIAN_ALL_CUSTOMERS);
-        assertThat(service.defaultAssignment()).get().satisfies(assignment -> {
-            assertThat(assignment.roleId()).isEqualTo("TECHNICIAN");
-            assertThat(assignment.scope().all()).isTrue();
-        });
+        assertThat(service.appliesDefault()).isTrue();
+        assertThat(service.defaultAssignment().roleId()).isEqualTo("TECHNICIAN");
+        assertThat(service.defaultAssignment().scope().all()).isTrue();
     }
 
     @Test
     void rolesOff_noAssignment_soNewPeopleGetTodaysAdmin() {
         when(rolesFeature.isEnabled()).thenReturn(false);
 
-        assertThat(service.defaultAssignment()).isEmpty();
+        assertThat(service.appliesDefault()).isFalse();
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.openframe.api.service.user;
 
+import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.dto.invitation.CreateInvitationRequest;
@@ -51,6 +52,7 @@ class InvitationServiceTest {
     @Mock private AuditRecorder auditRecorder;
     @Mock private UserAccessService userAccessService;
     @Mock private AccessSettingsService accessSettingsService;
+    @Mock private TenantIdProvider tenantIdProvider;
     @InjectMocks private InvitationService invitationService;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 

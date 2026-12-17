@@ -168,7 +168,7 @@ class UserMutationsTest {
     void inviteUsers() {
         InvitationResponse sent = InvitationResponse.builder().id("inv-3").createdAt(Instant.EPOCH).build();
         MutationError refused = MutationError.builder().field(List.of("emails", "1")).message("Invalid email format").build();
-        when(invitationService.inviteUsers(List.of("a@acme.io", "nope"), null))
+        when(invitationService.inviteUsers(List.of("a@acme.io", "nope")))
                 .thenReturn(new InviteUsersResult(List.of(sent), List.of(refused)));
 
         InviteUsersPayload payload = invitations().inviteUsers(

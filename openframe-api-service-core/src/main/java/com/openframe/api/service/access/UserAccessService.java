@@ -9,6 +9,7 @@ import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.repository.user.UserRepository;
+import com.openframe.data.service.TenantIdProvider;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,18 @@ public class UserAccessService {
     private final CustomerScopeService customerScopeService;
     private final AccessChangeEffects accessChangeEffects;
     private final UserProcessor userProcessor;
+    private final TenantIdProvider tenantIdProvider;
+
+    /**
+     * The person with this id in this pod's tenant. Every id a caller sends goes through here: {@code findById} is
+     * not tenant-filtered, so it would find a person of another tenant.
+     *
+     * @throws UserNotFoundException when the tenant has no such person
+     */
+    public User requirePerson(String userId) {
+        return userRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+    }
 
     /** The role and customers {@code user} holds, stored or from the legacy roles. */
     public static MemberAssignment assignmentOf(User user) {
@@ -47,14 +60,14 @@ public class UserAccessService {
      * legacy roles, revokes the person's tokens, evicts their cached access and disables their keys now wider
      * than them. Giving what they already hold changes nothing.
      *
-     * @throws UserNotFoundException         when there is no such person
+     * @throws UserNotFoundException         when the tenant has no such person
      * @throws OperationNotAllowedException  for the Owner, for the Owner role, or a person who is not active
      * @throws RoleConflictException         when the role is below Admin and roles are off, or customers are named
      *                                       while customer scope is off
      */
     @Audited(action = USER_ACCESS_CHANGE, targetId = "#userId")
     public User setAccess(String userId, String roleId, CustomerScope scope) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        User user = requirePerson(userId);
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw new OperationNotAllowedException("Only an active person's access can be changed");
         }

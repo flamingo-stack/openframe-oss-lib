@@ -45,4 +45,10 @@ public interface UserRepository extends MongoRepository<User, String>, BaseUserR
             "{ '$match': { 'tenantId': ?0, 'access.roleId': { '$in': ?1 }, 'status': ?2 } }",
             "{ '$group': { '_id': '$access.roleId', 'count': { '$sum': 1 } } }"})
     List<RoleHolderCount> countHoldersByRole(String tenantId, Collection<String> roleIds, String status);
+
+    /**
+     * The person with this id in this tenant. Use it for any id a caller sends: {@code findById} is not
+     * tenant-filtered, even under the tenant-aware template.
+     */
+    Optional<User> findByTenantIdAndId(String tenantId, String id);
 }

@@ -1,5 +1,8 @@
 package com.openframe.api.service.user;
 
+import static org.mockito.Mockito.never;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.dto.Role;
 import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.mapper.InvitationMapper;
@@ -50,6 +53,7 @@ class InvitationAccessTest {
     private final UserService userService = mock(UserService.class);
     private final UserAccessService userAccessService = mock(UserAccessService.class);
     private final AccessSettingsService accessSettingsService = mock(AccessSettingsService.class);
+    private final TenantIdProvider tenantIdProvider = mock(TenantIdProvider.class);
     private InvitationService service;
 
     @BeforeEach
@@ -61,12 +65,13 @@ class InvitationAccessTest {
         service = new InvitationService(invitationRepository, mapper, mock(EmailService.class), userService,
                 mock(InvitationProcessor.class), mock(EmailDomainPolicy.class),
                 mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class), userAccessService,
-                accessSettingsService);
+                accessSettingsService, tenantIdProvider);
+        when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
     }
 
     @Test
     void rolesOff_inviteeGetsTodaysAdmin_noAssignment() {
-        when(accessSettingsService.defaultAssignment()).thenReturn(Optional.empty());
+        when(accessSettingsService.appliesDefault()).thenReturn(false);
 
         service.inviteUsers(List.of("a@acme.io"));
 
@@ -77,8 +82,9 @@ class InvitationAccessTest {
 
     @Test
     void rolesOn_noRoleSent_tenantDefault_noLegacyAdmin() {
+        when(accessSettingsService.appliesDefault()).thenReturn(true);
         when(accessSettingsService.defaultAssignment())
-                .thenReturn(Optional.of(MemberAssignment.of("TECHNICIAN", CustomerScope.allCustomers())));
+                .thenReturn(MemberAssignment.of("TECHNICIAN", CustomerScope.allCustomers()));
 
         service.inviteUsers(List.of("a@acme.io"));
 
@@ -103,8 +109,9 @@ class InvitationAccessTest {
 
     @Test
     void restCreateWithRoles_keepsThemWhateverTheDefault() {
+        when(accessSettingsService.appliesDefault()).thenReturn(true);
         when(accessSettingsService.defaultAssignment())
-                .thenReturn(Optional.of(MemberAssignment.of("TECHNICIAN", CustomerScope.allCustomers())));
+                .thenReturn(MemberAssignment.of("TECHNICIAN", CustomerScope.allCustomers()));
 
         service.createInvitation(CreateInvitationRequest.builder().email("a@acme.io").roles(List.of(Role.ADMIN)).build());
 
@@ -119,13 +126,23 @@ class InvitationAccessTest {
                 .scope(ScopeAssignment.allCustomers()).build();
         Invitation expired = Invitation.builder().id("old").email("a@acme.io").roles(List.of()).access(access)
                 .status(InvitationStatus.PENDING).expiresAt(Instant.now().minusSeconds(60)).build();
-        when(invitationRepository.findById("old")).thenReturn(Optional.of(expired));
+        when(invitationRepository.findByTenantIdAndId("tenant-1", "old")).thenReturn(Optional.of(expired));
 
         service.renewInvitation("old");
 
         Invitation renewed = savedInvitations(2).getFirst();
         assertThat(renewed.getAccess()).isEqualTo(access);
         assertThat(renewed.getRoles()).isEmpty();
+    }
+
+    @Test
+    void resend_invitationOfAnotherTenant_notFound_nothingSaved() {
+        Invitation elsewhere = Invitation.builder().id("theirs").tenantId("tenant-2").email("a@acme.io")
+                .roles(List.of()).status(InvitationStatus.PENDING).expiresAt(Instant.now().minusSeconds(60)).build();
+        when(invitationRepository.findById("theirs")).thenReturn(Optional.of(elsewhere));
+
+        assertThat(catchThrowable(() -> service.renewInvitation("theirs"))).isInstanceOf(IllegalArgumentException.class);
+        verify(invitationRepository, never()).save(any());
     }
 
     private List<Invitation> savedInvitations(int count) {

@@ -80,9 +80,9 @@ extend type User {
     customers: Customers!
     "Whether you may change this person's role and customers."
     canEdit: Boolean!
-    "Whether you may remove this person."
+    "Whether you may remove this person: your own account unless you are the Owner, anyone else as canEdit."
     canRemove: Boolean!
-    "Why you may not change or remove this person; null when you may."
+    "Why you may not change this person's role and customers; null when canEdit."
     reason: AccessRefusal
 }
 

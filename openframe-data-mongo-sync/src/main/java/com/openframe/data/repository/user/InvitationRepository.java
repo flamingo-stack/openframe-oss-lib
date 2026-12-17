@@ -30,4 +30,8 @@ public interface InvitationRepository extends MongoRepository<Invitation, String
             "{ '$match': { 'tenantId': ?0, 'access.roleId': { '$in': ?1 }, 'status': ?2 } }",
             "{ '$group': { '_id': '$access.roleId', 'count': { '$sum': 1 } } }"})
     List<RoleHolderCount> countHoldersByRole(String tenantId, Collection<String> roleIds, String status);
+
+    /** The invitation with this id in this tenant; {@code findById} is not tenant-filtered. */
+    Optional<Invitation> findByTenantIdAndId(String tenantId, String id);
+
 }

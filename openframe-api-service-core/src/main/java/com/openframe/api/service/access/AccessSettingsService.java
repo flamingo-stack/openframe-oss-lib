@@ -14,7 +14,6 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
-import java.util.Optional;
 
 import static com.openframe.data.document.audit.AuditAction.ACCESS_DEFAULT_CHANGE;
 import static com.openframe.data.document.audit.AuditTargetType.TENANT;
@@ -39,15 +38,14 @@ public class AccessSettingsService {
                 .orElse(AccessPreset.DEFAULT);
     }
 
-    /**
-     * What a new person gets when nobody chose: the tenant's preset, or empty while the roles flag is off, when
-     * they get today's Admin through the legacy roles alone.
-     */
-    public Optional<MemberAssignment> defaultAssignment() {
-        if (!rolesFeature.isEnabled()) {
-            return Optional.empty();
-        }
-        return Optional.of(MemberAssignment.of(defaultPreset().assignment(), null));
+    /** Whether new people get the tenant's preset; false while roles are off, when they get today's Admin. */
+    public boolean appliesDefault() {
+        return rolesFeature.isEnabled();
+    }
+
+    /** The role and customers the tenant's preset gives; what new people get when {@link #appliesDefault()}. */
+    public MemberAssignment defaultAssignment() {
+        return MemberAssignment.of(defaultPreset().assignment(), null);
     }
 
     /**

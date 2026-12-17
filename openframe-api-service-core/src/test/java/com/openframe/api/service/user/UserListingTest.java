@@ -1,5 +1,6 @@
 package com.openframe.api.service.user;
 
+import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.AccessChangeEffects;
@@ -88,7 +89,7 @@ class UserListingTest {
         return new InvitationService(invitationRepository, new InvitationMapper(), emailService, userService(),
                 invitationProcessor, emailDomainPolicy, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
                 mock(AuditRecorder.class, CALLS_REAL_METHODS), mock(UserAccessService.class),
-                mock(AccessSettingsService.class));
+                mock(AccessSettingsService.class), mock(TenantIdProvider.class));
     }
 
     @Test

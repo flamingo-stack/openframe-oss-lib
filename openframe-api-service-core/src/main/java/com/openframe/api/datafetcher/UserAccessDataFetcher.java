@@ -80,7 +80,7 @@ public class UserAccessDataFetcher {
     @DgsMutation
     @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') and @grantRules.canSetDefault(#input.preset, authentication)")
     public DefaultAccessView setDefaultAccess(@InputArgument @Valid SetDefaultAccessInput input) {
-        String actorId = CallerAccess.userId(SecurityContextHolder.getContext().getAuthentication());
+        String actorId = CallerAccess.requireUserId(SecurityContextHolder.getContext().getAuthentication());
         AccessPreset preset = accessSettingsService.setDefaultPreset(input.getPreset(), actorId);
         return new DefaultAccessView(preset, rolesFeature.isEnabled());
     }
@@ -122,7 +122,9 @@ public class UserAccessDataFetcher {
 
     @DgsData(parentType = "User", field = "canRemove")
     public boolean userCanRemove(DgsDataFetchingEnvironment environment) {
-        return decisionOn(environment).isAllowed();
+        UserResponse user = environment.getSource();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return grantRules.decideRemove(user, authentication).isAllowed();
     }
 
     @DgsData(parentType = "User", field = "reason")
