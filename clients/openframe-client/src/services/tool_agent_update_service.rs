@@ -2,7 +2,7 @@ use crate::config::update_config::ALLOW_DOWNGRADE;
 use crate::models::tool_agent_update_message::{AssetUpdate, ToolAgentUpdateMessage};
 use crate::models::{Installation, InstalledAsset, InstalledTool, ToolRecordState};
 use crate::platform::{
-    binary_writer, clear_aside_binary, detect_actual_installation, needs_migration, os_version,
+    binary_writer, detect_actual_installation, needs_migration, old_binary_running, os_version,
     run_migration, run_update, system_service, DirectoryManager, ToolUpdaterDeps,
 };
 use crate::services::agent_configuration_service::AgentConfigurationService;
@@ -459,9 +459,9 @@ impl ToolAgentUpdateService {
         let exec_path = self
             .directory_manager
             .get_tool_executable_path(tool_agent_id, installed_tool.installation.executable_path());
-        if !clear_aside_binary(&exec_path, tool_agent_id).await {
+        if old_binary_running(&self.tool_kill_service, &exec_path, tool_agent_id).await {
             anyhow::bail!(
-                "Pre-update process still holds {}: keeping recorded version {} instead of {} — the new binary is on disk but not running, will retry",
+                "A pre-update process still runs from the old copy of {}: keeping recorded version {} instead of {} — the new binary is on disk but not running, will retry",
                 exec_path.display(),
                 installed_tool.version,
                 new_version

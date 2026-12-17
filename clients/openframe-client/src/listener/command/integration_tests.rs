@@ -1614,7 +1614,7 @@ async fn an_update_to_the_installed_version_reports_it_again() {
 
 #[cfg(target_os = "windows")]
 #[tokio::test]
-async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorded_version() {
+async fn an_update_whose_old_binary_is_only_held_open_is_done_and_records_the_new_version() {
     use std::io::Write;
     use std::os::windows::fs::OpenOptionsExt;
 
@@ -1633,7 +1633,7 @@ async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorde
     let binary = agent.directories.get_tool_executable_path(TOOL, None);
     let aside = crate::platform::binary_writer::aside_path(&binary);
     std::fs::write(&aside, b"agent").unwrap();
-    let _running = std::fs::OpenOptions::new()
+    let _held = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(0)
         .open(&aside)
@@ -1672,19 +1672,16 @@ async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorde
         .await;
 
     agent.expect("t1", DeliveryResult::Acked).await;
-    let failed = agent.expect("t1", DeliveryResult::Failed).await;
-    assert!(
-        failed.error.as_deref().unwrap().contains("still holds"),
-        "{failed:?}"
-    );
+    agent.expect("t1", DeliveryResult::Done).await;
     assert_eq!(std::fs::read(&binary).unwrap(), new_agent);
+    assert!(aside.exists());
     let recorded = InstalledToolsService::new(agent.directories.clone())
         .unwrap()
         .get_by_tool_agent_id(TOOL)
         .await
         .unwrap()
         .expect("record kept");
-    assert_eq!(recorded.version, "0.4.16");
+    assert_eq!(recorded.version, "0.4.18");
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]

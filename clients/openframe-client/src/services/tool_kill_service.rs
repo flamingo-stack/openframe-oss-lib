@@ -5,6 +5,8 @@ use crate::config::service_stop::{
 use crate::models::{Installation, InstalledTool};
 use crate::platform::binary_writer::aside_path;
 use crate::platform::orphan_reaper::normalize_exe;
+#[cfg(windows)]
+use crate::platform::process_image::image_path;
 use crate::platform::{process_kill, system_service, DirectoryManager};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -108,6 +110,26 @@ impl ToolKillService {
         tokio::task::spawn_blocking(move || !Self::collect_matching_processes(&targets).is_empty())
             .await
             .unwrap_or(false)
+    }
+
+    /// Whether a process still runs from the `.old` copy an update left of `executable`; one whose image can't be read counts as running.
+    #[cfg(windows)]
+    pub async fn is_aside_running(&self, executable: &Path) -> bool {
+        let target = executable.to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            let aside = normalize(&aside_path(&target));
+            Self::collect_matching_processes(&[target]).into_iter().any(
+                |(pid, _)| match image_path(pid.as_u32()) {
+                    Ok(image) => normalize(&image).file_name() == aside.file_name(),
+                    Err(e) => {
+                        warn!("Cannot tell which binary {} runs from: {:#}", pid, e);
+                        true
+                    }
+                },
+            )
+        })
+        .await
+        .unwrap_or(true)
     }
 
     /// Start a service tool; a start error while the tool's process is running counts as started (a wedged SCM or the OS supervisor can fail the call although the service came up).
