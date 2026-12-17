@@ -90,18 +90,22 @@ pub struct ForcedRestart {
     pub ordered_at: DateTime<Utc>,
     /// How long Windows had run then, in seconds.
     pub ordered_at_uptime: u64,
+    /// The backend's limit: not made from then on.
+    #[serde(default)]
+    pub valid_until: Option<DateTime<Utc>>,
 }
 
 impl ForcedRestart {
-    /// Not past `FORCED_FOR`, and Windows has not started again since: the restart it was for is made
-    /// then, and one Windows waits for now has a prompt and a deadline of its own. After a start, or a
-    /// clock set by much, the two clocks disagree on how long ago it was.
+    /// Not past `FORCED_FOR` nor the backend's limit, and Windows has not started again since: the
+    /// restart it was for is made then, and one Windows waits for now has a prompt and a deadline of
+    /// its own. After a start, or a clock set by much, the two clocks disagree on how long ago it was.
     pub fn holds(&self, now: DateTime<Utc>, uptime: u64) -> bool {
         let by_uptime = TimeDelta::seconds(uptime as i64 - self.ordered_at_uptime as i64);
         let by_clock = now - self.ordered_at;
         by_uptime >= TimeDelta::zero()
             && by_uptime < FORCED_FOR
             && (by_clock - by_uptime).abs() <= CLOCKS_AGREE
+            && self.valid_until.is_none_or(|until| now < until)
     }
 }
 

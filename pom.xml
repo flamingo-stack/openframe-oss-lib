@@ -29,6 +29,9 @@
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <spring-data-mongodb.version>4.2.0</spring-data-mongodb.version>
         <spring-cloud.version>2025.1.3</spring-cloud.version>
+        <!-- The broker token reaches each request only because the client's transport keeps the headers map it is given
+             and calls forEach on it per request. On a bump, PinotBrokerConfigurationTest's
+             brokerConnection_withAuthorization_sendsItOnEveryRequest must still pass: it fails if that changes. -->
         <pinot.version>1.5.1</pinot.version>
         <nats.version>0.6.2+3.5</nats.version>
         <jnats.version>2.21.5</jnats.version>
@@ -349,6 +352,17 @@
                 <groupId>org.asynchttpclient</groupId>
                 <artifactId>async-http-client</artifactId>
                 <version>${async-http-client.version}</version>
+            </dependency>
+            <!-- Mints the Pinot broker ID token, and signs in google-cloud-storage (openframe-data-mongo-sync) and
+                 tink-gcpkms (openframe-core-crypto). This pin overrides what those two ask for, so keep it at the
+                 highest of their versions: tink-gcpkms asks for this one, google-cloud-storage for an older one.
+                 The BOM keeps oauth2-http and credentials on one version; they fail at runtime when they differ. -->
+            <dependency>
+                <groupId>com.google.auth</groupId>
+                <artifactId>google-auth-library-bom</artifactId>
+                <version>${google-auth-library.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>org.lz4</groupId>

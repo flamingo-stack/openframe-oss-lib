@@ -380,6 +380,23 @@ fn history_covers_the_last_ninety_days_and_needs_a_date() {
 }
 
 #[test]
+fn a_size_no_update_downloads_is_not_sent() {
+    let sized = |bytes| changed(|update| update.max_download_bytes = Some(bytes));
+    let updates = vec![sized(97_341_661_933), sized(764_317_696)];
+
+    let state = state_of(&with_updates(updates));
+
+    let sizes: Vec<_> = state
+        .updates
+        .items
+        .unwrap()
+        .iter()
+        .map(|item| item.windows.max_download_bytes)
+        .collect();
+    assert_eq!(sizes, [None, Some(764_317_696)]);
+}
+
+#[test]
 fn definition_updates_are_never_sent_as_updates() {
     let definition = changed(|update| update.kb_article_ids = vec!["2267602".into()]);
 

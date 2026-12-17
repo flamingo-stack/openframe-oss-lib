@@ -287,9 +287,12 @@ impl OpenFrameClientUpdateService {
         );
 
         // 2. Download and extract binary using GithubDownloadService
-        let binary_bytes = match self
+        let download = self
             .github_download_service
-            .download_and_extract(download_config)
+            .download_and_extract(download_config);
+        let binary_bytes = match self
+            .tool_run_manager
+            .keep_client_update_pending(download)
             .await
         {
             Ok(bytes) => bytes,

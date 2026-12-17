@@ -235,6 +235,9 @@ public class CustomScriptExecutionRepositoryImpl implements CustomScriptExecutio
                 && filter.getMachineIds() != null && !filter.getMachineIds().isEmpty()) {
             criteria.and(FIELD_MACHINE_ID).in(filter.getMachineIds());
         }
+        if (filter.getExecutionIds() != null && !filter.getExecutionIds().isEmpty()) {
+            criteria.and(FIELD_EXECUTION_ID).in(filter.getExecutionIds());
+        }
         // Inclusive [from, to] on dispatchedAt — never dropped by facets (not a facet field
         // itself, and the picker's range applies to every counted bucket).
         if (filter.getDispatchedAtFrom() != null || filter.getDispatchedAtTo() != null) {

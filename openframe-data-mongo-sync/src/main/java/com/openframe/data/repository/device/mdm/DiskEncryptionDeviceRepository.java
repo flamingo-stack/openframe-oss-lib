@@ -2,8 +2,6 @@ package com.openframe.data.repository.device.mdm;
 
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.service.mdm.DiskEncryptionStates;
-import com.openframe.data.service.mdm.WindowsMdmMachines;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -28,6 +26,7 @@ import static org.springframework.util.StringUtils.hasText;
 @RequiredArgsConstructor
 public class DiskEncryptionDeviceRepository {
 
+    private static final String TENANT_ID = "tenantId";
     private static final String MACHINE_ID = "machineId";
     private static final String ORGANIZATION_ID = "organizationId";
     private static final String ID = "_id";
@@ -60,7 +59,8 @@ public class DiskEncryptionDeviceRepository {
         if (isEmpty(states)) {
             return Map.of();
         }
-        Criteria devices = new Criteria().andOperator(WindowsMdmMachines.inMdm(tenantId), anyOf(states));
+        Criteria devices = new Criteria().andOperator(Criteria.where(TENANT_ID).is(tenantId),
+                WindowsMdmCriteria.inDiskEncryption(states));
         Aggregation counts = newAggregation(match(devices), group(ORGANIZATION_ID).count().as(COUNT));
         List<Document> rows = mongoTemplate.aggregate(counts, Machine.class, Document.class).getMappedResults();
         Map<String, Integer> byOrganization = new HashMap<>();
@@ -72,12 +72,7 @@ public class DiskEncryptionDeviceRepository {
 
     private static Criteria devices(String tenantId, Collection<String> organizationIds,
                                     Collection<DiskEncryptionState> states) {
-        return new Criteria().andOperator(WindowsMdmMachines.inMdm(tenantId),
-                Criteria.where(ORGANIZATION_ID).in(organizationIds), anyOf(states));
-    }
-
-    private static Criteria anyOf(Collection<DiskEncryptionState> states) {
-        Criteria[] each = states.stream().map(DiskEncryptionStates::in).toArray(Criteria[]::new);
-        return new Criteria().orOperator(each);
+        return new Criteria().andOperator(Criteria.where(TENANT_ID).is(tenantId),
+                Criteria.where(ORGANIZATION_ID).in(organizationIds), WindowsMdmCriteria.inDiskEncryption(states));
     }
 }

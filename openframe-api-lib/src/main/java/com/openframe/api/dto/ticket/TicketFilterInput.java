@@ -27,6 +27,8 @@ public class TicketFilterInput {
     private List<String> deviceIds;
     @Size(max = 50)
     private List<String> assigneeIds;
+    @Size(max = 50)
+    private List<String> requesterIds;
     @Size(max = 20)
     private List<String> tagIds;
     /** true keeps only tickets with client-chat messages the caller has not read; false and null do not filter. */

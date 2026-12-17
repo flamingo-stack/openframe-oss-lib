@@ -20,10 +20,12 @@ import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
@@ -32,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
+@ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsComponent
 @Validated
 @RequiredArgsConstructor

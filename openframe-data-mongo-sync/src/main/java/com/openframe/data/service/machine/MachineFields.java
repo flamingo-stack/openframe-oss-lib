@@ -90,6 +90,10 @@ public final class MachineFields {
             field("lock.requestedAt", (machine, requestedAt) -> machine.getLock().setRequestedAt(requestedAt));
     public static final MachineField<Instant> LOCK_LOCKED_AT =
             field("lock.lockedAt", (machine, lockedAt) -> machine.getLock().setLockedAt(lockedAt));
+    public static final MachineField<Instant> LOCK_FAILED_AT =
+            field("lock.failedAt", (machine, failedAt) -> machine.getLock().setFailedAt(failedAt));
+    public static final MachineField<String> LOCK_ERROR =
+            field("lock.error", (machine, error) -> machine.getLock().setError(error));
 
     // Windows wipe: the nested fields are written only while the machine holds a wipe
     public static final MachineField<DeviceWipe> WIPE = field("wipe", Machine::setWipe);
@@ -101,6 +105,8 @@ public final class MachineFields {
             field("wipe.requestedAt", (machine, requestedAt) -> machine.getWipe().setRequestedAt(requestedAt));
     public static final MachineField<Instant> WIPE_WIPED_AT =
             field("wipe.wipedAt", (machine, wipedAt) -> machine.getWipe().setWipedAt(wipedAt));
+    public static final MachineField<Instant> WIPE_FAILED_AT =
+            field("wipe.failedAt", (machine, failedAt) -> machine.getWipe().setFailedAt(failedAt));
     public static final MachineField<String> WIPE_ERROR =
             field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
 
@@ -128,6 +134,12 @@ public final class MachineFields {
     public static final MachineField<Instant> DISK_ENCRYPTION_REQUIREMENT_UPDATED_AT =
             field("diskEncryption.requirementUpdatedAt",
                     (machine, updatedAt) -> diskEncryptionOf(machine).setRequirementUpdatedAt(updatedAt));
+    public static final MachineField<Instant> RECOVERY_KEY_LAST_VIEWED_AT = field(
+            "diskEncryption.recoveryKeyLastViewedAt",
+            (machine, viewedAt) -> diskEncryptionOf(machine).setRecoveryKeyLastViewedAt(viewedAt));
+    public static final MachineField<String> RECOVERY_KEY_LAST_VIEWED_BY = field(
+            "diskEncryption.recoveryKeyLastViewedBy",
+            (machine, viewedBy) -> diskEncryptionOf(machine).setRecoveryKeyLastViewedBy(viewedBy));
 
     public static final MachineField<Instant> UPDATED_AT = field("updatedAt", Machine::setUpdatedAt);
 

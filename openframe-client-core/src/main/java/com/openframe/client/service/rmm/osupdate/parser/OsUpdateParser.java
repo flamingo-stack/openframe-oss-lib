@@ -50,6 +50,7 @@ public class OsUpdateParser {
                 .rebootBehavior(reportedEnumParser.parse(OsUpdateRebootBehavior.class, windows.getRebootBehavior()))
                 .browseOnly(windows.getBrowseOnly())
                 .canRequestUserInput(windows.getCanRequestUserInput())
+                .eulaAccepted(windows.getEulaAccepted())
                 .build();
     }
 

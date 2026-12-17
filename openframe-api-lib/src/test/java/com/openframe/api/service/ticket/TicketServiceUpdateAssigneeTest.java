@@ -43,7 +43,7 @@ class TicketServiceUpdateAssigneeTest {
     @Mock private TicketNumberService ticketNumberService;
     @Mock private TicketTagService ticketTagService;
     @Mock private TicketIdsForFilter ticketIdsForFilter;
-    @Mock private TicketStalenessResolver ticketStalenessResolver;
+    @Mock private TicketQueryFilterMapper ticketQueryFilterMapper;
     @Mock private MachineRepository machineRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private UserRepository userRepository;
@@ -53,15 +53,17 @@ class TicketServiceUpdateAssigneeTest {
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private AuditRecorder auditRecorder;
+    @Mock private TicketRequesters ticketRequesters;
 
     private TicketService service;
 
     @BeforeEach
     void setUp() {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                ticketStalenessResolver, machineRepository, organizationRepository, userRepository, assignmentService,
+                ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), auditedMethodRunner,
-                auditRecorder);
+                auditRecorder,
+                ticketRequesters);
     }
 
     @Test

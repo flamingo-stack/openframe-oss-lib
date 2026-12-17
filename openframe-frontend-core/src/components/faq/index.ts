@@ -12,6 +12,7 @@
 export {
   FaqSection,
   FAQ_SECTION_SKELETON_QUESTIONS,
+  PAGE_FAQ_IN_PAGE_CLASS,
   PAGE_FAQ_SECTION_ID,
   SharedPageFaq,
   type FaqSectionProps,
