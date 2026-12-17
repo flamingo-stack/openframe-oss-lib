@@ -7,6 +7,7 @@ import com.openframe.data.document.ticket.RequesterPerson;
 import com.openframe.data.document.ticket.RequesterSource;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketRequester;
+import com.openframe.data.document.ticket.TicketRequesterMatch;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -55,24 +56,31 @@ public class TicketRequesters {
         }
         String accountId = matched.getAccountId();
         try {
-            fillFromAccount(ticket, accountId);
+            fillFromAccount(ticket, matched);
         } catch (RuntimeException failure) {
             log.error("Person of directory account {} not read, the ticket is created without a requester", accountId,
                     failure);
         }
     }
 
-    private void fillFromAccount(Ticket ticket, String accountId) {
+    private void fillFromAccount(Ticket ticket, TicketRequester matched) {
         TicketPeople people = ticketPeople.getIfAvailable();
         if (people == null) {
             return;
         }
+        String accountId = matched.getAccountId();
         String organizationId = ticket.getOrganizationId();
+        RequesterSource source = sourceOf(matched);
         people.byDirectoryAccount(accountId)
                 .filter(TicketPerson::isListed)
                 .filter(person -> person.isAt(organizationId))
-                .map(person -> RequesterPerson.of(person.getProfileId(), RequesterSource.EMAIL_SENDER))
+                .map(person -> RequesterPerson.of(person.getProfileId(), source))
                 .ifPresent(ticket::setRequesterPerson);
+    }
+
+    private static RequesterSource sourceOf(TicketRequester matched) {
+        boolean pickedByTechnician = matched.getMatchedBy() == TicketRequesterMatch.MANUAL;
+        return pickedByTechnician ? RequesterSource.TECHNICIAN_PICK : RequesterSource.EMAIL_SENDER;
     }
 
     private void set(Ticket ticket, String requesterId) {

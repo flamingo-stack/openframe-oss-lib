@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -360,19 +361,25 @@ class TicketRequestersTest {
         assertRefusal(refused, ErrorCode.TICKET_REQUESTER_OTHER_CUSTOMER, HttpStatus.CONFLICT, "at this customer");
     }
 
-    @Test
-    void fillFromEmail_senderIsAListedPersonAtTheCustomer_setAsEmailSender() {
+    @ParameterizedTest
+    @CsvSource({
+            "EMAIL,  EMAIL_SENDER",
+            "ALIAS,  EMAIL_SENDER",
+            "MANUAL, TECHNICIAN_PICK"
+    })
+    void fillFromEmail_listedPersonAtTheCustomer_setWithHowTheAccountWasFound(TicketRequesterMatch matchedBy,
+                                                                             RequesterSource source) {
         // setup
         stubPeople();
-        ticket.setRequester(matchedAccount());
+        ticket.setRequester(accountMatchedBy(matchedBy));
         when(ticketPeople.byDirectoryAccount(ACCOUNT_ID)).thenReturn(Optional.of(person(ANNIE, CUSTOMER)));
 
         // execution
         ticketRequesters.fillFromEmail(ticket);
 
         // verifications
-        assertThat(ticket.getRequesterPerson()).isEqualTo(RequesterPerson.of(ANNIE, EMAIL_SENDER));
-        assertThat(ticket.getRequester()).isEqualTo(matchedAccount());
+        assertThat(ticket.getRequesterPerson()).isEqualTo(RequesterPerson.of(ANNIE, source));
+        assertThat(ticket.getRequester()).isEqualTo(accountMatchedBy(matchedBy));
     }
 
     @ParameterizedTest
@@ -451,7 +458,11 @@ class TicketRequestersTest {
     }
 
     private static TicketRequester matchedAccount() {
-        return TicketRequester.builder().accountId(ACCOUNT_ID).matchedBy(TicketRequesterMatch.EMAIL)
+        return accountMatchedBy(TicketRequesterMatch.EMAIL);
+    }
+
+    private static TicketRequester accountMatchedBy(TicketRequesterMatch matchedBy) {
+        return TicketRequester.builder().accountId(ACCOUNT_ID).matchedBy(matchedBy)
                 .matchedAddress("annie@example.com").build();
     }
 
