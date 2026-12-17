@@ -204,7 +204,7 @@ class TicketRequesterReaderTest {
         List<String> ids = reader.idsOnTickets(asked);
 
         // verifications
-        assertThat(ids).isNullOrEmpty();
+        assertThat(ids).isNotNull().isEmpty();
         verifyNoInteractions(ticketPeopleProvider);
     }
 

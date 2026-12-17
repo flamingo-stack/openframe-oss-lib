@@ -43,7 +43,7 @@ public class TicketRequesterReader {
 
     public List<String> idsOnTickets(List<String> requesterIds) {
         if (isEmpty(requesterIds)) {
-            return requesterIds;
+            return List.of();
         }
         TicketPeople people = ticketPeople.getIfAvailable();
         return people == null ? requesterIds : people.idsOnTickets(requesterIds);

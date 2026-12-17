@@ -2,20 +2,24 @@ package com.openframe.api.dto.ticket;
 
 import com.openframe.api.service.ticket.spi.TicketPersonPhone;
 import com.openframe.data.document.ticket.RequesterSource;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Getter;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.List;
 
-@Getter
+@Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class ShownRequester {
 
-    private final String profileId;
-    private final String displayName;
-    private final String jobTitle;
-    private final String email;
+    private String profileId;
+    private String displayName;
+    private String jobTitle;
+    private String email;
     @Builder.Default
-    private final List<TicketPersonPhone> phones = List.of();
-    private final RequesterSource source;
+    private List<TicketPersonPhone> phones = List.of();
+    private RequesterSource source;
 }
