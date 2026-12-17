@@ -960,6 +960,24 @@ class OsUpdatePolicyServiceTest {
                 .isInstanceOf(OsUpdatePolicyNotFoundException.class);
     }
 
+    @Test
+    void findPolicy_existingPolicy_itsResponse() {
+        // execution
+        Optional<OsUpdatePolicyResponse> found = osUpdatePolicyService.findPolicy("policy-kiosks");
+
+        // verifications
+        assertThat(found).hasValueSatisfying(response -> assertThat(response.getId()).isEqualTo("policy-kiosks"));
+    }
+
+    @Test
+    void findPolicy_unknownId_empty() {
+        // execution
+        Optional<OsUpdatePolicyResponse> found = osUpdatePolicyService.findPolicy("policy-x");
+
+        // verifications
+        assertThat(found).isEmpty();
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     void previewTurnOnForAll_noOrganizationAsked_everyDeviceOfTheTenantPlannedAndNothingSaved(
