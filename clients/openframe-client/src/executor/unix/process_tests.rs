@@ -40,10 +40,10 @@ async fn output_capped_and_no_hang() {
 #[tokio::test]
 async fn backgrounded_child_does_not_hang() {
     let started = std::time::Instant::now();
-    let r = execute_with_timeout(sh("sleep 30 & exit 0"), 30).await;
+    let r = execute_with_grace(sh("sleep 30 & exit 0"), 30, Duration::from_millis(200)).await;
     assert_eq!(r.retcode, 0);
     assert!(!r.timed_out);
-    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[tokio::test]
