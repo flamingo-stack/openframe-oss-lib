@@ -286,10 +286,12 @@ public class TimeEntryService {
                     @AuditDetail(key = STARTED_AT, value = "#result.startedAt")})
     public TimeEntry deleteTimeEntry(String actingUserId, String entryId) {
         log.info("Deleting time entry {} by {}", entryId, actingUserId);
-        Optional<TimeEntry> entry = timeEntryRepository.findById(entryId);
-        if (entry.isEmpty()) return null;
-        timeEntryRepository.delete(entry.get());
-        return entry.get();
+        TimeEntry entry = timeEntryRepository.findById(entryId).orElse(null);
+        if (entry == null) {
+            return null;
+        }
+        timeEntryRepository.delete(entry);
+        return entry;
     }
 
     public CountedGenericQueryResult<TimeEntry> queryEntries(

@@ -201,12 +201,10 @@ public class AuditRecorder {
     }
 
     public void runAsSystemJob(String key, Runnable work) {
-        SYSTEM_JOB_KEY.set(key);
-        try {
+        runAsSystemJob(key, (AuditedWork<Void, RuntimeException>) () -> {
             work.run();
-        } finally {
-            SYSTEM_JOB_KEY.remove();
-        }
+            return null;
+        });
     }
 
     public boolean inSystemJob() {

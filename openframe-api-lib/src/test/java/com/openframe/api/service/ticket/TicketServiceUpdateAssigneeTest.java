@@ -66,7 +66,7 @@ class TicketServiceUpdateAssigneeTest {
     }
 
     @Test
-    void updateTicket_sameAssignee_recordsNoAssignment() {
+    void updateTicket_sameAssignee_passesTheUnchangedAssigneeToTheAudit() {
         Ticket ticket = givenTicketAssignedTo("u-1");
         givenUser("u-1");
 

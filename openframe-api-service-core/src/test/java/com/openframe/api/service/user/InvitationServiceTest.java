@@ -67,8 +67,7 @@ class InvitationServiceTest {
 
         assertThat(result.errors()).extracting(MutationError::getMessage)
                 .containsExactly("User with email bob@acme.com already exists in tenant");
-        verify(apiServiceAudit, never())
-                .recordInvitationRefused("bob@acme.com", "Already invited and expired: resend that invitation");
+        verify(apiServiceAudit, never()).recordInvitationRefused(any(), any());
     }
 
     @Test
