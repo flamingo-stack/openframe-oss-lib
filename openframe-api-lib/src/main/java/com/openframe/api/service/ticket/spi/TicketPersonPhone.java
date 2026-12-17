@@ -1,14 +1,16 @@
 package com.openframe.api.service.ticket.spi;
 
 import lombok.AllArgsConstructor;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
-@Getter
-@EqualsAndHashCode
+@Data
+@Builder
+@NoArgsConstructor
 @AllArgsConstructor
 public class TicketPersonPhone {
 
-    private final String number;
-    private final TicketPersonPhoneType type;
+    private String number;
+    private TicketPersonPhoneType type;
 }
