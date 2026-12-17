@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -155,6 +156,23 @@ class AccessAnnotationsTest {
 
         signIn(Access.staff(BuiltInRole.ADMIN));
         assertThatThrownBy(operations::heartbeat).isInstanceOf(AuthorizationDeniedException.class);
+    }
+
+    @Test
+    void anAdminRoleKey_isNoStaffMember_butHoldsItsPermissions() {
+        Access key = new Access.WithRole(PrincipalType.API_KEY, BuiltInRole.ADMIN.getId(),
+                BuiltInRole.ADMIN.getTemplateLevels(), CustomerScope.allCustomers());
+        SecurityContextHolder.getContext().setAuthentication(new AccessJwtAuthentication(
+                new JwtAuthenticationToken(Jwt.withTokenValue("token").header("alg", "none").subject("key-1")
+                        .claim("roles", List.of("ADMIN", "OWNER")).build(),
+                        AuthorityUtils.createAuthorityList("ADMIN", "OWNER")), key));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(GrantedAuthority::getAuthority).doesNotContain("ADMIN", "OWNER", "STAFF");
+        assertThatThrownBy(operations::notifications).isInstanceOf(AuthorizationDeniedException.class);
+        assertThatThrownBy(operations::ownNotifications).isInstanceOf(AuthorizationDeniedException.class);
+        assertThat(operations.reboot()).isEqualTo("rebooted");
+        assertThat(operations.me()).isEqualTo("me");
     }
 
     @Test

@@ -80,6 +80,18 @@ class AccessRoleHierarchyBridgeTest {
     }
 
     @Test
+    void enforce_anAdminRoleKeyReachesItsPermissionsButNotStaff() {
+        Access key = new Access.WithRole(PrincipalType.API_KEY, BuiltInRole.ADMIN.getId(),
+                BuiltInRole.ADMIN.getTemplateLevels(), CustomerScope.allCustomers());
+        AccessJwtAuthentication authentication = new AccessJwtAuthentication(legacyToken(List.of("ADMIN")), key);
+
+        Set<String> reachable = names(hierarchy.getReachableGrantedAuthorities(authentication.getAuthorities()));
+
+        assertThat(reachable).contains("API_KEY", Permissions.SETTINGS_MANAGE, Permissions.SETTINGS_VIEW)
+                .doesNotContain("STAFF", LegacyRoles.ADMIN, LegacyRoles.OWNER, Permissions.OWNERSHIP_TRANSFER);
+    }
+
+    @Test
     void enforce_aDeviceReachesDeviceOnly() {
         Access device = Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of("org-a")));
         AccessJwtAuthentication authentication = new AccessJwtAuthentication(legacyToken(List.of()), device);
