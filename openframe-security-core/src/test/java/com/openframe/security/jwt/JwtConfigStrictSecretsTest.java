@@ -60,7 +60,7 @@ class JwtConfigStrictSecretsTest {
         runner.withPropertyValues(STRICT_ON, PRIVATE_KEY + freshPrivatePem())
                 .run(context -> assertThatThrownBy(() -> context.getBean(JwtConfig.class).loadPublicKey())
                         .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("public key"));
+                        .hasMessageContaining("public key is not configured"));
     }
 
     @Test
@@ -68,7 +68,7 @@ class JwtConfigStrictSecretsTest {
         runner.withPropertyValues(STRICT_ON, PUBLIC_KEY + freshPublicPem(), PRIVATE_KEY + "   ")
                 .run(context -> assertThatThrownBy(() -> context.getBean(JwtConfig.class).loadPrivateKey())
                         .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("private key"));
+                        .hasMessageContaining("private key is not configured"));
     }
 
     @Test

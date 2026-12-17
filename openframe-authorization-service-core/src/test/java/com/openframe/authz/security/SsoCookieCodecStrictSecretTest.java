@@ -4,10 +4,12 @@ import com.openframe.authz.support.SsoTestFixtures;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
 import static com.openframe.authz.support.SsoTestFixtures.inTenMinutes;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Criteria 1, 3 and 5 of CU-17tkuw6g458. */
 class SsoCookieCodecStrictSecretTest {
@@ -43,6 +45,15 @@ class SsoCookieCodecStrictSecretTest {
     void strictOn_31ByteSecret_contextFails() {
         runner.withPropertyValues(STRICT_ON, SECRET + "a".repeat(31))
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void strictOn_32SpacesSecret_isRefused() {
+        SsoCookieCodec codec = new SsoCookieCodec(SsoTestFixtures.objectMapper());
+        ReflectionTestUtils.setField(codec, "strictSecrets", true);
+        ReflectionTestUtils.setField(codec, "hmacSecret", " ".repeat(32));
+
+        assertThatThrownBy(codec::requireRealSecret).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
