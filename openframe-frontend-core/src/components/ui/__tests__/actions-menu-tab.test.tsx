@@ -4,7 +4,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionsMenuDropdown, type ActionsMenuItem } from '../actions-menu';
 import { DropdownButton } from '../dropdown-button';
@@ -33,6 +33,27 @@ function Page({ children, after = <button type="button">After</button> }: { chil
       <button type="button">Before</button>
       {children}
       {after}
+    </>
+  );
+}
+
+/** A host that keeps the menu open on a close request, and closes it only from its own button. */
+function StubbornHost() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ActionsMenuDropdown
+        triggerAriaLabel="More actions"
+        open={open}
+        onOpenChange={next => {
+          if (next) setOpen(true);
+        }}
+        onCloseAutoFocus={event => event.preventDefault()}
+        groups={[{ items: ITEMS }]}
+      />
+      <button type="button" onClick={() => setOpen(false)}>
+        Close from host
+      </button>
     </>
   );
 }
@@ -204,5 +225,22 @@ describe('ActionsMenu Tab', () => {
     const row = await openMenu();
     await tab(row);
     expect(screen.getByRole('button', { name: 'First in modal' })).toHaveFocus();
+  });
+
+  it('leaves no Tab target behind when the host keeps the menu open', async () => {
+    render(
+      <Page>
+        <StubbornHost />
+      </Page>,
+    );
+    const row = await openMenu();
+    fireEvent.keyDown(row, { key: 'Tab' });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close from host' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Close from host' })).not.toHaveFocus();
+    expect(screen.getByRole('button', { name: 'After' })).not.toHaveFocus();
   });
 });

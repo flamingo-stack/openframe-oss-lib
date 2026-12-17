@@ -6,8 +6,15 @@
  * the modal's own Tab trap stands aside while the focus is in a portaled layer.
  */
 
-const TABBABLE =
-  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]';
+/** What can take the focus by Tab, before the per-element checks below: the one list, shared with `useFocusTrap`. */
+export const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
 
 const TRAP = '[aria-modal="true"], [role="dialog"], [role="alertdialog"]';
 
@@ -31,7 +38,7 @@ function isTabbable(element: HTMLElement): boolean {
 export function tabOutTarget(trigger: HTMLElement, backward: boolean): HTMLElement | null {
   const trap = trigger.closest<HTMLElement>(TRAP);
   const scope: ParentNode = trap ?? trigger.ownerDocument;
-  const candidates = Array.from(scope.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+  const candidates = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     element => element === trigger || isTabbable(element),
   );
   const index = candidates.indexOf(trigger);

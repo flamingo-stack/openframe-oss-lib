@@ -1004,6 +1004,12 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
   // the key first, before the document does.
   const closedByEscape = React.useRef(false);
   const closedByTab = React.useRef<{ target: HTMLElement | null } | null>(null);
+  // Whether the menu is open as of the last commit: a Tab whose close the host did not take (a controlled `open` that
+  // stays true) must leave no target behind for the next close.
+  const openNow = React.useRef(open);
+  React.useLayoutEffect(() => {
+    openNow.current = open;
+  }, [open]);
   const openSubmenus = React.useMemo(() => new Map<string, OpenSubmenu>(), []);
   React.useEffect(() => {
     if (!open || loading) return undefined;
@@ -1086,8 +1092,12 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
           if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
             const button = triggerRef.current;
-            closedByTab.current = { target: button ? tabOutTarget(button, event.shiftKey) : null };
+            const tabbedOut = { target: button ? tabOutTarget(button, event.shiftKey) : null };
+            closedByTab.current = tabbedOut;
             setOpen(false);
+            requestAnimationFrame(() => {
+              if (openNow.current && closedByTab.current === tabbedOut) closedByTab.current = null;
+            });
             return;
           }
           if (event.defaultPrevented || event.currentTarget !== (event.target as HTMLElement).closest('[role="menu"]'))
