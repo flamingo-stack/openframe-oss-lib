@@ -46,9 +46,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * The roles operations through Spring method security, with authorities exactly as the servlet chain builds
- * them. A token in {@code openframe.access.mode=off} carries only {@code ADMIN}, which no catalogue permission
- * names yet: these new operations answer it only once the legacy bridge (ADMIN implies every permission) is in
- * the role hierarchy.
+ * them. A token in {@code openframe.access.mode=off} carries only {@code ADMIN}; the access role hierarchy's
+ * legacy bridge (ADMIN implies every permission) answers it as an Admin.
  */
 @SpringBootTest(classes = AccessDataFetcherSecurityTest.AccessApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -101,10 +100,20 @@ class AccessDataFetcherSecurityTest {
     }
 
     @Test
-    void readRoles_modeOffAdminToken_refusedUntilTheLegacyBridge() {
+    void modeOffAdminToken_throughTheLegacyBridge_allowed() {
         signIn(modeOff("u1", "ADMIN"));
 
+        assertThat(catchThrowable(fetcher::roles)).isNull();
+        assertThat(catchThrowable(() -> fetcher.createRole(createInput(Area.DEVICES, Level.MANAGE)))).isNull();
+    }
+
+    @Test
+    void modeOffTokenWithoutRoles_refused() {
+        signIn(modeOff("u1"));
+
         assertThat(catchThrowable(fetcher::roles)).isInstanceOf(AccessDeniedException.class);
+        assertThat(catchThrowable(() -> fetcher.createRole(createInput(Area.DEVICES, Level.VIEW))))
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -165,9 +174,9 @@ class AccessDataFetcherSecurityTest {
     }
 
     @Test
-    void grantableRoles_apiKeyManagerWithoutUsersAndRoles_allowed() {
+    void grantableRoles_apiKeyHolderWithoutUsersAndRoles_allowed() {
         signIn(enforce("u1", "keys", AccessLevels.of(Map.of(
-                Area.API_KEYS, Level.MANAGE, Area.TICKETS, Level.MANAGE)), CustomerScope.allCustomers()));
+                Area.API_KEYS, Level.VIEW, Area.TICKETS, Level.MANAGE)), CustomerScope.allCustomers()));
 
         assertThat(fetcher.grantableRoles()).extracting(RoleView::id).containsExactly("helpdesk");
     }

@@ -36,8 +36,8 @@ import org.springframework.validation.annotation.Validated;
 import java.util.List;
 
 /**
- * Roles and the permission catalogue (design doc #55). Every operation names its permission; role changes also
- * pass the {@code grantRules} bean.
+ * Roles and the permission catalogue (design doc #55). Reads name their permission; role changes and the pickers
+ * go through the {@code grantRules} bean, which checks the permission and then the grant rules.
  */
 @DgsComponent
 @RequiredArgsConstructor
@@ -68,20 +68,20 @@ public class AccessDataFetcher {
     }
 
     @DgsQuery
-    @PreAuthorize("hasAnyAuthority('USERS_AND_ROLES_MANAGE', 'API_KEYS_MANAGE')")
+    @PreAuthorize("@grantRules.canPickGrants(authentication)")
     public List<RoleView> grantableRoles() {
         return grantRules.grantableRoles(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @DgsQuery
-    @PreAuthorize("hasAnyAuthority('USERS_AND_ROLES_MANAGE', 'API_KEYS_MANAGE')")
+    @PreAuthorize("@grantRules.canPickGrants(authentication)")
     public CustomersView grantableCustomers() {
         CustomerScope scope = grantRules.grantableCustomers(SecurityContextHolder.getContext().getAuthentication());
         return mapper.toCustomers(scope, customerScopeService.customersOf(scope));
     }
 
     @DgsMutation
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') and @grantRules.canDefineRole(#input.toLevels(), authentication)")
+    @PreAuthorize("@grantRules.canDefineRole(#input.toLevels(), authentication)")
     public RolePayload createRole(@InputArgument @Valid CreateRoleInput input) {
         return new RolePayload(roleService.createRole(CreateRoleCommand.builder()
                 .name(input.getName())
@@ -92,8 +92,7 @@ public class AccessDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') "
-            + "and @grantRules.canEditRole(#input.id, #input.toLevels(), authentication)")
+    @PreAuthorize("@grantRules.canEditRole(#input.id, #input.toLevels(), authentication)")
     public RolePayload updateRole(@InputArgument @Valid UpdateRoleInput input) {
         return new RolePayload(roleService.updateRole(UpdateRoleCommand.builder()
                 .id(input.getId())
@@ -105,7 +104,7 @@ public class AccessDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') and @grantRules.canDeleteRole(#input.id, authentication)")
+    @PreAuthorize("@grantRules.canDeleteRole(#input.id, authentication)")
     public DeleteRolePayload deleteRole(@InputArgument @Valid DeleteRoleInput input) {
         roleService.deleteRole(input.getId());
         return new DeleteRolePayload(input.getId());

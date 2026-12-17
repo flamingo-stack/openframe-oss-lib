@@ -1,5 +1,8 @@
 package com.openframe.api.architecture;
 
+import com.openframe.api.service.access.RolesFeature;
+import com.openframe.api.service.access.RoleService;
+import com.openframe.api.security.GrantRules;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.openframe.api.config.SecurityConfig;
@@ -104,12 +107,20 @@ class AccessMatrixTest {
             Map.entry("@apiKeyAccess.canUse(#keyId, authentication)", caller -> caller.has(Area.API_KEYS, Level.MANAGE)),
             Map.entry("@timeEntryAccess.canCreate(#input.userId, authentication)", Caller::isOwnerOrAdmin),
             Map.entry("@timeEntryAccess.canChange(#input.id, #input.userId, authentication)", Caller::isOwnerOrAdmin),
-            Map.entry("@timeEntryAccess.canChange(#id, authentication)", Caller::isOwnerOrAdmin));
+            Map.entry("@timeEntryAccess.canChange(#id, authentication)", Caller::isOwnerOrAdmin),
+            Map.entry("@grantRules.canPickGrants(authentication)", caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)
+                    || caller.has(Area.API_KEYS, Level.VIEW)),
+            Map.entry("@grantRules.canDefineRole(#input.toLevels(), authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canEditRole(#input.id, #input.toLevels(), authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canDeleteRole(#input.id, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)));
 
     @Configuration
     @EnableMethodSecurity
     @Import({AccessSecurityConfiguration.class, NodeAccess.class, TagAccess.class, UserAccess.class,
-            TimeEntryAccess.class, ApiKeyAccess.class})
+            TimeEntryAccess.class, ApiKeyAccess.class, GrantRules.class})
     static class Config {
 
         @Bean
@@ -125,6 +136,17 @@ class AccessMatrixTest {
         @Bean
         TimeEntryService timeEntryService() {
             return mock(TimeEntryService.class);
+        }
+
+        /** The grant rules' data; an Owner or Admin holds everything, so the matrix's raw ids never reach it. */
+        @Bean
+        RoleService roleService() {
+            return mock(RoleService.class);
+        }
+
+        @Bean
+        RolesFeature rolesFeature() {
+            return mock(RolesFeature.class);
         }
     }
 

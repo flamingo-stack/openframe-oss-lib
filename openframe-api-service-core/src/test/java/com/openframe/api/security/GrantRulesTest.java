@@ -1,5 +1,7 @@
 package com.openframe.api.security;
 
+import com.openframe.security.access.AccessRoleHierarchy;
+import com.openframe.security.access.AccessCheck;
 import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.exception.GrantNotAllowedException;
 import com.openframe.api.service.access.RoleService;
@@ -36,7 +38,8 @@ class GrantRulesTest {
 
     private final RoleService roleService = mock(RoleService.class);
     private final RolesFeature rolesFeature = mock(RolesFeature.class);
-    private final GrantRules rules = new GrantRules(roleService, rolesFeature);
+    private final GrantRules rules = new GrantRules(roleService, rolesFeature,
+            new AccessCheck(AccessRoleHierarchy.create()));
 
     @BeforeEach
     void rolesOn() {
@@ -64,11 +67,21 @@ class GrantRulesTest {
     }
 
     @Test
-    void defineRole_noRole_refused() {
-        GrantNotAllowedException refused = catchThrowableOfType(GrantNotAllowedException.class,
-                () -> rules.canDefineRole(AccessLevels.none(), modeOff("machine-1", "AGENT")));
+    void defineRole_withoutUsersAndRolesManage_refusedBeforeTheGrantRules() {
+        assertThat(rules.canDefineRole(AccessLevels.none(), modeOff("machine-1", "AGENT"))).isFalse();
+        assertThat(rules.canDefineRole(AccessLevels.none(), enforce("u1", BuiltInRole.TECHNICIAN))).isFalse();
+    }
 
-        assertThat(refused.getRefusal()).isEqualTo(GrantRefusal.NO_ACCESS);
+    @Test
+    void pickers_peopleManagersAndKeyHolders() {
+        assertThat(rules.canPickGrants(enforce("u1", BuiltInRole.TECHNICIAN))).isTrue();
+        assertThat(rules.canPickGrants(enforce("u1", BuiltInRole.READ_ONLY))).isFalse();
+        assertThat(rules.canPickGrants(modeOff("u1", "ADMIN"))).isTrue();
+    }
+
+    @Test
+    void adminEditingAnyRole_noRoleLookupNeeded() {
+        assertThat(rules.canEditRole("whatever", AccessLevels.allManage(), enforce("u1", BuiltInRole.ADMIN))).isTrue();
     }
 
     @Test

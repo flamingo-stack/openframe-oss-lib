@@ -5,9 +5,11 @@ import com.openframe.api.exception.GrantNotAllowedException;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessCheck;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.Permissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -29,24 +31,43 @@ public class GrantRules {
 
     private final RoleService roleService;
     private final RolesFeature rolesFeature;
+    private final AccessCheck accessCheck;
 
-    /** A new role: every level at or below the caller's. */
+    /** A new role: Users and roles Manage, and every level at or below the caller's. */
     public boolean canDefineRole(AccessLevels levels, Authentication authentication) {
+        if (!accessCheck.has(authentication, Permissions.USERS_AND_ROLES_MANAGE)) {
+            return false;
+        }
         return allowed(withRole(authentication)
                 .map(caller -> decideLevels(levels, caller))
                 .orElseGet(() -> GrantDecision.refused(GrantRefusal.NO_ACCESS)));
     }
 
-    /** An edit of a role: its current levels and the new ones (null keeps them) at or below the caller's. */
+    /**
+     * An edit of a role: Users and roles Manage, and its current levels and the new ones (null keeps them) at or
+     * below the caller's.
+     */
     public boolean canEditRole(String roleId, AccessLevels newLevels, Authentication authentication) {
+        if (!accessCheck.has(authentication, Permissions.USERS_AND_ROLES_MANAGE)) {
+            return false;
+        }
         return allowed(withRole(authentication)
                 .map(caller -> decideRoleEdit(roleId, newLevels, caller))
                 .orElseGet(() -> GrantDecision.refused(GrantRefusal.NO_ACCESS)));
     }
 
-    /** Deleting a role: its levels at or below the caller's. */
+    /** Deleting a role: Users and roles Manage, and its levels at or below the caller's. */
     public boolean canDeleteRole(String roleId, Authentication authentication) {
         return canEditRole(roleId, null, authentication);
+    }
+
+    /**
+     * Whether the caller may read the pickers: they give people access (Users and roles Manage) or create API keys
+     * (API keys View, which works on one's own keys).
+     */
+    public boolean canPickGrants(Authentication authentication) {
+        return accessCheck.has(authentication, Permissions.USERS_AND_ROLES_MANAGE)
+                || accessCheck.has(authentication, Permissions.API_KEYS_VIEW);
     }
 
     /**
@@ -87,6 +108,9 @@ public class GrantRules {
     }
 
     private GrantDecision decideRoleEdit(String roleId, AccessLevels newLevels, Access.WithRole caller) {
+        if (holdsEverything(caller)) {
+            return GrantDecision.allowed();
+        }
         RoleView role = roleService.requireRole(roleId);
         GrantDecision current = decideLevels(role.levels(), caller);
         if (!current.isAllowed() || newLevels == null) {
@@ -96,9 +120,17 @@ public class GrantRules {
     }
 
     static GrantDecision decideLevels(AccessLevels levels, Access.WithRole caller) {
+        if (holdsEverything(caller)) {
+            return GrantDecision.allowed();
+        }
         return levels.isWithin(caller.levels())
                 ? GrantDecision.allowed()
                 : GrantDecision.refused(GrantRefusal.ROLE_ABOVE_YOURS);
+    }
+
+    /** Owner or Admin: every area at Manage and every customer, so any role and customers are within theirs. */
+    static boolean holdsEverything(Access.WithRole caller) {
+        return caller.levels().equals(AccessLevels.allManage()) && caller.scope().all();
     }
 
     static Optional<Access.WithRole> withRole(Authentication authentication) {

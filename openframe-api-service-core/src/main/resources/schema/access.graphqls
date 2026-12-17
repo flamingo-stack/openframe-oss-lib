@@ -16,13 +16,13 @@ extend type Query {
 
     """
     The roles you may give to a person, an invitation or an API key: never Owner, no level above your own, and
-    only Admin while the roles flag is off. Needs Users and roles Manage or API keys Manage.
+    only Admin while the roles flag is off. Needs Users and roles Manage or API keys View.
     """
     grantableRoles: [Role!]!
 
     """
     The customers you may give: all of them, or the ones you have yourself.
-    Needs Users and roles Manage or API keys Manage.
+    Needs Users and roles Manage or API keys View.
     """
     grantableCustomers: Customers!
 }
