@@ -30,6 +30,7 @@ export {
 export { type SecurityStoryEvidenceStory } from './security-story-evidence-story-link';
 export {
   EMAIL_STEPS_LABEL,
+  agentActsLine,
   agentLine,
   fixWithAgentIntro,
   fixWithAgentLabel,
