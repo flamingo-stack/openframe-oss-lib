@@ -106,6 +106,21 @@ class CommandExecutionServiceTest {
     }
 
     @Test
+    @DisplayName("createBatch: a device without a customer gets a row without one, not an error")
+    void createBatch_deviceWithoutACustomer_rowWithoutOne() {
+        when(commandExecutionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(machineRepository.findCurrentOrganizationIds(TENANT_ID, List.of("m-no-customer"))).thenReturn(Map.of());
+
+        List<CommandExecution> rows = service.createBatch(EXECUTION_ID, "uptime", ScriptShell.BASH,
+                List.of("m-no-customer"), PrivilegeLevel.ADMIN, 30, "alice");
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getMachineId()).isEqualTo("m-no-customer");
+            assertThat(row.getOrganizationId()).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("getBatchResults: tenant-scoped per-machine lookup; machines with no row yet are omitted")
     void getBatchResults_readsExistingRowsOnly() {
         CommandExecution m1 = CommandExecution.builder()

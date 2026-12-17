@@ -46,7 +46,8 @@ public class CommandExecutionService {
                                               String initiatedBy) {
         Instant now = Instant.now();
         boolean testRun = testRunPolicy.isTestRun();
-        // the customer each device belongs to at dispatch stays on its row when the device later moves
+        // the customer each device belongs to at dispatch stays on its row when the device later moves; a device
+        // without a customer has no entry, so its row is written without one (null fields are left out)
         Map<String, String> organizationByMachine =
                 machineRepository.findCurrentOrganizationIds(tenantIdProvider.getTenantId(), machineIds);
         List<CommandExecution> rows = machineIds.stream()

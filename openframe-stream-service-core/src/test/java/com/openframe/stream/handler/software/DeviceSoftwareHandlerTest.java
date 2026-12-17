@@ -697,6 +697,54 @@ class DeviceSoftwareHandlerTest {
     }
 
     @Test
+    void handle_reconcile_newRowOfADeviceWithoutACustomer_isWrittenWithoutOne() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "1.0")));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of());
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        assertThat(savedRow().getOrganizationId()).isNull();
+    }
+
+    @Test
+    void handle_reconcile_unchangedRowOfADeviceWithoutACustomer_keepsItsCustomerAndIsNotWritten() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "1.0", "CVE-1")));
+        DeviceSoftware stamped = stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1");
+        stamped.setOrganizationId("org-a");
+        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(stamped));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of());
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        verify(deviceSoftwareRepository, never()).saveAll(any());
+        assertThat(stamped.getOrganizationId()).isEqualTo("org-a");
+    }
+
+    @Test
+    void handle_reconcile_changedRowOfADeviceWithoutACustomer_keepsItsStoredCustomer() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "2.0")));
+        DeviceSoftware stamped = stored("ds-42", 42L, "Google Chrome", "1.0");
+        stamped.setOrganizationId("org-a");
+        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(stamped));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of());
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        DeviceSoftware saved = savedRow();
+        assertThat(saved.getVersions()).containsExactly("2.0");
+        assertThat(saved.getOrganizationId()).isEqualTo("org-a");
+    }
+
+    @Test
     void handle_reconcile_changedRowKeepsItsIdAndProjectsOldAndNewCves() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
