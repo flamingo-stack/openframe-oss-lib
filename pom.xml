@@ -50,6 +50,11 @@
         <bcprov-lts8on.version>2.73.13</bcprov-lts8on.version>
         <tink.version>1.24.0</tink.version>
         <tink-gcpkms.version>1.12.0</tink-gcpkms.version>
+        <!-- Cloud KMS signing in authorization-service-core: the versions tink-gcpkms brings -->
+        <google-api-services-cloudkms.version>v1-rev20241111-2.0.0</google-api-services-cloudkms.version>
+        <google-api-client.version>2.7.2</google-api-client.version>
+        <google-http-client.version>2.1.0</google-http-client.version>
+        <google-auth-library.version>1.48.0</google-auth-library.version>
         <guava.version>33.7.2-jre</guava.version>
         <libthrift.version>0.25.0</libthrift.version>
         <async-http-client.version>3.0.14</async-http-client.version>
@@ -89,6 +94,7 @@
         <module>openframe-tool-agent-nats-installation</module>
         <module>openframe-security-core</module>
         <module>openframe-audit</module>
+        <module>openframe-access</module>
         <module>openframe-authorization-service-core</module>
         <module>openframe-client-core</module>
         <module>openframe-api-service-core</module>
@@ -256,6 +262,11 @@
             <dependency>
                 <groupId>com.openframe.oss</groupId>
                 <artifactId>openframe-audit</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.openframe.oss</groupId>
+                <artifactId>openframe-access</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

@@ -1,4 +1,5 @@
 use crate::models::installed_tool::{Installation, InstalledTool, ToolRecordState};
+use crate::platform::process_command::tokio_command;
 use crate::platform::system_service;
 use crate::services::installed_tools_service::InstalledToolsService;
 use crate::services::tool_command_params_resolver::ToolCommandParamsResolver;
@@ -13,7 +14,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::RwLock;
 use tokio::time::{sleep, timeout};
 use tracing::{debug, error, info, warn};
@@ -49,7 +49,7 @@ async fn shutdown_break(
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct ClientUpdatePendingFlag {
+pub struct ClientUpdatePendingFlag {
     since: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
 }
 
@@ -66,7 +66,7 @@ impl ClientUpdatePendingFlag {
         *self.since() = None;
     }
 
-    pub(crate) fn view(&self) -> ClientUpdatePending {
+    pub fn view(&self) -> ClientUpdatePending {
         ClientUpdatePending(self.clone())
     }
 
@@ -210,7 +210,7 @@ impl ToolRunManager {
         self.run().await
     }
 
-    /// Undo [`signal_shutdown`] after the updater failed without stopping the service: live supervisors carry on, tools whose loop already exited are relaunched.
+    /// Undo [`signal_shutdown`] after the updater failed, or is past its limit, without stopping the service: live supervisors carry on, tools whose loop already exited are relaunched.
     pub async fn resume_after_update_failure(&self) -> Result<()> {
         {
             let _set = self.running_tools.write().await;
@@ -231,10 +231,10 @@ impl ToolRunManager {
                 continue;
             }
             let tool_id = tool.tool_agent_id.clone();
-            info!(tool_id = %tool_id, "Relaunching tool supervisor after the aborted update");
+            info!(tool_id = %tool_id, "Relaunching tool supervisor, the client update did not stop the service");
             self.run_tool(tool, false).await;
         }
-        info!("Tool run manager: supervision resumed after the aborted update");
+        info!("Tool run manager: supervision resumed, the client update did not stop the service");
         Ok(())
     }
 
@@ -660,7 +660,7 @@ impl ToolRunManager {
                     break;
                 }
 
-                let mut child = match Command::new(&command_path)
+                let mut child = match tokio_command(&command_path)
                     .args(&processed_args)
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())

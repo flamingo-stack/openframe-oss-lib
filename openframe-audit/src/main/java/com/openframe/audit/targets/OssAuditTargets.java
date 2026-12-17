@@ -2,6 +2,7 @@ package com.openframe.audit.targets;
 
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseImage;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.oauth.OAuthClient;
@@ -32,6 +33,7 @@ import static com.openframe.data.document.audit.AuditTargetType.API_KEY;
 import static com.openframe.data.document.audit.AuditTargetType.DEVICE;
 import static com.openframe.data.document.audit.AuditTargetType.EXECUTION;
 import static com.openframe.data.document.audit.AuditTargetType.IMAGE;
+import static com.openframe.data.document.audit.AuditTargetType.INSTALL_CODE;
 import static com.openframe.data.document.audit.AuditTargetType.INTEGRATED_TOOL;
 import static com.openframe.data.document.audit.AuditTargetType.INVITATION;
 import static com.openframe.data.document.audit.AuditTargetType.KB_ARTICLE;
@@ -70,7 +72,7 @@ public class OssAuditTargets implements AuditTargetProvider {
                                 "complianceState", "securityAlerts", "lastSecurityScan", "lastComplianceScan",
                                 "stuckNotifiedAt", "pendingSince", "hostFactsCheckedAt", "computerName", "directorySources",
                                 "directoryUserLink", "directoryUserIds", "directoryUserName",
-                                "organizationAssignedAt", "agentVersionKey")),
+                                "organizationAssignedAt", "agentVersionKey", "enrolledVia")),
                 AuditTarget.of(USER, User.class, User::nameOrEmail)
                         .withIgnoredFields(Set.of("crmSynced", "lastLogin"))
                         .withMaskedFields(Set.of("passwordHash")),
@@ -108,6 +110,10 @@ public class OssAuditTargets implements AuditTargetProvider {
                         .withOrganizationId(TimeEntry::getOrganizationId),
                 AuditTarget.of(API_KEY, ApiKey.class, ApiKey::getName)
                         .withMaskedFields(Set.of("hashedKey")),
+                AuditTarget.of(INSTALL_CODE, InstallCode.class, InstallCode::getPlatform)
+                        .withOrganizationId(InstallCode::getOrganizationId)
+                        .withMaskedFields(Set.of("codeHash"))
+                        .withIgnoredFields(Set.of("lastUsedAt", "enrolledCount")),
                 AuditTarget.of(INTEGRATED_TOOL, IntegratedTool.class, IntegratedTool::getName)
                         .withMaskedFields(Set.of("credentials", "debeziumConnectors")),
                 AuditTarget.of(INVITATION, Invitation.class, Invitation::getEmail)

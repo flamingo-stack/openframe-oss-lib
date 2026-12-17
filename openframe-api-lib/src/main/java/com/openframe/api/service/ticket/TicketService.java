@@ -13,6 +13,7 @@ import com.openframe.api.dto.ticket.SystemTicketCommand;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
@@ -36,8 +37,10 @@ import com.openframe.data.document.organization.OrganizationStatus;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
+import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserStatus;
@@ -49,10 +52,13 @@ import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.authentication.AuthPrincipal;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -65,6 +71,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static com.openframe.api.util.AuthPrincipalUtils.*;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ASSIGN;
@@ -226,7 +233,7 @@ public class TicketService {
                 .ticketNumber(ticketNumberService.getNextTicketNumber())
                 .title(input.getTitle())
                 .description(input.getDescription())
-                .creationSource(isAgentCreated ? TicketCreationSource.FAE_FORM : TicketCreationSource.ADMIN_DASHBOARD)
+                .creationSource(isAgentCreated ? TicketCreationSource.FAE_FORM : adminCreationSource(input))
                 .build();
 
         if (isAgentCreated) {
@@ -235,12 +242,18 @@ public class TicketService {
         } else {
             ticket.setOwner(new AdminTicketOwner(principal.getId()));
             populateAdminFields(ticket, input);
+            if (hasText(input.getInsightGroupId())) {
+                ticket.setType(TicketType.INCIDENT);
+            }
+            TicketExternalRef externalRef = input.getExternalRef() == null ? null : input.getExternalRef().normalized();
+            requireExternalRefFree(externalRef, null);
+            ticket.setExternalRef(externalRef);
             // Manually (admin) created tickets pick a custom status (default: first custom),
             // never AI_ASSISTANCE which is reserved for the AI assistant.
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
         }
 
-        Ticket savedTicket = saveAtTopOfStatusColumn(ticket);
+        Ticket savedTicket = saveHoldingExternalRef(() -> saveAtTopOfStatusColumn(ticket), ticket.getExternalRef());
         log.info("Created ticket #{} with ID: {}", savedTicket.getTicketNumber(), savedTicket.getId());
 
         if (isAdmin(principal)) {
@@ -435,6 +448,33 @@ public class TicketService {
     }
 
     @Transactional
+    @Audited(action = TICKET_UPDATE, targetId = "#ticketId",
+            details = {"externalSystem=#externalRef.system", "externalId=#externalRef.externalId"})
+    public Ticket setExternalRef(AuthPrincipal principal, @NotBlank String ticketId, @NotNull @Valid TicketExternalRef externalRef) {
+        validateAdminAccess(principal);
+        Ticket ticket = getById(ticketId);
+        TicketExternalRef normalized = externalRef.normalized();
+        if (normalized.equals(ticket.getExternalRef())) {
+            return ticket;
+        }
+        requireExternalRefFree(normalized, ticketId);
+        ticket.setExternalRef(normalized);
+        return saveHoldingExternalRef(() -> ticketRepository.save(ticket), normalized);
+    }
+
+    @Transactional
+    @Audited(action = TICKET_UPDATE, targetId = "#ticketId", details = "externalRef=cleared")
+    public Ticket clearExternalRef(AuthPrincipal principal, @NotBlank String ticketId) {
+        validateAdminAccess(principal);
+        Ticket ticket = getById(ticketId);
+        if (ticket.getExternalRef() == null) {
+            return ticket;
+        }
+        ticket.setExternalRef(null);
+        return ticketRepository.save(ticket);
+    }
+
+    @Transactional
     @Audited(action = TICKET_UNASSIGN, targetId = "#ticketId")
     public Ticket unassignTicket(AuthPrincipal principal, @NotBlank String ticketId) {
         validateAdminAccess(principal);
@@ -491,6 +531,14 @@ public class TicketService {
         return archivedIds.size();
     }
 
+    public List<Ticket> findByIds(List<String> ticketIds) {
+        return ticketRepository.findByIdIn(ticketIds);
+    }
+
+    public boolean existsOnPrimary(String ticketId) {
+        return ticketRepository.existsByIdFromPrimary(ticketId);
+    }
+
     public Ticket getById(String ticketId) {
         return ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new TicketNotFoundException(ticketId));
@@ -530,6 +578,35 @@ public class TicketService {
         return ticketLifecycleService.computeRankAtTop(ticket.getStatusId());
     }
 
+    private void requireExternalRefFree(TicketExternalRef externalRef, String ticketId) {
+        if (externalRef == null) {
+            return;
+        }
+        String holderId = ticketRepository
+                .findByExternalRefSystemAndExternalRefExternalId(externalRef.getSystem(), externalRef.getExternalId())
+                .map(Ticket::getId)
+                .filter(foundId -> !foundId.equals(ticketId))
+                .orElse(null);
+        if (holderId != null) {
+            throw new TicketExternalRefConflictException(holderId);
+        }
+    }
+
+    // The lookup above cannot stop two concurrent requests; the unique index does, and the loser gets the same 409.
+    private Ticket saveHoldingExternalRef(Supplier<Ticket> save, TicketExternalRef externalRef) {
+        try {
+            return save.get();
+        } catch (DuplicateKeyException duplicate) {
+            if (externalRef == null) {
+                throw duplicate;
+            }
+            Ticket holder = ticketRepository
+                    .findByExternalRefSystemAndExternalRefExternalId(externalRef.getSystem(), externalRef.getExternalId())
+                    .orElseThrow(() -> duplicate);
+            throw new TicketExternalRefConflictException(holder.getId());
+        }
+    }
+
     private Ticket saveAtTopOfStatusColumn(Ticket ticket) {
         String topOrder = computeTopOrder(ticket);
         ticket.setOrder(topOrder);
@@ -538,6 +615,10 @@ public class TicketService {
 
     private void applyInitialStatus(Ticket ticket, TicketStatusKind kind) {
         ticketLifecycleService.applyInitialStatus(ticket, kind);
+    }
+
+    private static TicketCreationSource adminCreationSource(CreateTicketInput input) {
+        return input.getCreationSource() != null ? input.getCreationSource() : TicketCreationSource.ADMIN_DASHBOARD;
     }
 
     private void applyManualStatusIfLifecycle(Ticket ticket, String requestedStatusId) {
@@ -564,6 +645,10 @@ public class TicketService {
                 .escalatedByUser(filter.getEscalatedByUser())
                 .hasPendingApproval(filter.getHasPendingApproval())
                 .creationSources(filter.getCreationSources())
+                .types(filter.getTypes())
+                .externalSystem(TicketExternalRef.normalizeSystem(filter.getExternalSystem()))
+                .externalId(TicketExternalRef.normalizeId(filter.getExternalId()))
+                .updatedFrom(filter.getUpdatedFrom())
                 .build();
     }
 

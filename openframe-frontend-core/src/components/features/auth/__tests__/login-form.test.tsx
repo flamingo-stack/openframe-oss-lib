@@ -5,16 +5,15 @@ import { LoginForm } from '../login-form';
 import type { AuthSsoProvider } from '../sso-providers';
 
 const baseProps = { email: '', onEmailChange: () => {}, ssoProviders: [] as AuthSsoProvider[] };
+const legalLinks = { termsUrl: 'https://example.com/terms', privacyPolicyUrl: 'https://example.com/privacy' };
 
 /**
  * The login card has no consent checkbox, so the legal row is the only place its Terms and Privacy
  * links live — and it is opt-in, because consumers outside OpenFrame have no urls to give it.
  */
 describe('LoginForm legal links', () => {
-  it('renders Terms of Service and Privacy Policy as new-tab links when both urls are given', () => {
-    render(
-      <LoginForm {...baseProps} termsUrl="https://example.com/terms" privacyPolicyUrl="https://example.com/privacy" />,
-    );
+  it('renders Terms of Service and Privacy Policy as new-tab links when the legal links are given', () => {
+    render(<LoginForm {...baseProps} legalLinks={legalLinks} />);
     const terms = screen.getByRole('link', { name: 'Terms of Service' });
     const privacy = screen.getByRole('link', { name: 'Privacy Policy' });
     expect(terms.getAttribute('href')).toBe('https://example.com/terms');
@@ -23,7 +22,20 @@ describe('LoginForm legal links', () => {
     expect(privacy.getAttribute('target')).toBe('_blank');
   });
 
-  it('renders no legal row when the urls are omitted', () => {
+  it('adds System Status as a new-tab link when a status page url is given', () => {
+    render(<LoginForm {...baseProps} legalLinks={{ ...legalLinks, statusPageUrl: 'https://status.example.com/' }} />);
+    const status = screen.getByRole('link', { name: 'System Status' });
+    expect(status.getAttribute('href')).toBe('https://status.example.com/');
+    expect(status.getAttribute('target')).toBe('_blank');
+    expect(status.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('renders no System Status link without a status page url', () => {
+    render(<LoginForm {...baseProps} legalLinks={legalLinks} />);
+    expect(screen.queryByRole('link', { name: 'System Status' })).toBeNull();
+  });
+
+  it('renders no legal row when the legal links are omitted', () => {
     render(<LoginForm {...baseProps} />);
     expect(screen.queryByRole('link', { name: 'Terms of Service' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Privacy Policy' })).toBeNull();

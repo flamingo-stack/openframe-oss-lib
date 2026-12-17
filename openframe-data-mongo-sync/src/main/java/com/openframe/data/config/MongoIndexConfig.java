@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.script.ScriptStatus;
+import com.openframe.data.repository.access.RoleIndexes;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -66,6 +67,12 @@ public class MongoIndexConfig implements SmartLifecycle {
     }
 
     public void initIndexes() {
+        // One service client per tenant: two would leave the tenant reading a secret the auth-server no longer accepts
+        mongoTemplate.indexOps("tenant_service_clients")
+            .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
+                                    .unique()
+                                    .named("tenant_service_clients_tenant_unique"));
+
         mongoTemplate.indexOps(WindowsMdmProfile.class)
             .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
                                     .on("nameKey", Sort.Direction.ASC)
@@ -84,6 +91,9 @@ public class MongoIndexConfig implements SmartLifecycle {
                                     .on("subject", Sort.Direction.ASC)
                                     .unique()
                                     .named("sso_identities_provider_subject_unique"));
+
+        // Load-bearing: the access resolver reads at most one edited copy of each built-in role per tenant.
+        RoleIndexes.ensure(mongoTemplate);
 
         // Every unknown refresh token ends in this lookup. Same name and options as the
         // @CompoundIndex on MongoOAuth2Authorization, so the two stay idempotent.
@@ -105,6 +115,8 @@ public class MongoIndexConfig implements SmartLifecycle {
         mongoTemplate.indexOps("application_events")
             .ensureIndex(new Index().on("type", Sort.Direction.ASC)
                                   .on("metadata.tags", Sort.Direction.ASC));
+
+        createAgentTokenKeyIndexes();
 
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
         // WARNING: only installed rows expire: a row still pending keeps its install time while the device waits
@@ -195,6 +207,23 @@ public class MongoIndexConfig implements SmartLifecycle {
     private void ensureTtlIndex(Class<?> documentClass, String indexName, String field, Duration retention) {
         Index ttlIndex = new Index().on(field, Sort.Direction.ASC).expire(retention).named(indexName);
         ensureTtlIndex(documentClass, ttlIndex, indexName, retention);
+    }
+
+    private void createAgentTokenKeyIndexes() {
+        Criteria active = Criteria.where("active").is(true);
+        PartialIndexFilter activeOnly = PartialIndexFilter.of(active);
+        Index oneActiveKeyPerTenant = new Index().on("tenantId", Sort.Direction.ASC)
+                .on("active", Sort.Direction.ASC)
+                .unique()
+                .partial(activeOnly)
+                .named("agent_token_keys_tenant_active_unique");
+        Index keyIdUniquePerTenant = new Index().on("tenantId", Sort.Direction.ASC)
+                .on("keyId", Sort.Direction.ASC)
+                .unique()
+                .named("agent_token_keys_tenant_key_unique");
+        IndexOperations indexes = mongoTemplate.indexOps("agent_token_keys");
+        indexes.createIndex(oneActiveKeyPerTenant);
+        indexes.createIndex(keyIdUniquePerTenant);
     }
 
     private void ensureTtlIndex(Class<?> documentClass, Index ttlIndex, String indexName, Duration retention) {

@@ -38,7 +38,7 @@ public final class AccessLevels implements Serializable {
         for (Map.Entry<Area, Level> entry : levels.entrySet()) {
             Area area = Objects.requireNonNull(entry.getKey(), "area");
             Level level = Objects.requireNonNull(entry.getValue(), () -> "level of " + area);
-            if (!area.allows(level)) {
+            if (!area.canSet(level)) {
                 throw new IllegalArgumentException(area + " has no " + level + " level");
             }
             if (level != Level.NONE) {
@@ -78,7 +78,7 @@ public final class AccessLevels implements Serializable {
 
     /** Whether {@code area} is at {@code level} or above. */
     public boolean has(Area area, Level level) {
-        return level(area).covers(level);
+        return level(area).isAtLeast(level);
     }
 
     /**

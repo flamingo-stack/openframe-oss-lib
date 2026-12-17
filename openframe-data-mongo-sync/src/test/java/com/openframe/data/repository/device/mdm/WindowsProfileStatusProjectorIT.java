@@ -2,6 +2,7 @@ package com.openframe.data.repository.device.mdm;
 
 import com.openframe.data.document.device.mdm.WindowsProfileDeviceStatus;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository.StatusRepairCandidate;
 import org.bson.Document;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -20,11 +22,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
 import static com.openframe.data.repository.device.mdm.WindowsProfileStatusUpdate.Kind.INSTALL;
 import static com.openframe.data.repository.device.mdm.WindowsProfileStatusUpdate.Kind.REMOVED;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,22 +91,62 @@ class WindowsProfileStatusProjectorIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void attachMachine_failureFromSnapshot_neverBecomesAnIncidentCandidate() {
+    void attachMachine_orderedSnapshotAfterLiveFailure_deliversTheOriginalFailureOnce() {
+        // setup
         String tenant = UUID.randomUUID().toString();
         String profile = "w" + UUID.randomUUID();
         String machine = UUID.randomUUID().toString();
-        WindowsProfileStatusUpdate snapshot = new WindowsProfileStatusUpdate(tenant, profile, "Storage Settings",
-                FLEET_HOST, "snapshot", FAILED_AT, true, INSTALL, FAILED, "Rejected");
-        WindowsProfileStatusUpdate repeatedFailure = new WindowsProfileStatusUpdate(tenant, profile, null,
-                FLEET_HOST, "02", FAILED_AT.plusSeconds(1), false, INSTALL, FAILED, "Still rejected");
+        Instant snapshotAt = FAILED_AT.plusSeconds(5);
+        WindowsProfileStatusUpdate failure = new WindowsProfileStatusUpdate(tenant, profile, "Storage Settings",
+                FLEET_HOST, sourcePosition(FAILED_AT, 3, 709849, 0), FAILED_AT, false, INSTALL, FAILED, "Rejected");
+        WindowsProfileStatusUpdate snapshot = new WindowsProfileStatusUpdate(tenant, profile, null,
+                FLEET_HOST, sourcePosition(snapshotAt, 5, 695, 0), snapshotAt, true, INSTALL, FAILED, "Still rejected");
         List<WindowsProfileStatusChanged> changes = new ArrayList<>();
         WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
                 event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
 
+        // execution
+        projector.project(failure, null);
+        projector.project(snapshot, null);
+        projector.attachMachine(tenant, failure.projectionId(), machine);
+        projector.project(snapshot, machine);
+
+        // verifications
+        assertThat(changes).extracting(WindowsProfileStatusChanged::getFailureOccurredAt)
+                .containsExactly(FAILED_AT, null);
+        WindowsProfileStatusChanged linked = changes.getFirst();
+        assertThat(linked.getCurrent().isSnapshot()).isTrue();
+        assertThat(linked.getCurrent().getMachineId()).isEqualTo(machine);
+        assertThat(linked.getCurrent().getFailureCycleId()).isEqualTo(failure.getSourcePosition());
+        assertThat(repository.findForProjection(failure.projectionId(), tenant)).hasValueSatisfying(stored -> {
+            assertThat(stored.getSourcePosition()).isEqualTo(snapshot.getSourcePosition());
+            assertThat(stored.getUnlinkedFailureAt()).isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void attachMachine_failureFromSnapshot_neverBecomesAnIncidentCandidate(boolean incremental) {
+        // setup
+        String tenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String machine = UUID.randomUUID().toString();
+        String snapshotPosition = incremental ? sourcePosition(FAILED_AT, 3, 709849, 0) : "snapshot";
+        WindowsProfileStatusUpdate snapshot = new WindowsProfileStatusUpdate(tenant, profile, "Storage Settings",
+                FLEET_HOST, snapshotPosition, FAILED_AT, true, INSTALL, FAILED, "Rejected");
+        WindowsProfileStatusUpdate repeatedFailure = new WindowsProfileStatusUpdate(tenant, profile, null,
+                FLEET_HOST, sourcePosition(FAILED_AT.plusSeconds(1), 5, 695, 0),
+                FAILED_AT.plusSeconds(1), false, INSTALL, FAILED, "Still rejected");
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        // execution
         projector.project(snapshot, null);
         projector.project(repeatedFailure, null);
         projector.attachMachine(tenant, snapshot.projectionId(), machine);
 
+        // verifications
         assertThat(changes).singleElement().satisfies(change -> {
             assertThat(change.getCurrent().getMachineId()).isEqualTo(machine);
             assertThat(change.getCurrent().getStatus()).isEqualTo(FAILED);
@@ -245,6 +289,115 @@ class WindowsProfileStatusProjectorIT extends BaseMongoIntegrationTest {
         assertThat(stored.getUpdatedAt()).isEqualTo(verifiedAt);
         assertThat(stored.getSourcePosition()).isEqualTo(verified.getSourcePosition());
         assertThat(stored.getFailureCycleId()).isNull();
+    }
+
+    @Test
+    void project_incrementalSnapshot_repairsTheStatusWithoutReplayingAPreGapFailure() {
+        // setup
+        String tenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String machine = UUID.randomUUID().toString();
+        Instant verifiedAt = FAILED_AT.plusSeconds(10);
+        WindowsProfileStatusUpdate beforeGap = new WindowsProfileStatusUpdate(tenant, profile, "Storage Settings",
+                FLEET_HOST, sourcePosition(FAILED_AT, 3, 709849, 0), FAILED_AT, false, INSTALL, VERIFYING, null);
+        WindowsProfileStatusUpdate recovered = new WindowsProfileStatusUpdate(tenant, profile, null,
+                FLEET_HOST, sourcePosition(verifiedAt, 5, 695, 0), verifiedAt, true, INSTALL, VERIFIED, null);
+        WindowsProfileStatusUpdate initial = new WindowsProfileStatusUpdate(tenant, profile, null, FLEET_HOST,
+                "snapshot", verifiedAt.plusSeconds(1), true, INSTALL, FAILED, "Obsolete failure");
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        // execution
+        projector.project(beforeGap, machine);
+        projector.project(recovered, machine);
+        projector.project(beforeGap, machine);
+        projector.project(initial, machine);
+
+        // verifications
+        WindowsProfileDeviceStatus stored = repository.findForProjection(recovered.projectionId(), tenant).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(VERIFIED);
+        assertThat(stored.getSourcePosition()).isEqualTo(recovered.getSourcePosition());
+        assertThat(stored.isSnapshot()).isTrue();
+        assertThat(changes).hasSize(2);
+        assertThat(changes.getLast().getFailureOccurredAt()).isNull();
+    }
+
+    @Test
+    void project_liveWriteAtTheSameBinlogPosition_winsOverIncrementalRead() {
+        // setup
+        String tenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String machine = UUID.randomUUID().toString();
+        WindowsProfileStatusUpdate historical = new WindowsProfileStatusUpdate(tenant, profile, "Storage Settings",
+                FLEET_HOST, sourcePosition(FAILED_AT, 5, 695, 0), FAILED_AT, true, INSTALL, FAILED, "Historical error");
+        WindowsProfileStatusUpdate live = new WindowsProfileStatusUpdate(tenant, profile, null,
+                FLEET_HOST, sourcePosition(FAILED_AT, 5, 695, 0), FAILED_AT, false, INSTALL, VERIFIED, null);
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        // execution
+        projector.project(historical, machine);
+        projector.project(live, machine);
+        projector.project(historical, machine);
+
+        // verifications
+        WindowsProfileDeviceStatus stored = repository.findForProjection(live.projectionId(), tenant).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(VERIFIED);
+        assertThat(stored.getSourcePosition()).isEqualTo(live.getSourcePosition());
+        assertThat(stored.getFailureCycleId()).isNull();
+        assertThat(changes).hasSize(2);
+        assertThat(changes).allSatisfy(change -> assertThat(change.getFailureOccurredAt()).isNull());
+    }
+
+    @Test
+    void repairPendingStatus_lostInstallRow_preservesTheWatermarkAndNeverOverwritesANewerVersion() {
+        // setup
+        String tenant = UUID.randomUUID().toString();
+        String anotherTenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String machine = UUID.randomUUID().toString();
+        WindowsProfileStatusUpdate failure = new WindowsProfileStatusUpdate(tenant, profile, "Storage Settings",
+                FLEET_HOST, sourcePosition(FAILED_AT, 3, 709849, 0), FAILED_AT, false, INSTALL, FAILED, "Rejected");
+        Instant verifiedAt = FAILED_AT.plusSeconds(5);
+        WindowsProfileStatusUpdate live = new WindowsProfileStatusUpdate(tenant, profile, null,
+                FLEET_HOST, sourcePosition(verifiedAt, 5, 695, 0), verifiedAt, false, INSTALL, VERIFIED, null);
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        // execution
+        projector.project(failure, machine);
+        List<StatusRepairCandidate> candidates =
+                repository.findByTenantIdAndProfileUuidAndRemovedFalseAndStatusIn(tenant, profile, List.of(FAILED));
+        StatusRepairCandidate candidate = candidates.getFirst();
+        long version = candidate.version();
+        long foreignRepairs = repository.updateStatusAndClearDetailIfUnchanged(
+                candidate.id(), anotherTenant, profile, version, PENDING);
+        long ownRepairs = repository.updateStatusAndClearDetailIfUnchanged(candidate.id(), tenant, profile, version, PENDING);
+        Optional<WindowsProfileDeviceStatus> afterRepair = repository.findForProjection(candidate.id(), tenant);
+        int publishedBeforeLiveUpdate = changes.size();
+        projector.project(live, machine);
+        long staleRepairs = repository.updateStatusAndClearDetailIfUnchanged(candidate.id(), tenant, profile, version + 1, PENDING);
+        Optional<WindowsProfileDeviceStatus> afterLiveUpdate = repository.findForProjection(candidate.id(), tenant);
+
+        // verifications
+        assertThat(candidates).containsExactly(new StatusRepairCandidate(failure.projectionId(), FLEET_HOST, version));
+        assertThat(foreignRepairs).isZero();
+        assertThat(ownRepairs).isOne();
+        assertThat(afterRepair).hasValueSatisfying(repaired ->
+                assertThat(repaired)
+                        .returns(PENDING, WindowsProfileDeviceStatus::getStatus)
+                        .returns(null, WindowsProfileDeviceStatus::getDetail)
+                        .returns(failure.getSourcePosition(), WindowsProfileDeviceStatus::getSourcePosition)
+                        .returns(failure.getSourcePosition(), WindowsProfileDeviceStatus::getFailureCycleId)
+                        .returns(version + 1, WindowsProfileDeviceStatus::getVersion));
+        assertThat(publishedBeforeLiveUpdate).isEqualTo(1);
+        assertThat(staleRepairs).isZero();
+        assertThat(afterLiveUpdate).hasValueSatisfying(stored ->
+                assertThat(stored).returns(VERIFIED, WindowsProfileDeviceStatus::getStatus)
+                        .returns(live.getSourcePosition(), WindowsProfileDeviceStatus::getSourcePosition));
     }
 
     private static String sourcePosition(Instant timestamp, long file, long position, int row) {

@@ -22,8 +22,6 @@ export interface SecurityStoryHostFacts {
   downloadUrl: string;
   /** The host's source tag (the site the reader came from), on every Fix and try-free link. */
   sourceTag: string;
-  /** The margin report's page; left out when the host has none. */
-  marginReportHref?: string;
   /** The host's price line for the Fix button ("Free for 30 days, then …"); the lib types no number. */
   priceLine?: string | null;
   /** The host's disclosure under the Fix button (who makes the site, and what it sells). */
@@ -36,4 +34,9 @@ export interface SecurityStoryHostFacts {
   mcpSetupHref?: string;
   /** The story as a PDF (the host's file route), offered as a quiet download beside the story's first line. */
   pdfUrl?: string;
+  /**
+   * Where the host's CVE pages live (`SECURITY_STORY_CVE_BASE_PATH`): each CVE id in "Details for your IT person" then
+   * links to its page. Left out when the host has none.
+   */
+  cveBasePath?: string;
 }

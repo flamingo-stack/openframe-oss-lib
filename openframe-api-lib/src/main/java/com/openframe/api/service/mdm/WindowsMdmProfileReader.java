@@ -1,10 +1,12 @@
 package com.openframe.api.service.mdm;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.openframe.api.dto.shared.FailedFirstCursor;
 import com.openframe.api.dto.shared.CursorPage;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
-import com.openframe.core.exception.BadRequestException;
+import com.openframe.api.service.shared.FailedFirstPages;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
@@ -17,6 +19,7 @@ import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadReposito
 import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository;
 import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.Row;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.mdm.DiskEncryptionStates;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,11 +45,16 @@ import static org.springframework.util.StringUtils.hasText;
 public class WindowsMdmProfileReader {
 
     public static final String SELECTED_ORGANIZATIONS = "SELECTED_ORGANIZATIONS";
+    public static final String INVALID_DEVICE_CURSOR = "Invalid MDM profile device cursor";
+    static final String DISK_ENCRYPTION_PROFILE = "Disk encryption";
 
-    private static final String FAILED_CURSOR_PREFIX = "0:";
-    private static final String OTHER_CURSOR_PREFIX = "1:";
-    private static final List<WindowsProfileStatus> OTHER_STATUSES = List.of(VERIFIED, VERIFYING, PENDING);
-    private static final int CURSOR_PREFIX_LENGTH = 2;
+    private static final List<WindowsProfileStatus> DEVICE_STATUSES = List.of(FAILED, VERIFIED, VERIFYING, PENDING);
+    private static final Map<DiskEncryptionState, WindowsProfileStatus> DISK_ENCRYPTION_PROFILE_STATUS = Map.of(
+            DiskEncryptionState.ENCRYPTED, VERIFIED,
+            DiskEncryptionState.VERIFYING, VERIFYING,
+            DiskEncryptionState.ENCRYPTING, PENDING,
+            DiskEncryptionState.PENDING, PENDING,
+            DiskEncryptionState.FAILED, FAILED);
 
     private final WindowsMdmProfileService profiles;
     private final WindowsProfileStatusReadRepository statuses;
@@ -84,20 +92,24 @@ public class WindowsMdmProfileReader {
     }
 
     public List<DeviceState> devicesPage(String profileId, List<WindowsProfileStatus> filter, String after, int size) {
+        return devicesPage(profileId, List.of(), filter, after, size);
+    }
+
+    public List<DeviceState> devicesPage(String profileId, List<String> organizationIds, List<WindowsProfileStatus> filter,
+                                         String after, int size) {
         validateCursor(after);
         WindowsMdmProfile profile = profiles.get(profileId);
-        String afterOtherId = cursorForStatusGroup(after, OTHER_CURSOR_PREFIX);
-        List<Row> rows = new ArrayList<>();
-        if (afterOtherId == null && (isEmpty(filter) || filter.contains(FAILED))) {
-            rows.addAll(statuses.page(profile.getTenantId(), profileId, List.of(FAILED),
-                    cursorForStatusGroup(after, FAILED_CURSOR_PREFIX), size));
-        }
-        List<WindowsProfileStatus> other = otherStatuses(filter);
-        int remaining = size - rows.size();
-        if (remaining > 0 && !other.isEmpty()) {
-            rows.addAll(statuses.page(profile.getTenantId(), profileId, other, afterOtherId, remaining));
-        }
+        String tenantId = profile.getTenantId();
+        List<WindowsProfileStatus> requested = requestedStatuses(filter);
+        List<Row> rows = FailedFirstPages.read(after, size, requested, FAILED,
+                (group, afterId, rowLimit) -> statuses.page(tenantId, profileId, group, organizationIds, afterId,
+                        rowLimit));
         return rows.stream().map(mapper::toDeviceState).toList();
+    }
+
+    public int countDevices(String profileId, List<String> organizationIds, List<WindowsProfileStatus> filter) {
+        WindowsMdmProfile profile = profiles.get(profileId);
+        return statuses.countDevices(profile.getTenantId(), profileId, filter, organizationIds);
     }
 
     public DeviceState failedDevice(String profileId, String machineId) {
@@ -113,8 +125,22 @@ public class WindowsMdmProfileReader {
             log.debug("Skipping profiles for a PC outside tenantId={}", tenant);
             return List.of();
         }
-        return statuses.deviceRows(tenant, machine.getMachineId(), machine.getOrganizationId()).stream()
-                .filter(row -> hasText(row.profileName())).map(mapper::toDeviceProfile).toList();
+        List<DeviceProfile> profiles = new ArrayList<>(diskEncryptionProfile(machine));
+        statuses.deviceRows(tenant, machine.getMachineId(), machine.getOrganizationId()).stream()
+                .filter(row -> hasText(row.profileName())).map(mapper::toDeviceProfile).forEach(profiles::add);
+        return profiles;
+    }
+
+    private static List<DeviceProfile> diskEncryptionProfile(Machine machine) {
+        DiskEncryptionState state = DiskEncryptionStates.of(machine);
+        WindowsProfileStatus status = DISK_ENCRYPTION_PROFILE_STATUS.get(state);
+        if (status == null) {
+            return List.of();
+        }
+        String error = DiskEncryptionStates.errorOf(machine).orElse(null);
+        Instant updatedAt = DiskEncryptionStates.updatedAt(machine).orElse(null);
+        return List.of(new DeviceProfile(null, machine.getMachineId(), DISK_ENCRYPTION_PROFILE, status, error,
+                updatedAt));
     }
 
     public DeviceState pending(String profileId, String machineId) {
@@ -127,24 +153,16 @@ public class WindowsMdmProfileReader {
         return new ProfileListRow(mapper.toProfile(row.profile(), row.counts()), row.profile().getNameKey());
     }
 
-    private static String cursorForStatusGroup(String cursor, String prefix) {
-        return cursor != null && cursor.startsWith(prefix) ? cursor.substring(prefix.length()) : null;
-    }
-
-    private static List<WindowsProfileStatus> otherStatuses(List<WindowsProfileStatus> filter) {
+    private static List<WindowsProfileStatus> requestedStatuses(List<WindowsProfileStatus> filter) {
         if (isEmpty(filter)) {
-            return OTHER_STATUSES;
+            return DEVICE_STATUSES;
         }
-        return filter.stream().filter(status -> status != FAILED).toList();
+        return filter;
     }
 
     private static void validateCursor(String cursor) {
-        if (cursor == null) {
-            return;
-        }
-        boolean hasKnownPrefix = cursor.startsWith(FAILED_CURSOR_PREFIX) || cursor.startsWith(OTHER_CURSOR_PREFIX);
-        if (!hasKnownPrefix || !hasText(cursor.substring(CURSOR_PREFIX_LENGTH))) {
-            throw new BadRequestException("Invalid MDM profile device cursor");
+        if (hasText(cursor)) {
+            FailedFirstPages.requireValid(cursor, INVALID_DEVICE_CURSOR);
         }
     }
 
@@ -176,8 +194,7 @@ public class WindowsMdmProfileReader {
     public record DeviceState(String profileId, Machine machine, WindowsProfileStatus status, String detail,
                               Instant updatedAt) {
         public String sortKey() {
-            String prefix = status == FAILED ? FAILED_CURSOR_PREFIX : OTHER_CURSOR_PREFIX;
-            return prefix + machine.getMachineId();
+            return FailedFirstCursor.of(machine.getMachineId(), status, FAILED);
         }
     }
 

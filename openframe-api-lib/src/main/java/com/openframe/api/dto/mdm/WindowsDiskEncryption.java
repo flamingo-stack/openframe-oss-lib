@@ -14,6 +14,12 @@ import java.util.List;
 @AllArgsConstructor
 public class WindowsDiskEncryption {
     private List<String> organizationIds;
+    private Integer encrypted;
+    private Integer encrypting;
+    private Integer verifying;
+    private Integer pending;
+    private Integer failed;
     private Instant updatedAt;
     private String updatedBy;
+    private long generation;
 }

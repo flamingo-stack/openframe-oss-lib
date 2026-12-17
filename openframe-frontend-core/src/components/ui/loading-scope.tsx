@@ -16,28 +16,25 @@ import { cn } from '../../utils/cn';
 
 const LoadingScopeContext = createContext(false);
 
-/** Draws its children as their own loading state. Inert and hidden from assistive technology: the page's loading
- *  region announces it once. `bare` draws no element of its own (the scope only): for a component's own `loading`
- *  mode, whose markup must not change and whose container already says it is loading. `active` (default true) turns
- *  the scope on and off without changing the tree, so a component that finishes loading is not remounted; a false
- *  never cancels an outer scope. `as` is the element (default `div`; a `contents` box keeps a flex parent's
- *  layout). The scope that starts a loading state (no outer one) is also busy (`aria-busy`). */
+/** A loading REGION: its children drawn as their own loading state, in an element of its own that is inert and hidden
+ *  from assistive technology while it loads (the page's loading region announces it once). `loading` (default true)
+ *  turns it on and off without changing the tree, so content that finishes loading is not remounted; a false never
+ *  cancels an outer scope. `as` is the element (default `div`; a `contents` box keeps a flex parent's layout). The
+ *  scope that starts a loading state (no outer one) is also busy (`aria-busy`). A component's own switch, with no
+ *  element of its own, is `LoadingWhen`. */
 export function LoadingScope({
   children,
   className,
-  bare = false,
-  active,
+  loading = true,
   as: Tag = 'div',
 }: {
   children: ReactNode;
   className?: string;
-  bare?: boolean;
-  active?: boolean;
+  loading?: boolean;
   as?: ElementType;
 }) {
   const outer = useContext(LoadingScopeContext);
-  const on = outer || (active ?? true);
-  if (bare) return <LoadingScopeContext.Provider value={on}>{children}</LoadingScopeContext.Provider>;
+  const on = outer || loading;
   return (
     <LoadingScopeContext.Provider value={on}>
       <Tag
@@ -58,13 +55,13 @@ export function useLoadingScope(): boolean {
 }
 
 /**
- * A component whose data a client read has not answered yet, drawn by the component itself: its children in a bare
- * loading scope (no element of its own, so the markup does not change), where each draws its own skeleton, else as
- * they are. The scope is always rendered and only switched (`active`), so the children are never remounted when the
- * read answers, and an outer loading scope still holds. The parent renders the component either way and never picks
- * its `<Name>Skeleton` (one switch per component):
+ * THE loading switch, named `loading` like every loading switch (Radix Themes' and Chakra's `Skeleton loading`): its
+ * children drawn as their own loading state while `loading`, where each draws its own skeleton, else as they are. No
+ * element of its own, so the markup does not change. Always rendered and only switched, so the children are never
+ * remounted when the read answers, and an outer loading scope still holds. A component switches its OWN markup with
+ * it, from its own `loading` prop; a component that takes `loading` is handed it rather than wrapped:
  *
- *   <LoadingWhen loading={!health}><StatusBadge text={label} variant="button" /></LoadingWhen>
+ *   function Panel({ data, loading = false }) { return <LoadingWhen loading={loading}>…</LoadingWhen> }
  */
 export function LoadingWhen({
   loading,
@@ -85,15 +82,11 @@ export function LoadingWhen({
   className?: string;
   children: ReactNode;
 }) {
-  if (label === undefined) {
-    return (
-      <LoadingScope bare active={loading}>
-        {children}
-      </LoadingScope>
-    );
-  }
+  const outer = useLoadingScope();
+  if (label === undefined)
+    return <LoadingScopeContext.Provider value={outer || loading}>{children}</LoadingScopeContext.Provider>;
   return (
-    <AnnouncedLoadingScope label={label} active={loading} as={as} className={className}>
+    <AnnouncedLoadingScope label={label} loading={loading} as={as} className={className}>
       {children}
     </AnnouncedLoadingScope>
   );
@@ -102,20 +95,20 @@ export function LoadingWhen({
 /**
  * THE announced loading region: a `LoadingScope` element (busy, inert, hidden from assistive technology while on)
  * with the one polite status beside it, outside the hidden region so it is still read, left out inside an outer scope
- * and while the scope is off. `LoadingFallback` (always on) and a labelled `LoadingWhen` (switched by its read) draw
+ * and while it is not loading. `LoadingFallback` (always on) and a labelled `LoadingWhen` (switched by its read) draw
  * it. `status={false}`: no announcement (an inline part).
  */
 export function AnnouncedLoadingScope({
   label,
   status = true,
-  active = true,
+  loading = true,
   as,
   className,
   children,
 }: {
   label: string;
   status?: boolean;
-  active?: boolean;
+  loading?: boolean;
   as?: ElementType;
   className?: string;
   children: ReactNode;
@@ -124,10 +117,10 @@ export function AnnouncedLoadingScope({
   // The status follows the content, so in a `space-y-*` stack it never pushes the content down (see LoadingRegion).
   return (
     <>
-      <LoadingScope active={active} as={as} className={className}>
+      <LoadingScope loading={loading} as={as} className={className}>
         {children}
       </LoadingScope>
-      {status && active && !outer && <LoadingStatus label={label} />}
+      {status && loading && !outer && <LoadingStatus label={label} />}
     </>
   );
 }

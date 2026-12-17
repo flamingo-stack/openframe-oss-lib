@@ -83,4 +83,51 @@ class TicketResolverStampTest {
         // verifications
         assertThat(ticket.getResolvedByName()).isEqualTo(TECHNICIAN_ID);
     }
+
+    @Test
+    void stamp_systemPrincipal_resolvedByAiAgentWithoutIdOrName() {
+        // setup
+        Ticket ticket = new Ticket();
+        AuthPrincipal principal = AuthPrincipal.builder()
+                .id(TicketResolverStamp.SYSTEM_ID)
+                .firstName("OpenFrame")
+                .actorType(ActorType.AGENT)
+                .build();
+
+        // execution
+        stamp.stamp(ticket, principal);
+
+        // verifications
+        assertThat(TicketResolverStamp.SYSTEM_ID).isEqualTo("SYSTEM");
+        assertThat(ticket.getResolvedBy()).isEqualTo(TicketResolver.AI_AGENT);
+        assertThat(ticket.getResolvedById()).isNull();
+        assertThat(ticket.getResolvedByName()).isNull();
+    }
+
+    @Test
+    void stamp_technicianNextToSystemPrincipal_technicianStaysTechnician() {
+        // setup
+        Ticket closedByTechnician = new Ticket();
+        Ticket closedAutomatically = new Ticket();
+        AuthPrincipal technician = AuthPrincipal.builder()
+                .id(TECHNICIAN_ID)
+                .firstName("Roman")
+                .actorType(ActorType.ADMIN)
+                .build();
+        AuthPrincipal system = AuthPrincipal.builder()
+                .id(TicketResolverStamp.SYSTEM_ID)
+                .actorType(ActorType.AGENT)
+                .build();
+        when(userRepository.findById(TECHNICIAN_ID)).thenReturn(Optional.empty());
+
+        // execution
+        stamp.stamp(closedByTechnician, technician);
+        stamp.stamp(closedAutomatically, system);
+
+        // verifications
+        assertThat(closedByTechnician.getResolvedBy()).isEqualTo(TicketResolver.TECHNICIAN);
+        assertThat(closedByTechnician.getResolvedById()).isEqualTo(TECHNICIAN_ID);
+        assertThat(closedByTechnician.getResolvedByName()).isEqualTo("Roman");
+        assertThat(closedAutomatically.getResolvedBy()).isEqualTo(TicketResolver.AI_AGENT);
+    }
 }

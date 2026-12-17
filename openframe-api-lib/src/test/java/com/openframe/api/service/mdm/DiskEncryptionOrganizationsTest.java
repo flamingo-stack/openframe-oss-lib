@@ -2,9 +2,15 @@ package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.device.DiskEncryptionState;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
+import com.openframe.data.repository.device.mdm.DiskEncryptionDeviceRepository;
+import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.mdm.DiskEncryptionStates;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -12,6 +18,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +36,9 @@ class DiskEncryptionOrganizationsTest {
     private static final String ACME = "org-acme";
 
     @Mock private OrganizationRepository organizationRepository;
+    @Mock private DiskEncryptionDeviceRepository deviceRepository;
+    @Mock private WindowsDiskEncryptionSettingsRepository settingsRepository;
+    @Mock private TenantIdProvider tenantIdProvider;
 
     @InjectMocks
     private DiskEncryptionOrganizations organizations;
@@ -47,6 +58,26 @@ class DiskEncryptionOrganizationsTest {
         assertThat(result).extracting(DiskEncryptionOrganization::getOrganizationId)
                 .containsExactly(ACME, HARBOR, NORTHWIND);
         assertThat(result).extracting(DiskEncryptionOrganization::isRequired).containsExactly(false, true, false);
+    }
+
+    @Test
+    void getOrganizations_countsEachOrganizationsPcsInMdmAndEncrypted() {
+        // setup
+        when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
+        when(organizationRepository.findAll())
+                .thenReturn(List.of(organization(NORTHWIND, "Northwind"), organization(HARBOR, "Harbor")));
+        when(deviceRepository.countByOrganization("tenant-1", DiskEncryptionStates.IN_MDM))
+                .thenReturn(Map.of(NORTHWIND, 5));
+        when(deviceRepository.countByOrganization("tenant-1", Set.of(DiskEncryptionState.ENCRYPTED)))
+                .thenReturn(Map.of(NORTHWIND, 3));
+
+        // execution
+        List<DiskEncryptionOrganization> result = organizations.list(List.of(NORTHWIND));
+
+        // verifications
+        assertThat(result).extracting(DiskEncryptionOrganization::getOrganizationId).containsExactly(HARBOR, NORTHWIND);
+        assertThat(result).extracting(DiskEncryptionOrganization::getDevicesInMdm).containsExactly(0, 5);
+        assertThat(result).extracting(DiskEncryptionOrganization::getEncryptedDevices).containsExactly(0, 3);
     }
 
     @Test
@@ -113,6 +144,37 @@ class DiskEncryptionOrganizationsTest {
         assertThatThrownBy(() -> organizations.required(List.of(NORTHWIND, "org-unknown"), List.of()))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Not an active organization of the workspace: org-unknown");
+    }
+
+    @Test
+    void findSelected_savedOrganizations_deletedOnesLeftOut() {
+        // setup
+        WindowsDiskEncryptionSettings settings = WindowsDiskEncryptionSettings.builder()
+                .organizationIds(List.of(NORTHWIND, HARBOR)).build();
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings));
+        Organization deleted = organization(HARBOR, "Harbor");
+        deleted.setStatus(OrganizationStatus.DELETED);
+        when(organizationRepository.findByOrganizationIdIn(anySet()))
+                .thenReturn(List.of(organization(NORTHWIND, "Northwind"), deleted));
+
+        // execution
+        List<String> result = organizations.findSelected();
+
+        // verifications
+        assertThat(result).containsExactly(NORTHWIND);
+    }
+
+    @Test
+    void findSelected_nothingSaved_noOrganizations() {
+        // setup
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.empty());
+
+        // execution
+        List<String> result = organizations.findSelected();
+
+        // verifications
+        assertThat(result).isEmpty();
+        verifyNoInteractions(organizationRepository);
     }
 
     @Test
