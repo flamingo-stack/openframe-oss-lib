@@ -170,15 +170,19 @@ fn on_reader_thread<T: Send + 'static>(
     if let Err(error) = spawned {
         return failed(ReadError::io("WUA thread", error));
     }
-    let message = match receiver.recv_timeout(limit) {
+    failed(match receiver.recv_timeout(limit) {
         Ok(read) => return read,
-        Err(RecvTimeoutError::Timeout) => format!("no answer within {limit:?}"),
-        Err(RecvTimeoutError::Disconnected) => "reader thread ended without readings".to_string(),
-    };
-    failed(ReadError {
-        step: "WUA",
-        hresult: None,
-        message,
+        Err(RecvTimeoutError::Timeout) => ReadError {
+            step: "WUA",
+            hresult: None,
+            message: format!("no answer within {limit:?}"),
+        },
+        // A reader that broke off is a fault of the agent, not a busy Windows Update.
+        Err(RecvTimeoutError::Disconnected) => ReadError {
+            step: "WUA thread",
+            hresult: None,
+            message: "reader thread ended without readings".to_string(),
+        },
     })
 }
 

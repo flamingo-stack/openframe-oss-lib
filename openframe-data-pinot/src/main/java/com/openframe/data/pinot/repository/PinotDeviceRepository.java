@@ -16,7 +16,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
     List<String> directorySources,
-    List<String> userLinks
+    List<String> userLinks,
+    List<String> mdmStatuses,
+    List<String> diskEncryptionStates
     );
 
     Map<String, Integer> getConnectivityFilterOptions(
@@ -30,7 +32,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     // "true" and "false" with their counts under the other filters, zero counts included
@@ -44,7 +48,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     Map<String, Integer> getDeviceTypeFilterOptions(
@@ -58,7 +64,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     Map<String, Integer> getOsTypeFilterOptions(
@@ -72,7 +80,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     Map<String, Integer> getOrganizationFilterOptions(
@@ -86,7 +96,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     /**
@@ -103,7 +115,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     /**
@@ -120,7 +134,9 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     /**
@@ -137,7 +153,41 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
+    );
+
+    Map<String, Integer> getMdmStatusFilterOptions(
+            String tenantId,
+            List<String> statuses,
+            List<String> connectivity,
+            Boolean clientOutdated,
+            List<String> deviceTypes,
+            List<String> osTypes,
+            List<String> organizationIds,
+            List<String> tagKeys,
+            List<String> tagKeyValues,
+            List<String> directorySources,
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
+    );
+
+    Map<String, Integer> getDiskEncryptionStateFilterOptions(
+            String tenantId,
+            List<String> statuses,
+            List<String> connectivity,
+            Boolean clientOutdated,
+            List<String> deviceTypes,
+            List<String> osTypes,
+            List<String> organizationIds,
+            List<String> tagKeys,
+            List<String> tagKeyValues,
+            List<String> directorySources,
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 
     int getFilteredDeviceCount(
@@ -151,6 +201,8 @@ public interface PinotDeviceRepository {
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates
     );
 }

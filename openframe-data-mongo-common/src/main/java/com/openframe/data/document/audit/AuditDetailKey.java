@@ -146,6 +146,7 @@ public enum AuditDetailKey {
     MANAGER_EMAIL("managerEmail"),
     MANAGER_ID("managerId"),
     MEMBERS("members"),
+    MESSAGE("message"),
     MESSAGE_ID("messageId"),
     METHOD("method"),
     METRIC("metric"),

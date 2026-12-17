@@ -82,8 +82,9 @@ class TicketServiceGetTicketsTest {
 
     @BeforeEach
     void setUp() {
+        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver);
         ticketService = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                ticketStalenessResolver, machineRepository, organizationRepository, userRepository, assignmentService,
+                ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), mock(ApiAudit.class));
     }
 

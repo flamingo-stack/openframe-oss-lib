@@ -71,8 +71,9 @@ class TicketServiceExternalRefTest {
     @BeforeEach
     void setUp() {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                ticketStalenessResolver, machineRepository, organizationRepository, userRepository, assignmentService,
-                ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), apiAudit);
+                new TicketQueryFilterMapper(ticketStalenessResolver), machineRepository,
+                organizationRepository, userRepository, assignmentService, ticketLifecycleService,
+                ticketResolverStamp, clientOwnerScopeResolver, List.of(), apiAudit);
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
         when(ticketRepository.findByExternalRefSystemAndExternalRefExternalId(any(), any())).thenReturn(Optional.empty());

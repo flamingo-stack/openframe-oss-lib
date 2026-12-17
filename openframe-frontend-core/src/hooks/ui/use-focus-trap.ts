@@ -1,15 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type RefObject } from 'react';
-
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
+import { FOCUSABLE_SELECTOR } from '../../utils/tab-out';
 
 export interface UseFocusTrapOptions {
   /** Called when Escape is pressed while focus is inside the container.

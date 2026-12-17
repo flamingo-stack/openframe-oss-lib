@@ -1,6 +1,7 @@
 package com.openframe.api.controller;
 
 import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
+import com.openframe.api.datafetcher.mdm.LockScreenMessageDataFetcher;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
@@ -11,6 +12,7 @@ import com.openframe.api.service.SSOConfigService;
 import com.openframe.api.service.SSOConfigService.SavedConfig;
 import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.api.service.mdm.DeviceWipeService;
+import com.openframe.api.service.mdm.LockScreenMessageService;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.security.authentication.ActorType;
@@ -62,6 +64,7 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
     @MockitoBean private AuditRecorder auditRecorder;
     @MockitoBean private DeviceWipeService deviceWipeService;
+    @MockitoBean private LockScreenMessageService lockScreenMessageService;
 
     @Autowired private ApplicationContext context;
 
@@ -111,7 +114,8 @@ class AdminEndpointsSecurityTest {
         assertThat(thrown)
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage("Access Denied");
-        verifyNoInteractions(apiKeyService, ssoConfigService, auditedMethodRunner, deviceWipeService);
+        verifyNoInteractions(apiKeyService, ssoConfigService, auditedMethodRunner, deviceWipeService,
+                lockScreenMessageService);
     }
 
     private static void signIn(List<String> roles) {
@@ -145,7 +149,10 @@ class AdminEndpointsSecurityTest {
                 sso("PATCH /sso/{provider}/toggle", c -> c.toggleEnabled(PROVIDER, true)),
                 sso("DELETE /sso/{provider}", c -> c.deleteConfig(PROVIDER)),
                 Named.of("mutation wipeWindowsDevice",
-                        c -> c.getBean(DeviceWipeDataFetcher.class).wipeWindowsDevice(wipeInput, PRINCIPAL)));
+                        c -> c.getBean(DeviceWipeDataFetcher.class).wipeWindowsDevice(wipeInput, PRINCIPAL)),
+                Named.of("mutation setOrganizationLockScreenMessage",
+                        c -> c.getBean(LockScreenMessageDataFetcher.class)
+                                .setOrganizationLockScreenMessage("org-1", "Call IT", PRINCIPAL)));
     }
 
     private static Named<Consumer<ApplicationContext>> apiKeys(String name, Consumer<ApiKeyController> call) {
@@ -158,7 +165,8 @@ class AdminEndpointsSecurityTest {
 
     @SpringBootConfiguration
     @EnableMethodSecurity
-    @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class, ApiServiceAudit.class})
+    @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
+            LockScreenMessageDataFetcher.class, ApiServiceAudit.class})
     static class AdminEndpointsApp {
     }
 }

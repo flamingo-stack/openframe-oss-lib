@@ -25,7 +25,9 @@ import static com.openframe.api.dto.device.DeviceFilterFacet.CLIENT_OUTDATED;
 import static com.openframe.api.dto.device.DeviceFilterFacet.CONNECTIVITY;
 import static com.openframe.api.dto.device.DeviceFilterFacet.DEVICE_TYPES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.DIRECTORY_SOURCES;
+import static com.openframe.api.dto.device.DeviceFilterFacet.DISK_ENCRYPTION_STATES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.FILTERED_COUNT;
+import static com.openframe.api.dto.device.DeviceFilterFacet.MDM_STATUSES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.ORGANIZATION_IDS;
 import static com.openframe.api.dto.device.DeviceFilterFacet.OS_TYPES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.STATUSES;
@@ -104,33 +106,41 @@ public class DeviceFilterService {
                 filters.getDirectorySources().stream().map(Enum::name).toList() : emptyList();
         List<String> userLinks = filters != null && filters.getUserLinks() != null ?
                 filters.getUserLinks().stream().map(Enum::name).toList() : emptyList();
+        List<String> mdmStatuses = filters != null && filters.getMdmStatuses() != null ?
+                filters.getMdmStatuses().stream().map(Enum::name).toList() : emptyList();
+        List<String> diskEncryptionStates = filters != null && filters.getDiskEncryptionStates() != null ?
+                filters.getDiskEncryptionStates().stream().map(Enum::name).toList() : emptyList();
 
         String tenantId = tenantIdProvider.getTenantId();
 
         CompletableFuture<Map<String, Integer>> statusesFuture = facetQuery(facets, STATUSES, () ->
-                pinotDeviceRepository.getStatusFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getStatusFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> connectivityFuture = facetQuery(facets, CONNECTIVITY, () ->
-                pinotDeviceRepository.getConnectivityFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getConnectivityFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> clientOutdatedFuture = facetQuery(facets, CLIENT_OUTDATED, () ->
-                pinotDeviceRepository.getClientOutdatedFilterOptions(tenantId, statuses, connectivity, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getClientOutdatedFilterOptions(tenantId, statuses, connectivity, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> deviceTypesFuture = facetQuery(facets, DEVICE_TYPES, () ->
-                pinotDeviceRepository.getDeviceTypeFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getDeviceTypeFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> osTypesFuture = facetQuery(facets, OS_TYPES, () ->
-                pinotDeviceRepository.getOsTypeFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getOsTypeFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> organizationsFuture = facetQuery(facets, ORGANIZATION_IDS, () ->
-                pinotDeviceRepository.getOrganizationFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getOrganizationFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> tagKeysFuture = facetQuery(facets, TAG_KEYS, () ->
-                pinotDeviceRepository.getTagKeyFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getTagKeyFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> directorySourcesFuture = facetQuery(facets, DIRECTORY_SOURCES, () ->
-                pinotDeviceRepository.getDirectorySourceFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getDirectorySourceFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Map<String, Integer>> userLinksFuture = facetQuery(facets, USER_LINKS, () ->
-                pinotDeviceRepository.getUserLinkFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getUserLinkFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
+        CompletableFuture<Map<String, Integer>> mdmStatusesFuture = facetQuery(facets, MDM_STATUSES, () ->
+                pinotDeviceRepository.getMdmStatusFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
+        CompletableFuture<Map<String, Integer>> diskEncryptionStatesFuture = facetQuery(facets, DISK_ENCRYPTION_STATES, () ->
+                pinotDeviceRepository.getDiskEncryptionStateFilterOptions(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
         CompletableFuture<Integer> filteredCountFuture = facetQuery(facets, FILTERED_COUNT, () ->
-                pinotDeviceRepository.getFilteredDeviceCount(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks));
+                pinotDeviceRepository.getFilteredDeviceCount(tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates));
 
         return CompletableFuture.allOf(
                         statusesFuture, connectivityFuture, clientOutdatedFuture, deviceTypesFuture, osTypesFuture, organizationsFuture, tagKeysFuture,
-                        directorySourcesFuture, userLinksFuture, filteredCountFuture)
+                        directorySourcesFuture, userLinksFuture, mdmStatusesFuture, diskEncryptionStatesFuture, filteredCountFuture)
                 .thenApply(v -> DeviceFilters.builder()
                         .statuses(optionMapper.selfLabeled(statusesFuture.join()))
                         .connectivity(optionMapper.selfLabeled(connectivityFuture.join()))
@@ -141,6 +151,8 @@ public class DeviceFilterService {
                         .tagKeys(optionMapper.tagLabeled(tagKeysFuture.join()))
                         .directorySources(optionMapper.selfLabeled(directorySourcesFuture.join()))
                         .userLinks(optionMapper.selfLabeled(userLinksFuture.join()))
+                        .mdmStatuses(optionMapper.selfLabeled(mdmStatusesFuture.join()))
+                        .diskEncryptionStates(optionMapper.selfLabeled(diskEncryptionStatesFuture.join()))
                         .filteredCount(filteredCountFuture.join())
                         .build()
                 );

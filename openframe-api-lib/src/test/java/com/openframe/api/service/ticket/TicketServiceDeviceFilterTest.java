@@ -60,8 +60,9 @@ class TicketServiceDeviceFilterTest {
 
     @BeforeEach
     void setUp() {
+        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver);
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                ticketStalenessResolver, machineRepository, organizationRepository, userRepository, assignmentService,
+                ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), mock(ApiAudit.class));
         when(ticketRepository.buildTicketQuery(any(), any(), any(), any())).thenReturn(query);
         when(ticketRepository.findTicketsWithCursor(eq(query), any(), anyBoolean(), anyInt(), any(), any())).thenReturn(List.of());

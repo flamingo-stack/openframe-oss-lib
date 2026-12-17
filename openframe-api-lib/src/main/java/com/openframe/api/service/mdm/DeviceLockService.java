@@ -20,27 +20,27 @@ import static com.openframe.data.document.audit.AuditAction.DEVICE_LOCK;
 @RequiredArgsConstructor
 public class DeviceLockService {
 
-    static final String DEFAULT_LOCK_SCREEN_MESSAGE =
-            "This device was locked by your IT provider. Contact them for the BitLocker recovery key to unlock it.";
-
     private final FleetDeviceRequests fleetDeviceRequests;
     private final DeviceLockRecorder deviceLockRecorder;
+    private final LockScreenMessageService lockScreenMessageService;
 
     @Audited(action = DEVICE_LOCK, targetId = "#machineId")
     public Machine lockWindowsDevice(@NotBlank String machineId, @NotBlank String requestedBy) {
-        fleetDeviceRequests.requireManagedWindowsDevice(machineId, "Only a managed Windows device can be locked");
-        DeviceLock lock = pendingLock(requestedBy);
+        Machine machine = fleetDeviceRequests.requireManagedWindowsDevice(machineId,
+                "Only a managed Windows device can be locked");
+        String message = lockScreenMessageService.lockScreenMessageOf(machine);
+        DeviceLock lock = pendingLock(requestedBy, message);
         return fleetDeviceRequests.send(machineId, lock, deviceLockRecorder,
-                (fleet, hostId) -> fleet.lockHost(hostId, DEFAULT_LOCK_SCREEN_MESSAGE));
+                (fleet, hostId) -> fleet.lockHost(hostId, message));
     }
 
-    private static DeviceLock pendingLock(String requestedBy) {
+    private static DeviceLock pendingLock(String requestedBy, String message) {
         String requestId = UUID.randomUUID().toString();
         Instant now = Instant.now();
         return DeviceLock.builder()
                 .requestId(requestId)
                 .state(DeviceLockState.LOCK_PENDING)
-                .message(DEFAULT_LOCK_SCREEN_MESSAGE)
+                .message(message)
                 .requestedBy(requestedBy)
                 .requestedAt(now)
                 .build();

@@ -440,6 +440,37 @@ class OsUpdateOnDeviceServiceTest {
     }
 
     @Test
+    void replaceOsUpdateOnDevices_windowsUpdateDidNotAnswer_storedRowsUntouchedAndNoOutcome() {
+        // setup
+        DeviceOsState unreadableState = stateOf(OsUpdateManageabilityState.NOT_MANAGEABLE, List.of("UNREADABLE"));
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pending(null));
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, unreadableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verifyNoInteractions(osUpdateOnDeviceRepository, osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_unreadableAndAnotherReason_storedRowRemoved() {
+        // setup
+        OsUpdateOnDevice gone = row("id-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        stubStored(List.of(gone));
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        DeviceOsState notManageableState =
+                stateOf(OsUpdateManageabilityState.NOT_MANAGEABLE, List.of("UNREADABLE", "WSUS"));
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pending(null));
+        List<OsUpdateOnDevice> expectedRemoved = List.of(gone);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, notManageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).deleteAll(expectedRemoved);
+    }
+
+    @Test
     void replaceOsUpdateOnDevices_deviceThatDidNotSayWhetherWeCanManageIt_pendingUpdateListed() {
         // setup
         stubStored(NOTHING_STORED);
@@ -1933,7 +1964,12 @@ class OsUpdateOnDeviceServiceTest {
     }
 
     private static DeviceOsState stateOf(OsUpdateManageabilityState manageabilityState) {
-        OsUpdateManageability manageability = OsUpdateManageability.builder().state(manageabilityState).build();
+        return stateOf(manageabilityState, null);
+    }
+
+    private static DeviceOsState stateOf(OsUpdateManageabilityState manageabilityState, List<String> reasons) {
+        OsUpdateManageability manageability = OsUpdateManageability.builder()
+                .state(manageabilityState).reasons(reasons).build();
         return DeviceOsState.builder()
                 .platform(OsPlatform.WINDOWS)
                 .manageability(manageability)

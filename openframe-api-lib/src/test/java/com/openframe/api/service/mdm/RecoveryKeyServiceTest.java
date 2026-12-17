@@ -8,8 +8,15 @@ import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.mdm.MdmDeviceEventEntry;
+import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.document.rmm.script.OsType;
+import com.openframe.data.service.machine.MachineUpdate;
+import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.service.mdm.MdmDeviceEventRecorder;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmNotFoundException;
@@ -18,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,6 +35,8 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -37,11 +48,18 @@ class RecoveryKeyServiceTest {
     private static final String KEY = "123456-234567-345678-456789-567890-678901-789012-890123";
     private static final Instant STORED_AT = Instant.parse("2026-10-14T10:20:00Z");
     private static final String KEY_ID = "{3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}";
+    private static final String USER_ID = "user-1";
+    private static final String TENANT_ID = "tenant-1";
 
     @Mock private DeviceService deviceService;
     @Mock private FleetHostIdResolver fleetHostIdResolver;
     @Mock private FleetMdmClientProvider fleetMdmClientProvider;
     @Mock private FleetMdmClient fleet;
+    @Mock private MachineWriter machineWriter;
+    @Mock private MdmDeviceEventRecorder mdmDeviceEventRecorder;
+
+    @Captor private ArgumentCaptor<MachineUpdate> lastViewed;
+    @Captor private ArgumentCaptor<MdmDeviceEventEntry> viewed;
 
     @InjectMocks
     private RecoveryKeyService service;
@@ -53,13 +71,67 @@ class RecoveryKeyServiceTest {
         givenFleetKey(KEY);
 
         // execution
-        RecoveryKey key = service.revealRecoveryKey(MACHINE_ID);
+        RecoveryKey key = service.revealRecoveryKey(MACHINE_ID, USER_ID);
 
         // verifications
         assertThat(key.getMachineId()).isEqualTo(MACHINE_ID);
         assertThat(key.getKey()).isEqualTo(KEY);
         assertThat(key.getStoredAt()).isEqualTo(STORED_AT);
         assertThat(key.toString()).doesNotContain(KEY);
+    }
+
+    @Test
+    void revealRecoveryKey_keyInFleet_recordsWhoViewedItAndWhen() {
+        // setup
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        givenFleetKey(KEY);
+        Instant before = Instant.now();
+
+        // execution
+        service.revealRecoveryKey(MACHINE_ID, USER_ID);
+
+        // verifications
+        verify(machineWriter).update(eq(MACHINE_ID), lastViewed.capture());
+        Machine written = new Machine();
+        lastViewed.getValue().applyTo(written);
+        Instant viewedAt = written.getDiskEncryption().getRecoveryKeyLastViewedAt();
+        assertThat(viewedAt).isBetween(before, Instant.now());
+        assertThat(written.getDiskEncryption().getRecoveryKeyLastViewedBy()).isEqualTo(USER_ID);
+        verify(mdmDeviceEventRecorder).record(viewed.capture());
+        MdmDeviceEventEntry event = viewed.getValue();
+        assertThat(event.getId()).isNotBlank();
+        assertThat(event.getTenantId()).isEqualTo(TENANT_ID);
+        assertThat(event.getMachineId()).isEqualTo(MACHINE_ID);
+        assertThat(event.getType()).isEqualTo(MdmDeviceEventType.RECOVERY_KEY_VIEWED);
+        assertThat(event.getAt()).isEqualTo(viewedAt);
+        assertThat(event.getByUserId()).isEqualTo(USER_ID);
+        assertThat(event.getDetail()).isNull();
+    }
+
+    @Test
+    void revealRecoveryKey_wipedDevice_refusedWithoutCallingFleet() {
+        // setup
+        Machine wiped = windowsMachine(DeviceStatus.WIPED);
+        wiped.setWipe(DeviceWipe.builder().requestId("wipe-1").state(DeviceWipeState.WIPED).build());
+        when(deviceService.getByMachineId(MACHINE_ID)).thenReturn(wiped);
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID))
+                .isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(fleetHostIdResolver, fleetMdmClientProvider, machineWriter, mdmDeviceEventRecorder);
+    }
+
+    @Test
+    void revealRecoveryKey_noKeyInFleet_recordsNoView() {
+        // setup
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        when(fleetMdmClientProvider.client()).thenReturn(fleet);
+        when(fleet.getHostEncryptionKey(HOST_ID))
+                .thenThrow(new FleetMdmNotFoundException("No disk encryption key for Fleet host 42", "{}"));
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID)).isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(machineWriter, mdmDeviceEventRecorder);
     }
 
     @Test
@@ -70,20 +142,20 @@ class RecoveryKeyServiceTest {
         givenFleetKey(stored);
 
         // execution / verifications
-        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID))
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
                 .message().doesNotContain(stored);
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"MANAGED", "OFFLINE", "WIPED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"MANAGED", "OFFLINE", "ARCHIVED"})
     void revealRecoveryKey_windowsDeviceInAnyState_returnsTheKey(DeviceStatus status) {
         // setup
         givenDeviceOnHost(windowsMachine(status));
         givenFleetKey(KEY);
 
         // execution / verifications
-        assertThat(service.revealRecoveryKey(MACHINE_ID).getKey()).isEqualTo(KEY);
+        assertThat(service.revealRecoveryKey(MACHINE_ID, USER_ID).getKey()).isEqualTo(KEY);
     }
 
     @Test
@@ -93,7 +165,7 @@ class RecoveryKeyServiceTest {
         givenFleetKey(KEY, KEY_ID);
 
         // execution
-        RecoveryKey revealed = service.revealRecoveryKey(MACHINE_ID);
+        RecoveryKey revealed = service.revealRecoveryKey(MACHINE_ID, USER_ID);
 
         // verifications
         assertThat(revealed.getKeyProtectorId()).isEqualTo(KEY_ID);
@@ -108,7 +180,7 @@ class RecoveryKeyServiceTest {
         givenFleetKey(KEY);
 
         // execution
-        RecoveryKey revealed = service.revealRecoveryKey(MACHINE_ID);
+        RecoveryKey revealed = service.revealRecoveryKey(MACHINE_ID, USER_ID);
 
         // verifications
         assertThat(revealed.getKey()).isEqualTo(KEY);
@@ -125,7 +197,7 @@ class RecoveryKeyServiceTest {
                 .thenThrow(new FleetMdmNotFoundException("No disk encryption key for Fleet host 42", "{}"));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID))
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("OpenFrame holds no BitLocker recovery key for this device");
     }
@@ -139,7 +211,7 @@ class RecoveryKeyServiceTest {
         when(fleet.getHostEncryptionKey(HOST_ID)).thenThrow(refusal);
 
         // execution / verifications
-        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isSameAs(refusal);
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID)).isSameAs(refusal);
     }
 
     @Test
@@ -149,7 +221,7 @@ class RecoveryKeyServiceTest {
                 .thenThrow(new DeviceNotFoundException("Device not found: " + MACHINE_ID));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isInstanceOf(DeviceNotFoundException.class);
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID)).isInstanceOf(DeviceNotFoundException.class);
         verifyNoInteractions(fleetMdmClientProvider);
     }
 
@@ -161,7 +233,7 @@ class RecoveryKeyServiceTest {
         when(deviceService.getByMachineId(MACHINE_ID)).thenReturn(mac);
 
         // execution / verifications
-        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID)).isInstanceOf(BadRequestException.class);
         verifyNoInteractions(fleetMdmClientProvider);
     }
 
@@ -172,7 +244,7 @@ class RecoveryKeyServiceTest {
         when(fleetHostIdResolver.resolve(MACHINE_ID)).thenThrow(new BadRequestException("The device is not connected to Fleet"));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID)).isInstanceOf(BadRequestException.class);
         verifyNoInteractions(fleetMdmClientProvider);
     }
 
@@ -193,6 +265,7 @@ class RecoveryKeyServiceTest {
     private static Machine windowsMachine(DeviceStatus status) {
         Machine machine = new Machine();
         machine.setMachineId(MACHINE_ID);
+        machine.setTenantId(TENANT_ID);
         machine.setStatus(status);
         machine.setOsType(OsType.WINDOWS);
         return machine;
