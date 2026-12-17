@@ -72,7 +72,8 @@ import static org.mockito.Mockito.when;
 
 @Tag("integration")
 @SpringBootTest(classes = WindowsDiskEncryptionDevicesDgsIT.DevicesGraphQlApp.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE)
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "openframe.fe-feature-flag.windows-mdm-profiles=true")
 @MockitoBean(types = WindowsDiskEncryptionService.class)
 class WindowsDiskEncryptionDevicesDgsIT extends BaseMongoIntegrationTest {
 

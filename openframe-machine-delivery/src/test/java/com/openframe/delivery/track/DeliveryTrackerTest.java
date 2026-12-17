@@ -278,6 +278,35 @@ class DeliveryTrackerTest {
     }
 
     @Test
+    void cancelUndelivered_byKey_rowCancelledOnlyWhileTheMachineHasNotAcknowledgedIt() {
+        // setup
+        MachineDelivery row = row();
+        when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.of(row));
+
+        // execution
+        tracker.cancelUndelivered(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID, REASON);
+
+        // verifications
+        verify(closer).cancel(eq(row), eq(DeliveryStatus.UNACKED), eq(REASON), any(Instant.class));
+    }
+
+    @Test
+    void cancelAllOf_machineWithOpenRowsOfTwoTypes_eachCancelledWithTheReason() {
+        // setup
+        MachineDelivery row = row();
+        MachineDelivery otherTypeRow = row();
+        otherTypeRow.setType(DeliveryType.OS_UPDATE_RESTART);
+        when(repository.findOpenOfMachine(MACHINE_ID)).thenReturn(List.of(row, otherTypeRow));
+
+        // execution
+        tracker.cancelAllOf(MACHINE_ID, REASON);
+
+        // verifications
+        verify(closer).cancel(eq(row), eq(DeliveryStatus.OPEN), eq(REASON), any(Instant.class));
+        verify(closer).cancel(eq(otherTypeRow), eq(DeliveryStatus.OPEN), eq(REASON), any(Instant.class));
+    }
+
+    @Test
     void findAll_machinesOfOneTarget_rowsReadInOneGoByTheirDeliveryIds() {
         // setup
         List<String> machineIds = List.of(MACHINE_ID, OTHER_MACHINE_ID);

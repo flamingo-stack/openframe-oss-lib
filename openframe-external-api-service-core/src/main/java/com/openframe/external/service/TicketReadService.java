@@ -1,12 +1,15 @@
 package com.openframe.external.service;
 
+import com.openframe.api.dto.ticket.ShownRequester;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.service.ticket.TicketLifecycleService;
 import com.openframe.api.service.ticket.TicketNoteService;
+import com.openframe.api.service.ticket.TicketRequesterReader;
 import com.openframe.api.service.ticket.TicketService;
 import com.openframe.api.service.ticket.TicketStatusService;
 import com.openframe.api.service.ticket.TicketTagService;
 import com.openframe.data.document.tag.Tag;
+import com.openframe.data.document.ticket.RequesterPerson;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketAttachment;
 import com.openframe.data.document.ticket.TicketNote;
@@ -18,6 +21,7 @@ import com.openframe.external.exception.TicketNoteNotFoundException;
 import com.openframe.external.mapper.TicketMapper;
 import com.openframe.external.mapper.TicketMapper.TicketRelations;
 import com.openframe.security.authentication.AuthPrincipal;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -43,6 +47,7 @@ public class TicketReadService {
     private final TicketNoteRepository ticketNoteRepository;
     private final TicketStatusService ticketStatusService;
     private final TicketLifecycleService ticketLifecycleService;
+    private final TicketRequesterReader ticketRequesterReader;
     private final TicketMapper ticketMapper;
 
     public Ticket requireTicket(AuthPrincipal principal, String id) {
@@ -78,6 +83,11 @@ public class TicketReadService {
                 .collect(Collectors.groupingBy(TicketAttachment::getTicketId));
         Map<String, TicketStatusDefinition> statusesById = ticketStatusService.list().stream()
                 .collect(Collectors.toMap(TicketStatusDefinition::getId, Function.identity(), (a, b) -> a));
+        List<RequesterPerson> requesters = tickets.stream()
+                .map(Ticket::getRequesterPerson)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<RequesterPerson, ShownRequester> shownRequesters = ticketRequesterReader.shown(requesters);
         return IntStream.range(0, tickets.size())
                 .mapToObj(i -> {
                     Ticket ticket = tickets.get(i);
@@ -87,9 +97,15 @@ public class TicketReadService {
                             attachmentsByTicket.getOrDefault(ticket.getId(), List.of()),
                             ticket.getStatusId() != null ? statusesById.get(ticket.getStatusId()) : null,
                             includeTransitions && ticket.getStatusKind() != null
-                                    ? ticketLifecycleService.availableTransitionsFor(principal, ticket) : null);
+                                    ? ticketLifecycleService.availableTransitionsFor(principal, ticket) : null,
+                            requesterOf(ticket, shownRequesters));
                     return ticketMapper.toTicketResponse(ticket, relations);
                 })
                 .toList();
+    }
+
+    private static ShownRequester requesterOf(Ticket ticket, Map<RequesterPerson, ShownRequester> shownRequesters) {
+        RequesterPerson requester = ticket.getRequesterPerson();
+        return requester == null ? null : shownRequesters.get(requester);
     }
 }

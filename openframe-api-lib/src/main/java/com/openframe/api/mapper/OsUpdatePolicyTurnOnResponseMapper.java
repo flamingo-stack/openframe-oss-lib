@@ -1,10 +1,13 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,13 +29,28 @@ public class OsUpdatePolicyTurnOnResponseMapper {
         List<OsUpdatePolicyTurnOnTargetResponse> targets = osUpdatePolicyTurnOnPlan.getTargets().stream()
                 .map(osUpdatePolicyTurnOnTarget -> toTargetResponse(osUpdatePolicyTurnOnTarget, machineIdsByPolicyId))
                 .toList();
-        int notManageableDeviceCount = osUpdatePolicyTurnOnPlan.getNotManageableDeviceOsStates().size();
+        List<OsUpdateNotManageableDeviceResponse> notManageableDevices =
+                osUpdatePolicyTurnOnPlan.getNotManageableDeviceOsStates().stream()
+                .map(OsUpdatePolicyTurnOnResponseMapper::toNotManageableDeviceResponse)
+                .toList();
         int productTypeNotReportedDeviceCount =
                 osUpdatePolicyTurnOnPlan.getProductTypeNotReportedDeviceOsStates().size();
         return OsUpdatePolicyTurnOnPreviewResponse.builder()
                 .targets(targets)
-                .notManageableDeviceCount(notManageableDeviceCount)
+                .notManageableDeviceCount(notManageableDevices.size())
+                .notManageableDevices(notManageableDevices)
                 .productTypeNotReportedDeviceCount(productTypeNotReportedDeviceCount)
+                .build();
+    }
+
+    private static OsUpdateNotManageableDeviceResponse toNotManageableDeviceResponse(DeviceOsState deviceOsState) {
+        OsUpdateManageability manageability = deviceOsState.getManageability();
+        List<String> reasons = manageability == null || manageability.getReasons() == null
+                ? List.of()
+                : manageability.getReasons();
+        return OsUpdateNotManageableDeviceResponse.builder()
+                .machineId(deviceOsState.getMachineId())
+                .reasons(reasons)
                 .build();
     }
 

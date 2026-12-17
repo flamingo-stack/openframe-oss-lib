@@ -40,7 +40,7 @@ struct ReportTiming {
     unread_retry: Duration,
     /// So many of them in a row are not reported: a busy Windows Update does not answer for a while,
     /// and the report of a device that cannot be read takes its updates off the backend. Those
-    /// during the agent's own install are not counted.
+    /// during the agent's own install are not counted and always held back.
     unread_reads: u32,
     read_limit: Duration,
     /// A read that has Windows look for updates first.
@@ -116,7 +116,8 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     let mut logged_history = None;
     let mut unsettled = false;
     let mut unread_reads = 0;
-    let mut withheld_since = None;
+    let mut silent_since = None;
+    let mut defender_asked_at: Option<Instant> = None;
     let mut delay = timing.first;
 
     loop {
@@ -154,22 +155,24 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         }
 
         if update_service_silent(&inventory, &manageability) {
-            if !installing() {
+            if silent_since.is_none() {
+                info!("Windows Update does not answer now: the report waits, the last one stands");
+                silent_since = Some(Instant::now());
+            }
+            let own_install = installing();
+            if !own_install {
                 unread_reads += 1;
             }
-            if unread_reads <= timing.unread_reads {
-                if withheld_since.is_none() {
-                    info!(
-                        "Windows Update does not answer now: the report waits, the last one stands"
-                    );
-                    withheld_since = Some(Instant::now());
+            if own_install || unread_reads <= timing.unread_reads {
+                if defender_asked_at.is_none_or(|at| at.elapsed() >= timing.interval) {
+                    defender_asked_at = Some(Instant::now());
+                    refresh_defender(
+                        &inventory,
+                        &refresh_defender_definitions,
+                        &mut defender_backoff,
+                    )
+                    .await;
                 }
-                refresh_defender(
-                    &inventory,
-                    &refresh_defender_definitions,
-                    &mut defender_backoff,
-                )
-                .await;
                 delay = timing.unread_retry;
                 continue;
             }
@@ -180,16 +183,15 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 );
             }
         } else {
-            if let Some(since) = withheld_since {
+            if let Some(since) = silent_since.take() {
                 info!(
-                    reads = unread_reads,
+                    counted_reads = unread_reads,
                     waited = ?since.elapsed(),
                     "Windows Update answers again"
                 );
             }
             unread_reads = 0;
         }
-        withheld_since = None;
         scan_asked = false;
 
         if let Ok(history) = &inventory.history {

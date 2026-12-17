@@ -193,9 +193,9 @@ public class TicketController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Ticket created",
                     content = @Content(schema = @Schema(implementation = TicketResponse.class))),
-            @ApiResponse(responseCode = "404", description = "An assignee, device, customer, status or tag in the request does not exist",
+            @ApiResponse(responseCode = "404", description = "An assignee, requester, device, customer, status or tag in the request does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "The device does not belong to the selected customer",
+            @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping
@@ -213,6 +213,7 @@ public class TicketController {
                 .deviceId(request.deviceId())
                 .organizationId(request.customerId())
                 .assigneeId(request.assigneeId())
+                .requesterId(request.requesterId())
                 .tagIds(request.tagIds())
                 .creationSource(TicketCreationSource.API)
                 .externalRef(ticketMapper.toExternalRef(request.externalRef()))
@@ -224,9 +225,9 @@ public class TicketController {
             description = "Partially update title, description, linked device/customer, assignee and tags. " +
                     "Use the transition endpoint to change the status.")
     @ApiResponses({
-            @ApiResponse(responseCode = "404", description = "Ticket not found, or an assignee, device, customer or tag in the request does not exist",
+            @ApiResponse(responseCode = "404", description = "Ticket not found, or an assignee, requester, device, customer or tag in the request does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "The device does not belong to the selected customer",
+            @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PatchMapping("/{id}")
@@ -245,6 +246,7 @@ public class TicketController {
                 .deviceId(request.deviceId())
                 .organizationId(request.customerId())
                 .assigneeId(request.assigneeId())
+                .requesterId(request.requesterId())
                 .tagIds(request.tagIds())
                 .build();
         return ticketReadService.toResponse(principal, ticketService.updateTicket(principal, id, input));
@@ -361,6 +363,25 @@ public class TicketController {
         log.info("Unlinking device from ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
         return ticketReadService.toResponse(principal, ticketService.unlinkDeviceFromTicket(principal, id));
+    }
+
+    @Operation(summary = "Unlink the requester", description = "Remove the person who raised the ticket from the ticket")
+    @ApiResponses({
+            @ApiResponse(responseCode = "404", description = "Ticket not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "Requesters are not turned on",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @DeleteMapping("/{id}/requester")
+    @ResponseStatus(OK)
+    public TicketResponse unlinkRequester(
+            @Parameter(description = "Ticket ID") @PathVariable String id,
+            @Parameter(hidden = true) ApiCaller caller) {
+
+        log.info("Unlinking requester from ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
+        AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        Ticket unlinked = ticketService.unlinkRequesterFromTicket(principal, id);
+        return ticketReadService.toResponse(principal, unlinked);
     }
 
     @Operation(summary = "Unlink the customer",

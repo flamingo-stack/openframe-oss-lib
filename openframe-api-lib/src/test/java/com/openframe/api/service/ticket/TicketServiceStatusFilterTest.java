@@ -63,7 +63,7 @@ class TicketServiceStatusFilterTest {
 
     @Spy private List<TicketEventListener> listeners = new ArrayList<>();
     @Spy private TicketQueryFilterMapper ticketQueryFilterMapper =
-            new TicketQueryFilterMapper(mock(TicketStalenessResolver.class));
+            new TicketQueryFilterMapper(mock(TicketStalenessResolver.class), mock(TicketRequesterReader.class));
 
     @InjectMocks private TicketService service;
 

@@ -257,7 +257,8 @@ public class OsUpdateStabilityService {
         if (applied) {
             countOnlineTime(stability, receivedAt, closed);
         }
-        stability.setAfterInstall(countAfterInstall(stabilityReport, countedFrom, countedTo));
+        OsStabilityFailures counted = countAfterInstall(stabilityReport, countedFrom, countedTo);
+        stability.setAfterInstall(keepCountedBefore(stability.getAfterInstall(), counted, stabilityReport, countedFrom));
         stability.setWindowsIndexAfter(stabilityReport.getWindowsIndex());
         boolean rolledBack = isRolledBack(stability, deviceOsReport.getHistoryEntries());
         stability.setStatus(toStatus(stability, applied, rolledBack, closed));
@@ -353,6 +354,38 @@ public class OsUpdateStabilityService {
                 .firstDayBlueScreens(counter.countFirstDay(blueScreens, countedFrom, countedTo))
                 .firstDayUnexpectedShutdowns(counter.countFirstDay(unexpectedShutdowns, countedFrom, countedTo))
                 .build();
+    }
+
+    // WARNING: a log that could not be read, or was cleared after countedFrom, does not see failures counted from an
+    // earlier report: taken as it is, it erases them and finalizes a perfect score over a blue screen.
+    private static OsStabilityFailures keepCountedBefore(OsStabilityFailures stored, OsStabilityFailures counted,
+                                                         DeviceOsStabilityReport stabilityReport, Instant countedFrom) {
+        if (stored == null) {
+            return counted;
+        }
+        if (!isWholeFrom(stabilityReport.getSince(), countedFrom)) {
+            counted.setBlueScreens(larger(stored.getBlueScreens(), counted.getBlueScreens()));
+            counted.setUnexpectedShutdowns(larger(stored.getUnexpectedShutdowns(), counted.getUnexpectedShutdowns()));
+            counted.setFirstDayBlueScreens(larger(stored.getFirstDayBlueScreens(), counted.getFirstDayBlueScreens()));
+            counted.setFirstDayUnexpectedShutdowns(
+                    larger(stored.getFirstDayUnexpectedShutdowns(), counted.getFirstDayUnexpectedShutdowns()));
+        }
+        if (!isWholeFrom(stabilityReport.getAppCrashesSince(), countedFrom)) {
+            counted.setAppCrashes(larger(stored.getAppCrashes(), counted.getAppCrashes()));
+        }
+        return counted;
+    }
+
+    private static boolean isWholeFrom(Instant since, Instant countedFrom) {
+        return since != null && !since.isAfter(countedFrom);
+    }
+
+    // Null = unknown: the other count wins.
+    private static Integer larger(Integer stored, Integer counted) {
+        if (stored == null || counted == null) {
+            return stored == null ? counted : stored;
+        }
+        return Math.max(stored, counted);
     }
 
     // A null list stays null: the Application log could not be read.
