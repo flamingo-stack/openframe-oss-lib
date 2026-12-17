@@ -1,6 +1,15 @@
 package com.openframe.gateway.security;
 
+import com.openframe.gateway.security.access.AccessAwareJwtConverter;
+import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
+import com.openframe.security.access.AccessMode;
+import com.openframe.security.access.AccessModeOnCondition;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import reactor.core.publisher.Mono;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,6 +53,9 @@ import static com.openframe.gateway.security.PathConstants.*;
 @Slf4j
 public class GatewaySecurityConfig {
 
+    /** The converter every token authentication manager uses: today's, or today's with the resolved access. */
+    public static final String JWT_CONVERTER = "gatewayJwtConverter";
+
     private static final String ADMIN = "ADMIN";
     private static final String AGENT = "AGENT";
 
@@ -68,6 +80,26 @@ public class GatewaySecurityConfig {
         jwtAuthenticationConverter.setPrincipalClaimName("sub");
 
         return jwtAuthenticationConverter;
+    }
+
+    /**
+     * {@code openframe.access.mode}: off (default) is exactly {@link #reactiveJwtAuthenticationConverter()};
+     * shadow and enforce need the resolver, so a gateway without it fails at startup.
+     */
+    @Bean(JWT_CONVERTER)
+    public Converter<Jwt, Mono<AbstractAuthenticationToken>> gatewayJwtConverter(
+            ReactiveJwtAuthenticationConverter reactiveJwtAuthenticationConverter,
+            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+            ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        return jwtConverter(AccessMode.parse(mode), reactiveJwtAuthenticationConverter, tokenAccess);
+    }
+
+    static Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtConverter(
+            AccessMode mode, ReactiveJwtAuthenticationConverter legacy, ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        if (mode == AccessMode.OFF) {
+            return legacy;
+        }
+        return new AccessAwareJwtConverter(legacy, mode, tokenAccess.getObject());
     }
 
     @Bean
