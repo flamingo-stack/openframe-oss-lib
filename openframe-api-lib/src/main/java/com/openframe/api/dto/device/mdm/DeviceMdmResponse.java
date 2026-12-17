@@ -69,6 +69,8 @@ public class DeviceMdmResponse {
         private String keyProtectorId;
         private boolean recoveryKeyStored;
         private Instant recoveryKeyStoredAt;
+        private Instant recoveryKeyLastViewedAt;
+        private String recoveryKeyLastViewedByUserId;
         private String incidentId;
         private Instant updatedAt;
     }

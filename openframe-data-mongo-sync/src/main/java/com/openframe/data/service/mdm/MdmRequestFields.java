@@ -2,6 +2,7 @@ package com.openframe.data.service.mdm;
 
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.MdmRequest;
+import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.service.machine.MachineField;
 import org.springframework.data.mongodb.core.query.Criteria;
 
@@ -15,7 +16,8 @@ record MdmRequestFields<R extends MdmRequest, S>(String name,
                                                  MachineField<String> requestId,
                                                  MachineField<Instant> requestedAt,
                                                  MachineField<S> state,
-                                                 S pending) {
+                                                 S pending,
+                                                 MdmDeviceEventType sent) {
 
     private static final Duration CLOCK_DRIFT = Duration.ofSeconds(5);
 

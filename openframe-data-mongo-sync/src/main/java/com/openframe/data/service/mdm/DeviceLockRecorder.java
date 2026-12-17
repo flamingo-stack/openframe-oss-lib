@@ -3,6 +3,7 @@ package com.openframe.data.service.mdm;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriter;
 import lombok.extern.slf4j.Slf4j;
@@ -10,6 +11,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.List;
 
 import static com.openframe.data.service.machine.MachineFields.LOCK;
@@ -23,14 +25,19 @@ import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 @Service
 public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
 
-    public DeviceLockRecorder(MachineWriter machineWriter) {
-        super(machineWriter, new MdmRequestFields<>("lock", LOCK, LOCK_REQUEST_ID, LOCK_REQUESTED_AT, LOCK_STATE,
-                DeviceLockState.LOCK_PENDING));
+    public DeviceLockRecorder(MachineWriter machineWriter, MdmDeviceEventRecorder eventRecorder) {
+        super(machineWriter, eventRecorder, new MdmRequestFields<>("lock", LOCK, LOCK_REQUEST_ID, LOCK_REQUESTED_AT,
+                LOCK_STATE, DeviceLockState.LOCK_PENDING, MdmDeviceEventType.LOCK_SENT));
     }
 
     @Override
     protected DeviceLock requestOf(Machine machine) {
         return machine.getLock();
+    }
+
+    @Override
+    protected Optional<String> sentDetail(DeviceLock lock) {
+        return Optional.ofNullable(lock.getMessage());
     }
 
     public boolean recordLocked(String tenantId, String machineId, Instant lockedAt) {
@@ -42,7 +49,7 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
         MachineUpdate update = machineUpdate()
                 .set(LOCK_STATE, DeviceLockState.LOCKED)
                 .set(LOCK_LOCKED_AT, lockedAt);
-        boolean locked = updateOfTenant(tenantId, machineId, completable, update);
+        boolean locked = answer(tenantId, machineId, completable, update, MdmDeviceEventType.LOCKED, lockedAt);
         if (locked) {
             log.info("Locked machineId={} tenantId={}", machineId, tenantId);
         }
@@ -53,7 +60,7 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
         Criteria pending = requestedBy(failedAt)
                 .and(LOCK_STATE.path()).is(DeviceLockState.LOCK_PENDING);
         MachineUpdate update = machineUpdate().set(LOCK_STATE, DeviceLockState.LOCK_FAILED);
-        boolean failed = updateOfTenant(tenantId, machineId, pending, update);
+        boolean failed = answer(tenantId, machineId, pending, update, MdmDeviceEventType.LOCK_FAILED, failedAt);
         if (failed) {
             log.info("Lock of machineId={} tenantId={} failed", machineId, tenantId);
         }
@@ -73,6 +80,6 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
         Criteria lock = requestedBy(at)
                 .and(LOCK_STATE.path()).in(List.of(states));
         MachineUpdate update = machineUpdate().set(LOCK, null);
-        return updateOfTenant(tenantId, machineId, lock, update);
+        return answer(tenantId, machineId, lock, update, MdmDeviceEventType.UNLOCKED, at);
     }
 }
