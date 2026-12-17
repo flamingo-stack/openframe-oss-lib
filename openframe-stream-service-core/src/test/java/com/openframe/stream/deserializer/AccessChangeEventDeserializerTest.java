@@ -39,6 +39,8 @@ class AccessChangeEventDeserializerTest {
     private static final String EXTERNAL_KEY = "graph-id-1";
     private static final String SIGN_IN_NAME = "rhea@acme.com";
     private static final String ACTOR_USER_ID = "user-1";
+    private static final String MACHINE_ID = "machine-1";
+    private static final String DEVICE_NAME = "LT-0455";
 
     private final ObjectMapper mapper = new JsonMapper();
     private final AccessChangeEventDeserializer deserializer = new AccessChangeEventDeserializer(mapper);
@@ -551,6 +553,98 @@ class AccessChangeEventDeserializerTest {
                 .returns(UnifiedEventType.IDENTITY_ACCOUNT_LINKED, DeserializedDebeziumMessage::getUnifiedEventType)
                 .returns("Linked Microsoft 365 account to Rhea Patel (by a technician)",
                         DeserializedDebeziumMessage::getMessage);
+    }
+
+    @ParameterizedTest
+    @MethodSource("deviceActions")
+    void deserialize_deviceAction_typeAndLine(String action, String eventType, String line) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(line, DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString(eventType);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DEVICE_SPARE_SET", "DEVICE_SPARE_CLEARED"})
+    void deserialize_spareActionWithoutPerson_processedAndNothingReadsNull(String action) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        changed.remove("targetPersonId");
+        changed.remove("targetPersonName");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getSkipProcessing()).isFalse();
+        assertThat(result.getMessage()).contains(DEVICE_NAME).doesNotContain("null");
+        assertThat(result.getDetails()).doesNotContain("null", "targetPersonId");
+    }
+
+    @Test
+    void deserialize_deviceAction_detailsCarryTheDevice() {
+        // setup
+        ObjectNode changed = deviceChange("DEVICE_PRIMARY_USER_SET");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("machineId").asString()).isEqualTo(MACHINE_ID);
+        assertThat(details.path("deviceName").asString()).isEqualTo(DEVICE_NAME);
+        assertThat(details.path("targetPersonId").asString()).isEqualTo(PERSON_ID);
+    }
+
+    @ParameterizedTest
+    @MethodSource("linesWithoutNames")
+    void deserialize_deviceActionWithoutNames_lineStaysReadable(String action, String line) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        changed.remove("deviceName");
+        changed.remove("targetPersonName");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMessage()).isEqualTo(line);
+    }
+
+    private ObjectNode deviceChange(String action) {
+        return technicianChange(action)
+                .put("machineId", MACHINE_ID)
+                .put("deviceName", DEVICE_NAME);
+    }
+
+    private static Stream<Arguments> deviceActions() {
+        return Stream.of(
+                Arguments.of("DEVICE_PRIMARY_USER_SET", "IDENTITY_DEVICE_PRIMARY_USER_SET",
+                        "Made Rhea Patel the primary user of LT-0455"),
+                Arguments.of("DEVICE_PRIMARY_USER_CLEARED", "IDENTITY_DEVICE_PRIMARY_USER_CLEARED",
+                        "Removed Rhea Patel as the primary user of LT-0455"),
+                Arguments.of("DEVICE_SPARE_SET", "IDENTITY_DEVICE_SPARE_SET", "Marked LT-0455 as spare"),
+                Arguments.of("DEVICE_SPARE_CLEARED", "IDENTITY_DEVICE_SPARE_CLEARED",
+                        "Marked LT-0455 as not spare"));
+    }
+
+    private static Stream<Arguments> linesWithoutNames() {
+        return Stream.of(
+                Arguments.of("DEVICE_PRIMARY_USER_SET", "Made a person the primary user of a device"),
+                Arguments.of("DEVICE_PRIMARY_USER_CLEARED", "Removed a person as the primary user of a device"),
+                Arguments.of("DEVICE_SPARE_SET", "Marked a device as spare"),
+                Arguments.of("DEVICE_SPARE_CLEARED", "Marked a device as not spare"));
     }
 
     private ObjectNode technicianChange(String action) {
