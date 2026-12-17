@@ -22,8 +22,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 
@@ -33,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,6 +57,9 @@ class ScriptExecutionServiceTest {
     @Mock
     private TestRunPolicy testRunPolicy;
 
+    @Captor
+    private ArgumentCaptor<ScriptExecutionQueryFilter> queryFilterCaptor;
+
     private ScriptExecutionService service;
 
     @BeforeEach
@@ -61,7 +67,7 @@ class ScriptExecutionServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         service = new ScriptExecutionService(scriptExecutionRepository, tenantIdProvider, new ScriptExecutionMapper(),
                 testRunPolicy);
-        lenient().when(scriptExecutionRepository.saveRunning(any(RunningExecutionRows.class)))
+        lenient().when(scriptExecutionRepository.saveQueued(any(RunningExecutionRows.class)))
                 .thenAnswer(inv -> rowsFrom(inv.getArgument(0)));
     }
 
@@ -72,7 +78,7 @@ class ScriptExecutionServiceTest {
                         .scheduleId(r.getScheduleId()).machineId(machineId).privilegeLevel(r.getPrivilegeLevel())
                         .timeoutSeconds(r.getTimeoutSeconds()).initiatedBy(r.getInitiatedBy()).source(r.getSource())
                         .packageManager(r.getPackageManager()).packageName(r.getPackageName())
-                        .softwareAction(r.getSoftwareAction()).status(ExecutionStatus.RUNNING)
+                        .softwareAction(r.getSoftwareAction()).status(ExecutionStatus.QUEUED)
                         .testRun(r.isTestRun())
                         .build())
                 .toList();
@@ -122,7 +128,7 @@ class ScriptExecutionServiceTest {
 
     private RunningExecutionRows savedRows() {
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         return captor.getValue();
     }
 
@@ -151,7 +157,7 @@ class ScriptExecutionServiceTest {
         ScriptExecutionResponse result = service.create(EXECUTION_ID, SCRIPT_ID, MACHINE_ID, PrivilegeLevel.ADMIN, TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.MANUAL);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         RunningExecutionRows request = captor.getValue();
 
         assertThat(request.getTenantId()).isEqualTo(TENANT_ID);
@@ -178,7 +184,7 @@ class ScriptExecutionServiceTest {
 
         verify(tenantIdProvider).getTenantId();
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         assertThat(captor.getValue().getTenantId()).isEqualTo(TENANT_ID);
     }
 
@@ -188,7 +194,7 @@ class ScriptExecutionServiceTest {
         service.create(EXECUTION_ID, SCRIPT_ID, MACHINE_ID, PrivilegeLevel.ADMIN, TIMEOUT_SECONDS, null, ExecutionSource.MANUAL);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         assertThat(captor.getValue().getInitiatedBy()).isNull();
     }
 
@@ -198,7 +204,7 @@ class ScriptExecutionServiceTest {
         service.create(EXECUTION_ID, SCRIPT_ID, MACHINE_ID, PrivilegeLevel.USER, TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.MANUAL);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         assertThat(captor.getValue().getPrivilegeLevel()).isEqualTo(PrivilegeLevel.USER);
     }
 
@@ -211,7 +217,7 @@ class ScriptExecutionServiceTest {
                 PrivilegeLevel.ADMIN, TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.SCHEDULED);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         RunningExecutionRows request = captor.getValue();
 
         assertThat(request.getTenantId()).isEqualTo(TENANT_ID);
@@ -290,6 +296,27 @@ class ScriptExecutionServiceTest {
         ArgumentCaptor<ScriptExecutionQueryFilter> countFilter = ArgumentCaptor.forClass(ScriptExecutionQueryFilter.class);
         verify(scriptExecutionRepository).count(eq(TENANT_ID), eq(ExecutionOwnerScope.forScript(SCRIPT_ID)), countFilter.capture(), any());
         assertThat(countFilter.getValue().getMachineIds()).containsExactly("m-1", "m-2");
+    }
+
+    @Test
+    void list_executionIdsFilter_forwardedToPageAndCount() {
+        // setup
+        ScriptExecutionFilterInput filter = ScriptExecutionFilterInput.builder()
+                .executionIds(List.of("run-a", "run-b"))
+                .build();
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(10).build();
+        ExecutionOwnerScope owner = ExecutionOwnerScope.forSchedule("schedule-1");
+
+        // execution
+        service.list(owner, filter, null, null, pagination);
+
+        // verifications
+        verify(scriptExecutionRepository).findPage(eq(TENANT_ID), eq(owner), queryFilterCaptor.capture(), isNull(),
+                eq(Sort.Direction.DESC), isNull(), eq(false), eq(11), isNull());
+        verify(scriptExecutionRepository).count(eq(TENANT_ID), eq(owner), queryFilterCaptor.capture(), isNull());
+        assertThat(queryFilterCaptor.getAllValues())
+                .extracting(ScriptExecutionQueryFilter::getExecutionIds)
+                .containsOnly(List.of("run-a", "run-b"));
     }
 
     @Test

@@ -2,6 +2,7 @@ use crate::config::update_config::{CRASH_LOOP_MAX_BOOT_ATTEMPTS, UPDATER_TRANSCR
 use crate::models::openframe_client_info::ClientUpdateStatus;
 use crate::models::update_state::{UpdatePhase, UpdateState};
 use crate::models::{DeliveryResult, CLIENT_UPDATE_DELIVERY_TYPE};
+use crate::platform::directories::get_update_staging_directory;
 use crate::platform::updater_launcher::{self, UpdaterParams};
 use crate::service::FULL_SERVICE_NAME;
 use crate::services::agent_configuration_service::AgentConfigurationService;
@@ -14,6 +15,7 @@ use crate::services::update_state_service::UpdateStateService;
 use anyhow::Result;
 use std::sync::Arc;
 use tracing::{info, warn};
+use uuid::Uuid;
 
 const ERROR_INTERRUPTED_BEFORE_LAUNCH: &str =
     "interrupted by agent restart before the updater started";
@@ -117,6 +119,8 @@ impl UpdateHandlerService {
                 .to_path_buf(),
             lkg_path: self.last_known_good_service.reserve_path().to_path_buf(),
             transcript_path: self.last_known_good_service.new_transcript_path("rollback"),
+            stop_claim_path: get_update_staging_directory()
+                .join(format!("openframe-update-{}.stop-claim", Uuid::new_v4())),
             rollback_only: true,
         };
 
@@ -314,32 +318,20 @@ impl UpdateHandlerService {
         let version = env!("OPENFRAME_VERSION");
         match self.config_service.get_machine_id() {
             Ok(machine_id) => {
-                for attempt in 1..=5 {
-                    match self
-                        .installed_agent_publisher
-                        .publish(
-                            machine_id.clone(),
-                            "openframe-client".to_string(),
-                            version.to_string(),
-                        )
-                        .await
-                    {
-                        Ok(_) => {
-                            info!("Successfully published running client version {}", version);
-                            return;
-                        }
-                        Err(e) => {
-                            if attempt < 5 {
-                                warn!("Failed to publish NATS notification (attempt {}/5): {:#}. Retrying...", attempt, e);
-                                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
-                            } else {
-                                warn!(
-                                    "Failed to publish NATS notification after 5 attempts: {:#}",
-                                    e
-                                );
-                            }
-                        }
-                    }
+                match self
+                    .installed_agent_publisher
+                    .publish(
+                        machine_id,
+                        "openframe-client".to_string(),
+                        version.to_string(),
+                    )
+                    .await
+                {
+                    Ok(()) => info!("Queued running client version {}", version),
+                    Err(e) => warn!(
+                        "Failed to queue running client version {}: {:#}",
+                        version, e
+                    ),
                 }
             }
             Err(e) => {

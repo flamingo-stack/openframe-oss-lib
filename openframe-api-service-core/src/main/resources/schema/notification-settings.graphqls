@@ -18,6 +18,8 @@ enum NotificationSettingGroup {
     APPROVAL_TICKET
     APPROVAL_MINGO
     INSIGHTS
+    EMAIL_TO_TICKET
+    OS_UPDATE_INSTALL_FAILED
 }
 
 type NotificationTypeSetting {

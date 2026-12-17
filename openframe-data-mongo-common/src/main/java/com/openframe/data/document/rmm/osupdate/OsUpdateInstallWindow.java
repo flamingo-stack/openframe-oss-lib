@@ -8,7 +8,11 @@ import lombok.NoArgsConstructor;
 import java.time.DayOfWeek;
 import java.util.List;
 
-// The clock of the device, not of the server. toTime earlier than fromTime = the window ends on the next day.
+/**
+ * The days and hours a policy allows installs and restarts in, by the clock of the device, not of the server.
+ * toTime earlier than fromTime = the window ends on the next day.
+ * WARNING: the policy only stores it: nothing holds an install back outside the window yet.
+ */
 @Data
 @Builder
 @NoArgsConstructor

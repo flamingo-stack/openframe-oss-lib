@@ -13,6 +13,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -31,6 +34,19 @@ public class DeliveryDispatcher {
         send(type, spec, request);
     }
 
+    // every request is prepared before the one hand-off: a seed that cannot be prepared throws and nothing leaves
+    public void dispatchAll(Collection<? extends DeliverySeed> seeds) {
+        List<DeliveryRequest<? extends DeliveryPayload>> requests = new ArrayList<>();
+        for (DeliverySeed seed : seeds) {
+            DeliveryType type = seed.getType();
+            DeliverySpec<DeliverySeed, DeliveryPayload> spec = registry.require(type);
+            DeliveryRequest<DeliveryPayload> request = spec.request(seed);
+            prepare(type, spec, request);
+            requests.add(request);
+        }
+        sink.getObject().acceptAll(requests);
+    }
+
     public void schedule(DeliverySeed seed, Instant at) {
         DeliveryType type = seed.getType();
         DeliverySpec<DeliverySeed, DeliveryPayload> spec = registry.require(type);
@@ -45,6 +61,12 @@ public class DeliveryDispatcher {
 
     private void send(DeliveryType type, DeliverySpec<DeliverySeed, DeliveryPayload> spec,
                       DeliveryRequest<DeliveryPayload> request) {
+        prepare(type, spec, request);
+        sink.getObject().accept(request);
+    }
+
+    private static void prepare(DeliveryType type, DeliverySpec<DeliverySeed, DeliveryPayload> spec,
+                                DeliveryRequest<DeliveryPayload> request) {
         if (isWildcardOnASingleMachineType(request, spec)) {
             throw new IllegalArgumentException("Delivery type delivers to one machine at a time: " + type);
         }
@@ -53,7 +75,6 @@ public class DeliveryDispatcher {
         String targetId = request.getTargetId();
         DeliveryRef delivery = new DeliveryRef(type, targetId, dispatchId);
         payload.setDelivery(delivery);
-        sink.getObject().accept(request);
     }
 
     private static boolean isWildcardOnASingleMachineType(DeliveryRequest<? extends DeliveryPayload> request, DeliverySpec<?, ?> spec) {

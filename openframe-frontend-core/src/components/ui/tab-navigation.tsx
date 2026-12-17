@@ -20,6 +20,7 @@ import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from './button';
 import { LOADING_NOOP, LoadingItems, useLoadingScope } from './loading-scope';
 import { Tag } from './tag';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
 
 export interface TabItem {
   id: string;
@@ -56,6 +57,11 @@ export interface TabItem {
    * "Label (Badge)". Cased as read — the chip upper-cases it.
    */
   badge?: string;
+  /**
+   * A note about the tab (what it holds, who sees it), shown in a tooltip under the tab while it is hovered or
+   * focused, and read as the tab's description. Hover and focus only: on touch a tap still just opens the tab.
+   */
+  tooltip?: string;
   /** A second, quieter line of text: beside the label from `md`, under it below. */
   sublabel?: string;
   /** A leading visual used instead of `icon` (an avatar, a logo), drawn `TAB_AVATAR_PX` square. Rendered as given. */
@@ -187,6 +193,23 @@ const tabAlignClass = (tabAlign: 'center' | 'start') =>
 const TAB_SUBLABEL_WRAP_CLASS =
   'flex min-w-0 flex-col items-start text-left content-md:flex-row content-md:items-baseline content-md:gap-[var(--spacing-system-xsf)]';
 const STRIP_BORDER_CLASS = 'pointer-events-none absolute bottom-0 left-0 right-0 h-px';
+
+/**
+ * A tab's note (`TabItem.tooltip`), under the tab while it is hovered or focused. The tab stays the trigger, so its
+ * click, ref and `data-state` are its own (the tab's props win over the trigger's in the merge).
+ */
+function TabTooltip({ text, children }: { text: string; children: React.ReactElement }) {
+  return (
+    <TooltipProvider delayDuration={300}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-xs">
+          {text}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 const StatusDot = ({ indicator, className }: { indicator: NonNullable<TabItem['indicator']>; className?: string }) => (
   <div
@@ -470,7 +493,7 @@ const TabBar = memo(function TabBarImpl({
         {tabs.map(tab => {
           const isActive = activeTab === tab.id;
 
-          return (
+          const tabButton = (
             <Button
               variant="tab"
               key={tab.id}
@@ -551,6 +574,13 @@ const TabBar = memo(function TabBarImpl({
                 />
               )}
             </Button>
+          );
+          return tab.tooltip ? (
+            <TabTooltip key={tab.id} text={tab.tooltip}>
+              {tabButton}
+            </TabTooltip>
+          ) : (
+            tabButton
           );
         })}
 

@@ -1,3 +1,4 @@
+use super::Presence;
 use crate::utils::windows_helpers::{build_command_line, to_wide, wcslen};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
@@ -399,6 +400,121 @@ fn launch_process_in_target_session(
             session_id, pid
         );
         Ok((pid, process_handle))
+    }
+}
+
+/// Who is at the device: the most present of its sessions.
+pub(crate) fn presence() -> windows::core::Result<Presence> {
+    Ok(most_present(sessions()?))
+}
+
+/// In how many sessions someone is signed in, the locked and disconnected ones included.
+pub(crate) fn signed_in() -> windows::core::Result<usize> {
+    Ok(count_signed_in(sessions()?))
+}
+
+fn count_signed_in(sessions: impl IntoIterator<Item = Presence>) -> usize {
+    sessions
+        .into_iter()
+        .filter(|session| *session != Presence::Nobody)
+        .count()
+}
+
+fn sessions() -> windows::core::Result<Vec<Presence>> {
+    let ids: Vec<u32> = unsafe {
+        let mut sessions: *mut WTS_SESSION_INFOW = std::ptr::null_mut();
+        let mut count = 0u32;
+        WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &mut sessions, &mut count)?;
+        let ids = std::slice::from_raw_parts(sessions, count as usize)
+            .iter()
+            .map(|session| session.SessionId)
+            .collect();
+        WTSFreeMemory(sessions as _);
+        ids
+    };
+    Ok(ids.into_iter().map(presence_in).collect())
+}
+
+/// A session the agent cannot read counts as someone working; one that ended since it was listed
+/// does not count.
+fn presence_in(id: u32) -> Presence {
+    let info = unsafe {
+        let mut buffer = PWSTR::null();
+        let mut bytes = 0u32;
+        let read = WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            id,
+            WTSSessionInfoEx,
+            &mut buffer,
+            &mut bytes,
+        );
+        match read {
+            Ok(()) => {
+                let info = (bytes as usize >= std::mem::size_of::<WTSINFOEXW>())
+                    .then(|| *(buffer.0 as *const WTSINFOEXW));
+                WTSFreeMemory(buffer.0 as _);
+                info
+            }
+            Err(_) if session_ended(id) => return Presence::Nobody,
+            Err(error) => {
+                warn!("Session {id} cannot be read, it counts as someone working: {error}");
+                None
+            }
+        }
+    };
+    match info {
+        Some(info) if info.Level == 1 => {
+            let session = unsafe { info.Data.WTSInfoExLevel1 };
+            session_presence(
+                session.SessionState,
+                session.SessionFlags,
+                &session.UserName,
+            )
+        }
+        _ => Presence::Active,
+    }
+}
+
+/// Asked by its state: `WTSSessionInfoEx` answers for a session that ended with an error that does
+/// not say so.
+fn session_ended(id: u32) -> bool {
+    let mut buffer = PWSTR::null();
+    let mut bytes = 0u32;
+    let read = unsafe {
+        WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            id,
+            WTSConnectState,
+            &mut buffer,
+            &mut bytes,
+        )
+    };
+    match read {
+        Ok(()) => {
+            unsafe { WTSFreeMemory(buffer.0 as _) };
+            false
+        }
+        Err(error) => [ERROR_FILE_NOT_FOUND, ERROR_CTX_WINSTATION_NOT_FOUND]
+            .iter()
+            .any(|gone| error.code() == gone.to_hresult()),
+    }
+}
+
+fn most_present(sessions: impl IntoIterator<Item = Presence>) -> Presence {
+    sessions.into_iter().max().unwrap_or(Presence::Nobody)
+}
+
+/// A session without a user does not count; a locked or disconnected one is away; anything
+/// else with a user, an unknown lock state included, is active.
+fn session_presence(state: WTS_CONNECTSTATE_CLASS, flags: i32, user: &[u16]) -> Presence {
+    if user.first().is_none_or(|first| *first == 0) {
+        return Presence::Nobody;
+    }
+    let locked = state == WTSActive && flags == WTS_SESSIONSTATE_LOCK as i32;
+    if locked || state == WTSDisconnected {
+        Presence::Away
+    } else {
+        Presence::Active
     }
 }
 

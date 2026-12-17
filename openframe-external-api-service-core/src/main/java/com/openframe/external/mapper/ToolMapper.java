@@ -3,8 +3,6 @@ package com.openframe.external.mapper;
 import com.openframe.api.dto.tool.ToolFilters;
 import com.openframe.api.dto.tool.ToolList;
 import com.openframe.data.document.tool.IntegratedTool;
-import com.openframe.data.document.tool.ToolApiKey;
-import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.document.tool.ToolUrl;
 import com.openframe.external.dto.tool.*;
 import org.springframework.stereotype.Component;
@@ -12,6 +10,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Maps tools for the external API. A tool's stored credentials (Fleet and other integration
+ * logins and tokens) are never part of the response: any API key could otherwise read them.
+ */
 @Component
 public class ToolMapper {
 
@@ -31,7 +33,6 @@ public class ToolMapper {
                 .category(tool.getCategory())
                 .platformCategory(tool.getPlatformCategory())
                 .enabled(tool.isEnabled())
-                .credentials(toToolCredentialsResponse(tool.getCredentials()))
                 .layer(tool.getLayer())
                 .layerOrder(tool.getLayerOrder())
                 .layerColor(tool.getLayerColor())
@@ -82,19 +83,5 @@ public class ToolMapper {
             return null;
         }
         return new ToolUrlResponse(toolUrl.getUrl(), toolUrl.getPort(), toolUrl.getType() != null ? toolUrl.getType().name() : null);
-    }
-
-    private ToolCredentialsResponse toToolCredentialsResponse(ToolCredentials credentials) {
-        if (credentials == null) {
-            return null;
-        }
-        return new ToolCredentialsResponse(credentials.getUsername(), credentials.getPassword(), toToolApiKeyResponse(credentials.getApiKey()));
-    }
-
-    private ToolApiKeyResponse toToolApiKeyResponse(ToolApiKey apiKey) {
-        if (apiKey == null) {
-            return null;
-        }
-        return new ToolApiKeyResponse(apiKey.getKey(), apiKey.getType() != null ? apiKey.getType().name() : null, apiKey.getKeyName());
     }
 }

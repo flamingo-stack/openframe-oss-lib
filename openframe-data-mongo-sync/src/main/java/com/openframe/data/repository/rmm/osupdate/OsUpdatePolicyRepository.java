@@ -1,5 +1,6 @@
 package com.openframe.data.repository.rmm.osupdate;
 
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
@@ -14,5 +15,5 @@ public interface OsUpdatePolicyRepository extends MongoRepository<OsUpdatePolicy
 
     Optional<OsUpdatePolicy> findByTenantIdAndId(String tenantId, String id);
 
-    List<OsUpdatePolicy> findByTenantIdAndMachineIdsContaining(String tenantId, String machineId);
+    List<OsUpdatePolicy> findByTenantIdAndOsProductType(String tenantId, OsProductType osProductType);
 }

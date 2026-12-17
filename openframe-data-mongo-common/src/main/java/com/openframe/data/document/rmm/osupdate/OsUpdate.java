@@ -73,6 +73,12 @@ public class OsUpdate implements TenantScoped, Persistable<String> {
 
     private Boolean browseOnly;
 
+    // Null on an update stored before the backend read it.
+    private Boolean canRequestUserInput;
+
+    // As the device's last report has it. Null on an update stored before the backend read it.
+    private Boolean eulaAccepted;
+
     private Instant firstSeenAt;
 
     // A CVE of the update is known to be exploited: by the vendor's bulletin or the CISA KEV catalog.
@@ -80,6 +86,12 @@ public class OsUpdate implements TenantScoped, Persistable<String> {
 
     // Null = never checked against the vendor's bulletin. Set also when the bulletin has no data for the update.
     private Instant enrichedAt;
+
+    // Null = not skipped. A skipped update is left out of every install command.
+    private Instant skippedAt;
+
+    // User.id of the technician who skipped the update. Null = not skipped.
+    private String skippedBy;
 
     @Override
     @Transient

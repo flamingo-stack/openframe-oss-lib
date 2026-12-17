@@ -1,9 +1,13 @@
 'use client';
 
 import { useMemo } from 'react';
+import { useMenuTriggerTooltip } from '../../hooks/ui/use-menu-trigger-tooltip';
 import { cn } from '../../utils/cn';
+import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { Refresh02VrIcon } from '../icons-v2-generated/media-playback/refresh-02-vr-icon';
-import { DropdownButton } from './dropdown-button';
+import { ActionsMenuDropdown } from './actions-menu';
+import { Button } from './button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
 
 /** One choice of the auto-refresh control: its URL value (`30s`) and what the menu says. */
 export interface AutoRefreshOption {
@@ -51,9 +55,10 @@ export interface AutoRefreshControlProps {
 
 /**
  * The auto-refresh picker of a table (the design's `auto-refresh`): a 32px outline button with the refresh glyph, the
- * current interval in the mono caption ("OFF", "30S") and a chevron, opening the choices. The glyph takes the accent
- * while a refresh runs. It sits at the right end of the row above the table (`DataTable.Meta`'s `actions`).
- * Presentational: the timer, its gates and the URL key belong to the caller.
+ * current interval in the caption ("OFF", "30s") and a chevron, opening the choices. The glyph takes the accent
+ * while a refresh runs. On hover and keyboard focus a tooltip above it, right edges aligned, says what it does
+ * ("Auto-refresh every 30s", "Auto-refresh is off"). It sits at the right end of the row above the table
+ * (`DataTable.Meta`'s `actions`). Presentational: the timer, its gates and the URL key belong to the caller.
  */
 export function AutoRefreshControl({
   value,
@@ -65,6 +70,15 @@ export function AutoRefreshControl({
 }: AutoRefreshControlProps) {
   const current = options.find(option => option.value === value) ?? options[0];
   const on = !!current && current.value !== AUTO_REFRESH_OFF;
+  const ariaLabel = `${label}: ${current?.label ?? ''}`;
+  const { menuOpen, onMenuOpenChange, tooltipOpen, onTooltipOpenChange, triggerProps } =
+    useMenuTriggerTooltip(disabled);
+
+  // The design's "h6 - title captions (original case)": the small button's `text-h5` (the heading family) without its
+  // uppercase, so an interval keeps its lowercase unit ("30s", not "30S", where the unit merges with the number). Off
+  // keeps the caps ("OFF"). Not `text-h6`: in the lib that is the body family.
+  const caption = current && <span className={on ? 'normal-case' : undefined}>{current.label}</span>;
+  const tooltip = on ? `${label} every ${current.label}` : `${label} is off`;
 
   const items = useMemo(
     () =>
@@ -78,18 +92,45 @@ export function AutoRefreshControl({
     [options, current?.value, onChange],
   );
 
+  // The tooltip's trigger is the menu's trigger itself (not a wrapper), so the menu's rows, a sibling in the React
+  // tree, never reach it: focus moving through them and the pointer crossing to them do not open the tooltip.
   return (
-    <DropdownButton
-      variant="outline"
-      size="small"
-      align="end"
-      disabled={disabled}
-      // The small button's mono caption, 32px at every width (the design's control height beside the pager's arrows).
-      className={cn('h-8', className)}
-      ariaLabel={`${label}: ${current?.label ?? ''}`}
-      icon={<Refresh02VrIcon size={16} className={cn(on ? 'text-ods-accent' : 'text-ods-text-secondary')} />}
-      label={current?.label}
-      items={items}
-    />
+    <TooltipProvider delayDuration={300}>
+      <Tooltip open={tooltipOpen} onOpenChange={onTooltipOpenChange}>
+        <ActionsMenuDropdown
+          groups={[{ items }]}
+          open={menuOpen}
+          onOpenChange={onMenuOpenChange}
+          align="end"
+          customTrigger={
+            <TooltipTrigger asChild {...triggerProps}>
+              <Button
+                variant="outline"
+                size="small"
+                disabled={disabled}
+                aria-label={ariaLabel}
+                leftIcon={
+                  <Refresh02VrIcon size={16} className={cn(on ? 'text-ods-accent' : 'text-ods-text-secondary')} />
+                }
+                rightIcon={
+                  <Chevron02DownIcon
+                    className={cn('h-4 w-4 transition-transform duration-fast', menuOpen && 'rotate-180')}
+                  />
+                }
+                // The small button's caption, 32px at every width (the design's control height beside the pager's
+                // arrows).
+                className={cn('h-8', className)}
+              >
+                {caption}
+              </Button>
+            </TooltipTrigger>
+          }
+        />
+        {/* The design's tooltip component: backgrounds/overlay (`bg-ods-menu`), 8px above, right edges aligned. */}
+        <TooltipContent side="top" align="end" sideOffset={8} className="bg-ods-menu">
+          {tooltip}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

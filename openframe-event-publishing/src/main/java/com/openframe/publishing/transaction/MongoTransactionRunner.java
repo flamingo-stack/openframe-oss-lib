@@ -5,6 +5,8 @@ import com.mongodb.MongoException;
 import com.mongodb.MongoWriteException;
 import com.mongodb.ReadPreference;
 import com.mongodb.TransactionOptions;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -14,11 +16,13 @@ import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.MongoTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.UndeclaredThrowableException;
 
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class MongoTransactionRunner {
 
     private static final int WRITE_CONFLICT_CODE = 112;
@@ -30,10 +34,6 @@ public class MongoTransactionRunner {
         this(transactionTemplate(mongoDatabaseFactory));
     }
 
-    MongoTransactionRunner(TransactionOperations transactionOperations) {
-        this.transactionOperations = transactionOperations;
-    }
-
     // Not a bean: a registered MongoTransactionManager would turn every dormant @Transactional into a real transaction.
     private static TransactionOperations transactionTemplate(MongoDatabaseFactory mongoDatabaseFactory) {
         TransactionOptions options = TransactionOptions.builder()
@@ -43,6 +43,13 @@ public class MongoTransactionRunner {
         TransactionTemplate template = new TransactionTemplate(manager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         return template;
+    }
+
+    public static void requireActiveTransaction() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("An active transaction with synchronization is required");
+        }
     }
 
     // No retry here: a save already increased the version in the object, so running it again would overwrite the other write.

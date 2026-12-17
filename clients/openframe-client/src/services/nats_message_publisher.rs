@@ -1,5 +1,6 @@
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use anyhow::{Context, Result};
+use async_nats::connection::State;
 use serde::Serialize;
 
 #[derive(Clone)]
@@ -12,6 +13,13 @@ impl NatsMessagePublisher {
         Self {
             nats_connection_manager,
         }
+    }
+
+    pub async fn connected(&self) -> bool {
+        self.nats_connection_manager
+            .get_client()
+            .await
+            .is_ok_and(|client| client.connection_state() == State::Connected)
     }
 
     pub async fn publish<T: Serialize>(&self, subject: &str, payload: T) -> Result<()> {
@@ -59,7 +67,7 @@ impl NatsMessagePublisher {
 
     pub async fn max_payload(&self) -> Option<usize> {
         let client = self.nats_connection_manager.get_client().await.ok()?;
-        Some(client.server_info().max_payload)
+        client.try_server_info().map(|info| info.max_payload)
     }
 }
 
@@ -84,3 +92,7 @@ impl crate::services::result_store::ResultPublisher for NatsMessagePublisher {
         NatsMessagePublisher::max_payload(self)
     }
 }
+
+#[cfg(test)]
+#[path = "nats_message_publisher_tests.rs"]
+mod tests;

@@ -40,6 +40,13 @@ function gridRows(container: HTMLElement): string[] {
   return gridBodyMarkup(container).split('group/gridrow').slice(1);
 }
 
+/** One column's cell of a row (from `gridRows`), as markup: from its `data-grid-col` to the next cell's. */
+function gridCell(row: string, columnId: string): string {
+  const start = row.indexOf(`data-grid-col="${columnId}"`);
+  const end = row.indexOf('data-grid-col=', start + 1);
+  return start < 0 ? '' : row.slice(start, end < 0 ? undefined : end);
+}
+
 /**
  * A cell of a subject and its detail (`DataTable.Cell` with `secondary`), as markup: the subject closes the cell's
  * first line and the detail is the second line under it.
@@ -262,6 +269,18 @@ describe('the Scripts tables, grid layout', () => {
       const [first, second] = gridRows(container);
       expect(first).toMatch(/data-part="tag"[\s\S]*Success/i);
       expect(second).toMatch(/data-part="tag"[\s\S]*Failed/i);
+    });
+
+    it('draws a failed run’s reason beside its tag, as a value, and nothing beside a run that has none', () => {
+      const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
+      const [succeeded, failed] = gridRows(container).map(row => gridCell(row, EXECUTION_COLUMNS.status.id));
+      // The tag keeps the status the filter offers; the reason follows it in the primary tone.
+      expect(failed).toMatch(
+        /data-part="tag"[\s\S]*>Failed<[\s\S]*data-part="reason"[\s\S]*text-ods-text-primary[^>]*>Not delivered</,
+      );
+      expect(failed).not.toContain('text-ods-text-secondary');
+      expect(succeeded).toMatch(/data-part="tag"[\s\S]*Success/i);
+      expect(succeeded).not.toContain('data-part="reason"');
     });
 
     it('draws who it ran for on one line: the chip only for a run a person did not start', () => {

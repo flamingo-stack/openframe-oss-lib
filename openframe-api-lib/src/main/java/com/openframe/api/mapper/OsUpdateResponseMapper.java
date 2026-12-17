@@ -1,19 +1,26 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReason;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -31,6 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static java.util.Objects.requireNonNullElse;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Component
@@ -39,8 +47,9 @@ public class OsUpdateResponseMapper {
 
     private static final String KB_ARTICLE_URL = "https://support.microsoft.com/help/";
     private static final Pattern KB_ARTICLE_ID = Pattern.compile("(?i)(?:KB)?(\\d+)");
-    private static final Set<OsUpdateDeviceStatus> PENDING_STATUSES = EnumSet.of(
-            OsUpdateDeviceStatus.NOT_INSTALLED, OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING);
+    private static final Set<OsUpdateOnDeviceStatus> PENDING_STATUSES = EnumSet.of(
+            OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.INSTALLING, OsUpdateOnDeviceStatus.FAILED,
+            OsUpdateOnDeviceStatus.RESTART_PENDING);
 
     public OsUpdateResponse toResponse(OsUpdate osUpdate, String cursor) {
         List<String> kbArticleIds = requireNonNullElse(osUpdate.getKbArticleIds(), List.of());
@@ -66,6 +75,7 @@ public class OsUpdateResponseMapper {
                 .exploited(osUpdate.getExploited())
                 .enrichedAt(osUpdate.getEnrichedAt())
                 .firstSeenAt(osUpdate.getFirstSeenAt())
+                .skippedAt(osUpdate.getSkippedAt())
                 .cursor(cursor)
                 .build();
     }
@@ -98,30 +108,109 @@ public class OsUpdateResponseMapper {
     }
 
     // lastScanAt null = the device has no OS state or never scanned.
-    public OsUpdateDeviceResponse toDeviceResponse(OsUpdateDevice osUpdateDevice, Instant lastScanAt, String cursor) {
-        return OsUpdateDeviceResponse.builder()
-                .machineId(osUpdateDevice.getMachineId())
-                .status(osUpdateDevice.getStatus())
-                .pendingSince(osUpdateDevice.getPendingSince())
-                .installedAt(osUpdateDevice.getInstalledAt())
-                .lastInstallFailedAt(osUpdateDevice.getLastInstallFailedAt())
-                .lastInstallErrorCode(osUpdateDevice.getLastInstallErrorCode())
+    public OsUpdateOnDeviceResponse toDeviceResponse(OsUpdateOnDevice osUpdateOnDevice, Instant lastScanAt, String cursor) {
+        return OsUpdateOnDeviceResponse.builder()
+                .machineId(osUpdateOnDevice.getMachineId())
+                .status(osUpdateOnDevice.getStatus())
+                .pendingSince(osUpdateOnDevice.getPendingSince())
+                .installedAt(osUpdateOnDevice.getInstalledAt())
+                .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
+                .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
                 .lastScanAt(lastScanAt)
                 .cursor(cursor)
                 .build();
     }
 
+    // osUpdateResponse null = the updates of the tenant do not have it. The title is the name of the tenant's
+    // update, else the one the install history of the device gives.
+    public DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateOnDevice osUpdateOnDevice,
+                                                         OsUpdateResponse osUpdateResponse, String historyTitle) {
+        String displayName = osUpdateResponse == null ? null : osUpdateResponse.getDisplayName();
+        String title = isBlank(displayName) ? historyTitle : displayName;
+        return DeviceOsUpdateResponse.builder()
+                .machineId(osUpdateOnDevice.getMachineId())
+                .identifier(osUpdateOnDevice.getIdentifier())
+                .osUpdate(osUpdateResponse)
+                .title(title)
+                .status(osUpdateOnDevice.getStatus())
+                .pendingSince(osUpdateOnDevice.getPendingSince())
+                .installedAt(osUpdateOnDevice.getInstalledAt())
+                .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
+                .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
+                .build();
+    }
+
+    public OsUpdateStabilityResponse toStabilityResponse(OsUpdateStability stability) {
+        List<OsUpdateStabilityResponse.Reason> reasons = stability.getReasons().stream()
+                .map(OsUpdateResponseMapper::toStabilityReason)
+                .toList();
+        return OsUpdateStabilityResponse.builder()
+                .installedAt(stability.getInstalledAt())
+                .installedTogether(stability.getInstalledTogether())
+                .bootedAt(stability.getBootedAt())
+                .status(stability.getStatus())
+                .score(stability.getScore())
+                .reasons(reasons)
+                .onlineHours(stability.getOnlineHours())
+                .closesAt(stability.getClosesAt())
+                .windowsIndexBefore(stability.getWindowsIndexBefore())
+                .windowsIndexAfter(stability.getWindowsIndexAfter())
+                .build();
+    }
+
+    private static OsUpdateStabilityResponse.Reason toStabilityReason(OsUpdateStabilityReason reason) {
+        return OsUpdateStabilityResponse.Reason.builder()
+                .type(reason.getType())
+                .afterInstall(reason.getAfterInstall())
+                .expected(reason.getExpected())
+                .firstDay(reason.getFirstDay())
+                .penalty(reason.getPenalty())
+                .programs(reason.getPrograms())
+                .build();
+    }
+
+    public OsUpdateInstallRequestResponse toInstallRequestResponse(String requestId, int deviceCount,
+                                                                   Instant createdAt) {
+        return OsUpdateInstallRequestResponse.builder()
+                .id(requestId)
+                .deviceCount(deviceCount)
+                .createdAt(createdAt)
+                .build();
+    }
+
+    // osUpdateResponse null = the updates of the tenant do not have it.
+    public OsUpdateInstallPreviewUpdateResponse toInstallPreviewUpdateResponse(String identifier,
+                                                                               OsUpdateResponse osUpdateResponse,
+                                                                               int deviceCount) {
+        return OsUpdateInstallPreviewUpdateResponse.builder()
+                .identifier(identifier)
+                .osUpdate(osUpdateResponse)
+                .deviceCount(deviceCount)
+                .build();
+    }
+
+    // The devices that are not online are offline: a device that never sent a heartbeat too.
+    public OsUpdateInstallPreviewResponse toInstallPreviewResponse(List<OsUpdateInstallPreviewUpdateResponse> updates,
+                                                                   int deviceCount, int onlineDeviceCount) {
+        return OsUpdateInstallPreviewResponse.builder()
+                .updates(updates)
+                .deviceCount(deviceCount)
+                .onlineDeviceCount(onlineDeviceCount)
+                .offlineDeviceCount(deviceCount - onlineDeviceCount)
+                .build();
+    }
+
     // Every status, the ones no device has too. filteredCount = the devices in the statuses of the filter.
-    public OsUpdateDeviceFilters toOsUpdateDeviceFilters(List<OsUpdateDeviceStatusCount> statusCounts,
+    public OsUpdateDeviceFilters toOsUpdateDeviceFilters(List<OsUpdateOnDeviceStatusCount> statusCounts,
                                                          OsUpdateDeviceFilter osUpdateDeviceFilter,
                                                          long notManageableDeviceCount) {
-        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = toDeviceCountByStatus(statusCounts);
-        List<OsUpdateFilterOption> statuses = Arrays.stream(OsUpdateDeviceStatus.values())
+        Map<OsUpdateOnDeviceStatus, Long> deviceCountByStatus = toDeviceCountByStatus(statusCounts);
+        List<OsUpdateFilterOption> statuses = Arrays.stream(OsUpdateOnDeviceStatus.values())
                 .map(status -> toFilterOption(status.name(), deviceCountByStatus.get(status)))
                 .toList();
-        List<OsUpdateDeviceStatus> requestedStatuses = osUpdateDeviceFilter.getStatuses();
-        List<OsUpdateDeviceStatus> filteredStatuses = isEmpty(requestedStatuses)
-                ? Arrays.asList(OsUpdateDeviceStatus.values())
+        List<OsUpdateOnDeviceStatus> requestedStatuses = osUpdateDeviceFilter.getStatuses();
+        List<OsUpdateOnDeviceStatus> filteredStatuses = isEmpty(requestedStatuses)
+                ? Arrays.asList(OsUpdateOnDeviceStatus.values())
                 : requestedStatuses;
         long filteredDeviceCount = filteredStatuses.stream()
                 .distinct()
@@ -135,13 +224,13 @@ public class OsUpdateResponseMapper {
     }
 
     // The status counts of one update. Pending = every status but INSTALLED.
-    public OsUpdateDeviceCounts toOsUpdateDeviceCounts(List<OsUpdateDeviceStatusCount> statusCounts) {
-        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = toDeviceCountByStatus(statusCounts);
+    public OsUpdateDeviceCounts toOsUpdateDeviceCounts(List<OsUpdateOnDeviceStatusCount> statusCounts) {
+        Map<OsUpdateOnDeviceStatus, Long> deviceCountByStatus = toDeviceCountByStatus(statusCounts);
         long pendingDevices = PENDING_STATUSES.stream()
                 .mapToLong(status -> deviceCountByStatus.getOrDefault(status, 0L))
                 .sum();
-        long installedDevices = deviceCountByStatus.getOrDefault(OsUpdateDeviceStatus.INSTALLED, 0L);
-        long failedDevices = deviceCountByStatus.getOrDefault(OsUpdateDeviceStatus.FAILED, 0L);
+        long installedDevices = deviceCountByStatus.getOrDefault(OsUpdateOnDeviceStatus.INSTALLED, 0L);
+        long failedDevices = deviceCountByStatus.getOrDefault(OsUpdateOnDeviceStatus.FAILED, 0L);
         int pendingDeviceCount = Math.toIntExact(pendingDevices);
         int installedDeviceCount = Math.toIntExact(installedDevices);
         int failedDeviceCount = Math.toIntExact(failedDevices);
@@ -152,9 +241,9 @@ public class OsUpdateResponseMapper {
                 .build();
     }
 
-    private static Map<OsUpdateDeviceStatus, Long> toDeviceCountByStatus(
-            List<OsUpdateDeviceStatusCount> statusCounts) {
-        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = new EnumMap<>(OsUpdateDeviceStatus.class);
+    private static Map<OsUpdateOnDeviceStatus, Long> toDeviceCountByStatus(
+            List<OsUpdateOnDeviceStatusCount> statusCounts) {
+        Map<OsUpdateOnDeviceStatus, Long> deviceCountByStatus = new EnumMap<>(OsUpdateOnDeviceStatus.class);
         statusCounts.forEach(
                 statusCount -> deviceCountByStatus.put(statusCount.getStatus(), statusCount.getDeviceCount()));
         return deviceCountByStatus;

@@ -35,8 +35,8 @@ public class Touchpoint {
     private String eventId;
 
     /**
-     * A partner code in the link ({@code ?ref=acme}). Marketing gives each partner a code; a matching code makes
-     * the channel {@code partner}.
+     * The last code the person came with ({@code ?ref=acme}); the sites keep it for 90 days. Marketing gives each
+     * partner a code; a matching code gives that partner the credit, whatever the channel is.
      */
     private String ref;
 

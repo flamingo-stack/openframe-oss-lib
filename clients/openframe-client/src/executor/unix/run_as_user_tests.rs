@@ -1,5 +1,5 @@
 use super::*;
-use crate::executor::{execute_script, Privilege, ScriptParams};
+use crate::executor::{execute_script, AgentFailure, ExecResult, Privilege, ScriptParams};
 
 fn params<'a>(code: &'a str, privilege: Privilege) -> ScriptParams<'a> {
     ScriptParams {
@@ -37,6 +37,17 @@ async fn user_privilege_runs_or_hard_fails() {
         r.retcode
     );
     assert!(!r.timed_out);
+}
+
+#[test]
+fn no_console_user_is_no_user_session() {
+    let Err(e) = run_as_console_user(None) else {
+        panic!("a USER-privilege script must not run without a console user");
+    };
+    assert_eq!(
+        ExecResult::not_launched(e).agent_failure,
+        Some(AgentFailure::NoUserSession)
+    );
 }
 
 #[tokio::test]

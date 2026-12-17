@@ -22,8 +22,6 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.CollectionUtils;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -87,7 +85,11 @@ public class AuditedMethodRunner {
 
     public void run(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                     Runnable work) {
-        run(AuditCall.of(action, targetType, targetId, details), () -> {
+        runWithoutResult(AuditCall.of(action, targetType, targetId, details), work);
+    }
+
+    public void runWithoutResult(AuditCall auditCall, Runnable work) {
+        run(auditCall, () -> {
             work.run();
             return null;
         });
@@ -112,7 +114,7 @@ public class AuditedMethodRunner {
         List<AuditTarget<?>> rereadCandidates = before == null ? candidates : List.of(before.target());
         AuditContext context = tryGet("context", auditCall, recorder::context);
         String eventId = UlidCreator.getUlid().toString();
-        AuditContext declared = context == null ? null : context.withParentEventId(eventId);
+        AuditContext declared = context == null ? null : context.withParent(eventId);
         writer.trackChildrenOf(eventId);
         String systemJobKey = recorder.systemJobKey();
         R result;
@@ -150,9 +152,12 @@ public class AuditedMethodRunner {
                 ? targetIdBeforeCall
                 : tryGet("target id", auditCall, () -> auditCall.targetIdFromResult().apply(result));
         Map<String, Object> details = detailsOf(auditCall, result);
-        String readKey = succeeded && auditCall.action().getKind() == AuditKind.SENSITIVE_READ && targetId != null
+        boolean repeatableRead = auditCall.action().getKind() == AuditKind.SENSITIVE_READ
+                && !auditCall.recordsEveryRead()
+                && (targetId != null || auditCall.oncePerHourWithoutTarget());
+        String readKey = succeeded && repeatableRead
                 ? tryGet("read key", auditCall, () -> sensitiveReadKeyOf(auditCall, context, targetId, details)) : null;
-        if (readKey != null && !hasChildren && isSensitiveReadRecorded(readKey)) {
+        if (readKey != null && !hasChildren && recorder.isReadRecorded(readKey)) {
             return result;
         }
         LoadedTarget after = read(auditCall, rereadCandidates, targetId);
@@ -168,7 +173,7 @@ public class AuditedMethodRunner {
         boolean stored = record(auditCall, withActorOf(auditCall, context, result), () ->
                 entry(auditCall, targetId, latest, before, changes, details, result, outcome).id(eventId).build());
         if (stored && readKey != null) {
-            markSensitiveReadRecorded(readKey);
+            recorder.markReadRecorded(readKey);
         }
         List<AuditAction> childActions = tryGet("child events", auditCall,
                 () -> childActionsToRecord(auditCall, compares, before, after, outcome));
@@ -304,23 +309,10 @@ public class AuditedMethodRunner {
 
     private static String sensitiveReadKeyOf(AuditCall auditCall, AuditContext context, String targetId,
                                              Map<String, Object> details) {
-        String storedDetails = details == null ? "" : new Document(new TreeMap<>(details)).toJson();
+        String storedDetails = targetId == null || details == null ? "" : new Document(new TreeMap<>(details)).toJson();
         String actor = context == null ? "" : context.actor().identity();
         return String.join(":", READ_RECORDED, auditCall.action().getName(), String.valueOf(auditCall.targetType()),
                 targetId, actor, storedDetails);
-    }
-
-    private static boolean isSensitiveReadRecorded(String readKey) {
-        RequestAttributes request = RequestContextHolder.getRequestAttributes();
-        return request != null && request.getAttribute(readKey, RequestAttributes.SCOPE_REQUEST) != null;
-    }
-
-    private static void markSensitiveReadRecorded(String readKey) {
-        RequestAttributes request = RequestContextHolder.getRequestAttributes();
-        if (request == null) {
-            return;
-        }
-        request.setAttribute(readKey, Boolean.TRUE, RequestAttributes.SCOPE_REQUEST);
     }
 
     private boolean record(AuditCall auditCall, AuditContext context, Supplier<AuditEntry> entry) {
@@ -334,8 +326,8 @@ public class AuditedMethodRunner {
 
     private boolean storeFailure(AuditCall auditCall, ActionOutcome failed, Throwable failure, String systemJobKey,
                                  AuditContext context, Supplier<AuditEntry> entry) {
-        boolean oncePerMinute = failed.outcome() == AuditOutcome.REFUSED && auditCall.repeatedRefusalKey() != null;
-        BooleanSupplier store = oncePerMinute
+        boolean repeatedRefusal = failed.outcome() == AuditOutcome.REFUSED && auditCall.repeatedRefusalKey() != null;
+        BooleanSupplier store = repeatedRefusal
                 ? () -> recordOnce(auditCall, context, entry, failure)
                 : () -> record(auditCall, context, entry);
         return systemJobKey == null

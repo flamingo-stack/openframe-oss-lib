@@ -18,8 +18,9 @@ import {
   type GridColumn,
   type GridLayoutOptions,
 } from '../components/ui/data-table/data-table-grid';
+import { DATA_TABLE_ROW_FRAME_CLASS } from '../components/ui/data-table/data-table-row-classes';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
-import { LoadingScope } from '../components/ui/loading-scope';
+import { LoadingWhen } from '../components/ui/loading-scope';
 
 /**
  * The grid layout (`<DataTable layout="grid">`). jsdom has no layout, so what is locked here is the structure and the
@@ -316,13 +317,22 @@ describe('DataTable grid layout', () => {
   it('draws every grid cell 48px high and the plain text cell on one line', () => {
     const { container } = render(<Grid />);
     const gridBody = gridBodyMarkup(container);
-    const cellBoxes = [...gridBody.matchAll(/class="(flex h-12 items-center border-b border-ods-border[^"]*)"/g)].map(
-      match => match[1],
-    );
+    const cellBoxes = [
+      ...gridBody.matchAll(/class="(isolate flex h-12 items-center border-b border-ods-border[^"]*)"/g),
+    ].map(match => match[1]);
     // 3 rows x (select, name, owner, more).
     expect(cellBoxes).toHaveLength(12);
     // A string cell (the owner column's grid form) is the default one-line text.
     expect(screen.getByText('grid:Ada').className).toContain('truncate');
+  });
+
+  it('keeps what a cell draws inside the cell: every cell is its own stacking context', () => {
+    // An input at `z-10` in a scrolling cell painted over the pinned column (`z-[1]`). Each cell isolates its content.
+    const { container } = render(<Grid />);
+    const cells = [...gridBodyMarkup(container).matchAll(/class="([^"]*\bh-12 items-center[^"]*)"/g)].map(m => m[1]);
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell.split(' ')).toContain('isolate');
+    expect(DATA_TABLE_ROW_FRAME_CLASS.split(' ')).toContain('isolate');
   });
 
   it('keeps every row 48px high when a column has two-line cells', () => {
@@ -490,9 +500,9 @@ describe('DataTable grid layout', () => {
 
   it('names no column in a page loading scope either, with no loading prop of its own', () => {
     const { container } = render(
-      <LoadingScope bare>
+      <LoadingWhen loading>
         <Grid />
-      </LoadingScope>,
+      </LoadingWhen>,
     );
     expect(gridHeaderMarkup(container).match(/data-grid-header-loading/g)).toHaveLength(2);
   });

@@ -116,7 +116,7 @@ describe('TrustCenterPage', () => {
     for (const lead of Object.values(TRUST_SECTION_LEADS)) expect(html).toContain(lead);
     expect(html).toContain('Security questions');
     expect(html).not.toContain('Checking monitoring status');
-    expect(html).toMatch(/bg-ods-skeleton/);
+    expect(html).toMatch(/(?<![\w-])ods-skeleton(?![\w-])/);
   });
 
   it('does not fetch when initialData is given', () => {

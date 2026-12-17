@@ -173,6 +173,10 @@ export interface TicketsCacheSlot {
  * Distinct from `HUBSPOT_DISCONNECTED` (whole-system) and
  * `TICKET_NOT_FOUND` (terminal-row) — the reply codes are per-attempt
  * + retryable except for `HUBSPOT_404_THREAD`.
+ *
+ * `HUBSPOT_UPDATE_AFTER_REPLY_FAILED`: the message (a reply, or a close's
+ * resolution note) was posted, then the status change failed. Asking again
+ * posts the message twice, so the note is not kept for a retry.
  */
 export type TicketActionErrorCode =
   | 'PROPOSAL_NOT_CLAIMABLE'
@@ -185,7 +189,21 @@ export type TicketActionErrorCode =
   | 'HUBSPOT_400_VALIDATION'
   | 'HUBSPOT_404_THREAD'
   | 'HUBSPOT_REPLY_UNKNOWN'
+  | 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED'
   | 'UNKNOWN';
+
+/**
+ * What a close did, for the dialog that holds the resolution note.
+ * `noteSent` is true only when the note is known to be in the conversation
+ * (the close went through with one, or support answered
+ * `HUBSPOT_UPDATE_AFTER_REPLY_FAILED`); false means not posted OR not known,
+ * so a host must not resend a note on `false` without the person seeing the
+ * conversation first.
+ */
+export interface TicketCloseResult {
+  closed: boolean;
+  noteSent: boolean;
+}
 
 export interface MappedTicketActionError {
   code: TicketActionErrorCode;
@@ -313,5 +331,20 @@ export const TOAST_COPY = {
   reopen_success: { title: 'Ticket reopened' },
   comment_success: { title: 'Comment added' },
   attach_success: { title: 'Files attached' },
-  // Failure variants are constructed dynamically from MappedTicketActionError.
+  /** Failure toast descriptions for an answer that is not the support
+   *  backend's own: an error from in front of it (load balancer, WAF,
+   *  gateway) or a request that got no answer at all. The title stays
+   *  "Could not <action>". Open and reply never claim the request failed: a
+   *  gateway timeout can arrive after the ticket was created, and a blind
+   *  retry would duplicate it. A status change alone is safe to retry; a
+   *  close with a resolution note posts the note before the status change,
+   *  so it gets the reply copy (CU-17tkuw6edpq). Copy agreed by the PM on
+   *  CU-17tkuw6e7ex. */
+  unconfirmed: {
+    open: 'It may have gone through. Check your tickets before retrying. If it fails again, remove code or commands from the text.',
+    reply:
+      'It may have gone through. Check the conversation before retrying. If it fails again, remove code or commands from the text.',
+    status: 'Support is unreachable right now. Try again in a moment.',
+  },
+  // Other failure variants are constructed dynamically from MappedTicketActionError.
 } as const;

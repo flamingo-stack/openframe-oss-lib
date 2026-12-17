@@ -53,6 +53,12 @@ export interface DeviceRow extends DeviceNameSource {
    * threshold is the server's: never derive this from a version string here.
    */
   clientOutdated?: boolean;
+  /**
+   * The device's MDM status (`Machine.mdm.status`), as the server derives it from enrollment, lock and wipe. A lock
+   * or a wipe, sent or done (`DEVICE_MDM_MARK_STATUS`), draws a mark after the name in the lifecycle display; any
+   * other value, or none, draws nothing.
+   */
+  mdmStatus?: string | null;
 }
 
 export interface DeviceFilterValue {

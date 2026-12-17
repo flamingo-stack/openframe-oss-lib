@@ -72,6 +72,15 @@ node node_modules/@flamingo-stack/openframe-frontend-core/dist/build/next-styles
   --input src/app/globals.css --config tailwind.config.ts --budget 31500
 ```
 
+Under `next-styles build` (per-route sheets, `RouteStyles`), Next still writes the root stylesheet's base (fonts,
+tokens, preflight) into every page three times: a `<style>` and two copies in the page's data. Add the PostCSS plugin
+and `RouteStyles` writes the base once instead (`scripts/next-styles-postcss.cjs` says how):
+
+```js
+// postcss.config.mjs
+export default { plugins: { tailwindcss: {}, '@flamingo-stack/openframe-frontend-core/next-styles/postcss': {} } }
+```
+
 ## Package Exports
 
 | Export Path | Description |
@@ -88,6 +97,7 @@ node node_modules/@flamingo-stack/openframe-frontend-core/dist/build/next-styles
 | `./styles` | CSS styles and ODS design tokens |
 | `./style-sources` | Tailwind `content` for an app: the files its routes import (`appStyleSources`) |
 | `./next-styles` | The stylesheet inside each page's HTML (`withInlineStyles`) and its size gate (`measureStylesheet`, `budget` command) |
+| `./next-styles/postcss` | PostCSS plugin: under `next-styles build`, the root stylesheet's base reaches each page once, through `RouteStyles` |
 | `./nats` | NATS WebSocket utilities |
 | `./fonts` | Font configuration |
 

@@ -54,6 +54,11 @@
         </dependency>
 
         <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
             <optional>true</optional>
@@ -78,7 +83,9 @@
             <artifactId>spring-aspects</artifactId>
         </dependency>
 
-        <!-- Google Cloud Storage for presigned URLs -->
+        <!-- Google Cloud Storage for presigned URLs.
+             The root pom pins google-auth-library (google-auth-library.version), to a newer version than this asks
+             for: when bumping this, check that it does not ask for a newer one still. -->
         <dependency>
             <groupId>com.google.cloud</groupId>
             <artifactId>google-cloud-storage</artifactId>

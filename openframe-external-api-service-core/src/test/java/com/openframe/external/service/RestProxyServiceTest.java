@@ -77,8 +77,7 @@ class RestProxyServiceTest {
     @Mock
     private ToolUrlService toolUrlService;
 
-    @Mock
-    private FleetProxyGuard fleetProxyGuard;
+    private final ToolProxyPolicies toolProxyPolicies = new ToolProxyPolicies(Map.of(), (toolId, method, toolPath) -> Map.of());
 
     private RestProxyService service;
 
@@ -88,7 +87,7 @@ class RestProxyServiceTest {
     @BeforeEach
     void createService() {
         CloseableHttpClient httpClient = new ToolProxyHttpClientConfig().toolProxyHttpClient();
-        service = new RestProxyService(toolRepository, proxyUrlResolver, toolUrlService, fleetProxyGuard, httpClient);
+        service = new RestProxyService(toolRepository, proxyUrlResolver, toolUrlService, toolProxyPolicies, httpClient, PassThroughAudit.runner());
     }
 
     @AfterEach
@@ -449,7 +448,7 @@ class RestProxyServiceTest {
         environment.setActiveProfiles("test");
         ProxyUrlResolver resolver = new ProxyUrlResolver(environment);
         CloseableHttpClient httpClient = new ToolProxyHttpClientConfig().toolProxyHttpClient();
-        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), fleetProxyGuard, httpClient);
+        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), toolProxyPolicies, httpClient, PassThroughAudit.runner());
     }
 
     private void startUpstream(int status, String responseBody) throws IOException {

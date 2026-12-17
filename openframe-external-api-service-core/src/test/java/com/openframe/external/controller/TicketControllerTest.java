@@ -14,7 +14,9 @@ import com.openframe.api.dto.ticket.TicketStatusDefinitionCount;
 import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.exception.ticket.InvalidTicketTransitionException;
+import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
+import com.openframe.api.exception.ticket.TicketRequesterRefusedException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -31,6 +33,8 @@ import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketNote;
+import com.openframe.data.document.ticket.TicketCreationSource;
+import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.external.dto.ticket.TicketResponse;
@@ -39,10 +43,13 @@ import com.openframe.external.security.ApiKeyPrincipalResolver;
 import com.openframe.external.service.TicketReadService;
 import com.openframe.external.support.ExternalApiMockMvc;
 import com.openframe.security.authentication.AuthPrincipal;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -51,6 +58,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.Instant;
@@ -60,8 +68,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 import static com.openframe.external.support.ExternalApiMockMvc.USER_ID;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -425,6 +435,7 @@ class TicketControllerTest {
                 .organizationId("org-1")
                 .assigneeId("user-2")
                 .tagIds(List.of("tag-1", "tag-2"))
+                .creationSource(TicketCreationSource.API)
                 .build(), input.getValue());
     }
 
@@ -440,7 +451,8 @@ class TicketControllerTest {
 
         ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
         verify(ticketService).createTicket(same(principal), input.capture());
-        assertEquals(CreateTicketInput.builder().title("T".repeat(255)).build(), input.getValue());
+        assertEquals(CreateTicketInput.builder().title("T".repeat(255)).creationSource(TicketCreationSource.API).build(),
+                input.getValue());
     }
 
     @Test
@@ -510,6 +522,75 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 
         verifyNoInteractions(ticketService);
+    }
+
+    @Test
+    void create_withARequester_idReachesTheDomain() throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
+
+        // execution
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "ok", "requesterId", "profile-1")))
+                .andExpect(status().isCreated());
+
+        // verifications
+        verify(ticketService).createTicket(same(principal), input.capture());
+        assertEquals("profile-1", input.getValue().getRequesterId());
+    }
+
+    @Test
+    void update_withARequester_idReachesTheDomain() throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        ArgumentCaptor<UpdateTicketInput> input = ArgumentCaptor.forClass(UpdateTicketInput.class);
+
+        // execution
+        mockMvc.perform(jsonRequest(patch(BASE + "/" + TICKET_ID), body("requesterId", "profile-1")))
+                .andExpect(status().isOk());
+
+        // verifications
+        verify(ticketService).updateTicket(same(principal), eq(TICKET_ID), input.capture());
+        assertEquals("profile-1", input.getValue().getRequesterId());
+    }
+
+    @ParameterizedTest
+    @MethodSource("requesterRefusals")
+    void create_requesterRefused_codeAndStatusOfTheRefusal(TicketRequesterRefusedException refusal, int status,
+                                                           String code) throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketService.createTicket(same(principal), any())).thenThrow(refusal);
+
+        // execution
+        ResultActions result = mockMvc.perform(
+                jsonRequest(post(BASE), body("title", "ok", "requesterId", "profile-1")));
+
+        // verifications
+        result.andExpect(status().is(status)).andExpect(jsonPath("$.code").value(code));
+    }
+
+    @Test
+    void unlinkRequester_ticketReturnedWithoutIt() throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket unlinked = ticket();
+        when(ticketService.unlinkRequesterFromTicket(same(principal), eq(TICKET_ID))).thenReturn(unlinked);
+        when(ticketReadService.toResponse(same(principal), same(unlinked))).thenReturn(ticketResponse());
+
+        // execution
+        ResultActions result = mockMvc.perform(delete(BASE + "/" + TICKET_ID + "/requester"));
+
+        // verifications
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(TICKET_ID));
+    }
+
+    private static Stream<Arguments> requesterRefusals() {
+        return Stream.of(
+                Arguments.of(TicketRequesterRefusedException.disabled(), 409, "TICKET_REQUESTER_DISABLED"),
+                Arguments.of(TicketRequesterRefusedException.notFound("profile-1"), 404, "TICKET_REQUESTER_NOT_FOUND"),
+                Arguments.of(TicketRequesterRefusedException.notEligible(), 409, "TICKET_REQUESTER_NOT_ELIGIBLE"),
+                Arguments.of(TicketRequesterRefusedException.otherCustomer(), 409, "TICKET_REQUESTER_OTHER_CUSTOMER"));
     }
 
     @Test
@@ -993,5 +1074,183 @@ class TicketControllerTest {
             throws Exception {
         return request.contentType(MediaType.APPLICATION_JSON)
                 .content(ExternalApiMockMvc.objectMapper().writeValueAsString(body));
+    }
+
+    @Test
+    void post_withExternalRef_passesToService() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket created = ticket();
+        when(ticketService.createTicket(same(principal), any())).thenReturn(created);
+        when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
+
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Printer",
+                        "externalRef", Map.of("system", "halo", "id", "48213", "url", "https://psa.example/t/48213"))))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
+        verify(ticketService).createTicket(same(principal), input.capture());
+        assertEquals(new TicketExternalRef("halo", "48213", "https://psa.example/t/48213"), input.getValue().getExternalRef());
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidExternalRefs")
+    void post_invalidRef_400(Map<String, Object> externalRef, String field) throws Exception {
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Printer", "externalRef", externalRef)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("externalRef." + field));
+
+        verifyNoInteractions(ticketService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidExternalRefs")
+    void put_invalidRef_400(Map<String, Object> externalRef, String field) throws Exception {
+        mockMvc.perform(jsonRequest(put(BASE + "/" + TICKET_ID + "/external-ref"), externalRef))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field));
+
+        verifyNoInteractions(ticketService);
+    }
+
+    static Stream<Arguments> invalidExternalRefs() {
+        return Stream.of(
+                Arguments.of(Map.of("system", "", "id", "1"), "system"),
+                Arguments.of(Map.of("id", "1"), "system"),
+                Arguments.of(Map.of("system", "s".repeat(51), "id", "1"), "system"),
+                Arguments.of(Map.of("system", "halo", "id", ""), "id"),
+                Arguments.of(Map.of("system", "halo", "id", "9".repeat(101)), "id"),
+                Arguments.of(Map.of("system", "halo", "id", "1", "url", "javascript:alert(1)"), "url"),
+                Arguments.of(Map.of("system", "halo", "id", "1", "url", "ftp://psa.example/1"), "url"));
+    }
+
+    @Test
+    void post_refAtTheLengthLimits_accepted() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket created = ticket();
+        when(ticketService.createTicket(same(principal), any())).thenReturn(created);
+        when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
+
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Printer",
+                        "externalRef", Map.of("system", "s".repeat(50), "id", "9".repeat(100), "url", "http://psa.example/1"))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void post_conflict_409_withTicketId() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketService.createTicket(same(principal), any()))
+                .thenThrow(new TicketExternalRefConflictException("t-other"));
+
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Printer",
+                        "externalRef", Map.of("system", "halo", "id", "48213"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.message").value(containsString("t-other")));
+
+        verifyNoInteractions(ticketReadService);
+    }
+
+    @Test
+    void put_externalRef_200() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket updated = ticket();
+        TicketExternalRef ref = new TicketExternalRef("halo", "48213", null);
+        when(ticketService.setExternalRef(same(principal), eq(TICKET_ID), eq(ref))).thenReturn(updated);
+        when(ticketReadService.toResponse(same(principal), same(updated))).thenReturn(ticketResponse());
+
+        mockMvc.perform(jsonRequest(put(BASE + "/" + TICKET_ID + "/external-ref"), body("system", "halo", "id", "48213")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(TICKET_ID));
+    }
+
+    @Test
+    void put_unknownTicket_404() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketService.setExternalRef(same(principal), eq("missing"), any()))
+                .thenThrow(new TicketNotFoundException("missing"));
+
+        mockMvc.perform(jsonRequest(put(BASE + "/missing/external-ref"), body("system", "halo", "id", "48213")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TICKET_NOT_FOUND"));
+    }
+
+    @Test
+    void put_heldByOther_409() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketService.setExternalRef(same(principal), eq(TICKET_ID), any()))
+                .thenThrow(new TicketExternalRefConflictException("t-other"));
+
+        mockMvc.perform(jsonRequest(put(BASE + "/" + TICKET_ID + "/external-ref"), body("system", "halo", "id", "48213")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("t-other")));
+    }
+
+    @Test
+    void delete_externalRef_200() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket cleared = ticket();
+        when(ticketService.clearExternalRef(same(principal), eq(TICKET_ID))).thenReturn(cleared);
+        when(ticketReadService.toResponse(same(principal), same(cleared))).thenReturn(ticketResponse());
+
+        mockMvc.perform(delete(BASE + "/" + TICKET_ID + "/external-ref"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(TICKET_ID));
+    }
+
+    @Test
+    void delete_unknownTicket_404() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketService.clearExternalRef(same(principal), eq("missing")))
+                .thenThrow(new TicketNotFoundException("missing"));
+
+        mockMvc.perform(delete(BASE + "/missing/external-ref"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void list_byExternalRef_passesFilter() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        stubEmptyPage(principal);
+
+        mockMvc.perform(get(BASE).param("externalSystem", "halo").param("externalId", "48213"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<TicketFilterInput> filter = ArgumentCaptor.forClass(TicketFilterInput.class);
+        verify(ticketService).getTickets(same(principal), filter.capture(), any(), any(), any());
+        assertEquals("halo", filter.getValue().getExternalSystem());
+        assertEquals("48213", filter.getValue().getExternalId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"externalSystem", "externalId"})
+    void list_onlyOneOfPair_400(String param) throws Exception {
+        mockMvc.perform(get(BASE).param(param, "x"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        verifyNoInteractions(ticketService);
+    }
+
+    @Test
+    void list_updatedFrom_passedToTheFilter() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        stubEmptyPage(principal);
+
+        mockMvc.perform(get(BASE).param("updatedFrom", "2026-12-10T12:00:00Z"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<TicketFilterInput> filter = ArgumentCaptor.forClass(TicketFilterInput.class);
+        verify(ticketService).getTickets(same(principal), filter.capture(), any(), any(), any());
+        assertEquals(Instant.parse("2026-12-10T12:00:00Z"), filter.getValue().getUpdatedFrom());
+    }
+
+    @Test
+    void list_updatedFromNotADateTime_400() throws Exception {
+        mockMvc.perform(get(BASE).param("updatedFrom", "yesterday"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(ticketService);
     }
 }

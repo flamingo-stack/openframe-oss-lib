@@ -3,7 +3,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ticketHasReceipt, ticketReceiptMessage, ticketReceiptText } from '../ticket-receipt';
+import {
+  isTechnicianCreated,
+  TICKET_CREATION_SOURCE,
+  ticketHasReceipt,
+  ticketReceiptMessage,
+  ticketReceiptText,
+} from '../ticket-receipt';
 
 const FAE = { name: 'Fae', authorType: 'fae' as const, assistantType: 'fae' as const };
 
@@ -22,11 +28,24 @@ describe('ticketReceiptText', () => {
   });
 });
 
+describe('a ticket created through the External API', () => {
+  it("opens with the technician's receipt, like a dashboard ticket", () => {
+    expect(TICKET_CREATION_SOURCE.API).toBe('API');
+    expect(ticketHasReceipt({ creationSource: 'API' })).toBe(true);
+    expect(ticketReceiptText({ creationSource: 'API', title: 'Disk full', creatorName: 'Ann' })).toBe(
+      "Ann created a ticket for an issue affecting your device. We'll keep you updated here.\n\n**Disk full**  \n(No description provided)",
+    );
+    expect(ticketReceiptText({ creationSource: 'API' })).toMatch(/^Your technician created a ticket/);
+  });
+});
+
 describe('ticketReceiptMessage', () => {
   it('only a ticket made by a form opens with one', () => {
     expect(ticketHasReceipt({ creationSource: 'FAE_FORM' })).toBe(true);
     expect(ticketHasReceipt({ creationSource: 'ADMIN_DASHBOARD' })).toBe(true);
     expect(ticketHasReceipt({ creationSource: 'EMAIL' })).toBe(false);
+    expect(TICKET_CREATION_SOURCE.EMAIL).toBe('EMAIL');
+    expect(ticketHasReceipt({ creationSource: TICKET_CREATION_SOURCE.EMAIL })).toBe(false);
     expect(ticketReceiptMessage({ id: 't', creationSource: 'EMAIL' }, FAE)).toBeNull();
     expect(ticketReceiptMessage(null, FAE)).toBeNull();
   });
@@ -44,5 +63,16 @@ describe('ticketReceiptMessage', () => {
       metadata: { createdAt: '2026-11-04T10:00:00.000Z', author: FAE },
       parts: [{ type: 'text', text: namesTheSubject }],
     });
+  });
+});
+
+describe('isTechnicianCreated', () => {
+  it("a dashboard or External API ticket is a technician's; the user's own and unknown ones are not", () => {
+    expect(isTechnicianCreated('ADMIN_DASHBOARD')).toBe(true);
+    expect(isTechnicianCreated('API')).toBe(true);
+    expect(isTechnicianCreated('FAE_FORM')).toBe(false);
+    expect(isTechnicianCreated('EMAIL')).toBe(false);
+    expect(isTechnicianCreated(null)).toBe(false);
+    expect(isTechnicianCreated(undefined)).toBe(false);
   });
 });

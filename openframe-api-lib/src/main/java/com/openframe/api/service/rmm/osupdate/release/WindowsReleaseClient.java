@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
 
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.util.List;
 
@@ -59,7 +60,8 @@ public class WindowsReleaseClient {
     private List<WindowsRelease> fetchOrEmpty() {
         try {
             return fetchWindowsReleases();
-        } catch (RestClientException | JacksonException | IllegalArgumentException | IllegalStateException failure) {
+        } catch (RestClientException | JacksonException | DateTimeException | IllegalArgumentException
+                 | IllegalStateException failure) {
             log.warn("endoflife.date Windows releases could not be read: {}", failure.getMessage());
             windowsReleaseMetrics.recordSourceFailed();
             return List.of();

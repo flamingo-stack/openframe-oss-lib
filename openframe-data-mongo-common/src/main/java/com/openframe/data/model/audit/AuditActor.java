@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditActorType.API_KEY;
 import static com.openframe.data.document.audit.AuditActorType.DEVICE;
+import static com.openframe.data.document.audit.AuditActorType.END_USER;
 import static com.openframe.data.document.audit.AuditActorType.FAE;
 import static com.openframe.data.document.audit.AuditActorType.MINGO;
 import static com.openframe.data.document.audit.AuditActorType.STAFF;
@@ -44,6 +45,10 @@ public record AuditActor(AuditActorType type, String id, @With String name, @Wit
 
     public static AuditActor fromAgent(String machineId, List<String> roles, String tenantId) {
         return new AuditActor(DEVICE, machineId, null, null, roles, tenantId, null, null);
+    }
+
+    public static AuditActor endUser(String machineId, List<String> roles, String tenantId) {
+        return new AuditActor(END_USER, machineId, null, null, roles, tenantId, null, null);
     }
 
     public static AuditActor mingo(String senderUserId) {

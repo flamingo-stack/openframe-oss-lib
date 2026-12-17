@@ -473,6 +473,7 @@ export const DrawerWithSeedData: Story = {
         onHistoryClick={() => alert('Navigate to /notifications')}
         historyHref="/notifications"
         onShowPopupsChange={v => console.log('showPopups →', v)}
+        onShowDesktopPopupsChange={v => console.log('showDesktopPopups →', v)}
         renderTile={renderApprovalTile}
       >
         <AutoOpen />

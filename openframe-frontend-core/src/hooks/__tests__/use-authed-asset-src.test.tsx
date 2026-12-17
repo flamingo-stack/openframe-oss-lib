@@ -1,8 +1,9 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { forwardRef, type ImgHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { ChatMessageRow } from '../../components/chat/chat-message-row';
 import { EntityImage } from '../../components/ui/entity-image';
+import { ImageGalleryModal } from '../../components/ui/image-gallery-modal';
 import { LoadingScope } from '../../components/ui/loading-scope';
 import { SquareAvatar } from '../../components/ui/square-avatar';
 import Image, { registerImage } from '../../embed-shims/next-image';
@@ -573,6 +574,24 @@ describe('SquareAvatar', () => {
     );
     await act(() => new Promise(resolve => setTimeout(resolve, 0)));
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('ImageGalleryModal', () => {
+  it('shows the failure while an authed picture fetch failed, and the picture once a new credential fetches it', async () => {
+    setEmbedAuthAdapter(shellAdapter);
+    credential('expired');
+    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response('', { status: 401 })));
+    render(<ImageGalleryModal images={['/images/chat/1']} isOpen onClose={vi.fn()} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+    // Handed the raw URL instead, the gallery would draw it natively here, fail it, and let go of the entry.
+    expect(screen.queryByAltText('Screenshot 1')).toBeNull();
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Failed to load image');
+
+    act(() => credential('fresh'));
+    const img = await screen.findByAltText('Screenshot 1');
+    expect(img.getAttribute('src')).toMatch(/^blob:/);
   });
 });
 

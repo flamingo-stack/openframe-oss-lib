@@ -5,6 +5,8 @@ import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.*;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -43,10 +45,6 @@ public class GraphQLDeviceMapper {
         if (input == null) {
             return DeviceFilterCriteria.builder().build();
         }
-        if (filtersByMdmState(input)) {
-            throw new IllegalArgumentException("Filtering devices by MDM or disk encryption state is not available yet");
-        }
-
         return DeviceFilterCriteria.builder()
                 .statuses(input.getStatuses())
                 .connectivity(input.getConnectivity())
@@ -58,15 +56,9 @@ public class GraphQLDeviceMapper {
                 .tagValues(input.getTagValues())
                 .directorySources(input.getDirectorySources())
                 .userLinks(input.getUserLinks())
+                .mdmStatuses(input.getMdmStatuses())
+                .diskEncryptionStates(input.getDiskEncryptionStates())
                 .build();
-    }
-
-    private static boolean filtersByMdmState(DeviceFilterInput input) {
-        return hasValues(input.getMdmStates()) || hasValues(input.getDiskEncryptionStates());
-    }
-
-    private static boolean hasValues(List<String> values) {
-        return values != null && !values.isEmpty();
     }
 
     public DeviceFilterCriteria toDeviceFilterCriteria(DeviceFilterInput input,
@@ -74,6 +66,21 @@ public class GraphQLDeviceMapper {
         DeviceFilterCriteria criteria = toDeviceFilterCriteria(input);
         criteria.setManageableByPackageManagers(manageableByPackageManagers);
         return criteria;
+    }
+
+    // Null = Add All Devices is not asked for.
+    public OsUpdatePolicyAllAssignableDevicesCriteria toOsUpdatePolicyAllAssignableDevicesCriteria(
+            OsUpdatePolicyAllAssignableDevicesInput osUpdatePolicyAllAssignableDevicesInput) {
+        if (osUpdatePolicyAllAssignableDevicesInput == null) {
+            return null;
+        }
+        DeviceFilterInput deviceFilterInput = osUpdatePolicyAllAssignableDevicesInput.getFilter();
+        DeviceFilterCriteria deviceFilterCriteria = toDeviceFilterCriteria(deviceFilterInput);
+        String search = osUpdatePolicyAllAssignableDevicesInput.getSearch();
+        return OsUpdatePolicyAllAssignableDevicesCriteria.builder()
+                .deviceFilterCriteria(deviceFilterCriteria)
+                .search(search)
+                .build();
     }
 
     public MachinePackageManagersResponse toPackageManagers(Machine machine) {

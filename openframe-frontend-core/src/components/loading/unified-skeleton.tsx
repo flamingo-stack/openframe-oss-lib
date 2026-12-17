@@ -160,7 +160,8 @@ export function TextLineSkeleton({ type, lines = 1, as = 'div', width, className
   const heightClass = (TEXT_LINES_HEIGHT as Record<number, string>)[lines];
   // A run of separate lines, like the text it stands for: each line is one line-height row holding a bar narrower
   // than the row (the gap between bars is the leading), and a paragraph's last line is shorter. The box is exactly
-  // `lines` line heights, so the loaded text takes its place without moving the page.
+  // `lines` line heights, so the loaded text takes its place without moving the page. A bar is the bare surface: the
+  // box is already hidden from assistive technology, and a loading page draws hundreds of these.
   return (
     <Tag
       aria-hidden="true"
@@ -169,9 +170,12 @@ export function TextLineSkeleton({ type, lines = 1, as = 'div', width, className
     >
       {Array.from({ length: lines }, (_, index) => (
         <Tag key={index} className="flex h-[1lh] items-center">
-          <UnifiedSkeleton
-            as={as}
-            className={cn('block h-[0.7lh] rounded', lines > 1 && index === lines - 1 ? 'w-3/5' : 'w-full')}
+          <Tag
+            className={cn(
+              SKELETON_SURFACE_CLASS,
+              'block h-[0.7lh] rounded',
+              lines > 1 && index === lines - 1 ? 'w-3/5' : 'w-full',
+            )}
           />
         </Tag>
       ))}

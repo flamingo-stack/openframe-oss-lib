@@ -2,6 +2,7 @@ import containerQueries from '@tailwindcss/container-queries';
 import type { Config } from 'tailwindcss';
 import tailwindcssAnimate from 'tailwindcss-animate';
 import plugin from 'tailwindcss/plugin';
+import { SKELETON_SURFACE_MARKER, SKELETON_SURFACE_UTILITIES } from './src/components/ui/skeleton-surface';
 import { LAYOUT_STEPS } from './src/styles/layout-steps';
 
 const odsTypographyPlugin = plugin(({ addUtilities }) => {
@@ -126,6 +127,22 @@ const odsContentAreaPlugin = plugin(({ addVariant }) => {
 });
 
 /**
+ * The skeleton surface as one class (`SKELETON_SURFACE_CLASS`, `components/ui/skeleton-surface.ts`): the pulse and the
+ * skeleton token, still under reduced motion, and still inside another surface (it pulses with its parent). A
+ * component, so a utility in the same class list (`bg-transparent`, `animate-none`) still wins over it.
+ */
+const odsSkeletonPlugin = plugin(({ addComponents }) => {
+  const surface = `.${SKELETON_SURFACE_MARKER}`;
+  addComponents({
+    [surface]: {
+      [`@apply ${SKELETON_SURFACE_UTILITIES}`]: {},
+      '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+    },
+    [`${surface} ${surface}`]: { animation: 'none' },
+  });
+});
+
+/**
  * Make Tailwind opacity modifiers (`bg-ods-error/10`, `hover:bg-ods-accent/90`, …)
  * actually work on var()-based ODS tokens. Without `<alpha-value>` in the color
  * definition Tailwind v3 silently generates NOTHING for `ods-*\/N` classes — the
@@ -141,6 +158,18 @@ const withAlphaSupport = (tree: ColorTree): ColorTree =>
     Object.entries(tree).map(([key, value]) => [
       key,
       typeof value === 'string' ? withAlphaValue(value) : withAlphaSupport(value),
+    ]),
+  );
+
+/**
+ * The yellow tokens (a platform's accent, its links, warnings) as TEXT: mixed with `--text-shade` of black, 0% in the
+ * dark theme and enough in the light one to be read on a white page (ods-colors.css). Fills keep the token as it is.
+ */
+const asText = (tree: ColorTree): ColorTree =>
+  Object.fromEntries(
+    Object.entries(tree).map(([key, value]) => [
+      key,
+      typeof value === 'string' ? `color-mix(in srgb, black var(--text-shade), ${value})` : asText(value),
     ]),
   );
 
@@ -380,6 +409,25 @@ const config: Config = {
           current: 'var(--ods-current)',
         }),
       },
+      textColor: {
+        ods: withAlphaSupport(
+          asText({
+            accent: {
+              DEFAULT: 'var(--color-accent-primary)',
+              hover: 'var(--color-accent-hover)',
+              active: 'var(--color-accent-active)',
+            },
+            link: { DEFAULT: 'var(--color-link)', hover: 'var(--color-link-hover)' },
+            warning: {
+              DEFAULT: 'var(--color-warning)',
+              hover: 'var(--color-warning-hover)',
+              active: 'var(--color-warning-active)',
+            },
+            'open-yellow': { DEFAULT: 'var(--ods-open-yellow-base)', hover: 'var(--ods-open-yellow-hover)' },
+            current: 'var(--ods-current)',
+          }),
+        ),
+      },
       // Aligned with the ODS responsive tokens from Figma: md tablet, lg desktop.
       screens: Object.fromEntries(CONTENT_STEPS.map(({ name, viewport }) => [name, `${viewport}px`])),
 
@@ -500,7 +548,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [tailwindcssAnimate, odsTypographyPlugin, odsContentAreaPlugin, containerQueries],
+  plugins: [tailwindcssAnimate, odsTypographyPlugin, odsContentAreaPlugin, odsSkeletonPlugin, containerQueries],
 };
 
 export default config;

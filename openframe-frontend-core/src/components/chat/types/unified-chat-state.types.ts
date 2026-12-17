@@ -403,7 +403,10 @@ export interface UnifiedChatState {
   /** The thread's tail is a context compaction still running: the composer stays locked, as for a turn. */
   isCompacting?: boolean;
 
-  /** Read the open dialog's history again (a ticket reopened elsewhere), through the same door as its first read. */
+  /**
+   * Read the open dialog's history again (a ticket reopened elsewhere), through the same door as its first read. The
+   * older pages the thread loaded above its first page stay.
+   */
   reloadHistory?: () => void;
 
   /** Delete a dialog from history. No-op (resolves) when the adapter doesn't

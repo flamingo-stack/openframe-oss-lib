@@ -1,13 +1,18 @@
 package com.openframe.gateway.service;
 
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.data.document.user.User;
+import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
+import com.openframe.data.reactive.repository.user.ReactiveUserRepository;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+
+import static org.springframework.util.StringUtils.hasText;
 
 /**
  * Clean, focused service for API key validation only
@@ -16,6 +21,7 @@ import reactor.core.publisher.Mono;
  * - Parse and validate API key format
  * - Verify API key existence and status
  * - Authenticate API key secret
+ * - Verify the key's owner is still an active user
  * - Return validation results
  *
  * Statistics are handled by ApiKeyStatsDataService for better separation of concerns
@@ -26,6 +32,7 @@ import reactor.core.publisher.Mono;
 public class ApiKeyValidationService {
 
     private final ReactiveApiKeyRepository apiKeyRepository;
+    private final ReactiveUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApiKeyStatsService apiKeyStatsService;
     
@@ -48,21 +55,7 @@ public class ApiKeyValidationService {
         }
 
         return apiKeyRepository.findById(parsed.keyId())
-                .map(apiKey -> {
-                    if (!apiKey.isActive()) {
-                        log.warn("API key is not active or expired: {}", parsed.keyId());
-                        return ApiKeyValidationResult.invalid("API key is not active or expired");
-                    }
-
-                    if (!passwordEncoder.matches(parsed.secret(), apiKey.getHashedKey())) {
-                        log.warn("Invalid secret for API key: {}", parsed.keyId());
-                        apiKeyStatsService.incrementFailed(parsed.keyId(), tenantId);
-                        return ApiKeyValidationResult.invalid("Invalid API key secret");
-                    }
-
-                    log.debug("API key validation successful for: {}", parsed.keyId());
-                    return ApiKeyValidationResult.valid(apiKey);
-                })
+                .flatMap(apiKey -> verify(apiKey, parsed, tenantId))
                 .switchIfEmpty(Mono.defer(() -> {
                     log.warn("API key not found: {}", parsed.keyId());
                     return Mono.just(ApiKeyValidationResult.invalid("API key not found"));
@@ -72,7 +65,50 @@ public class ApiKeyValidationService {
                     return Mono.just(ApiKeyValidationResult.invalid("Internal validation error"));
                 });
     }
-    
+
+    private Mono<ApiKeyValidationResult> verify(ApiKey apiKey, ParsedApiKey parsed, String tenantId) {
+        if (!apiKey.isActive()) {
+            log.warn("API key is not active or expired: {}", parsed.keyId());
+            return Mono.just(ApiKeyValidationResult.invalid("API key is not active or expired"));
+        }
+
+        if (!passwordEncoder.matches(parsed.secret(), apiKey.getHashedKey())) {
+            log.warn("Invalid secret for API key: {}", parsed.keyId());
+            apiKeyStatsService.incrementFailed(parsed.keyId(), tenantId);
+            return Mono.just(ApiKeyValidationResult.invalid("Invalid API key secret"));
+        }
+
+        return findOwner(apiKey)
+                .filter(owner -> owner.getStatus() == UserStatus.ACTIVE)
+                .map(owner -> accepted(apiKey))
+                .switchIfEmpty(Mono.fromSupplier(() -> ownerNotActive(apiKey)));
+    }
+
+    private static ApiKeyValidationResult accepted(ApiKey apiKey) {
+        log.debug("API key validation successful for: {}", apiKey.getKeyId());
+        return ApiKeyValidationResult.valid(apiKey);
+    }
+
+    private static ApiKeyValidationResult ownerNotActive(ApiKey apiKey) {
+        log.warn("Owner {} of API key {} is missing or not active", apiKey.getUserId(), apiKey.getKeyId());
+        return ApiKeyValidationResult.invalid("API key owner is not active");
+    }
+
+    /**
+     * The user who created the key. Tenant-first when the key names its tenant: the shared gateway
+     * bypasses the tenant aspect, so a bare id lookup would not be scoped. A key with no owner has
+     * none, and is rejected.
+     */
+    private Mono<User> findOwner(ApiKey apiKey) {
+        String userId = apiKey.getUserId();
+        if (!hasText(userId)) {
+            return Mono.empty();
+        }
+        return hasText(apiKey.getTenantId())
+                ? userRepository.findByTenantIdAndId(apiKey.getTenantId(), userId)
+                : userRepository.findById(userId);
+    }
+
     /**
      * Record successful request and update last used timestamp
      * 

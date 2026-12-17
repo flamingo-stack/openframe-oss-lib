@@ -55,7 +55,8 @@ class MachineOsUpdatesFlagOffIT extends BaseOsReportIngestIT {
         // verifications
         assertThat(beans).as("the same context does run a listener whose flag is on")
                 .contains("MachinePackageManagersListener");
-        assertThat(beans).doesNotContain("MachineOsUpdatesListener", "DeviceOsReportFacade");
+        assertThat(beans).doesNotContain("MachineOsUpdatesListener", "DeviceOsReportFacade",
+                "OsUpdateInstallResultListener");
     }
 
     @Test

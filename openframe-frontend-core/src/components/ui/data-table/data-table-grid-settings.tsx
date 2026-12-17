@@ -1,36 +1,26 @@
 'use client';
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
-import type { Column } from '@tanstack/react-table';
 import type React from 'react';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../../utils/cn';
 import { CheckboxCheckmarkIcon, CheckFillIcon, DraggerIcon, Settings02Icon } from '../../icons-v2-generated';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../dropdown-menu';
 import { useDataTableContext } from './data-table';
-import { gridCanHide, gridCellClass, gridCellStyle, mergeColumnOrder, type GridColumn } from './data-table-grid';
-import { GridPrefsContext, GridSettingsContext, useGridPrefs } from './data-table-grid-prefs';
+import { gridCellClass, gridCellStyle, type GridColumn } from './data-table-grid';
+import { EMPTY_GRID_PREFS, GridPrefsContext, GridSettingsContext, useGridPrefs } from './data-table-grid-prefs';
+import {
+  canHideColumn,
+  columnsResetHides,
+  dropIndex,
+  gridSettingsLayout,
+  hideColumn,
+  moveId,
+  reorderedColumns,
+  sameOrder,
+  showColumn,
+} from './data-table-grid-settings-prefs';
 import { clearColumnFilter } from './utils';
-
-/** A column's name in the settings menu: its `meta.label`, else its header when that is plain text, else its id. */
-function columnLabel(column: Column<unknown, unknown>): string {
-  const { header, meta } = column.columnDef;
-  return meta?.label ?? (typeof header === 'string' && header !== '' ? header : column.id);
-}
-
-/** Where a dragged row lands among the other rows: after every row whose middle is above the pointer. */
-export function dropIndex(middles: number[], pointerY: number): number {
-  return middles.filter(middle => middle < pointerY).length;
-}
-
-/** `ids` with one id moved to `to`. */
-export function moveId(ids: string[], id: string, to: number): string[] {
-  const next = ids.filter(other => other !== id);
-  next.splice(to, 0, id);
-  return next;
-}
-
-const sameOrder = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
 
 /**
  * The gear in the header of the table's last column (the design's `table/utility-cell`, type settings). It opens the
@@ -67,6 +57,8 @@ export function GridSettingsHeaderCell({ column }: { column: GridColumn }) {
 
 const ROW_CLASS =
   'flex min-h-10 cursor-pointer select-none items-center gap-[var(--spacing-system-xsf)] border-b border-ods-border bg-ods-bg py-[var(--spacing-system-xsf)] pl-[var(--spacing-system-mf)] pr-[var(--spacing-system-xsf)] text-ods-text-primary outline-none transition-colors last:border-b-0 data-[highlighted]:bg-ods-bg-hover';
+/** The menu's action row (Reset to default): a row like the others, drawn off while there is nothing to reset. */
+const ACTION_ROW_CLASS = `${ROW_CLASS} data-[disabled]:cursor-default data-[disabled]:text-ods-text-disabled`;
 const LABEL_CLASS = 'min-w-0 flex-1 truncate text-h4';
 const MARK_CLASS = 'flex size-5 shrink-0 items-center justify-center';
 
@@ -79,10 +71,12 @@ const keepOpen = (event: Event) => event.preventDefault();
 
 /**
  * The settings menu (the design's `table/settings-menu`): auto-refresh when the page offers it, then the columns the
- * table shows, in order, then the columns the viewer hid. A row switches its column on or off (hiding a column also
- * resets its filter); a shown column moves by its dragger, or with Alt + Arrow Up / Down. A data column with
- * `enableHiding: false` is listed and moves, but its row does not hide it. Selection and action columns are not
- * listed: they are always there.
+ * table shows, in order, then the hidden columns (the ones the viewer hid, and the ones hidden by default,
+ * `meta.defaultHidden`, not shown yet), then "Reset to default" when the table offers it (`settings.resetToDefault`).
+ * A row switches its column on or off (hiding a column also resets its filter); a shown column moves by its dragger,
+ * or with Alt + Arrow Up / Down. A data column with `enableHiding: false` is listed and moves, but its row does not
+ * hide it. Reset drops the kept layout: order, widths and visibility go back to the design. Selection and action
+ * columns are not listed: they are always there.
  */
 function GridSettingsMenu() {
   const table = useDataTableContext();
@@ -103,52 +97,39 @@ function GridSettingsMenu() {
   });
 
   const columns = table.getVisibleFlatColumns().filter(column => !column.columnDef.meta?.gridKind);
-  const labels = new Map(columns.map(column => [column.id, columnLabel(column)]));
-  const ordered = mergeColumnOrder(
-    columns.map(column => column.id),
-    prefs.order,
-  );
-  // A column the table says can never be hidden (`enableHiding: false`) is always shown, and its row cannot hide it.
-  const canHide = (id: string) => {
-    const column = table.getColumn(id);
-    return column ? gridCanHide(column) : true;
-  };
-  const hiddenIds = new Set(prefs.hidden.filter(canHide));
-  const anyShown = ordered.some(id => !hiddenIds.has(id));
-  // The same rule as the table's own layout: a stored layout that hides everything is not applied.
-  const shown = anyShown ? ordered.filter(id => !hiddenIds.has(id)) : ordered;
-  const hidden = anyShown ? ordered.filter(id => hiddenIds.has(id)) : [];
+  // What the menu lists, and where: by the same rules as the table's own layout (see `gridSettingsLayout`).
+  const layout = gridSettingsLayout(columns, prefs);
+  const { shown, hidden, labels } = layout;
 
-  const show = (id: string) => {
-    refocusRef.current = id;
-    store.update(current => ({ ...current, order: ordered, hidden: current.hidden.filter(other => other !== id) }));
-  };
-  const hide = (id: string) => {
-    // The last shown column stays: a table needs one. So does a column that cannot be hidden.
-    if (shown.length <= 1 || !canHide(id)) return;
-    refocusRef.current = id;
-    // A hidden column does not go on filtering: its header, the one place that shows and resets its filter, is gone
-    // with it, and the list would stay narrowed with nothing on screen to say why.
+  /** A column hidden while it was shown does not go on filtering (see `hide`); the filter goes with it. */
+  const dropFilter = (id: string) => {
     // Wherever the filter is stored: under the column's id, or the key it carries (`meta.filter.id`).
     const column = table.getColumn(id);
     if (column) clearColumnFilter(table, column);
-    store.update(current => ({
-      ...current,
-      order: ordered,
-      hidden: [...(anyShown ? current.hidden : []).filter(other => other !== id), id],
-    }));
+  };
+
+  const show = (id: string) => {
+    refocusRef.current = id;
+    store.update(current => showColumn(current, layout, id));
+  };
+  const hide = (id: string) => {
+    // The last shown column stays: a table needs one. So does a column that cannot be hidden.
+    if (!canHideColumn(layout, id)) return;
+    refocusRef.current = id;
+    // A hidden column does not go on filtering: its header, the one place that shows and resets its filter, is gone
+    // with it, and the list would stay narrowed with nothing on screen to say why.
+    dropFilter(id);
+    store.update(current => hideColumn(current, layout, id));
+  };
+  /** Back to the design: the kept layout goes, and a column the reset hides takes its filter with it, as `hide` does. */
+  const reset = () => {
+    columnsResetHides(columns, layout).forEach(dropFilter);
+    store.reset();
   };
   /** The shown columns in a new order; a hidden column keeps its own place among them. */
   const reorder = (nextShown: string[]) => {
     if (sameOrder(nextShown, shown)) return;
-    const hiddenNow = new Set(hidden);
-    let next = 0;
-    const order = ordered.map(id => {
-      if (hiddenNow.has(id)) return id;
-      const moved = nextShown[next];
-      next += 1;
-      return moved;
-    });
+    const order = reorderedColumns(layout, nextShown);
     store.update(current => ({ ...current, order }));
   };
 
@@ -256,7 +237,7 @@ function GridSettingsMenu() {
           className={cn(ROW_CLASS, drag?.id === id && 'bg-ods-bg-hover')}
           checked
           // The last shown column cannot be hidden, nor can a column the table keeps.
-          aria-disabled={shown.length <= 1 || !canHide(id) || undefined}
+          aria-disabled={!canHideColumn(layout, id) || undefined}
           aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
           onCheckedChange={() => hide(id)}
           onSelect={keepOpen}
@@ -296,6 +277,20 @@ function GridSettingsMenu() {
           <span className={LABEL_CLASS}>{labels.get(id)}</span>
         </DropdownMenuPrimitive.CheckboxItem>
       ))}
+      {settings?.resetToDefault && (
+        <>
+          <MenuSeparator />
+          <DropdownMenuPrimitive.Item
+            data-settings-reset
+            className={ACTION_ROW_CLASS}
+            // Nothing kept, nothing changed: the table is already as designed.
+            disabled={prefs === EMPTY_GRID_PREFS}
+            onSelect={reset}
+          >
+            <span className={LABEL_CLASS}>Reset to default</span>
+          </DropdownMenuPrimitive.Item>
+        </>
+      )}
     </div>
   );
 }

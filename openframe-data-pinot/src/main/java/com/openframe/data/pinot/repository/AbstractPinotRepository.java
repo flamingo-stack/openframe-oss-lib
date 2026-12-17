@@ -24,7 +24,7 @@ import java.util.stream.IntStream;
 public abstract class AbstractPinotRepository {
 
     // What Pinot returns for a STRING column a row never had (e.g. a dimension added after the row was published).
-    private static final String PINOT_NULL = "null";
+    protected static final String PINOT_NULL = "null";
 
     protected final Connection pinotConnection;
 
@@ -124,6 +124,13 @@ public abstract class AbstractPinotRepository {
             return null;
         }
         return resultSet.getString(rowIndex, columnIndex);
+    }
+
+    protected static String readNullableString(ResultSet resultSet, int rowIndex, Map<String, Integer> columnIndexMap,
+                                               String column) {
+        Integer columnIndex = columnIndexMap.get(column);
+        String value = columnIndex == null ? PINOT_NULL : resultSet.getString(rowIndex, columnIndex);
+        return PINOT_NULL.equals(value) ? null : value;
     }
 
     protected Map<String, Integer> buildColumnIndexMap(ResultSet resultSet) {

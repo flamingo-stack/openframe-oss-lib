@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -39,8 +40,18 @@ class AuditTargetRepositoryTest {
             AuditTarget.of(AuditTargetType.DEVICE, Machine.class, Machine::getHostname).withIdField("machineId");
     private static final AuditTarget<Rule> POLICY_RULES = AuditTarget.embedded(AuditTargetType.BASE_AI_RULE,
             Rule.class, new AuditTarget.Container<>(Policy.class, "rules", Policy::rules, Rule::id), Rule::key);
+    private static final String CHAT_ID = "chat-1";
+    private static final String TICKET_ID = "ticket-1";
+    private static final AuditTarget<Ticket> TICKETS = AuditTarget.of(AuditTargetType.TICKET, Ticket.class, Ticket::id)
+            .withOrganizationId(Ticket::organizationId)
+            .withDeviceId(Ticket::deviceId);
+    private static final AuditTarget<Chat> CHATS = AuditTarget.of(AuditTargetType.DIALOG, Chat.class, Chat::id)
+            .withOrganizationId(Chat::organizationId)
+            .withDeviceId(Chat::deviceId)
+            .withTicketId(Chat::ticketId);
 
     @Mock private MongoTemplate mongoTemplate;
+    @Mock private AuditTargetRegistry targets;
     @Captor private ArgumentCaptor<Query> queryCaptor;
 
     @InjectMocks private AuditTargetRepository repository;
@@ -51,7 +62,7 @@ class AuditTargetRepositoryTest {
         when(mongoTemplate.findOne(query("_id", EXECUTION_ID), ScriptExecution.class)).thenReturn(execution);
 
         assertThat(repository.load(List.of(SCRIPT_EXECUTIONS, COMMAND_EXECUTIONS), EXECUTION_ID))
-                .contains(new LoadedTarget(SCRIPT_EXECUTIONS, execution));
+                .contains(new LoadedTarget(SCRIPT_EXECUTIONS, execution, null));
         verify(mongoTemplate, never()).findOne(query("_id", EXECUTION_ID), CommandExecution.class);
     }
 
@@ -62,7 +73,7 @@ class AuditTargetRepositoryTest {
         when(mongoTemplate.findOne(query("_id", EXECUTION_ID), CommandExecution.class)).thenReturn(execution);
 
         assertThat(repository.load(List.of(SCRIPT_EXECUTIONS, COMMAND_EXECUTIONS), EXECUTION_ID))
-                .contains(new LoadedTarget(COMMAND_EXECUTIONS, execution));
+                .contains(new LoadedTarget(COMMAND_EXECUTIONS, execution, null));
     }
 
     @Test
@@ -93,7 +104,7 @@ class AuditTargetRepositoryTest {
         when(mongoTemplate.findOne(query("rules.id", RULE_ID), Policy.class))
                 .thenReturn(new Policy(List.of(new Rule("rule-1", "block-rm"), wanted)));
 
-        assertThat(repository.load(List.of(POLICY_RULES), RULE_ID)).contains(new LoadedTarget(POLICY_RULES, wanted));
+        assertThat(repository.load(List.of(POLICY_RULES), RULE_ID)).contains(new LoadedTarget(POLICY_RULES, wanted, null));
     }
 
     @Test
@@ -113,6 +124,40 @@ class AuditTargetRepositoryTest {
         assertThat(repository.load(List.of(POLICY_RULES), RULE_ID)).isEmpty();
     }
 
+    @Test
+    void load_chatWithoutDevice_takesOnlyTheMissingDeviceFromItsTicket() {
+        storedChat(new Chat(CHAT_ID, "org-1", null, TICKET_ID));
+        when(targets.find(AuditTargetType.TICKET)).thenReturn(List.of(TICKETS));
+        when(mongoTemplate.findOne(query("_id", TICKET_ID), Ticket.class))
+                .thenReturn(new Ticket(TICKET_ID, "org-2", "machine-2"));
+
+        assertThat(repository.load(List.of(CHATS), CHAT_ID)).get()
+                .returns("org-1", LoadedTarget::organizationId)
+                .returns("machine-2", LoadedTarget::deviceId);
+    }
+
+    @Test
+    void load_chatWithOrganizationAndDevice_readsNoTicket() {
+        storedChat(new Chat(CHAT_ID, "org-1", "machine-1", TICKET_ID));
+
+        repository.load(List.of(CHATS), CHAT_ID);
+
+        verifyNoInteractions(targets);
+    }
+
+    @Test
+    void load_chatWithoutTicketId_readsNoTicket() {
+        storedChat(new Chat(CHAT_ID, null, null, null));
+
+        repository.load(List.of(CHATS), CHAT_ID);
+
+        verifyNoInteractions(targets);
+    }
+
+    private void storedChat(Chat chat) {
+        when(mongoTemplate.findOne(query("_id", CHAT_ID), Chat.class)).thenReturn(chat);
+    }
+
     private static Query query(String field, String id) {
         return Query.query(where(field).is(id));
     }
@@ -121,5 +166,11 @@ class AuditTargetRepositoryTest {
     }
 
     private record Rule(String id, String key) {
+    }
+
+    private record Chat(String id, String organizationId, String deviceId, String ticketId) {
+    }
+
+    private record Ticket(String id, String organizationId, String deviceId) {
     }
 }

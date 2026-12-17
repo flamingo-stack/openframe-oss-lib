@@ -42,6 +42,7 @@ export * from './alert-dialog';
 export * from './aspect-ratio';
 export * from './dialog';
 export * from './image-gallery-modal';
+export type { ImageGallerySlot } from './gallery-image';
 export * from './modal';
 export * from './modal-v2';
 export * from './modal-guarded-close';
@@ -88,6 +89,7 @@ export * from '../layout/back-button';
 export * from '../layout/list-page-layout';
 export * from '../layout/page-container';
 export * from '../layout/page-heading';
+export * from '../layout/page-section';
 export * from '../layout/page-layout';
 export * from '../layout/article-detail-layout';
 export { ToggleGroup, ToggleGroupItem } from '../toggle-group';
@@ -117,6 +119,7 @@ export * from './data-attribution';
 // The sources `DataSyncLine` / `DataSyncIcon` take, beside them, so a page draws a source's name and mark from one import.
 export * from '../../types/data-sync';
 export * from './download-button';
+export * from './join-community-button';
 export * from './compliance-badge';
 export * from './feature-card';
 export * from './feature-list';
@@ -127,6 +130,7 @@ export {
   TREND_TONES,
   formatTrendChange,
   trendlinePoints,
+  trendBars,
   trendTone,
   trendToneClass,
   type TrendTone,
@@ -150,6 +154,8 @@ export * from './avatar-stack';
 export * from './people-cell';
 export * from './deleted-user-avatar';
 export * from './square-avatar';
+export * from './by-flamingo';
+export * from './typography';
 // THE sizes of the library's components (avatars, icons, tiles, media, text rows).
 export * from '../../styles/component-sizes';
 export * from '../../styles/image-sizes';

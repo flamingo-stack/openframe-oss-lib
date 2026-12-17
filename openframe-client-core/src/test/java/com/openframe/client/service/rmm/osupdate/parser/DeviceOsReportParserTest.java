@@ -2,7 +2,9 @@ package com.openframe.client.service.rmm.osupdate.parser;
 
 import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.exception.MalformedDeviceOsReportException;
+import com.openframe.client.service.rmm.osupdate.DeviceOsAppCrash;
 import com.openframe.client.service.rmm.osupdate.DeviceOsReport;
+import com.openframe.client.service.rmm.osupdate.DeviceOsStabilityReport;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -227,6 +229,8 @@ class DeviceOsReportParserTest {
                 .sizeBytes(764317696L)
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
+                .canRequestUserInput(false)
+                .eulaAccepted(true)
                 .firstSeenAt(RECEIVED_AT)
                 .build();
         DeviceOsPendingUpdate expectedPendingUpdate = DeviceOsPendingUpdate.builder()
@@ -299,6 +303,79 @@ class DeviceOsReportParserTest {
 
         // verifications
         assertThat(report.getHistoryEntries()).containsExactly(expected);
+    }
+
+    @Test
+    void parse_stabilityBlock_failuresOldestFirstWithoutNullsAndAnUnreadLogLeftNull() {
+        // setup
+        byte[] payload = """
+                {
+                  "platform": "WINDOWS",
+                  "stability": {
+                    "windowsIndex": 7.4,
+                    "since": "2026-09-01T00:00:00Z",
+                    "blueScreens": ["2026-11-19T10:00:00Z", null, "2026-11-02T08:00:00Z"],
+                    "unexpectedShutdowns": [],
+                    "appCrashesSince": null,
+                    "appCrashes": null
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+        DeviceOsStabilityReport expected = DeviceOsStabilityReport.builder()
+                .windowsIndex(7.4)
+                .since(Instant.parse("2026-09-01T00:00:00Z"))
+                .blueScreens(List.of(Instant.parse("2026-11-02T08:00:00Z"), Instant.parse("2026-11-19T10:00:00Z")))
+                .unexpectedShutdowns(List.of())
+                .build();
+
+        // execution
+        DeviceOsReport report = parser.parse(machine, payload, RECEIVED_AT);
+
+        // verifications
+        assertThat(report.getStabilityReport()).isEqualTo(expected);
+    }
+
+    @Test
+    void parse_appCrashesWithProgramsAndLastBoot_crashesOldestFirstWithTheirPrograms() {
+        // setup
+        byte[] payload = """
+                {
+                  "platform": "WINDOWS",
+                  "stability": {
+                    "appCrashesSince": "2026-09-01T00:00:00Z",
+                    "appCrashes": [
+                      { "at": "2026-11-23T10:00:00Z", "program": null },
+                      null,
+                      { "at": null, "program": "outlook.exe" },
+                      { "at": "2026-11-22T10:00:00Z", "program": "explorer.exe" }
+                    ],
+                    "lastBootAt": "2026-11-24T08:00:00Z"
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+        List<DeviceOsAppCrash> expected = List.of(
+                new DeviceOsAppCrash(Instant.parse("2026-11-22T10:00:00Z"), "explorer.exe"),
+                new DeviceOsAppCrash(Instant.parse("2026-11-23T10:00:00Z"), null));
+
+        // execution
+        DeviceOsReport report = parser.parse(machine, payload, RECEIVED_AT);
+
+        // verifications
+        DeviceOsStabilityReport stabilityReport = report.getStabilityReport();
+        assertThat(stabilityReport.getAppCrashes()).isEqualTo(expected);
+        assertThat(stabilityReport.getLastBootAt()).isEqualTo(Instant.parse("2026-11-24T08:00:00Z"));
+    }
+
+    @Test
+    void parse_noStabilityBlock_noStabilityReport() {
+        // setup
+        byte[] payload = fixture("windows-managed-by-wsus");
+
+        // execution
+        DeviceOsReport report = parser.parse(machine, payload, RECEIVED_AT);
+
+        // verifications
+        assertThat(report.getStabilityReport()).isNull();
     }
 
     @Test

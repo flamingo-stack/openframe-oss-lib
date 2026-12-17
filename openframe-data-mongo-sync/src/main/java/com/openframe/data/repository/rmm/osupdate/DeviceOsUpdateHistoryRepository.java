@@ -14,5 +14,8 @@ public interface DeviceOsUpdateHistoryRepository
     List<DeviceOsUpdateHistoryEntry> findByTenantIdAndMachineIdAndEntryKeyIn(
             String tenantId, String machineId, Collection<String> entryKeys);
 
+    List<DeviceOsUpdateHistoryEntry> findByTenantIdAndMachineIdAndIdentifierInOrderByInstalledAtDesc(
+            String tenantId, String machineId, Collection<String> identifiers);
+
     long deleteByTenantIdAndMachineId(String tenantId, String machineId);
 }

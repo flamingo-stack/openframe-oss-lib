@@ -16,6 +16,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -84,11 +86,36 @@ public class DeliveryTracker {
         return currentRow(type, targetId, machineId);
     }
 
+    // a machine whose request never went through the engine has no row in the answer; no machine = no read
+    public List<MachineDelivery> findAll(DeliveryType type, String targetId, Collection<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = machineIds.stream()
+                .map(machineId -> DeliveryId.of(type, targetId, machineId))
+                .toList();
+        return repository.findAllById(ids);
+    }
+
     // the caller withdrew the request: an open row stops being re-published; the machine is told by the caller
     public void cancel(DeliveryType type, String targetId, String machineId, String reason) {
         Instant now = Instant.now();
         Optional<MachineDelivery> current = currentRow(type, targetId, machineId);
         current.ifPresent(row -> closer.cancel(row, DeliveryStatus.OPEN, reason, now));
+    }
+
+    // the request is withdrawn only while the machine has not taken it: an acknowledged one runs to its result
+    public void cancelUndelivered(DeliveryType type, String targetId, String machineId, String reason) {
+        Instant now = Instant.now();
+        Optional<MachineDelivery> current = currentRow(type, targetId, machineId);
+        current.ifPresent(row -> closer.cancel(row, DeliveryStatus.UNACKED, reason, now));
+    }
+
+    // the machine is gone: none of its open rows is re-published
+    public void cancelAllOf(String machineId, String reason) {
+        Instant now = Instant.now();
+        List<MachineDelivery> openRows = repository.findOpenOfMachine(machineId);
+        openRows.forEach(row -> closer.cancel(row, DeliveryStatus.OPEN, reason, now));
     }
 
     private Optional<DeliveryRef> currentRef(DeliveryType type, String targetId, String machineId) {

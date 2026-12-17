@@ -702,6 +702,60 @@ export function mergeHistoryWithRealtime(input: HistoryMergeInput): ChatMessage[
   return [...olderThanWindowMessages, ...processedToUse, ...dedupedRealtimeMessages];
 }
 
+/**
+ * A first page read again over a thread that already shows it (a reload, a resync): the thread it makes when the rows
+ * above the page can stay in front of it, so the older pages loaded there are not lost to the read. `null` when they
+ * cannot, and the page then replaces the thread as a first page does.
+ *
+ * The thread's own shape decides, not a clock: the page's SECOND row is the boundary, and the thread must show the
+ * page's first row right before it. The first row is the one a page can cut short (an assistant turn takes its LAST
+ * row's id, so a turn started above the page has the same id in both, whole in the thread and partial in the page):
+ * the thread's copy is the one kept. A thread that does not show the two together (more rows came than the page holds,
+ * or a row was inserted between them), or that shows a row drawn live above them (a client-minted id, which may be a
+ * row of the page under another id), keeps nothing.
+ */
+export function refetchedFirstPageThread(
+  existingMessages: readonly ChatMessage[],
+  page: readonly ChatMessage[],
+): ChatMessage[] | null {
+  if (page.length < 2) return null;
+  const boundary = existingMessages.findIndex(m => m.id === page[1].id);
+  if (boundary < 1 || existingMessages[boundary - 1].id !== page[0].id) return null;
+  const above = existingMessages.slice(0, boundary);
+  if (above.some(m => isClientMintedId(m.id))) return null;
+  return [...above, ...page.slice(1)];
+}
+
+/** The text a row says, to tell an unconfirmed send from its persisted copy: the two have different ids. */
+function rowText(m: ChatMessage): string {
+  return m.parts.flatMap(part => (part.type === 'text' ? [part.text.trim()] : [])).join('\n');
+}
+
+/**
+ * The rows the live tail drew while a first page was read again (a reload, a resync), which that page may lack: the
+ * page replaces the thread, and the tail does not deliver them a second time. `idsAtReadStart` is the thread when the
+ * read started; a row that came after it is kept below the page unless the page holds it:
+ * - a row the tail stamped with its seq, by that seq: the page holds it when its own rows reach it (`pageMaxSeq`);
+ * - an unconfirmed send (no seq), by its text: the page holds it when a row the thread did not show says the same.
+ * A row read from the history (a persisted id) came with an older page, and the page's own rows stand above it.
+ */
+export function rowsDrawnDuringRead(
+  thread: readonly ChatMessage[],
+  idsAtReadStart: ReadonlySet<string>,
+  page: readonly ChatMessage[],
+  pageMaxSeq: number | null,
+): ChatMessage[] {
+  const pageIds = new Set(page.map(m => m.id));
+  const newInPage = page.filter(m => !idsAtReadStart.has(m.id));
+  return thread.filter(m => {
+    if (idsAtReadStart.has(m.id) || pageIds.has(m.id) || !isClientMintedId(m.id)) return false;
+    const seq = m.metadata?.streamSeq;
+    if (typeof seq === 'number') return pageMaxSeq === null || seq > pageMaxSeq;
+    const text = rowText(m);
+    return text === '' || !newInPage.some(p => p.role === m.role && rowText(p) === text);
+  });
+}
+
 export interface HistoryPrependResult {
   newMessages: ChatMessage[];
   boundaryMessageId?: string;

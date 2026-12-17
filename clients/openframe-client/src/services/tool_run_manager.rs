@@ -1,19 +1,20 @@
 use crate::models::installed_tool::{Installation, InstalledTool, ToolRecordState};
+use crate::platform::process_command::tokio_command;
 use crate::platform::system_service;
 use crate::services::installed_tools_service::InstalledToolsService;
 use crate::services::tool_command_params_resolver::ToolCommandParamsResolver;
 use crate::services::tool_connection_processing_manager::reap_orphaned_helpers;
 use crate::services::tool_kill_service::ToolKillService;
-use crate::services::tool_ops::ToolOps;
+use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::utils::failure_log_backoff::FailureLogBackoff;
 use anyhow::{Context, Result};
 use std::collections::HashSet;
+use std::future::Future;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::RwLock;
 use tokio::time::{sleep, timeout};
 use tracing::{debug, error, info, warn};
@@ -49,7 +50,7 @@ async fn shutdown_break(
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct ClientUpdatePendingFlag {
+pub struct ClientUpdatePendingFlag {
     since: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
 }
 
@@ -66,7 +67,19 @@ impl ClientUpdatePendingFlag {
         *self.since() = None;
     }
 
-    pub(crate) fn view(&self) -> ClientUpdatePending {
+    /// Runs `work`, marking the flag now and every `every`, so work longer than the TTL stays pending.
+    pub(crate) async fn keep_marked<T>(&self, every: Duration, work: impl Future<Output = T>) -> T {
+        tokio::pin!(work);
+        let mut renew = tokio::time::interval(every);
+        loop {
+            tokio::select! {
+                done = &mut work => return done,
+                _ = renew.tick() => self.mark(),
+            }
+        }
+    }
+
+    pub fn view(&self) -> ClientUpdatePending {
         ClientUpdatePending(self.clone())
     }
 
@@ -80,11 +93,34 @@ impl ClientUpdatePendingFlag {
 #[derive(Clone)]
 pub struct ClientUpdatePending(ClientUpdatePendingFlag);
 
+pub const TOOL_BUSY: &str = "tool busy with another operation";
+pub const CLIENT_UPDATE_PENDING: &str = "client update pending";
+
 impl ClientUpdatePending {
     pub fn is_pending(&self) -> bool {
         self.0.is_pending(Duration::from_secs(
             crate::config::update_config::CLIENT_UPDATE_PENDING_TTL_SECS,
         ))
+    }
+
+    /// Takes the tool's op lock for new tool work unless a client update is pending; the error is the reason.
+    pub fn reserve_tool(
+        &self,
+        tool_ops: &ToolOps,
+        tool_agent_id: &str,
+    ) -> Result<ToolOpGuard, &'static str> {
+        if self.is_pending() {
+            return Err(CLIENT_UPDATE_PENDING);
+        }
+        let Ok(lock) = tool_ops.try_lock(tool_agent_id) else {
+            return Err(TOOL_BUSY);
+        };
+        let op = lock.mark_busy();
+        // a client update marks pending before it checks for busy tools, so one of the two always backs off
+        if self.is_pending() {
+            return Err(CLIENT_UPDATE_PENDING);
+        }
+        Ok(op)
     }
 }
 
@@ -187,7 +223,7 @@ impl ToolRunManager {
         self.run().await
     }
 
-    /// Undo [`signal_shutdown`] after the updater failed without stopping the service: live supervisors carry on, tools whose loop already exited are relaunched.
+    /// Undo [`signal_shutdown`] after the updater failed, or is past its limit, without stopping the service: live supervisors carry on, tools whose loop already exited are relaunched.
     pub async fn resume_after_update_failure(&self) -> Result<()> {
         {
             let _set = self.running_tools.write().await;
@@ -208,16 +244,23 @@ impl ToolRunManager {
                 continue;
             }
             let tool_id = tool.tool_agent_id.clone();
-            info!(tool_id = %tool_id, "Relaunching tool supervisor after the aborted update");
+            info!(tool_id = %tool_id, "Relaunching tool supervisor, the client update did not stop the service");
             self.run_tool(tool, false).await;
         }
-        info!("Tool run manager: supervision resumed after the aborted update");
+        info!("Tool run manager: supervision resumed, the client update did not stop the service");
         Ok(())
     }
 
     pub fn mark_client_update_pending(&self) {
         self.client_update_pending.mark();
         info!("Client update pending: new tool operations are refused as busy");
+    }
+
+    /// Keeps the client update pending while `work` (its download) runs, however long it takes.
+    pub async fn keep_client_update_pending<T>(&self, work: impl Future<Output = T>) -> T {
+        let every =
+            Duration::from_secs(crate::config::update_config::CLIENT_UPDATE_PENDING_RENEW_SECS);
+        self.client_update_pending.keep_marked(every, work).await
     }
 
     pub fn is_client_update_pending(&self) -> bool {
@@ -248,7 +291,8 @@ impl ToolRunManager {
         }
 
         for tool in &tools {
-            if tool.state != ToolRecordState::Installing {
+            // A record with a saved install is replayed by ToolInstallRetryService, which finishes the install
+            if tool.state != ToolRecordState::Installing || tool.pending_install.is_some() {
                 continue;
             }
             let path = self
@@ -636,7 +680,7 @@ impl ToolRunManager {
                     break;
                 }
 
-                let mut child = match Command::new(&command_path)
+                let mut child = match tokio_command(&command_path)
                     .args(&processed_args)
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())

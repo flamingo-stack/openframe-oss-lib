@@ -32,6 +32,11 @@ export interface RemoteDesktopChatPanelProps {
   /** Resolves `false` to keep the draft in the input (nothing was sent). */
   onSend: (body: string) => Promise<boolean>;
   /**
+   * The most characters a message may have: the host's backend limit (`ChatInputProps.maxLength`). The composer counts
+   * down to it and refuses to send past it. Omit for no limit.
+   */
+  maxLength?: number;
+  /**
    * `side` - the right-hand column next to the screen;
    * `overlay` - floating over the stream in fullscreen, positioned against
    * the fullscreen screen container.
@@ -51,6 +56,7 @@ export function RemoteDesktopChatPanel({
   technician,
   sending,
   onSend,
+  maxLength,
   variant,
 }: RemoteDesktopChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -121,6 +127,7 @@ export function RemoteDesktopChatPanel({
         placeholder="Enter your Message..."
         onSend={onSend}
         sending={sending}
+        maxLength={maxLength}
         showSendButton
         fullWidth
         maxRows={4}

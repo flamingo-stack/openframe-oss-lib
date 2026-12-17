@@ -5,8 +5,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class PlainTextTest {
 
@@ -38,9 +40,19 @@ class PlainTextTest {
         }
 
         @Test
-        @DisplayName("web-client parity: no intra-word guard, so underscores inside an identifier are eaten")
-        void shouldTreatIntraWordUnderscoresAsEmphasis() {
-            assertThat(PlainText.sanitize("run_the_script finished")).isEqualTo("runthescript finished");
+        @DisplayName("web-client parity: an underscore inside a word is not emphasis, so identifiers and addresses survive")
+        void shouldKeepUnderscoresInsideAWord() {
+            assertThat(PlainText.sanitize("run_the_script finished")).isEqualTo("run_the_script finished");
+            assertThat(PlainText.sanitize("Created by jane_ann_doe@example.com"))
+                    .isEqualTo("Created by jane_ann_doe@example.com");
+            assertThat(PlainText.sanitize("a_b@x.com and c_d@x.com")).isEqualTo("a_b@x.com and c_d@x.com");
+            assertThat(PlainText.sanitize("файл_для_друку готовий")).isEqualTo("файл_для_друку готовий");
+        }
+
+        @Test
+        void shouldStripUnderscoreEmphasisAtWordEdges() {
+            assertThat(PlainText.sanitize("(_note_)")).isEqualTo("(note)");
+            assertThat(PlainText.sanitize("_bar_baz_ x")).isEqualTo("bar_baz x");
         }
 
         @Test
@@ -128,6 +140,13 @@ class PlainTextTest {
             assertThat(PlainText.sanitize("Printer offline at front desk"))
                     .isEqualTo("Printer offline at front desk");
         }
+
+        @Test
+        void shouldNotSplitASurrogatePairWhenCuttingAnOverlongInput() {
+            String beforeTheCut = "a".repeat(3_999);
+
+            assertThat(PlainText.sanitize(beforeTheCut + "👍 tail")).isEqualTo(beforeTheCut);
+        }
     }
 
     @Nested
@@ -176,6 +195,18 @@ class PlainTextTest {
         void shouldSanitizeAndExcerptInOneStep() {
             assertThat(PlainText.sanitizeAndExcerpt("**the quick** brown fox jumps", 16))
                     .isEqualTo("the quick brown…");
+        }
+
+        @Test
+        @DisplayName("an inbound email body has no length cap, so unclosed emphasis markers must not stall the caller")
+        void shouldExcerptAHugeTextOfUnclosedEmphasisQuickly() {
+            String underscores = " _a_a".repeat(200_000);
+            String asterisks = " *a".repeat(200_000);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+                assertThat(PlainText.sanitizeAndExcerpt(underscores, 200)).startsWith("_a_a _a_a").endsWith("…");
+                assertThat(PlainText.sanitizeAndExcerpt(asterisks, 200)).endsWith("…");
+            });
         }
     }
 

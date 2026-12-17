@@ -190,11 +190,12 @@ export function nameInitials(
 ): string {
   const { maxLetters = 2, pick: mode = 'all' } = options;
   const source = typeof name === 'string' ? name.trim() : '';
-  const words = source.length > 0 ? source.split(/\s+/).filter(Boolean) : [];
+  // A word's initial is its first letter or digit ("(ELK)" gives "E"); a word with neither gives none.
+  const words = source.length > 0 ? source.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)) : [];
   const chosen =
     mode === 'first-last' && words.length > 1 ? [words[0], words[words.length - 1]] : words.slice(0, maxLetters);
   const letters = chosen
-    .map(w => w[0])
+    .map(w => w.match(/[\p{L}\p{N}]/u)?.[0])
     .filter(Boolean)
     .slice(0, maxLetters)
     .join('');
@@ -1084,4 +1085,13 @@ export function formatUrlForDisplay(url: string, options: { keepWww?: boolean } 
     .replace(options.keepWww ? /^https?:\/\//i : /^https?:\/\/(www\.)?/i, '')
     .replace(/[?#].*$/, '')
     .replace(/\/$/, '');
+}
+
+/**
+ * A sentence read as the second half of another one ("Deleted: its build failed"): its first letter lower case and its
+ * closing full stop dropped. A first word with capitals inside it is kept as written ("OpenFrame", "API").
+ */
+export function lowerFirst(text: string): string {
+  const t = text.trim().replace(/[.]+$/, '');
+  return /^[A-Z][a-z]/.test(t) && !/^[A-Z][a-z]+[A-Z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
 }

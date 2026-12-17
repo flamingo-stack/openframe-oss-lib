@@ -13,7 +13,6 @@ import com.openframe.data.repository.auth.AppleUserTokenRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.util.ClassUtils;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -22,6 +21,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.config.oidc.AppleSSOProperties.APPLE;
 import static com.openframe.authz.service.auth.strategy.AppleClientSecretFactory.APPLE_ISSUER;
 import static com.openframe.core.crypto.service.SecretPurpose.APPLE_REFRESH_TOKEN;
@@ -130,7 +130,7 @@ public class AppleTokenService {
             log.warn("event=apple-token-revocation-failed user={} msg={}", token.getUserId(), e.getMessage());
             auditRecorder.recordUnresolvedFailure(revocationOf(token)
                     .outcome(FAILURE)
-                    .reason(ClassUtils.getShortName(e.getClass()))
+                    .reason(UNEXPECTED_FAILURE_REASON)
                     .build(), token.getUserId());
             return false;
         }

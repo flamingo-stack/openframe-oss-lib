@@ -15,7 +15,9 @@ public enum NotificationSettingGroup {
     MINGO_MESSAGES("New messages from Mingo"),
     APPROVAL_TICKET("Approval required ticket"),
     APPROVAL_MINGO("Approval required Mingo"),
-    INSIGHTS("Insights");
+    INSIGHTS("Insights"),
+    EMAIL_TO_TICKET("Email to ticket"),
+    OS_UPDATE_INSTALL_FAILED("OS update install failed");
 
     private final String label;
 }

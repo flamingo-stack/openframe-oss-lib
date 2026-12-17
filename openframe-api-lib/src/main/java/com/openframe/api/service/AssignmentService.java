@@ -116,6 +116,12 @@ public class AssignmentService {
         return trimmedField;
     }
 
+    public List<String> findAssignedTargetIds(String itemId, AssignmentTargetType targetType) {
+        return repository.findByItemIdAndTargetType(itemId, targetType).stream()
+                .map(ItemAssignment::getTargetId)
+                .toList();
+    }
+
     public List<String> findAssignedItemIds(AssignmentItemType itemType, AssignmentTarget target) {
         if (!target.resolvable()) {
             return List.of();
@@ -163,6 +169,7 @@ public class AssignmentService {
         return switch (itemType) {
             case TICKET -> AuditTargetType.TICKET;
             case INSIGHT -> AuditTargetType.INSIGHT;
+            case INSIGHT_GROUP -> AuditTargetType.INSIGHT_GROUP;
             case KNOWLEDGE_ARTICLE -> AuditTargetType.KB_ARTICLE;
         };
     }
@@ -198,10 +205,8 @@ public class AssignmentService {
         String targetId = assignment.getTargetId();
         AuditCall auditCall = auditCallOfAssignment(LINK_DELETE, assignment.getItemType(), itemId, targetType, targetId,
                 assignment.getDisplayName());
-        auditedMethodRunner.run(auditCall, () -> {
-            repository.deleteByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId);
-            return null;
-        });
+        auditedMethodRunner.runWithoutResult(auditCall,
+                () -> repository.deleteByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId));
     }
 
     /**

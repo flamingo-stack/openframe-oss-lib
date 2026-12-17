@@ -3,8 +3,10 @@ package com.openframe.core.crypto.config;
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.openframe.core.crypto.kms.FakeKmsClient;
+import com.openframe.core.crypto.service.DekWrapper;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
+import com.openframe.core.crypto.service.GcpDekWrapper;
 import com.openframe.core.crypto.service.SecretPurpose;
 import com.openframe.core.exception.EncryptionException;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class EncryptionConfigurationTest {
 
@@ -90,6 +93,32 @@ class EncryptionConfigurationTest {
                     String encrypted = service.encrypt("secret", CONTEXT);
                     assertThat(encrypted).startsWith(EncryptionService.ENVELOPE_PREFIX);
                     assertThat(service.decrypt(encrypted, CONTEXT)).isEqualTo("secret");
+                });
+    }
+
+    @Test
+    void theRewrapJobGetsTheFakeKmsWhenItIsEnabled() {
+        runner.withPropertyValues(
+                        "security.encryption.kms-key-template=fake-kms://tenant-{tenantId}",
+                        "security.encryption.fake-kms.enabled=true",
+                        "security.encryption.tink-write.enabled=true")
+                .run(context -> assertThat(context.getBean("dekWrapper", DekWrapper.class))
+                        .isInstanceOf(FakeKmsClient.class));
+    }
+
+    @Test
+    void theRewrapJobGetsCloudKmsWhenTheFakeIsOff() {
+        runner.withBean(KmsClient.class, RecordingKms::new)
+                .withPropertyValues(
+                        "security.encryption.kms-key-template=" + TEMPLATE,
+                        "security.encryption.tink-write.enabled=true")
+                .run(context -> {
+                    // without Google credentials on the machine the Cloud KMS client cannot be built
+                    Throwable failure = catchThrowable(() -> assertThat(context.getBean("dekWrapper", DekWrapper.class))
+                            .isInstanceOf(GcpDekWrapper.class));
+                    if (failure != null) {
+                        assertThat(failure).hasStackTraceContaining("Cloud KMS client for data key rewrap");
+                    }
                 });
     }
 

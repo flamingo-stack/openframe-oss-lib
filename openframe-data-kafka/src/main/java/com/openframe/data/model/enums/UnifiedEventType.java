@@ -159,8 +159,11 @@ public enum UnifiedEventType {
     AUTOMATION_UPDATED(Severity.INFO, "Automation updated"),
 
     // Host security events
+    HOST_LOCK_REQUESTED(Severity.WARNING, "Host lock requested"),
     HOST_LOCKED(Severity.WARNING, "Host locked"),
+    HOST_LOCK_FAILED(Severity.ERROR, "Host lock failed"),
     HOST_UNLOCKED(Severity.INFO, "Host unlocked"),
+    HOST_UNLOCK_FAILED(Severity.ERROR, "Host unlock failed"),
     HOST_WIPE_REQUESTED(Severity.CRITICAL, "Host wipe requested"),
     HOST_WIPED(Severity.CRITICAL, "Host wiped"),
     HOST_WIPE_FAILED(Severity.ERROR, "Host wipe failed"),
@@ -197,6 +200,13 @@ public enum UnifiedEventType {
     IDENTITY_PROFILE_CREATED(Severity.INFO, "Profile created"),
     IDENTITY_ACCOUNT_LINKED(Severity.INFO, "Account linked"),
     IDENTITY_ACCOUNT_UNLINKED(Severity.INFO, "Account unlinked"),
+    IDENTITY_CONTACT_ADDED(Severity.INFO, "Contact added"),
+    IDENTITY_PROFILE_UPDATED(Severity.INFO, "Profile updated"),
+    IDENTITY_CONTACT_REMOVED(Severity.INFO, "Contact removed"),
+    IDENTITY_ACCOUNT_MARKED_AS_PERSON(Severity.INFO, "Account marked as a person"),
+    IDENTITY_PROFILE_MARKED_NOT_A_PERSON(Severity.INFO, "Profile marked not a person"),
+    IDENTITY_POSSIBLE_DUPLICATE_DISMISSED(Severity.INFO, "Possible duplicate dismissed"),
+    IDENTITY_PROFILES_JOINED(Severity.INFO, "Profiles joined"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");

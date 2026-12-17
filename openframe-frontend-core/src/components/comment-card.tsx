@@ -3,6 +3,7 @@
 import { cn } from '../utils/cn';
 import { formatRelativeTime } from '../utils/date-utils';
 import { useAuth } from './auth-stub';
+import { CommentMarkdown } from './comment-markdown';
 import { TrashIcon } from './icons-v2-generated';
 import { TextLineSkeleton, UnifiedSkeleton } from './loading/unified-skeleton';
 import { Button } from './ui/button';
@@ -227,29 +228,15 @@ export function CommentCard({
           )}
           {fullBody ? (
             // Thread bodies are read in full — no fixed height, no clamp.
-            <p
-              className="whitespace-pre-wrap text-ods-text-primary text-h4"
-              style={{ wordBreak: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}
-            >
-              {comment.content}
-            </p>
+            <CommentMarkdown content={comment.content} className="max-w-full break-words" />
           ) : (
             <div className={commentBodyRow(compact)}>
-              <p
-                className="line-clamp-3 text-ods-text-primary text-h4"
-                style={{
-                  wordBreak: 'break-word',
-                  overflowWrap: 'break-word',
-                  maxWidth: '100%',
-                  textOverflow: 'ellipsis',
-                  overflow: 'hidden',
-                  display: '-webkit-box',
-                  WebkitBoxOrient: 'vertical',
-                  WebkitLineClamp: 3,
-                }}
+              <div
+                className="max-w-full overflow-hidden break-words"
+                style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3 }}
               >
-                {comment.content}
-              </p>
+                <CommentMarkdown content={comment.content} />
+              </div>
             </div>
           )}
           {footer ? <div className={COMMENT_CARD_FOOTER}>{footer}</div> : null}

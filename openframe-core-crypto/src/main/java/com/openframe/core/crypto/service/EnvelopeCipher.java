@@ -13,17 +13,20 @@ import javax.crypto.SecretKey;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Envelope encryption under one Cloud KMS key per tenant. A value is sealed with a local data key (AES-256-GCM);
  * the data key, wrapped by the tenant's KMS key, travels inside the value: {@code [len][wrapped key][sealed]}.
+ * A new data key is unwrapped through KMS once before first use, so nothing is written that KMS cannot read back.
  * Unwrapped keys are cached by tenant and wrapped bytes, so KMS is called once per data key, not per value.
  * A KMS outage or missing key/permission is {@link ErrorCode#ENCRYPTION_KEY_UNAVAILABLE}; a value that does not
  * belong to the context (another tenant, purpose or a broken value) is {@link ErrorCode#DECRYPTION_FAILED}.
@@ -59,12 +62,58 @@ final class EnvelopeCipher {
         SecretKey dataKey = writeKey.key();
         byte[] associatedData = context.associatedData();
         byte[] sealed = AesGcm.encrypt(dataKey, plaintext, associatedData);
-        byte[] wrapped = writeKey.wrapped();
+        return assemble(writeKey.wrapped(), sealed);
+    }
+
+    byte[] decrypt(byte[] envelope, EncryptionContext context) {
+        Parsed parsed = parse(envelope);
+        String tenantId = context.tenantId();
+        SecretKey key = readKey(tenantId, parsed.wrapped());
+        byte[] associatedData = context.associatedData();
+        return AesGcm.decrypt(key, parsed.sealed(), associatedData);
+    }
+
+    /**
+     * The envelope with its data key wrapped again by the primary version of the tenant's KMS key, or empty when the
+     * primary version wraps it already. Only the header changes: the data key and the sealed part stay as they are.
+     * {@code rewrapped} remembers each wrapped key of a run, so KMS is called once per data key.
+     */
+    Optional<byte[]> rewrap(byte[] envelope, String tenantId, DekWrapper wrapper,
+                            Map<ReadKeyId, Optional<byte[]>> rewrapped) {
+        Parsed parsed = parse(envelope);
+        ReadKeyId id = new ReadKeyId(tenantId, parsed.wrapped());
+        Optional<byte[]> newWrapped = rewrapped.get(id);
+        if (newWrapped == null) {
+            newWrapped = wrapWithPrimary(tenantId, parsed.wrapped(), wrapper);
+            rewrapped.put(id, newWrapped);
+        }
+        return newWrapped.map(wrapped -> assemble(wrapped, parsed.sealed()));
+    }
+
+    private Optional<byte[]> wrapWithPrimary(String tenantId, byte[] wrapped, DekWrapper wrapper) {
+        String keyUri = template.keyUri(tenantId);
+        byte[] associatedData = wrapAssociatedData(tenantId);
+        DekWrapper.Unwrapped unwrapped = wrapper.unwrap(keyUri, wrapped, associatedData);
+        if (unwrapped.usedPrimary()) {
+            return Optional.empty();
+        }
+        byte[] rawKey = unwrapped.rawKey();
+        byte[] newWrapped = wrapper.wrap(keyUri, rawKey, associatedData);
+        // read back the way every service reads, before anything is written with it
+        try {
+            verifyUnwrap(tenantKey(tenantId), newWrapped, rawKey, associatedData);
+        } catch (GeneralSecurityException | RuntimeException e) {
+            throw unavailable("read back a rewrapped data key with", tenantId, e);
+        }
+        return Optional.of(newWrapped);
+    }
+
+    private static byte[] assemble(byte[] wrapped, byte[] sealed) {
         return ByteBuffer.allocate(LENGTH_BYTES + wrapped.length + sealed.length)
                 .putShort((short) wrapped.length).put(wrapped).put(sealed).array();
     }
 
-    byte[] decrypt(byte[] envelope, EncryptionContext context) {
+    private static Parsed parse(byte[] envelope) {
         ByteBuffer buffer = ByteBuffer.wrap(envelope);
         if (buffer.remaining() < LENGTH_BYTES) {
             throw malformed("Envelope too short");
@@ -78,10 +127,7 @@ final class EnvelopeCipher {
         buffer.get(wrapped);
         byte[] sealed = new byte[buffer.remaining()];
         buffer.get(sealed);
-        String tenantId = context.tenantId();
-        SecretKey key = readKey(tenantId, wrapped);
-        byte[] associatedData = context.associatedData();
-        return AesGcm.decrypt(key, sealed, associatedData);
+        return new Parsed(wrapped, sealed);
     }
 
     private static EncryptionException malformed(String reason) {
@@ -108,12 +154,23 @@ final class EnvelopeCipher {
         byte[] associatedData = wrapAssociatedData(tenantId);
         try {
             byte[] wrapped = tenantKey.encrypt(rawKey, associatedData);
+            verifyUnwrap(tenantKey, wrapped, rawKey, associatedData);
             ReadKeyId id = new ReadKeyId(tenantId, wrapped);
             readKeys.put(id, key);
             Instant expiresAt = now.plus(WRITE_KEY_LIFETIME);
             return new WriteKey(key, wrapped, expiresAt);
         } catch (GeneralSecurityException | RuntimeException e) {
             throw unavailable("wrap a data key with", tenantId, e);
+        }
+    }
+
+    // Nothing is sealed with a data key KMS will not give back: a key that wraps but cannot unwrap (no decrypt
+    // permission, a wrong key) would leave every value written with it unreadable.
+    private static void verifyUnwrap(Aead tenantKey, byte[] wrapped, byte[] rawKey, byte[] associatedData)
+            throws GeneralSecurityException {
+        byte[] unwrapped = tenantKey.decrypt(wrapped, associatedData);
+        if (!MessageDigest.isEqual(rawKey, unwrapped)) {
+            throw new GeneralSecurityException("Cloud KMS unwrapped a different data key");
         }
     }
 
@@ -185,7 +242,10 @@ final class EnvelopeCipher {
         }
     }
 
-    private record ReadKeyId(String tenantId, ByteBuffer wrapped) {
+    private record Parsed(byte[] wrapped, byte[] sealed) {
+    }
+
+    record ReadKeyId(String tenantId, ByteBuffer wrapped) {
         ReadKeyId(String tenantId, byte[] wrapped) {
             this(tenantId, ByteBuffer.wrap(wrapped.clone()));
         }

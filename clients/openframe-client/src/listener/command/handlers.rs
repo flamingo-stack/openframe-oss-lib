@@ -10,17 +10,18 @@ use crate::models::{
 };
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::feature_flags_service::{FeatureFlagsService, FlagsApplied};
+use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::openframe_client_update_service::{
     OpenFrameClientUpdateService, UpdateGuard, UpdateLaunch,
 };
+use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_agent_update_service::ToolAgentUpdateService;
 use crate::services::tool_installation_service::ToolInstallationService;
 use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::services::tool_run_manager::{ClientUpdatePending, ToolRunManager};
 use crate::services::ToolUninstallService;
 
-const TOOL_BUSY: &str = "tool busy with another operation";
-const CLIENT_UPDATE_PENDING: &str = "client update pending";
+const OS_UPDATE_INSTALLING: &str = "Windows update install in progress";
 
 #[derive(Clone)]
 pub struct FeatureFlagsHandler {
@@ -176,6 +177,7 @@ pub struct ToolUninstallHandler {
     service: ToolUninstallService,
     tool_run_manager: ToolRunManager,
     tool_ops: ToolOps,
+    installed_agent_publisher: InstalledAgentMessagePublisher,
 }
 
 impl ToolUninstallHandler {
@@ -183,11 +185,13 @@ impl ToolUninstallHandler {
         service: ToolUninstallService,
         tool_run_manager: ToolRunManager,
         tool_ops: ToolOps,
+        installed_agent_publisher: InstalledAgentMessagePublisher,
     ) -> Self {
         Self {
             service,
             tool_run_manager,
             tool_ops,
+            installed_agent_publisher,
         }
     }
 }
@@ -218,7 +222,12 @@ impl CommandHandler for ToolUninstallHandler {
         op: ToolOpGuard,
     ) -> Outcome {
         self.service
-            .uninstall_reserved(&command.tool_agent_id, op, &self.tool_run_manager)
+            .uninstall_reserved(
+                &command.tool_agent_id,
+                op,
+                &self.tool_run_manager,
+                &self.installed_agent_publisher,
+            )
             .await
             .into()
     }
@@ -280,12 +289,17 @@ impl CommandHandler for ClientUpdateHandler {
 #[derive(Clone)]
 pub struct ClientUninstallHandler {
     deactivation_service: Arc<DeactivationService>,
+    os_update_installs: WindowsInstallsView,
 }
 
 impl ClientUninstallHandler {
-    pub fn new(deactivation_service: Arc<DeactivationService>) -> Self {
+    pub fn new(
+        deactivation_service: Arc<DeactivationService>,
+        os_update_installs: WindowsInstallsView,
+    ) -> Self {
         Self {
             deactivation_service,
+            os_update_installs,
         }
     }
 }
@@ -302,6 +316,9 @@ impl CommandHandler for ClientUninstallHandler {
     }
 
     fn begin(&self, _command: &Self::Command) -> Begin<()> {
+        if self.os_update_installs.is_active() {
+            return Begin::Busy(OS_UPDATE_INSTALLING.to_string());
+        }
         Begin::Accepted(())
     }
 
@@ -331,18 +348,10 @@ fn reserve_tool(
     client_update: &ClientUpdatePending,
     tool_agent_id: &str,
 ) -> Begin<ToolOpGuard> {
-    if client_update.is_pending() {
-        return Begin::Busy(CLIENT_UPDATE_PENDING.to_string());
+    match client_update.reserve_tool(tool_ops, tool_agent_id) {
+        Ok(op) => Begin::Accepted(op),
+        Err(reason) => Begin::Busy(reason.to_string()),
     }
-    let Ok(lock) = tool_ops.try_lock(tool_agent_id) else {
-        return Begin::Busy(TOOL_BUSY.to_string());
-    };
-    let op = lock.mark_busy();
-    // a client update marks pending before it checks for busy tools, so one of the two always backs off
-    if client_update.is_pending() {
-        return Begin::Busy(CLIENT_UPDATE_PENDING.to_string());
-    }
-    Begin::Accepted(op)
 }
 
 #[cfg(test)]

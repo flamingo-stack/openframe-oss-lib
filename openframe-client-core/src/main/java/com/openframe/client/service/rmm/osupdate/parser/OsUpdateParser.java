@@ -49,6 +49,8 @@ public class OsUpdateParser {
                 .sizeBytes(windows.getMaxDownloadBytes())
                 .rebootBehavior(reportedEnumParser.parse(OsUpdateRebootBehavior.class, windows.getRebootBehavior()))
                 .browseOnly(windows.getBrowseOnly())
+                .canRequestUserInput(windows.getCanRequestUserInput())
+                .eulaAccepted(windows.getEulaAccepted())
                 .build();
     }
 

@@ -562,6 +562,9 @@ export interface EmbeddableChatProps {
   modelTooltip?: string;
   /** The model is picked from the composer: its model name opens this menu. */
   composerModelMenu?: ModelDisplayProps['modelMenu'];
+  /** The chat's model is not known yet (e.g. the host still reads it): the model row draws its skeleton, at the
+   *  height it will have, instead of a fallback name. */
+  modelLoading?: boolean;
   /** The composer's own ⋯ menu, at the end of its input row (e.g. "Compact
    *  Chat Memory", disabled when there is nothing to compact). */
   composerMenuItems?: ActionsMenuItem[];
@@ -823,6 +826,13 @@ export interface EmbeddableChatHandle {
    * decides whether to send it. `mentions` are attached as context items up
    * front, each committed as an inline record-link chip exactly as if picked
    * from the `@` picker, and `text` follows them in the draft.
+   *
+   * The draft is the new chat's. It lands once the chat engine shows no open
+   * dialog (`activeDialogId` null), however many renders that takes: an engine
+   * a host runs apart from the panel (`ChatEngineProvider`) may switch after
+   * this call returns. Until then the open chat's composer is left alone, and
+   * if the engine opens another chat instead, the draft is dropped. An engine
+   * whose `selectDialog(null)` never clears the open dialog gets no draft.
    */
   prefillDraft: (draft: ChatPrefillDraft) => void;
   /**
@@ -907,6 +917,7 @@ function EmbeddableChatInner({
   onModelClick,
   modelTooltip,
   composerModelMenu,
+  modelLoading = false,
   composerMenuItems,
   composerFooterActions,
   composerContextLeading,
@@ -1391,6 +1402,11 @@ function EmbeddableChatInner({
   // The dialog a send of this panel created (`onDialogCreated`) — exactly the
   // `named` transition below, kept for the effect that tells the host.
   const [createdDialogId, setCreatedDialogId] = useState<string | null>(null);
+  // A host prefill (`prefillDraft`, see the draft section below) and the draft
+  // already seeded into the new chat. Declared here: a switch to another chat
+  // while the draft still waits for the new one drops it.
+  const [pendingDraft, setPendingDraft] = useState<Required<ChatPrefillDraft> | null>(null);
+  const [seededDraft, setSeededDraft] = useState<Required<ChatPrefillDraft> | null>(null);
   if (composerScope.dialogId !== scopeDialogId || composerScope.mode !== activeMode) {
     const named =
       namingNewChat && composerScope.dialogId == null && scopeDialogId != null && composerScope.mode === activeMode;
@@ -1402,6 +1418,7 @@ function EmbeddableChatInner({
       setContextItems(NO_CONTEXT_ITEMS);
       setContextPickerOpen(false);
       setMentionQuery(null);
+      if (scopeDialogId !== null && pendingDraft !== null && seededDraft !== pendingDraft) setPendingDraft(null);
     }
   }
   useEffect(() => {
@@ -1740,6 +1757,9 @@ function EmbeddableChatInner({
       if (contextItems.length > 0) {
         setContextItems([]);
       }
+      // A sent message closes the `+` menu: the `+` is disabled while the reply streams, so a menu left open could
+      // only be closed by an Esc that the user meant for stopping the reply.
+      setContextPickerOpen(false);
       return sent;
     },
     [
@@ -2367,16 +2387,21 @@ function EmbeddableChatInner({
   // effect writes the chips + text once `chatInputRef` is attached, re-running
   // on each layout change until it is. `mentionKeysRef` is cleared by the
   // dialog-change effect above, so this one must stay declared after it.
-  const [pendingDraft, setPendingDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  const [seededDraft, setSeededDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  if (pendingDraft && seededDraft !== pendingDraft) {
+  // The draft is the NEW chat's: it waits until the composer is on it. A host
+  // that runs its engine apart from the panel (`ChatEngineProvider`) may hand
+  // over the switch to the new chat a render or more after the prefill; a draft
+  // put into the open chat's composer meanwhile was wiped by that switch (the
+  // composer remounts, the chips are dropped) and never written again. If the
+  // composer moves to another chat instead, the host went elsewhere: the reset
+  // above drops the draft rather than let it turn up in some later new chat.
+  if (pendingDraft !== null && seededDraft !== pendingDraft && scopeDialogId === null) {
     setSeededDraft(pendingDraft);
     setContextItems(pendingDraft.mentions);
   }
   const appliedDraftRef = useRef<Required<ChatPrefillDraft> | null>(null);
   useEffect(() => {
     const draft = pendingDraft;
-    if (!draft || appliedDraftRef.current === draft) return;
+    if (!draft || seededDraft !== draft || appliedDraftRef.current === draft) return;
     const input = chatInputRef.current;
     if (!input) return;
     appliedDraftRef.current = draft;
@@ -2392,7 +2417,16 @@ function EmbeddableChatInner({
     // The text starts on its own line — its first line is a heading, not a
     // continuation of the chip run.
     if (draft.text) input.setValue(`${input.getValue()}${draft.mentions.length > 0 ? '\n' : ''}${draft.text}`);
-  }, [pendingDraft, composeOpen, activeDialogId, activeMode, archiveOpen, mentionMarkerByType, resolveContextIcon]);
+  }, [
+    pendingDraft,
+    seededDraft,
+    composeOpen,
+    activeDialogId,
+    activeMode,
+    archiveOpen,
+    mentionMarkerByType,
+    resolveContextIcon,
+  ]);
 
   // Host-driven "Start New Chat" (see EmbeddableChatHandle). Same reset as the
   // rail button, plus the narrow layout's list→compose navigation that the
@@ -2942,6 +2976,7 @@ function EmbeddableChatInner({
               onModelClick,
               modelTooltip,
               modelMenu: composerModelMenu,
+              loading: modelLoading,
             }
           : undefined
       }

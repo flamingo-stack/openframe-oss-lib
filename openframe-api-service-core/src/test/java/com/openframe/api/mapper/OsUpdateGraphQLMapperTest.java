@@ -1,12 +1,12 @@
 package com.openframe.api.mapper;
 
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
@@ -185,15 +185,15 @@ class OsUpdateGraphQLMapperTest {
     @Test
     void toDeviceConnection_page_oneEdgePerDeviceWithItsCursorAndThePageInfoOfThePage() {
         // setup
-        OsUpdateDeviceResponse first = OsUpdateDeviceResponse.builder().machineId("machine-1").cursor("cursor-1").build();
-        OsUpdateDeviceResponse second = OsUpdateDeviceResponse.builder().machineId("machine-2").cursor("cursor-2").build();
-        GenericQueryResult<OsUpdateDeviceResponse> devices = GenericQueryResult.<OsUpdateDeviceResponse>builder()
+        OsUpdateOnDeviceResponse first = OsUpdateOnDeviceResponse.builder().machineId("machine-1").cursor("cursor-1").build();
+        OsUpdateOnDeviceResponse second = OsUpdateOnDeviceResponse.builder().machineId("machine-2").cursor("cursor-2").build();
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices = GenericQueryResult.<OsUpdateOnDeviceResponse>builder()
                 .items(List.of(first, second))
                 .pageInfo(pageInfo)
                 .build();
 
         // execution
-        GenericConnection<GenericEdge<OsUpdateDeviceResponse>> connection = mapper.toDeviceConnection(devices);
+        GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> connection = mapper.toDeviceConnection(devices);
 
         // verifications
         assertThat(connection.getEdges())
@@ -205,13 +205,13 @@ class OsUpdateGraphQLMapperTest {
     @Test
     void toDeviceConnection_emptyPage_noEdges() {
         // setup
-        GenericQueryResult<OsUpdateDeviceResponse> devices = GenericQueryResult.<OsUpdateDeviceResponse>builder()
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices = GenericQueryResult.<OsUpdateOnDeviceResponse>builder()
                 .items(List.of())
                 .pageInfo(pageInfo)
                 .build();
 
         // execution
-        GenericConnection<GenericEdge<OsUpdateDeviceResponse>> connection = mapper.toDeviceConnection(devices);
+        GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> connection = mapper.toDeviceConnection(devices);
 
         // verifications
         assertThat(connection.getEdges()).isEmpty();
@@ -221,11 +221,11 @@ class OsUpdateGraphQLMapperTest {
     void toOsUpdateDeviceFilter_statusesAndOrganizations_bothKept() {
         // setup
         OsUpdateDeviceFilterInput filterInput = OsUpdateDeviceFilterInput.builder()
-                .statuses(List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING))
+                .statuses(List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.RESTART_PENDING))
                 .organizationIds(List.of("org-1"))
                 .build();
         OsUpdateDeviceFilter expected = OsUpdateDeviceFilter.builder()
-                .statuses(List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING))
+                .statuses(List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.RESTART_PENDING))
                 .organizationIds(List.of("org-1"))
                 .build();
 

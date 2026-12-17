@@ -23,13 +23,21 @@
     { "name": "sessionId",      "dataType": "STRING", "singleValueField": true },
     { "name": "correlationId",  "dataType": "STRING", "singleValueField": true },
     { "name": "parentEventId",  "dataType": "STRING", "singleValueField": true },
+    { "name": "rootEventId",    "dataType": "STRING", "singleValueField": true },
     { "name": "organizationId", "dataType": "STRING", "singleValueField": true },
+    { "name": "organizationName", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
     { "name": "deviceId",       "dataType": "STRING", "singleValueField": true },
+    { "name": "deviceName",     "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
     { "name": "targetType",     "dataType": "STRING", "singleValueField": true },
     { "name": "targetId",       "dataType": "STRING", "singleValueField": true },
     { "name": "targetName",     "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
     { "name": "details",        "dataType": "JSON",   "singleValueField": true },
-    { "name": "changes",        "dataType": "JSON",   "singleValueField": true }
+    { "name": "changes",        "dataType": "JSON",   "singleValueField": true },
+    { "name": "actorNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "actorEmailWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "onBehalfOfNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "approverNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "targetNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 }
   ],
   "dateTimeFieldSpecs": [
     {

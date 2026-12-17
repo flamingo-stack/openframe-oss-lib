@@ -9,6 +9,8 @@ import Link from '../../embed-shims/next-link';
 import { useMdUp } from '../../hooks/ui/use-media-query';
 import { useViewportCollisionPadding, withViewportPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
+import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
+import { tabOutTarget } from '../../utils/tab-out';
 import { CheckFillIcon, Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
 import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
@@ -74,6 +76,12 @@ export interface ActionsMenuItem {
   danger?: boolean;
   /** Optional URL for navigation items */
   href?: string;
+  /**
+   * A link row's own click (an `href` item), with its event, before `onClick`: call `event.preventDefault()` to keep
+   * the link from navigating, for a host that routes the click itself (a breadcrumb level folded into a menu keeps its
+   * host's click rule).
+   */
+  onLinkClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** Open the main-row `href` in a new tab (external app deep-links). */
   openInNewTab?: boolean;
   /**
@@ -381,6 +389,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
         e.stopPropagation();
         return;
       }
+      item.onLinkClick?.(e);
       item.onClick?.();
       onItemClick?.(item);
     },
@@ -478,6 +487,24 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   );
 
   if (renderAsLink && item.href) {
+    // A link row of an open dropdown is one of its rows (CU-17tkuw6fm0v): a `menuitem`, so the menu's keys reach it
+    // (`ACTIONS_MENU_ROWS`) and it takes the focus on open. Enter follows the link natively; Space, which on a link
+    // only scrolls, clicks it as it activates a plain row. A submenu's rows are Radix items already, and a menu drawn
+    // on its own (a sheet: no dropdown, so no `keyboardMoved`) keeps plain links.
+    // Spread, never `role={undefined}`: a submenu row's Radix `Item` gives the role through its `Slot`, where the
+    // row's own props win, so an explicit `undefined` would take the role away again.
+    const dropdownRow =
+      depth === 0 && keyboardMoved !== undefined
+        ? {
+            role: 'menuitem',
+            onKeyDown: (event: React.KeyboardEvent<HTMLAnchorElement>) => {
+              if (event.key !== ' ') return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.click();
+            },
+          }
+        : {};
     return (
       <div className={wrapperClasses}>
         {registerRow(
@@ -488,6 +515,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
             rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
             className={itemClasses}
             onClick={handleLinkClick}
+            {...dropdownRow}
             aria-disabled={item.disabled}
             tabIndex={item.disabled ? -1 : undefined}
           >
@@ -631,10 +659,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
 };
 
 /** The rows a keyboard moves between in an open menu: every enabled `menuitem` (plain, radio, submenu trigger). */
-function menuRows(content: HTMLElement | null): HTMLElement[] {
-  if (!content) return [];
-  return [...content.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')];
-}
+const ACTIONS_MENU_ROWS = '[role^="menuitem"]:not([aria-disabled="true"])';
 
 function ComparisonMenuFooter({
   availableHeight = POPUP_AVAILABLE_HEIGHT,
@@ -665,7 +690,7 @@ function ComparisonMenuFooter({
       if (target === footer && event.shiftKey) {
         event.preventDefault();
         event.stopPropagation();
-        (previousModel?.isConnected ? previousModel : menuRows(menu)[0])?.focus();
+        (previousModel?.isConnected ? previousModel : menuRows(menu, ACTIONS_MENU_ROWS)[0])?.focus();
       } else if (
         !event.shiftKey &&
         target.getAttribute('role') === 'menuitemradio' &&
@@ -698,14 +723,6 @@ function ComparisonMenuFooter({
     </div>
   );
 }
-
-/** The menu-button keys (WAI-ARIA APG, "Menu Button"): ↓/↑ move between rows (wrapping), Home/End jump to the ends. */
-const MENU_ROW_KEYS: Record<string, (index: number, count: number) => number> = {
-  ArrowDown: (index, count) => (index + 1) % count,
-  ArrowUp: (index, count) => (index - 1 + count) % count,
-  Home: () => 0,
-  End: (_index, count) => count - 1,
-};
 
 const GroupSeparator: React.FC = () => <div className="h-[3px] w-full bg-ods-bg-surface" />;
 
@@ -956,7 +973,7 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
     }
     keyboardMoved.current = false;
     const frame = requestAnimationFrame(() => {
-      const rows = menuRows(contentRef.current);
+      const rows = menuRows(contentRef.current, ACTIONS_MENU_ROWS);
       const requested = rows.find(row => row.dataset.menuItemId === nextFocus.current);
       (requested ?? rows[0])?.focus();
       nextFocus.current = null;
@@ -986,6 +1003,13 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
   // dialog's listener runs first, on the document, and closes the chat's panel with the menu inside it. So the menu hears
   // the key first, before the document does.
   const closedByEscape = React.useRef(false);
+  const closedByTab = React.useRef<{ target: HTMLElement | null } | null>(null);
+  // Whether the menu is open as of the last commit: a Tab whose close the host did not take (a controlled `open` that
+  // stays true) must leave no target behind for the next close.
+  const openNow = React.useRef(open);
+  React.useLayoutEffect(() => {
+    openNow.current = open;
+  }, [open]);
   const openSubmenus = React.useMemo(() => new Map<string, OpenSubmenu>(), []);
   React.useEffect(() => {
     if (!open || loading) return undefined;
@@ -1062,6 +1086,20 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
           keyboardMoved.current = true;
         }}
         onKeyDown={event => {
+          // Tab leaves the menu (APG, "Menu Button"): every level closes and the focus moves on from the button. Radix
+          // cancels Tab in the menu and in each submenu, so this runs before the guard below, and a submenu's Tab reaches
+          // it through React's tree. The notes footer's own Tab never gets here: it stops the key on the menu first.
+          if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            const button = triggerRef.current;
+            const tabbedOut = { target: button ? tabOutTarget(button, event.shiftKey) : null };
+            closedByTab.current = tabbedOut;
+            setOpen(false);
+            requestAnimationFrame(() => {
+              if (openNow.current && closedByTab.current === tabbedOut) closedByTab.current = null;
+            });
+            return;
+          }
           if (event.defaultPrevented || event.currentTarget !== (event.target as HTMLElement).closest('[role="menu"]'))
             return;
           if (event.key === 'ArrowLeft' && page) {
@@ -1071,7 +1109,7 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
           }
           const move = MENU_ROW_KEYS[event.key];
           if (!move) return;
-          const rows = menuRows(contentRef.current);
+          const rows = menuRows(contentRef.current, ACTIONS_MENU_ROWS);
           if (rows.length === 0) return;
           event.preventDefault();
           const current = rows.indexOf(document.activeElement as HTMLElement);
@@ -1081,8 +1119,16 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
         // way on, and in a panel that closes on Escape it is what lets the panel hear the next one. A trigger inside a
         // Tooltip shows its tooltip on that focus, as on any focus, for a mouse user too (the history section's two): there
         // the next Escape closes the tooltip and the one after it the panel. Decided to keep as ordinary keyboard behaviour.
+        // Closed by Tab, the focus goes where Tab was going, whatever the host asks: Radix's own answer (the button) is
+        // prevented, and with no control to reach the button takes it.
         onCloseAutoFocus={event => {
-          if (closedByEscape.current) closedByEscape.current = false;
+          const tabbedOut = closedByTab.current;
+          closedByTab.current = null;
+          if (tabbedOut) {
+            closedByEscape.current = false;
+            event.preventDefault();
+            (tabbedOut.target?.isConnected ? tabbedOut.target : triggerRef.current)?.focus();
+          } else if (closedByEscape.current) closedByEscape.current = false;
           else onCloseAutoFocus?.(event);
         }}
         className={cn(

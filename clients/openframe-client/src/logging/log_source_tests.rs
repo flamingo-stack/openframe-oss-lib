@@ -327,3 +327,50 @@ fn a_fifo_in_place_of_the_log_is_refused_without_blocking() {
         .expect("reading a FIFO blocked");
     assert!(refused);
 }
+
+#[test]
+fn lines_without_a_timestamp_stay_with_their_entry_across_the_batch_cut() {
+    let tmp = TempDir::new().unwrap();
+    let log_path = tmp.path().join("test.log");
+    std::fs::write(
+        &log_path,
+        format!(
+            "stdout: orphan\n{}stdout: one\nstderr: two\n{}",
+            line(1),
+            line(2)
+        ),
+    )
+    .unwrap();
+    let mut source = source_for(&tmp, log_path);
+
+    let first = source.read(1).unwrap();
+    let rest = source.read(10).unwrap();
+
+    let first: Vec<_> = first.iter().map(|e| e.msg.as_str()).collect();
+    assert_eq!(
+        first,
+        ["openframe::test: message 1\nstdout: one\nstderr: two"]
+    );
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].msg, "openframe::test: message 2");
+}
+
+#[test]
+fn continuation_lines_past_the_entry_limit_are_dropped_but_consumed() {
+    let tmp = TempDir::new().unwrap();
+    let log_path = tmp.path().join("test.log");
+    let chunk = "x".repeat(1000);
+    let continuation = format!("{chunk}\n").repeat(100);
+    std::fs::write(&log_path, format!("{}{continuation}{}", line(1), line(2))).unwrap();
+    let mut source = source_for(&tmp, log_path);
+
+    let entries = source.read(10).unwrap();
+
+    assert_eq!(entries.len(), 2);
+    assert!(entries[0].msg.len() as u64 <= MAX_CONTINUED_ENTRY_BYTES);
+    assert!(entries[0].msg.len() as u64 > MAX_CONTINUED_ENTRY_BYTES - 1001);
+    assert!(entries[0]
+        .msg
+        .starts_with("openframe::test: message 1\nxxx"));
+    assert_eq!(entries[1].msg, "openframe::test: message 2");
+}

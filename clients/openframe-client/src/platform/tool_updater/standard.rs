@@ -68,7 +68,7 @@ impl ToolUpdater for StandardToolUpdater {
             .deps
             .directory_manager
             .get_tool_executable_path(&tool.tool_agent_id, tool.installation.executable_path());
-        binary_writer::write_executable(&fetched, &agent_path)
+        binary_writer::replace_executable(&fetched, &agent_path)
             .await
             .with_context(|| format!("Failed to write binary for: {}", tool_agent_id))?;
         Ok(None)

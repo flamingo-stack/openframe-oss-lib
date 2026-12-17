@@ -16,6 +16,18 @@ class PasswordLoginMetricsTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     @Test
+    void constructor_sessionKeySet_bothCountersStartAtZero() {
+        // setup
+
+        // execution
+        new PasswordLoginMetrics(registry, SESSION_SITE_KEY);
+
+        // verifications
+        assertThat(registry.get(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "present").counter().count()).isZero();
+        assertThat(registry.get(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "absent").counter().count()).isZero();
+    }
+
+    @Test
     void recordSucceeded_cookiePresent_presentCounted() {
         // setup
         PasswordLoginMetrics metrics = new PasswordLoginMetrics(registry, SESSION_SITE_KEY);
@@ -26,7 +38,7 @@ class PasswordLoginMetricsTest {
         // verifications
         assertThat(recaptchaSession).isEqualTo("present");
         assertThat(registry.get(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "present").counter().count()).isEqualTo(1.0);
-        assertThat(registry.find(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "absent").counter()).isNull();
+        assertThat(registry.get(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "absent").counter().count()).isZero();
     }
 
     @Test
@@ -41,7 +53,7 @@ class PasswordLoginMetricsTest {
         // verifications
         assertThat(recaptchaSession).isEqualTo("absent");
         assertThat(registry.get(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "absent").counter().count()).isEqualTo(2.0);
-        assertThat(registry.find(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "present").counter()).isNull();
+        assertThat(registry.get(SUCCEEDED_COUNTER).tag(TAG_RECAPTCHA_SESSION, "present").counter().count()).isZero();
     }
 
     @ParameterizedTest

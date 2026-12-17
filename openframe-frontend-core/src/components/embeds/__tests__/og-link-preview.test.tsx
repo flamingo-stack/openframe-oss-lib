@@ -3,6 +3,9 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OGLinkPreview } from '../og-link-preview';
 
+/** A skeleton surface in markup: the `ods-skeleton` class (not `bg-ods-skeleton`). */
+const SURFACE = /class="(?:[^"]* )?ods-skeleton[ "]/;
+
 /**
  * The `tile` card is drawn from its props alone (no scrape), and a curated
  * card paints at once while the scrape is in flight instead of a skeleton.
@@ -38,8 +41,8 @@ describe('OGLinkPreview', () => {
       <OGLinkPreview url="https://news.example.com/story" curatedTitle="Curated title" enablePlaceholder={false} />,
     );
     expect(curated).toContain('Curated title');
-    expect(curated).not.toContain('animate-pulse');
+    expect(curated).not.toMatch(SURFACE);
     const bare = renderToString(<OGLinkPreview url="https://news.example.com/story" enablePlaceholder={false} />);
-    expect(bare).toContain('animate-pulse');
+    expect(bare).toMatch(SURFACE);
   });
 });

@@ -11,6 +11,8 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.openframe.gateway.security.revocation.RevokedKeyRegistry;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
+import com.openframe.security.jwt.AgentTokenIssuers;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.JwtConfig;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -92,6 +94,8 @@ class JwtAuthConfigTest {
         when(issuerUrlProvider.accepts(anyString()))
                 .thenAnswer(inv -> inv.<String>getArgument(0).startsWith(issuerBase + "/"));
 
+        AgentTokenIssuers agentTokenIssuers = new AgentTokenIssuers(jwtConfig);
+
         JwtAuthConfig config = new JwtAuthConfig();
         ReflectionTestUtils.setField(config, "expireAfter", Duration.ofMinutes(30));
         ReflectionTestUtils.setField(config, "refreshAfter", Duration.ofMinutes(10));
@@ -99,12 +103,15 @@ class JwtAuthConfigTest {
         ReflectionTestUtils.setField(config, "discoveryConnectTimeout", Duration.ofSeconds(1));
         ReflectionTestUtils.setField(config, "discoveryResponseTimeout", Duration.ofMillis(500));
         ReflectionTestUtils.setField(config, "discoveryFailureTtl", Duration.ofMinutes(1));
+        ReflectionTestUtils.setField(config, "discoveryMaxIdleTime", Duration.ofSeconds(60));
+        ReflectionTestUtils.setField(config, "discoveryMaxLifeTime", Duration.ofMinutes(5));
 
         LoadingCache<String, ReactiveAuthenticationManager> cache =
                 config.issuerManagersCache(new ReactiveJwtAuthenticationConverter(), jwtConfig, issuerUrlProvider,
                         new RevokedKeyRegistry(Duration.ofHours(1)));
         TokenRevocationChecker revocationOff = new TokenRevocationChecker(null, null, null, false, Duration.ofSeconds(10), 100L);
-        resolver = config.jwtIssuerAuthenticationManagerResolver(cache, jwtConfig, issuerUrlProvider, revocationOff);
+        resolver = config.jwtIssuerAuthenticationManagerResolver(cache, jwtConfig, issuerUrlProvider, revocationOff,
+                agentTokenIssuers, new AgentTokenProperties(), mock(TenantKeyAuthentication.class));
     }
 
     @AfterEach

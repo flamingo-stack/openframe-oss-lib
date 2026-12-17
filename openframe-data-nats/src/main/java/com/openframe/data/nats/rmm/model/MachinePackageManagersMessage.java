@@ -17,6 +17,7 @@ public class MachinePackageManagersMessage {
     private Map<String, PackageManagerState> packageManagers;
     private List<Dependency> dependencies = List.of();
     private Chocolatey chocolatey;
+    private Map<String, Details> details = Map.of();
 
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -37,5 +38,13 @@ public class MachinePackageManagersMessage {
         private String reason;
         private List<String> packages = List.of();
         private List<String> existingPackages = List.of();
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Details {
+
+        private Boolean supported;
+        private String version;
     }
 }

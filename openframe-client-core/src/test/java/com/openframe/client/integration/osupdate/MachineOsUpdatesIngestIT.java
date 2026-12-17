@@ -141,7 +141,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         stateCollection().deleteMany(ownMachines);
         pendingCollection().deleteMany(ownMachines);
         historyCollection().deleteMany(ownMachines);
-        osUpdateDeviceCollection().deleteMany(ownMachines);
+        osUpdateOnDeviceCollection().deleteMany(ownMachines);
         osUpdateCollection().deleteMany(new Document());
     }
 
@@ -288,9 +288,9 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         awaitProcessed();
 
         // verifications
-        Document notInstalled = osUpdateDeviceRow(machineId, WINDOWS_PENDING);
-        Document installed = osUpdateDeviceRow(machineId, WINDOWS_INSTALLED);
-        assertThat(osUpdateDeviceRows(machineId)).hasSize(2);
+        Document notInstalled = osUpdateOnDeviceRow(machineId, WINDOWS_PENDING);
+        Document installed = osUpdateOnDeviceRow(machineId, WINDOWS_INSTALLED);
+        assertThat(osUpdateOnDeviceRows(machineId)).hasSize(2);
         assertThat(notInstalled)
                 .containsEntry("tenantId", TENANT_ID)
                 .containsEntry("organizationId", ORGANIZATION_ID)
@@ -321,10 +321,10 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         // execution
         publish(machineId, waitingForRestart.toString());
         awaitProcessed();
-        Document afterTheFirstReport = osUpdateDeviceRow(machineId, WINDOWS_PENDING);
+        Document afterTheFirstReport = osUpdateOnDeviceRow(machineId, WINDOWS_PENDING);
         publish(machineId, later.toString());
         awaitProcessed();
-        Document afterTheLaterReport = osUpdateDeviceRow(machineId, WINDOWS_PENDING);
+        Document afterTheLaterReport = osUpdateOnDeviceRow(machineId, WINDOWS_PENDING);
 
         // verifications
         assertThat(afterTheFirstReport).containsEntry("status", "RESTART_PENDING");
@@ -341,7 +341,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         awaitProcessed();
 
         // verifications
-        assertThat(osUpdateDeviceRows(machineId)).singleElement().satisfies(installed -> assertThat(installed)
+        assertThat(osUpdateOnDeviceRows(machineId)).singleElement().satisfies(installed -> assertThat(installed)
                 .containsEntry("identifier", WINDOWS_INSTALLED)
                 .containsEntry("status", "INSTALLED"));
     }
@@ -352,7 +352,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         String machineId = newMachine();
         publish(machineId, windowsReport().toString());
         awaitProcessed();
-        List<Document> rowsOfTheFirstReport = osUpdateDeviceRows(machineId);
+        List<Document> rowsOfTheFirstReport = osUpdateOnDeviceRows(machineId);
 
         // execution
         publish(machineId, windowsReport().toString());
@@ -360,7 +360,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
 
         // verifications
         assertThat(rowsOfTheFirstReport).hasSize(1);
-        assertThat(osUpdateDeviceRows(machineId)).containsExactlyElementsOf(rowsOfTheFirstReport);
+        assertThat(osUpdateOnDeviceRows(machineId)).containsExactlyElementsOf(rowsOfTheFirstReport);
     }
 
     @Test
@@ -1390,11 +1390,11 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         assertThat(stateDocuments(deletedMachineId)).isEmpty();
         assertThat(pendingRows(deletedMachineId)).isEmpty();
         assertThat(historyRows(deletedMachineId)).isEmpty();
-        assertThat(osUpdateDeviceRows(deletedMachineId)).isEmpty();
+        assertThat(osUpdateOnDeviceRows(deletedMachineId)).isEmpty();
         assertThat(stateDocuments(keptMachineId)).hasSize(1);
         assertThat(pendingRows(keptMachineId)).hasSize(1);
         assertThat(historyRows(keptMachineId)).hasSize(1);
-        assertThat(osUpdateDeviceRows(keptMachineId)).hasSize(1);
+        assertThat(osUpdateOnDeviceRows(keptMachineId)).hasSize(1);
         assertThat(osUpdatesBefore).hasSize(1);
         assertThat(osUpdates()).containsExactlyElementsOf(osUpdatesBefore);
     }
@@ -1408,7 +1408,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         List<Document> pendingIndexes = pendingCollection().listIndexes().into(new ArrayList<>());
         List<Document> osUpdateIndexes = osUpdateCollection().listIndexes().into(new ArrayList<>());
         List<Document> historyIndexes = historyCollection().listIndexes().into(new ArrayList<>());
-        List<Document> osUpdateDeviceIndexes = osUpdateDeviceCollection().listIndexes().into(new ArrayList<>());
+        List<Document> osUpdateOnDeviceIndexes = osUpdateOnDeviceCollection().listIndexes().into(new ArrayList<>());
 
         // verifications
         assertThat(uniqueKeys(stateIndexes)).containsExactly("{\"tenantId\": 1, \"machineId\": 1}");
@@ -1428,9 +1428,9 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
                     assertThat(ttlIndex.get("expireAfterSeconds", Number.class).longValue())
                             .isEqualTo(RETENTION.toSeconds());
                 });
-        assertThat(uniqueKeys(osUpdateDeviceIndexes))
+        assertThat(uniqueKeys(osUpdateOnDeviceIndexes))
                 .containsExactly("{\"tenantId\": 1, \"machineId\": 1, \"identifier\": 1}");
-        assertThat(osUpdateDeviceIndexes)
+        assertThat(osUpdateOnDeviceIndexes)
                 .filteredOn(index -> "os_update_devices_ttl".equals(index.getString("name")))
                 .singleElement()
                 .satisfies(ttlIndex -> {
@@ -1607,7 +1607,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         return mongoTemplate.getCollection("device_os_update_history");
     }
 
-    private MongoCollection<Document> osUpdateDeviceCollection() {
+    private MongoCollection<Document> osUpdateOnDeviceCollection() {
         return mongoTemplate.getCollection("os_update_devices");
     }
 
@@ -1633,13 +1633,13 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         return historyCollection().find(Filters.eq("machineId", machineId)).into(new ArrayList<>());
     }
 
-    private List<Document> osUpdateDeviceRows(String machineId) {
-        return osUpdateDeviceCollection().find(Filters.eq("machineId", machineId)).into(new ArrayList<>());
+    private List<Document> osUpdateOnDeviceRows(String machineId) {
+        return osUpdateOnDeviceCollection().find(Filters.eq("machineId", machineId)).into(new ArrayList<>());
     }
 
-    private Document osUpdateDeviceRow(String machineId, String identifier) {
+    private Document osUpdateOnDeviceRow(String machineId, String identifier) {
         Bson ofMachineAndUpdate = Filters.and(Filters.eq("machineId", machineId), Filters.eq("identifier", identifier));
-        return osUpdateDeviceCollection().find(ofMachineAndUpdate).first();
+        return osUpdateOnDeviceCollection().find(ofMachineAndUpdate).first();
     }
 
     private List<Document> osUpdates() {

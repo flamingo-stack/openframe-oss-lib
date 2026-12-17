@@ -84,9 +84,32 @@ export {
 export { WORK_AREA_SHARE_CSS_VAR, workAreaShareSeedScript } from '../../utils/work-area-share';
 export type { AppLayoutWorkAreaMode, AppLayoutWorkAreaProps, WorkAreaColumnState } from './app-layout-work-area';
 export { AppColumnHeader } from './app-column-header';
-export type { AppColumnHeaderLayoutAction, AppColumnHeaderProps } from './app-column-header';
-export { ColumnBackSlot, ColumnBackSlotReset, useColumnBack, useHandColumnBack } from '../layout/column-back-slot';
-export type { ColumnBack } from '../layout/column-back-slot';
+export type {
+  AppColumnHeaderButtons,
+  AppColumnHeaderCrumbs,
+  AppColumnHeaderLayoutAction,
+  AppColumnHeaderProps,
+} from './app-column-header';
+export {
+  ColumnBackSlot,
+  ColumnBackSlotReset,
+  useColumnBack,
+  useColumnCrumbs,
+  useColumnParents,
+  useHandColumnBack,
+} from '../layout/column-back-slot';
+export type {
+  ColumnBack,
+  ColumnCrumbs,
+  ColumnPageTitle,
+  ColumnParent,
+  ColumnSection,
+} from '../layout/column-back-slot';
+// The page header's breadcrumbs and their shrinking ladder (CU-17tkuw6dnq7).
+export { PAGE_BREADCRUMB_SEPARATOR, PageBreadcrumbs } from './page-breadcrumbs';
+export type { PageBreadcrumbParent, PageBreadcrumbsProps } from './page-breadcrumbs';
+export { CRUMB_ELLIPSIS, CRUMB_LADDER, CRUMB_LAST_STEP_SUFFIX, fitBreadcrumbs } from './fit-breadcrumbs';
+export type { BreadcrumbFit, CrumbFit, FitBreadcrumbsInput, TextMeasurer } from './fit-breadcrumbs';
 
 export {
   AppLayoutDrawer,
@@ -118,6 +141,10 @@ export { NavigationItemBadge } from './navigation-item-badge';
 export type { NavigationItemBadgeProps } from './navigation-item-badge';
 export { TicketAlertsButton } from './ticket-alerts-button';
 export type { TicketAlertsButtonProps } from './ticket-alerts-button';
+
+export { ThemeToggleButton } from './theme-toggle-button';
+export { ThemeToggleRow } from './theme-toggle-row';
+export type { ThemeSwitchProps } from './use-theme-switch';
 
 export { TopNavigation } from './top-navigation';
 export type { TopNavigationProps, TopNavigationCenterBreakpoint } from './top-navigation';

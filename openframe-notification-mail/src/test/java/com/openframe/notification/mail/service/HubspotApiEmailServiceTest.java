@@ -13,11 +13,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.env.MapPropertySource;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -33,6 +35,7 @@ class HubspotApiEmailServiceTest {
 
     private static final String TO = "ada@acme.com";
     private static final String FROM = "noreply@flamingo.run";
+    private static final String REPLY_TO = "support@flamingo.cx";
     private static final String DOWNLOAD_ID = "0b9f3c2e-5d1a-4c7e-9f60-2a8d4e1b7c35";
     private static final String ACCEPTED = "{\"status\":\"PENDING\"}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -124,16 +127,58 @@ class HubspotApiEmailServiceTest {
                                 "spend_limit_usd", "100"))));
     }
 
-    private void send(Consumer<HubspotApiEmailService> call) {
-        new ApplicationContextRunner()
+    @Test
+    void send_replyToConfigured_postsSingleSendWithReplyTo() {
+        hubspotAnswers(200, ACCEPTED);
+
+        send(service -> service.sendDownloadLinkEmail(TO, DOWNLOAD_ID), "openframe.mail.reply-to=" + REPLY_TO);
+
+        assertThat(requests).containsExactly(new HubspotRequest("POST", "/marketing/v4/email/single-send",
+                "Bearer hs-token", "application/json", Map.of(
+                        "emailId", "download-link-template",
+                        "message", Map.of("to", TO, "from", FROM, "subject", "Your OpenFrame download link",
+                                "replyTo", List.of(REPLY_TO)),
+                        "customProperties", Map.of("download_id", DOWNLOAD_ID))));
+    }
+
+    @Test
+    void send_replyToWithSurroundingSpaces_postsTrimmedReplyTo() {
+        hubspotAnswers(200, ACCEPTED);
+
+        // A raw property source, so the padding reaches the service untrimmed
+        runner().withInitializer(context -> context.getEnvironment().getPropertySources().addFirst(
+                        new MapPropertySource("raw", Map.of("openframe.mail.reply-to", "\t" + REPLY_TO + " \t"))))
+                .run(context -> context.getBean(HubspotApiEmailService.class).sendDownloadLinkEmail(TO, DOWNLOAD_ID));
+
+        assertThat(requests).singleElement()
+                .extracting(request -> ((Map<?, ?>) request.payload().get("message")).get("replyTo"))
+                .isEqualTo(List.of(REPLY_TO));
+    }
+
+    @Test
+    void send_replyToBlank_postsSingleSendWithoutReplyTo() {
+        hubspotAnswers(200, ACCEPTED);
+
+        send(service -> service.sendDownloadLinkEmail(TO, DOWNLOAD_ID), "openframe.mail.reply-to= ");
+
+        assertThat(requests).containsExactly(new HubspotRequest("POST", "/marketing/v4/email/single-send",
+                "Bearer hs-token", "application/json", downloadLinkPayload()));
+    }
+
+    private void send(Consumer<HubspotApiEmailService> call, String... extraProperties) {
+        runner().withPropertyValues(extraProperties)
+                .run(context -> call.accept(context.getBean(HubspotApiEmailService.class)));
+    }
+
+    private ApplicationContextRunner runner() {
+        return new ApplicationContextRunner()
                 .withPropertyValues(
                         "openframe.mail.provider=hubspot-api",
                         "openframe.mail.from=" + FROM,
                         "openframe.mail.hubspot.access-token=hs-token",
                         "openframe.mail.hubspot.base-url=http://127.0.0.1:" + hubspot.getAddress().getPort(),
                         "openframe.mail.hubspot.download-link-email-id=download-link-template")
-                .withUserConfiguration(HubspotApiEmailService.class)
-                .run(context -> call.accept(context.getBean(HubspotApiEmailService.class)));
+                .withUserConfiguration(HubspotApiEmailService.class);
     }
 
     private void hubspotAnswers(int status, String body) {

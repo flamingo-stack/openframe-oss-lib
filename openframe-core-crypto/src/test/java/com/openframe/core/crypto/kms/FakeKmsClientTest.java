@@ -2,6 +2,7 @@ package com.openframe.core.crypto.kms;
 
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
+import com.openframe.core.crypto.service.DekWrapper;
 import org.junit.jupiter.api.Test;
 
 import java.security.GeneralSecurityException;
@@ -40,5 +41,18 @@ class FakeKmsClientTest {
 
         assertThat(sameKey.decrypt(sealed, AAD)).isEqualTo("secret".getBytes());
         assertThatThrownBy(() -> otherKey.decrypt(sealed, AAD)).isInstanceOf(GeneralSecurityException.class);
+    }
+
+    @Test
+    void wrapAndUnwrapRoundTripUnderThePrimaryVersion() {
+        FakeKmsClient kms = new FakeKmsClient();
+        byte[] rawKey = "raw-data-key".getBytes();
+
+        byte[] wrapped = kms.wrap("fake-kms://a", rawKey, AAD);
+        DekWrapper.Unwrapped unwrapped = kms.unwrap("fake-kms://a", wrapped, AAD);
+
+        assertThat(wrapped).isNotEqualTo(rawKey);
+        assertThat(unwrapped.rawKey()).isEqualTo(rawKey);
+        assertThat(unwrapped.usedPrimary()).isTrue();
     }
 }

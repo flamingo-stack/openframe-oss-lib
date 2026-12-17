@@ -29,9 +29,11 @@ import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.UserListFilter;
 import com.openframe.data.repository.user.UserPageCursor;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.notification.mail.service.EmailService;
 import lombok.RequiredArgsConstructor;
@@ -42,11 +44,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.openframe.data.document.audit.AuditAction.USER_DELETE;
@@ -67,11 +72,13 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final SsoIdentityRepository ssoIdentityRepository;
+    private final ApiKeyRepository apiKeyRepository;
     private final UserMapper userMapper;
     private final UserProcessor userProcessor;
     private final EmailService emailService;
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
+    private final TenantRepository tenantRepository;
 
     public Optional<User> getUserByEmail(String email) {
         return userRepository.findByEmail(email);
@@ -247,6 +254,13 @@ public class UserService {
     private void completeDeletion(User user, String emailToNotify) {
         User savedUser = userRepository.save(user);
 
+        // A deleted user's API keys must stop working, and stay off if the account is restored.
+        long disabledKeys = apiKeyRepository.disableAllByTenantIdAndUserId(
+                savedUser.getTenantId(), savedUser.getId(), Instant.now());
+        if (disabledKeys > 0) {
+            log.info("Disabled {} API key(s) of deleted user {}", disabledKeys, savedUser.getId());
+        }
+
         // A deleted user's federated identity links must not keep resolving future SSO logins
         // to this account. Best-effort — the deletion itself is already committed.
         try {
@@ -267,9 +281,9 @@ public class UserService {
 
     /**
      * Transfer the OWNER role from the requester to another active user in the tenant.
-     * Only the current owner can transfer ownership. The new owner is granted first and the
-     * requester demoted after, so a failure in between leaves two owners (recoverable by a
-     * second transfer) rather than none.
+     * Only the current owner can transfer ownership. The new owner is granted first, the tenant's
+     * ownerId moved next and the requester demoted last, so a failure in between leaves two owners
+     * (recoverable by a second transfer) rather than none.
      */
     @Audited(action = USER_OWNERSHIP_TRANSFER, targetId = "#newOwnerId")
     public void transferOwnership(String newOwnerId, String requesterUserId) {
@@ -284,6 +298,7 @@ public class UserService {
         }
 
         User newOwner = userRepository.findById(newOwnerId)
+                .filter(candidate -> Objects.equals(candidate.getTenantId(), requester.getTenantId()))
                 .orElseThrow(() -> new UserNotFoundException(newOwnerId));
         if (newOwner.getStatus() != ACTIVE) {
             throw new OperationNotAllowedException("Ownership can only be transferred to an active user");
@@ -292,6 +307,7 @@ public class UserService {
         newOwner.setRoles(new ArrayList<>(List.of(OWNER)));
         User savedNewOwner = userRepository.save(newOwner);
         userProcessor.postProcessUserUpdated(savedNewOwner);
+        pointTenantOwnerAt(requester.getTenantId(), savedNewOwner);
 
         List<String> requesterRoles = roleNames(requester.getRoles());
         requester.setRoles(new ArrayList<>(List.of(ADMIN)));
@@ -309,6 +325,14 @@ public class UserService {
             emailService.sendOwnershipTransferEmail(savedNewOwner.getEmail());
         } catch (Exception e) {
             log.error("Failed to send ownership transfer email to {}", savedNewOwner.getEmail(), e);
+        }
+    }
+
+    /** Points the requester's tenant's ownerId at the new Owner. */
+    private void pointTenantOwnerAt(String tenantId, User newOwner) {
+        long updated = tenantRepository.updateOwnerId(tenantId, newOwner.getId(), LocalDateTime.now());
+        if (updated == 0) {
+            log.warn("Tenant {} not found while moving its ownerId to user {}", tenantId, newOwner.getId());
         }
     }
 

@@ -9,6 +9,7 @@ import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.ProcessedCommand;
 import com.openframe.data.nats.model.ToolInstallationMessage;
 import com.openframe.data.repository.delivery.ProcessedCommandRepository;
+import com.openframe.delivery.dispatch.DeliveryDispatchBatchMessage;
 import com.openframe.delivery.dispatch.DeliveryDispatchMessage;
 import com.openframe.delivery.metrics.DeliveryMetrics;
 import com.openframe.delivery.spec.DeliveryPayload;
@@ -27,13 +28,16 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,6 +49,8 @@ class DeliveryDispatchListenerTest {
     private static final String MACHINE_ID = "mach-42";
     private static final String TARGET_ID = "fleetmdm-agent";
     private static final String DISPATCH_ID = "d-1";
+    private static final String SECOND_MACHINE_ID = "mach-43";
+    private static final String SECOND_DISPATCH_ID = "d-2";
 
     @Mock private DeliverySpecRegistry registry;
     @Mock private LocalDeliverySink sink;
@@ -214,5 +220,97 @@ class DeliveryDispatchListenerTest {
         // verifications
         verifyNoInteractions(sink);
         verify(metrics).recordDispatchRejected("malformed");
+    }
+
+    @Test
+    void onDispatchBatch_commands_eachRebuiltAndHandedToSinkInOrder() {
+        // setup
+        stubToolInstallationSpec();
+        DeliveryDispatchMessage first = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command);
+        DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
+
+        // execution
+        listener.onDispatchBatch(new DeliveryDispatchBatchMessage(List.of(first, second)));
+
+        // verifications
+        verify(sink, times(2)).accept(requestCaptor.capture());
+        assertThat(requestCaptor.getAllValues())
+                .extracting(DeliveryRequest::getMachineId)
+                .containsExactly(MACHINE_ID, SECOND_MACHINE_ID);
+        verify(processedCommandRepository, times(2)).save(processedCommandCaptor.capture());
+        assertThat(processedCommandCaptor.getAllValues())
+                .extracting(ProcessedCommand::getDispatchId)
+                .containsExactly(DISPATCH_ID, SECOND_DISPATCH_ID);
+    }
+
+    @Test
+    void onDispatchBatch_batchRetriedAfterTheFirstWasRecorded_onlyTheSecondHandedToSink() {
+        // setup
+        when(processedCommandRepository.existsById(DISPATCH_ID)).thenReturn(true);
+        stubToolInstallationSpec();
+        DeliveryDispatchMessage first = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command);
+        DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
+
+        // execution
+        listener.onDispatchBatch(new DeliveryDispatchBatchMessage(List.of(first, second)));
+
+        // verifications
+        verify(sink).accept(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().getMachineId()).isEqualTo(SECOND_MACHINE_ID);
+        verify(metrics).recordDispatchDuplicate(DeliveryType.TOOL_INSTALLATION);
+    }
+
+    @Test
+    void onDispatchBatch_oneCommandIncomplete_theOtherStillHandedToSink() {
+        // setup
+        stubToolInstallationSpec();
+        DeliveryDispatchMessage noMachine = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, null, command);
+        DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
+
+        // execution
+        listener.onDispatchBatch(new DeliveryDispatchBatchMessage(List.of(noMachine, second)));
+
+        // verifications
+        verify(metrics).recordDispatchRejected("incomplete");
+        verify(sink).accept(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().getMachineId()).isEqualTo(SECOND_MACHINE_ID);
+    }
+
+    @Test
+    void onDispatchBatch_sinkFailsOnTheSecond_firstMarkedHandledAndTheFailurePropagates() {
+        // setup
+        stubToolInstallationSpec();
+        DeliveryDispatchMessage first = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command);
+        DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
+        doNothing().doThrow(new IllegalStateException("mongo away")).when(sink).accept(any());
+        DeliveryDispatchBatchMessage batch = new DeliveryDispatchBatchMessage(List.of(first, second));
+
+        // execution + verifications
+        assertThatThrownBy(() -> listener.onDispatchBatch(batch)).hasMessage("mongo away");
+        verify(processedCommandRepository).save(processedCommandCaptor.capture());
+        assertThat(processedCommandCaptor.getValue().getDispatchId()).isEqualTo(DISPATCH_ID);
+    }
+
+    @Test
+    void onDispatchBatch_noMessages_rejectedAsIncomplete() {
+        // execution
+        listener.onDispatchBatch(new DeliveryDispatchBatchMessage(null));
+
+        // verifications
+        verify(metrics).recordDispatchRejected("incomplete");
+        verifyNoInteractions(sink, registry, processedCommandRepository);
+    }
+
+    private void stubToolInstallationSpec() {
+        doReturn(spec).when(registry).require(DeliveryType.TOOL_INSTALLATION);
+        doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
+    }
+
+    private DeliveryDispatchMessage handOffOf(String machineId, String dispatchId) {
+        ToolInstallationMessage message = new ToolInstallationMessage();
+        message.setToolAgentId(TARGET_ID);
+        message.setDelivery(new DeliveryRef(DeliveryType.TOOL_INSTALLATION, TARGET_ID, dispatchId));
+        JsonNode machineCommand = objectMapper.valueToTree(message);
+        return new DeliveryDispatchMessage(DeliveryAudience.MACHINE, machineId, machineCommand);
     }
 }

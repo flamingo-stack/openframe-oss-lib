@@ -5,17 +5,19 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateWithDeviceCountsResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.audit.Audited;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
@@ -27,14 +29,18 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_SKIP;
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_UNSKIP;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
@@ -46,7 +52,7 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 public class OsUpdateService {
 
     private final OsUpdateRepository osUpdateRepository;
-    private final OsUpdateDeviceRepository osUpdateDeviceRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final CursorPageAssembler cursorPageAssembler;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
@@ -66,6 +72,25 @@ public class OsUpdateService {
                 osUpdate -> toResponse(osUpdate, osUpdateSort), OsUpdateResponse::getCursor);
     }
 
+    // The page of listOsUpdates with the device counts of each update, counted in the same scope.
+    public GenericQueryResult<OsUpdateWithDeviceCountsResponse> listOsUpdatesWithDeviceCounts(
+            OsUpdateFilter osUpdateFilter, OsUpdateDeviceScope osUpdateDeviceScope, SortInput sortInput,
+            CursorPaginationCriteria pagination) {
+        GenericQueryResult<OsUpdateResponse> osUpdates =
+                listOsUpdates(osUpdateFilter, osUpdateDeviceScope, sortInput, pagination);
+        List<String> osUpdateIds = osUpdates.getItems().stream()
+                .map(OsUpdateResponse::getId)
+                .toList();
+        Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId = countDevices(osUpdateIds, osUpdateDeviceScope);
+        List<OsUpdateWithDeviceCountsResponse> osUpdatesWithDeviceCounts = osUpdates.getItems().stream()
+                .map(osUpdateResponse -> toWithDeviceCounts(osUpdateResponse, deviceCountsByOsUpdateId))
+                .toList();
+        return GenericQueryResult.<OsUpdateWithDeviceCountsResponse>builder()
+                .items(osUpdatesWithDeviceCounts)
+                .pageInfo(osUpdates.getPageInfo())
+                .build();
+    }
+
     // The options of a field count the updates of the filter without that field, so the dropdown keeps every
     // value it can switch to. filteredCount = the updates of the whole filter.
     public OsUpdateFilters getOsUpdateFilters(OsUpdateFilter osUpdateFilter,
@@ -83,6 +108,51 @@ public class OsUpdateService {
         Optional<OsUpdate> osUpdate = osUpdateRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), osUpdateId);
         OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
         return osUpdate.map(foundOsUpdate -> toResponse(foundOsUpdate, defaultOsUpdateSort));
+    }
+
+    // An identifier names one update within one platform. An identifier the tenant has no update of is absent.
+    public Map<String, OsUpdate> findOsUpdatesByIdentifier(OsPlatform platform, Collection<String> identifiers) {
+        if (identifiers.isEmpty()) {
+            return Map.of();
+        }
+        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                tenantIdProvider.getTenantId(), platform, identifiers);
+        return osUpdates.stream()
+                .collect(Collectors.toMap(OsUpdate::getIdentifier, Function.identity()));
+    }
+
+    public Map<String, OsUpdateResponse> findOsUpdateResponsesByIdentifier(OsPlatform platform,
+                                                                         Collection<String> identifiers) {
+        Map<String, OsUpdate> osUpdateByIdentifier = findOsUpdatesByIdentifier(platform, identifiers);
+        if (osUpdateByIdentifier.isEmpty()) {
+            return Map.of();
+        }
+        OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
+        return osUpdateByIdentifier.values().stream()
+                .collect(Collectors.toMap(OsUpdate::getIdentifier,
+                        osUpdate -> toResponse(osUpdate, defaultOsUpdateSort)));
+    }
+
+    @Audited(action = OS_UPDATE_SKIP, targetId = "#osUpdateId")
+    public OsUpdateResponse skipOsUpdate(String osUpdateId, String skippedBy) {
+        OsUpdate osUpdate = getOsUpdate(osUpdateId);
+        osUpdate.setSkippedAt(Instant.now());
+        osUpdate.setSkippedBy(skippedBy);
+        return saveAndRespond(osUpdate);
+    }
+
+    @Audited(action = OS_UPDATE_UNSKIP, targetId = "#osUpdateId")
+    public OsUpdateResponse unskipOsUpdate(String osUpdateId) {
+        OsUpdate osUpdate = getOsUpdate(osUpdateId);
+        osUpdate.setSkippedAt(null);
+        osUpdate.setSkippedBy(null);
+        return saveAndRespond(osUpdate);
+    }
+
+    private OsUpdateResponse saveAndRespond(OsUpdate osUpdate) {
+        OsUpdate savedOsUpdate = osUpdateRepository.save(osUpdate);
+        OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
+        return toResponse(savedOsUpdate, defaultOsUpdateSort);
     }
 
     public OsUpdate getOsUpdate(String osUpdateId) {
@@ -113,13 +183,13 @@ public class OsUpdateService {
 
     // An identifier names one update within one platform. Organizations null or empty = every organization.
     // A status no device of an update has is absent.
-    public List<OsUpdateDeviceStatusCount> countDevicesByStatus(OsPlatform platform, Collection<String> identifiers,
+    public List<OsUpdateOnDeviceStatusCount> countDevicesByStatus(OsPlatform platform, Collection<String> identifiers,
                                                                 List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
         if (isEmpty(organizationIds)) {
-            return osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(platform, identifiers, tenantId);
+            return osUpdateOnDeviceRepository.countDevicesByIdentifierAndStatus(platform, identifiers, tenantId);
         }
-        return osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
+        return osUpdateOnDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
                 platform, identifiers, organizationIds, tenantId);
     }
 
@@ -156,7 +226,7 @@ public class OsUpdateService {
     private List<String> findOsUpdateIdsOfOrganizations(List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
         List<OsUpdateIdentifiersOfPlatform> identifiersOfPlatforms =
-                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(organizationIds, tenantId);
+                osUpdateOnDeviceRepository.findIdentifiersByPlatformInOrganizations(organizationIds, tenantId);
         List<String> osUpdateIds = new ArrayList<>();
         for (OsUpdateIdentifiersOfPlatform identifiersOfPlatform : identifiersOfPlatforms) {
             OsPlatform platform = identifiersOfPlatform.getPlatform();
@@ -175,13 +245,13 @@ public class OsUpdateService {
         List<String> identifiers = osUpdates.stream()
                 .map(OsUpdate::getIdentifier)
                 .toList();
-        List<OsUpdateDeviceStatusCount> statusCounts = countDevicesByStatus(platform, identifiers, organizationIds);
-        Map<String, List<OsUpdateDeviceStatusCount>> statusCountsByIdentifier = statusCounts.stream()
-                .collect(Collectors.groupingBy(OsUpdateDeviceStatusCount::getIdentifier));
+        List<OsUpdateOnDeviceStatusCount> statusCounts = countDevicesByStatus(platform, identifiers, organizationIds);
+        Map<String, List<OsUpdateOnDeviceStatusCount>> statusCountsByIdentifier = statusCounts.stream()
+                .collect(Collectors.groupingBy(OsUpdateOnDeviceStatusCount::getIdentifier));
         Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId = new HashMap<>();
         for (OsUpdate osUpdate : osUpdates) {
             String identifier = osUpdate.getIdentifier();
-            List<OsUpdateDeviceStatusCount> statusCountsOfUpdate =
+            List<OsUpdateOnDeviceStatusCount> statusCountsOfUpdate =
                     statusCountsByIdentifier.getOrDefault(identifier, List.of());
             OsUpdateDeviceCounts deviceCounts = osUpdateResponseMapper.toOsUpdateDeviceCounts(statusCountsOfUpdate);
             String osUpdateId = osUpdate.getId();
@@ -193,5 +263,16 @@ public class OsUpdateService {
     private OsUpdateResponse toResponse(OsUpdate osUpdate, OsUpdateSort osUpdateSort) {
         String rawCursor = osUpdateRepository.encodeCursor(osUpdate, osUpdateSort);
         return osUpdateResponseMapper.toResponse(osUpdate, CursorCodec.encode(rawCursor));
+    }
+
+    // An update no device row counts has no counts at all: zero everywhere.
+    private static OsUpdateWithDeviceCountsResponse toWithDeviceCounts(
+            OsUpdateResponse osUpdateResponse, Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId) {
+        OsUpdateDeviceCounts deviceCounts =
+                deviceCountsByOsUpdateId.getOrDefault(osUpdateResponse.getId(), OsUpdateDeviceCounts.NONE);
+        return OsUpdateWithDeviceCountsResponse.builder()
+                .osUpdate(osUpdateResponse)
+                .deviceCounts(deviceCounts)
+                .build();
     }
 }

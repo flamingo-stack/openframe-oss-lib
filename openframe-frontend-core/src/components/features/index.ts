@@ -4,19 +4,19 @@
 export { DynamicThemeProvider, useDynamicTheme } from '../providers/dynamic-theme-provider';
 // Canonical ODS theme system — thin wrapper over `next-themes`
 // (manual light/dark, default dark, no-flash handled by next-themes).
-// Headless by design: apps build their own toggle button via the lib's
-// existing <Button> + `useThemeToggle()`.
+// The switch itself is `ThemeToggleButton` (components/navigation); a control
+// with another shape is built on `useThemeToggle()`.
 export {
   ThemeProvider,
   useTheme,
   useThemeToggle,
   THEME_STORAGE_KEY,
-  THEME_ATTRIBUTE,
   DEFAULT_THEME,
   type Theme,
   type ThemeProviderProps,
   type UseThemeToggleResult,
 } from '../providers/theme-provider';
+export { THEME_ATTRIBUTE } from '../../utils/theme-attribute';
 export * from './array-entry-manager';
 export * from './auth';
 export * from './auth-providers-list';

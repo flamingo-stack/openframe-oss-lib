@@ -4,11 +4,15 @@ import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.model.ClientOwnerScope;
+import com.openframe.data.model.ClientRequesterAccounts;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+
+import java.util.Set;
 
 import static com.openframe.api.util.AuthPrincipalUtils.isAgent;
 import static org.springframework.util.StringUtils.hasText;
@@ -21,6 +25,7 @@ import static org.springframework.util.StringUtils.hasText;
 public class ClientOwnerScopeResolver {
 
     private final MachineRepository machineRepository;
+    private final ObjectProvider<ClientRequesterAccounts> requesterAccounts;
 
     // Only AGENT tokens are owner-scoped; admins read everything.
     public boolean isOwnerScoped(AuthPrincipal principal) {
@@ -44,8 +49,13 @@ public class ClientOwnerScopeResolver {
         Machine machine = machineRepository.findByMachineId(machineId).orElse(null);
         if (machine == null || machine.getOrganizationId() == null) {
             log.debug("No current organization for machine {}; owner scope falls back to machine only", machineId);
-            return new ClientOwnerScope(machineId, null, null);
         }
-        return new ClientOwnerScope(machineId, machine.getOrganizationId(), machine.getOrganizationAssignedAt());
+        Set<String> accountIds = requesterAccountIdsOf(machine);
+        return ClientOwnerScope.of(machineId, machine, accountIds);
+    }
+
+    private Set<String> requesterAccountIdsOf(Machine machine) {
+        ClientRequesterAccounts accounts = requesterAccounts.getIfAvailable();
+        return accounts == null ? Set.of() : accounts.accountIdsOf(machine);
     }
 }

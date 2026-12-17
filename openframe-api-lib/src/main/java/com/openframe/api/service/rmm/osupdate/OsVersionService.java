@@ -96,16 +96,30 @@ public class OsVersionService {
                 OsVersionDeviceResponse::getCursor);
     }
 
-    // The end of support of a device is the one of its edition group.
+    // The row of the edition group of a device. null = not a Windows device, the reference is off or could not
+    // be read, or it has no row for that version and edition group.
+    public WindowsRelease findWindowsRelease(OsPlatform platform, String osVersion, String osProductName) {
+        if (platform != OsPlatform.WINDOWS) {
+            return null;
+        }
+        List<WindowsRelease> windowsReleases = listWindowsReleases();
+        return findWindowsRelease(windowsReleases, osVersion, osProductName);
+    }
+
     private OsVersionDeviceResponse toDeviceResponse(DeviceOsState deviceOsState, String osVersion,
                                                      List<WindowsRelease> windowsReleases,
                                                      OsVersionBuild osVersionBuild, LocalDate today) {
-        WindowsEditionGroup windowsEditionGroup =
-                windowsEditionGroupResolver.resolve(deviceOsState.getOsProductName());
         WindowsRelease windowsRelease =
-                windowsReleaseMatcher.findWindowsRelease(windowsReleases, osVersion, windowsEditionGroup);
+                findWindowsRelease(windowsReleases, osVersion, deviceOsState.getOsProductName());
         String cursor = CursorCodec.encode(deviceOsState.getMachineId());
         return osVersionResponseMapper.toDeviceResponse(deviceOsState, windowsRelease, osVersionBuild, today, cursor);
+    }
+
+    // The end of support of a device is the one of its edition group.
+    private WindowsRelease findWindowsRelease(List<WindowsRelease> windowsReleases, String osVersion,
+                                              String osProductName) {
+        WindowsEditionGroup windowsEditionGroup = windowsEditionGroupResolver.resolve(osProductName);
+        return windowsReleaseMatcher.findWindowsRelease(windowsReleases, osVersion, windowsEditionGroup);
     }
 
     private OsVersionResponse toResponse(OsVersionDeviceCounts osVersionDeviceCounts,

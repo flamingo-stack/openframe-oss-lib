@@ -1,5 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import lombok.AllArgsConstructor;
@@ -10,7 +11,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class OsUpdatePolicyInput {
@@ -21,7 +22,8 @@ public class OsUpdatePolicyInput {
     private Integer restartCountdownSeconds;
     private OsUpdateInstallWindow installWindow;
     private int daysAfterRelease;
-    private boolean securityOnly;
     private OsUpdateIncidentSettings incidentSettings;
     private List<String> machineIds;
+    private List<String> organizationIds;
+    private OsProductType osProductType;
 }

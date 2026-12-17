@@ -22,6 +22,8 @@ import {
   GRID_PIN_LEFT_VAR,
   GRID_PIN_RIGHT_VAR,
   GRID_ROOT_CLASS,
+  GRID_SCROLLER_CLASS,
+  scrollFocusedIntoView,
   GridGradient,
   GridScrollProvider,
   buildGridLayout,
@@ -89,8 +91,9 @@ export interface DataTableProps<T> {
   scrollEndInset?: string;
   /**
    * Grid layout only. Puts the settings gear in the header of the last column: a menu where the viewer hides, shows
-   * and reorders the data columns (and switches auto-refresh, when the page offers it). With `storageKey` the layout,
-   * resized widths included, is kept in the browser. `{}` is settings with nothing kept.
+   * and reorders the data columns (and switches auto-refresh, or resets the layout to the design, when the page offers
+   * it). With `storageKey` the layout, resized widths included, is kept in the browser. `{}` is settings with nothing
+   * kept.
    */
   settings?: DataTableSettings;
 }
@@ -292,9 +295,11 @@ function DataTableGridRoot({
         <div className="relative overflow-hidden rounded-md border border-ods-border bg-ods-card">
           <div
             ref={setViewport}
-            className="max-h-[var(--data-table-max-height)] overflow-auto"
+            data-grid-scroller
+            className={cn('max-h-[var(--data-table-max-height)] overflow-auto', GRID_SCROLLER_CLASS)}
             style={{ '--data-table-max-height': maxHeightValue } as CSSProperties}
             onScroll={onViewportScroll}
+            onFocus={scrollFocusedIntoView}
           >
             {parts.filter(child => !isMeta(child))}
             {scrollEndInset && <div aria-hidden style={{ height: scrollEndInset }} />}

@@ -7,6 +7,7 @@ import {
   useContext,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent,
   type UIEvent,
   type WheelEvent,
 } from 'react';
@@ -88,6 +89,8 @@ export interface GridLayoutOptions {
   order?: string[];
   /** Data column ids the viewer hid. */
   hidden?: string[];
+  /** Data column ids hidden by default (`meta.defaultHidden`) that the viewer showed. */
+  shown?: string[];
   /** The table has settings: its last column's header is the gear. */
   settings?: boolean;
 }
@@ -101,6 +104,26 @@ export const GRID_PINNED_MAX_SHARE = 0.4;
  */
 export function gridCanHide<T>(column: Column<T, unknown>): boolean {
   return column.columnDef.enableHiding !== false;
+}
+
+/**
+ * The data columns a grid table hides: the ones the viewer hid, and the ones hidden by default (`meta.defaultHidden`)
+ * the viewer has not shown. A column that cannot be hidden (`gridCanHide`) is never among them, whatever the layout
+ * says. The table's layout and the settings menu both read it, so they always agree.
+ */
+export function gridHiddenIds<T>(
+  columns: Column<T, unknown>[],
+  { hidden, shown }: Pick<GridLayoutOptions, 'hidden' | 'shown'>,
+): Set<string> {
+  const hiddenByViewer = new Set(hidden);
+  const shownByViewer = new Set(shown);
+  const ids = new Set<string>();
+  for (const column of columns) {
+    if (!gridCanHide(column)) continue;
+    const byDefault = column.columnDef.meta?.defaultHidden === true && !shownByViewer.has(column.id);
+    if (hiddenByViewer.has(column.id) || byDefault) ids.add(column.id);
+  }
+  return ids;
 }
 
 /** A column's least width in the grid: its own `minSize`, never below a text column's. */
@@ -142,7 +165,7 @@ export function mergeColumnOrder(designed: string[], saved: string[] | undefined
  */
 export function buildGridLayout<T>(
   visibleColumns: Column<T, unknown>[],
-  { sizing, order, hidden, settings = false }: GridLayoutOptions = {},
+  { sizing, order, hidden, shown, settings = false }: GridLayoutOptions = {},
 ): GridLayout {
   const select: GridColumn[] = [];
   const designed: GridColumn[] = [];
@@ -167,18 +190,17 @@ export function buildGridLayout<T>(
     };
     (kind === 'select' ? select : kind === 'action' ? action : designed).push(entry);
   }
-  // A column the table says can never be hidden stays, whatever an older stored layout says.
-  const unhideable = new Set(visibleColumns.filter(column => !gridCanHide(column)).map(column => column.id));
-
   const byId = new Map(designed.map(column => [column.id, column]));
   const ordered = mergeColumnOrder(
     designed.map(column => column.id),
     order,
   ).map(id => byId.get(id) as GridColumn);
-  const hiddenIds = new Set(hidden?.filter(id => !unhideable.has(id)));
-  const shown = ordered.filter(column => !hiddenIds.has(column.id));
+  // The viewer's hidden columns and the ones hidden by default; a column the table says can never be hidden stays,
+  // whatever an older stored layout says.
+  const hiddenIds = gridHiddenIds(visibleColumns, { hidden, shown });
+  const drawn = ordered.filter(column => !hiddenIds.has(column.id));
   // A stored layout that hides every column the table now has would leave a table of nothing: it is not applied.
-  const data = shown.length > 0 ? shown : ordered;
+  const data = drawn.length > 0 ? drawn : ordered;
 
   if (settings) {
     if (action.length === 0) {
@@ -248,9 +270,33 @@ const GRID_LEFT_PIN_CLASS = 'lg:content-md:sticky lg:content-md:z-[1]';
 
 /**
  * On the grid's root: the left gradient starts at the pinned-left block's edge where that block is pinned (the rule
- * of `GRID_LEFT_PIN_CLASS`), and at the viewport's own edge where it is not.
+ * of `GRID_LEFT_PIN_CLASS`), and at the viewport's own edge where it is not. `--dt-edge-shade` is the horizontal edge
+ * shade's width, stated once: `GridGradient` is that wide and `GRID_SCROLLER_CLASS` keeps focus clear of it.
  */
-export const GRID_ROOT_CLASS = '[--dt-pin-l:0px] lg:content-md:[--dt-pin-l:var(--dt-pin-l-wide)]';
+export const GRID_ROOT_CLASS =
+  '[--dt-pin-l:0px] lg:content-md:[--dt-pin-l:var(--dt-pin-l-wide)] [--dt-edge-shade:2.5rem]';
+
+/**
+ * On every horizontal scroller of the grid (the header's and the body's viewports in page mode, the one viewport in
+ * fixed mode): focus never stops under a pinned column (WCAG 2.2, 2.4.11). The browser scrolls a focused control
+ * clear of the scroll padding, which is each pinned block's width (`--dt-pin-l`, `--dt-pin-r`) plus the edge shade
+ * beside it (`--dt-edge-shade`), all set on the root, so the control's focus ring is not shaded either.
+ */
+export const GRID_SCROLLER_CLASS =
+  'scroll-pl-[calc(var(--dt-pin-l)+var(--dt-edge-shade))] scroll-pr-[calc(var(--dt-pin-r)+var(--dt-edge-shade))]';
+
+/**
+ * `onFocus` of every grid scroller, with `GRID_SCROLLER_CLASS`: a control the keyboard focuses is brought fully into
+ * view, clear of the pins. The browser's own focus scroll already does so in WebKit, but Chromium leaves a control
+ * alone while any part of it shows, so a wide one (a filter trigger) can stay half under the gear. `nearest` does
+ * nothing for a control already in view. A mouse's focus (not `:focus-visible`) never moves the table under the pointer.
+ */
+export function scrollFocusedIntoView(event: FocusEvent<HTMLElement>) {
+  const target = event.target;
+  if (target === event.currentTarget || !target.matches(':focus-visible')) return;
+  // Optional: an environment without layout (jsdom, in the hosts' tests too) has no `scrollIntoView`.
+  target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
 
 /** One grid row, header or body: as wide as its columns, never narrower than the viewport. */
 export const GRID_ROW_CLASS = 'flex w-max min-w-full';
@@ -284,7 +330,11 @@ export const GRID_SUB_ROW_CLASS =
  */
 export function gridCellClass(column: GridColumn, section: 'header' | 'body'): string {
   return cn(
-    'flex h-12 items-center border-b border-ods-border',
+    // `isolate`: a cell is its own stacking context, so nothing drawn inside it (an input at `z-10`, a badge, a
+    // control's icon) can climb over the table's own layers listed above: a cell that scrolls stays under the pinned
+    // cells, the gradients, the sub-rows and the header. The People Hub roster's picker (`relative z-10`) painted over
+    // the pinned Employee column. Menus and popovers are portalled, so this holds nothing a cell means to escape.
+    'isolate flex h-12 items-center border-b border-ods-border',
     section === 'header'
       ? 'bg-ods-bg transition-colors duration-200'
       : 'bg-ods-card transition-colors group-hover/gridrow:bg-ods-bg-hover',
@@ -588,7 +638,7 @@ export function GridGradient({
         'pointer-events-none absolute transition-opacity duration-150',
         // A horizontal one lies under the sub-rows, which do not scroll sideways; a vertical one over them, as over
         // the rows (the layers: `GRID_SUB_ROW_CLASS`).
-        horizontal ? 'inset-y-0 z-[2] w-10' : 'inset-x-0 z-[4] h-10',
+        horizontal ? 'inset-y-0 z-[2] w-[var(--dt-edge-shade)]' : 'inset-x-0 z-[4] h-10',
         edge === 'bottom' && 'bottom-0',
         visible ? 'opacity-100' : 'opacity-0',
       )}

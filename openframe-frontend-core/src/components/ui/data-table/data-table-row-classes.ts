@@ -35,8 +35,12 @@ export const ROW_SHELL_CLASSES = 'items-center gap-[var(--spacing-system-mf)] px
  */
 /** A row slot's box (its corners and its 1px border), shared by a row's card and a pad row, so both are one height. */
 const ROW_BOX_CLASS = 'overflow-hidden rounded-md border';
-/** A row's card (its frame and surface): read by `DataTableRow` and by the loading rows below, so both are one box. */
-export const DATA_TABLE_ROW_FRAME_CLASS = `${ROW_BOX_CLASS} border-ods-border bg-ods-card`;
+/**
+ * A row's card (its frame and surface): read by `DataTableRow` and by the loading rows below, so both are one box.
+ * `isolate`: the card is its own stacking context, so a cell's content with a `z-index` (an input, a badge) stays
+ * inside it and passes under the table's sticky header (`z-10`) instead of over it.
+ */
+export const DATA_TABLE_ROW_FRAME_CLASS = `isolate ${ROW_BOX_CLASS} border-ods-border bg-ods-card`;
 /** A pad row (`PlaceholderRows`): the card's box with a transparent border, so it is the row's height and invisible. */
 export const DATA_TABLE_PAD_ROW_FRAME_CLASS = `pointer-events-none relative ${ROW_BOX_CLASS} border-transparent`;
 

@@ -16,7 +16,7 @@ export {
 // Number / currency / byte / date formatters live in `./format` (single
 // source of truth). Re-exported here so existing callers that pull from
 // the barrel keep working without changing imports.
-export { formatDate, formatNumber, formatPrice, formatBytes, formatUrlForDisplay } from './format';
+export { formatDate, formatNumber, formatPrice, formatBytes, formatUrlForDisplay, lowerFirst } from './format';
 export * from './ai-providers';
 export * from './model-token-rates';
 export { TRIAL_TERMS, trialLabels, trialLengthLabel } from './trial';
@@ -126,6 +126,11 @@ export * from './generic-domain-utils';
 
 // Color analysis (canvas-based image color extraction)
 export * from './color-analysis';
+export * from './count-of';
+export * from './campaign-url';
+export * from './mailto';
+export * from './openframe-app-link';
+export * from './query-string';
 
 // Announcement dismissal store (cookie SSOT; server-safe name/match helpers)
 export * from './announcement-storage';
@@ -408,6 +413,8 @@ export * from './humanity-signals';
 // so the host's draft endpoint re-applies the same filter the browser hook runs.
 // Also exported via the granular subpath `./utils/form-rescue`.
 export * from './form-rescue';
+// Also exported via the granular subpath `./utils/comment-limits` (server code reads the limits without the barrel).
+export * from './comment-limits';
 export * from './legal-documents';
 
 // Doc-source viewer utilities (path parsing, tree building, section extraction,
@@ -480,3 +487,11 @@ export type { FenceTracker, FenceLineRole } from './markdown-fences';
 
 // The work area's chat-column share before paint: server-safe, for a host's root-layout seed script.
 export { WORK_AREA_SHARE_CSS_VAR, workAreaShareSeedScript } from './work-area-share';
+
+// A security story's words, classes and addresses (its shape is types/security-story), server-safe.
+// THE clipboard writer: every copy goes through it (or `useCopyToClipboard` on top of it).
+export * from './clipboard';
+export * from './fix-disruption-copy';
+export * from './security-story-copy';
+export * from './security-story-cve-copy';
+export * from './security-story-url';

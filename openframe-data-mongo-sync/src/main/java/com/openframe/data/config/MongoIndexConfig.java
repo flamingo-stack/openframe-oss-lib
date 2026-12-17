@@ -1,11 +1,14 @@
 package com.openframe.data.config;
 
-import com.openframe.data.document.audit.AuditEvent;
+import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.script.ScriptStatus;
+import com.openframe.data.repository.access.RoleIndexes;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexInfo;
+import org.springframework.data.mongodb.core.index.IndexOperations;
 import org.springframework.data.mongodb.core.index.PartialIndexFilter;
 import org.springframework.data.mongodb.core.query.Criteria;
 
@@ -37,11 +41,10 @@ public class MongoIndexConfig implements SmartLifecycle {
      */
     private static final String SCRIPT_SCHEDULES_NAME_UNIQUE_INDEX = "script_schedules_tenant_name_notDeleted_unique";
 
-    private static final Duration AUDIT_EVENTS_RETENTION = Duration.ofDays(7);
-
     @Autowired
     private MongoTemplate mongoTemplate;
 
+    @Getter(onMethod_ = @Override)
     private volatile boolean running;
 
     /**
@@ -64,12 +67,19 @@ public class MongoIndexConfig implements SmartLifecycle {
         running = false;
     }
 
-    @Override
-    public boolean isRunning() {
-        return running;
-    }
-
     public void initIndexes() {
+        // One service client per tenant: two would leave the tenant reading a secret the auth-server no longer accepts
+        mongoTemplate.indexOps("tenant_service_clients")
+            .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
+                                    .unique()
+                                    .named("tenant_service_clients_tenant_unique"));
+
+        mongoTemplate.indexOps(WindowsMdmProfile.class)
+            .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
+                                    .on("nameKey", Sort.Direction.ASC)
+                                    .unique()
+                                    .named("windows_profiles_tenant_name_unique"));
+
         // Load-bearing: the (provider, subject) unique index IS the enforcement of the
         // one-SSO-account-one-user invariant (registration guards rely on it, and
         // findByProviderAndSubject assumes at most one match). Created explicitly here so a single
@@ -83,12 +93,21 @@ public class MongoIndexConfig implements SmartLifecycle {
                                     .unique()
                                     .named("sso_identities_provider_subject_unique"));
 
+        // Load-bearing: the access resolver reads at most one edited copy of each built-in role per tenant.
+        RoleIndexes.ensure(mongoTemplate);
+
         // Every unknown refresh token ends in this lookup. Same name and options as the
         // @CompoundIndex on MongoOAuth2Authorization, so the two stay idempotent.
         mongoTemplate.indexOps("oauth2_authorizations")
             .ensureIndex(new Index().on("retiredRefreshTokens.value", Sort.Direction.ASC)
                                     .sparse()
                                     .named("oauth2_authorizations_retired_refresh_token"));
+
+        // Every invitation accept is this lookup. Sparse: invitations sent before the token have no hash.
+        mongoTemplate.indexOps("invitations")
+            .ensureIndex(new Index().on("acceptTokenHash", Sort.Direction.ASC)
+                                    .sparse()
+                                    .named("invitations_accept_token_hash"));
 
         mongoTemplate.indexOps("application_events")
             .ensureIndex(new Index().on("userId", Sort.Direction.ASC)
@@ -98,21 +117,19 @@ public class MongoIndexConfig implements SmartLifecycle {
             .ensureIndex(new Index().on("type", Sort.Direction.ASC)
                                   .on("metadata.tags", Sort.Direction.ASC));
 
-        mongoTemplate.indexOps(AuditEvent.class)
-            .createIndex(new Index().on("occurredAt", Sort.Direction.ASC)
-                                    .expire(AUDIT_EVENTS_RETENTION)
-                                    .named("audit_events_ttl"));
+        createAgentTokenKeyIndexes();
 
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
         // WARNING: only installed rows expire: a row still pending keeps its install time while the device waits
         // for a restart.
-        Criteria installed = Criteria.where("status").is(OsUpdateDeviceStatus.INSTALLED.name());
+        Criteria installed = Criteria.where("status").is(OsUpdateOnDeviceStatus.INSTALLED.name());
         PartialIndexFilter installedOnly = PartialIndexFilter.of(installed);
-        Index osUpdateDevicesTtl = new Index().on("installedAt", Sort.Direction.ASC)
+        Index osUpdateOnDevicesTtl = new Index().on("installedAt", Sort.Direction.ASC)
                 .expire(DeviceOsUpdateHistoryEntry.RETENTION)
                 .named("os_update_devices_ttl")
                 .partial(installedOnly);
-        ensureTtlIndex(OsUpdateDevice.class, osUpdateDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
+        ensureTtlIndex(OsUpdateOnDevice.class, osUpdateOnDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
+        ensureTtlIndex(OsUpdateStability.class, "os_update_stabilities_ttl", "closesAt", OsUpdateStability.RETENTION);
 
         // Drop stale 'name' unique index from tags collection (legacy schema)
         dropStaleIndex("tags", "name");
@@ -194,6 +211,23 @@ public class MongoIndexConfig implements SmartLifecycle {
         ensureTtlIndex(documentClass, ttlIndex, indexName, retention);
     }
 
+    private void createAgentTokenKeyIndexes() {
+        Criteria active = Criteria.where("active").is(true);
+        PartialIndexFilter activeOnly = PartialIndexFilter.of(active);
+        Index oneActiveKeyPerTenant = new Index().on("tenantId", Sort.Direction.ASC)
+                .on("active", Sort.Direction.ASC)
+                .unique()
+                .partial(activeOnly)
+                .named("agent_token_keys_tenant_active_unique");
+        Index keyIdUniquePerTenant = new Index().on("tenantId", Sort.Direction.ASC)
+                .on("keyId", Sort.Direction.ASC)
+                .unique()
+                .named("agent_token_keys_tenant_key_unique");
+        IndexOperations indexes = mongoTemplate.indexOps("agent_token_keys");
+        indexes.createIndex(oneActiveKeyPerTenant);
+        indexes.createIndex(keyIdUniquePerTenant);
+    }
+
     private void ensureTtlIndex(Class<?> documentClass, Index ttlIndex, String indexName, Duration retention) {
         Optional<IndexInfo> existingIndex = mongoTemplate.indexOps(documentClass).getIndexInfo().stream()
                 .filter(indexInfo -> indexName.equals(indexInfo.getName()))
@@ -216,13 +250,24 @@ public class MongoIndexConfig implements SmartLifecycle {
         }
     }
 
+    /**
+     * Reads the index list before dropping. A dropIndex call asks for an exclusive lock on the collection even
+     * when the index is already gone, and these collections are shared by every tenant: each service start
+     * queued that lock and made transactions that hold the collection fail with LockTimeout.
+     */
     private void dropStaleIndex(String collection, String indexName) {
         try {
-            mongoTemplate.indexOps(collection).dropIndex(indexName);
+            IndexOperations indexes = mongoTemplate.indexOps(collection);
+            boolean present = indexes.getIndexInfo().stream()
+                    .anyMatch(index -> indexName.equals(index.getName()));
+            if (!present) {
+                log.debug("Index '{}' not found on collection '{}', skipping", indexName, collection);
+                return;
+            }
+            indexes.dropIndex(indexName);
             log.info("Dropped stale index '{}' from collection '{}'", indexName, collection);
         } catch (Exception e) {
-            // Index doesn't exist — nothing to do
-            log.debug("Index '{}' not found on collection '{}', skipping", indexName, collection);
+            log.warn("Could not drop stale index '{}' from collection '{}'", indexName, collection, e);
         }
     }
 }

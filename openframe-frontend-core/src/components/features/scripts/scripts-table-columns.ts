@@ -140,10 +140,14 @@ export const EXECUTION_COLUMNS = {
     header: 'Execution',
     width: 'w-[160px]',
     dateFilterable: true,
-    size: 320,
+    // 248px in the grid: the time whole, the id (a UUID) cut with its whole value in a tooltip. The id gives the
+    // status column the width its reasons need: the two share what the product page's scripts screen has.
+    size: 248,
     label: 'Execution',
   },
-  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 160, label: 'Status' },
+  // 288px in the grid: a failed run's reason sits beside its tag ("Failed  Interrupted by agent restart") and every
+  // reason fits whole, the longest included. A card row (120px) puts the reason under the tag instead.
+  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 288, label: 'Status' },
   machineId: {
     gridSecondLine: true,
     id: 'machineId',

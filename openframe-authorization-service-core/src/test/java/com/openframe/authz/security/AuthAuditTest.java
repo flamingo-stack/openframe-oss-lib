@@ -51,11 +51,13 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_ALREADY_LINKED;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_BLOCKED;
 import static com.openframe.core.exception.AuthErrorCode.ORGANIZATION_SSO_REQUIRED;
@@ -74,9 +76,11 @@ import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
 import static com.openframe.data.document.user.UserStatus.DELETED;
+import static com.openframe.data.model.audit.AuditConstants.ONCE_WINDOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -86,6 +90,7 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 @ExtendWith(MockitoExtension.class)
 class AuthAuditTest {
 
+    private static final Duration SIGN_IN_FAILURE_WINDOW = Duration.ofMinutes(1);
     private static final String IP = "203.0.113.7";
     private static final String TENANT = "tenant-1";
     private static final String PLATFORM = "platform-tenant";
@@ -125,8 +130,8 @@ class AuthAuditTest {
 
         authAudit.passwordSignInFailed(" ".repeat(250) + "Ada@ACME.com ", wrongPassword());
 
-        assertThat(recordedOnce().getTargetId()).isEqualTo("user-1");
-        assertThat(actorRecordedOnce().email()).isEqualTo(ADA_EMAIL);
+        assertThat(failedSignIn().getTargetId()).isEqualTo("user-1");
+        assertThat(actorOfFailedSignIn().email()).isEqualTo(ADA_EMAIL);
     }
 
     @ParameterizedTest
@@ -140,7 +145,7 @@ class AuthAuditTest {
 
         authAudit.passwordSignInFailed(ADA_EMAIL, wrongPassword());
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
                 .containsExactly(REFUSED, reason);
     }
@@ -153,8 +158,8 @@ class AuthAuditTest {
 
         authAudit.passwordSignInFailed(typed, wrongPassword());
 
-        assertThat(actorRecordedOnce().email()).isEqualTo(email);
-        assertThat(keyRecordedOnce()).isEqualTo(key);
+        assertThat(actorOfFailedSignIn().email()).isEqualTo(email);
+        assertThat(keyOfFailedSignIn()).isEqualTo(key);
     }
 
     static Stream<Arguments> typedValuesAroundTheLongestAddress() {
@@ -170,8 +175,8 @@ class AuthAuditTest {
 
         authAudit.passwordSignInFailed("Stage2026Funnel!Abc", wrongPassword());
 
-        assertThat(actorRecordedOnce().email()).isNull();
-        assertThat(keyRecordedOnce()).isEqualTo("password:203.0.113.7:ACCOUNT_NOT_FOUND");
+        assertThat(actorOfFailedSignIn().email()).isNull();
+        assertThat(keyOfFailedSignIn()).isEqualTo("password:203.0.113.7:ACCOUNT_NOT_FOUND");
     }
 
     @Test
@@ -182,8 +187,8 @@ class AuthAuditTest {
 
         authAudit.passwordSignInFailed("ops@intranet", wrongPassword());
 
-        assertThat(actorRecordedOnce().email()).isEqualTo("ops@intranet");
-        assertThat(keyRecordedOnce()).isEqualTo("password:ops@intranet:WRONG_PASSWORD");
+        assertThat(actorOfFailedSignIn().email()).isEqualTo("ops@intranet");
+        assertThat(keyOfFailedSignIn()).isEqualTo("password:ops@intranet:WRONG_PASSWORD");
     }
 
     @ParameterizedTest
@@ -195,7 +200,7 @@ class AuthAuditTest {
 
         authAudit.passwordSignInFailed("new@acme.com", failure);
 
-        assertThat(keyRecordedOnce()).isEqualTo(key);
+        assertThat(keyOfFailedSignIn()).isEqualTo(key);
     }
 
     static Stream<Arguments> failuresOfAnUnknownEmail() {
@@ -214,7 +219,7 @@ class AuthAuditTest {
 
         authAudit.passwordSignInFailed(ADA_EMAIL, new LoginThrottledException());
 
-        assertThat(keyRecordedOnce()).isEqualTo("password:ada@acme.com:TOO_MANY_ATTEMPTS");
+        assertThat(keyOfFailedSignIn()).isEqualTo("password:ada@acme.com:TOO_MANY_ATTEMPTS");
     }
 
     @Test
@@ -223,13 +228,13 @@ class AuthAuditTest {
         InternalAuthenticationServiceException failure = new InternalAuthenticationServiceException(
                 "Users not readable", new DataAccessResourceFailureException("Mongo down"));
         when(outcomeResolver.ofFailure(failure))
-                .thenReturn(new ActionOutcome(FAILURE, "InternalAuthenticationServiceException"));
+                .thenReturn(new ActionOutcome(FAILURE, UNEXPECTED_FAILURE_REASON));
 
         authAudit.passwordSignInFailed("new@acme.com", failure);
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "InternalAuthenticationServiceException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -242,10 +247,10 @@ class AuthAuditTest {
 
         signIn.failed(refusal, ORGANIZATION_SSO_REQUIRED);
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getTargetId, AuditEntry::getTenantId)
                 .containsExactly("user-1", "tenant-a");
-        assertThat(actorRecordedOnce().email()).isEqualTo("ada.old@acme.com");
+        assertThat(actorOfFailedSignIn().email()).isEqualTo("ada.old@acme.com");
     }
 
     @Test
@@ -254,7 +259,7 @@ class AuthAuditTest {
 
         authAudit.signIn("google").failed(cancelAtTheProvider(), PROVIDER_ACCESS_DENIED);
 
-        assertThat(keyRecordedOnce()).isEqualTo("google:203.0.113.7:PROVIDER_ACCESS_DENIED");
+        assertThat(keyOfFailedSignIn()).isEqualTo("google:203.0.113.7:PROVIDER_ACCESS_DENIED");
     }
 
     @Test
@@ -264,7 +269,7 @@ class AuthAuditTest {
         authAudit.signIn("google").setEmail("Ada.Old@Acme.com").failed(cancelAtTheProvider(),
                 PROVIDER_ACCESS_DENIED);
 
-        assertThat(keyRecordedOnce()).isEqualTo("google:ada.old@acme.com:PROVIDER_ACCESS_DENIED");
+        assertThat(keyOfFailedSignIn()).isEqualTo("google:ada.old@acme.com:PROVIDER_ACCESS_DENIED");
     }
 
     @Test
@@ -274,7 +279,7 @@ class AuthAuditTest {
 
         authAudit.signIn("google").setEmail("Ada@Acme.com").failed(cancelAtTheProvider(), PROVIDER_ACCESS_DENIED);
 
-        assertThat(recordedOnce().getTargetId()).isEqualTo("user-1");
+        assertThat(failedSignIn().getTargetId()).isEqualTo("user-1");
     }
 
     @ParameterizedTest
@@ -286,7 +291,7 @@ class AuthAuditTest {
 
         authAudit.signIn("google").failed(cancelAtTheProvider(), PROVIDER_ACCESS_DENIED);
 
-        assertThat(recordedOnce().getTenantId()).isEqualTo(tenantId);
+        assertThat(failedSignIn().getTenantId()).isEqualTo(tenantId);
     }
 
     @Test
@@ -299,7 +304,7 @@ class AuthAuditTest {
 
         authAudit.signIn("sso").outsideTenants().failed(unknownProvider, SSO_LOGIN_FAILED);
 
-        assertThat(recordedOnce().getTenantId()).isNull();
+        assertThat(failedSignIn().getTenantId()).isNull();
         verifyNoInteractions(tenantRepository);
     }
 
@@ -312,7 +317,7 @@ class AuthAuditTest {
 
         authAudit.signIn("google").failed(refusal, code);
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
                 .containsExactly(REFUSED, reason);
     }
@@ -328,16 +333,16 @@ class AuthAuditTest {
     }
 
     @Test
-    void failed_flowBreaksOnAnotherRefusedException_storesAFailureNamedByItsClass() {
+    void failed_flowBreaksOnAnotherRefusedException_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
         IllegalStateException failure = new IllegalStateException("Duplicate identity link");
         when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Duplicate identity link"));
 
         authAudit.signIn("google").failed(failure, SSO_LOGIN_FAILED);
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "IllegalStateException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -346,13 +351,13 @@ class AuthAuditTest {
         OAuth2AuthenticationException failure = new OAuth2AuthenticationException(
                 new OAuth2Error("invalid_token_response"));
         when(outcomeResolver.ofFailure(failure))
-                .thenReturn(new ActionOutcome(FAILURE, "OAuth2AuthenticationException"));
+                .thenReturn(new ActionOutcome(FAILURE, UNEXPECTED_FAILURE_REASON));
 
         authAudit.signIn("google").failed(failure, SSO_LOGIN_FAILED);
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "OAuth2AuthenticationException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @ParameterizedTest
@@ -363,7 +368,7 @@ class AuthAuditTest {
 
         authAudit.signIn("signup-ticket").failed(refusal);
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
                 .containsExactly(REFUSED, reason);
     }
@@ -377,16 +382,16 @@ class AuthAuditTest {
     }
 
     @Test
-    void failed_grantBreaksOnABadArgument_storesAFailureNamedByItsClass() {
+    void failed_grantBreaksOnABadArgument_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
         IllegalArgumentException failure = new IllegalArgumentException("Invalid key spec");
         when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Invalid key spec"));
 
         authAudit.signIn("apple").failed(failure);
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "IllegalArgumentException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -408,7 +413,7 @@ class AuthAuditTest {
 
         authAudit.signIn("google").setEmail(ADA_EMAIL).recordResult();
 
-        assertThat(recordedOnce())
+        assertThat(failedSignIn())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason)
                 .containsExactly(AUTH_LOGIN_FAIL, REFUSED, "ACCOUNT_NOT_FOUND");
     }
@@ -438,7 +443,7 @@ class AuthAuditTest {
 
         authAudit.ssoSignIn(" GOOGLE ").failed(cancelAtTheProvider(), PROVIDER_ACCESS_DENIED);
 
-        assertThat(recordedOnce().getDetails()).containsEntry("provider", "google");
+        assertThat(failedSignIn().getDetails()).containsEntry("provider", "google");
     }
 
     @Test
@@ -448,7 +453,7 @@ class AuthAuditTest {
 
         authAudit.ssoSignIn("nope").failed(cancelAtTheProvider(), PROVIDER_ACCESS_DENIED);
 
-        assertThat(recordedOnce().getDetails()).containsEntry("provider", "sso");
+        assertThat(failedSignIn().getDetails()).containsEntry("provider", "sso");
     }
 
     @Test
@@ -480,7 +485,7 @@ class AuthAuditTest {
 
         authAudit.signIn("google").failed(cancelAtTheProvider(), PROVIDER_ACCESS_DENIED);
 
-        assertThat(recordedOnce().getDetails()).containsEntry("provider", "google");
+        assertThat(failedSignIn().getDetails()).containsEntry("provider", "google");
     }
 
     @Test
@@ -536,14 +541,14 @@ class AuthAuditTest {
     }
 
     @Test
-    void recordLinkFailed_linkNotWritten_storesAFailureNamedByItsClass() {
+    void recordLinkFailed_linkNotWritten_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
 
         authAudit.recordLinkFailed(ada(), "google", new DataAccessResourceFailureException("Mongo down"));
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "DataAccessResourceFailureException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -587,12 +592,12 @@ class AuthAuditTest {
         assertThat(entry.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
                         AuditEntry::getTargetName)
-                .containsExactly(USER_CREATE, FAILURE, "DuplicateKeyException", "new.user@acme.com");
+                .containsExactly(USER_CREATE, FAILURE, UNEXPECTED_FAILURE_REASON, "new.user@acme.com");
         assertThat(actor.getValue().email()).isEqualTo("new.user@acme.com");
     }
 
     @Test
-    void recordFailedByUnprovenEmail_mailNotSent_storesAFailureNamedByItsClassOncePerAccount() {
+    void recordFailedByUnprovenEmail_mailNotSent_storesAFailureWithTheFixedReasonOncePerAccount() {
         auditOnWithPlatformTenant();
 
         authAudit.recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST, ada(), ADA_EMAIL,
@@ -600,12 +605,12 @@ class AuthAuditTest {
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId)
-                .containsExactly(FAILURE, "IllegalStateException", "user-1");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON, "user-1");
         assertThat(keyRecordedOnce()).isEqualTo("user-1");
     }
 
     @Test
-    void recordVerificationMailFailed_mailNotSent_storesAFailureNamedByItsClass() {
+    void recordVerificationMailFailed_mailNotSent_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
 
         authAudit.recordVerificationMailFailed(ada(), new IllegalStateException("HubSpot API error: status=503"));
@@ -615,7 +620,7 @@ class AuthAuditTest {
         assertThat(entry.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
                         AuditEntry::getTargetId)
-                .containsExactly(AUTH_EMAIL_VERIFICATION_REQUEST, FAILURE, "IllegalStateException", "user-1");
+                .containsExactly(AUTH_EMAIL_VERIFICATION_REQUEST, FAILURE, UNEXPECTED_FAILURE_REASON, "user-1");
     }
 
     @ParameterizedTest
@@ -844,19 +849,38 @@ class AuthAuditTest {
 
     private AuditEntry recordedOnce() {
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(auditRecorder).recordOnce(entry.capture(), anyString(), any());
+        verify(auditRecorder).recordOnce(entry.capture(), anyString(), any(), eq(ONCE_WINDOW));
         return entry.getValue();
     }
 
     private String keyRecordedOnce() {
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-        verify(auditRecorder).recordOnce(any(AuditEntry.class), key.capture(), any());
+        verify(auditRecorder).recordOnce(any(AuditEntry.class), key.capture(), any(), eq(ONCE_WINDOW));
         return key.getValue();
     }
 
     private AuditActor actorRecordedOnce() {
         ArgumentCaptor<AuditContext> context = ArgumentCaptor.forClass(AuditContext.class);
-        verify(auditRecorder).recordOnce(any(AuditEntry.class), anyString(), context.capture());
+        verify(auditRecorder).recordOnce(any(AuditEntry.class), anyString(), context.capture(), eq(ONCE_WINDOW));
+        return context.getValue().actor();
+    }
+
+    private AuditEntry failedSignIn() {
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditRecorder).recordOnce(entry.capture(), anyString(), any(), eq(SIGN_IN_FAILURE_WINDOW));
+        return entry.getValue();
+    }
+
+    private String keyOfFailedSignIn() {
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(auditRecorder).recordOnce(any(AuditEntry.class), key.capture(), any(), eq(SIGN_IN_FAILURE_WINDOW));
+        return key.getValue();
+    }
+
+    private AuditActor actorOfFailedSignIn() {
+        ArgumentCaptor<AuditContext> context = ArgumentCaptor.forClass(AuditContext.class);
+        verify(auditRecorder).recordOnce(any(AuditEntry.class), anyString(), context.capture(),
+                eq(SIGN_IN_FAILURE_WINDOW));
         return context.getValue().actor();
     }
 }

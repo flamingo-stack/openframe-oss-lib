@@ -36,7 +36,15 @@ import java.time.Instant;
         @CompoundIndex(name = "tenant_creation_source", def = "{'tenantId': 1, 'creationSource': 1}"),
         // Rule 3 of the inbound email pipeline's Match: the email tickets of a sender with a normalised subject.
         @CompoundIndex(name = "tenant_email_sender_subject",
-                def = "{'tenantId': 1, 'emailOrigin.senderAddress': 1, 'emailOrigin.subjectKey': 1}")
+                def = "{'tenantId': 1, 'emailOrigin.senderAddress': 1, 'emailOrigin.subjectKey': 1}"),
+        @CompoundIndex(name = "tenant_requester_account_source",
+                def = "{'tenantId': 1, 'requester.accountId': 1, 'creationSource': 1}"),
+        // One ticket per outside reference; tickets without one are not indexed.
+        @CompoundIndex(name = "tenant_external_ref",
+                def = "{'tenantId': 1, 'externalRef.system': 1, 'externalRef.externalId': 1}",
+                unique = true, partialFilter = "{'externalRef': {$type: 'object'}}"),
+        @CompoundIndex(name = "tenant_requester_profile", def = "{'tenantId': 1, 'requesterPerson.profileId': 1}",
+                partialFilter = "{'requesterPerson.profileId': {'$exists': true}}")
 })
 public class Ticket implements TenantScoped {
     @Id
@@ -48,11 +56,16 @@ public class Ticket implements TenantScoped {
     private String statusId;
     private TicketStatusKind statusKind;
     private TicketCreationSource creationSource;
+    @Builder.Default
+    private TicketType type = TicketType.SUPPORT_REQUEST;
     private TicketOwner owner;
     // Set only on tickets created from an inbound email; null on every other ticket.
     private TicketEmailOrigin emailOrigin;
     // The directory account the email sender was matched to; null when nobody matched.
     private TicketRequester requester;
+    // Set only through the External API; null on every other ticket.
+    private TicketExternalRef externalRef;
+    private RequesterPerson requesterPerson;
     @Indexed
     private String deviceId;
     private String deviceHostname;

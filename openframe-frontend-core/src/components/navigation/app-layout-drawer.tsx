@@ -27,6 +27,7 @@ import {
   type DrawerSide,
 } from '../ui/drawer';
 import { PanelResizeHandle } from '../ui/panel-resize-handle';
+import { CollisionBoundaryContext, PortalContainerContext } from '../ui/portal-container';
 import {
   type AppLayoutDrawerHandle,
   useAppLayoutDrawerContainer,
@@ -400,6 +401,7 @@ const AppLayoutDrawerContent = forwardRef<ComponentRef<typeof DialogPrimitive.Co
     }, [mobileBreakpoint]);
 
     const panelRef = useRef<HTMLDivElement>(null);
+    const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
     // Reserve 40px (the `system-m` outside-edge padding from the wrapper plus a
     // matching gap on the inside edge) so the panel sits symmetrically inside
     // the container and the resize grip stays on screen at maximum extent.
@@ -518,8 +520,15 @@ const AppLayoutDrawerContent = forwardRef<ComponentRef<typeof DialogPrimitive.Co
             )}
             style={{ ...sizeStyle, ...panelStyle }}
           >
-            {children}
+            {/* Menus, popovers and selects opened inside portal into this drawer, so they stack over the panel
+                instead of under its `z-[103]` (a popup on <body> sits at `z-50`), as in Drawer and ModalV2. The
+                boundary resets: a popup follows the window, not the panel's clip. */}
+            <PortalContainerContext.Provider value={portalHost}>
+              <CollisionBoundaryContext.Provider value={null}>{children}</CollisionBoundaryContext.Provider>
+            </PortalContainerContext.Provider>
           </div>
+          {/* Outside the panel: its overflow would clip a popup at the panel's edge. */}
+          <div ref={setPortalHost} className="contents" />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     );

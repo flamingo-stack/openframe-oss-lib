@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 
 import static org.springframework.util.CollectionUtils.isEmpty;
@@ -80,7 +81,8 @@ public class MachinePackageManagersListener extends AbstractJetStreamPushListene
             }
 
             log.debug("Processing package-managers report: machineId={} packageManagers={}", machineId, packageManagers);
-            packageManagersService.apply(machineId, report);
+            Instant reportedAt = message.metaData().timestamp().toInstant();
+            packageManagersService.apply(machineId, report, reportedAt);
 
             message.ack();
         } catch (JacksonException | IllegalArgumentException permanentlyBad) {

@@ -58,6 +58,26 @@ class DownloadCookieReaderTest {
     }
 
     @Test
+    void read_cookieWithCodeAndRef_putsTheCodeOnTheLastVisitAndTheRefOnTheTouchpoint() {
+        Touchpoint attribution = DownloadCookieReader.read(withCookie("utm_source=producthunt&code=producthunt&ref=acme-msp"));
+
+        assertThat(attribution).isEqualTo(Touchpoint.builder()
+                .lastVisit(Visit.builder().utmSource("producthunt").code("producthunt").build())
+                .ref("acme-msp")
+                .build());
+    }
+
+    @Test
+    void read_cookieWithRefOnly_leavesTheLastVisitWithoutACode() {
+        Touchpoint attribution = DownloadCookieReader.read(withCookie("utm_source=google&ref=acme-msp"));
+
+        assertThat(attribution).isEqualTo(Touchpoint.builder()
+                .lastVisit(Visit.builder().utmSource("google").build())
+                .ref("acme-msp")
+                .build());
+    }
+
+    @Test
     void read_encodedValue_returnsItDecoded() {
         Touchpoint attribution = DownloadCookieReader.read(withCookie(
                 "landing_url=https%3A%2F%2Fopenframe.ai%2Fsignup%3Fplan%3Dpro%26q%3Dc%2B%2B%26promo%3D50%25+off"));

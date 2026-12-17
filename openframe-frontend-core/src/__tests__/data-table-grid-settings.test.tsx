@@ -18,7 +18,7 @@ import {
   type GridLayoutOptions,
 } from '../components/ui/data-table/data-table-grid';
 import { createGridPrefsStore } from '../components/ui/data-table/data-table-grid-prefs';
-import { dropIndex, moveId } from '../components/ui/data-table/data-table-grid-settings';
+import { dropIndex, moveId } from '../components/ui/data-table/data-table-grid-settings-prefs';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
 
 /**
@@ -53,7 +53,7 @@ const COLUMNS: ColumnDef<Item>[] = [
 
 const STORAGE_KEY = 'settings-test';
 const stored = () => JSON.parse(localStorage.getItem(gridPrefsStorageKey(STORAGE_KEY)) ?? 'null') as unknown;
-const store = (layout: { order?: string[]; hidden?: string[]; sizing?: Record<string, number> }) =>
+const store = (layout: { order?: string[]; hidden?: string[]; shown?: string[]; sizing?: Record<string, number> }) =>
   localStorage.setItem(
     gridPrefsStorageKey(STORAGE_KEY),
     JSON.stringify({ version: 1, order: [], hidden: [], sizing: {}, ...layout }),
@@ -478,5 +478,219 @@ describe('<DataTable layout="grid" settings>', () => {
   it('gives the gear a column of its own when the table has no action column', () => {
     render(<Grid settings={{}} columns={DATA_COLUMNS} />);
     expect(screen.getByRole('button', { name: 'Table settings' })).toBeInTheDocument();
+  });
+});
+
+describe('columns hidden by default (`meta.defaultHidden`) and Reset to default', () => {
+  /** City is hidden until the viewer shows it; Name is locked (`enableHiding: false`). */
+  const DEFAULT_HIDDEN: ColumnDef<Item>[] = COLUMNS.map(column =>
+    column.id === 'city'
+      ? { ...column, meta: { ...column.meta, defaultHidden: true } }
+      : column.id === 'name'
+        ? { ...column, enableHiding: false }
+        : column,
+  );
+  const resetRow = () => screen.getByRole('menuitem', { name: 'Reset to default' });
+
+  it('starts a table with nothing kept without its hidden-by-default columns, listed unticked in the menu', () => {
+    const { container } = render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    expect(headerColumns(container)).toEqual(['name', 'owner']);
+    expect(gridBodyMarkup(container)).not.toContain('Kyiv');
+    openMenu();
+    expect(menuRows()).toEqual(['Name ✓', 'Owner ✓', 'City']);
+    // Nothing is written until the viewer changes something.
+    expect(stored()).toBeNull();
+  });
+
+  it('shows such a column from the menu, in its designed place, and keeps that choice', () => {
+    const { container, unmount } = render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'City' }));
+    expect(headerColumns(container)).toEqual(['name', 'owner', 'city']);
+    expect(stored()).toMatchObject({ hidden: [], shown: ['city'] });
+    unmount();
+
+    // The kept layout wins on the next visit.
+    const { container: nextVisit } = render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    expect(headerColumns(nextVisit)).toEqual(['name', 'owner', 'city']);
+  });
+
+  it('hides it again from its row, and forgets that it was shown', () => {
+    const { container } = render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'City' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'City' }));
+    expect(headerColumns(container)).toEqual(['name', 'owner']);
+    expect(stored()).toMatchObject({ hidden: ['city'] });
+    expect(stored()).not.toHaveProperty('shown');
+  });
+
+  it('keeps such a column hidden under a layout the viewer kept before it was shown', () => {
+    // A width kept for Owner: the layout says nothing about City, which stays as designed (hidden).
+    store({ sizing: { owner: 240 } });
+    const { container } = render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    expect(headerColumns(container)).toEqual(['name', 'owner']);
+  });
+
+  it('never hides a column the table keeps, whatever its `defaultHidden`', () => {
+    const locked = DEFAULT_HIDDEN.map(column =>
+      column.id === 'name' ? { ...column, meta: { ...column.meta, defaultHidden: true } } : column,
+    );
+    const { container } = render(<Grid settings={{}} columns={locked} />);
+    expect(headerColumns(container)).toEqual(['name', 'owner']);
+  });
+
+  it('leaves a cards table as designed', () => {
+    function Cards() {
+      const table = useDataTable<Item>({ data: ITEMS, columns: DEFAULT_HIDDEN, getRowId: item => item.id });
+      return (
+        <DataTable table={table} settings={{ storageKey: STORAGE_KEY }}>
+          <DataTable.Header />
+          <DataTable.Body<Item> />
+        </DataTable>
+      );
+    }
+    render(<Cards />);
+    expect(screen.getByText('Kyiv')).toBeInTheDocument();
+  });
+
+  it('has no Reset to default unless the table offers it', () => {
+    render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Owner' }));
+    expect(screen.queryByRole('menuitem', { name: 'Reset to default' })).not.toBeInTheDocument();
+    // Nor the separator above it: the menu keeps only the one between its shown and hidden columns.
+    expect(within(screen.getByRole('menu')).getAllByRole('separator')).toHaveLength(1);
+  });
+
+  it('offers Reset to default only once the layout differs from the design', () => {
+    render(<Grid settings={{ storageKey: STORAGE_KEY, resetToDefault: true }} columns={DEFAULT_HIDDEN} />);
+    openMenu();
+    expect(resetRow()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Owner' }));
+    expect(resetRow()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('resets order, widths and visibility to the design and removes the kept layout', () => {
+    const { container } = render(
+      <Grid settings={{ storageKey: STORAGE_KEY, resetToDefault: true }} columns={DEFAULT_HIDDEN} />,
+    );
+    // Widen Owner, show City, move Owner after City, hide nothing else.
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize Owner column' }), { key: 'ArrowRight' });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'City' }));
+    fireEvent.keyDown(screen.getByRole('menuitemcheckbox', { name: 'Owner' }), { key: 'ArrowDown', altKey: true });
+    expect(headerColumns(container)).toEqual(['name', 'city', 'owner']);
+    expect(container.innerHTML).toContain('--dtc3-w: 216px');
+    expect(stored()).not.toBeNull();
+
+    fireEvent.click(resetRow());
+    expect(headerColumns(container)).toEqual(['name', 'owner']);
+    // select 48, name, then owner at its designed 200px again.
+    expect(container.innerHTML).toContain('--dtc2-w: 200px');
+    expect(localStorage.getItem(gridPrefsStorageKey(STORAGE_KEY))).toBeNull();
+
+    // The design is what the menu lists again.
+    openMenu();
+    expect(menuRows()).toEqual(['Name ✓', 'Owner ✓', 'City']);
+  });
+
+  it('resets the filter of a column the reset hides, and no other filter', () => {
+    const FILTERED: ColumnDef<Item>[] = [
+      { id: 'name', accessorKey: 'name', header: 'Name', size: 280 },
+      {
+        id: 'owner',
+        accessorKey: 'owner',
+        header: 'Owner',
+        size: 200,
+        filterFn: multiSelectFilterFn as unknown as ColumnDef<Item>['filterFn'],
+        meta: { filter: { options: [{ id: 'Ada', label: 'Ada', value: 'Ada' }] } },
+      },
+      {
+        id: 'city',
+        accessorKey: 'city',
+        header: 'City',
+        size: 160,
+        filterFn: multiSelectFilterFn as unknown as ColumnDef<Item>['filterFn'],
+        meta: { defaultHidden: true, filter: { options: [{ id: 'Kyiv', label: 'Kyiv', value: 'Kyiv' }] } },
+      },
+    ];
+    function FilteredGrid() {
+      const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+      const table = useDataTable<Item>({
+        data: ITEMS,
+        columns: FILTERED,
+        getRowId: item => item.id,
+        clientSideFiltering: true,
+        state: { columnFilters },
+        onColumnFiltersChange: setColumnFilters,
+      });
+      return (
+        <>
+          {/* The applied filters, as the page holds them. */}
+          <output aria-label="Applied filters">
+            {columnFilters.map(filter => `${filter.id}=${String(filter.value)}`).join(' ')}
+          </output>
+          <DataTable table={table} layout="grid" settings={{ resetToDefault: true }}>
+            <DataTable.Header />
+            <DataTable.Body<Item> />
+          </DataTable>
+        </>
+      );
+    }
+    const applied = () => screen.getByRole('status', { name: 'Applied filters' });
+    render(<FilteredGrid />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'City' }));
+    // Filter Owner and City from their headers.
+    for (const [column, option] of [
+      ['Owner', 'Ada'],
+      ['City', 'Kyiv'],
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: `Filter by ${column}` }));
+      // The panel closed before still fades out beside this one: act in this column's own.
+      const panel = within(screen.getByRole('dialog', { name: column }));
+      fireEvent.click(panel.getByRole('button', { name: new RegExp(option) }));
+      fireEvent.click(panel.getByRole('button', { name: 'Apply' }));
+    }
+    expect(applied()).toHaveTextContent('owner=Ada city=Kyiv');
+
+    openMenu();
+    fireEvent.click(resetRow());
+    // City went off screen with its filter; Owner stays filtered.
+    expect(applied()).toHaveTextContent(/^owner=Ada$/);
+  });
+});
+
+describe('createGridPrefsStore reset', () => {
+  it('removes the kept layout and tells its subscribers, once', () => {
+    store({ hidden: ['owner'], shown: ['city'] });
+    const prefs = createGridPrefsStore(STORAGE_KEY);
+    expect(prefs.get()).toEqual({ order: [], hidden: ['owner'], shown: ['city'], sizing: {} });
+    const listener = vi.fn();
+    prefs.subscribe(listener);
+    prefs.reset();
+    expect(prefs.get()).toEqual({ order: [], hidden: [], sizing: {} });
+    expect(stored()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
+    prefs.reset();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('buildGridLayout with columns hidden by default', () => {
+  it('leaves them out unless the viewer showed them', () => {
+    const columns: ColumnDef<Item>[] = DATA_COLUMNS.map(column =>
+      column.id === 'owner' ? { ...column, meta: { defaultHidden: true } } : column,
+    );
+    const ids = (options: GridLayoutOptions) =>
+      renderHook(() => {
+        const table = useDataTable<Item>({ data: ITEMS, columns });
+        return buildGridLayout(table.getVisibleFlatColumns(), options).columns.map(column => column.id);
+      }).result.current;
+    expect(ids({})).toEqual(['name', 'city']);
+    expect(ids({ shown: ['owner'] })).toEqual(['name', 'owner', 'city']);
+    // The viewer's own hidden list still applies to a column shown from its default.
+    expect(ids({ shown: ['owner'], hidden: ['owner'] })).toEqual(['name', 'city']);
   });
 });

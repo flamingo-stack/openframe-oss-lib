@@ -1,7 +1,10 @@
 package com.openframe.gateway.service;
 
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.data.document.user.User;
+import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
+import com.openframe.data.reactive.repository.user.ReactiveUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,17 +31,24 @@ class ApiKeyValidationServiceTest {
 
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private final ReactiveApiKeyRepository repository = mock(ReactiveApiKeyRepository.class);
+    private final ReactiveUserRepository users = mock(ReactiveUserRepository.class);
     private final ApiKeyStatsService stats = mock(ApiKeyStatsService.class);
     private ApiKeyValidationService service;
 
     @BeforeEach
     void setUp() {
-        service = new ApiKeyValidationService(repository, encoder, stats);
+        service = new ApiKeyValidationService(repository, users, encoder, stats);
+        ownerIs(UserStatus.ACTIVE);
     }
 
     private ApiKey key(boolean enabled, Instant expiresAt) {
         return ApiKey.builder().keyId(KEY_ID).userId("user-1").tenantId("t").hashedKey(encoder.encode(SECRET))
                 .enabled(enabled).expiresAt(expiresAt).build();
+    }
+
+    private void ownerIs(UserStatus status) {
+        when(users.findByTenantIdAndId("t", "user-1"))
+                .thenReturn(Mono.just(User.builder().id("user-1").tenantId("t").status(status).build()));
     }
 
     private ApiKeyValidationService.ApiKeyValidationResult validate(String fullKey) {
@@ -109,5 +119,43 @@ class ApiKeyValidationServiceTest {
 
         verify(stats).incrementSuccessful(KEY_ID, "t");
         verify(stats).incrementFailed(KEY_ID, "t");
+    }
+
+    @Test
+    void shouldRejectKeyOfInactiveOwner() {
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(true, null)));
+        ownerIs(UserStatus.DELETED);
+
+        ApiKeyValidationService.ApiKeyValidationResult result = validate(FULL_KEY);
+
+        assertThat(result.isValid()).isFalse();
+        assertThat(result.getErrorMessage()).isEqualTo("API key owner is not active");
+    }
+
+    @Test
+    void shouldRejectKeyWhoseOwnerIsGone() {
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(true, null)));
+        when(users.findByTenantIdAndId("t", "user-1")).thenReturn(Mono.empty());
+
+        assertThat(validate(FULL_KEY).getErrorMessage()).isEqualTo("API key owner is not active");
+    }
+
+    @Test
+    void shouldLookUpOwnerByIdWhenKeyHasNoTenant() {
+        ApiKey stored = key(true, null);
+        stored.setTenantId(null);
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(stored));
+        when(users.findById("user-1")).thenReturn(Mono.just(User.builder().id("user-1").status(UserStatus.ACTIVE).build()));
+
+        assertThat(validate(FULL_KEY).isValid()).isTrue();
+    }
+
+    @Test
+    void shouldRejectKeyWithoutOwner() {
+        ApiKey stored = key(true, null);
+        stored.setUserId(null);
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(stored));
+
+        assertThat(validate(FULL_KEY).getErrorMessage()).isEqualTo("API key owner is not active");
     }
 }

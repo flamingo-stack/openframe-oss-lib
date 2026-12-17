@@ -89,7 +89,7 @@ class DeviceOsUpdatesFlagOffIT extends BaseMongoIntegrationTest {
         assertThat(beans)
                 .doesNotContain("DeviceOsDataFetcher", "DeviceOsStateService", "DeviceOsPendingUpdateService",
                         "DeviceOsUpdateHistoryService", "DeviceOsResponseMapper",
-                        "DeviceOsGraphQLMapper", "OsUpdateDataFetcher", "OsUpdateService", "OsUpdateDeviceService",
+                        "DeviceOsGraphQLMapper", "OsUpdateDataFetcher", "OsUpdateService", "OsUpdateOnDeviceService",
                         "OsUpdateResponseMapper", "OsUpdateGraphQLMapper", "OsUpdateDeviceCountsDataLoader");
         assertThat(device.getErrors()).isEmpty();
         assertThat(device.<Map<String, Object>>getData())

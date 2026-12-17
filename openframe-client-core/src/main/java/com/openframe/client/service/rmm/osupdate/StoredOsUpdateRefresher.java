@@ -15,7 +15,8 @@ public class StoredOsUpdateRefresher {
 
     // Returns whether the stored update changed. An empty reported value never replaces a stored one.
     public boolean refresh(OsUpdate storedOsUpdate, OsUpdate reportedOsUpdate) {
-        boolean filledIn = fillInCategoryIds(storedOsUpdate, reportedOsUpdate) | fillInUpdateType(storedOsUpdate, reportedOsUpdate);
+        boolean filledIn = fillInCategoryIds(storedOsUpdate, reportedOsUpdate) | fillInUpdateType(storedOsUpdate, reportedOsUpdate)
+                | refreshEulaAccepted(storedOsUpdate, reportedOsUpdate);
         OsUpdateClassification classification = osUpdateClassifier.classify(storedOsUpdate);
         boolean reclassified = classification != storedOsUpdate.getClassification();
         storedOsUpdate.setClassification(classification);
@@ -27,6 +28,16 @@ public class StoredOsUpdateRefresher {
         boolean reportedHas = reportedOsUpdate.getCategoryIds() != null && !reportedOsUpdate.getCategoryIds().isEmpty();
         if (storedLacks && reportedHas) {
             storedOsUpdate.setCategoryIds(reportedOsUpdate.getCategoryIds());
+            return true;
+        }
+        return false;
+    }
+
+    // Accepting the EULA on the device changes it: the reported value wins.
+    private static boolean refreshEulaAccepted(OsUpdate storedOsUpdate, OsUpdate reportedOsUpdate) {
+        Boolean reportedEulaAccepted = reportedOsUpdate.getEulaAccepted();
+        if (reportedEulaAccepted != null && !reportedEulaAccepted.equals(storedOsUpdate.getEulaAccepted())) {
+            storedOsUpdate.setEulaAccepted(reportedEulaAccepted);
             return true;
         }
         return false;

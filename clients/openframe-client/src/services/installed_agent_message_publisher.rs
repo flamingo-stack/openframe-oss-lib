@@ -1,17 +1,16 @@
-use crate::services::nats_message_publisher::NatsMessagePublisher;
+use crate::models::INSTALLED_AGENT_KIND;
+use crate::services::status_outbox::StatusOutbox;
 use anyhow::Context;
 use openframe_common::protocol::InstalledAgentMessage;
 
 #[derive(Clone)]
 pub struct InstalledAgentMessagePublisher {
-    nats_message_publisher: NatsMessagePublisher,
+    outbox: StatusOutbox,
 }
 
 impl InstalledAgentMessagePublisher {
-    pub fn new(nats_message_publisher: NatsMessagePublisher) -> Self {
-        Self {
-            nats_message_publisher,
-        }
+    pub(crate) fn new(outbox: StatusOutbox) -> Self {
+        Self { outbox }
     }
 
     pub async fn publish(
@@ -21,18 +20,23 @@ impl InstalledAgentMessagePublisher {
         version: String,
     ) -> anyhow::Result<()> {
         let topic = Self::build_topic_name(machine_id);
-        let message = Self::build_message(agent_type, version);
-        self.nats_message_publisher
-            .publish(&topic, message)
-            .await
-            .context(format!(
-                "Failed to publish installed agent message to topic: {}",
-                topic
-            ))
+        let key = Self::build_key(&agent_type);
+        let message = serde_json::to_vec(&Self::build_message(agent_type, version))
+            .context("Failed to serialize installed agent message")?;
+        self.outbox.publish_keyed(key, topic, message).await;
+        Ok(())
+    }
+
+    pub(crate) async fn withdraw(&self, agent_type: &str) {
+        self.outbox.withdraw(Self::build_key(agent_type)).await;
+    }
+
+    fn build_key(agent_type: &str) -> String {
+        format!("{INSTALLED_AGENT_KIND}:{agent_type}")
     }
 
     fn build_topic_name(machine_id: String) -> String {
-        format!("machine.{}.installed-agent", machine_id)
+        format!("machine.{}.{}", machine_id, INSTALLED_AGENT_KIND)
     }
 
     fn build_message(agent_type: String, version: String) -> InstalledAgentMessage {
@@ -42,3 +46,7 @@ impl InstalledAgentMessagePublisher {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "installed_agent_message_publisher_tests.rs"]
+mod tests;

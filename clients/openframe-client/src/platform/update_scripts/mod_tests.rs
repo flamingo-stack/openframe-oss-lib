@@ -1,4 +1,4 @@
-// Windows PowerShell 5.1 reads BOM-less script files as ANSI: a multi-byte
+// Windows PowerShell 5.1 decodes the script it reads from stdin in the console code page: a multi-byte
 // UTF-8 character can decode into a smart quote (e.g. 0x94 from an em-dash)
 // that terminates a string early and structurally breaks the script.
 #[cfg(target_os = "windows")]
@@ -40,6 +40,22 @@ fn windows_update_script_stays_powershell3_compatible() {
         "rolled_back must be stamped before the service is started"
     );
     assert!(script.contains("-NotePropertyName last_error"));
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_update_script_claims_every_service_stop() {
+    let lines: Vec<&str> = super::windows::UPDATE_SCRIPT_WINDOWS
+        .lines()
+        .map(str::trim)
+        .collect();
+    let stops: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].starts_with("Stop-Service"))
+        .collect();
+    assert_eq!(stops.len(), 2);
+    for stop in stops {
+        assert_eq!(lines[stop - 1], "Lock-ServiceStop");
+    }
 }
 
 #[cfg(target_os = "windows")]

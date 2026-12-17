@@ -136,6 +136,7 @@ const EXECUTIONS: ScriptExecutionTableRow[] = [
     executionId: 'EX-1002',
     timestamp: '11 Nov 2026, 10:20',
     status: 'FAILED',
+    failureReason: 'NO_ACK',
     machineName: 'maya-mba',
     initiator: { name: 'Fae', initials: 'F' },
     source: 'AI_ASSISTANT',

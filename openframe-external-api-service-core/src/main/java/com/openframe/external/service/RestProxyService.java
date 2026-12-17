@@ -1,5 +1,7 @@
 package com.openframe.external.service;
 
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.InternalException;
 import com.openframe.core.service.ProxyUrlResolver;
@@ -35,8 +37,10 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.openframe.core.constants.HttpHeaders.*;
+import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 @Service
@@ -47,17 +51,20 @@ public class RestProxyService {
     private static final String MASKED_VALUE = "****";
     private static final String TOOLS_PREFIX = "/tools";
     private static final String PATH_SEPARATOR = "/";
+    private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
     private final IntegratedToolRepository toolRepository;
     private final ProxyUrlResolver proxyUrlResolver;
     private final ToolUrlService toolUrlService;
-    private final FleetProxyGuard fleetProxyGuard;
+    private final ToolProxyPolicies toolProxyPolicies;
     private final CloseableHttpClient toolProxyHttpClient;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     public ResponseEntity<String> proxyApiRequest(String toolId, HttpServletRequest request, String body) {
         log.info("Received proxy request for tool: {}, method: {}, path: {}", toolId, request.getMethod(), request.getRequestURI());
 
-        Optional<String> fleetTenantId = fleetTenantId(toolId, request);
+        String toolPath = toolPath(toolId, request.getRequestURI());
+        Map<String, String> policyHeaders = toolProxyPolicies.forTool(toolId).admit(toolId, request.getMethod(), toolPath);
 
         Optional<IntegratedTool> toolOpt = toolRepository.findByKey(toolId);
         
@@ -103,21 +110,14 @@ public class RestProxyService {
         }
 
         Map<String, String> headers = buildApiRequestHeaders(tool);
-        fleetTenantId.ifPresent(tenantId -> headers.put(X_TENANT_ID, tenantId));
+        headers.putAll(policyHeaders);
         String method = request.getMethod();
-        return proxy(tool, targetUri, method, headers, body);
-    }
-
-    private Optional<String> fleetTenantId(String toolId, HttpServletRequest request) {
-        if (!fleetProxyGuard.shouldGuard(toolId)) {
-            return Optional.empty();
+        if (READ_METHODS.contains(method.toUpperCase(Locale.ROOT))) {
+            return proxy(tool, targetUri, method, headers, body);
         }
-        String method = request.getMethod();
-        String requestUri = request.getRequestURI();
-        String path = toolPath(toolId, requestUri);
-        fleetProxyGuard.requireAllowed(method, path);
-        String tenantId = fleetProxyGuard.tenantId();
-        return Optional.of(tenantId);
+        AuditCall auditCall = AuditCall.of(TOOL_PROXY_CALL_RUN, tool.getId(), Map.of("method", method, "path", toolPath))
+                .withCompare(false);
+        return auditedMethodRunner.run(auditCall, () -> proxy(tool, targetUri, method, headers, body));
     }
 
     private static String toolPath(String toolId, String requestUri) {

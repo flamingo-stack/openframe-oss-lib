@@ -1,10 +1,12 @@
 package com.openframe.authz.service.validation;
 
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.repository.auth.AuthInvitationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 
@@ -16,15 +18,25 @@ import static com.openframe.data.document.user.InvitationStatus.PENDING;
 @RequiredArgsConstructor
 public class InvitationValidator {
 
+    private static final String NOT_FOUND = "Invitation not found";
+
     private final AuthInvitationRepository invitationRepository;
 
-    public AuthInvitation load(String invitationId) {
-        return invitationRepository.findById(invitationId)
-                .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+    /**
+     * Finds the invitation an accept link points to. The link carries the accept token from the invitation
+     * email; the invitation's id never opens it, because the inviting tenant can read ids.
+     */
+    public AuthInvitation load(String acceptReference) {
+        if (!StringUtils.hasText(acceptReference)) {
+            throw new IllegalArgumentException(NOT_FOUND);
+        }
+        String tokenHash = InvitationAcceptToken.hash(acceptReference);
+        return invitationRepository.findByAcceptTokenHash(tokenHash)
+                .orElseThrow(() -> new IllegalArgumentException(NOT_FOUND));
     }
 
-    public AuthInvitation loadAndEnsureAcceptable(String invitationId) {
-        AuthInvitation inv = load(invitationId);
+    public AuthInvitation loadAndEnsureAcceptable(String acceptReference) {
+        AuthInvitation inv = load(acceptReference);
         ensureAcceptable(inv);
         return inv;
     }

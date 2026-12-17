@@ -508,7 +508,9 @@ export interface OpenFrameChatAttachments extends OpenFrameComposerAttachments {
    * The picture of a sent image that has none of its own (no `thumbnailUrl`, no `previewUrl`): the host answers an
    * address it signs (its preview link), drawn as the thumbnail and in the lightbox. Asked once per attachment id while
    * the answer is fresh (about 10 minutes, under a 15-minute link); a skeleton meanwhile, and the file tile when it
-   * rejects. A picture that does not load is asked for once more. Absent: such an image is drawn as a file.
+   * rejects. Asked again while the thread stays open: when the lightbox shows an image whose answer is older than that,
+   * and when a picture does not load (each time for an old answer, once for a fresh one). So every call signs a new
+   * address. Absent: such an image is drawn as a file.
    */
   resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
   /**
@@ -589,6 +591,13 @@ export interface ChatInputProps extends Omit<TextareaHTMLAttributes<HTMLTextArea
    * Omit to disable the trigger.
    */
   onMentionQueryChange?: (query: string | null) => void;
+  /**
+   * An Esc in the message box that the input itself does not take (no slash suggestions, no `@` query open): the
+   * host answers true when it took it, and the input then prevents the default, so a panel or sheet around the chat
+   * that closes on an untaken Esc stays open. Checked before Esc stops a reply, and never while an IME composition
+   * ends. The composer closes a `+` menu a tap opened with it.
+   */
+  onEscape?: () => boolean;
   /**
    * Fires on EVERY draft value change (typing + imperative `setValue` /
    * `commitMention`). The composer uses it to keep `@<type>:<id>` mention

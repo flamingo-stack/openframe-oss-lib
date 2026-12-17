@@ -57,6 +57,7 @@ enum AssignmentItemType {
     TICKET
     KNOWLEDGE_ARTICLE
     INSIGHT
+    INSIGHT_GROUP
 }
 
 enum AssignmentTargetType {
@@ -131,4 +132,7 @@ enum TicketCreationSource {
     FAE_DIALOG
     ADMIN_DASHBOARD
     EMAIL
+    MDM_PROFILE
+    INCIDENT
+    API
 }

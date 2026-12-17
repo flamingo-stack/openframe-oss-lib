@@ -1,6 +1,7 @@
 package com.openframe.authz.service.validation;
 
 import com.openframe.authz.service.sso.SSOConfigService;
+import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.repository.auth.AuthInvitationRepository;
@@ -16,6 +17,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ValidatorsTest {
@@ -28,16 +32,37 @@ class ValidatorsTest {
     }
 
     @Test
-    void shouldAcceptPendingUnexpiredInvitation() {
-        when(invitationRepository.findById("inv-1")).thenReturn(Optional.of(invitation(InvitationStatus.PENDING, null)));
+    void shouldFindInvitationByTheTokenFromItsEmail() {
+        AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
+        invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
+        when(invitationRepository.findByAcceptTokenHash(invitation.getAcceptTokenHash()))
+                .thenReturn(Optional.of(invitation));
 
-        assertThat(invitationValidator.loadAndEnsureAcceptable("inv-1").getId()).isEqualTo("inv-1");
+        assertThat(invitationValidator.loadAndEnsureAcceptable("token-from-email").getId()).isEqualTo("inv-1");
+        verify(invitationRepository, never()).findById("token-from-email");
+    }
+
+    @Test
+    void shouldNotOpenInvitationByItsId() {
+        String idHash = InvitationAcceptToken.hash("inv-1");
+        when(invitationRepository.findByAcceptTokenHash(idHash)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("inv-1"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+        verify(invitationRepository, never()).findById("inv-1");
+    }
+
+    @Test
+    void shouldRejectMissingReferenceWithoutLookup() {
+        assertThatThrownBy(() -> invitationValidator.load(null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+        assertThatThrownBy(() -> invitationValidator.load(" "))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+        verifyNoInteractions(invitationRepository);
     }
 
     @Test
     void shouldRejectUnknownUsedRevokedOrExpiredInvitation() {
-        when(invitationRepository.findById("missing")).thenReturn(Optional.empty());
-
         assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("missing"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
         assertThatThrownBy(() -> invitationValidator.ensureAcceptable(invitation(InvitationStatus.ACCEPTED, null)))

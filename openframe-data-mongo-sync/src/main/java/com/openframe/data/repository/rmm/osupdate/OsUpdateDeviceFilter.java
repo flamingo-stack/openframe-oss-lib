@@ -1,6 +1,6 @@
 package com.openframe.data.repository.rmm.osupdate;
 
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import lombok.Builder;
 import lombok.Value;
 
@@ -13,7 +13,7 @@ public class OsUpdateDeviceFilter {
     public static final OsUpdateDeviceFilter NONE = OsUpdateDeviceFilter.builder().build();
 
     // Null or empty = every status.
-    List<OsUpdateDeviceStatus> statuses;
+    List<OsUpdateOnDeviceStatus> statuses;
 
     // Null or empty = every organization.
     List<String> organizationIds;

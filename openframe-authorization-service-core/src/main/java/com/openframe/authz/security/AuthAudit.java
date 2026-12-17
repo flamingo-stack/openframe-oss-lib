@@ -42,6 +42,7 @@ import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +52,7 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.security.SsoRegistrationConstants.ONBOARDING_TENANT_ID;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_NOT_FOUND;
 import static com.openframe.core.exception.AuthErrorCode.PASSWORD_LOGIN_DISABLED;
@@ -68,6 +70,7 @@ import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
+import static com.openframe.data.model.audit.AuditConstants.ONCE_WINDOW;
 import static com.openframe.data.model.audit.AuditConstants.SESSION_ATTRIBUTE;
 
 @Slf4j
@@ -101,6 +104,7 @@ public class AuthAudit {
     public static final String INVITATION_NOT_FOUND = "INVITATION_NOT_FOUND";
     public static final String CANNOT_JOIN = "CANNOT_JOIN";
 
+    private static final ActionOutcome UNEXPECTED_FAILURE = new ActionOutcome(FAILURE, UNEXPECTED_FAILURE_REASON);
     private static final String USER_ID_CLAIM = "userId";
     private static final int MAX_EMAIL_LENGTH = 254;
     private static final Pattern EMAIL = Pattern.compile(ValidEmail.DEFAULT_REGEX);
@@ -213,7 +217,7 @@ public class AuthAudit {
     }
 
     public void recordLinkFailed(AuthUser user, String provider, Exception failure) {
-        tryToRecord(SSO_IDENTITY_LINK, () -> recordLinkNotWritten(user, provider, failureOf(failure)));
+        tryToRecord(SSO_IDENTITY_LINK, () -> recordLinkNotWritten(user, provider, UNEXPECTED_FAILURE));
     }
 
     private void recordLinkNotWritten(AuthUser user, String provider, ActionOutcome outcome) {
@@ -222,7 +226,7 @@ public class AuthAudit {
                 .reason(outcome.reason())
                 .details(Map.of(PROVIDER, provider))
                 .build();
-        auditRecorder.recordOnce(entry, provider + ":" + user.getId(), auditRecorder.context(actorOf(user)));
+        auditRecorder.recordOnce(entry, provider + ":" + user.getId(), auditRecorder.context(actorOf(user)), ONCE_WINDOW);
     }
 
     public void recordTenantMove(AuthUser moved) {
@@ -245,7 +249,7 @@ public class AuthAudit {
             AuditEntry entry = AuditEntry.builder()
                     .action(USER_CREATE)
                     .outcome(FAILURE)
-                    .reason(ClassUtils.getShortName(failure.getClass()))
+                    .reason(UNEXPECTED_FAILURE_REASON)
                     .targetName(normalized)
                     .tenantId(tenantId)
                     .details(Map.of(VIA, via))
@@ -262,7 +266,7 @@ public class AuthAudit {
                     .reason(reason)
                     .build();
             auditRecorder.recordOnce(entry, ClientIp.current() + ":" + reason,
-                    auditRecorder.context(unprovenActor(emailShaped(typedEmail))));
+                    auditRecorder.context(unprovenActor(emailShaped(typedEmail))), ONCE_WINDOW);
         });
     }
 
@@ -291,18 +295,18 @@ public class AuthAudit {
 
     public void recordVerificationMailFailed(AuthUser owner, Exception failure) {
         tryToRecord(AUTH_EMAIL_VERIFICATION_REQUEST, () -> auditRecorder.record(
-                failureEventOf(AUTH_EMAIL_VERIFICATION_REQUEST, owner, failure), actorOf(owner)));
+                failureEventOf(AUTH_EMAIL_VERIFICATION_REQUEST, owner), actorOf(owner)));
     }
 
     public void recordFailedByUnprovenEmail(AuditAction action, AuthUser user, String typedEmail, Exception failure) {
-        tryToRecord(action, () -> auditRecorder.recordOnce(failureEventOf(action, user, failure), user.getId(),
-                auditRecorder.context(unprovenActor(typedEmail))));
+        tryToRecord(action, () -> auditRecorder.recordOnce(failureEventOf(action, user), user.getId(),
+                auditRecorder.context(unprovenActor(typedEmail)), ONCE_WINDOW));
     }
 
-    private static AuditEntry failureEventOf(AuditAction action, AuthUser user, Exception failure) {
+    private static AuditEntry failureEventOf(AuditAction action, AuthUser user) {
         return eventOf(action, user)
                 .outcome(FAILURE)
-                .reason(ClassUtils.getShortName(failure.getClass()))
+                .reason(UNEXPECTED_FAILURE_REASON)
                 .build();
     }
 
@@ -412,17 +416,13 @@ public class AuthAudit {
         }
         boolean refusal = failure instanceof AuthFlowException || failure instanceof AuthenticationException
                 || failure instanceof IllegalArgumentException;
-        return refusal ? new ActionOutcome(REFUSED, code.name()) : failureOf(failure);
+        return refusal ? new ActionOutcome(REFUSED, code.name()) : UNEXPECTED_FAILURE;
     }
 
     private ActionOutcome mobileFailureOutcome(Throwable failure) {
         ActionOutcome outcome = outcomeResolver.ofFailure(failure);
         boolean refusal = failure instanceof AuthenticationException || failure instanceof ResponseStatusException;
-        return refusal || outcome.outcome() != REFUSED ? outcome : failureOf(failure);
-    }
-
-    private static ActionOutcome failureOf(Throwable failure) {
-        return new ActionOutcome(FAILURE, ClassUtils.getShortName(failure.getClass()));
+        return refusal || outcome.outcome() != REFUSED ? outcome : UNEXPECTED_FAILURE;
     }
 
     private static AuditEntry.AuditEntryBuilder eventOf(AuditAction action, AuthUser user) {
@@ -468,7 +468,7 @@ public class AuthAudit {
                         .details(signupDetails(tenantDomain))
                         .build();
                 String key = ClientIp.current() + ":" + kindOf(refusal);
-                auditRecorder.recordOnce(entry, key, auditRecorder.context(unprovenActor(email)));
+                auditRecorder.recordOnce(entry, key, auditRecorder.context(unprovenActor(email)), ONCE_WINDOW);
             });
         }
     }
@@ -563,7 +563,7 @@ public class AuthAudit {
                     .details(Map.of(PROVIDER, provider))
                     .build();
             String key = String.join(":", provider, String.valueOf(repeatedBy), String.valueOf(outcome.reason()));
-            auditRecorder.recordOnce(entry, key, contextOf(unprovenActor(email)));
+            auditRecorder.recordOnce(entry, key, contextOf(unprovenActor(email)), Duration.ofMinutes(1));
         }
     }
 

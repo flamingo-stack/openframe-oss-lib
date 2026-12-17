@@ -1,0 +1,2 @@
+extend type Query { insight(id: ID!): Insight! }
+type Insight { machine: Machine }

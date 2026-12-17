@@ -4,6 +4,7 @@ import { ThemeProvider as NextThemesProvider, useTheme as useNextTheme } from 'n
 import type { ThemeProviderProps as NextThemesProviderProps } from 'next-themes/dist/types';
 import { useCallback } from 'react';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
+import { THEME_ATTRIBUTE } from '../../utils/theme-attribute';
 
 /**
  * ODS theme system — thin wrapper over `next-themes`.
@@ -22,16 +23,14 @@ import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
  * Public API exposed by this module:
  *   • `<ThemeProvider>` — preconfigured next-themes provider.
  *   • `useTheme()`      — raw next-themes hook (advanced cases).
- *   • `useThemeToggle()`— headless convenience hook for building toggle UI
- *                         in consumer apps (no styled component on purpose;
- *                         apps own their button visuals via the lib's
- *                         existing `<Button>`).
+ *   • `useThemeToggle()`— the hook behind `ThemeToggleButton`
+ *                         (components/navigation), for a control with
+ *                         another shape.
  */
 
 export type Theme = 'light' | 'dark';
 
 export const THEME_STORAGE_KEY = 'ods-theme';
-export const THEME_ATTRIBUTE = 'data-theme';
 export const DEFAULT_THEME: Theme = 'dark';
 
 export type ThemeProviderProps = Partial<NextThemesProviderProps>;

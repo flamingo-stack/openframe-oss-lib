@@ -15,6 +15,7 @@ pub mod orphan_reaper;
 pub mod os_updates;
 pub mod os_version;
 pub mod permissions;
+pub mod process_command;
 pub mod process_kill;
 pub mod process_snapshot;
 pub mod process_tree;
@@ -27,16 +28,24 @@ pub mod user_session;
 
 #[cfg(target_os = "windows")]
 pub mod apps_entry;
+#[cfg(target_os = "macos")]
+pub mod archive_permissions;
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) mod chat_channel;
+#[cfg(target_os = "windows")]
+pub mod keep_awake;
 #[cfg(target_os = "windows")]
 pub mod powershell;
 #[cfg(target_os = "macos")]
 pub mod preferences_writer;
 #[cfg(target_os = "windows")]
+pub mod privilege;
+#[cfg(target_os = "windows")]
 pub mod windows_cleanup;
 #[cfg(target_os = "windows")]
 pub mod windows_path_migration;
+#[cfg(target_os = "windows")]
+pub mod windows_restart;
 
 // Re-export commonly used items
 pub use binary_writer::{set_executable_permissions, write_executable};
@@ -54,6 +63,8 @@ pub use installation_detector::detect_actual_installation;
 pub use permissions::{Capability, PermissionError, PermissionUtils, Permissions};
 #[cfg(target_os = "windows")]
 pub use powershell::get_powershell_path;
+#[cfg(target_os = "windows")]
+pub(crate) use powershell::run_script_from_stdin;
 pub(crate) use tool_updater::clear_aside_binary;
 pub use tool_updater::{
     create_migrator, create_updater, needs_migration, run_migration, run_update, ToolUpdater,

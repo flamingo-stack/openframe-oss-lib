@@ -169,6 +169,42 @@ describe('AppLayoutWorkArea raise', () => {
   });
 });
 
+describe('AppLayout around a raised page', () => {
+  // WebKit composites a fixed overlay clipped to the nearest ancestor box that clips (Chrome does not):
+  // the layout's clipping boxes around the page column clip only while nothing in the page holds the raise.
+  const layout = (marked: boolean) => (
+    <AppLayout
+      sidebarConfig={{ items: [], onNavigate: () => undefined }}
+      headerProps={{}}
+      mobileBurgerMenuProps={{}}
+      chatColumn={<h2>Thread</h2>}
+      workAreaMode="split"
+    >
+      <div data-testid="overlay" {...(marked ? { [WORK_AREA_RAISE_ATTRIBUTE]: '' } : {})}>
+        Remote screen
+      </div>
+    </AppLayout>
+  );
+  const UNCLIP = `has-[[${WORK_AREA_RAISE_ATTRIBUTE}]]:overflow-visible`;
+  // Selectors over the overlay's ancestors: no node walking, the overlay answers whether one matches.
+  const overlayUnder = (ancestor: string) => screen.getByTestId('overlay').matches(`${ancestor} *`);
+
+  it('stops clipping above the page column exactly while the page holds the raise attribute', () => {
+    rowWidth(1000);
+    const { rerender } = render(layout(false));
+    // The two clipping boxes around the work area, both unclipped by the raise, and none without it.
+    expect(overlayUnder('.overflow-clip .overflow-clip')).toBe(true);
+    expect(overlayUnder(`.overflow-clip:not([class~="${UNCLIP}"])`)).toBe(false);
+    expect(overlayUnder(`.overflow-clip:has([${WORK_AREA_RAISE_ATTRIBUTE}])`)).toBe(false);
+
+    rerender(layout(true));
+    expect(overlayUnder(`.overflow-clip:not(:has([${WORK_AREA_RAISE_ATTRIBUTE}]))`)).toBe(false);
+
+    rerender(layout(false));
+    expect(overlayUnder(`.overflow-clip:has([${WORK_AREA_RAISE_ATTRIBUTE}])`)).toBe(false);
+  });
+});
+
 describe('AppLayoutWorkArea squeezeFloor', () => {
   /** A column's body that says whether its column is squeezed. */
   function Column({ name }: { name: string }) {
@@ -421,27 +457,29 @@ describe('AppColumnHeader', () => {
     const { rerender } = render(
       <AppColumnHeader
         title="Devices"
-        layoutAction="fullscreen"
-        onLayoutAction={onLayout}
-        onClose={onClose}
-        closeLabel="Close page"
+        buttons={{
+          layout: { action: 'fullscreen', onClick: onLayout },
+          close: { onClick: onClose, label: 'Close page' },
+        }}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close page' }));
     expect(onLayout).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
-    rerender(<AppColumnHeader title="Devices" layoutAction="restore-split" onLayoutAction={onLayout} />);
+    rerender(<AppColumnHeader title="Devices" buttons={{ layout: { action: 'restore-split', onClick: onLayout } }} />);
     expect(screen.getByRole('button', { name: 'Show side by side' })).toBeInTheDocument();
   });
 
   it('draws restore split with its own glyph (ODS collapse-02), full screen with expand-01', () => {
     const glyph = (name: string) => screen.getByRole('button', { name }).innerHTML;
     const { rerender } = render(
-      <AppColumnHeader title="Devices" layoutAction="fullscreen" onLayoutAction={() => undefined} />,
+      <AppColumnHeader title="Devices" buttons={{ layout: { action: 'fullscreen', onClick: () => undefined } }} />,
     );
     const fullScreen = glyph('Full screen');
-    rerender(<AppColumnHeader title="Devices" layoutAction="restore-split" onLayoutAction={() => undefined} />);
+    rerender(
+      <AppColumnHeader title="Devices" buttons={{ layout: { action: 'restore-split', onClick: () => undefined } }} />,
+    );
     const restore = glyph('Show side by side');
     expect(restore).not.toBe(fullScreen);
     expect(restore).toContain(render(<Collapse02Icon className="h-5 w-5" />).container.innerHTML);
@@ -451,9 +489,10 @@ describe('AppColumnHeader', () => {
     render(
       <AppColumnHeader
         title="Devices"
-        layoutAction="fullscreen"
-        onLayoutAction={() => undefined}
-        onClose={() => undefined}
+        buttons={{
+          layout: { action: 'fullscreen', onClick: () => undefined },
+          close: { onClick: () => undefined },
+        }}
       />,
     );
     for (const name of ['Full screen', 'Close']) {
@@ -468,9 +507,10 @@ describe('AppColumnHeader', () => {
       <div data-testid="squeezed-column" data-squeezed="" className="group/work-area-page">
         <AppColumnHeader
           title="Devices"
-          layoutAction="fullscreen"
-          onLayoutAction={() => undefined}
-          onClose={() => undefined}
+          buttons={{
+            layout: { action: 'fullscreen', onClick: () => undefined },
+            close: { onClick: () => undefined },
+          }}
         />
       </div>,
     );
@@ -583,7 +623,9 @@ describe('AppLayout pageHeader', () => {
         <Page />
       </AppLayout>
     );
-    const { rerender } = render(layout(<AppColumnHeader title="Devices" onClose={() => undefined} />));
+    const { rerender } = render(
+      layout(<AppColumnHeader title="Devices" buttons={{ close: { onClick: () => undefined } }} />),
+    );
 
     const main = screen.getByRole('main');
     const bar = screen.getByText('Devices');

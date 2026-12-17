@@ -60,8 +60,13 @@ public class AuthErrorResponder {
 
     public void sendSignInFailure(HttpServletResponse response, HttpServletRequest request, String event,
                                   Exception e, AuthErrorCode fallbackCode, SignIn signIn) throws IOException {
-        signIn.failed(e, resolveCode(e, fallbackCode));
+        recordSignInFailure(e, fallbackCode, signIn);
         send(response, request, event, e, fallbackCode);
+    }
+
+    /** Records a refused sign-in without answering, for a caller that ends the session before the redirect */
+    public void recordSignInFailure(Exception e, AuthErrorCode fallbackCode, SignIn signIn) {
+        signIn.failed(e, resolveCode(e, fallbackCode));
     }
 
     private AuthErrorCode resolveCode(Exception e, AuthErrorCode fallbackCode) {

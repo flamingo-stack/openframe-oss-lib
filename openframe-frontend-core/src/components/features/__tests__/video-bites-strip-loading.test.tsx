@@ -30,7 +30,7 @@ describe('VideoBitesStrip in a loading scope', () => {
       </LoadingScope>,
     );
     expect(document.body.innerHTML).toMatch(/<h2[^>]*>.*Key Moments/);
-    expect(document.body.innerHTML.match(/bg-ods-skeleton/g)?.length ?? 0).toBeGreaterThan(0);
+    expect(document.body.innerHTML.match(/(?<![\w-])ods-skeleton(?![\w-])/g)?.length ?? 0).toBeGreaterThan(0);
   });
 
   it('draws nothing where its host usually shows no bites', () => {

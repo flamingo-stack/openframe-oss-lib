@@ -5,7 +5,9 @@
 table has no card form. The action columns are pinned right everywhere; the checkbox column and the first data column
 are pinned left on a desktop with room for them (the window's `lg` step, 1280px, and at least 720px of content: the
 content area's `md` step), and scroll with the other columns on a tablet, on a phone and in a desktop's narrow content
-column. A table's `cell` renderers stay for the hosts that still ask for cards.
+column. A table's `cell` renderers stay for the hosts that still ask for cards. Focus never stops under a pinned
+column or its edge shade: every scroller of the grid carries `GRID_SCROLLER_CLASS`, so the browser scrolls a focused
+header control or cell control clear of the pins. A new scroller inside the grid needs the same class.
 
 The layout is opt-in. A table that does not ask for it renders its card rows exactly as before.
 
@@ -34,6 +36,12 @@ gear menu and stretches.
 A data column with `enableHiding: false` stays in the table: its row in the gear menu cannot hide it, and a stored
 layout that hides it is not applied to it. It can still be moved. Only the column's own flag counts (`gridCanHide`):
 the table-level TanStack option does not change the grid.
+
+A data column with `meta.defaultHidden` starts hidden: the gear menu lists it unticked, and once the viewer shows it the
+choice is kept with the layout (`shown` in the stored layout). `enableHiding: false` wins over it. With
+`settings.resetToDefault` the gear menu ends with "Reset to default" (a table without it has no such row): it removes
+the kept layout, so order, widths and visibility (hidden-by-default columns included) are the design's again; a column
+the reset hides loses its filter, as one hidden from its row does.
 
 ## Switching
 

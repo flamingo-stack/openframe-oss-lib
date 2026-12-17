@@ -16,9 +16,11 @@ import {
   GRID_PIN_LEFT_VAR,
   GRID_PIN_RIGHT_VAR,
   GRID_ROW_CLASS,
+  GRID_SCROLLER_CLASS,
   GridGradient,
   gridCellClass,
   gridCellStyle,
+  scrollFocusedIntoView,
   useGridScroll,
   useGridScrollElements,
   type GridColumn,
@@ -29,6 +31,9 @@ import { GridResizeHandle } from './data-table-grid-resize';
 import { GridSettingsHeaderCell } from './data-table-grid-settings';
 import type { DataTableSortState } from './data-table-header';
 import { DataTableExpandAllToggle } from './data-table-row-tree';
+import { DataTableSortButton } from './data-table-sort-button';
+import { DataTableSortStatus } from './data-table-sort-status';
+import type { DataTableSortDirection } from './types';
 
 type AnyHeader = Header<unknown, unknown>;
 
@@ -86,6 +91,11 @@ export function DataTableGridHeader({
       <DataTableBulkBar bulk={bulk} left={selectColumn ? selectColumn.size : 0} />
     ) : null;
   const headers = new Map<string, AnyHeader>(headerGroup.headers.map(header => [header.column.id, header]));
+  // Says a new sort out loud; mounted with the header (and kept through its loading bars), so the region is there first.
+  const sortedHeader = sort ? headers.get(sort.id) : undefined;
+  const sortStatus = onSortChange ? (
+    <DataTableSortStatus sort={sort} label={sortedHeader ? resolveHeaderLabel(sortedHeader) : null} />
+  ) : null;
   // The first data column's header leads with Expand all / Collapse all when the table's rows open (`rowTree`).
   const firstDataId = layout.columns.find(column => column.kind === 'data')?.id;
   const row = (
@@ -110,6 +120,7 @@ export function DataTableGridHeader({
       <div data-grid-header className={cn('sticky top-0 z-[5] w-max min-w-full', className)}>
         {row}
         {bar}
+        {sortStatus}
       </div>
     );
   }
@@ -126,12 +137,20 @@ export function DataTableGridHeader({
       )}
     >
       <div className="relative overflow-hidden rounded-t-md border border-b-0 border-ods-border">
-        <div ref={headerViewportRef} className="overflow-hidden" onWheel={onHeaderWheel} onScroll={onHeaderScroll}>
+        <div
+          ref={headerViewportRef}
+          data-grid-scroller
+          className={cn('overflow-hidden', GRID_SCROLLER_CLASS)}
+          onWheel={onHeaderWheel}
+          onScroll={onHeaderScroll}
+          onFocus={scrollFocusedIntoView}
+        >
           {row}
         </div>
         <GridGradient edge="left" offset={GRID_PIN_LEFT_VAR} />
         <GridGradient edge="right" offset={GRID_PIN_RIGHT_VAR} />
         {bar}
+        {sortStatus}
       </div>
     </div>
   );
@@ -191,7 +210,7 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
   const dateFilter = meta?.dateFilter;
   const filter = dateFilter ? undefined : meta?.filter;
   const canSort = meta?.sortable === true && !filter && !dateFilter;
-  const sortDir: false | 'asc' | 'desc' = sort?.id === column.id ? (sort.desc ? 'desc' : 'asc') : false;
+  const sortDir: DataTableSortDirection = sort?.id === column.id ? (sort.desc ? 'desc' : 'asc') : false;
   const label = resolveHeaderLabel(header);
   const hint = meta?.hint ? <InfoHint label={label}>{meta.hint}</InfoHint> : null;
 
@@ -230,6 +249,8 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
             extraSections={filter.sections}
             placement={filter.placement}
             pending={filter.pending}
+            // Its panel fields (`loadOnOpen`, `loading`, `onOpenChange`, `search`, `single`) go as they are.
+            panel={filter}
             label={label}
             align={column.align}
           />
@@ -237,7 +258,14 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
         </>
       ) : (
         <>
-          <GridHeaderLabel header={header} applied={sortDir !== false} />
+          {canSort ? (
+            // The label is the keyboard's way to sort; the cell's click handler above does the sorting for it.
+            <DataTableSortButton sorted={sortDir} align={column.align}>
+              <GridHeaderLabel header={header} applied={sortDir !== false} />
+            </DataTableSortButton>
+          ) : (
+            <GridHeaderLabel header={header} applied={sortDir !== false} />
+          )}
           {hint}
           {canSort && <SortIcon sorted={sortDir} />}
         </>

@@ -8,6 +8,7 @@ import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dataloader.MachineTagDataLoader;
 import com.openframe.api.dataloader.OrganizationDataLoader;
+import com.openframe.api.dataloader.PackageManagerInstallingDataLoader;
 import com.openframe.api.dataloader.UnreadNotificationDataLoader;
 import com.openframe.api.dataloader.UnreadNotificationKey;
 import com.openframe.api.dto.notification.NotificationRecipient;
@@ -19,6 +20,7 @@ import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.DeviceFilterFacet;
 import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.device.MachinePackageManagerResponse;
 import com.openframe.api.dto.device.MachinePackageManagersResponse;
 import com.openframe.api.dto.device.MachineTag;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -29,6 +31,7 @@ import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.device.ChocolateyDecisionService;
 import com.openframe.api.service.device.DeviceFilterService;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.device.MachinePackageManagerService;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
 import com.openframe.api.service.TagService;
@@ -50,6 +53,7 @@ import com.openframe.data.service.ToolOsSupportService;
 import com.openframe.data.service.ToolOsSupportService.AgentWithToolType;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.security.authentication.AuthPrincipal;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -83,20 +87,33 @@ public class DeviceDataFetcher {
     private final FleetVulnerabilityStatusService fleetVulnerabilityStatusService;
     private final GraphQLDeviceMapper mapper;
     private final PackageManagerAvailability packageManagerAvailability;
+    private final MachinePackageManagerService machinePackageManagerService;
     private final RelayIdCodec relayIdCodec;
     private final NotificationRecipientResolver recipientResolver;
     private final ClientVersionThreshold clientVersionThreshold;
     private final ToolOsSupportService toolOsSupportService;
     private final ChocolateyDecisionService chocolateyDecisionService;
+    private final WindowsMdmProfilesFlag windowsMdm;
 
     @DgsQuery
     public CompletableFuture<DeviceFilters> deviceFilters(@InputArgument @Valid DeviceFilterInput filter,
                                                           DgsDataFetchingEnvironment dfe) {
         DeviceFilterCriteria filterOptions = mapper.toDeviceFilterCriteria(filter);
-        Set<DeviceFilterFacet> facets = requestedFacets(dfe);
+        Set<DeviceFilterFacet> facets = availableFacets(dfe);
         log.debug("Fetching device filters with filter: {}, facets: {}", filter, facets);
 
         return deviceFilterService.getDeviceFilters(filterOptions, facets);
+    }
+
+    private Set<DeviceFilterFacet> availableFacets(DgsDataFetchingEnvironment dfe) {
+        Set<DeviceFilterFacet> requested = requestedFacets(dfe);
+        if (windowsMdm.isEnabled()) {
+            return requested;
+        }
+        EnumSet<DeviceFilterFacet> available = EnumSet.noneOf(DeviceFilterFacet.class);
+        available.addAll(requested);
+        available.removeAll(DeviceFilterFacet.WINDOWS_MDM);
+        return available;
     }
 
     /**
@@ -247,6 +264,23 @@ public class DeviceDataFetcher {
     public MachinePackageManagersResponse packageManagers(DgsDataFetchingEnvironment dfe) {
         Machine machine = dfe.getSource();
         return mapper.toPackageManagers(machine);
+    }
+
+    @DgsData(parentType = "Machine")
+    public List<MachinePackageManagerResponse> packageManagerDetails(DgsDataFetchingEnvironment dfe) {
+        Machine machine = dfe.getSource();
+        return machinePackageManagerService.detailsOf(machine);
+    }
+
+    @DgsData(parentType = "MachinePackageManager")
+    public CompletableFuture<Boolean> installing(DgsDataFetchingEnvironment dfe) {
+        MachinePackageManagerResponse packageManager = dfe.getSource();
+        String bootstrapExecutionId = packageManager.getBootstrapExecutionId();
+        if (bootstrapExecutionId == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        DataLoader<String, Boolean> loader = dfe.getDataLoader(PackageManagerInstallingDataLoader.NAME);
+        return loader.load(bootstrapExecutionId);
     }
 
     @DgsData(parentType = "Machine")

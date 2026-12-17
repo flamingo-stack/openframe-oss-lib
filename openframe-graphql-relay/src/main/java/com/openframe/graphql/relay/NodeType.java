@@ -21,6 +21,8 @@ public enum NodeType {
     INSTALLED_AGENT("InstalledAgent", "id"),
     LOG_EVENT("LogEvent", "id"),
     LOG_DETAILS("LogDetails", "id"),
+    AUDIT_EVENT("AuditEvent", "eventId"),
+    AUDIT_EVENT_DETAILS("AuditEventDetails", "eventId"),
     SCRIPT("Script", "id"),
     SCRIPT_EXECUTION("ScriptExecution", "id"),
     SCRIPT_SCHEDULE("ScriptSchedule", "id"),
@@ -34,6 +36,7 @@ public enum NodeType {
     INVITATION("Invitation", "id"),
     KNOWLEDGE_BASE_ITEM("KnowledgeBaseItem", "id"),
     INSIGHT("Insight", "id"),
+    INSIGHT_GROUP("InsightGroup", "id"),
     ITEM_ASSIGNMENT("ItemAssignment", "id"),
     TIME_ENTRY("TimeEntry", "id"),
     NOTIFICATION("Notification", "id"),
@@ -41,6 +44,9 @@ public enum NodeType {
     GUARDRAIL_POLICY("GuardrailPolicy", "id"),
     MAILBOX("Mailbox", "id"),
     HELD_EMAIL("HeldEmail", "id"),
+    MINGO_MEMORY_ENTRY("MingoMemoryEntry", "id"),
+    MINGO_MEMORY_REVISION("MingoMemoryRevision", "id"),
+    TOOL_APPROVAL_RULE("ToolApprovalRule", "id"),
     EMAIL_BLOCK_LIST_ENTRY("EmailBlockListEntry", "id");
 
     private static final String UNKNOWN_NODE_TYPE = "Unknown Node type: ";

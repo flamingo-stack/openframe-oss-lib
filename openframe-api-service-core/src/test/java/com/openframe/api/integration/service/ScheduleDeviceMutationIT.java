@@ -37,12 +37,11 @@ import com.openframe.data.repository.rmm.ScriptScheduleRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.osupdate.CustomDeviceOsStateRepositoryImpl;
 import com.openframe.data.repository.rmm.osupdate.CustomDeviceOsUpdateHistoryRepositoryImpl;
-import com.openframe.data.repository.rmm.osupdate.CustomOsUpdateDeviceRepositoryImpl;
+import com.openframe.data.repository.rmm.osupdate.CustomOsUpdateOnDeviceRepositoryImpl;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
@@ -50,12 +49,14 @@ import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
-import com.openframe.data.service.rmm.DeviceWipeRecorder;
+import com.openframe.data.service.mdm.DeviceWipeRecorder;
+import com.openframe.data.service.mdm.MdmDeviceEventRecorder;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -245,13 +246,12 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
-                osUpdatePolicyRepository());
+                osUpdateOnDeviceRepository());
         DeviceService service = new DeviceService(machines, cleanup, mock(AuditRecorder.class),
                 mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class), () -> TENANT,
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class), mock(DeliveryTracker.class));
 
         // execution
         assertThatThrownBy(() -> service.updateStatusByMachineId(machineId, DeviceStatus.DELETED))
@@ -292,8 +292,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
-                osUpdatePolicyRepository());
+                osUpdateOnDeviceRepository());
 
         // execution
         assertThatThrownBy(() -> cleanup.markDeleted(machine)).hasMessage("simulated inventory projection failure");
@@ -343,9 +342,9 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
-                osUpdatePolicyRepository());
-        DeviceWipeRecorder recorder = new DeviceWipeRecorder(machines, cleanup);
+                osUpdateOnDeviceRepository());
+        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()),
+                new MdmDeviceEventRecorder(mongoTemplate), cleanup);
 
         // execution
         assertThatThrownBy(() -> recorder.recordWiped(TENANT, deviceId, wipedAt)).hasMessage("simulated projection failure");
@@ -382,8 +381,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
-                osUpdatePolicyRepository());
+                osUpdateOnDeviceRepository());
         String deviceId = "restored-schedule-device";
         Machine machine = new Machine();
         machine.setTenantId(TENANT);
@@ -437,8 +435,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
-                osUpdatePolicyRepository());
+                osUpdateOnDeviceRepository());
         SoftwareScheduleRepository schedules = repositoryFactory.getRepository(SoftwareScheduleRepository.class);
         SoftwareSchedule schedule = schedules.save(SoftwareSchedule.builder().tenantId(TENANT)
                 .selectionMode(ScheduleDeviceSelectionMode.SPECIFIC).status(ScriptStatus.ACTIVE).packages(List.of()).build());
@@ -493,17 +490,13 @@ class ScheduleDeviceMutationIT {
                 RepositoryFragments.just(new CustomDeviceOsStateRepositoryImpl(mongoTemplate)));
     }
 
-    private static OsUpdatePolicyRepository osUpdatePolicyRepository() {
-        return repositoryFactory.getRepository(OsUpdatePolicyRepository.class);
-    }
-
     private static DeviceOsPendingUpdateRepository osPendingUpdateRepository() {
         return repositoryFactory.getRepository(DeviceOsPendingUpdateRepository.class);
     }
 
-    private static OsUpdateDeviceRepository osUpdateDeviceRepository() {
-        return repositoryFactory.getRepository(OsUpdateDeviceRepository.class,
-                RepositoryFragments.just(new CustomOsUpdateDeviceRepositoryImpl(mongoTemplate)));
+    private static OsUpdateOnDeviceRepository osUpdateOnDeviceRepository() {
+        return repositoryFactory.getRepository(OsUpdateOnDeviceRepository.class,
+                RepositoryFragments.just(new CustomOsUpdateOnDeviceRepositoryImpl(mongoTemplate)));
     }
 
     private static DeviceOsUpdateHistoryRepository osUpdateHistoryRepository() {

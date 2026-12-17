@@ -262,10 +262,24 @@ export default defineConfig([
       // no `screen` query reaches a row. The contract is the grid's geometry (the column widths it sets on its root)
       // against the frame's layout width (the frame's inner box style).
       'src/__tests__/product-demo-tables-layout.test.tsx',
+      // The Devices screen draws the grid and the phone rows and its frame's content area shows one: the contract is
+      // the `content-md:` classes on the box around each form, inside the same inert picture, which jsdom does not
+      // apply and no `screen` query reaches.
+      'src/__tests__/product-demo-devices-layout.test.tsx',
       // What a tenants card row guarantees its tenant on a phone: the contract is the flex classes on the row's
       // role-less cell boxes (a floor, a width, whether a cell gives way) and the box around the access tag, which
       // jsdom does not lay out and no `screen` query reaches, so the test walks from the tenant's name and the tag.
       'src/components/features/cloud-tenants/tenants-table-phone-row.test.tsx',
+      // The same contract for the Scripts card's run rows on a phone: the device floor and the status column's width
+      // are classes on the row's role-less cell boxes, and the tag's ellipsis on the box around its label.
+      'src/__tests__/product-demo-scripts-phone-row.test.tsx',
+      // The same contract for the Logs card's rows on a phone: Log ID's floor and the status column's width are classes
+      // on the row's role-less cell boxes, and the tag's ellipsis on the tag's own box around its label.
+      'src/__tests__/product-demo-logs-phone-row.test.tsx',
+      // The Logs toolbar's search field shrinks beside the filter button in a narrow frame: the contract is `min-w-0`
+      // on the field's role-less box (the `<label>` the Input's className lands on; the inner input has its own), which
+      // jsdom does not lay out and no `screen` query reaches, so the test walks up from the input.
+      'src/components/features/logs/__tests__/logs-page-view-search-shrinks.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',

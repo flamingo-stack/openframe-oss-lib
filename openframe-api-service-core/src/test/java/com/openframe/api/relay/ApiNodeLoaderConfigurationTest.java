@@ -1,5 +1,7 @@
 package com.openframe.api.relay;
 
+import com.openframe.api.dto.audit.AuditEventDetails;
+import com.openframe.api.dto.audit.AuditEventSummary;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.api.dto.rmm.execution.ScriptExecutionResponse;
 import com.openframe.api.dto.rmm.schedule.ScriptScheduleResponse;
@@ -7,6 +9,7 @@ import com.openframe.api.dto.rmm.schedulerun.ScheduleRunResponse;
 import com.openframe.api.dto.rmm.script.ScriptResponse;
 import com.openframe.api.dto.rmm.software.SoftwareBundleResponse;
 import com.openframe.api.dto.user.UserResponse;
+import com.openframe.api.service.AuditEventQueryService;
 import com.openframe.api.service.InstalledAgentService;
 import com.openframe.api.service.TagService;
 import com.openframe.api.service.ToolConnectionService;
@@ -74,6 +77,7 @@ class ApiNodeLoaderConfigurationTest {
     @Mock private ObjectProvider<TenantRepository> tenantRepositories;
     @Mock private ObjectProvider<SoftwareBundleService> softwareBundleServices;
     @Mock private ObjectProvider<TicketService> ticketServices;
+    @Mock private ObjectProvider<AuditEventQueryService> auditEventServices;
 
     @InjectMocks private ApiNodeLoaderConfiguration configuration;
 
@@ -107,7 +111,9 @@ class ApiNodeLoaderConfigurationTest {
                         tuple(NodeType.SOFTWARE_BUNDLE, SoftwareBundleResponse.class),
                         tuple(NodeType.TICKET, Ticket.class),
                         tuple(NodeType.USER, UserResponse.class),
-                        tuple(NodeType.INVITATION, InvitationResponse.class));
+                        tuple(NodeType.INVITATION, InvitationResponse.class),
+                        tuple(NodeType.AUDIT_EVENT, AuditEventSummary.class),
+                        tuple(NodeType.AUDIT_EVENT_DETAILS, AuditEventDetails.class));
     }
 
     @Test
@@ -404,6 +410,8 @@ class ApiNodeLoaderConfigurationTest {
                 configuration.softwareBundleNodeLoader(softwareBundleServices),
                 configuration.ticketNodeLoader(ticketServices),
                 configuration.userNodeLoader(userService),
-                configuration.invitationNodeLoader(invitationService));
+                configuration.invitationNodeLoader(invitationService),
+                configuration.auditEventNodeLoader(auditEventServices),
+                configuration.auditEventDetailsNodeLoader(auditEventServices));
     }
 }

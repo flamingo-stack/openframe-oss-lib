@@ -15,18 +15,18 @@ use tokio::time::{sleep, Duration, Instant};
 use tracing::{error, info, warn};
 
 use super::brew::BrewLock;
-use super::package_update::RestartSignals;
-use super::status_outbox::StatusOutbox;
 use crate::models::{
     delivery_result_subject, package_adopt_status_subject, AdoptFailReason, AdoptOutcome,
     AdoptState, DeliveryRef, DeliveryResultMessage, PackageAdoptMessage, PackageAdoptStatusMessage,
 };
 #[cfg(target_os = "macos")]
 use crate::models::{BrewKind, PackageRef};
+use crate::services::agent_work::RestartSignals;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 #[cfg(target_os = "macos")]
 use crate::services::package_manager::{is_supported, ManagerId};
 use crate::services::result_store::ResultStore;
+use crate::services::status_outbox::StatusOutbox;
 use crate::utils::in_progress::{InProgress, InProgressGuard};
 
 const OUTBOX_KIND: &str = "package-adopt-status";
@@ -275,7 +275,7 @@ impl Shared {
                         &event.event_id,
                         bytes,
                     )
-                    .await
+                    .await;
             }
             Err(e) => error!("Cannot serialize a package adoption status event: {:#}", e),
         }

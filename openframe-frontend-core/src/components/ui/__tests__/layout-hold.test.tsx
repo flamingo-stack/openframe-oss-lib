@@ -25,7 +25,7 @@ describe('TextHold', () => {
   it('draws nothing in the blank variant', () => {
     const html = renderToString(<TextHold variant="blank">All 00 stories</TextHold>);
     expect(html).toContain('invisible');
-    expect(html).not.toContain('animate-pulse');
+    expect(html).not.toMatch(/(?<![\w-])ods-skeleton(?![\w-])/);
     expect(html).not.toContain('mask');
   });
 });

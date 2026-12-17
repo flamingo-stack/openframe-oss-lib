@@ -11,6 +11,8 @@ use crate::utils::fs::open_regular_file;
 
 /// A longer line is skipped, so a line without a newline cannot fill memory.
 const MAX_LINE_BYTES: u64 = 64 * 1024;
+/// Lines that continue an entry stop being added at this size, so a batch of 50 entries stays under NATS's 1 MiB payload limit.
+const MAX_CONTINUED_ENTRY_BYTES: u64 = 16 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogSourceKind {
@@ -115,10 +117,10 @@ fn read_log_file(
     file.seek(SeekFrom::Start(position))?;
 
     let mut reader = BufReader::new(file);
-    let mut entries = Vec::new();
+    let mut entries: Vec<LogEntry> = Vec::new();
     let mut line = Vec::new();
 
-    while entries.len() < max_count {
+    loop {
         line.clear();
         let read = (&mut reader)
             .take(MAX_LINE_BYTES)
@@ -133,14 +135,26 @@ fn read_log_file(
             position += read as u64 + reader.skip_until(b'\n')? as u64;
             continue;
         }
-        position += read as u64;
-
         let Ok(text) = std::str::from_utf8(&line) else {
+            position += read as u64;
             continue;
         };
-        if let Some(entry) = parse(text.trim_end_matches(['\r', '\n'])) {
-            entries.push(entry);
+        let text = text.trim_end_matches(['\r', '\n']);
+        match parse(text) {
+            Some(_) if entries.len() == max_count => break,
+            Some(entry) => entries.push(entry),
+            // A line without a timestamp continues the entry above it (an event with newlines in its message).
+            None => {
+                if let Some(last) = entries
+                    .last_mut()
+                    .filter(|last| last.msg.len() as u64 + read as u64 <= MAX_CONTINUED_ENTRY_BYTES)
+                {
+                    last.msg.push('\n');
+                    last.msg.push_str(text);
+                }
+            }
         }
+        position += read as u64;
     }
 
     Ok((entries, position))

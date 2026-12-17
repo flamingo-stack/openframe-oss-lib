@@ -40,7 +40,6 @@ public class ToolResponse {
 
     private Boolean enabled;
 
-    private ToolCredentialsResponse credentials;
 
     private String layer;
 

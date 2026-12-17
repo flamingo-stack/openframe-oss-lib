@@ -1,0 +1,154 @@
+package com.openframe.api.service.mdm;
+
+import com.openframe.api.dto.mdm.WindowsDiskEncryption;
+import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
+import com.openframe.audit.Audited;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.InternalException;
+import com.openframe.data.document.device.DiskEncryptionState;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
+import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.mdm.WindowsDiskEncryptionHosts;
+import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import com.openframe.sdk.fleetmdm.FleetMdmClient.DiskEncryptionHosts;
+import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static com.openframe.data.document.audit.AuditAction.DISK_ENCRYPTION_UPDATE;
+
+@Slf4j
+@Service
+@Validated
+@RequiredArgsConstructor
+public class WindowsDiskEncryptionService {
+
+    static final String CHANGED_MEANWHILE = "The disk encryption settings changed while you were saving. Reload them and try again.";
+    static final String FLEET_AHEAD = "Fleet holds newer disk encryption settings than OpenFrame saved. Contact support.";
+
+    private final WindowsDiskEncryptionSettingsRepository settingsRepository;
+    private final DiskEncryptionOrganizations diskEncryptionOrganizations;
+    private final WindowsDiskEncryptionHosts windowsDiskEncryptionHosts;
+    private final FleetMdmClientProvider fleetMdmClientProvider;
+    private final TenantIdProvider tenantIdProvider;
+    private final WindowsDiskEncryptionDevices windowsDiskEncryptionDevices;
+
+    public WindowsDiskEncryption getWindowsDiskEncryption() {
+        WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy()
+                .orElseGet(WindowsDiskEncryptionSettings::new);
+        List<String> organizationIds = diskEncryptionOrganizations.notDeleted(settings.getOrganizationIds());
+        return view(settings, organizationIds);
+    }
+
+    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true, details = "organizationIds=#organizationIds")
+    public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds, @NotBlank String updatedBy) {
+        refuseBlank(organizationIds);
+        WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
+        return update(settings, organizationIds, updatedBy);
+    }
+
+    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true, details = "organizationIds=#organizationIds")
+    public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds, @NotBlank String updatedBy,
+                                                             long expectedGeneration) {
+        refuseBlank(organizationIds);
+        WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
+        boolean changedMeanwhile = settings.getGeneration() != expectedGeneration;
+        if (changedMeanwhile) {
+            throw new ConflictException(CHANGED_MEANWHILE);
+        }
+        return update(settings, organizationIds, updatedBy);
+    }
+
+    private WindowsDiskEncryption update(WindowsDiskEncryptionSettings settings, List<String> organizationIds, String updatedBy) {
+        Set<String> required = diskEncryptionOrganizations.required(organizationIds, settings.getOrganizationIds());
+        FleetMdmClient fleet = fleetMdmClientProvider.client();
+        WindowsDiskEncryptionSettings saved = store(settings, required, updatedBy);
+        List<Long> hostIds = windowsDiskEncryptionHosts.fleetHostIds(required);
+        if (!applyInFleet(fleet, saved, hostIds)) {
+            refuseFleetAhead(saved.getGeneration());
+            return getWindowsDiskEncryption();
+        }
+        return view(saved, saved.getOrganizationIds());
+    }
+
+    private WindowsDiskEncryptionSettings store(WindowsDiskEncryptionSettings settings, Set<String> required, String updatedBy) {
+        settings.setOrganizationIds(new ArrayList<>(required));
+        settings.setGeneration(settings.getGeneration() + 1);
+        settings.setUpdatedAt(Instant.now());
+        settings.setUpdatedBy(updatedBy);
+        try {
+            return settingsRepository.save(settings);
+        } catch (OptimisticLockingFailureException | DuplicateKeyException concurrentSave) {
+            throw new ConflictException(CHANGED_MEANWHILE);
+        }
+    }
+
+    private static boolean applyInFleet(FleetMdmClient fleet, WindowsDiskEncryptionSettings saved, List<Long> hostIds) {
+        try {
+            DiskEncryptionHosts replaced = fleet.replaceHostDiskEncryption(hostIds, saved.getGeneration());
+            log.info("Disk encryption generation {} for {} organizations: {} hosts required in Fleet, {} added, {} lifted",
+                    saved.getGeneration(), saved.getOrganizationIds().size(), replaced.hosts(), replaced.added(),
+                    replaced.lifted());
+            return true;
+        } catch (FleetMdmApiException failure) {
+            if (failure.getStatusCode() != HttpStatus.CONFLICT.value()) {
+                throw failure;
+            }
+            log.info("Fleet already applied a newer disk encryption save than generation {}", saved.getGeneration());
+            return false;
+        }
+    }
+
+    private void refuseFleetAhead(long sentGeneration) {
+        long savedGeneration = settingsRepository.findFirstBy()
+                .map(WindowsDiskEncryptionSettings::getGeneration)
+                .orElse(0L);
+        if (savedGeneration <= sentGeneration) {
+            log.warn("Fleet refused disk encryption generation {} as stale while OpenFrame's newest is {}",
+                    sentGeneration, savedGeneration);
+            throw new InternalException(FLEET_AHEAD);
+        }
+    }
+
+    private WindowsDiskEncryptionSettings newSettings() {
+        return WindowsDiskEncryptionSettings.builder().tenantId(tenantIdProvider.getTenantId()).build();
+    }
+
+    private static void refuseBlank(List<String> organizationIds) {
+        if (organizationIds.stream().anyMatch(StringUtils::isBlank)) {
+            throw new BadRequestException("An organization id is blank");
+        }
+    }
+
+    private WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings, List<String> organizationIds) {
+        Map<DiskEncryptionState, Integer> counts = windowsDiskEncryptionDevices.countByState(organizationIds);
+        return WindowsDiskEncryption.builder()
+                .organizationIds(List.copyOf(organizationIds))
+                .encrypted(counts.get(DiskEncryptionState.ENCRYPTED))
+                .encrypting(counts.get(DiskEncryptionState.ENCRYPTING))
+                .verifying(counts.get(DiskEncryptionState.VERIFYING))
+                .pending(counts.get(DiskEncryptionState.PENDING))
+                .failed(counts.get(DiskEncryptionState.FAILED))
+                .updatedAt(settings.getUpdatedAt())
+                .updatedBy(settings.getUpdatedBy())
+                .generation(settings.getGeneration())
+                .build();
+    }
+
+}

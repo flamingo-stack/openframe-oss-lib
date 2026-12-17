@@ -25,6 +25,7 @@ public final class DownloadParams {
     public static final String FBP = "fbp";
     public static final String RDT_UUID = "rdt_uuid";
     public static final String REF = "ref";
+    public static final String CODE = "code";
     public static final String REFERRER = "referrer";
     public static final String LANDING_URL = "landing_url";
     public static final String LANDED_AT = "landed_at";

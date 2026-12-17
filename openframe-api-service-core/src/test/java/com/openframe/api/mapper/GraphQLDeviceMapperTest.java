@@ -9,13 +9,17 @@ import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.MachineChocolateyResponse;
 import com.openframe.api.dto.device.MachinePackageManagersResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.device.chocolatey.ChocolateyAdminOption;
@@ -42,7 +46,6 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The setup wizard's enrollment milestones are derived here, from the machine document and its tool
@@ -83,27 +86,89 @@ class GraphQLDeviceMapperTest {
     }
 
     @Test
-    @DisplayName("toDeviceFilterCriteria rejects an MDM state filter instead of ignoring it")
-    void toDeviceFilterCriteria_rejectsMdmStates() {
-        // setup
-        DeviceFilterInput input = DeviceFilterInput.builder().mdmStates(List.of("MANAGED")).build();
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_noInput_null() {
+        // execution
+        OsUpdatePolicyAllAssignableDevicesCriteria criteria = mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(null);
 
-        // execution and verifications
-        assertThatThrownBy(() -> mapper.toDeviceFilterCriteria(input))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("MDM or disk encryption state");
+        // verifications
+        assertThat(criteria).isNull();
     }
 
     @Test
-    @DisplayName("toDeviceFilterCriteria rejects a disk encryption state filter instead of ignoring it")
-    void toDeviceFilterCriteria_rejectsDiskEncryptionStates() {
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_filterAndSearch_theFilterMappedAsTheDeviceFilterAndTheSearchKept() {
         // setup
-        DeviceFilterInput input = DeviceFilterInput.builder().diskEncryptionStates(List.of("FAILED")).build();
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder()
+                .organizationIds(List.of("org-1"))
+                .statuses(List.of(DeviceStatus.ONLINE))
+                .build();
+        OsUpdatePolicyAllAssignableDevicesInput input = OsUpdatePolicyAllAssignableDevicesInput.builder()
+                .filter(deviceFilterInput).search("host")
+                .build();
+        DeviceFilterCriteria expectedDeviceFilterCriteria = mapper.toDeviceFilterCriteria(deviceFilterInput);
 
-        // execution and verifications
-        assertThatThrownBy(() -> mapper.toDeviceFilterCriteria(input))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("MDM or disk encryption state");
+        // execution
+        OsUpdatePolicyAllAssignableDevicesCriteria criteria = mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(input);
+
+        // verifications
+        assertThat(criteria.getDeviceFilterCriteria()).isEqualTo(expectedDeviceFilterCriteria);
+        assertThat(criteria.getDeviceFilterCriteria().getOrganizationIds()).containsExactly("org-1");
+        assertThat(criteria.getSearch()).isEqualTo("host");
+    }
+
+    @Test
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_neitherFilterNorSearch_criteriaOfEveryAssignableDevice() {
+        // setup
+        OsUpdatePolicyAllAssignableDevicesInput input = new OsUpdatePolicyAllAssignableDevicesInput();
+        DeviceFilterCriteria noDeviceFilter = mapper.toDeviceFilterCriteria(null);
+
+        // execution
+        OsUpdatePolicyAllAssignableDevicesCriteria criteria = mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(input);
+
+        // verifications
+        assertThat(criteria).isNotNull();
+        assertThat(criteria.getDeviceFilterCriteria()).isEqualTo(noDeviceFilter);
+        assertThat(criteria.getSearch()).isNull();
+    }
+
+    @Test
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_mdmStateFilter_carriedAsTheDeviceFilterIs() {
+        // setup
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED)).build();
+        OsUpdatePolicyAllAssignableDevicesInput input =
+                OsUpdatePolicyAllAssignableDevicesInput.builder().filter(deviceFilterInput).build();
+
+        // execution
+        OsUpdatePolicyAllAssignableDevicesCriteria criteria = mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(input);
+
+        // verifications
+        assertThat(criteria.getDeviceFilterCriteria().getMdmStatuses()).containsExactly(DeviceMdmStatus.LOCKED);
+    }
+
+    @Test
+    void toDeviceFilterCriteria_mdmStatuses_carriedAsStatuses() {
+        // setup
+        DeviceFilterInput input = DeviceFilterInput.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED, DeviceMdmStatus.WIPE_PENDING)).build();
+
+        // execution
+        DeviceFilterCriteria criteria = mapper.toDeviceFilterCriteria(input);
+
+        // verifications
+        assertThat(criteria.getMdmStatuses()).containsExactly(DeviceMdmStatus.LOCKED, DeviceMdmStatus.WIPE_PENDING);
+        assertThat(criteria.getDiskEncryptionStates()).isNull();
+    }
+
+    @Test
+    void toDeviceFilterCriteria_diskEncryptionStates_carriedAsStates() {
+        // setup
+        DeviceFilterInput input = DeviceFilterInput.builder().diskEncryptionStates(List.of(DiskEncryptionState.FAILED, DiskEncryptionState.NOT_MANAGED)).build();
+
+        // execution
+        DeviceFilterCriteria criteria = mapper.toDeviceFilterCriteria(input);
+
+        // verifications
+        assertThat(criteria.getDiskEncryptionStates())
+                .containsExactly(DiskEncryptionState.FAILED, DiskEncryptionState.NOT_MANAGED);
+        assertThat(criteria.getMdmStatuses()).isNull();
     }
 
     @Test
@@ -112,7 +177,7 @@ class GraphQLDeviceMapperTest {
         // setup
         DeviceFilterInput input = DeviceFilterInput.builder()
                 .statuses(List.of(DeviceStatus.ONLINE))
-                .mdmStates(List.of())
+                .mdmStatuses(List.of())
                 .diskEncryptionStates(List.of())
                 .build();
 

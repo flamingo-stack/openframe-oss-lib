@@ -8,14 +8,17 @@ import com.openframe.api.dto.device.DeviceEnrollmentResponse;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.MachinePackageManagersResponse;
+import com.openframe.api.dto.device.MachinePackageManagerResponse;
 import com.openframe.api.dto.device.MachineTag;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.service.device.ChocolateyDecisionService;
 import com.openframe.api.service.device.DeviceFilterService;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.device.MachinePackageManagerService;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.TagService;
 import com.openframe.api.dataloader.MachineTagDataLoader;
+import com.openframe.api.dataloader.PackageManagerInstallingDataLoader;
 import com.openframe.api.dataloader.UnreadNotificationDataLoader;
 import com.openframe.api.dataloader.UnreadNotificationKey;
 import com.openframe.api.dto.notification.NotificationRecipient;
@@ -88,6 +91,7 @@ class DeviceDataFetcherTest {
     @Mock private NotificationRecipientResolver recipientResolver;
     @Mock private ToolOsSupportService toolOsSupportService;
     @Mock private ChocolateyDecisionService chocolateyDecisionService;
+    @Mock private MachinePackageManagerService machinePackageManagerService;
     @Mock private DgsDataFetchingEnvironment dfe;
     @Spy private RelayIdCodec relayIdCodec = new RelayIdCodec();
     @Spy private ClientVersionThreshold clientVersionThreshold = new ClientVersionThreshold("1.6.0");
@@ -419,5 +423,52 @@ class DeviceDataFetcherTest {
         // verifications
         assertThat(result).isSameAs(assignments);
         verify(loader).load("m1");
+    }
+
+    @Test
+    void packageManagerDetails_machine_detailsOfTheMachine() {
+        // setup
+        Machine machine = new Machine();
+        List<MachinePackageManagerResponse> details = List.of(MachinePackageManagerResponse.builder().build());
+        when(dfe.getSource()).thenReturn(machine);
+        when(machinePackageManagerService.detailsOf(machine)).thenReturn(details);
+
+        // execution
+        List<MachinePackageManagerResponse> result = fetcher.packageManagerDetails(dfe);
+
+        // verifications
+        assertThat(result).isSameAs(details);
+    }
+
+    @Test
+    void installing_noBootstrapExecution_falseWithoutLoader() throws Exception {
+        // setup
+        MachinePackageManagerResponse packageManager = MachinePackageManagerResponse.builder().build();
+        when(dfe.getSource()).thenReturn(packageManager);
+
+        // execution
+        Boolean result = fetcher.installing(dfe).get();
+
+        // verifications
+        assertThat(result).isFalse();
+        verify(dfe, never()).getDataLoader(PackageManagerInstallingDataLoader.NAME);
+    }
+
+    @Test
+    void installing_bootstrapExecution_loadedThroughTheLoader() throws Exception {
+        // setup
+        MachinePackageManagerResponse packageManager =
+                MachinePackageManagerResponse.builder().bootstrapExecutionId("execution-1").build();
+        when(dfe.getSource()).thenReturn(packageManager);
+        @SuppressWarnings("unchecked")
+        DataLoader<String, Boolean> loader = mock(DataLoader.class);
+        doReturn(loader).when(dfe).getDataLoader(PackageManagerInstallingDataLoader.NAME);
+        when(loader.load("execution-1")).thenReturn(CompletableFuture.completedFuture(true));
+
+        // execution
+        Boolean result = fetcher.installing(dfe).get();
+
+        // verifications
+        assertThat(result).isTrue();
     }
 }

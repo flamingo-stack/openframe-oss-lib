@@ -98,11 +98,14 @@ export const SOURCE_ICON_NAMES: Record<string, string> = {
   'how-i-work': 'clipboard-list',
   'ai-prompts': 'chat-quote',
   'ai-digest-stories': 'newspaper',
+  'security-stories': 'shield-exclamation',
 
   // Product-hub internal
   'design-docs': 'file-text',
   'product-features': 'puzzle-01',
   'market-proofs': 'message-quote',
+  'bug-hunter': 'bug',
+  'gtm-lab-segments': 'crosshair-01',
   'openframe-tenants': 'openframe',
   'recorded-calls': 'call',
 
@@ -201,11 +204,14 @@ export const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   'how-i-work': 'How I Work',
   'ai-prompts': 'Squawkbox',
   'ai-digest-stories': 'AI Digest',
+  'security-stories': 'Security stories',
 
   // Product-hub internal
   'design-docs': 'Design Docs',
   'product-features': 'Product Features',
   'market-proofs': 'Proofs',
+  'bug-hunter': 'Bug Hunter',
+  'gtm-lab-segments': 'GTM Lab segments',
   'openframe-tenants': 'OpenFrame Tenants',
   'recorded-calls': 'Recorded calls',
 
@@ -306,11 +312,14 @@ export const DEFAULT_DOCUMENT_TYPE_TO_TABLE_ID: Record<string, string> = {
   how_i_work: 'how-i-work',
   ai_prompt: 'ai-prompts',
   ai_digest_story: 'ai-digest-stories',
+  security_advisory: 'security-stories',
 
   // Product-hub internal
   design_doc: 'design-docs',
   product_feature: 'product-features',
   market_proof: 'market-proofs',
+  bug_hunter_issue: 'bug-hunter',
+  market_segment: 'gtm-lab-segments',
   openframe_tenant: 'openframe-tenants',
   recorded_call: 'recorded-calls',
 

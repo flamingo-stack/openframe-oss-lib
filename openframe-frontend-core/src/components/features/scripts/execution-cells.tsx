@@ -10,7 +10,7 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { Tag } from '../../ui/tag';
 import { TruncateText } from '../../ui/truncate-text';
 import { GridTextWithDetailCell } from '../feature-table-grid-cells';
-import { scriptExecutionStatus } from './execution-status';
+import { scriptExecutionFailureReason, scriptExecutionStatus } from './execution-status';
 
 /**
  * The cells of the Execution History (Figma 155:38356) and the Result block
@@ -55,12 +55,45 @@ export function ExecutionTimestampCell({ timestamp, executionId }: { timestamp: 
   );
 }
 
-/** A status as its tag; the flex row keeps the tag at its own width in a stretch column. */
-export function ExecutionStatusCell({ status }: { status: string | null | undefined }) {
+/** The props of a status cell: the status, and why OpenFrame could not run the script when it failed. */
+interface ExecutionStatusCellProps {
+  status: string | null | undefined;
+  /** The product's `failureReason`, set only with FAILED: shown beside the tag. */
+  failureReason?: string | null;
+}
+
+/**
+ * The status as its tag: the same short list the status filter offers, so a tag always names a filter option. The
+ * grid never cuts it (what gives way there is the reason beside it); a card column narrower than the tag (a phone's
+ * card beside the device's floor) ends its label in "…" (`max-w-full`) instead of running past the row.
+ */
+function ExecutionStatusTag({ status, className }: { status: string | null | undefined; className?: string }) {
   const presentation = scriptExecutionStatus(status);
   return (
-    <div className="flex">
-      <Tag label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />
+    <Tag
+      as="span"
+      label={presentation?.label ?? String(status ?? '')}
+      variant={presentation?.variant ?? 'grey'}
+      className={className}
+    />
+  );
+}
+
+/**
+ * A status as its tag, with a failed run's reason beside it in body type and the primary tone: the reason is what the
+ * reader came for, so it reads as a value, not as a muted caption. A narrow cell (a card row, the execution page) puts
+ * the reason on the next line instead of cutting it.
+ */
+export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCellProps) {
+  const reason = scriptExecutionFailureReason(failureReason);
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]">
+      <ExecutionStatusTag status={status} className="max-w-full" />
+      {reason && (
+        <span data-part="reason" className="text-ods-text-primary text-h6">
+          {reason}
+        </span>
+      )}
     </div>
   );
 }
@@ -148,13 +181,27 @@ export function ExecutionTimestampGridCell({ timestamp, executionId }: { timesta
   return <GridTextWithDetailCell text={timestamp || ''} detail={executionId || undefined} />;
 }
 
-/** A status as its tag. */
-export function ExecutionStatusGridCell({ status }: { status: string | null | undefined }) {
-  const presentation = scriptExecutionStatus(status);
+/**
+ * A status as its tag, with a failed run's reason beside it (the grid row has one 48px line, too short for a tag over
+ * a second line). The column is wide enough for every reason; one a user narrows it under is cut, its whole value in
+ * a tooltip, and the row opens the execution's page, which shows it whole.
+ */
+export function ExecutionStatusGridCell({ status, failureReason }: ExecutionStatusCellProps) {
+  const reason = scriptExecutionFailureReason(failureReason);
+  // Not `DataTableCell`: a tag-only cell there mutes its side text and cuts it without a tooltip.
   return (
-    <DataTableCell
-      tag={<Tag label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />}
-    />
+    <div className="flex min-w-0 flex-1 items-center gap-[var(--spacing-system-xsf)]">
+      <span data-part="tag" className="flex shrink-0">
+        <ExecutionStatusTag status={status} />
+      </span>
+      {reason && (
+        <span data-part="reason" className="flex min-w-0">
+          <TruncateText as="span" variant="h6" tone="primary">
+            {reason}
+          </TruncateText>
+        </span>
+      )}
+    </div>
   );
 }
 

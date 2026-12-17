@@ -1,0 +1,220 @@
+extend type Query {
+    """Audit events of the tenant from the last 92 days, by time in the given `direction`. `search` finds, ignoring
+    case, the events where every word of it begins a word of one name: of the actor, its email, the person it acted
+    for, the approver or the target; the events of the devices whose name contains it; and the event with exactly that
+    id or correlation id."""
+    auditEvents(
+        filter: AuditEventFilterInput
+        search: String
+        direction: SortDirection! = DESC
+        first: Int
+        after: String
+    ): AuditEventConnection!
+
+    """One audit event with everything that was stored. An id older than 92 days answers the error AUDIT_EVENT_ARCHIVED:
+    the event is in the archive; any other missing event answers NOT_FOUND."""
+    auditEvent(id: ID!): AuditEventDetails
+
+    """How many events each filter value would show: every list counts the events left by the other filters and the
+    search, without the list's own filter."""
+    auditEventFilters(filter: AuditEventFilterInput, search: String): AuditEventFilters!
+}
+
+"""All given filters must match; the values inside one list are alternatives. An id is accepted as a Relay global id
+or as the plain id."""
+input AuditEventFilterInput {
+    """Inclusive. Never earlier than 92 days ago, also when omitted."""
+    occurredFrom: Instant
+    """Inclusive."""
+    occurredTo: Instant
+    actorTypes: [AuditActorType!]
+    actorIds: [ID!]
+    """Action codes, like ticket.update."""
+    actions: [String!]
+    outcomes: [AuditOutcome!]
+    targetTypes: [String!]
+    targetIds: [ID!]
+    organizationIds: [ID!]
+    """true: the events of no customer (the tenant's own), together with those of organizationIds when given."""
+    withoutOrganization: Boolean
+    deviceIds: [ID!]
+    correlationId: String
+    """The children of this event."""
+    parentEventId: ID
+    """Every event of the chain this event started, at any depth, without the event itself."""
+    rootEventId: ID
+    """true: hides the children, a bulk action is then one row."""
+    topLevelOnly: Boolean
+}
+
+type AuditEventConnection {
+    edges: [AuditEventEdge!]!
+    pageInfo: PageInfo!
+}
+
+type AuditEventEdge {
+    node: AuditEvent!
+    cursor: String!
+}
+
+enum AuditActorType {
+    """A person of the MSP: technician, admin or owner."""
+    USER
+    """A person at a customer's device, chatting with Fae. The actor id is the device's id."""
+    END_USER
+    MINGO
+    FAE
+    API_KEY
+    """The agent on a device, acting by itself."""
+    DEVICE
+    """Nobody: a job, a schedule, an integration."""
+    SYSTEM
+    """A Flamingo employee."""
+    STAFF
+}
+
+enum AuditOutcome {
+    SUCCESS
+    """Something broke."""
+    FAILURE
+    """Someone said no: OpenFrame or an integrated tool."""
+    REFUSED
+}
+
+type AuditEvent implements Node {
+    id: ID!
+    """The stored id, shown to people; `id` is its Relay form."""
+    eventId: String!
+    occurredAt: Instant!
+    """The action's code, like ticket.update."""
+    action: String!
+    """The action's name for people, like Ticket edited. The code itself when this version does not know the action."""
+    actionLabel: String!
+    outcome: AuditOutcome!
+    """Why it failed or was refused."""
+    reason: String
+    actorType: AuditActorType!
+    actorId: String
+    """The name at the time of the event, like every name on it."""
+    actorName: String
+    actorEmail: String
+    onBehalfOfId: String
+    onBehalfOfName: String
+    approverId: String
+    approverName: String
+    """The integrated tool the action was done in or through: FLEET, MESHCENTRAL, M365 or GOOGLE."""
+    originTool: String
+    sourceIp: String
+    """The same for all events of one request."""
+    correlationId: String
+    """The event that caused this one."""
+    parentEventId: String
+    """The first event of the chain this one belongs to. Null on the event that started the chain."""
+    rootEventId: String
+    """How many events this one caused directly."""
+    childCount: Int!
+    """true: an event this one started, directly or further down its chain, failed or was refused. Always false on
+    an event that another one started."""
+    hasFailures: Boolean!
+    organizationId: String
+    """The customer's name at the time of the event, also after the customer is deleted."""
+    organizationName: String
+    """The customer as it is now; null when it no longer exists."""
+    organization: Organization
+    deviceId: String
+    """The device's name at the time of the event, also after the device is deleted."""
+    deviceName: String
+    """The device as it is now; null when it no longer exists."""
+    device: Machine
+    targetType: String
+    """The target type's name for people, like KB article. The code itself when this version does not know the
+    type."""
+    targetTypeLabel: String
+    targetId: String
+    targetName: String
+}
+
+type AuditEventDetails implements Node {
+    id: ID!
+    """The stored id, shown to people; `id` is its Relay form."""
+    eventId: String!
+    schemaVersion: Int!
+    occurredAt: Instant!
+    """The action's code, like ticket.update."""
+    action: String!
+    """The action's name for people, like Ticket edited. The code itself when this version does not know the action."""
+    actionLabel: String!
+    outcome: AuditOutcome!
+    """Why it failed or was refused."""
+    reason: String
+    actorType: AuditActorType!
+    actorId: String
+    """The name at the time of the event, like every name on it."""
+    actorName: String
+    actorEmail: String
+    """The actor's roles at the time of the event."""
+    actorRoles: [String!]!
+    onBehalfOfId: String
+    onBehalfOfName: String
+    approverId: String
+    approverName: String
+    """The integrated tool the action was done in or through: FLEET, MESHCENTRAL, M365 or GOOGLE."""
+    originTool: String
+    sourceIp: String
+    userAgent: String
+    """The same for all events of one sign-in."""
+    sessionId: String
+    """The same for all events of one request."""
+    correlationId: String
+    """The event that caused this one."""
+    parentEventId: String
+    """The first event of the chain this one belongs to. Null on the event that started the chain."""
+    rootEventId: String
+    """How many events this one caused directly."""
+    childCount: Int!
+    """true: an event this one started, directly or further down its chain, failed or was refused. Always false on
+    an event that another one started."""
+    hasFailures: Boolean!
+    tenantId: String!
+    organizationId: String
+    """The customer's name at the time of the event, also after the customer is deleted."""
+    organizationName: String
+    """The customer as it is now; null when it no longer exists."""
+    organization: Organization
+    deviceId: String
+    """The device's name at the time of the event, also after the device is deleted."""
+    deviceName: String
+    """The device as it is now; null when it no longer exists."""
+    device: Machine
+    targetType: String
+    """The target type's name for people, like KB article. The code itself when this version does not know the
+    type."""
+    targetTypeLabel: String
+    targetId: String
+    targetName: String
+    """What else was stored about the action, by name."""
+    details: JSON
+    """The changed fields, each with its values before and after."""
+    changes: JSON
+}
+
+type AuditEventFilters {
+    actorTypes: [AuditEventFilterOption!]!
+    """The value is the action's code, the label its name for people."""
+    actions: [AuditEventFilterOption!]!
+    outcomes: [AuditEventFilterOption!]!
+    """The value is the target type's code, the label its name for people."""
+    targetTypes: [AuditEventFilterOption!]!
+    """The label is the customer's name now, or its id when it no longer exists."""
+    organizations: [AuditEventFilterOption!]!
+    """The events of no customer, next to the customers in the same list."""
+    withoutOrganizationCount: Int!
+    """The events left by all the filters and the search."""
+    filteredCount: Int!
+}
+
+type AuditEventFilterOption {
+    value: String!
+    label: String!
+    count: Int!
+}

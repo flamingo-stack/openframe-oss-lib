@@ -20,6 +20,11 @@ import { LoadingWhen, useLoadingScope } from './loading-scope';
  *   trendline (`tones`). Whether a rise is good is the host's to say (`higherIsBetter`): most numbers a monitor shows
  *   count problems.
  *
+ * - **Line or bars** (`variant`). A line (the default) scales between the series' own lowest and highest value, so a
+ *   small move on a large number shows: right for a level (online devices, revenue). Bars (`variant="bars"`) stand on
+ *   zero, a bar a value: right for counts per day (sightings, detections), where a line made a single 1 beside a 5 a
+ *   ripple nobody could find, and a day with none a gap rather than a dip.
+ *
  * `TrendHistory` is the hover card's body: a title and a grid of columns, one height loading and loaded.
  */
 
@@ -77,6 +82,45 @@ export function trendlinePoints(values: ReadonlyArray<number | null>): Array<{ x
   return known.map(([i, v]) => ({ x: x(i), y: y(v) }));
 }
 
+/**
+ * Each value as a bar standing on zero in the 56 × 16 box (oldest left), scaled to the series' highest value: a 0 is a
+ * 1-unit stub on the baseline so every day keeps its place; an unknown value draws nothing. Negative values count as 0.
+ */
+export function trendBars(
+  values: ReadonlyArray<number | null>,
+): Array<{ x: number; y: number; width: number; height: number; zero: boolean } | null> {
+  const max = Math.max(0, ...values.map(v => v ?? 0));
+  const slot = SPARK_W / Math.max(values.length, 1);
+  const width = Math.max(1, slot - 1);
+  return values.map((v, i) => {
+    if (v === null) return null;
+    const zero = v <= 0 || max === 0;
+    const height = zero ? 1 : Math.max(1, (v / max) * (SPARK_H - 1));
+    return { x: i * slot + (slot - width) / 2, y: SPARK_H - height, width, height, zero };
+  });
+}
+
+function Bars({ values, toneClass }: { values: ReadonlyArray<number | null>; toneClass: string }) {
+  return (
+    <svg className={`${SPARK_CLASS} ${toneClass}`} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true">
+      {trendBars(values).map((b, i) =>
+        b ? (
+          <rect
+            key={i}
+            x={b.x}
+            y={b.y}
+            width={b.width}
+            height={b.height}
+            rx={0.5}
+            fill="currentColor"
+            opacity={b.zero ? 0.3 : 1}
+          />
+        ) : null,
+      )}
+    </svg>
+  );
+}
+
 function Spark({ values, toneClass }: { values: ReadonlyArray<number | null>; toneClass: string }) {
   const points = trendlinePoints(values);
   if (points.length === 0) return <svg className={SPARK_CLASS} aria-hidden="true" />;
@@ -107,6 +151,8 @@ export interface TrendlineProps {
   change?: number | null;
   /** A rise is good (online devices, revenue). Default: a rise is worse (problems, errors). */
   higherIsBetter?: boolean;
+  /** `line` (default): a level, scaled to its own range. `bars`: counts per period, each bar standing on zero. */
+  variant?: 'line' | 'bars';
   /** Replace a tone's colour for this trendline (an ODS text class, e.g. `{ positive: 'text-ods-accent' }`). */
   tones?: Partial<Record<TrendTone, string>>;
   /** The hover card's body, called only while it is open (load the full history here). None: no hover card. */
@@ -119,6 +165,7 @@ export function Trendline({
   label,
   change,
   higherIsBetter = false,
+  variant = 'line',
   tones,
   details,
   side = 'top',
@@ -155,7 +202,11 @@ export function Trendline({
       tabIndex={details ? 0 : undefined}
       aria-haspopup={details ? 'dialog' : undefined}
     >
-      <Spark values={values} toneClass={toneClass} />
+      {variant === 'bars' ? (
+        <Bars values={values} toneClass={toneClass} />
+      ) : (
+        <Spark values={values} toneClass={toneClass} />
+      )}
       <span className={`${CHANGE_CLASS} ${toneClass}`}>{delta === null ? '' : formatTrendChange(delta)}</span>
     </span>
   );

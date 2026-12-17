@@ -15,7 +15,9 @@ import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.agentregistration.*;
 import com.openframe.client.service.agentregistration.processor.AgentRegistrationProcessor;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
+import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.ClientSecretValidator;
+import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.document.device.DeviceStatus;
@@ -114,6 +116,9 @@ class AgentRegistrationServiceTest {
     @Mock
     private DeletedMachineCleanup deletedMachineCleanup;
 
+    @Mock
+    private RegistrationTicketService registrationTicketService;
+
     @Captor
     private ArgumentCaptor<OAuthClient> oauthClientCaptor;
 
@@ -156,8 +161,11 @@ class AgentRegistrationServiceTest {
                 agentRegistrationClientFeatureFlagsService,
                 agentRegistrationClientUpdateService,
                 auditedMethodRunner, auditRecorder,
-                deletedMachineCleanup
+                deletedMachineCleanup,
+                registrationTicketService
         );
+        lenient().when(agentRegistrationSecretValidator.validate(INITIAL_KEY))
+                .thenReturn(new RegistrationCredential.TenantKey("secret-1"));
         request = createTestRequest();
     }
 
@@ -319,7 +327,7 @@ class AgentRegistrationServiceTest {
 
         // setup is re-run
         verify(registrationTagAssignmentService).assignTags(eq(MACHINE_ID), any());
-        verify(agentRegistrationToolInstallationService).process(eq(MACHINE_ID), any());
+        verify(agentRegistrationToolInstallationService).process(MACHINE_ID);
         verify(agentRegistrationProcessor).postProcessAgentRegistration(machineCaptor.capture(), eq(request));
         assertEquals("new-org", machineCaptor.getValue().getOrganizationId());
         verify(installedAgentService).addInstalledAgent(MACHINE_ID, "openframe-client", "1.0.0", false);

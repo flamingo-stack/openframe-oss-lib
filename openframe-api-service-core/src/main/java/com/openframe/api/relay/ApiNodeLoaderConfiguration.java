@@ -1,5 +1,7 @@
 package com.openframe.api.relay;
 
+import com.openframe.api.dto.audit.AuditEventDetails;
+import com.openframe.api.dto.audit.AuditEventSummary;
 import com.openframe.api.dto.device.MachineTag;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.api.dto.rmm.execution.ScriptExecutionResponse;
@@ -8,6 +10,7 @@ import com.openframe.api.dto.rmm.schedulerun.ScheduleRunResponse;
 import com.openframe.api.dto.rmm.script.ScriptResponse;
 import com.openframe.api.dto.rmm.software.SoftwareBundleResponse;
 import com.openframe.api.dto.user.UserResponse;
+import com.openframe.api.service.AuditEventQueryService;
 import com.openframe.api.service.InstalledAgentService;
 import com.openframe.api.service.TagService;
 import com.openframe.api.service.ToolConnectionService;
@@ -105,7 +108,7 @@ public class ApiNodeLoaderConfiguration {
         return LookupNodeLoader.byRawId(NodeType.SCHEDULE_RUN, ScheduleRunResponse.class, scheduleRunService::findById);
     }
 
-    // Tenant, SoftwareBundle and Ticket beans exist only in some deployments: without one the node is null.
+    // Tenant, SoftwareBundle, Ticket and audit event beans exist only in some deployments: without one the node is null.
     @Bean
     public NodeLoader<Tenant> tenantNodeLoader(ObjectProvider<TenantRepository> tenantRepository) {
         return LookupNodeLoader.byRawId(NodeType.TENANT, Tenant.class, rawId -> findTenant(tenantRepository, rawId));
@@ -122,6 +125,18 @@ public class ApiNodeLoaderConfiguration {
     public NodeLoader<Ticket> ticketNodeLoader(ObjectProvider<TicketService> ticketService) {
         return LookupNodeLoader.byPrincipalAndRawId(NodeType.TICKET, Ticket.class,
                 (principal, rawId) -> findTicket(ticketService, principal, rawId));
+    }
+
+    @Bean
+    public NodeLoader<AuditEventSummary> auditEventNodeLoader(ObjectProvider<AuditEventQueryService> auditEvents) {
+        return LookupNodeLoader.byRawId(NodeType.AUDIT_EVENT, AuditEventSummary.class,
+                rawId -> findAuditEvent(auditEvents, rawId));
+    }
+
+    @Bean
+    public NodeLoader<AuditEventDetails> auditEventDetailsNodeLoader(ObjectProvider<AuditEventQueryService> auditEvents) {
+        return LookupNodeLoader.byRawId(NodeType.AUDIT_EVENT_DETAILS, AuditEventDetails.class,
+                rawId -> viewAuditEvent(auditEvents, rawId));
     }
 
     @Bean
@@ -154,6 +169,20 @@ public class ApiNodeLoaderConfiguration {
         TicketService service = ticketService.getIfAvailable();
         return Optional.ofNullable(service)
                 .flatMap(tickets -> tickets.getTicket(principal, rawId));
+    }
+
+    private static Optional<AuditEventSummary> findAuditEvent(ObjectProvider<AuditEventQueryService> auditEvents,
+                                                              String rawId) {
+        AuditEventQueryService service = auditEvents.getIfAvailable();
+        return Optional.ofNullable(service)
+                .flatMap(events -> events.findSummary(rawId));
+    }
+
+    private static Optional<AuditEventDetails> viewAuditEvent(ObjectProvider<AuditEventQueryService> auditEvents,
+                                                              String rawId) {
+        AuditEventQueryService service = auditEvents.getIfAvailable();
+        return Optional.ofNullable(service)
+                .flatMap(events -> events.viewEvent(rawId));
     }
 
     private static Optional<MachineTag> findMachineTag(TagService tagService, String rawId) {

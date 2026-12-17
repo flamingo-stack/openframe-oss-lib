@@ -6,18 +6,21 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.chocolatey.ChocolateyDecision;
 import com.openframe.data.document.device.chocolatey.ChocolateyStatus;
 import com.openframe.data.document.device.chocolatey.MachineChocolatey;
+import com.openframe.data.document.device.MachinePackageManagerDetails;
 import com.openframe.data.document.packagesearch.PackageManagerDependency;
 import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.bootstrap.SystemScriptCode;
 import com.openframe.data.nats.rmm.model.MachinePackageManagersMessage;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
@@ -27,6 +30,7 @@ import java.util.Optional;
 import static com.openframe.data.service.machine.MachineFields.CHOCOLATEY;
 import static com.openframe.data.service.machine.MachineFields.CHOCOLATEY_DECISION;
 import static com.openframe.data.service.machine.MachineFields.PACKAGE_MANAGERS;
+import static com.openframe.data.service.machine.MachineFields.PACKAGE_MANAGER_DETAILS;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 
 @Service
@@ -41,8 +45,9 @@ public class MachinePackageManagersService {
     private final MachineWriter machineWriter;
     private final PackageManagerProperties packageManagerProperties;
     private final PackageManagerBootstrapService bootstrapService;
+    private final PackageManagerDetailsTracker detailsTracker;
 
-    public void apply(String machineId, MachinePackageManagersMessage report) {
+    public void apply(String machineId, MachinePackageManagersMessage report, Instant reportedAt) {
         Optional<Machine> foundMachine = machineRepository.findByMachineId(machineId);
         if (foundMachine.isEmpty()) {
             log.warn("Package-managers report for unknown machine {}, ignoring", machineId);
@@ -55,22 +60,72 @@ public class MachinePackageManagersService {
         }
 
         Map<PackageManagerType, PackageManagerState> states = toStates(machineId, report.getPackageManagers());
-        if (!states.equals(machine.getPackageManagers())) {
-            machineWriter.update(machineId, machineUpdate().set(PACKAGE_MANAGERS, states));
-            log.info("Updated package managers for machineId={}: {}", machineId, states);
-        }
+        Map<PackageManagerType, String> bootstrapExecutionIds = new EnumMap<>(PackageManagerType.class);
         MachineChocolatey chocolatey = reportedChocolatey(states, report.getChocolatey());
         boolean chocolateyUnknown = isChocoPresent(states) && report.getChocolatey() == null;
-        applyChocolatey(machineId, machine, chocolatey, chocolateyUnknown);
-
-        states.forEach((manager, state) -> bootstrapIfMissing(machineId, manager, state));
-        report.getDependencies().forEach(dependency -> bootstrapIfMissing(machineId, dependency));
+        try {
+            applyChocolatey(machineId, machine, chocolatey, chocolateyUnknown);
+            states.forEach((manager, state) -> bootstrapIfMissing(machineId, manager, state, bootstrapExecutionIds));
+            report.getDependencies().forEach(dependency -> bootstrapIfMissing(machineId, dependency));
+        } finally {
+            ReportedPackageManagers reported = reported(states, report, bootstrapExecutionIds, reportedAt);
+            store(machine, reported);
+        }
     }
 
-    private void bootstrapIfMissing(String machineId, PackageManagerType manager, PackageManagerState state) {
-        if (state == PackageManagerState.MISSING && !packageManagerProperties.isDisabled(manager)) {
-            bootstrapService.dispatchInstall(machineId, manager);
+    private static ReportedPackageManagers reported(Map<PackageManagerType, PackageManagerState> states,
+                                                    MachinePackageManagersMessage report,
+                                                    Map<PackageManagerType, String> bootstrapExecutionIds,
+                                                    Instant reportedAt) {
+        Map<String, MachinePackageManagersMessage.Details> reportedDetails = reportedDetails(report);
+        return ReportedPackageManagers.builder()
+                .states(states)
+                .details(reportedDetails)
+                .bootstrapExecutionIds(bootstrapExecutionIds)
+                .reportedAt(reportedAt)
+                .build();
+    }
+
+    private void store(Machine machine, ReportedPackageManagers reported) {
+        String machineId = machine.getMachineId();
+        Map<PackageManagerType, PackageManagerState> states = reported.getStates();
+        Map<PackageManagerType, MachinePackageManagerDetails> details = detailsTracker.track(machine, reported);
+
+        MachineUpdate update = machineUpdate();
+        Map<PackageManagerType, PackageManagerState> storedStates = machine.getPackageManagers();
+        if (!states.equals(storedStates)) {
+            update.set(PACKAGE_MANAGERS, states);
         }
+        Map<PackageManagerType, MachinePackageManagerDetails> storedDetails = storedDetails(machine);
+        if (!details.equals(storedDetails)) {
+            update.set(PACKAGE_MANAGER_DETAILS, details);
+        }
+        if (!update.isEmpty()) {
+            machineWriter.update(machineId, update);
+            log.info("Updated package managers for machineId={}: states={} details={}", machineId, states, details);
+        }
+    }
+
+    private void bootstrapIfMissing(String machineId, PackageManagerType manager, PackageManagerState state,
+                                    Map<PackageManagerType, String> bootstrapExecutionIds) {
+        if (state != PackageManagerState.MISSING || packageManagerProperties.isDisabled(manager)) {
+            return;
+        }
+        BootstrapDispatch dispatch = bootstrapService.dispatchInstall(machineId, manager);
+        if (dispatch.isRunning()) {
+            String executionId = dispatch.getExecutionId();
+            bootstrapExecutionIds.put(manager, executionId);
+        }
+    }
+
+    private static Map<String, MachinePackageManagersMessage.Details> reportedDetails(MachinePackageManagersMessage report) {
+        Map<String, MachinePackageManagersMessage.Details> details = report.getDetails();
+        return details != null ? details : Map.of();
+    }
+
+    private static Map<PackageManagerType, MachinePackageManagerDetails> storedDetails(Machine machine) {
+        Map<PackageManagerType, MachinePackageManagerDetails> stored = machine.getPackageManagerDetails();
+        return stored != null ? stored : Map.of();
     }
 
     private void bootstrapIfMissing(String machineId, MachinePackageManagersMessage.Dependency reported) {

@@ -5,9 +5,11 @@ import { DevicesScreenView } from '../components/product-demo/screens/devices-vi
 import { ProductScreenFrame } from '../components/ui/product-screen-frame';
 
 /**
- * CU-17tkuw6af0q: the Devices screen a marketing page shows (the OpenFrame page's hero) draws the product's grid table,
- * as the product's tables now do, at every frame width: scaled to the frame, unscaled at the layout width, and at its
- * real size in the narrow layout under the frame's scale step (a phone), where the columns past the edge are cut.
+ * The Devices screen a marketing page shows (the OpenFrame page's hero, the Device inventory card) draws the product's
+ * grid table where the picture's layout is at least the content area's `md` step (720px: the scaled hero, the wide
+ * panel), and the product's phone rows (device and status) under it (the carousel's cards, the hero on a phone), as
+ * the product does (CU-17tkuw6af0q, CU-17tkuw6dd03). Both forms are in the page; the frame's content area picks one
+ * with `content-md:`, so the first paint is right before anything is measured.
  */
 
 const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
@@ -22,12 +24,29 @@ function frameWidth(width: number) {
   });
 }
 
-function Picture({ loading = false }: { loading?: boolean }) {
+function Picture({ loading = false, compact = false }: { loading?: boolean; compact?: boolean }) {
   return (
     <ProductScreenFrame label="Devices" height={520} designWidth={1120} scaleFrom={480}>
-      {loading ? <DevicesScreenView loading /> : <DevicesScreen />}
+      {loading ? <DevicesScreenView compact={compact} loading /> : <DevicesScreen compact={compact} />}
     </ProductScreenFrame>
   );
+}
+
+/** Whether `element` is there and an ancestor of it (inside `root`) carries every one of `classes`. */
+function shownBy(element: Element | null, root: Element, classes: string[]): boolean {
+  for (let node = element?.parentElement; node && node !== root; node = node.parentElement) {
+    if (classes.every(name => node.classList.contains(name))) return true;
+  }
+  return false;
+}
+
+/** The two forms the picture draws: the grid table and the card rows outside it. */
+function forms(container: HTMLElement) {
+  const grid = container.querySelector('[data-grid-root]');
+  const cardRows = [...container.querySelectorAll('[data-loading-item]')].filter(
+    row => !row.closest('[data-grid-root]'),
+  );
+  return { grid, cardRows };
 }
 
 describe('the Devices product screen', () => {
@@ -35,23 +54,35 @@ describe('the Devices product screen', () => {
     if (clientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
   });
 
-  it.each([
-    ['a phone-wide frame, in the narrow layout', 340],
-    ['a tablet-wide frame, scaled', 700],
-    ['a desktop-wide frame, scaled', 900],
-    ['a frame as wide as the layout, unscaled', 1200],
-  ])('draws the grid table in %s', (_frame, width) => {
-    frameWidth(width);
-    const { container } = render(<Picture />);
-    const html = container.innerHTML;
-    expect(html).toContain('data-grid-root');
-    // The rows are the grid body's.
-    expect(html.slice(html.indexOf('data-grid-body'))).toContain('data-loading-item');
-  });
+  describe.each([
+    ['the hero', false],
+    ['a carousel card (compact)', true],
+  ])('in %s', (_where, compact) => {
+    it.each([
+      ['a phone-wide frame, in the narrow layout', 340],
+      ['a tablet-wide frame, scaled', 700],
+      ['a frame as wide as the layout, unscaled', 1200],
+    ])('draws the grid from the content md step and the card rows under it, in %s', (_frame, width) => {
+      frameWidth(width);
+      const { container } = render(<Picture compact={compact} />);
+      const { grid, cardRows } = forms(container);
 
-  it('draws its loading state in the grid table too', () => {
-    frameWidth(700);
-    const { container } = render(<Picture loading />);
-    expect(container.innerHTML).toContain('data-grid-root');
+      expect(shownBy(grid, container, ['hidden', 'content-md:block'])).toBe(true);
+      // The grid's rows are the grid body's.
+      expect(container.querySelector('[data-grid-root] [data-grid-body] [data-loading-item]')).not.toBeNull();
+
+      expect(cardRows.length).toBeGreaterThan(0);
+      for (const row of cardRows) expect(shownBy(row, container, ['content-md:hidden'])).toBe(true);
+    });
+
+    it('draws its loading state in the same two forms', () => {
+      frameWidth(700);
+      const { container } = render(<Picture compact={compact} loading />);
+      const { grid, cardRows } = forms(container);
+
+      expect(shownBy(grid, container, ['hidden', 'content-md:block'])).toBe(true);
+      expect(cardRows.length).toBeGreaterThan(0);
+      for (const row of cardRows) expect(shownBy(row, container, ['content-md:hidden'])).toBe(true);
+    });
   });
 });

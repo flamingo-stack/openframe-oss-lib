@@ -188,6 +188,27 @@ describe('createMingoDecoder: the table', () => {
     ]);
   });
 
+  describe('a run drops the "null" the backend stored for an absent argument', () => {
+    const run = {
+      type: 'EXECUTING_TOOL',
+      toolFunction: 'getDeviceVulnerabilities',
+      title: 'Get device vulnerabilities',
+      parameters: { machineIds: '[m-1]', query: 'null', severity: 'null', offset: '0' },
+      toolExecutionRequestId: 'x',
+    };
+    const inputOf = (chunks: readonly UiChunk[]) => chunks.find(chunk => chunk.type === 'tool-input-available');
+
+    it('from a stored row', () => {
+      const { chunks } = createMingoDecoder().decode(run, { row: { createdAt: '2026-12-01T10:00:00Z' } });
+      expect(inputOf(chunks)).toHaveProperty('input', { machineIds: '[m-1]', offset: '0' });
+    });
+
+    // Run parameters cannot tell a supplied "null" from an absent one, so it goes too: the row shows it, the run is unchanged.
+    it('from a live event, a supplied "null" included', () => {
+      expect(inputOf(decodeAll(run))).toHaveProperty('input', { machineIds: '[m-1]', offset: '0' });
+    });
+  });
+
   it('a tool row that names no run draws nothing', () => {
     expect(
       decodeAll(
@@ -323,7 +344,14 @@ describe('createMingoDecoder: the table', () => {
             {
               label: 'Fix',
               prompts: [
-                { label: 'Patching', prompt: 'Patch my fleet', icon: { url: 'https://hub.example/dark.png' } },
+                {
+                  label: 'Patching',
+                  prompt: 'Patch my fleet',
+                  icon: {
+                    url: 'https://hub.example/dark.png',
+                    themeUrls: { light: 'https://hub.example/light.png', dark: 'https://hub.example/dark.png' },
+                  },
+                },
                 { label: 'Reboot' },
               ],
             },
@@ -337,6 +365,21 @@ describe('createMingoDecoder: the table', () => {
       expect(partsOf(decodeAll(answer(quickActions), answer(quickActions)))).toMatchObject(drawn);
       const decoder = createMingoDecoder();
       expect(partsOf(decoder.decode(answer(quickActions), { row: {} }).chunks)).toMatchObject(drawn);
+    });
+
+    it("keeps each theme's image on a chip, the dark one as its url; an image with no theme is the url alone", () => {
+      const iconOf = (icons: unknown) => {
+        const result = JSON.stringify({ text: 'Pick.', groups: [{ label: 'Fix', prompts: [{ label: 'A', icons }] }] });
+        const suggestions = partsOf(decodeAll(answer(result))).find(part => part.type === 'data-suggestions') as
+          { data: { groups: Array<{ prompts: Array<{ icon?: unknown }> }> } } | undefined;
+        return suggestions?.data.groups[0]?.prompts[0]?.icon;
+      };
+      expect(iconOf([{ src: 'https://hub.example/light.png', theme: 'light' }])).toEqual({
+        url: 'https://hub.example/light.png',
+        themeUrls: { light: 'https://hub.example/light.png' },
+      });
+      expect(iconOf([{ src: 'https://hub.example/upload.png' }])).toEqual({ url: 'https://hub.example/upload.png' });
+      expect(iconOf([{ src: '' }])).toBeUndefined();
     });
 
     it('keeps an answer it has no part for visible', () => {

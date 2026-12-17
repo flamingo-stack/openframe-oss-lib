@@ -118,7 +118,7 @@ fn a_flag_applies_only_from_its_min_version() {
 }
 
 #[test]
-fn the_dev_build_takes_the_value_whatever_the_min_version() {
+fn a_dev_build_takes_the_value_whatever_the_min_version() {
     let cases = [
         (true, "99.0.0", true),
         (true, "latest", true),
@@ -127,16 +127,15 @@ fn the_dev_build_takes_the_value_whatever_the_min_version() {
         (false, "99.0.0", false),
     ];
     for (value, min_version, expected) in cases {
-        let flags = resolve(
-            &[(TOOL_INSTALLATION, flag(value, min_version))],
-            DEV_CLIENT_VERSION,
-        );
+        for running in ["0.0.0-dev", "dev"] {
+            let flags = resolve(&[(TOOL_INSTALLATION, flag(value, min_version))], running);
 
-        assert_eq!(
-            flags.is_enabled(Feature::DeliveryToolInstallation),
-            expected,
-            "value={value} minVersion={min_version:?}"
-        );
+            assert_eq!(
+                flags.is_enabled(Feature::DeliveryToolInstallation),
+                expected,
+                "value={value} minVersion={min_version:?} running={running:?}"
+            );
+        }
     }
 }
 
@@ -189,6 +188,16 @@ fn the_os_update_report_is_on_until_the_backend_switches_it_off() {
     assert!(resolve(&[], "1.5.1").is_enabled(Feature::OsUpdateReport));
     assert!(!switched_off.is_enabled(Feature::OsUpdateReport));
     assert!(off_for_newer.is_enabled(Feature::OsUpdateReport));
+}
+
+#[test]
+fn script_failure_reasons_stay_off_until_the_backend_switches_them_on() {
+    let switched_on = resolve(&[("script-failure-reason", flag(true, "1.0.0"))], "1.7.13");
+    let on_for_newer = resolve(&[("script-failure-reason", flag(true, "2.0.0"))], "1.7.13");
+
+    assert!(!resolve(&[], "1.7.13").is_enabled(Feature::ScriptFailureReason));
+    assert!(switched_on.is_enabled(Feature::ScriptFailureReason));
+    assert!(!on_for_newer.is_enabled(Feature::ScriptFailureReason));
 }
 
 #[test]

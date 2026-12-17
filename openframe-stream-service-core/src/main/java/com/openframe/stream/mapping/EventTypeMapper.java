@@ -231,8 +231,11 @@ public class EventTypeMapper {
         registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.DELETED_WINDOWS_PROFILE, UnifiedEventType.PROFILE_DELETED);
         
         // Host Actions
-        registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.LOCKED_HOST, UnifiedEventType.HOST_LOCKED);
+        registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.LOCKED_HOST, UnifiedEventType.HOST_LOCK_REQUESTED);
+        registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.COMPLETED_LOCK, UnifiedEventType.HOST_LOCKED);
+        registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.FAILED_LOCK, UnifiedEventType.HOST_LOCK_FAILED);
         registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.UNLOCKED_HOST, UnifiedEventType.HOST_UNLOCKED);
+        registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.FAILED_UNLOCK, UnifiedEventType.HOST_UNLOCK_FAILED);
         registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.WIPED_HOST, UnifiedEventType.HOST_WIPE_REQUESTED);
         registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.COMPLETED_WIPE, UnifiedEventType.HOST_WIPED);
         registerMapping(IntegratedToolType.FLEET, SourceEventTypes.Fleet.FAILED_WIPE, UnifiedEventType.HOST_WIPE_FAILED);

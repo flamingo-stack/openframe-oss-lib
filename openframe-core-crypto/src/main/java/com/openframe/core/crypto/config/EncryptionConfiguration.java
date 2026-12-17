@@ -3,12 +3,15 @@ package com.openframe.core.crypto.config;
 import com.google.crypto.tink.KmsClient;
 import com.google.crypto.tink.integration.gcpkms.GcpKmsClient;
 import com.openframe.core.crypto.kms.FakeKmsClient;
+import com.openframe.core.crypto.service.DekWrapper;
 import com.openframe.core.crypto.service.EncryptionService;
+import com.openframe.core.crypto.service.GcpDekWrapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.util.StringUtils;
 
 import java.security.GeneralSecurityException;
@@ -65,6 +68,12 @@ public class EncryptionConfiguration {
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("Invalid security.encryption settings: " + e.getMessage(), e);
         }
+    }
+
+    @Bean
+    @Lazy
+    public DekWrapper dekWrapper(@Value("${security.encryption.fake-kms.enabled:false}") boolean fakeKms) {
+        return fakeKms ? new FakeKmsClient() : GcpDekWrapper.withDefaultCredentials();
     }
 
     private static KmsClient fakeKms() {

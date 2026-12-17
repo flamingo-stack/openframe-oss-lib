@@ -32,6 +32,7 @@ import {
 import { formatDeviceDateTime } from './device-last-online';
 import { DeviceLastSeenCell } from './device-last-seen-cell';
 import { DeviceLifecycleTag } from './device-lifecycle-tag';
+import { DeviceMdmIcon, showsDeviceMdmMark } from './device-mdm-icon';
 import { getDeviceName } from './device-name';
 import { DeviceOutdatedIcon } from './device-outdated-icon';
 import { useDeviceStatusDisplay } from './device-status-display';
@@ -185,8 +186,9 @@ const DEVICE_COLUMN_SIZE = { lifecycle: 380, legacy: 280 } as const;
 
 /**
  * What follows a device's name in the lifecycle display (Figma 5262-160005): its lifecycle `tag` unless it is managed
- * (most devices are, and need no word), with the PENDING tag's hint, then the outdated-agent `mark`. Either is null when
- * it does not show; a row still being read has no status, so it draws neither.
+ * (most devices are, and need no word), with the PENDING tag's hint, then its `mark`: the MDM mark of a lock or a wipe
+ * (Figma 5582-182531, 5994-231820), then the outdated-agent mark. Either is null when it does not show; a row still
+ * being read has no status, so it draws neither.
  *
  * On a short line the name gives way first, down to its floor; then the tag does, cutting its own label (its full
  * label in its tooltip), so it never spills over the mark (`DATA_TABLE_CELL_HUG_TAG_CLASS`). The mark never shrinks.
@@ -203,6 +205,12 @@ function deviceNameStatus(device: DeviceRow): { tag: ReactNode; mark: ReactNode 
     />
   ) : null;
   const hint = hasTag ? devicePendingHint(device.status, 'lifecycle') : null;
+  const mdmMark = showsDeviceMdmMark(device.mdmStatus) ? (
+    <DeviceMdmIcon mdmStatus={device.mdmStatus} deviceName={getDeviceName(device)} />
+  ) : null;
+  const outdatedMark = showsOutdatedAgentMark(device.clientOutdated, device.status) ? (
+    <DeviceOutdatedIcon clientOutdated={device.clientOutdated} status={device.status} />
+  ) : null;
   return {
     tag:
       tagElement && hint ? (
@@ -212,16 +220,22 @@ function deviceNameStatus(device: DeviceRow): { tag: ReactNode; mark: ReactNode 
       ) : (
         tagElement
       ),
-    mark: showsOutdatedAgentMark(device.clientOutdated, device.status) ? (
-      <DeviceOutdatedIcon clientOutdated={device.clientOutdated} status={device.status} />
-    ) : null,
+    mark:
+      mdmMark && outdatedMark ? (
+        <span className="flex items-center gap-[var(--spacing-system-xxs)]">
+          {mdmMark}
+          {outdatedMark}
+        </span>
+      ) : (
+        (mdmMark ?? outdatedMark)
+      ),
   };
 }
 
 /**
  * The table's DEVICE cell: the connectivity icon (the type tile in the legacy display), the name, the unread mark. In
- * the lifecycle display the name's tag and outdated mark follow it on its line (`deviceNameStatus`), by the grid cell's
- * rule (`DataTable.Cell` `hugText`): the name gives way first, down to its floor, then the tag.
+ * the lifecycle display the name's tag and marks follow it on its line (`deviceNameStatus`), by the grid cell's rule
+ * (`DataTable.Cell` `hugText`): the name gives way first, down to its floor, then the tag.
  */
 function DeviceNameTableCell({ device }: { device: DeviceRow }) {
   const legacy = useDeviceStatusDisplay() === 'legacy';
@@ -275,11 +289,11 @@ function DeviceTypeGridIcon({ type }: { type: string | null | undefined }) {
 
 /**
  * The device's connectivity icon (its type icon in the legacy display), its name, and its unread mark at the end. In
- * the lifecycle display the name's tag and outdated mark follow it (`deviceNameStatus`), right after the name: the name
- * gives way first, down to its floor, then the tag; the mark and the unread mark never do.
+ * the lifecycle display the name's tag and marks follow it (`deviceNameStatus`), right after the name: the name gives
+ * way first, down to its floor, then the tag; the marks and the unread mark never do.
  * `unreadMark={false}` leaves the mark out: a list a device is picked from (`DeviceSelector`) is not where its
- * notifications are read. `statusAdornments={false}` leaves the tag and the outdated mark out: a list with a status
- * column of its own (`DeviceSelector`) would show the tag twice.
+ * notifications are read. `statusAdornments={false}` leaves the tag and the marks out: a list with a status column of
+ * its own (`DeviceSelector`) would show the tag twice.
  */
 export function DeviceNameGridCell({
   device,

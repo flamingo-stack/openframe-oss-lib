@@ -13,8 +13,8 @@ use crate::config::update_config::{
     FALLBACK_PUBLISH_MAX_RETRY_DELAY_MS, RECONNECTION_DELAY_MS,
 };
 use crate::models::{
-    requires_stream_ack, ExecutionAck, ExecutionMessage, ExecutionRequest, RmmResult,
-    EXECUTION_ACK_KIND,
+    requires_stream_ack, ExecutionAck, ExecutionMessage, ExecutionRequest, FailureReason,
+    RmmResult, EXECUTION_ACK_KIND,
 };
 use crate::services::execution_service::ExecutionService;
 use crate::services::nats_connection_manager::NatsConnectionManager;
@@ -394,6 +394,7 @@ fn log_finished(execution_id: &str, schedule_id: &str, script_id: &str, result: 
         script_id = %script_id,
         exit_code = result.exit_code,
         timed_out = result.timed_out,
+        failure_reason = result.failure_reason.map_or("-", FailureReason::as_str),
         execution_time_ms = result.execution_time_ms,
         "Execution finished"
     );
@@ -414,3 +415,7 @@ where
 #[cfg(test)]
 #[path = "execution_listener_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "execution_integration_tests.rs"]
+mod integration_tests;

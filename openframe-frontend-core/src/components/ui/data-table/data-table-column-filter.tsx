@@ -3,7 +3,7 @@
 import type { Column, Table } from '@tanstack/react-table';
 import { useCallback, useMemo } from 'react';
 import { cn } from '../../../utils/cn';
-import { FiltersDropdown, type FilterSection } from '../../features';
+import { FiltersDropdown, type FilterSearch, type FilterSection } from '../../features';
 import { Filter02Icon } from '../../icons-v2-generated';
 import {
   type DataTableFilterOption,
@@ -27,6 +27,23 @@ export interface DataTableColumnFilterStore {
   id: string;
 }
 
+/**
+ * How the dropdown reads, searches and picks the column's own options: the `meta.filter` fields that say so, as they
+ * are. None set, the dropdown is the one it always was.
+ */
+export interface DataTableColumnFilterPanel {
+  /** The options are read when the dropdown opens: see `meta.filter.loadOnOpen`. */
+  loadOnOpen?: boolean;
+  /** With `loadOnOpen`, the options are in flight: see `meta.filter.loading`. */
+  loading?: boolean;
+  /** The dropdown opened or closed: see `meta.filter.onOpenChange`. */
+  onOpenChange?: (open: boolean) => void;
+  /** A search field above the column's own options: see `meta.filter.search`. */
+  search?: FilterSearch;
+  /** The column's own options hold one pick: see `meta.filter.single`. */
+  single?: boolean;
+}
+
 export interface DataTableColumnFilterProps {
   column: Column<unknown, unknown>;
   /**
@@ -44,6 +61,8 @@ export interface DataTableColumnFilterProps {
   align?: 'left' | 'center' | 'right';
   /** Options are still loading — see `meta.filter.pending`. */
   pending?: boolean;
+  /** Read on opening, loading, the open callback, the search, the single pick: see `DataTableColumnFilterPanel`. */
+  panel?: DataTableColumnFilterPanel;
   /**
    * The trigger's look. `grid` is the grid layout's header cell: the label stays on one line and stays grey on hover
    * (the cell's fill is what changes), and an applied filter turns the label primary and the glyph accent.
@@ -62,8 +81,11 @@ export function DataTableColumnFilter({
   label,
   align = 'left',
   pending = false,
+  panel,
   variant = 'cards',
 }: DataTableColumnFilterProps) {
+  // Field by field: a host that rebuilds its `meta.filter` every render rebuilds no sections.
+  const { loadOnOpen = false, loading = false, onOpenChange, search, single = false } = panel ?? {};
   // A filter stored under another key than the column's id is read and written through the table, under that key
   // alone; one under the column's id through the column's own API, as always.
   const key = storedAs?.id ?? column.id;
@@ -86,19 +108,34 @@ export function DataTableColumnFilter({
   // groups' picks, so ticking one of them (Outdated, with no outdated device) can leave the own group empty while the
   // tick stays to be taken back. What is picked in a group left out stays picked: the dropdown applies every key of
   // `currentFilters`, shown or not.
-  const sections = useMemo<FilterSection[]>(
-    () =>
-      [{ id: key, title, options }, ...(extraSections ?? [])]
-        .filter(section => section.options.length > 0)
-        .map(section => ({
-          id: section.id,
-          title: section.title,
-          type: 'checkbox' as const,
-          options: section.options,
-          allowSelectAll: true,
-        })),
-    [key, title, options, extraSections],
-  );
+  //
+  // A column whose options are read on opening (`loadOnOpen`) keeps its own group however few it has: the dropdown
+  // opens onto its loading rows, then its options, or the line that says there are none. The search, the loading
+  // rows and the open callback are the own group's: the extra sections are the host's, drawn as given.
+  const sections = useMemo<FilterSection[]>(() => {
+    const own: FilterSection = {
+      id: key,
+      title,
+      type: single ? 'radio' : 'checkbox',
+      options,
+      allowSelectAll: !single,
+      ...(loadOnOpen && { loadOnOpen: true, loading }),
+      ...(search && { search }),
+    };
+    return [own, ...(extraSections ?? [])]
+      .filter(section => section.options.length > 0 || (section === own && loadOnOpen))
+      .map(section =>
+        section === own
+          ? own
+          : {
+              id: section.id,
+              title: section.title,
+              type: 'checkbox' as const,
+              options: section.options,
+              allowSelectAll: true,
+            },
+      );
+  }, [key, title, options, extraSections, loadOnOpen, loading, search, single]);
 
   const currentFilters = useMemo(() => {
     if (extraIds.length === 0) return { [key]: currentValue ?? EMPTY_ARRAY };
@@ -121,7 +158,8 @@ export function DataTableColumnFilter({
     setValue(undefined);
   }, [setValue]);
 
-  // Nothing to choose from. Two ways to get here, and they look different:
+  // Nothing to choose from. Two ways to get here, and they look different (a column with `loadOnOpen` never gets
+  // here: its own group is always drawn, so its funnel always opens):
   //
   //  - `pending`: the options are in flight. The funnel is drawn but inert, so
   //    it does not appear out of nowhere when the query answers — the state a
@@ -134,15 +172,13 @@ export function DataTableColumnFilter({
   const isEmpty = sections.length === 0;
 
   const applied = activeCount > 0;
-  const gridTrigger = (
-    <div
-      className={cn(
-        'flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)]',
-        alignJustify(align),
-        isEmpty ? 'cursor-default' : 'cursor-pointer',
-      )}
-      aria-label={isEmpty ? undefined : `Filter by ${title}`}
-    >
+  const gridBox = cn(
+    'flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)]',
+    alignJustify(align),
+    isEmpty ? 'cursor-default' : 'cursor-pointer',
+  );
+  const gridContent = (
+    <>
       <span className={cn('whitespace-nowrap text-h5', applied ? 'text-ods-text-primary' : 'text-ods-text-secondary')}>
         {label}
       </span>
@@ -150,26 +186,22 @@ export function DataTableColumnFilter({
         // The same glyph as the card header's funnel; applied, it takes the accent.
         <Filter02Icon className={cn('h-4 w-4 shrink-0', applied ? 'text-ods-accent' : 'text-ods-text-secondary')} />
       )}
-    </div>
+    </>
   );
 
-  const cardsTrigger = (
-    <div
-      className={cn(
-        // Fixed 48px per design, same as the plain header cell next to it —
-        // NOT padding around the label. The two were drifting: 12px+20px+12px
-        // came out 44px here while the sibling was pinned to 48, so in a
-        // header mixing filterable and plain columns the labels sat on
-        // different centre lines and the filter's hit area was 4px short of
-        // the row it belongs to.
-        'group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200',
-        alignJustify(align),
-        isEmpty ? 'cursor-default' : 'cursor-pointer',
-      )}
-      // Only a real control announces itself as one. With no options this box
-      // is the plain header label the non-filterable columns beside it render.
-      aria-label={isEmpty ? undefined : `Filter by ${title}`}
-    >
+  const cardsBox = cn(
+    // Fixed 48px per design, same as the plain header cell next to it —
+    // NOT padding around the label. The two were drifting: 12px+20px+12px
+    // came out 44px here while the sibling was pinned to 48, so in a
+    // header mixing filterable and plain columns the labels sat on
+    // different centre lines and the filter's hit area was 4px short of
+    // the row it belongs to.
+    'group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200',
+    alignJustify(align),
+    isEmpty ? 'cursor-default' : 'cursor-pointer',
+  );
+  const cardsContent = (
+    <>
       <span
         className={cn(
           'whitespace-nowrap text-ods-text-secondary transition-colors duration-200 text-h5',
@@ -191,21 +223,41 @@ export function DataTableColumnFilter({
           )}
         />
       )}
-    </div>
+    </>
   );
 
-  const trigger = variant === 'grid' ? gridTrigger : cardsTrigger;
+  const box = variant === 'grid' ? gridBox : cardsBox;
+  const content = variant === 'grid' ? gridContent : cardsContent;
 
   // Same box, no dropdown: opening onto an empty list would be a worse answer
-  // than not opening at all.
+  // than not opening at all. Only a real control announces itself as one: with
+  // no options this box is the plain header label the non-filterable columns
+  // beside it render, with no tab stop.
   if (isEmpty) {
-    return <div className="block w-full">{trigger}</div>;
+    return (
+      <div className="block w-full">
+        <div className={box}>{content}</div>
+      </div>
+    );
   }
 
   return (
     <FiltersDropdown
       className="!block w-full"
-      triggerElement={trigger}
+      triggerElement={
+        // A real button, as the date header beside it is: Tab reaches it, Enter and Space open it (CU-17tkuw69x1n).
+        // The ring is inset: the grid's header cell clips what is drawn outside it.
+        <button
+          type="button"
+          className={cn(
+            box,
+            'outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ods-accent',
+          )}
+          aria-label={`Filter by ${title}`}
+        >
+          {content}
+        </button>
+      }
       sections={sections}
       currentFilters={currentFilters}
       onApply={handleApply}
@@ -214,6 +266,7 @@ export function DataTableColumnFilter({
       dropdownClassName="min-w-60"
       // The grid header is its own clipping viewport: the panel must leave it.
       floating={variant === 'grid'}
+      onOpenChange={onOpenChange}
     />
   );
 }

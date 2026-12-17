@@ -34,6 +34,7 @@ import static java.util.stream.Collectors.toSet;
 public class ScriptDeliveryRetryService {
 
     private static final String DELIVERY_FAILED_ERROR_FORMAT = "Agent could not receive the script after %d delivery attempt(s)";
+    private static final String NOT_ACKNOWLEDGED_ERROR_FORMAT = "Agent did not confirm it received the script within %d seconds";
     private static final String OFFLINE_ERROR_MESSAGE = "Target device is offline; script delivery skipped";
     private static final String RECONNECT_WINDOW_ERROR_MESSAGE = "Target device did not come online within the reconnect window";
     private static final String CANCELLED_ERROR_MESSAGE = "Script delivery was cancelled before the agent received it";
@@ -139,9 +140,10 @@ public class ScriptDeliveryRetryService {
             return failOfflineDelivery(delivery, leaves, now);
         }
         return retryStore.get(delivery.executionId(), delivery.machineId())
-                .filter(state -> state.retryCount() < retrySize)
-                .map(state -> retryDelivery(delivery, state))
-                .orElseGet(() -> failExhaustedDelivery(delivery, leaves, now));
+                .map(state -> state.retryCount() < retrySize
+                        ? retryDelivery(delivery, state)
+                        : failExhaustedDelivery(delivery, leaves, now))
+                .orElseGet(() -> failUnacknowledgedDelivery(delivery, leaves, now));
     }
 
     private Map<DeliveryKey, List<ScriptExecution>> findStuckQueuedByDelivery(Instant now) {
@@ -167,6 +169,13 @@ public class ScriptDeliveryRetryService {
                 delivery.executionId(), delivery.machineId(), leaves.size());
         watchdogMetrics.recordDeliveryFailedExhausted(leaves);
         return failDelivery(delivery, leaves, now, DELIVERY_FAILED_ERROR_FORMAT.formatted(retrySize));
+    }
+
+    private List<ScriptExecution> failUnacknowledgedDelivery(DeliveryKey delivery, List<ScriptExecution> leaves, Instant now) {
+        log.warn("QUEUED delivery not acknowledged: executionId={} machineId={} — {} leaf(s) FAILED (no retry state)",
+                delivery.executionId(), delivery.machineId(), leaves.size());
+        watchdogMetrics.recordDeliveryFailedExhausted(leaves);
+        return failDelivery(delivery, leaves, now, NOT_ACKNOWLEDGED_ERROR_FORMAT.formatted(queuedThresholdSeconds));
     }
 
     private List<ScriptExecution> failOfflineDelivery(DeliveryKey delivery, List<ScriptExecution> leaves, Instant now) {

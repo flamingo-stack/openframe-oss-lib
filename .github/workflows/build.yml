@@ -179,6 +179,44 @@ jobs:
           npm exec --no -- pkg-pr-new publish --no-compact --no-template --comment=off --json pkg-pr-new.json "$PACKAGE_TARBALL"
           jq -r '.packages[0].url' pkg-pr-new.json >> "$GITHUB_STEP_SUMMARY"
 
+  # Stories are outside the package tsconfig, so type-check and lint never read them; only a Storybook build catches
+  # a story that imports a removed export. A job of its own: runs beside build-node and never holds back its preview.
+  build-storybook:
+    name: Build Storybook (openframe-frontend-core)
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: github.event_name != 'push' && fromJSON(needs.changes.outputs.changes || '{}')['openframe-frontend-core'] == 'true'
+    # npm's defaults allow 970s of silence per hung registry socket; these bound it to 115s
+    env:
+      NPM_CONFIG_FETCH_TIMEOUT: 30000
+      NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: 15000
+      NPM_CONFIG_LOGLEVEL: http
+    defaults:
+      run:
+        shell: bash
+        working-directory: openframe-frontend-core
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: openframe-frontend-core/package-lock.json
+
+      - name: Upgrade npm
+        run: npm install -g npm@11.9.0
+
+      - name: Install Dependencies
+        run: npm ci
+
+      # The build is the check; storybook-static is not uploaded.
+      - name: Build Storybook
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: npm run build-storybook
+
   build-rust:
     name: "Build Rust (${{ matrix.os }})"
     needs: changes
@@ -228,7 +266,7 @@ jobs:
               dir="nats-server-$NATS_SERVER_VERSION-windows-amd64"
               curl -fsSLo "$dir.zip" "$base/$dir.zip"
               echo "98657bf4d5a9ce44168c019ba6894cda8e22e6adc8798edc05c168db7262de29  $dir.zip" | sha256sum -c -
-              unzip -q "$dir.zip"
+              pwsh -NoProfile -Command "Expand-Archive -Path '$dir.zip' -DestinationPath ."
               ;;
           esac
           echo "$RUNNER_TEMP/$dir" >> "$GITHUB_PATH"

@@ -10,8 +10,8 @@ use crate::models::{
     PackageUpdateStatusMessage, UpdateSource, UpdateStatus, Waiting,
 };
 use crate::services::nats_message_publisher::NatsMessagePublisher;
-use crate::services::package_manager::status_outbox::StatusOutbox;
 use crate::services::result_store::ResultStore;
+use crate::services::status_outbox::StatusOutbox;
 
 const OUTBOX_KIND: &str = "package-update-status";
 
@@ -71,7 +71,7 @@ impl StatusReporter {
                     Ok(bytes) => {
                         outbox
                             .publish(OUTBOX_KIND, subject, &event.event_id, bytes)
-                            .await
+                            .await;
                     }
                     Err(e) => error!("Cannot serialize a package update status event: {:#}", e),
                 }

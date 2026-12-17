@@ -47,9 +47,10 @@ class DeviceOsReportFacadeTest {
     @Mock private DeviceOsStateService deviceOsStateService;
     @Mock private OsUpdateService osUpdateService;
     @Mock private DeviceOsPendingUpdateService deviceOsPendingUpdateService;
-    @Mock private OsUpdateDeviceService osUpdateDeviceService;
+    @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
+    @Mock private OsUpdateStabilityService osUpdateStabilityService;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
 
     @InjectMocks private DeviceOsReportFacade facade;
@@ -87,7 +88,7 @@ class DeviceOsReportFacadeTest {
                 .thenReturn(storedPendingUpdates);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
         InOrder inOrder = inOrder(deviceOsStateService, osUpdateService, deviceOsPendingUpdateService,
-                osUpdateDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+                osUpdateOnDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
 
         // execution
         facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
@@ -96,10 +97,43 @@ class DeviceOsReportFacadeTest {
         inOrder.verify(deviceOsStateService).saveIfNotOlder(deviceOsState);
         inOrder.verify(osUpdateService).saveReported(osUpdates);
         inOrder.verify(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates, historyEntries);
-        inOrder.verify(osUpdateDeviceService).replaceOsUpdateDevices(
+        inOrder.verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(
                 machine, deviceOsState, storedPendingUpdates, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryLogService).logNewEntries(newHistoryEntries);
+    }
+
+    @Test
+    void applyReport_readableReport_stabilityRefreshedAfterTheHistoryIsSaved() {
+        // setup
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        InOrder inOrder = inOrder(deviceOsUpdateHistoryService, osUpdateStabilityService);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
+        inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+    }
+
+    @Test
+    void applyReport_stabilityRefreshBreaks_reportStillAppliedAndFailureCounted() {
+        // setup
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        IllegalStateException stabilityFailure = new IllegalStateException("mongo down");
+        doThrow(stabilityFailure).when(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+
+        // execution
+        DeviceOsReportOutcome outcome = facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
+        verify(deviceOsReportMetrics).recordStabilityFailed(stabilityFailure);
     }
 
     @Test
@@ -128,7 +162,7 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         verify(deviceOsStateService).saveIfNotOlder(deviceOsState);
-        verifyNoInteractions(osUpdateService, deviceOsPendingUpdateService, osUpdateDeviceService,
+        verifyNoInteractions(osUpdateService, deviceOsPendingUpdateService, osUpdateOnDeviceService,
                 deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
     }
 
@@ -163,7 +197,7 @@ class DeviceOsReportFacadeTest {
         facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
 
         // verifications
-        verify(osUpdateDeviceService).replaceOsUpdateDevices(
+        verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(
                 machine, deviceOsState, storedPendingUpdates, historyEntries);
     }
 
@@ -177,7 +211,7 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         verifyNoInteractions(deviceOsReportParser, deviceOsStateService, osUpdateService,
-                deviceOsPendingUpdateService, osUpdateDeviceService, deviceOsUpdateHistoryService,
+                deviceOsPendingUpdateService, osUpdateOnDeviceService, deviceOsUpdateHistoryService,
                 deviceOsUpdateHistoryLogService);
     }
 
@@ -193,7 +227,7 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         verifyNoInteractions(deviceOsReportParser, deviceOsStateService, osUpdateService,
-                deviceOsPendingUpdateService, osUpdateDeviceService, deviceOsUpdateHistoryService,
+                deviceOsPendingUpdateService, osUpdateOnDeviceService, deviceOsUpdateHistoryService,
                 deviceOsUpdateHistoryLogService);
     }
 
@@ -227,7 +261,7 @@ class DeviceOsReportFacadeTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo("OS report is empty");
         verifyNoInteractions(deviceOsStateService, osUpdateService, deviceOsPendingUpdateService,
-                osUpdateDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+                osUpdateOnDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
     }
 
     @Test
@@ -245,7 +279,7 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("mongo is down");
-        verifyNoInteractions(osUpdateDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+        verifyNoInteractions(osUpdateOnDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
     }
 
     @Test
@@ -256,7 +290,7 @@ class DeviceOsReportFacadeTest {
         when(deviceOsPendingUpdateService.replacePendingUpdates(machine, pendingUpdates, historyEntries))
                 .thenReturn(storedPendingUpdates);
         IllegalStateException mongoDown = new IllegalStateException("mongo is down");
-        doThrow(mongoDown).when(osUpdateDeviceService).replaceOsUpdateDevices(
+        doThrow(mongoDown).when(osUpdateOnDeviceService).replaceOsUpdateOnDevices(
                 machine, deviceOsState, storedPendingUpdates, historyEntries);
 
         // execution

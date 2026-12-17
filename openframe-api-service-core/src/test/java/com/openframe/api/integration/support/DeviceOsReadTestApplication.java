@@ -10,29 +10,37 @@ import com.openframe.api.dataloader.MachineDataLoader;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
 import com.openframe.api.service.TagService;
 import com.openframe.api.service.device.DeviceFilterService;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.device.MachinePackageManagerService;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.audit.AuditRecorder;
-import com.openframe.data.service.ToolOsSupportService;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.TenantIsolationAutoConfiguration;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.ToolOsSupportService;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
-import com.openframe.publishing.transaction.MongoTransactionRunner;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.track.DeliveryTracker;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
+import com.openframe.publishing.transaction.MongoTransactionRunner;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.Mockito;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -79,6 +87,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         includeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = OsUpdateComponentFilter.class))
 @Import({
         DeviceDataFetcher.class,
+        WindowsMdmProfilesFlag.class,
         MachineDataLoader.class,
         DeviceService.class,
         CursorPageAssembler.class,
@@ -109,6 +118,16 @@ public class DeviceOsReadTestApplication {
         Mockito.when(scheduleMutationTransaction.run(Mockito.any())).thenAnswer(invocation ->
                 invocation.<MongoTransactionRunner.Transaction<Object>>getArgument(0).execute());
         return scheduleMutationTransaction;
+    }
+
+    @Bean
+    WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator() {
+        return Mockito.mock(WindowsProfileTicketRuleValidator.class);
+    }
+
+    @Bean
+    MachinePackageManagerService machinePackageManagerService() {
+        return Mockito.mock(MachinePackageManagerService.class);
     }
 
     @Bean
@@ -185,5 +204,26 @@ public class DeviceOsReadTestApplication {
     @Bean
     NotificationRecipientResolver notificationRecipientResolver() {
         return Mockito.mock(NotificationRecipientResolver.class);
+    }
+
+    @Bean
+    MeterRegistry meterRegistry() {
+        return new SimpleMeterRegistry();
+    }
+
+    // The restart prompt service of the policy assigner sends nothing in these tests: no device has a prompt
+    @Bean
+    DeliveryRouter deliveryRouter() {
+        return Mockito.mock(DeliveryRouter.class);
+    }
+
+    @Bean
+    DeliveryDispatcher deliveryDispatcher() {
+        return Mockito.mock(DeliveryDispatcher.class);
+    }
+
+    @Bean
+    DeliveryTracker deliveryTracker() {
+        return Mockito.mock(DeliveryTracker.class);
     }
 }

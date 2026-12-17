@@ -16,6 +16,7 @@ export * from './categories-cart';
 export * from './category-card';
 export * from './comment-card';
 export * from './comment-composer';
+export * from './comment-markdown';
 export * from './comment-thread';
 export * from './content-loading-container';
 export * from './empty-state';
@@ -85,6 +86,9 @@ export * from './shared/doc-search';
 
 // Product Release components
 export * from './shared/product-release';
+export * from './shared/fix-disruption';
+export * from './shared/security-story';
+export * from './shared/urgency';
 
 // Dev-center shared components (Roadmap / Delivery / DevSectionView chrome)
 export * from './shared/dev-section';

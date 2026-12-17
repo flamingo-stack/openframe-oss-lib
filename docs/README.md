@@ -116,7 +116,6 @@ Reference docs are generated from the source code and live under `./reference/ar
   - [Software Matching Helpers](./reference/architecture/data-mongo-sync/software-matching-helpers/software-matching-helpers.md), [Software Matching Service](./reference/architecture/data-mongo-sync/software-matching-service/software-matching-service.md)
   - [Software Repository](./reference/architecture/data-mongo-sync/software-repository/software-repository.md)
   - [Tenant Repository](./reference/architecture/data-mongo-sync/tenant-repository/tenant-repository.md)
-  - [Ticket Repository](./reference/architecture/data-mongo-sync/ticket-repository/ticket-repository.md)
   - [Timetracking Repository](./reference/architecture/data-mongo-sync/timetracking-repository/timetracking-repository.md)
   - [Tool Repository](./reference/architecture/data-mongo-sync/tool-repository/tool-repository.md)
   - [User Repository](./reference/architecture/data-mongo-sync/user-repository/user-repository.md), [Invitation Query Repository](./reference/architecture/data-mongo-sync/user-repository/invitation-query-repository.md), [User Publication](./reference/architecture/data-mongo-sync/user-repository/user-publication.md), [User Query Repository](./reference/architecture/data-mongo-sync/user-repository/user-query-repository.md)

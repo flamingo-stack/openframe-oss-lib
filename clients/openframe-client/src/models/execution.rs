@@ -156,9 +156,31 @@ pub struct RmmResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_reason: Option<FailureReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub script_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schedule_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum FailureReason {
+    AgentTimedOut,
+    NoUserSession,
+    CouldNotLaunch,
+    Interrupted,
+}
+
+impl FailureReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AgentTimedOut => "AGENT_TIMED_OUT",
+            Self::NoUserSession => "NO_USER_SESSION",
+            Self::CouldNotLaunch => "COULD_NOT_LAUNCH",
+            Self::Interrupted => "INTERRUPTED",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -171,12 +193,18 @@ pub struct ExecutionAck {
 }
 
 pub const EXECUTION_ACK_KIND: &str = "execution.acknowledge";
+pub const INSTALLED_AGENT_KIND: &str = "installed-agent";
 
 pub fn requires_stream_ack(subject: &str) -> bool {
     subject.ends_with(EXECUTION_ACK_KIND)
         || subject.ends_with(super::DELIVERY_RESULT_KIND)
         || subject.ends_with(super::PACKAGE_UPDATE_STATUS_KIND)
         || subject.ends_with(super::PACKAGE_ADOPT_STATUS_KIND)
+        || subject.ends_with(super::OS_UPDATE_INSTALL_RESULT_KIND)
+        || subject.ends_with(super::OS_UPDATE_RESTART_STATUS_KIND)
+        || subject.ends_with(INSTALLED_AGENT_KIND)
+        || subject.ends_with(super::HOSTNAME_KIND)
+        || subject.ends_with(super::OS_INFO_KIND)
 }
 
 pub struct ExecutionRequest<'a> {

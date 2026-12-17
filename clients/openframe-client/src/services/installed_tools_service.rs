@@ -24,7 +24,10 @@ impl InstalledToolsService {
         })
     }
 
-    pub async fn save(&self, tool: InstalledTool) -> Result<()> {
+    pub async fn save(&self, mut tool: InstalledTool) -> Result<()> {
+        if tool.state == ToolRecordState::Installed {
+            settle_install(&mut tool);
+        }
         let _guard = self.writer.lock().await;
         let mut tools = self.get_all().await?;
 
@@ -41,15 +44,58 @@ impl InstalledToolsService {
     }
 
     pub async fn set_state(&self, tool_agent_id: &str, state: ToolRecordState) -> Result<bool> {
+        self.modify(tool_agent_id, |tool| {
+            if state == ToolRecordState::Installed {
+                settle_install(tool);
+            }
+            tool.state = state;
+        })
+        .await
+    }
+
+    /// Marks the record Installing with the install message ToolInstallRetryService replays if the install never finishes.
+    pub async fn mark_installing(
+        &self,
+        tool_agent_id: &str,
+        pending_install: Option<serde_json::Value>,
+    ) -> Result<bool> {
+        self.modify(tool_agent_id, |tool| {
+            tool.state = ToolRecordState::Installing;
+            tool.pending_install = pending_install;
+        })
+        .await
+    }
+
+    /// Marks the record Installing with `message` as a full reinstall, for ToolInstallRetryService to replay.
+    pub async fn mark_reinstall(
+        &self,
+        tool_agent_id: &str,
+        mut message: serde_json::Value,
+    ) -> Result<bool> {
+        if let Some(message) = message.as_object_mut() {
+            message.insert("reinstall".to_string(), serde_json::Value::Bool(true));
+        }
+        self.mark_installing(tool_agent_id, Some(message)).await
+    }
+
+    pub async fn clear_pending_install(&self, tool_agent_id: &str) -> Result<bool> {
+        self.modify(tool_agent_id, |tool| tool.pending_install = None)
+            .await
+    }
+
+    async fn modify(
+        &self,
+        tool_agent_id: &str,
+        change: impl FnOnce(&mut InstalledTool),
+    ) -> Result<bool> {
         let _guard = self.writer.lock().await;
         let mut tools = self.get_all().await?;
-        if let Some(existing) = tools.iter_mut().find(|t| t.tool_agent_id == tool_agent_id) {
-            existing.state = state;
-            self.persist(&tools).await?;
-            Ok(true)
-        } else {
-            Ok(false)
-        }
+        let Some(existing) = tools.iter_mut().find(|t| t.tool_agent_id == tool_agent_id) else {
+            return Ok(false);
+        };
+        change(existing);
+        self.persist(&tools).await?;
+        Ok(true)
     }
 
     pub async fn get_by_tool_agent_id(&self, tool_id: &str) -> Result<Option<InstalledTool>> {
@@ -82,6 +128,13 @@ impl InstalledToolsService {
 
         atomic_write(&self.file_path, json)
             .with_context(|| format!("Failed to write tools file: {:?}", self.file_path))
+    }
+}
+
+/// An Installed record keeps its install message, but never as a reinstall: a later replay must repair, not wipe.
+fn settle_install(tool: &mut InstalledTool) {
+    if let Some(serde_json::Value::Object(message)) = tool.pending_install.as_mut() {
+        message.insert("reinstall".to_string(), serde_json::Value::Bool(false));
     }
 }
 

@@ -49,6 +49,12 @@
       "require": "./dist/build/next-styles.cjs",
       "default": "./dist/build/next-styles.cjs"
     },
+    "./next-styles/postcss": {
+      "types": "./dist/build/next-styles-postcss.d.ts",
+      "import": "./dist/build/next-styles-postcss.cjs",
+      "require": "./dist/build/next-styles-postcss.cjs",
+      "default": "./dist/build/next-styles-postcss.cjs"
+    },
     "./route-styles": {
       "types": "./dist/build/route-styles.d.ts",
       "import": "./dist/build/route-styles-server.mjs",
@@ -292,6 +298,12 @@
       "require": "./dist/utils/form-rescue.cjs",
       "default": "./dist/utils/form-rescue.js"
     },
+    "./utils/comment-limits": {
+      "types": "./dist/utils/comment-limits.d.ts",
+      "import": "./dist/utils/comment-limits.js",
+      "require": "./dist/utils/comment-limits.cjs",
+      "default": "./dist/utils/comment-limits.js"
+    },
     "./utils/contact-fields": {
       "types": "./dist/utils/contact-fields.d.ts",
       "import": "./dist/utils/contact-fields.js",
@@ -419,6 +431,7 @@
     "./eslint-config": "./eslint-config/index.js",
     "./eslint-config/base": "./eslint-config/base.js",
     "./eslint-config/image-sizes": "./eslint-config/image-sizes.js",
+    "./eslint-config/clipboard": "./eslint-config/clipboard.js",
     "./eslint-config/dead-classes": "./eslint-config/dead-classes.js",
     "./eslint-config/next": "./eslint-config/next.js",
     "./eslint-config/react": "./eslint-config/react.js",
@@ -558,7 +571,7 @@
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-newline-to-break": "^2.0.0",
     "mdast-util-to-hast": "^13.2.1",
-    "mermaid": "^11.14.0",
+    "mermaid": "^12.4.1",
     "micromark-extension-gfm": "^3.0.0",
     "nats.ws": "^1.30.3",
     "next-themes": "^0.2.1",
@@ -614,7 +627,7 @@
     "react-dom": "^19.2.3",
     "storybook": "^10.1.11",
     "tailwindcss": "^3.4.19",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "vite": "^7.3.1",
     "vitest": "^4.0.16",
@@ -636,6 +649,9 @@
   },
   "overrides": {
     "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "^14.0.7"
+    },
+    "@svgr/cli": {
       "glob": "^14.0.7"
     },
     "nodemon": {

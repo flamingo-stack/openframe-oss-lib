@@ -18,7 +18,7 @@ fn req(shell: ScriptShell, code: &str) -> ExecutionRequest<'_> {
 
 #[tokio::test]
 async fn maps_powershell_execution() {
-    let r = ExecutionService::new()
+    let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
         .execute(&req(ScriptShell::Powershell, "Write-Output hi"), "m")
         .await;
     assert_eq!(r.exit_code, 0, "stderr: {}", r.stderr);
@@ -28,9 +28,10 @@ async fn maps_powershell_execution() {
 
 #[tokio::test]
 async fn maps_unsupported_shell_to_error() {
-    let r = ExecutionService::new()
+    let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
         .execute(&req(ScriptShell::Python, "print('x')"), "m")
         .await;
     assert_eq!(r.exit_code, 85);
     assert!(r.error.is_some());
+    assert_eq!(r.failure_reason, Some(FailureReason::CouldNotLaunch));
 }

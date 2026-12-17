@@ -1,10 +1,12 @@
 package com.openframe.api.dto.device;
 
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.rmm.script.OsType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -28,6 +30,6 @@ public class DeviceFilterInput {
     private List<String> tagValues;
     private List<DirectorySource> directorySources;
     private List<DirectoryUserLink> userLinks;
-    private List<String> mdmStates;
-    private List<String> diskEncryptionStates;
+    private List<DeviceMdmStatus> mdmStatuses;
+    private List<DiskEncryptionState> diskEncryptionStates;
 } 

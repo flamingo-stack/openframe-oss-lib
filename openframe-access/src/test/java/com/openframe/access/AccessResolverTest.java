@@ -1,0 +1,179 @@
+package com.openframe.access;
+
+import com.openframe.data.document.access.Role;
+import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.data.document.user.User;
+import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.access.RoleRepository;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
+import com.openframe.data.repository.user.UserRepository;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.PrincipalType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AccessResolverTest {
+
+    private static final String TENANT = "tenant-a";
+
+    @Mock private UserRepository users;
+    @Mock private ApiKeyRepository apiKeys;
+    @Mock private RoleRepository roles;
+
+    private AccessResolver resolver;
+
+    @BeforeEach
+    void setUp() {
+        resolver = new AccessResolver(users, apiKeys, roles);
+    }
+
+    @Test
+    void resolveUser_isReadOnceAndThenCached() {
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        Access.WithRole first = resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        Access.WithRole second = resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+
+        assertThat(first).isEqualTo(Access.staff(BuiltInRole.ADMIN)).isSameAs(second);
+        verify(users, times(1)).findById("u-1");
+    }
+
+    @Test
+    void resolveUser_staffAndMingoAreCachedApart() {
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        Access.WithRole staff = resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        Access.WithRole mingo = resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1");
+
+        assertThat(staff.type()).isEqualTo(PrincipalType.STAFF);
+        assertThat(mingo.type()).isEqualTo(PrincipalType.MINGO);
+    }
+
+    @Test
+    void resolveUser_aPersonOfAnotherTenantOrUnknownIsRefused() {
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", "tenant-b", UserRole.ADMIN)));
+        when(users.findById("u-2")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1"))
+                .isInstanceOf(AccessRefusedException.class);
+        assertThatThrownBy(() -> resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-2"))
+                .isInstanceOf(AccessRefusedException.class);
+    }
+
+    @Test
+    void resolveUser_aDatastoreErrorIsAnOutageAndIsNotCached() {
+        when(users.findById("u-1"))
+                .thenThrow(new DataAccessResourceFailureException("mongo down"))
+                .thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        assertThatThrownBy(() -> resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1"))
+                .isInstanceOf(AccessLookupException.class)
+                .hasCauseInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1")).isEqualTo(Access.staff(BuiltInRole.ADMIN));
+    }
+
+    @Test
+    void resolveApiKey_checksTheKeyAgainstItsOwner() {
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(key("k-1", TENANT, "u-1")));
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.OWNER)));
+
+        Access.WithRole key = resolver.resolveApiKey(TENANT, "k-1");
+
+        assertThat(key.type()).isEqualTo(PrincipalType.API_KEY);
+        assertThat(key.roleId()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void resolveApiKey_aKeyOfAnotherTenantOrUnknownIsRefused() {
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(key("k-1", "tenant-b", "u-1")));
+        when(apiKeys.findById("k-2")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> resolver.resolveApiKey(TENANT, "k-1")).isInstanceOf(AccessRefusedException.class);
+        assertThatThrownBy(() -> resolver.resolveApiKey(TENANT, "k-2")).isInstanceOf(AccessRefusedException.class);
+    }
+
+    @Test
+    void evictUser_dropsThePersonAndTheTenantsKeysOnly() {
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        when(users.findById("u-2")).thenReturn(Optional.of(user("u-2", TENANT, UserRole.ADMIN)));
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(key("k-1", TENANT, "u-2")));
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-2");
+        resolver.resolveApiKey(TENANT, "k-1");
+
+        resolver.evictUser(TENANT, "u-1");
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-2");
+        resolver.resolveApiKey(TENANT, "k-1");
+
+        verify(users, times(2)).findById("u-1");
+        verify(users, times(3)).findById("u-2");
+        verify(apiKeys, times(2)).findById("k-1");
+    }
+
+    @Test
+    void evictTenant_dropsEverythingOfThatTenantOnly() {
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        when(users.findById("u-9")).thenReturn(Optional.of(user("u-9", "tenant-b", UserRole.ADMIN)));
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        resolver.resolveUser(PrincipalType.STAFF, "tenant-b", "u-9");
+
+        resolver.evictTenant(TENANT);
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        resolver.resolveUser(PrincipalType.STAFF, "tenant-b", "u-9");
+
+        verify(users, times(2)).findById("u-1");
+        verify(users, times(1)).findById("u-9");
+    }
+
+    @Test
+    void storedRolesAreReadByTenant() {
+        Role custom = Role.builder().id("r-1").tenantId(TENANT).build();
+        Role technician = Role.builder().id("r-2").tenantId(TENANT).overrides("TECHNICIAN").build();
+        when(roles.findByTenantIdAndId(TENANT, "r-1")).thenReturn(Optional.of(custom));
+        when(roles.findByTenantIdAndOverrides(TENANT, "TECHNICIAN")).thenReturn(Optional.of(technician));
+
+        assertThat(resolver.byId(TENANT, "r-1")).contains(custom);
+        assertThat(resolver.overrideOf(TENANT, "TECHNICIAN")).contains(technician);
+    }
+
+    @Test
+    void resolveApiKey_aKeyOfAnotherTenantIsRefusedEvenWithAnActiveOwnerThere() {
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(key("k-1", "tenant-b", "u-1")));
+        org.mockito.Mockito.lenient().when(users.findById("u-1"))
+                .thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        assertThatThrownBy(() -> resolver.resolveApiKey(TENANT, "k-1"))
+                .isInstanceOf(AccessRefusedException.class)
+                .hasMessageContaining("API key not found");
+    }
+
+    private static User user(String id, String tenantId, UserRole role) {
+        return User.builder().id(id).tenantId(tenantId).status(UserStatus.ACTIVE)
+                .roles(new ArrayList<>(List.of(role))).build();
+    }
+
+    private static ApiKey key(String keyId, String tenantId, String userId) {
+        ApiKey key = ApiKey.builder().keyId(keyId).tenantId(tenantId).userId(userId).build();
+        key.setEnabled(true);
+        return key;
+    }
+
+}

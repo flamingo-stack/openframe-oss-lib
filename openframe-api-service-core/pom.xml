@@ -16,6 +16,15 @@
     <dependencies>
         <dependency>
             <groupId>com.openframe.oss</groupId>
+            <artifactId>openframe-fe-feature-flags</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.openframe.oss</groupId>
             <artifactId>openframe-data-mongo-common</artifactId>
         </dependency>
         <dependency>
@@ -33,6 +42,10 @@
         <dependency>
             <groupId>com.openframe.oss</groupId>
             <artifactId>openframe-api-lib</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.openframe.oss</groupId>
+            <artifactId>openframe-access</artifactId>
         </dependency>
         <dependency>
             <groupId>com.openframe.oss</groupId>
