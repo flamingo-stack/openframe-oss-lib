@@ -12,6 +12,7 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
@@ -26,14 +27,18 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.Machine;
 import lombok.RequiredArgsConstructor;
+import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @DgsComponent
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class OsUpdatePolicyDataFetcher {
+
+    private static final String MACHINE_DATA_LOADER = "machineDataLoader";
 
     private final OsUpdatePolicyService osUpdatePolicyService;
     private final GraphQLDeviceMapper graphQLDeviceMapper;
@@ -135,6 +140,13 @@ public class OsUpdatePolicyDataFetcher {
         CountedGenericQueryResult<Machine> assignedDevices = deviceService.queryDevicesAmong(
                 machineIds, deviceFilterCriteria, cursorPaginationCriteria, search, sort);
         return graphQLDeviceMapper.toDeviceConnection(assignedDevices);
+    }
+
+    @DgsData(parentType = "OsUpdateNotManageableDevice", field = "machine")
+    public CompletableFuture<Machine> notManageableDeviceMachine(DgsDataFetchingEnvironment dfe) {
+        OsUpdateNotManageableDeviceResponse device = dfe.getSource();
+        DataLoader<String, Machine> machineDataLoader = dfe.getDataLoader(MACHINE_DATA_LOADER);
+        return machineDataLoader.load(device.getMachineId());
     }
 
     @DgsData(parentType = "OsUpdatePolicy", field = "assignedDeviceFilters")
