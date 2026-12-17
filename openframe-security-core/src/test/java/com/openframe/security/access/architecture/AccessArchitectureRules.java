@@ -22,6 +22,7 @@ import com.tngtech.archunit.lang.EvaluationResult;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PostAuthorize;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -133,6 +135,17 @@ public class AccessArchitectureRules {
     public static final ArchRule NO_ROLE_NAMES_IN_EXPRESSIONS = classes()
             .should(notCheckRoleNames())
             .because("an operation checks a catalogue permission, never ADMIN, OWNER or AGENT (decision 15)")
+            .allowEmptyShould(true);
+
+    /**
+     * No raw {@code @PreAuthorize} or {@code @PostAuthorize} names a catalogue permission as a string literal: a
+     * permission is required with {@code @RequiresPermission(Permissions.X)} or checked by an authorization bean
+     * through the {@code Permissions} constants, so renaming a permission cannot leave an expression behind.
+     * Principal types ({@code STAFF}, {@code DEVICE}, ...) may still be named.
+     */
+    public static final ArchRule NO_PERMISSION_LITERALS_IN_EXPRESSIONS = classes()
+            .should(notNamePermissionsInExpressions())
+            .because("a permission is named through Permissions constants only (@RequiresPermission or a bean)")
             .allowEmptyShould(true);
 
     /** Only the security modules read a principal's legacy roles. */
@@ -294,10 +307,11 @@ public class AccessArchitectureRules {
                             .filter(permission -> !catalogue.contains(permission))
                             .ifPresent(permission -> events.add(SimpleConditionEvent.violated(element,
                                     describe(element) + " requires " + permission + ", which is not in the catalogue")));
-                    expression(element).ifPresent(expression -> authoritiesIn(expression).stream()
+                    expressions(element).stream()
+                            .flatMap(expression -> authoritiesIn(expression).stream())
                             .filter(authority -> !known.contains(authority))
                             .forEach(authority -> events.add(SimpleConditionEvent.violated(element,
-                                    describe(element) + " names " + authority + ", which is not in the catalogue"))));
+                                    describe(element) + " names " + authority + ", which is not in the catalogue")));
                 }
             }
         };
@@ -309,10 +323,28 @@ public class AccessArchitectureRules {
             @Override
             public void check(JavaClass javaClass, ConditionEvents events) {
                 for (HasAnnotations<?> element : annotatedElements(javaClass)) {
-                    expression(element)
+                    expressions(element).stream()
                             .filter(expression -> ROLE_CHECK.matcher(expression).find())
-                            .ifPresent(expression -> events.add(SimpleConditionEvent.violated(element,
+                            .forEach(expression -> events.add(SimpleConditionEvent.violated(element,
                                     describe(element) + " checks a role name: " + expression)));
+                }
+            }
+        };
+    }
+
+    /** No {@code @PreAuthorize} or {@code @PostAuthorize} on the class or its methods names a catalogue permission. */
+    private static ArchCondition<JavaClass> notNamePermissionsInExpressions() {
+        Set<String> catalogue = catalogue();
+        return new ArchCondition<>("not name catalogue permissions in expressions") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                for (HasAnnotations<?> element : annotatedElements(javaClass)) {
+                    expressions(element).stream()
+                            .flatMap(expression -> authoritiesIn(expression).stream())
+                            .filter(catalogue::contains)
+                            .forEach(permission -> events.add(SimpleConditionEvent.violated(element,
+                                    describe(element) + " names " + permission + " as a literal; use "
+                                            + "@RequiresPermission(Permissions." + permission + ") or a bean")));
                 }
             }
         };
@@ -333,11 +365,15 @@ public class AccessArchitectureRules {
                 .map(String::valueOf);
     }
 
-    /** The expression of a direct {@code @PreAuthorize}. */
-    private static Optional<String> expression(HasAnnotations<?> element) {
-        return element.tryGetAnnotationOfType(PreAuthorize.class.getName())
-                .flatMap(annotation -> annotation.get("value"))
-                .map(String::valueOf);
+    /** The expressions of a direct {@code @PreAuthorize} and {@code @PostAuthorize}. */
+    private static List<String> expressions(HasAnnotations<?> element) {
+        return Stream.of(PreAuthorize.class, PostAuthorize.class)
+                .map(kind -> element.tryGetAnnotationOfType(kind.getName()))
+                .flatMap(Optional::stream)
+                .map(annotation -> annotation.get("value"))
+                .flatMap(Optional::stream)
+                .map(String::valueOf)
+                .toList();
     }
 
     /** The literal authorities an expression checks; template placeholders such as {@code {value}} are skipped. */

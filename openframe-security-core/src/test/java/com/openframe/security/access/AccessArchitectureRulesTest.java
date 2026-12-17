@@ -6,6 +6,7 @@ import com.openframe.security.access.architecture.AccessArchitectureRules;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.prepost.PostAuthorize;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -95,6 +96,26 @@ class AccessArchitectureRulesTest {
     }
 
     @Test
+    void noPermissionLiterals_namesCataloguePermissionsInRawExpressions() {
+        List<String> violations = AccessArchitectureRules.report(
+                AccessArchitectureRules.NO_PERMISSION_LITERALS_IN_EXPRESSIONS, importClasses(PermissionLiterals.class));
+
+        assertThat(violations).hasSize(2)
+                .anySatisfy(violation -> assertThat(violation).contains("PermissionLiterals.edit").contains("DEVICES_MANAGE"))
+                .anySatisfy(violation -> assertThat(violation).contains("PermissionLiterals.read").contains("DEVICES_VIEW"));
+    }
+
+    @Test
+    void noPermissionLiterals_acceptsAnnotationsBeansAndPrincipalTypes() {
+        JavaClasses classes = importClasses(DeclaredOperations.class, ClassLevelOperations.class,
+                RequiresPermission.class, StaffOnly.class, StaffOrDevice.class, DeviceOnly.class, AccessExempt.class,
+                PublicOperation.class);
+
+        assertThat(AccessArchitectureRules.report(AccessArchitectureRules.NO_PERMISSION_LITERALS_IN_EXPRESSIONS,
+                classes)).isEmpty();
+    }
+
+    @Test
     void knownAuthorities_areTheCatalogueAndThePrincipalTypes() {
         assertThat(AccessArchitectureRules.knownAuthorities()).contains(Permissions.DEVICES_VIEW, "STAFF", "DEVICE")
                 .doesNotContain("ADMIN", "OWNER", "AGENT");
@@ -113,7 +134,7 @@ class AccessArchitectureRulesTest {
         }
 
         @PostMapping("/time")
-        @PreAuthorize("hasAuthority('TIME_ENTRIES_MANAGE') or @timeEntryAccess.isAuthor(#id, authentication)")
+        @PreAuthorize("hasAuthority('STAFF') and @timeEntryAccess.canChange(#id, authentication)")
         public String edit(String id) {
             return id;
         }
@@ -217,6 +238,21 @@ class AccessArchitectureRulesTest {
         @DgsData(parentType = "Machine", field = "tags")
         public String tags() {
             return "tags";
+        }
+    }
+
+    static class PermissionLiterals {
+
+        @PostMapping("/edit")
+        @PreAuthorize("hasAuthority('DEVICES_MANAGE') or @deviceAccess.isMine(#id, authentication)")
+        public String edit(String id) {
+            return id;
+        }
+
+        @GetMapping("/read")
+        @PostAuthorize("hasAnyAuthority('STAFF', 'DEVICES_VIEW')")
+        public String read() {
+            return "read";
         }
     }
 
