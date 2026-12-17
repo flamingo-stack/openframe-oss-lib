@@ -15,6 +15,8 @@ import java.util.Optional;
 import java.util.List;
 
 import static com.openframe.data.service.machine.MachineFields.LOCK;
+import static com.openframe.data.service.machine.MachineFields.LOCK_ERROR;
+import static com.openframe.data.service.machine.MachineFields.LOCK_FAILED_AT;
 import static com.openframe.data.service.machine.MachineFields.LOCK_LOCKED_AT;
 import static com.openframe.data.service.machine.MachineFields.LOCK_REQUESTED_AT;
 import static com.openframe.data.service.machine.MachineFields.LOCK_REQUEST_ID;
@@ -48,7 +50,9 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
         Criteria completable = new Criteria().orOperator(unfinished, alreadyCompleted);
         MachineUpdate update = machineUpdate()
                 .set(LOCK_STATE, DeviceLockState.LOCKED)
-                .set(LOCK_LOCKED_AT, lockedAt);
+                .set(LOCK_LOCKED_AT, lockedAt)
+                .set(LOCK_FAILED_AT, null)
+                .set(LOCK_ERROR, null);
         boolean locked = answer(tenantId, machineId, completable, update, MdmDeviceEventType.LOCKED, lockedAt);
         if (locked) {
             log.info("Locked machineId={} tenantId={}", machineId, tenantId);
@@ -57,10 +61,17 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
     }
 
     public boolean recordLockFailed(String tenantId, String machineId, Instant failedAt) {
+        return recordLockFailed(tenantId, machineId, null, failedAt);
+    }
+
+    public boolean recordLockFailed(String tenantId, String machineId, String error, Instant failedAt) {
         Criteria pending = requestedBy(failedAt)
                 .and(LOCK_STATE.path()).is(DeviceLockState.LOCK_PENDING);
-        MachineUpdate update = machineUpdate().set(LOCK_STATE, DeviceLockState.LOCK_FAILED);
-        boolean failed = answer(tenantId, machineId, pending, update, MdmDeviceEventType.LOCK_FAILED, failedAt);
+        MachineUpdate update = machineUpdate()
+                .set(LOCK_STATE, DeviceLockState.LOCK_FAILED)
+                .set(LOCK_FAILED_AT, failedAt)
+                .set(LOCK_ERROR, error);
+        boolean failed = answer(tenantId, machineId, pending, update, MdmDeviceEventType.LOCK_FAILED, failedAt, error);
         if (failed) {
             log.info("Lock of machineId={} tenantId={} failed", machineId, tenantId);
         }

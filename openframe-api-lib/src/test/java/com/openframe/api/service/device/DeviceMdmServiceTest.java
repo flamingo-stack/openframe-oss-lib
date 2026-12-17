@@ -384,6 +384,28 @@ class DeviceMdmServiceTest {
         assertThat(diskEncryption.getRecoveryKeyLastViewedByUserId()).isEqualTo("technician");
     }
 
+    @Test
+    void mdmOf_lockFailed_carriesWhenAndWhy() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.setLock(DeviceLock.builder()
+                .requestId("lock-1")
+                .state(DeviceLockState.LOCK_FAILED)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .failedAt(ANSWERED_AT)
+                .error("BitLocker is not protecting the drive")
+                .build());
+
+        // execution
+        LockResponse lock = service.mdmOf(machine).getLock();
+
+        // verifications
+        assertThat(lock.getState()).isEqualTo(DeviceLockState.LOCK_FAILED);
+        assertThat(lock.getFailedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(lock.getError()).isEqualTo("BitLocker is not protecting the drive");
+    }
+
     private Machine windows(DeviceMdmEnrollment enrollment) {
         Machine machine = new Machine();
         machine.setMachineId("m-1");
