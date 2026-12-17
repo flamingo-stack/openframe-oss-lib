@@ -268,17 +268,22 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         ...ruleScopeFields(call),
       };
       const title = nonEmpty(call.toolTitle);
+      const proposedArguments = isRecord(call.toolCallArguments) ? call.toolCallArguments : {};
       out.push({
         type: 'tool-input-available',
         toolCallId: id,
         toolName: str(call.toolName) ?? '',
-        input: isRecord(call.toolCallArguments) ? call.toolCallArguments : {},
+        input: proposedArguments,
         dynamic: true,
         ...(title ? { title } : {}),
         ...(Object.keys(metadata).length > 0 ? { toolMetadata: metadata } : {}),
       });
       if (requiresApproval) {
-        const descriptor: ChatApprovalDescriptor = { approvalType, batchId: requestId };
+        const descriptor: ChatApprovalDescriptor = {
+          approvalType,
+          batchId: requestId,
+          ...(Object.keys(proposedArguments).length > 0 ? { proposedArguments } : {}),
+        };
         out.push({
           type: 'tool-approval-request',
           approvalId: id,

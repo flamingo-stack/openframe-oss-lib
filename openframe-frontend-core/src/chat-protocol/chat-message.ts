@@ -267,6 +267,8 @@ export interface ChatApprovalDescriptor {
   /** The approval tier, where the transport has one. `approvalDisplaysInline` reads it. */
   approvalType?: string;
   fields?: ApprovalRequestField[];
+  /** Original proposal for the approval card, separate from the tool’s execution arguments. */
+  proposedArguments?: Record<string, unknown>;
   expiresAt?: string;
   ttlSeconds?: number;
   /** The batch this row belongs to. The renderer draws a run with one `batchId` as one card. */

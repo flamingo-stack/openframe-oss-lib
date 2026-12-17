@@ -202,6 +202,9 @@ exports[`chat stream reducer — what the thread holds after a wire > batch appr
             "descriptor": {
               "approvalType": "CLIENT",
               "batchId": "batch-1",
+              "proposedArguments": {
+                "subject": "Printer down",
+              },
             },
             "id": "exec-a",
           },

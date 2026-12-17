@@ -182,7 +182,7 @@ function batchRowOf(part: ChatToolPart): PendingToolCallData {
     toolCallArguments:
       fields.length > 0
         ? Object.fromEntries(fields.map(field => [field.label, field.value]))
-        : (argsOf(part.input) ?? null),
+        : (approval?.descriptor?.proposedArguments ?? argsOf(part.input) ?? null),
     ...(title !== undefined ? { toolTitle: title } : {}),
     ...(explanation !== undefined ? { toolExplanation: explanation } : {}),
     ...(part.toolMetadata?.integratedToolType !== undefined ? { toolType: part.toolMetadata.integratedToolType } : {}),
