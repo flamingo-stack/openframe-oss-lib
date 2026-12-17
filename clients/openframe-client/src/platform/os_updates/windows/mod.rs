@@ -31,7 +31,9 @@ pub(super) use auto_update::{give_back, take_over, taken_over};
 #[cfg(target_os = "windows")]
 pub(super) use defender::refresh_definitions;
 #[cfg(any(target_os = "windows", test))]
-pub(crate) use gate::manageability;
+pub(crate) use gate::{enrolled_only_in_our_mdm, manageability};
+#[cfg(target_os = "windows")]
+pub(crate) use machine::mdm_enrollments;
 pub use model::*;
 #[cfg(target_os = "windows")]
 pub(super) use pause::take_over_and_resume;

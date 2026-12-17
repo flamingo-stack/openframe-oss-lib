@@ -163,7 +163,7 @@ pub(super) fn pending_file_rename_entries() -> Reading<usize> {
     }
 }
 
-pub(super) fn mdm_enrollments() -> Reading<Vec<MdmEnrollment>> {
+pub(crate) fn mdm_enrollments() -> Reading<Vec<MdmEnrollment>> {
     match open_if_present(ENROLLMENTS)? {
         Some(root) => enrollments_under(&root),
         None => Ok(Vec::new()),

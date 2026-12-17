@@ -108,9 +108,7 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
     if let Some(enrollments) = known(&management.mdm_enrollments, &mut reasons) {
         let managed = enrollments.iter().any(|enrollment| {
-            !BUILT_IN_ENROLLMENTS.iter().any(|(provider_id, kind)| {
-                enrollment.provider_id == *provider_id && enrollment.enrollment_type == Some(*kind)
-            }) && !our_fleet(enrollment, management.our_server.as_deref())
+            !built_in(enrollment) && !our_fleet(enrollment, management.our_server.as_deref())
         });
         if managed {
             reasons.insert(Mdm);
@@ -147,6 +145,25 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
             reasons: reasons.into_iter().collect(),
         }
     }
+}
+
+/// True when our own Fleet is the device's only MDM, so leaving MDM takes it out of no one else's.
+pub(crate) fn enrolled_only_in_our_mdm(
+    enrollments: &[MdmEnrollment],
+    our_server: Option<&str>,
+) -> bool {
+    enrollments
+        .iter()
+        .any(|enrollment| our_fleet(enrollment, our_server))
+        && enrollments
+            .iter()
+            .all(|enrollment| built_in(enrollment) || our_fleet(enrollment, our_server))
+}
+
+fn built_in(enrollment: &MdmEnrollment) -> bool {
+    BUILT_IN_ENROLLMENTS.iter().any(|(provider_id, kind)| {
+        enrollment.provider_id == *provider_id && enrollment.enrollment_type == Some(*kind)
+    })
 }
 
 /// Our Fleet enrolls the device when the agent is installed and leaves its updates alone; update

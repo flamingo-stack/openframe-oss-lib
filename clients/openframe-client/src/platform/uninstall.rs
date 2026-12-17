@@ -423,6 +423,16 @@ pub async fn uninstall_windows(
     info!("========================================");
     info!("");
 
+    let our_server = InitialConfigurationService::new(dir_manager.clone())
+        .and_then(|config| config.get_server_url())
+        .map_err(|e| {
+            warn!(
+                "Server address unknown, the device will not leave MDM: {:#}",
+                e
+            )
+        })
+        .ok();
+
     info!("Step 1: Stopping and uninstalling Windows service...");
     // The SCM API, not service-manager's sc.exe: this console-less helper can't start sc.exe on a full desktop heap.
     match crate::platform::system_service::remove_service(crate::service::FULL_SERVICE_NAME).await {
@@ -450,6 +460,9 @@ pub async fn uninstall_windows(
         Ok(_) => info!("Tools uninstalled successfully"),
         Err(e) => warn!("Tools uninstall warning: {} (continuing with cleanup)", e),
     }
+
+    // After fleetd is gone, so it cannot enroll the device again.
+    crate::platform::mdm_unenroll::leave_our_mdm(our_server.as_deref());
 
     info!("Step 3: Cleaning up directories and files...");
 
