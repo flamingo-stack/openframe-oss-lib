@@ -29,6 +29,8 @@ public class ScriptExecutionFilterInput {
     /** Match executions whose target device {@code machineId} is ANY of these — raw machine ids (not Relay-encoded). {@code null}/empty = no constraint. */
     private List<String> machineIds;
 
+    private List<String> executionIds;
+
     /** Inclusive lower bound on {@code dispatchedAt}. Backs the date-range picker's start. */
     private Instant dispatchedAtFrom;
 
