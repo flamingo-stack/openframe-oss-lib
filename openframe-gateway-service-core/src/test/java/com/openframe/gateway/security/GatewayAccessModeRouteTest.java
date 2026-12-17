@@ -2,6 +2,7 @@ package com.openframe.gateway.security;
 
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
+import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
 import com.openframe.security.access.Access;
@@ -86,6 +87,10 @@ class GatewayAccessModeRouteTest {
             "ENFORCE, /api/graphql, 200, 200, 403, 403",
             "ENFORCE, /tools/fleet/api/x, 200, 200, 403, 403",
             "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx, 200, 200, 403, 403",
+            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx?p=1, 200, 200, 403, 403",
+            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx?p=5, 200, 200, 403, 403",
+            "ENFORCE, /ws/tools/meshcentral-server/control.ashx, 200, 200, 403, 403",
+            "OFF, /ws/tools/meshcentral-server/control.ashx, 200, 200, 200, 403",
             "ENFORCE, /clients/api/agents/heartbeat, 403, 403, 403, 200",
             "ENFORCE, /ws/nats, 200, 200, 403, 200",
             "ENFORCE, /chat/x, 200, 200, 403, 200"
@@ -151,7 +156,8 @@ class GatewayAccessModeRouteTest {
         ReflectionTestUtils.setField(cookieService, "cookieSameSite", "Lax");
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
-                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class))));
+                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
+                new MeshCentralSessionAccess(mode)));
     }
 
     private static ObjectProvider<ReactiveTokenAccess> store() {

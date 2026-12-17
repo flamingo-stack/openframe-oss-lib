@@ -1,6 +1,7 @@
 package com.openframe.gateway.security;
 
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
+import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
 import com.openframe.security.access.AccessMode;
@@ -102,6 +103,16 @@ public class GatewaySecurityConfig {
         return new AccessAwareJwtConverter(legacy, mode, tokenAccess.getObject());
     }
 
+    /**
+     * {@code /ws/tools/**}: Admin and Owner as today; in enforce a MeshCentral session also needs Remote sessions
+     * Manage (design doc #55, section 5 "Gateway").
+     */
+    @Bean
+    public MeshCentralSessionAccess meshCentralSessionAccess(
+            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode) {
+        return new MeshCentralSessionAccess(AccessMode.parse(mode));
+    }
+
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @ConditionalOnProperty(name = "openframe.gateway.security.auth-skip-paths")
@@ -125,7 +136,8 @@ public class GatewaySecurityConfig {
             ServerHttpSecurity http,
             ReactiveAuthenticationManagerResolver<ServerWebExchange> issuerResolver,
             AddAuthorizationHeaderFilter addAuthorizationHeaderFilter,
-            WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint
+            WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint,
+            MeshCentralSessionAccess meshCentralSessionAccess
     ) {
         return http
                 .csrf(CsrfSpec::disable)
@@ -158,7 +170,7 @@ public class GatewaySecurityConfig {
                         .pathMatchers(CONTENT_PREFIX + "/**").hasAnyRole(AGENT, ADMIN)
                         .pathMatchers(CLIENTS_PREFIX + "/**").hasRole(AGENT)
                         .pathMatchers(TOOLS_PREFIX + "/**").hasRole(ADMIN)
-                        .pathMatchers(WS_TOOLS_PREFIX + "/**").hasRole(ADMIN)
+                        .pathMatchers(WS_TOOLS_PREFIX + "/**").access(meshCentralSessionAccess)
                         .pathMatchers("/**").permitAll()
                 )
                 .build();
