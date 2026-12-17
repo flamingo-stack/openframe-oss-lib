@@ -64,11 +64,17 @@ public class JwtConfig {
         return key == null || !StringUtils.hasText(key.getValue());
     }
 
+    /** With the flag off a compromised key still loads, but is logged so that we see where it remains. */
     private <K> K refuseCompromised(K key, Predicate<K> compromised, String name) {
-        if (strictSecrets && compromised.test(key)) {
-            throw new IllegalStateException("The JWT " + name
-                    + " is the compromised key once committed to the repositories: configure a new key pair");
+        if (!compromised.test(key)) {
+            return key;
         }
+        String message = "The JWT " + name
+                + " is the compromised key once committed to the repositories: configure a new key pair";
+        if (strictSecrets) {
+            throw new IllegalStateException(message);
+        }
+        log.warn(message);
         return key;
     }
 
