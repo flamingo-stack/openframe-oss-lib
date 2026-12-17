@@ -404,15 +404,29 @@ fn each_answer_of_windows_becomes_an_outcome() {
 #[test]
 fn windows_installing_something_else_is_a_busy_answer_to_retry() {
     for hresult in [WU_E_OPERATIONINPROGRESS, WU_E_INSTALL_NOT_ALLOWED] {
-        let run = Run::new(World {
+        let refused_call = Run::new(World {
             install_error: Some(error(hresult)),
             ..world(vec![offered(LCU)])
         });
+        let refused_update = Run::new(World {
+            results: [(
+                id(LCU),
+                Attempt {
+                    result: Some(OperationResult::Failed),
+                    hresult,
+                    reboot_required: false,
+                },
+            )]
+            .into(),
+            ..world(vec![offered(LCU)])
+        });
 
-        assert!(matches!(
-            run.install(&[LCU], false),
-            Err(UpdateError::WindowsBusy)
-        ));
+        for run in [refused_call, refused_update] {
+            assert!(matches!(
+                run.install(&[LCU], false),
+                Err(UpdateError::WindowsBusy)
+            ));
+        }
     }
 }
 
@@ -609,6 +623,65 @@ fn when_no_licence_can_be_accepted_nothing_is_installed() {
 
     assert_eq!(outcomes, vec![InstallOutcome::Failed { hresult: 5 }; 2]);
     assert!(run.world().installs.is_empty());
+}
+
+#[test]
+fn a_batch_windows_refuses_only_in_part_keeps_what_installed() {
+    let busy = Attempt {
+        result: Some(OperationResult::Failed),
+        hresult: WU_E_INSTALL_NOT_ALLOWED,
+        reboot_required: false,
+    };
+    let run = Run::new(World {
+        results: [(id(NET), busy)].into(),
+        ..world(vec![offered(LCU), offered(NET)])
+    });
+
+    assert_eq!(
+        run.outcomes(&[LCU, NET]),
+        vec![
+            InstallOutcome::Installed,
+            InstallOutcome::Failed {
+                hresult: WU_E_INSTALL_NOT_ALLOWED
+            }
+        ]
+    );
+}
+
+#[test]
+fn a_busy_answer_for_the_updates_of_the_second_batch_keeps_the_first() {
+    let run = Run::new(world(vec![
+        offered(LCU),
+        with(offered(SSU), |f| f.update.requires_exclusive_install = true),
+    ]));
+    let session = run.session.clone();
+    let begin = || {
+        if session.world().installs.len() == 1 {
+            session.world().results.insert(
+                id(LCU),
+                Attempt {
+                    result: Some(OperationResult::Failed),
+                    hresult: WU_E_INSTALL_NOT_ALLOWED,
+                    reboot_required: false,
+                },
+            );
+        }
+        Some(run.installs.begin())
+    };
+
+    let report = install(
+        &mut run.session.clone(),
+        &[id(LCU), id(SSU)],
+        false,
+        &begin,
+        run.deadline,
+    )
+    .unwrap();
+
+    assert_eq!(
+        report.results.iter().map(|r| r.outcome).collect::<Vec<_>>(),
+        vec![skipped(Skip::NotAttempted), InstallOutcome::Installed]
+    );
 }
 
 #[test]

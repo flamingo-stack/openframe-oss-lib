@@ -524,6 +524,18 @@ async fn a_lasting_reason_is_reported_at_once_though_windows_is_busy() {
 }
 
 #[tokio::test]
+async fn a_scan_stays_owed_after_the_device_is_reported_unread() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+
+    let seen = unread_run(&backend, |_| silent(), || false, 4, 2).await;
+
+    assert_eq!(seen, [Source::Online; 4]);
+}
+
+#[tokio::test]
 async fn an_answer_between_silent_reads_starts_the_count_again() {
     let Some(backend) = Backend::start().await else {
         return;
@@ -711,14 +723,14 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
         move |_| silent_and_stale(),
         || None,
         move || {
-            let _ = refreshed.send(());
+            let _ = refreshed.send(Instant::now());
             async { Ok(()) }
         },
         Arc::new(Notify::new()),
         || false,
         ReportTiming {
             first: Duration::ZERO,
-            interval: NEVER,
+            interval: QUIET,
             retry: NEVER,
             unread_retry: SOON,
             unread_reads: u32::MAX,
@@ -728,12 +740,18 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
         },
     ));
 
-    timeout(BOUND, refreshes.recv())
-        .await
-        .expect("a refresh within the bound")
-        .expect("the run manager is alive");
+    let mut at = Vec::new();
+    for _ in 0..2 {
+        at.push(
+            timeout(BOUND, refreshes.recv())
+                .await
+                .expect("a refresh within the bound")
+                .expect("the run manager is alive"),
+        );
+    }
+    let (first, second) = (at[0], at[1]);
     assert!(
-        timeout(QUIET * 2, refreshes.recv()).await.is_err(),
+        second - first >= QUIET,
         "once an interval, not on every reread"
     );
     running.abort();
@@ -993,6 +1011,46 @@ fn every_read_settles_whose_updates_they_are() {
             assert_eq!(settles, [(patching, whose)]);
         }
     }
+}
+
+#[test]
+fn a_silent_windows_update_keeps_the_automatic_updates_taken_only_after_a_whole_read() {
+    let answers = [
+        silent(),
+        readable(),
+        silent(),
+        closed(NO_ANSWER, &[NotManageableReason::Wsus]),
+        silent(),
+    ];
+    let count = Arc::new(AtomicU32::new(0));
+    let settles = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (read, settle) = (count.clone(), settles.clone());
+    let source = settled(
+        true,
+        move |_| answers[read.fetch_add(1, Ordering::SeqCst) as usize].clone(),
+        move |_, whose: &Manageability| {
+            settle.lock().unwrap().push(whose.clone());
+            false
+        },
+    );
+
+    for _ in 0..5 {
+        source(Source::Cache);
+    }
+
+    let unread = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Unreadable],
+    };
+    assert_eq!(
+        *settles.lock().unwrap(),
+        [
+            unread.clone(),
+            Manageability::Manageable,
+            Manageability::Manageable,
+            managed_elsewhere(),
+            unread
+        ]
+    );
 }
 
 #[test]

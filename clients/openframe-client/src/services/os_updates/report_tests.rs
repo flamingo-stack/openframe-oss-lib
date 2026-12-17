@@ -164,7 +164,8 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                     "installedAt": "2026-11-20T03:00:00Z",
                     "operation": "INSTALL",
                     "resultCode": "SUCCEEDED",
-                    "hresult": 0
+                    "hresult": 0,
+                    "osInstall": true
                 }]
             }
         })
@@ -313,6 +314,59 @@ fn the_build_without_a_revision_is_itself() {
     let message = report(&inventory, &Manageability::Manageable, None);
 
     assert_eq!(message.os_build.as_deref(), Some("26100"));
+}
+
+#[test]
+fn each_history_entry_says_whether_it_installed_the_os() {
+    let entry = |title: &str, result: HistoryResult| {
+        let mut entry = installed();
+        entry.title = title.into();
+        entry.result = Some(result);
+        entry
+    };
+    let cases = [
+        (
+            entry(
+                "2026-12 Security Update (KB5143579) (26300.10251)",
+                HistoryResult::Succeeded,
+            ),
+            true,
+        ),
+        (
+            entry(
+                "2026-12 Security Update (KB5143579) (26300.10251)",
+                HistoryResult::Failed,
+            ),
+            false,
+        ),
+        (
+            entry(
+                "Update for Microsoft Defender Antivirus antimalware platform - KB4052623",
+                HistoryResult::Succeeded,
+            ),
+            false,
+        ),
+        (
+            entry(
+                "Windows Malicious Software Removal Tool x64 - v5.148 (KB890830)",
+                HistoryResult::Succeeded,
+            ),
+            false,
+        ),
+        (
+            entry(
+                "2026-12 .NET Framework Security Update (KB5137299)",
+                HistoryResult::Succeeded,
+            ),
+            false,
+        ),
+    ];
+    for (entry, os_install) in cases {
+        let what = format!("{} {:?}", entry.title, entry.result);
+        let history =
+            serde_json::to_value(state_of(&with_history(vec![entry])).windows.history).unwrap();
+        assert_eq!(history[0]["osInstall"], os_install, "{what}");
+    }
 }
 
 #[test]
