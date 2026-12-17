@@ -23,7 +23,7 @@ import {
   securityStoryCvePath,
 } from '../../../../utils/security-story-url';
 import { LoadingScope } from '../../../ui/loading-scope';
-import { SecurityStoryCvePage } from '../security-story-cve-page';
+import { CVE_NO_STORY_LINE, SecurityStoryCvePage } from '../security-story-cve-page';
 import { StoryItDetails } from '../security-story-it-details';
 import { STORY as STORY_FIXTURE } from './fixtures';
 
@@ -133,6 +133,12 @@ describe('a CVE page in words', () => {
     expect(cvePageSubtitle(page)).toBe(
       'A security flaw in GeoServer. Our 2 stories say whether it affects you and what to do.',
     );
+    // A CVE no story covers (a page reached from an OpenFrame tenant's CVE list): its record names the software.
+    const uncovered = { cveId: 'CVE-2026-1', listings: [], storyCount: 0, stories: [], record: RECORD };
+    expect(cveSoftware(uncovered)).toBe('Microsoft SharePoint Server Subscription Edition');
+    expect(cvePageSubtitle(uncovered)).toBe(
+      'A critical security flaw in Microsoft SharePoint Server Subscription Edition that criminals are using in attacks. We have not written a story about it yet.',
+    );
     expect(cvePageSubtitle({ listings: [], storyCount: 1 })).toBe(
       'A security flaw. Our story says whether it affects you and what to do.',
     );
@@ -152,6 +158,8 @@ describe("a CVE's figures in words", () => {
   it('words the chance of attack and its rank', () => {
     expect(epssPercentText(0.553)).toBe('55%');
     expect(epssPercentText(0.004)).toBe('under 1%');
+    expect(epssPercentText(0.9997)).toBe('over 99%');
+    expect(epssRankText({ score: 0.94, percentile: 1, date: null })).toBe('higher than 99% of scored flaws');
     expect(epssRankText({ score: 0.5, percentile: 0.9906, date: null })).toBe('higher than 99% of scored flaws');
     expect(epssRankText({ score: 0.001, percentile: 0.2, date: null })).toBeNull();
   });
@@ -255,6 +263,18 @@ describe('SecurityStoryCvePage', () => {
     expect(within(screen.getAllByRole('article')[0]).getByText("The page's questions")).toBeInTheDocument();
   });
 
+  it('says so where the stories would be when no story covers the CVE', () => {
+    render(
+      <SecurityStoryCvePage
+        initialData={{ ...CVE_PAGE, stories: [], storyCount: 0, inRecap: [] }}
+        recapHref="/recap"
+      />,
+    );
+    expect(screen.getByText(CVE_NO_STORY_LINE)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'recap' })).toBeNull();
+    expect(screen.queryByText(/0 stories/)).toBeNull();
+  });
+
   it('says nothing of a recap on a host that has none', () => {
     render(<SecurityStoryCvePage initialData={CVE_PAGE} />);
     expect(screen.queryByText(/recap/)).not.toBeInTheDocument();
@@ -272,7 +292,7 @@ describe('SecurityStoryCvePage', () => {
   it('says no story covers a CVE it cannot read', async () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 404 }));
     render(<SecurityStoryCvePage cveId="CVE-2025-1" />);
-    expect(await screen.findByText('No story covers this CVE')).toBeInTheDocument();
+    expect(await screen.findByText('We could not find this CVE')).toBeInTheDocument();
   });
 
   it('is its skeleton in a loading scope', () => {
