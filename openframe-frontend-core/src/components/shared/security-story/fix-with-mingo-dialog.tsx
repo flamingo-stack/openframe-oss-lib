@@ -16,9 +16,9 @@ import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import { aiPlaybookLink } from '../../../utils/openframe-app-link';
 import {
   EMAIL_STEPS_LABEL,
+  agentActsLine,
   fixWithAgentIntro,
   fixWithAgentLabel,
-  NOTHING_CHANGES_WITHOUT_OK,
   TRY_OPENFRAME_FREE_LABEL,
 } from '../../../utils/security-story-copy';
 import { useAgentIdentityName } from '../../agent-identity';
@@ -90,7 +90,7 @@ export function FixWithMingoDialog({
       </ModalV2Header>
       <ModalV2Content className="flex flex-col gap-[var(--spacing-system-mf)] pt-[var(--spacing-system-mf)]">
         <P size="h4" tone="secondary">
-          {[fixWithAgentIntro(agentName), priceLine, NOTHING_CHANGES_WITHOUT_OK].filter(Boolean).join(' ')}
+          {[fixWithAgentIntro(agentName), agentActsLine('It'), priceLine].filter(Boolean).join(' ')}
         </P>
         {script && (
           <div className="flex flex-col gap-[var(--spacing-system-xsf)]">

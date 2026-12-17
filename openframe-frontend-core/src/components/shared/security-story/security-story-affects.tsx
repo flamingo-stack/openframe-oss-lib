@@ -8,9 +8,9 @@ import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P, Span } from '../../ui/typography';
 
-/** Who it affects, beside who it does not: two cells from the content's md step. */
-const AFFECTS_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-sf)] content-md:grid-cols-2';
-const AFFECTS_CELL_CLASS = cn(
+/** Who it affects, beside who it does not: two cells from the content's md step. A CVE's page draws its cells too. */
+export const AFFECTS_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-sf)] content-md:grid-cols-2';
+export const AFFECTS_CELL_CLASS = cn(
   CONTENT_CARD_FRAME_CLASS,
   'flex flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]',
 );

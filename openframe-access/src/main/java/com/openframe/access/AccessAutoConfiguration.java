@@ -5,10 +5,13 @@ import com.openframe.data.config.TenantAwareSyncConfig;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
+import com.openframe.security.access.TokenAccessResolver;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,14 +20,26 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
-/** The resolver and its cache invalidation; after the Mongo configs, so the repositories already exist. */
+/**
+ * The resolver, its cache invalidation and the token access, only when {@code openframe.access.mode} is
+ * {@code shadow} or {@code enforce}, so a service with it off has none of it (no cache, no Redis subscription);
+ * after the Mongo configs, so the repositories already exist.
+ */
 @AutoConfiguration(after = {MongoSyncConfig.class, TenantAwareSyncConfig.class})
+@ConditionalOnExpression("!'${openframe.access.mode:off}'.trim().equalsIgnoreCase('off')")
 @ConditionalOnBean({UserRepository.class, ApiKeyRepository.class, RoleRepository.class})
 public class AccessAutoConfiguration {
 
     @Bean
     AccessResolver accessResolver(UserRepository users, ApiKeyRepository apiKeys, RoleRepository roles) {
         return new AccessResolver(users, apiKeys, roles);
+    }
+
+    /** The servlet chain's access for a token; super-tenant staff are not in this tenant's store. */
+    @Bean
+    TokenAccessResolver tokenAccessResolver(AccessResolver resolver,
+                                            @Value("${openframe.security.jwt.super-tenant-id:}") String superTenantId) {
+        return new TokenAccess(resolver, superTenantId);
     }
 
     /** Local eviction always; other pods are told only when Redis is on. */
