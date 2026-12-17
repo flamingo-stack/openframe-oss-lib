@@ -562,4 +562,26 @@ class TicketMapperTest {
                 mapper.toExternalRef(new TicketExternalRefRequest("halo", "48213", null)));
         assertNull(mapper.toExternalRef(null));
     }
+
+    @Test
+    void dedupKeyRepeatCountAndLastRepeatAreMapped() {
+        Instant lastRepeat = Instant.parse("2026-12-17T09:15:00Z");
+        Ticket ticket = Ticket.builder().id("t-1").dedupKey("s1:alert-7").dedupKeyActive(false)
+                .repeatCount(3).lastRepeatAt(lastRepeat).build();
+
+        TicketResponse response = mapper.toTicketResponse(ticket, null);
+
+        assertEquals("s1:alert-7", response.getDedupKey());
+        assertEquals(3, response.getRepeatCount());
+        assertEquals(lastRepeat, response.getLastRepeatAt());
+    }
+
+    @Test
+    void ticketWithoutDedupKeyHasZeroRepeats() {
+        TicketResponse response = mapper.toTicketResponse(Ticket.builder().id("t-1").build(), null);
+
+        assertNull(response.getDedupKey());
+        assertEquals(0, response.getRepeatCount());
+        assertNull(response.getLastRepeatAt());
+    }
 }

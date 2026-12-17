@@ -8,6 +8,7 @@
 import { APPROVAL_CANCELLED, type ChatMessage } from '../../../chat-protocol/chat-message';
 import type { UiChunk } from '../../../chat-protocol/ui-chunks';
 import type { ChatApprovalStatus } from '../types';
+import type { ChatApprovalRuleScope } from '../types/message.types';
 
 export function nextId(role: 'user' | 'assistant'): string {
   // Date.now() + counter sliver keeps ids monotonic even when two
@@ -59,7 +60,12 @@ export function knownApprovalAnswer(
  * status, another side of the same dialog. `id` names an approval or a whole batch; an escalation offer is a chunk of its
  * own, and its id space is the same collection, so the chunk that does not match is a no-op.
  */
-export function resolutionChunks(id: string, status: ChatApprovalStatus, resolvedByName?: string | null): UiChunk[] {
+export function resolutionChunks(
+  id: string,
+  status: ChatApprovalStatus,
+  resolvedByName?: string | null,
+  approvedRuleScope?: ChatApprovalRuleScope,
+): UiChunk[] {
   const offer: UiChunk = {
     type: 'data-escalation-offer',
     id,
@@ -68,7 +74,10 @@ export function resolutionChunks(id: string, status: ChatApprovalStatus, resolve
   if (status === 'pending') return [offer];
   const toolMetadata = resolvedByName ? { toolMetadata: { resolvedByName } } : {};
   if (status === 'approved') {
-    return [offer, { type: 'tool-approval-response', approvalId: id, approved: true, ...toolMetadata }];
+    const approvedMetadata = approvedRuleScope
+      ? { toolMetadata: { ...toolMetadata.toolMetadata, approvedRuleScope } }
+      : toolMetadata;
+    return [offer, { type: 'tool-approval-response', approvalId: id, approved: true, ...approvedMetadata }];
   }
   return [
     offer,

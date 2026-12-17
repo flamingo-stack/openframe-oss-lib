@@ -55,7 +55,7 @@ public class OsUpdatePolicyDataFetcher {
     @DgsQuery
     @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdatePolicyResponse osUpdatePolicy(@InputArgument String id) {
-        return osUpdatePolicyService.getPolicy(id);
+        return osUpdatePolicyService.findPolicy(id).orElse(null);
     }
 
     @DgsQuery
@@ -127,6 +127,20 @@ public class OsUpdatePolicyDataFetcher {
         OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria =
                 graphQLDeviceMapper.toOsUpdatePolicyAllAssignableDevicesCriteria(allAssignableDevices);
         return osUpdatePolicyService.updatePolicy(id, input, osUpdatePolicyAllAssignableDevicesCriteria);
+    }
+
+    @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
+    public OsUpdatePolicyResponse addDevicesToOsUpdatePolicy(@InputArgument String id,
+                                                             @InputArgument List<String> machineIds) {
+        return osUpdatePolicyService.addDevices(id, machineIds);
+    }
+
+    @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
+    public OsUpdatePolicyResponse removeDevicesFromOsUpdatePolicy(@InputArgument String id,
+                                                                  @InputArgument List<String> machineIds) {
+        return osUpdatePolicyService.removeDevices(id, machineIds);
     }
 
     @DgsMutation

@@ -261,12 +261,6 @@
             </dependency>
             <!-- The access architecture rules (AccessArchitectureRules) for each service's own test -->
             <dependency>
-                <groupId>com.openframe.oss</groupId>
-                <artifactId>openframe-security-core</artifactId>
-                <version>${revision}</version>
-                <type>test-jar</type>
-            </dependency>
-            <dependency>
                 <groupId>com.tngtech.archunit</groupId>
                 <artifactId>archunit-junit5</artifactId>
                 <version>${archunit.version}</version>
