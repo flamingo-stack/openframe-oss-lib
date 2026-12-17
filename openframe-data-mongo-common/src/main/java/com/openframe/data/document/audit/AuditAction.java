@@ -126,6 +126,8 @@ public enum AuditAction {
     DEVICE_REGISTER_FAIL("device.register.fail", "Device registration failed", LOGIN, DEVICE),
     INSTALL_CODE_CREATE("install_code.create", "Installer file created", CHANGE, INSTALL_CODE),
     REGISTRATION_TICKET_ISSUE("registration_ticket.issue", "Registration ticket issued", CHANGE, INSTALL_CODE),
+    INSTALL_LINK_CREATE("install_link.create", "Installer link sent", CHANGE, INSTALL_CODE),
+    INSTALL_FILE_REVOKE_ALL("install_file.revoke_all", "Installer files revoked", CHANGE, ORGANIZATION),
     DEVICE_AUTH_FAIL("device.auth.fail", "Device authentication failed", LOGIN, DEVICE),
     DEVICE_FIRST_CONNECTION_START("device.first_connection.start", "Device connected for the first time",
             CHANGE, DEVICE),

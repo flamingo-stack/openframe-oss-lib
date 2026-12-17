@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 
 import static com.openframe.data.document.audit.AuditAction.INSTALL_CODE_CREATE;
+import static com.openframe.data.document.audit.AuditAction.INSTALL_LINK_CREATE;
 
 @Service
 @RequiredArgsConstructor
@@ -40,5 +41,25 @@ public class InstallCodeService {
                 .code(code)
                 .installCode(stored)
                 .build();
+    }
+
+    @Audited(action = INSTALL_LINK_CREATE, targetId = "#result.id",
+            details = {"emailed=#recipient != null", "recipient=#recipient"})
+    public InstallCode issueForLink(String organizationId, String userId, String mspName, String token,
+                                    String recipient) {
+        String code = InstallerLinkCode.of(token);
+        String codeHash = Sha256.hex(code);
+        String linkTokenHash = Sha256.hex(token);
+        Instant now = Instant.now();
+        InstallCode installCode = new InstallCode();
+        installCode.setCodeHash(codeHash);
+        installCode.setLinkTokenHash(linkTokenHash);
+        installCode.setOrganizationId(organizationId);
+        installCode.setCreatedBy(userId);
+        installCode.setMspName(mspName);
+        installCode.setCreatedAt(now);
+        InstallCode stored = installCodeRepository.save(installCode);
+        log.info("Installer link {} created for organization {} by user {}", stored.getId(), organizationId, userId);
+        return stored;
     }
 }

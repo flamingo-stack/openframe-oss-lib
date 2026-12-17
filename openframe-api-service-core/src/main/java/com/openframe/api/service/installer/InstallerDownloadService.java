@@ -28,21 +28,35 @@ public class InstallerDownloadService {
         requireOrganization(organizationId);
         String mspName = installerMspName.requireAllowed();
         byte[] content = installerFileSource.file(platform);
-        String tenantDomain = tenantDomainService.getTenantDomain();
-        String slug = firstLabelOf(tenantDomain);
+        String slug = tenantSlug();
 
         IssuedInstallCode issued = installCodeService.issue(organizationId, platform, userId, mspName);
-        String fileName = FILE_NAME_PREFIX + slug + FILE_NAME_SEPARATOR + issued.getCode() + platform.fileExtension();
-        return InstallerDownload.builder()
-                .fileName(fileName)
-                .content(content)
-                .build();
+        return named(content, slug, issued.getCode(), platform);
+    }
+
+    public InstallerDownload fileFor(String code, InstallerPlatform platform) {
+        byte[] content = installerFileSource.file(platform);
+        String slug = tenantSlug();
+        return named(content, slug, code, platform);
     }
 
     private void requireOrganization(String organizationId) {
         if (organizationService.getOrganizationByOrganizationId(organizationId).isEmpty()) {
             throw new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found");
         }
+    }
+
+    private String tenantSlug() {
+        String tenantDomain = tenantDomainService.getTenantDomain();
+        return firstLabelOf(tenantDomain);
+    }
+
+    private static InstallerDownload named(byte[] content, String slug, String code, InstallerPlatform platform) {
+        String fileName = FILE_NAME_PREFIX + slug + FILE_NAME_SEPARATOR + code + platform.fileExtension();
+        return InstallerDownload.builder()
+                .fileName(fileName)
+                .content(content)
+                .build();
     }
 
     private static String firstLabelOf(String domain) {

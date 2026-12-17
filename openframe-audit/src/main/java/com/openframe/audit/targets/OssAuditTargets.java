@@ -112,7 +112,7 @@ public class OssAuditTargets implements AuditTargetProvider {
                         .withMaskedFields(Set.of("hashedKey")),
                 AuditTarget.of(INSTALL_CODE, InstallCode.class, InstallCode::getPlatform)
                         .withOrganizationId(InstallCode::getOrganizationId)
-                        .withMaskedFields(Set.of("codeHash"))
+                        .withMaskedFields(Set.of("codeHash", "linkTokenHash"))
                         .withIgnoredFields(Set.of("lastUsedAt", "enrolledCount")),
                 AuditTarget.of(INTEGRATED_TOOL, IntegratedTool.class, IntegratedTool::getName)
                         .withMaskedFields(Set.of("credentials", "debeziumConnectors")),
