@@ -143,6 +143,13 @@ pub struct ReadError {
     pub message: String,
 }
 
+impl ReadError {
+    /// Windows Update gave no answer in time, or not to the agent's previous read either.
+    pub fn unanswered(&self) -> bool {
+        self.step == "WUA" && self.hresult.is_none()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowsInventory {

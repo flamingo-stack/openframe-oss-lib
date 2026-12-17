@@ -7,6 +7,7 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
@@ -19,7 +20,9 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.Machine;
+import org.dataloader.DataLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,11 +30,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +45,7 @@ class OsUpdatePolicyDataFetcherTest {
     @Mock private GraphQLDeviceMapper graphQLDeviceMapper;
     @Mock private DeviceService deviceService;
     @Mock private DgsDataFetchingEnvironment dgsDataFetchingEnvironment;
+    @Mock private DataLoader<String, Machine> machineDataLoader;
     @InjectMocks private OsUpdatePolicyDataFetcher osUpdatePolicyDataFetcher;
 
     @Test
@@ -138,6 +140,24 @@ class OsUpdatePolicyDataFetcherTest {
     }
 
     @Test
+    void notManageableDeviceMachine_device_machineOfTheMachineLoaderByItsMachineId() {
+        // setup
+        OsUpdateNotManageableDeviceResponse device = OsUpdateNotManageableDeviceResponse.builder()
+                .machineId("machine-1").reasons(List.of("WSUS")).build();
+        Machine machine = new Machine();
+        when(dgsDataFetchingEnvironment.getSource()).thenReturn(device);
+        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
+                .thenReturn(machineDataLoader);
+        when(machineDataLoader.load("machine-1")).thenReturn(CompletableFuture.completedFuture(machine));
+
+        // execution
+        CompletableFuture<Machine> found = osUpdatePolicyDataFetcher.notManageableDeviceMachine(dgsDataFetchingEnvironment);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(machine);
+    }
+
+    @Test
     void osUpdatePolicyDeviceCounts_organizations_countsTheServiceReturnsForThem() {
         // setup
         List<String> organizationIds = List.of("org-1");
@@ -190,23 +210,26 @@ class OsUpdatePolicyDataFetcherTest {
     }
 
     @Test
-    void createOsUpdatePolicy_allAssignableDevicesWithAnMdmStateFilter_refusedAsTheListDoesAndNothingSaved() {
+    void createOsUpdatePolicy_allAssignableDevicesWithAnMdmStateFilter_mappedAsTheDeviceFilterAndPassed() {
         // setup
         OsUpdatePolicyDataFetcher dataFetcher = dataFetcherWithTheDeviceMapper();
         OsUpdatePolicyInput osUpdatePolicyInput = OsUpdatePolicyInput.builder().name("Servers").build();
-        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of("LOCKED")).build();
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED)).build();
         OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices =
                 OsUpdatePolicyAllAssignableDevicesInput.builder().filter(deviceFilterInput).build();
+        DeviceFilterCriteria deviceFilterCriteria =
+                DeviceFilterCriteria.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED)).build();
+        OsUpdatePolicyAllAssignableDevicesCriteria expectedCriteria = OsUpdatePolicyAllAssignableDevicesCriteria.builder()
+                .deviceFilterCriteria(deviceFilterCriteria)
+                .build();
+        OsUpdatePolicyResponse osUpdatePolicyResponse = OsUpdatePolicyResponse.builder().id("policy-1").build();
+        when(osUpdatePolicyService.createPolicy(osUpdatePolicyInput, expectedCriteria)).thenReturn(osUpdatePolicyResponse);
 
-        // execution, verifications
-        assertThatThrownBy(() -> dataFetcher.createOsUpdatePolicy(osUpdatePolicyInput, allAssignableDevices))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("MDM or disk encryption state");
-        assertThatThrownBy(() -> dataFetcher.osUpdatePolicyAssignableDevices(
-                deviceFilterInput, 20, null, null, null, null, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("MDM or disk encryption state");
-        verify(osUpdatePolicyService, never()).createPolicy(any(), any());
+        // execution
+        OsUpdatePolicyResponse created = dataFetcher.createOsUpdatePolicy(osUpdatePolicyInput, allAssignableDevices);
+
+        // verifications
+        assertThat(created).isSameAs(osUpdatePolicyResponse);
     }
 
     @Test

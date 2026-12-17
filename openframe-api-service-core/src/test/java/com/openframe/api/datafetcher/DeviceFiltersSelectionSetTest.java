@@ -15,6 +15,7 @@ import com.openframe.api.service.TagService;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.ToolOsSupportService;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.schema.GraphQLSchema;
@@ -30,6 +31,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -40,7 +42,9 @@ import static com.openframe.api.dto.device.DeviceFilterFacet.CLIENT_OUTDATED;
 import static com.openframe.api.dto.device.DeviceFilterFacet.CONNECTIVITY;
 import static com.openframe.api.dto.device.DeviceFilterFacet.DEVICE_TYPES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.DIRECTORY_SOURCES;
+import static com.openframe.api.dto.device.DeviceFilterFacet.DISK_ENCRYPTION_STATES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.FILTERED_COUNT;
+import static com.openframe.api.dto.device.DeviceFilterFacet.MDM_STATUSES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.ORGANIZATION_IDS;
 import static com.openframe.api.dto.device.DeviceFilterFacet.OS_TYPES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.STATUSES;
@@ -77,6 +81,8 @@ class DeviceFiltersSelectionSetTest {
                 tagKeys: [TagFilterOption]
                 directorySources: [DeviceFilterOption]
                 userLinks: [DeviceFilterOption]
+                mdmStatuses: [DeviceFilterOption]
+                diskEncryptionStates: [DeviceFilterOption]
                 filteredCount: Int
             }
             type DeviceFilterOption { value: String label: String count: Int }
@@ -98,11 +104,16 @@ class DeviceFiltersSelectionSetTest {
 
     @BeforeEach
     void setUp() {
+        graphQL = graphQL(new MockEnvironment());
+    }
+
+    private GraphQL graphQL(MockEnvironment environment) {
+        WindowsMdmProfilesFlag windowsMdm = new WindowsMdmProfilesFlag(environment);
         DeviceDataFetcher dataFetcher = new DeviceDataFetcher(deviceService, deviceFilterService, tagService,
                 fleetVulnerabilityStatusService, mapper, packageManagerAvailability, machinePackageManagerService,
                 new RelayIdCodec(),
                 new NotificationRecipientResolver(), new ClientVersionThreshold("1.6.0"),
-                toolOsSupportService);
+                toolOsSupportService, windowsMdm);
 
         TypeDefinitionRegistry registry = new SchemaParser().parse(SDL);
         RuntimeWiring wiring = RuntimeWiring.newRuntimeWiring()
@@ -110,7 +121,7 @@ class DeviceFiltersSelectionSetTest {
                         env -> dataFetcher.deviceFilters(null, new DgsDataFetchingEnvironment(env, new GenericApplicationContext()))))
                 .build();
         GraphQLSchema schema = new SchemaGenerator().makeExecutableSchema(registry, wiring);
-        graphQL = GraphQL.newGraphQL(schema).build();
+        return GraphQL.newGraphQL(schema).build();
     }
 
     /**
@@ -178,6 +189,26 @@ class DeviceFiltersSelectionSetTest {
     }
 
     @Test
+    void windowsMdmColumnsSelection_withWindowsMdmOff_queriesNoMdmFacet() {
+        assertThat(facetsFor("{ deviceFilters { mdmStatuses { value } diskEncryptionStates { value } filteredCount } }"))
+                .containsExactly(FILTERED_COUNT);
+    }
+
+    @Test
+    void windowsMdmColumnsSelection_withWindowsMdmOn_queriesBothMdmFacets() {
+        // setup
+        MockEnvironment windowsMdmOn = new MockEnvironment()
+                .withProperty(WindowsMdmProfilesFlag.PREFIX + "." + WindowsMdmProfilesFlag.KEY, "true");
+        graphQL = graphQL(windowsMdmOn);
+
+        // execution
+        Set<DeviceFilterFacet> facets = facetsFor("{ deviceFilters { mdmStatuses { value } diskEncryptionStates { value } } }");
+
+        // verifications
+        assertThat(facets).containsExactlyInAnyOrder(MDM_STATUSES, DISK_ENCRYPTION_STATES);
+    }
+
+    @Test
     void fieldsInsideFragments_areDetected() {
         // Relay compiles its documents into fragment spreads, so a selection-set check that only
         // saw inline fields would silently drop every facet the device filter UI asks for.
@@ -200,13 +231,22 @@ class DeviceFiltersSelectionSetTest {
             assertThat(in).as("schema/device.graphqls on the test classpath").isNotNull();
             schema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        String deviceFiltersType = schema.substring(schema.indexOf("type DeviceFilters {"));
-        deviceFiltersType = deviceFiltersType.substring(0, deviceFiltersType.indexOf('}'));
+        String mdmSchema;
+        try (InputStream in = getClass().getResourceAsStream("/schema/mdm.graphqls")) {
+            assertThat(in).as("schema/mdm.graphqls on the test classpath").isNotNull();
+            mdmSchema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        String deviceFiltersType = typeBody(schema, "type DeviceFilters {") + typeBody(mdmSchema, "extend type DeviceFilters {");
 
         for (DeviceFilterFacet facet : DeviceFilterFacet.values()) {
             assertThat(deviceFiltersType)
                     .as("DeviceFilterFacet.%s maps to a field that must exist on type DeviceFilters", facet)
                     .contains(facet.graphQlField() + ":");
         }
+    }
+
+    private static String typeBody(String schema, String declaration) {
+        String type = schema.substring(schema.indexOf(declaration));
+        return type.substring(0, type.indexOf('}'));
     }
 }

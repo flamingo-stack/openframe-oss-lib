@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
 use tokio::sync::Notify;
-use tokio::time::{sleep, timeout, Duration};
+use tokio::time::{sleep, timeout, Duration, Instant};
 use tracing::{error, info, warn};
 
 use super::auto_update;
@@ -16,12 +16,14 @@ use crate::platform::os_updates::windows::{
     Manageability, NotManageableReason, Source, StabilitySignals, WindowsInventory,
 };
 use crate::utils::failure_log_backoff::FailureLogBackoff;
-use crate::utils::in_progress::InProgress;
+use crate::utils::in_progress::{InProgress, InProgressView};
 
 const TIMING: ReportTiming = ReportTiming {
     first: Duration::from_secs(120),
     interval: Duration::from_secs(3600),
     retry: Duration::from_secs(900),
+    unread_retry: Duration::from_secs(120),
+    unread_reads: 20,
     read_limit: Duration::from_secs(300),
     scan_limit: Duration::from_secs(20 * 60),
     stability_limit: Duration::from_secs(60),
@@ -34,6 +36,12 @@ struct ReportTiming {
     first: Duration,
     interval: Duration,
     retry: Duration,
+    /// After a read Windows Update did not answer, all else read and open.
+    unread_retry: Duration,
+    /// So many of them in a row are not reported: a busy Windows Update does not answer for a while,
+    /// and the report of a device that cannot be read takes its updates off the backend. Those
+    /// during the agent's own install are not counted and always held back.
+    unread_reads: u32,
     read_limit: Duration,
     /// A read that has Windows look for updates first.
     scan_limit: Duration,
@@ -44,20 +52,26 @@ pub struct OsUpdatesReportRunManager {
     publisher: OsUpdatesReportPublisher,
     /// The agent patches the device: without it the inventory is all that is read and reported.
     patching: bool,
+    installing: InProgressView,
     wake: Arc<Notify>,
 }
 
 impl OsUpdatesReportRunManager {
-    pub fn new(publisher: OsUpdatesReportPublisher, patching: bool) -> Self {
+    pub fn new(
+        publisher: OsUpdatesReportPublisher,
+        patching: bool,
+        installing: InProgressView,
+    ) -> Self {
         Self {
             publisher,
             patching,
+            installing,
             wake: Arc::new(Notify::new()),
         }
     }
 
     /// Scan now: Windows looks for updates and the report is published at once, after a read
-    /// that runs.
+    /// that runs, or once Windows answers.
     pub fn wake_handle(&self) -> Arc<Notify> {
         self.wake.clone()
     }
@@ -66,6 +80,7 @@ impl OsUpdatesReportRunManager {
         info!("Starting OS updates report run manager");
 
         let patching = self.patching;
+        let installing = self.installing.clone();
         tokio::spawn(run(
             self.publisher.clone(),
             scanned(
@@ -76,6 +91,7 @@ impl OsUpdatesReportRunManager {
             move || patching.then(os_updates::read_stability).flatten(),
             os_updates::refresh_defender_definitions,
             self.wake.clone(),
+            move || installing.is_active(),
             TIMING,
         ));
     }
@@ -87,6 +103,7 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     read_stability: impl Fn() -> Option<StabilitySignals> + Clone + Send + 'static,
     refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
     wake: Arc<Notify>,
+    installing: impl Fn() -> bool + Send + 'static,
     timing: ReportTiming,
 ) {
     let reads = InProgress::default();
@@ -98,6 +115,9 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     let mut logged_manageability = None;
     let mut logged_history = None;
     let mut unsettled = false;
+    let mut unread_reads = 0;
+    let mut silent_since = None;
+    let mut defender_asked_at: Option<Instant> = None;
     let mut delay = timing.first;
 
     loop {
@@ -129,11 +149,50 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 }
             };
 
-        scan_asked = false;
         if logged_manageability.as_ref() != Some(&manageability) {
             log_manageability(&inventory, &manageability);
             logged_manageability = Some(manageability.clone());
         }
+
+        if update_service_silent(&inventory, &manageability) {
+            if silent_since.is_none() {
+                info!("Windows Update does not answer now: the report waits, the last one stands");
+                silent_since = Some(Instant::now());
+            }
+            let own_install = installing();
+            if !own_install {
+                unread_reads += 1;
+            }
+            if own_install || unread_reads <= timing.unread_reads {
+                if defender_asked_at.is_none_or(|at| at.elapsed() >= timing.interval) {
+                    defender_asked_at = Some(Instant::now());
+                    refresh_defender(
+                        &inventory,
+                        &refresh_defender_definitions,
+                        &mut defender_backoff,
+                    )
+                    .await;
+                }
+                delay = timing.unread_retry;
+                continue;
+            }
+            if unread_reads == timing.unread_reads + 1 {
+                warn!(
+                    reads = unread_reads,
+                    "Windows Update has not answered so many reads in a row: the device is reported unread"
+                );
+            }
+        } else {
+            if let Some(since) = silent_since.take() {
+                info!(
+                    counted_reads = unread_reads,
+                    waited = ?since.elapsed(),
+                    "Windows Update answers again"
+                );
+            }
+            unread_reads = 0;
+        }
+        scan_asked = false;
 
         if let Ok(history) = &inventory.history {
             let (complete, unreadable) = (history.complete, history.unreadable_entries);
@@ -204,26 +263,51 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
             }
         }
 
-        if definitions_stale(&inventory) {
-            let defender = inventory.defender.as_ref().ok().cloned().flatten();
-            let log = defender_backoff.should_log();
+        refresh_defender(
+            &inventory,
+            &refresh_defender_definitions,
+            &mut defender_backoff,
+        )
+        .await;
+    }
+}
+
+/// Windows Update gave no answer, and nothing else that was read closes the device or failed.
+fn update_service_silent(inventory: &WindowsInventory, manageability: &Manageability) -> bool {
+    let only_unread = matches!(
+        manageability,
+        Manageability::NotManageable { reasons }
+            if reasons.iter().all(|reason| *reason == NotManageableReason::Unreadable)
+    );
+    let unread = inventory.unread();
+    only_unread && !unread.is_empty() && unread.iter().all(|error| error.unanswered())
+}
+
+async fn refresh_defender<Refresh: Future<Output = Result<()>>>(
+    inventory: &WindowsInventory,
+    refresh: &impl Fn() -> Refresh,
+    backoff: &mut FailureLogBackoff,
+) {
+    if !definitions_stale(inventory) {
+        return;
+    }
+    let defender = inventory.defender.as_ref().ok().cloned().flatten();
+    let log = backoff.should_log();
+    if log {
+        info!(
+            ?defender,
+            "Defender definitions are stale, asking Defender to update them"
+        );
+    }
+    match refresh().await {
+        Ok(()) => {
+            backoff.record_success();
+            info!("Defender updated its definitions");
+        }
+        Err(e) => {
+            let failures = backoff.record_failure(log);
             if log {
-                info!(
-                    ?defender,
-                    "Defender definitions are stale, asking Defender to update them"
-                );
-            }
-            match refresh_defender_definitions().await {
-                Ok(()) => {
-                    defender_backoff.record_success();
-                    info!("Defender updated its definitions");
-                }
-                Err(e) => {
-                    let failures = defender_backoff.record_failure(log);
-                    if log {
-                        warn!(failures, "Defender did not update its definitions: {:#}", e);
-                    }
-                }
+                warn!(failures, "Defender did not update its definitions: {:#}", e);
             }
         }
     }

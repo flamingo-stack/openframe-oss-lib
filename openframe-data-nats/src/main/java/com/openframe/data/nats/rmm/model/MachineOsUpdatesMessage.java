@@ -33,6 +33,8 @@ public class MachineOsUpdatesMessage {
 
     private UpdateSet updates;
     private LastOsInstall lastOsInstall;
+    // Null = the agent sends none.
+    private Stability stability;
 
     private WindowsDetails windows;
 
@@ -88,6 +90,7 @@ public class MachineOsUpdatesMessage {
         private Boolean browseOnly;
         private String updateType;
         private Boolean canRequestUserInput;
+        private Boolean eulaAccepted;
     }
 
     @Data
@@ -106,6 +109,33 @@ public class MachineOsUpdatesMessage {
         private String displayName;
         private String displayVersion;
         private Instant installedAt;
+    }
+
+    // What went wrong on the device over the last 90 days, as its event logs keep it. A null list = the agent could
+    // not read it.
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Stability {
+        // Windows' own rating of the device, 1 to 10.
+        private Double windowsIndex;
+        // From when blueScreens and unexpectedShutdowns are whole.
+        private Instant since;
+        private List<Instant> blueScreens;
+        private List<Instant> unexpectedShutdowns;
+        // From when appCrashes is whole.
+        private Instant appCrashesSince;
+        private List<AppCrash> appCrashes;
+        // The last start of Windows. Null = the agent could not read it, or is older than this field.
+        private Instant lastBootAt;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class AppCrash {
+
+        private Instant at;
+        // The program Windows names in the crash event. Null = it names none.
+        private String program;
     }
 
     @Data

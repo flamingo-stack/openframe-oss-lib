@@ -7,7 +7,6 @@ import com.openframe.api.integration.support.DeviceOsReadTestApplication;
 import com.openframe.api.integration.support.EndOfLifeSource;
 import graphql.ExecutionResult;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -15,9 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -40,7 +36,6 @@ import static org.assertj.core.api.Assertions.tuple;
                 "openframe.rmm.os-update.os-versions.enabled=true",
                 "openframe.tenant-isolation.enabled=true"
         })
-@Import(OsVersionsReadIT.Metrics.class)
 @Tag("integration")
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
 class OsVersionsReadIT extends BaseMongoIntegrationTest {
@@ -85,14 +80,6 @@ class OsVersionsReadIT extends BaseMongoIntegrationTest {
     static void endOfLifeSource(DynamicPropertyRegistry registry) {
         String baseUrl = EndOfLifeSource.start();
         registry.add("openframe.rmm.os-update.os-versions.endoflife.base-url", () -> baseUrl);
-    }
-
-    @TestConfiguration
-    static class Metrics {
-        @Bean
-        MeterRegistry meterRegistry() {
-            return new SimpleMeterRegistry();
-        }
     }
 
     @Autowired

@@ -5,7 +5,6 @@ import com.openframe.api.integration.BaseMongoIntegrationTest;
 import com.openframe.api.integration.support.DeviceOsReadTestApplication;
 import graphql.ExecutionResult;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -13,9 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 import java.util.Map;
@@ -39,21 +35,12 @@ import static org.assertj.core.api.Assertions.tuple;
                 "openframe.rmm.os-update.os-versions.endoflife.timeout=2s",
                 "openframe.tenant-isolation.enabled=true"
         })
-@Import(OsVersionsReferenceDownIT.Metrics.class)
 @Tag("integration")
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
 class OsVersionsReferenceDownIT extends BaseMongoIntegrationTest {
 
     private static final String MACHINE = "os-versions-down-w11";
     private static final String SOURCE_FAILED = "openframe.rmm.os_update.os_versions.source_failed";
-
-    @TestConfiguration
-    static class Metrics {
-        @Bean
-        MeterRegistry meterRegistry() {
-            return new SimpleMeterRegistry();
-        }
-    }
 
     @Autowired
     private DgsQueryExecutor queryExecutor;

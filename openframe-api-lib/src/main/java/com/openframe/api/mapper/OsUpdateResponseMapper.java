@@ -3,19 +3,22 @@ package com.openframe.api.mapper;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReason;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
@@ -125,6 +128,7 @@ public class OsUpdateResponseMapper {
         String displayName = osUpdateResponse == null ? null : osUpdateResponse.getDisplayName();
         String title = isBlank(displayName) ? historyTitle : displayName;
         return DeviceOsUpdateResponse.builder()
+                .machineId(osUpdateOnDevice.getMachineId())
                 .identifier(osUpdateOnDevice.getIdentifier())
                 .osUpdate(osUpdateResponse)
                 .title(title)
@@ -133,6 +137,35 @@ public class OsUpdateResponseMapper {
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
+                .build();
+    }
+
+    public OsUpdateStabilityResponse toStabilityResponse(OsUpdateStability stability) {
+        List<OsUpdateStabilityResponse.Reason> reasons = stability.getReasons().stream()
+                .map(OsUpdateResponseMapper::toStabilityReason)
+                .toList();
+        return OsUpdateStabilityResponse.builder()
+                .installedAt(stability.getInstalledAt())
+                .installedTogether(stability.getInstalledTogether())
+                .bootedAt(stability.getBootedAt())
+                .status(stability.getStatus())
+                .score(stability.getScore())
+                .reasons(reasons)
+                .onlineHours(stability.getOnlineHours())
+                .closesAt(stability.getClosesAt())
+                .windowsIndexBefore(stability.getWindowsIndexBefore())
+                .windowsIndexAfter(stability.getWindowsIndexAfter())
+                .build();
+    }
+
+    private static OsUpdateStabilityResponse.Reason toStabilityReason(OsUpdateStabilityReason reason) {
+        return OsUpdateStabilityResponse.Reason.builder()
+                .type(reason.getType())
+                .afterInstall(reason.getAfterInstall())
+                .expected(reason.getExpected())
+                .firstDay(reason.getFirstDay())
+                .penalty(reason.getPenalty())
+                .programs(reason.getPrograms())
                 .build();
     }
 

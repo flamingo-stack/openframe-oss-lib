@@ -31,6 +31,9 @@ public record CreateTicketRequest(
         @Schema(description = "User ID to assign the ticket to")
         String assigneeId,
 
+        @Schema(description = "Id of the person who raised the ticket; must be at the ticket's customer")
+        String requesterId,
+
         @Size(max = 20)
         @Schema(description = "Tag ids to assign (see GET /api/v1/tickets/tags)")
         List<String> tagIds,

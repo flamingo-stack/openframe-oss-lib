@@ -1297,6 +1297,7 @@ fn forced(ordered_at: DateTime<Utc>) -> ForcedRestart {
         ordered_at,
         ordered_at_uptime: System::uptime()
             .saturating_sub((Utc::now() - ordered_at).num_seconds() as u64),
+        valid_until: None,
     }
 }
 
@@ -1363,6 +1364,15 @@ fn a_forced_restart_holds_for_two_hours_of_the_same_windows_start() {
     assert!(!after(7_200, 8_200), "too long ago");
     assert!(!after(600, 300), "Windows started since");
     assert!(!after(4_000, 2_000), "started since, and runs longer again");
+
+    let limited = ForcedRestart {
+        valid_until: Some(at + TimeDelta::seconds(600)),
+        ..ordered.clone()
+    };
+    let limited_after =
+        |by_clock: i64| limited.holds(at + TimeDelta::seconds(by_clock), 1_000 + by_clock as u64);
+    assert!(limited_after(599));
+    assert!(!limited_after(600), "past the backend's limit");
 }
 
 #[tokio::test]

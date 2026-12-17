@@ -23,6 +23,7 @@ final class ScriptExecutionHistoryFilter {
                 .statuses(input.getStatuses())
                 .initiatedByIds(input.getInitiatorIds())
                 .machineIds(input.getMachineIds())
+                .executionIds(input.getExecutionIds())
                 .dispatchedAtFrom(input.getDispatchedAtFrom())
                 .dispatchedAtTo(input.getDispatchedAtTo())
                 .build();

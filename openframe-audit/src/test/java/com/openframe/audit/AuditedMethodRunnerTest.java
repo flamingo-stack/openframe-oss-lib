@@ -1101,6 +1101,19 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
+    void run_fieldWithAMaskedValueInsideRemoved_hidesTheOldValue() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("updated");
+        updated(new Document("consents", consent("PENDING", "n-1")), new Document());
+
+        runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "updated");
+
+        assertThat(recordedEntry().getChanges()).containsExactly(
+                Map.entry("consents", new AuditChange(consent("PENDING", "[hidden]"), null)));
+    }
+
+    @Test
     void run_onlyAMaskedValueInsideAFieldChanged_storesTheFieldAsChanged() {
         ticketIdKnown();
         runsTheWork();

@@ -83,6 +83,8 @@ pub(crate) struct World {
     pub(crate) accepted: Vec<UpdateId>,
     /// The install call waits for this before Windows answers.
     pub(crate) install_hold: Option<Receiver<()>>,
+    /// The download call waits for this before Windows answers.
+    pub(crate) download_hold: Option<Receiver<()>>,
     /// How many searches came before each gate read.
     pub(crate) gate_reads: Vec<usize>,
 }
@@ -112,6 +114,7 @@ impl Default for World {
             installs: Vec::new(),
             accepted: Vec::new(),
             install_hold: None,
+            download_hold: None,
             gate_reads: Vec::new(),
         }
     }
@@ -190,6 +193,11 @@ impl UpdateSession for FakeSession {
         let mut world = self.world();
         world.found(ids)?;
         world.downloads.push(ids.to_vec());
+        if let Some(hold) = world.download_hold.take() {
+            drop(world);
+            let _ = hold.recv();
+            world = self.world();
+        }
         let fails = world.download_fails.clone();
         for found in world
             .updates

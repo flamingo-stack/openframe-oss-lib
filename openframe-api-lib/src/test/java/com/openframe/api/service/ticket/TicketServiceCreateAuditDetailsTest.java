@@ -61,6 +61,18 @@ class TicketServiceCreateAuditDetailsTest {
         assertThat((List<?>) recorded.get("insightGroupIds")).containsOnlyNulls();
     }
 
+    @Test
+    void createTicket_withARequester_auditsThePersonsId() {
+        // setup
+        CreateTicketInput input = CreateTicketInput.builder().title("Printer").requesterId("profile-1").build();
+
+        // execution
+        Map<String, Object> recorded = detailsOf(input);
+
+        // verifications
+        assertThat(recorded).containsEntry("requesterId", "profile-1");
+    }
+
     private Map<String, Object> detailsOf(CreateTicketInput input) {
         Object[] arguments = {admin, input};
         Ticket created = Ticket.builder().id("ticket-1").build();
