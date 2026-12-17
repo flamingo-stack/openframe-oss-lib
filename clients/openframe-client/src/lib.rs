@@ -820,6 +820,7 @@ impl Client {
                     config_service.clone(),
                 ),
                 os_patching_enabled,
+                os_update_activity.installing.view(),
             )
         });
         if let (Some(install), Some(report)) =
