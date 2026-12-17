@@ -16,6 +16,7 @@ import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.exception.ticket.InvalidTicketTransitionException;
 import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
+import com.openframe.api.exception.ticket.TicketRequesterRefusedException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -42,6 +43,7 @@ import com.openframe.external.security.ApiKeyPrincipalResolver;
 import com.openframe.external.service.TicketReadService;
 import com.openframe.external.support.ExternalApiMockMvc;
 import com.openframe.security.authentication.AuthPrincipal;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +58,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.Instant;
@@ -519,6 +522,75 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 
         verifyNoInteractions(ticketService);
+    }
+
+    @Test
+    void create_withARequester_idReachesTheDomain() throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
+
+        // execution
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "ok", "requesterId", "profile-1")))
+                .andExpect(status().isCreated());
+
+        // verifications
+        verify(ticketService).createTicket(same(principal), input.capture());
+        assertEquals("profile-1", input.getValue().getRequesterId());
+    }
+
+    @Test
+    void update_withARequester_idReachesTheDomain() throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        ArgumentCaptor<UpdateTicketInput> input = ArgumentCaptor.forClass(UpdateTicketInput.class);
+
+        // execution
+        mockMvc.perform(jsonRequest(patch(BASE + "/" + TICKET_ID), body("requesterId", "profile-1")))
+                .andExpect(status().isOk());
+
+        // verifications
+        verify(ticketService).updateTicket(same(principal), eq(TICKET_ID), input.capture());
+        assertEquals("profile-1", input.getValue().getRequesterId());
+    }
+
+    @ParameterizedTest
+    @MethodSource("requesterRefusals")
+    void create_requesterRefused_codeAndStatusOfTheRefusal(TicketRequesterRefusedException refusal, int status,
+                                                           String code) throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketService.createTicket(same(principal), any())).thenThrow(refusal);
+
+        // execution
+        ResultActions result = mockMvc.perform(
+                jsonRequest(post(BASE), body("title", "ok", "requesterId", "profile-1")));
+
+        // verifications
+        result.andExpect(status().is(status)).andExpect(jsonPath("$.code").value(code));
+    }
+
+    @Test
+    void unlinkRequester_ticketReturnedWithoutIt() throws Exception {
+        // setup
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket unlinked = ticket();
+        when(ticketService.unlinkRequesterFromTicket(same(principal), eq(TICKET_ID))).thenReturn(unlinked);
+        when(ticketReadService.toResponse(same(principal), same(unlinked))).thenReturn(ticketResponse());
+
+        // execution
+        ResultActions result = mockMvc.perform(delete(BASE + "/" + TICKET_ID + "/requester"));
+
+        // verifications
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(TICKET_ID));
+    }
+
+    private static Stream<Arguments> requesterRefusals() {
+        return Stream.of(
+                Arguments.of(TicketRequesterRefusedException.disabled(), 409, "TICKET_REQUESTER_DISABLED"),
+                Arguments.of(TicketRequesterRefusedException.notFound("profile-1"), 404, "TICKET_REQUESTER_NOT_FOUND"),
+                Arguments.of(TicketRequesterRefusedException.notEligible(), 409, "TICKET_REQUESTER_NOT_ELIGIBLE"),
+                Arguments.of(TicketRequesterRefusedException.otherCustomer(), 409, "TICKET_REQUESTER_OTHER_CUSTOMER"));
     }
 
     @Test

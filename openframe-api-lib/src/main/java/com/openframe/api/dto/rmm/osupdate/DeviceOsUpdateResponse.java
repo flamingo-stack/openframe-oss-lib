@@ -17,6 +17,7 @@ import java.time.Instant;
 @AllArgsConstructor
 public class DeviceOsUpdateResponse {
 
+    private String machineId;
     private String identifier;
     // Null = the updates of the tenant do not have it: the device installed it without reporting it as pending.
     private OsUpdateResponse osUpdate;

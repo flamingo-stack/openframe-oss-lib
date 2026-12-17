@@ -26,4 +26,5 @@ public class AuditEventQueryFilter {
     String rootEventId;
     boolean topLevelOnly;
     AuditEventSearch search;
+    boolean withDetails;
 }

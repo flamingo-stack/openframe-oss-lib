@@ -10,6 +10,8 @@ import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.ticket.TicketType;
+import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
+import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.cursor.CursorPosition;
@@ -58,9 +60,11 @@ class TicketLifecycleServiceArchiveFilterTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private TicketTagService ticketTagService;
     @Mock private TicketIdsForFilter ticketIdsForFilter;
+    @Mock private TicketStalenessResolver ticketStalenessResolver;
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private TicketStatusHistoryService historyService;
     @Mock private TicketEventListener listener;
+    @Mock private TicketRequesterReader ticketRequesterReader;
     @Captor private ArgumentCaptor<TicketQueryFilter> filterCaptor;
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
@@ -76,9 +80,10 @@ class TicketLifecycleServiceArchiveFilterTest {
 
     @BeforeEach
     void setUp() {
+        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver, ticketRequesterReader);
         service = new TicketLifecycleService(ticketRepository, statusRepository, transitionPolicy,
-                tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketResolverStamp,
-                historyService, List.of(listener), auditedMethodRunner, auditRecorder);
+                tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketQueryFilterMapper,
+                ticketResolverStamp, historyService, List.of(listener), auditedMethodRunner, auditRecorder);
         when(statusRepository.findByKind(TicketStatusKind.RESOLVED)).thenReturn(Optional.of(resolved));
         when(statusRepository.findByKind(TicketStatusKind.ARCHIVED)).thenReturn(Optional.of(archived));
         when(ticketRepository.buildTicketQuery(any(), isNull(), any(), isNull())).thenReturn(query);
@@ -230,6 +235,36 @@ class TicketLifecycleServiceArchiveFilterTest {
                 .containsOnly(null, List.of(TicketType.INCIDENT));
     }
 
+    @Test
+    void archiveResolvedTickets_activityFilter_passedToTheQuery() {
+        // setup
+        List<TicketActivityFilter> stale = List.of(TicketActivityFilter.STALE);
+        TicketActivityCriteria staleCriteria = TicketActivityCriteria.builder().filters(stale).build();
+        when(ticketStalenessResolver.resolve(stale)).thenReturn(staleCriteria);
+        TicketFilterInput filter = TicketFilterInput.builder().activity(stale).build();
+
+        // execution
+        service.archiveResolvedTickets(admin, filter);
+
+        // verifications
+        TicketQueryFilter captured = capturedFilter();
+        assertThat(captured.getActivity()).isEqualTo(staleCriteria);
+        assertThat(captured.getStatusIds()).containsExactly(resolved.getId());
+    }
+
+    @Test
+    void archiveResolvedTickets_otherStatusRequested_stillResolvedColumnOnly() {
+        // setup
+        TicketFilterInput filter = TicketFilterInput.builder().statusIds(List.of("st-new")).build();
+
+        // execution
+        service.archiveResolvedTickets(admin, filter);
+
+        // verifications
+        TicketQueryFilter captured = capturedFilter();
+        assertThat(captured.getStatusIds()).containsExactly(resolved.getId());
+    }
+
     private TicketQueryFilter capturedFilter() {
         verify(ticketRepository, atLeastOnce()).buildTicketQuery(filterCaptor.capture(), isNull(), any(), isNull());
         return filterCaptor.getValue();
@@ -242,5 +277,18 @@ class TicketLifecycleServiceArchiveFilterTest {
 
     private static TicketStatusDefinition definition(String id, TicketStatusKind kind) {
         return TicketStatusDefinition.builder().id(id).kind(kind).name(id).build();
+    }
+
+    @Test
+    void archiveResolvedTickets_requesterFilter_narrowsTheArchiveToThatPerson() {
+        when(ticketRequesterReader.idsOnTickets(List.of("profile-1"))).thenReturn(List.of("profile-1", "profile-folded"));
+        TicketFilterInput filter = TicketFilterInput.builder().requesterIds(List.of("profile-1")).build();
+
+        service.archiveResolvedTickets(admin, filter);
+
+        verify(ticketRepository, atLeastOnce()).buildTicketQuery(filterCaptor.capture(), isNull(), any(), isNull());
+        assertThat(filterCaptor.getValue())
+                .returns(List.of("profile-1", "profile-folded"), TicketQueryFilter::getRequesterIds)
+                .returns(List.of("st-resolved"), TicketQueryFilter::getStatusIds);
     }
 }
