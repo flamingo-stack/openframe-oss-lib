@@ -14,6 +14,6 @@ public interface KmsEcClient {
 
     /** Cloud KMS through its REST API with Workload Identity credentials, read on the first call. */
     static KmsEcClient gcp(Duration timeout) {
-        throw new UnsupportedOperationException("not implemented");
+        return GcpKmsSigningClient.withDefaultCredentials(timeout);
     }
 }

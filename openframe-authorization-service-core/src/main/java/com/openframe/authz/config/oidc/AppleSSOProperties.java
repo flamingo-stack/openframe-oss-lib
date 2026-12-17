@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
  * <p>
  * Apple has no static client secret: the inherited {@code defaultClientSecret} slot holds the
  * {@code .p8} "Sign in with Apple" private key (PEM), and the actual {@code client_secret} is an
- * ES256 JWT minted from it per request ({@code iss} = team ID, {@code kid} = key ID).
+ * ES256 JWT minted from it per request ({@code iss} = team ID, {@code kid} = key ID). With {@code kms.enabled} the
+ * secret is signed by a Cloud KMS key instead and the .p8 is ignored.
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -25,14 +26,26 @@ public class AppleSSOProperties extends AbstractOidcProviderProperties {
         return APPLE;
     }
 
-    /** Apple additionally needs teamId and keyId to mint the client-secret JWT. */
+    /** Apple additionally needs teamId and keyId, and the .p8 or, with KMS signing on, the KMS key version. */
     @Override
     public boolean isConfigured() {
-        // Reuse the base clientId/clientSecret check (inherited from the DefaultProviderConfig
-        // default via AbstractOidcProviderProperties) so it can't drift; add Apple's teamId/keyId.
-        return super.isConfigured()
-                && getDefaultTeamId() != null && !getDefaultTeamId().isBlank()
-                && getDefaultKeyId() != null && !getDefaultKeyId().isBlank();
+        boolean signer = kms.isEnabled() ? notBlank(kms.getKeyVersion()) : super.isConfigured();
+        return signer && notBlank(getDefaultClientId()) && notBlank(getDefaultTeamId()) && notBlank(getDefaultKeyId());
+    }
+
+    /** With KMS signing on, the .p8 is never handed out, even while it is still configured. */
+    @Override
+    public String getDefaultClientSecret() {
+        return kms.isEnabled() ? null : super.getDefaultClientSecret();
+    }
+
+    /** Whether a .p8 is configured, whatever the KMS flag says. */
+    public boolean hasPrivateKeyConfigured() {
+        return notBlank(super.getDefaultClientSecret());
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     /** Apple Developer Team ID — the issuer of the client-secret JWT. */
