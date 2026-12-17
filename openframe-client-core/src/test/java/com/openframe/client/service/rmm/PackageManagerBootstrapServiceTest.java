@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -536,6 +537,51 @@ class PackageManagerBootstrapServiceTest {
 
         // execution
         service.dispatchChocolateyUpgrade(MACHINE_ID);
+
+        // verifications
+        verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(eq(MACHINE_ID), any(ScriptMessage.class));
+    }
+
+    @Test
+    void retryBlockedChocolateyUpgrade_lastRunOverAWeekAgo_upgradeScriptPublished() {
+        // setup
+        givenMachine(DeviceStatus.ONLINE);
+        givenSeededScript(SystemScriptCode.UPGRADE_CHOCOLATEY, PrivilegeLevel.ADMIN);
+        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(7).plusMinutes(1));
+        givenLastExecution(ExecutionStatus.SCRIPT_ERROR, dispatchedAt);
+
+        // execution
+        service.retryBlockedChocolateyUpgrade(MACHINE_ID);
+
+        // verifications
+        verify(scriptBootstrapNatsPublisher).publishBootstrapScript(eq(MACHINE_ID), any(ScriptMessage.class));
+    }
+
+    @Test
+    void retryBlockedChocolateyUpgrade_lastRunWithinAWeek_suppressed() {
+        // setup
+        givenMachine(DeviceStatus.ONLINE);
+        givenSeededScript(SystemScriptCode.UPGRADE_CHOCOLATEY, PrivilegeLevel.ADMIN);
+        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(7).minusMinutes(1));
+        givenLastExecution(ExecutionStatus.SCRIPT_ERROR, dispatchedAt);
+
+        // execution
+        service.retryBlockedChocolateyUpgrade(MACHINE_ID);
+
+        // verifications
+        verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(eq(MACHINE_ID), any(ScriptMessage.class));
+    }
+
+    @Test
+    void retryBlockedChocolateyUpgrade_executionInFlight_suppressed() {
+        // setup
+        givenMachine(DeviceStatus.ONLINE);
+        givenSeededScript(SystemScriptCode.UPGRADE_CHOCOLATEY, PrivilegeLevel.ADMIN);
+        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(8));
+        givenLastExecution(ExecutionStatus.RUNNING, dispatchedAt);
+
+        // execution
+        service.retryBlockedChocolateyUpgrade(MACHINE_ID);
 
         // verifications
         verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(eq(MACHINE_ID), any(ScriptMessage.class));

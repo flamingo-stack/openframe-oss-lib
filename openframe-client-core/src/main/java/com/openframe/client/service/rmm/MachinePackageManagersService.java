@@ -3,6 +3,7 @@ package com.openframe.client.service.rmm;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.chocolatey.ChocolateyAdminOption;
 import com.openframe.data.document.device.chocolatey.ChocolateyDecision;
 import com.openframe.data.document.device.chocolatey.ChocolateyStatus;
 import com.openframe.data.document.device.chocolatey.MachineChocolatey;
@@ -156,6 +157,19 @@ public class MachinePackageManagersService {
         if (hasStatus(reported, ChocolateyStatus.UPGRADE_REQUIRED) && isChocoEnabled()) {
             bootstrapService.dispatchChocolateyUpgrade(machineId);
         }
+        if (isUpgradeBlocked(reported) && !isLeftAlone(decision, reported) && isChocoEnabled()) {
+            bootstrapService.retryBlockedChocolateyUpgrade(machineId);
+        }
+    }
+
+    private static boolean isUpgradeBlocked(MachineChocolatey reported) {
+        return hasStatus(reported, ChocolateyStatus.ACTION_REQUIRED) && UPGRADE_BLOCKED.equals(reported.getReason());
+    }
+
+    private static boolean isLeftAlone(ChocolateyDecision decision, MachineChocolatey reported) {
+        return decision != null
+                && decision.getOption() == ChocolateyAdminOption.DONT_TOUCH
+                && isAnswerTo(decision, reported);
     }
 
     private void applyDecision(String machineId, ChocolateyDecision decision, MachineChocolatey reported) {

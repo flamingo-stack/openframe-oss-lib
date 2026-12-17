@@ -861,6 +861,91 @@ class MachinePackageManagersServiceTest {
     }
 
     @Test
+    void apply_upgradeBlockedNoDecision_blockedUpgradeRetried() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", UPGRADE_BLOCKED)), REPORTED_AT);
+
+        // verifications
+        verify(bootstrapService).retryBlockedChocolateyUpgrade(MACHINE_ID);
+    }
+
+    @Test
+    void apply_upgradeBlockedAdminFixesRetryAlreadySent_blockedUpgradeRetried() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        machine.setChocolateyDecision(decision(UPGRADE_BLOCKED, false));
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", UPGRADE_BLOCKED)), REPORTED_AT);
+
+        // verifications
+        verify(bootstrapService).retryBlockedChocolateyUpgrade(MACHINE_ID);
+    }
+
+    @Test
+    void apply_upgradeBlockedDontTouch_blockedUpgradeNotRetried() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        ChocolateyDecision dontTouch = decision(UPGRADE_BLOCKED, false);
+        dontTouch.setOption(ChocolateyAdminOption.DONT_TOUCH);
+        machine.setChocolateyDecision(dontTouch);
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", UPGRADE_BLOCKED)), REPORTED_AT);
+
+        // verifications
+        verify(bootstrapService, never()).retryBlockedChocolateyUpgrade(MACHINE_ID);
+    }
+
+    @Test
+    void apply_upgradeBlockedDontTouchOfAnotherReason_blockedUpgradeRetried() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        ChocolateyDecision dontTouch = decision(LICENSED_EDITION, false);
+        dontTouch.setOption(ChocolateyAdminOption.DONT_TOUCH);
+        machine.setChocolateyDecision(dontTouch);
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", UPGRADE_BLOCKED)), REPORTED_AT);
+
+        // verifications
+        verify(bootstrapService).retryBlockedChocolateyUpgrade(MACHINE_ID);
+    }
+
+    @Test
+    void apply_upgradeBlockedChocoDisabled_blockedUpgradeNotRetried() {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", UPGRADE_BLOCKED)), REPORTED_AT);
+
+        // verifications
+        verify(bootstrapService, never()).retryBlockedChocolateyUpgrade(MACHINE_ID);
+    }
+
+    @Test
+    void apply_otherActionRequiredReason_blockedUpgradeNotRetried() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", LICENSED_EDITION)), REPORTED_AT);
+
+        // verifications
+        verify(bootstrapService, never()).retryBlockedChocolateyUpgrade(MACHINE_ID);
+    }
+
+    @Test
     void apply_otherReasonRetryPending_noResend() {
         // setup
         packageManagerProperties.setChocoEnabled(true);
