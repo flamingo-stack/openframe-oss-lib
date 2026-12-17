@@ -88,6 +88,11 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_LAST_ACTIVITY_AT = "lastActivityAt";
     private static final String FIELD_AWAITING_CLIENT_SINCE = "awaitingClientSince";
     private static final String FIELD_VERSION = "version";
+    private static final String FIELD_DEDUP_KEY = "dedupKey";
+    private static final String FIELD_DEDUP_KEY_ACTIVE = "dedupKeyActive";
+    private static final String FIELD_REPEAT_COUNT = "repeatCount";
+    private static final String FIELD_LAST_REPEAT_AT = "lastRepeatAt";
+    private static final String FIELD_LAST_REPEAT_DIGEST = "lastRepeatDigest";
     private static final String FIELD_ESCALATED_BY_USER = "escalatedByUser";
     private static final String FIELD_HAS_PENDING_APPROVAL = "hasPendingApproval";
 
@@ -141,6 +146,8 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             applyFlag(query, FIELD_ESCALATED_BY_USER, filter.getEscalatedByUser());
             applyFlag(query, FIELD_HAS_PENDING_APPROVAL, filter.getHasPendingApproval());
             applyExternalRef(query, filter);
+            Optional.ofNullable(filter.getDedupKey())
+                    .ifPresent(dedupKey -> query.addCriteria(Criteria.where(FIELD_DEDUP_KEY).is(dedupKey)));
         }
 
         applyIdRestriction(query, restrictToTicketIds);
@@ -811,6 +818,35 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         update.inc(FIELD_VERSION, 0);
         FindAndModifyOptions options = FindAndModifyOptions.options().returnNew(true);
         return Optional.ofNullable(mongoTemplate.findAndModify(query, update, options, Ticket.class));
+    }
+
+    // Like a chat message, a repeat keeps the version, so an alert storm never makes a technician's save conflict.
+    @Override
+    public Optional<Ticket> recordRepeat(String dedupKey, Instant at) {
+        Update update = new Update()
+                .inc(FIELD_REPEAT_COUNT, 1)
+                .set(FIELD_LAST_REPEAT_AT, at)
+                .set(FIELD_LAST_ACTIVITY_AT, at);
+        return stamp(new Query(openDedupKeyHolder(dedupKey)), update);
+    }
+
+    @Override
+    public boolean isDedupKeyHeldByAnotherOpenTicket(String dedupKey, String ticketId) {
+        return mongoTemplate.exists(new Query(openDedupKeyHolder(dedupKey).and(ID_FIELD).ne(ticketId)), Ticket.class);
+    }
+
+    @Override
+    public boolean updateLastRepeatDigest(String ticketId, String expectedDigest, String digest) {
+        Query query = new Query(Criteria.where(ID_FIELD).is(ticketId).and(FIELD_LAST_REPEAT_DIGEST).is(expectedDigest));
+        Update update = new Update().set(FIELD_LAST_REPEAT_DIGEST, digest).inc(FIELD_VERSION, 0);
+        return mongoTemplate.updateFirst(query, update, Ticket.class).getModifiedCount() == 1;
+    }
+
+    // The tickets the tenant_open_dedup_key index covers.
+    private static Criteria openDedupKeyHolder(String dedupKey) {
+        return Criteria.where(FIELD_DEDUP_KEY).is(dedupKey)
+                .and(FIELD_DEDUP_KEY_ACTIVE).is(true)
+                .and(FIELD_STATUS_KIND).in(TicketStatusKind.OPEN_KINDS);
     }
 
     @Override
