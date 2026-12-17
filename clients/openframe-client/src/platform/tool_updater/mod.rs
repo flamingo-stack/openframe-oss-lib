@@ -213,16 +213,14 @@ pub(crate) async fn old_binary_running(
     exec_path: &Path,
     tool_agent_id: &str,
 ) -> bool {
-    if clear_aside_binary(exec_path, tool_agent_id).await {
-        return false;
-    }
+    let cleared = clear_aside_binary(exec_path, tool_agent_id).await;
     #[cfg(windows)]
-    if !tool_kill_service.is_aside_running(exec_path).await {
+    if !cleared && !tool_kill_service.is_aside_running(exec_path).await {
         warn!(tool_id = %tool_agent_id,
               "The old binary is held, but no process runs from it; the next update deletes it");
         return false;
     }
-    true
+    !cleared
 }
 
 /// Post-kill visibility check: a surviving process keeps running the old version until it exits.
