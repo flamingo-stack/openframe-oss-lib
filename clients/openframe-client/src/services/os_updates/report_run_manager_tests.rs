@@ -677,6 +677,46 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
 }
 
 #[tokio::test]
+async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
+    let (_dir, publisher) = disconnected().await;
+    let (refreshed, mut refreshes) = unbounded_channel();
+    let silent_and_stale = || {
+        let mut inventory = stale();
+        inventory.management.update_services = Err(NO_ANSWER);
+        let reasons = vec![NotManageableReason::Unreadable];
+        Some((inventory, Manageability::NotManageable { reasons }))
+    };
+
+    let running = tokio::spawn(run(
+        publisher,
+        move |_| silent_and_stale(),
+        || None,
+        move || {
+            let _ = refreshed.send(());
+            async { Ok(()) }
+        },
+        Arc::new(Notify::new()),
+        || false,
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: NEVER,
+            retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: u32::MAX,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
+        },
+    ));
+
+    timeout(BOUND, refreshes.recv())
+        .await
+        .expect("a refresh within the bound")
+        .expect("the run manager is alive");
+    running.abort();
+}
+
+#[tokio::test]
 async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_once_more() {
     let (_dir, publisher) = disconnected().await;
     let (release, held) = std::sync::mpsc::channel::<()>();

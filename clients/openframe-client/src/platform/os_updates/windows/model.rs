@@ -144,7 +144,7 @@ pub struct ReadError {
 }
 
 impl ReadError {
-    /// Windows Update gave no answer: not in time, or not to the agent's previous read either.
+    /// Windows Update gave no answer in time, or not to the agent's previous read either.
     pub fn unanswered(&self) -> bool {
         self.step == "WUA" && self.hresult.is_none()
     }
