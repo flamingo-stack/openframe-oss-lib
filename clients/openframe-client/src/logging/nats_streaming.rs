@@ -73,6 +73,7 @@ pub struct NatsLogConnection {
     deactivation: Arc<DeactivationService>,
     /// Set once the client is replaced: a dropped client keeps the short delay while paused, so it runs out.
     replaced: Arc<AtomicBool>,
+    reconnect_delay: Duration,
 }
 
 impl NatsLogConnection {
@@ -93,7 +94,14 @@ impl NatsLogConnection {
             log_key_service,
             deactivation,
             replaced: Arc::new(AtomicBool::new(false)),
+            reconnect_delay: Duration::from_secs(RECONNECT_DELAY_SECS),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_reconnect_delay(mut self, delay: Duration) -> Self {
+        self.reconnect_delay = delay;
+        self
     }
 
     pub async fn connect(&mut self) -> Result<()> {
@@ -111,6 +119,7 @@ impl NatsLogConnection {
         self.replaced.store(true, Ordering::Relaxed);
         self.replaced = Arc::new(AtomicBool::new(false));
         let replaced = self.replaced.clone();
+        let reconnect_delay = self.reconnect_delay;
         let client = async_nats::ConnectOptions::new()
             .custom_header("x-tenant-domain", &self.tenant_domain)
             .custom_header(key_header, key_value)
@@ -122,7 +131,7 @@ impl NatsLogConnection {
                     return SUSPENDED_RECONNECT_DELAY;
                 }
                 error!("NATS logs: reconnecting, attempt {}", attempt);
-                Duration::from_secs(RECONNECT_DELAY_SECS)
+                reconnect_delay
             })
             .event_callback(move |event| {
                 let tenant = tenant_domain.clone();
