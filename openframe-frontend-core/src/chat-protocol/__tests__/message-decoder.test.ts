@@ -448,7 +448,7 @@ describe('createMingoDecoder: the table', () => {
         approvalId: 'a',
         toolCallId: 'a',
         reason: 'why',
-        approvalDescriptor: { approvalType: 'ADMIN', batchId: 'B1' },
+        approvalDescriptor: { approvalType: 'ADMIN', batchId: 'B1', proposedArguments: { x: 1 } },
       },
       {
         type: 'tool-input-available',

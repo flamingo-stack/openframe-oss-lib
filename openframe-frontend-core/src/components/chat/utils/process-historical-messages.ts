@@ -11,6 +11,7 @@
  * separates an offer from the resolution that message caused. The list rule finds the card wherever it is.
  */
 
+import { appliedRulesOf } from '../../../chat-protocol/applied-rules';
 import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
 import {
   isSourcePart,
@@ -290,7 +291,8 @@ export function processHistoricalMessages(
         // A status known from elsewhere overrules what the row says, and the row still says who gave the answer.
         if (chunk.type === 'tool-approval-response' && isAnsweredStatus(approvalStatuses[chunk.approvalId])) {
           const name = chunk.toolMetadata?.resolvedByName;
-          applyChunks(resolutionChunks(chunk.approvalId, approvalStatuses[chunk.approvalId], name));
+          const scope = chunk.toolMetadata?.approvedRuleScope;
+          applyChunks(resolutionChunks(chunk.approvalId, approvalStatuses[chunk.approvalId], name, scope));
           continue;
         }
         if (chunk.type === 'tool-output-denied' && isAnsweredStatus(approvalStatuses[chunk.toolCallId])) continue;
@@ -308,6 +310,12 @@ export function processHistoricalMessages(
         const known = knownApprovalAnswer(approvalStatuses, chunk);
         if (known) applyChunks(resolutionChunks(known.id, known.status));
       }
+    }
+
+    // The saved rules this row's answer followed, after what it said (asked for only with applied rules on).
+    const appliedRules = appliedRulesOf(row.appliedMingoRules);
+    if (appliedRules.length > 0) {
+      applyChunks([{ type: 'data-applied-rules', id: row.id, data: { messageId: row.id, rules: appliedRules } }]);
     }
 
     // The next row is the user's, or there is none: this turn is complete.
