@@ -47,7 +47,7 @@ public final class TokenShape {
             if (StringUtils.hasText(userId)) {
                 throw new BadCredentialsException("A device token that also names a person");
             }
-            return new TokenShape(true, tenantId, null, roles);
+            return new TokenShape(true, null, null, roles);
         }
         if (!namesPerson(tenantId, userId)) {
             throw new BadCredentialsException("The token is neither a person's nor a device's");
@@ -63,14 +63,34 @@ public final class TokenShape {
         return device;
     }
 
-    /** The person's tenant; null for a device. */
-    public String tenantId() {
-        return device ? null : tenantId;
+    public boolean isPerson() {
+        return !device;
     }
 
-    /** The person; null for a device. */
+    /**
+     * The person's tenant; read only after {@link #isPerson()}.
+     *
+     * @throws IllegalStateException for a device token, which names no person
+     */
+    public String tenantId() {
+        requirePerson();
+        return tenantId;
+    }
+
+    /**
+     * The person; read only after {@link #isPerson()}.
+     *
+     * @throws IllegalStateException for a device token, which names no person
+     */
     public String userId() {
+        requirePerson();
         return userId;
+    }
+
+    private void requirePerson() {
+        if (device) {
+            throw new IllegalStateException("A device token names no person");
+        }
     }
 
     /** No customers until the device's own one is resolved from its machine; nothing reads the scope yet. */
