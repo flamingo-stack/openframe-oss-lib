@@ -836,9 +836,10 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     }
 
     @Override
-    public void updateLastRepeatDigest(String ticketId, String digest) {
+    public boolean updateLastRepeatDigest(String ticketId, String expectedDigest, String digest) {
         Update update = new Update().set(FIELD_LAST_REPEAT_DIGEST, digest).inc(FIELD_VERSION, 0);
         mongoTemplate.updateFirst(new Query(Criteria.where(ID_FIELD).is(ticketId)), update, Ticket.class);
+        return true;
     }
 
     // The tickets the tenant_open_dedup_key index covers.
