@@ -17,6 +17,7 @@ import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.mapper.OsUpdatePolicyTurnOnResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -48,6 +49,7 @@ import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEL
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_ADD;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -199,7 +201,7 @@ public class OsUpdatePolicyService {
     // WARNING: the policy itself is not saved: saving it would put back the settings read here over a concurrent
     // updatePolicy.
     @Audited(action = OS_UPDATE_POLICY_DEVICES_ADD, targetId = "#id", compare = false,
-            details = "machineIds=#machineIds")
+            details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
     public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         List<String> storedMachineIds = findMachineIds(id);
@@ -214,7 +216,7 @@ public class OsUpdatePolicyService {
     }
 
     @Audited(action = OS_UPDATE_POLICY_DEVICES_REMOVE, targetId = "#id", compare = false,
-            details = "machineIds=#machineIds")
+            details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
     public OsUpdatePolicyResponse removeDevices(String id, List<String> machineIds) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         osUpdatePolicyDeviceAssigner.releaseDevices(id, machineIds);
