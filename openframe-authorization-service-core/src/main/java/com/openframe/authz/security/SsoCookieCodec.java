@@ -1,6 +1,7 @@
 package com.openframe.authz.security;
 
 import tools.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -19,11 +20,30 @@ public class SsoCookieCodec {
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder B64D = Base64.getUrlDecoder();
     private static final String ALG = "HmacSHA256";
+    private static final String DEFAULT_SECRET = "change-me-in-config";
+    private static final int MIN_SECRET_BYTES = 32;
 
     private final ObjectMapper objectMapper;
 
-    @Value("${openframe.sso.registration-cookie.secret:change-me-in-config}")
+    @Value("${openframe.sso.registration-cookie.secret:" + DEFAULT_SECRET + "}")
     private String hmacSecret;
+
+    @Value("${openframe.security.strict-secrets.enabled:false}")
+    private boolean strictSecrets;
+
+    /** With strict secrets on, the service does not start on a missing, default or short HMAC secret. */
+    @PostConstruct
+    void requireRealSecret() {
+        if (strictSecrets && !isRealSecret(hmacSecret)) {
+            throw new IllegalStateException("openframe.sso.registration-cookie.secret must be a random value of at least "
+                    + MIN_SECRET_BYTES + " bytes");
+        }
+    }
+
+    /** The default is shorter than the minimum, so the length check refuses it too. */
+    private static boolean isRealSecret(String secret) {
+        return !secret.isBlank() && secret.getBytes(StandardCharsets.UTF_8).length >= MIN_SECRET_BYTES;
+    }
 
     public String encode(SsoCookiePayload payload) {
         try {

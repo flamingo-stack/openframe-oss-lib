@@ -44,7 +44,10 @@ import java.time.Instant;
                 def = "{'tenantId': 1, 'externalRef.system': 1, 'externalRef.externalId': 1}",
                 unique = true, partialFilter = "{'externalRef': {$type: 'object'}}"),
         @CompoundIndex(name = "tenant_requester_profile", def = "{'tenantId': 1, 'requesterPerson.profileId': 1}",
-                partialFilter = "{'requesterPerson.profileId': {'$exists': true}}")
+                partialFilter = "{'requesterPerson.profileId': {'$exists': true}}"),
+        // One open ticket per alert dedup key; must list TicketStatusKind.OPEN_KINDS.
+        @CompoundIndex(name = "tenant_open_dedup_key", def = "{'tenantId': 1, 'dedupKey': 1}", unique = true,
+                partialFilter = "{'dedupKeyActive': true, 'statusKind': {$in: ['AI_ASSISTANCE', 'TECH_REQUIRED', 'CUSTOM']}}")
 })
 public class Ticket implements TenantScoped {
     @Id
@@ -66,6 +69,14 @@ public class Ticket implements TenantScoped {
     // Set only through the External API; null on every other ticket.
     private TicketExternalRef externalRef;
     private RequesterPerson requesterPerson;
+    // Set only through the External API: an alert's dedup key; a repeat while the ticket is open adds to it.
+    private String dedupKey;
+    // False once a reopened ticket found its key held by another open ticket; null without a key.
+    private Boolean dedupKeyActive;
+    private Integer repeatCount;
+    private Instant lastRepeatAt;
+    // Digest of the last recorded title and description, so an unchanged repeat adds no note.
+    private String lastRepeatDigest;
     @Indexed
     private String deviceId;
     private String deviceHostname;

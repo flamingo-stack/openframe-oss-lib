@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
 class ClientRegistrationTest {
 
     private final SSOConfigService ssoConfigService = mock(SSOConfigService.class);
-    private final AppleClientSecretFactory secretFactory = mock(AppleClientSecretFactory.class);
+    private final AppleClientSecrets clientSecrets = mock(AppleClientSecrets.class);
     private MicrosoftClientRegistrationStrategy microsoft;
     private GoogleClientRegistrationStrategy google;
     private AppleClientRegistrationStrategy apple;
@@ -70,7 +70,7 @@ class ClientRegistrationTest {
         appleProps.setScopes(List.of("openid", "email", "name"));
         microsoft = new MicrosoftClientRegistrationStrategy(ssoConfigService, msProps);
         google = new GoogleClientRegistrationStrategy(ssoConfigService, googleProps);
-        apple = new AppleClientRegistrationStrategy(ssoConfigService, appleProps, secretFactory);
+        apple = new AppleClientRegistrationStrategy(ssoConfigService, appleProps, clientSecrets);
         registry = new SsoProviderRegistry(List.of(microsoft, google, apple));
         when(ssoConfigService.getDecryptedClientSecret(org.mockito.ArgumentMatchers.any())).thenReturn("plain-secret");
     }
@@ -121,8 +121,10 @@ class ClientRegistrationTest {
     @Test
     void shouldPinGoogleIssuerAndUseAppleSpecifics() {
         when(ssoConfigService.getEffectiveSSOConfig("t", "google")).thenReturn(Optional.of(config("g-app", null)));
-        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(config("com.openframe.web", null)));
-        when(secretFactory.mint("TEAM", "KEY", "plain-secret", "com.openframe.web")).thenReturn("apple-secret-jwt");
+        SSOConfig appleConfig = config("com.openframe.web", null);
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(appleConfig));
+        // CU-17tkuw6g459 criterion 17: the web registration takes the secret of its own client id from AppleClientSecrets
+        when(clientSecrets.clientSecret(appleConfig, "com.openframe.web")).thenReturn("apple-secret-jwt");
 
         ClientRegistration googleClient = google.buildClient("t");
         ClientRegistration appleClient = apple.buildClient("t");
