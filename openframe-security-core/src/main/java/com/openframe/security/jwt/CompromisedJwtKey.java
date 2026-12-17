@@ -1,5 +1,6 @@
 package com.openframe.security.jwt;
 
+import java.math.BigInteger;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -22,16 +23,23 @@ final class CompromisedJwtKey {
     }
 
     static boolean is(RSAPublicKey key) {
-        return FINGERPRINT.equals(fingerprint(key));
+        String actual = fingerprint(key);
+        return FINGERPRINT.equals(actual);
     }
 
     static boolean is(RSAPrivateKey key) {
-        return key instanceof RSAPrivateCrtKey crt && is(publicPartOf(crt));
+        if (!(key instanceof RSAPrivateCrtKey crt)) {
+            return false;
+        }
+        RSAPublicKey publicPart = publicPartOf(crt);
+        return is(publicPart);
     }
 
     private static RSAPublicKey publicPartOf(RSAPrivateCrtKey key) {
         try {
-            RSAPublicKeySpec spec = new RSAPublicKeySpec(key.getModulus(), key.getPublicExponent());
+            BigInteger modulus = key.getModulus();
+            BigInteger exponent = key.getPublicExponent();
+            RSAPublicKeySpec spec = new RSAPublicKeySpec(modulus, exponent);
             return (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(spec);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Cannot derive the public part of the JWT private key", e);
@@ -40,7 +48,8 @@ final class CompromisedJwtKey {
 
     private static String fingerprint(RSAPublicKey key) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(key.getEncoded());
+            byte[] encoded = key.getEncoded();
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(encoded);
             return HexFormat.of().formatHex(digest);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("SHA-256 is not available", e);

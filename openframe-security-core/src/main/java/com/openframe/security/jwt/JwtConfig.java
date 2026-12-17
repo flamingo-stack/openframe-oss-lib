@@ -44,12 +44,14 @@ public class JwtConfig {
 
     public RSAPublicKey loadPublicKey() throws Exception {
         requireConfigured(publicKey, PUBLIC_KEY);
-        return refuseCompromised(publicKey.toRSAPublicKey(), CompromisedJwtKey::is, PUBLIC_KEY);
+        RSAPublicKey key = publicKey.toRSAPublicKey();
+        return refuseCompromised(key, CompromisedJwtKey::is, PUBLIC_KEY);
     }
 
     public RSAPrivateKey loadPrivateKey() throws Exception {
         requireConfigured(privateKey, PRIVATE_KEY);
-        return refuseCompromised(parsePrivateKey(), CompromisedJwtKey::is, PRIVATE_KEY);
+        RSAPrivateKey key = parsePrivateKey();
+        return refuseCompromised(key, CompromisedJwtKey::is, PRIVATE_KEY);
     }
 
     private void requireConfigured(KeyConfig key, String name) {
