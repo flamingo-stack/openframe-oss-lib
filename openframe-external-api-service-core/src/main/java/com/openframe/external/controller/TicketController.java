@@ -65,6 +65,7 @@ public class TicketController {
     private final TicketReadService ticketReadService;
     private final TicketMapper ticketMapper;
     private final ApiKeyPrincipalResolver principalResolver;
+    private final TicketDedupService ticketDedupService;
 
     @Operation(summary = "Get list of tickets",
             description = "Retrieve a cursor-paginated list of tickets with optional filtering, search and sorting. " +

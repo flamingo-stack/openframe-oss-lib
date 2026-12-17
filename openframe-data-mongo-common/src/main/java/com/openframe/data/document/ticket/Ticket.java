@@ -66,6 +66,14 @@ public class Ticket implements TenantScoped {
     // Set only through the External API; null on every other ticket.
     private TicketExternalRef externalRef;
     private RequesterPerson requesterPerson;
+    // Set only through the External API: an alert's dedup key; a repeat while the ticket is open adds to it.
+    private String dedupKey;
+    // False once a reopened ticket found its key held by another open ticket; null without a key.
+    private Boolean dedupKeyActive;
+    private Integer repeatCount;
+    private Instant lastRepeatAt;
+    // Digest of the last recorded title and description, so an unchanged repeat adds no note.
+    private String lastRepeatDigest;
     @Indexed
     private String deviceId;
     private String deviceHostname;

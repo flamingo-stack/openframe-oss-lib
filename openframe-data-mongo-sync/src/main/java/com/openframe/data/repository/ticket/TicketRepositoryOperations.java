@@ -78,5 +78,13 @@ public interface TicketRepositoryOperations {
 
     boolean isSortableField(String field);
 
+    /** Counts a repeat on the open ticket that holds the dedup key; empty when no open ticket holds it. */
+    Optional<Ticket> recordRepeat(String dedupKey, Instant at);
+
+    /** Whether an open ticket other than {@code ticketId} holds the dedup key. */
+    boolean isDedupKeyHeldByAnotherOpenTicket(String dedupKey, String ticketId);
+
+    void updateLastRepeatDigest(String ticketId, String digest);
+
     String getDefaultSortField();
 }

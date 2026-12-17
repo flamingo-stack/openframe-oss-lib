@@ -814,6 +814,21 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     }
 
     @Override
+    public Optional<Ticket> recordRepeat(String dedupKey, Instant at) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    @Override
+    public boolean isDedupKeyHeldByAnotherOpenTicket(String dedupKey, String ticketId) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    @Override
+    public void updateLastRepeatDigest(String ticketId, String digest) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    @Override
     public boolean isSortableField(String field) {
         return field != null && SORTABLE_FIELDS.contains(field.trim());
     }
