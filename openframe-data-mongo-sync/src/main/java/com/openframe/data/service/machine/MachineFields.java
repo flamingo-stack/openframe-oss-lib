@@ -114,6 +114,8 @@ public final class MachineFields {
             field("mdmEnrollment", Machine::setMdmEnrollment);
     public static final MachineField<Instant> MDM_ENROLLMENT_FLEET_UPDATED_AT = field("mdmEnrollment.fleetUpdatedAt",
             (machine, updatedAt) -> machine.getMdmEnrollment().setFleetUpdatedAt(updatedAt));
+    public static final MachineField<DeviceDiskEncryption> DISK_ENCRYPTION =
+            field("diskEncryption", Machine::setDiskEncryption);
     public static final MachineField<Boolean> DISK_ENCRYPTION_BITLOCKER_ON = field("diskEncryption.bitLockerOn",
             (machine, on) -> diskEncryptionOf(machine).setBitLockerOn(on));
     public static final MachineField<BitLockerConversionStatus> DISK_ENCRYPTION_CONVERSION_STATUS =
