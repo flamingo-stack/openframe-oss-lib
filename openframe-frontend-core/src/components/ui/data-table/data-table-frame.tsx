@@ -30,7 +30,7 @@ interface DataTablePinningValue {
 
 const DataTablePinningContext = createContext<DataTablePinningValue>({ stickyHeader: false });
 
-interface DataTablePinningProps {
+export interface DataTablePinningProps {
   /** Pin every column header under it that does not pass `stickyHeader` itself. */
   stickyHeader?: boolean;
   children: ReactNode;
@@ -58,7 +58,7 @@ export function useDataTableFrame(): DataTableFrameValue | null {
   return useContext(DataTableFrameContext);
 }
 
-interface DataTableFrameProps {
+export interface DataTableFrameProps {
   className?: string;
   children: ReactNode;
 }
@@ -81,7 +81,7 @@ function DataTableFrameRoot({ className, children }: DataTableFrameProps) {
   );
 }
 
-interface DataTableFrameToolbarProps {
+export interface DataTableFrameToolbarProps {
   className?: string;
   children: ReactNode;
 }

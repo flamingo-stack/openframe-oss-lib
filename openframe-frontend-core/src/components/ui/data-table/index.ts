@@ -156,3 +156,4 @@ export {
   useDataTableFrame,
   useDataTableHeaderPinning,
 } from './data-table-frame';
+export type { DataTableFrameProps, DataTableFrameToolbarProps, DataTablePinningProps } from './data-table-frame';
