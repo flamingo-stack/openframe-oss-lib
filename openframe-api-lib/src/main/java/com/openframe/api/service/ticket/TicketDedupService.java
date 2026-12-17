@@ -2,6 +2,7 @@ package com.openframe.api.service.ticket;
 
 import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketCreation;
+import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketRepeatDigest;
 import com.openframe.data.repository.ticket.TicketRepository;
@@ -40,12 +41,13 @@ public class TicketDedupService {
     }
 
     // Not transactional: a create that loses the race must not roll the repeat back. The loser sees a duplicate
-    // key once the winner committed, a write conflict while the winner's outbox transaction is still open.
+    // key once the winner committed, a write conflict while the winner's outbox transaction is still open, or the
+    // winner's externalRef when the alert carries one.
     private TicketCreation create(AuthPrincipal principal, String dedupKey, CreateTicketInput input) {
         try {
             Ticket created = ticketService.createTicket(principal, input);
             return new TicketCreation(created, true);
-        } catch (DuplicateKeyException | OptimisticLockingFailureException lost) {
+        } catch (DuplicateKeyException | OptimisticLockingFailureException | TicketExternalRefConflictException lost) {
             return repeat(principal, dedupKey, input).orElseThrow(() -> lost);
         }
     }
