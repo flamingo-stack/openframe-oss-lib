@@ -219,7 +219,7 @@ function faqHeadingNode(heading: React.ReactNode | null | undefined, showTopic: 
 export const PAGE_FAQ_SECTION_ID = 'faq';
 
 /** A page's own FAQ block inside a page that already provides the container: vertical rhythm only. */
-const PAGE_FAQ_IN_PAGE_CLASS = 'space-y-10 pt-12 md:pt-20';
+export const PAGE_FAQ_IN_PAGE_CLASS = 'space-y-10 pt-12 md:pt-20';
 
 /**
  * A shared page's own FAQ block (roadmap, delivery, releases, onboarding guides, downloads, legal documents): the
