@@ -2,6 +2,7 @@ package com.openframe.api.service.ticket;
 
 import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketCreation;
+import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketRepeatDigest;
@@ -219,6 +220,23 @@ class TicketDedupServiceTest {
         when(ticketRepository.recordRepeat(eq(KEY), any(Instant.class)))
                 .thenReturn(Optional.empty(), Optional.of(winner));
         when(ticketService.createTicket(any(), any())).thenThrow(new OptimisticLockingFailureException("write conflict"));
+
+        // execution
+        TicketCreation result = service.createOrRepeat(admin, alert(TITLE, DESCRIPTION));
+
+        // verifications
+        assertThat(result.created()).isFalse();
+        assertThat(result.ticket()).isSameAs(winner);
+    }
+
+    // An alert with the same externalRef meets the winner's reference first: the ref check or the save behind it.
+    @Test
+    void createLosesTheRaceOnTheExternalRef_treatedAsARepeat() {
+        // setup
+        Ticket winner = openTicket(TicketRepeatDigest.of(TITLE, DESCRIPTION));
+        when(ticketRepository.recordRepeat(eq(KEY), any(Instant.class)))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        when(ticketService.createTicket(any(), any())).thenThrow(new TicketExternalRefConflictException("winner"));
 
         // execution
         TicketCreation result = service.createOrRepeat(admin, alert(TITLE, DESCRIPTION));

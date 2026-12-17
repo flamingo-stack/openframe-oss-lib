@@ -80,7 +80,7 @@ class TicketDedupKeyRepositoryIT {
         assertThat(stored.getLastRepeatAt()).isEqualTo(REPEAT);
         assertThat(stored.getLastActivityAt()).isEqualTo(REPEAT);
         assertThat(stored.getTitle()).isEqualTo("open");
-        assertThat(repeated.get().getRepeatCount()).isEqualTo(3);
+        assertThat(repeated.orElseThrow().getRepeatCount()).isEqualTo(3);
     }
 
     @Test
