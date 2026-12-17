@@ -11,6 +11,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.List;
 
 import static com.openframe.data.service.machine.MachineFields.LOCK;
@@ -37,8 +38,8 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
     }
 
     @Override
-    protected String sentDetail(DeviceLock lock) {
-        return lock.getMessage();
+    protected Optional<String> sentDetail(DeviceLock lock) {
+        return Optional.ofNullable(lock.getMessage());
     }
 
     public boolean recordLocked(String tenantId, String machineId, Instant lockedAt) {
@@ -52,7 +53,7 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
                 .set(LOCK_LOCKED_AT, lockedAt)
                 .set(LOCK_FAILED_AT, null)
                 .set(LOCK_ERROR, null);
-        boolean locked = answer(tenantId, machineId, completable, update, MdmDeviceEventType.LOCKED, lockedAt, null);
+        boolean locked = answer(tenantId, machineId, completable, update, MdmDeviceEventType.LOCKED, lockedAt);
         if (locked) {
             log.info("Locked machineId={} tenantId={}", machineId, tenantId);
         }
@@ -90,6 +91,6 @@ public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
         Criteria lock = requestedBy(at)
                 .and(LOCK_STATE.path()).in(List.of(states));
         MachineUpdate update = machineUpdate().set(LOCK, null);
-        return answer(tenantId, machineId, lock, update, MdmDeviceEventType.UNLOCKED, at, null);
+        return answer(tenantId, machineId, lock, update, MdmDeviceEventType.UNLOCKED, at);
     }
 }
