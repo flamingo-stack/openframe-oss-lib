@@ -5,6 +5,7 @@ import com.openframe.core.util.Sha256;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.InstallerPlatform;
 import com.openframe.data.repository.installer.InstallCodeRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -45,6 +46,26 @@ class InstallCodeServiceTest {
 
     @InjectMocks
     private InstallCodeService service;
+
+    private NewInstallerLink emailedLink;
+    private NewInstallerLink copiedLink;
+
+    @BeforeEach
+    void setUp() {
+        emailedLink = NewInstallerLink.builder()
+                .organizationId(ORGANIZATION_ID)
+                .userId(USER_ID)
+                .mspName(MSP_NAME)
+                .token(TOKEN)
+                .recipient(RECIPIENT)
+                .build();
+        copiedLink = NewInstallerLink.builder()
+                .organizationId(ORGANIZATION_ID)
+                .userId(USER_ID)
+                .mspName(MSP_NAME)
+                .token(TOKEN)
+                .build();
+    }
 
     @Test
     void issue_validInput_returnsTheGeneratedCodeWithItsStoredRecord() {
@@ -110,7 +131,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, RECIPIENT);
+        service.issueForLink(emailedLink);
 
         // verifications
         verify(installCodeRepository).save(codeCaptor.capture());
@@ -128,7 +149,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, null);
+        service.issueForLink(copiedLink);
 
         // verifications
         verify(installCodeRepository).save(codeCaptor.capture());
@@ -146,7 +167,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        InstallCode stored = service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, RECIPIENT);
+        InstallCode stored = service.issueForLink(emailedLink);
 
         // verifications
         assertThat(stored.getId()).isEqualTo(CODE_ID);
@@ -158,7 +179,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, RECIPIENT);
+        service.issueForLink(emailedLink);
 
         // verifications
         verifyNoInteractions(secretKeyGenerator);

@@ -1,10 +1,7 @@
 package com.openframe.api.service.installer;
 
 import com.openframe.api.service.tenant.TenantDomainService;
-import com.openframe.core.exception.ErrorCode;
-import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.installer.InstallerPlatform;
-import com.openframe.data.service.OrganizationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,14 +15,14 @@ public class InstallerDownloadService {
     private static final String FILE_NAME_SEPARATOR = "_";
     private static final char DOMAIN_LABEL_SEPARATOR = '.';
 
-    private final OrganizationService organizationService;
+    private final InstallerOrganizations installerOrganizations;
     private final InstallerMspName installerMspName;
     private final InstallerFileSource installerFileSource;
     private final TenantDomainService tenantDomainService;
     private final InstallCodeService installCodeService;
 
     public InstallerDownload download(String organizationId, InstallerPlatform platform, String userId) {
-        requireOrganization(organizationId);
+        installerOrganizations.requireExisting(organizationId);
         String mspName = installerMspName.requireAllowed();
         byte[] content = installerFileSource.file(platform);
         String slug = tenantSlug();
@@ -38,12 +35,6 @@ public class InstallerDownloadService {
         byte[] content = installerFileSource.file(platform);
         String slug = tenantSlug();
         return named(content, slug, code, platform);
-    }
-
-    private void requireOrganization(String organizationId) {
-        if (organizationService.getOrganizationByOrganizationId(organizationId).isEmpty()) {
-            throw new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found");
-        }
     }
 
     private String tenantSlug() {

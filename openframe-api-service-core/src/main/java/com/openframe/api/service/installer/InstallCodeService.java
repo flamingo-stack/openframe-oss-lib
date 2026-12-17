@@ -44,12 +44,15 @@ public class InstallCodeService {
     }
 
     @Audited(action = INSTALL_LINK_CREATE, targetId = "#result.id",
-            details = {"emailed=#recipient != null", "recipient=#recipient"})
-    public InstallCode issueForLink(String organizationId, String userId, String mspName, String token,
-                                    String recipient) {
+            details = {"emailed=#link.emailed", "recipient=#link.recipient"})
+    public InstallCode issueForLink(NewInstallerLink link) {
+        String token = link.getToken();
         String code = InstallerLinkCode.of(token);
         String codeHash = Sha256.hex(code);
         String linkTokenHash = Sha256.hex(token);
+        String organizationId = link.getOrganizationId();
+        String userId = link.getUserId();
+        String mspName = link.getMspName();
         Instant now = Instant.now();
         InstallCode installCode = new InstallCode();
         installCode.setCodeHash(codeHash);
@@ -59,7 +62,8 @@ public class InstallCodeService {
         installCode.setMspName(mspName);
         installCode.setCreatedAt(now);
         InstallCode stored = installCodeRepository.save(installCode);
-        log.info("Installer link {} created for organization {} by user {}", stored.getId(), organizationId, userId);
+        log.info("Installer link {} created for organization {} by user {}, emailed: {}", stored.getId(), organizationId,
+                userId, link.isEmailed());
         return stored;
     }
 }

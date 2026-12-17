@@ -6,9 +6,7 @@ import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.util.Sha256;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.InstallerPlatform;
-import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.installer.InstallCodeRepository;
-import com.openframe.data.service.OrganizationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,7 +39,7 @@ class InstallerLinkFileServiceTest {
     @Mock
     private InstallCodeRepository installCodeRepository;
     @Mock
-    private OrganizationService organizationService;
+    private InstallerOrganizations installerOrganizations;
     @Mock
     private InstallerDownloadService installerDownloadService;
 
@@ -96,14 +94,14 @@ class InstallerLinkFileServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);
-        verifyNoInteractions(organizationService);
+        verifyNoInteractions(installerOrganizations);
     }
 
     @Test
     void mspNameOf_organizationOfTheLinkGone_throwsLinkNotFound() {
         // setup
         when(installCodeRepository.findByLinkTokenHash(Sha256.hex(TOKEN))).thenReturn(Optional.of(linkCode));
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+        when(installerOrganizations.exists(ORGANIZATION_ID)).thenReturn(false);
 
         // execution
         InstallerLinkNotFoundException ex = assertThrows(InstallerLinkNotFoundException.class,
@@ -189,6 +187,6 @@ class InstallerLinkFileServiceTest {
 
     private void stubLiveLink() {
         when(installCodeRepository.findByLinkTokenHash(Sha256.hex(TOKEN))).thenReturn(Optional.of(linkCode));
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
+        when(installerOrganizations.exists(ORGANIZATION_ID)).thenReturn(true);
     }
 }

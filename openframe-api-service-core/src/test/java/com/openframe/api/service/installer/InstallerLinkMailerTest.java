@@ -72,7 +72,36 @@ class InstallerLinkMailerTest {
     }
 
     @Test
-    void send_providerFails_throwsUnavailable() {
+    void requireConfigured_templateConfigured_passesWithoutSending() {
+        // setup
+        properties.setEmailTemplateId(TEMPLATE_ID);
+
+        // execution
+        mailer.requireConfigured();
+
+        // verifications
+        verifyNoInteractions(emailService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void requireConfigured_noTemplateConfigured_throwsUnavailable(String templateId) {
+        // setup
+        properties.setEmailTemplateId(templateId);
+
+        // execution
+        InstallerLinkEmailUnavailableException ex = assertThrows(InstallerLinkEmailUnavailableException.class,
+                () -> mailer.requireConfigured());
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(UNAVAILABLE);
+        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSTALLER_LINK_EMAIL_UNAVAILABLE);
+        verifyNoInteractions(emailService);
+    }
+
+    @Test
+    void send_providerFails_throwsUnavailableCarryingTheCause() {
         // setup
         properties.setEmailTemplateId(TEMPLATE_ID);
         doThrow(new IllegalStateException("HubSpot answered 500"))
@@ -84,6 +113,7 @@ class InstallerLinkMailerTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(UNAVAILABLE);
+        assertThat(ex.getCause()).hasMessage("HubSpot answered 500");
     }
 
     @Test

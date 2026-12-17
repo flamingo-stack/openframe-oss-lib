@@ -8,24 +8,23 @@ import com.openframe.api.service.tenant.TenantDomainService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.service.SecretKeyGenerator;
-import com.openframe.data.document.organization.Organization;
-import com.openframe.data.service.OrganizationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Optional;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,7 +41,7 @@ class InstallerLinkServiceTest {
     private static final String EMAIL = "client@example.com";
 
     @Mock
-    private OrganizationService organizationService;
+    private InstallerOrganizations installerOrganizations;
     @Mock
     private InstallerMspName installerMspName;
     @Mock
@@ -55,6 +54,9 @@ class InstallerLinkServiceTest {
     private InstallerLinkMailer installerLinkMailer;
     @Mock
     private InstallCodeService installCodeService;
+
+    @Captor
+    private ArgumentCaptor<NewInstallerLink> newLinkCaptor;
 
     @InjectMocks
     private InstallerLinkService service;
@@ -84,7 +86,11 @@ class InstallerLinkServiceTest {
         service.create(ORGANIZATION_ID, email, USER_ID);
 
         // verifications
-        verify(installCodeService).issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, null);
+        verify(installCodeService).issueForLink(newLinkCaptor.capture());
+        assertThat(newLinkCaptor.getValue())
+                .extracting(NewInstallerLink::getOrganizationId, NewInstallerLink::getUserId, NewInstallerLink::getMspName,
+                        NewInstallerLink::getToken, NewInstallerLink::getRecipient, NewInstallerLink::isEmailed)
+                .containsExactly(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, null, false);
         verifyNoInteractions(installerLinkRateLimiter, installerLinkMailer);
     }
 
@@ -103,7 +109,7 @@ class InstallerLinkServiceTest {
     }
 
     @Test
-    void create_email_limitCheckedThenSentThenStored() {
+    void create_email_templateCheckedThenLimitCheckedThenSentThenStored() {
         // setup
         stubChecksPassed();
 
@@ -111,23 +117,31 @@ class InstallerLinkServiceTest {
         service.create(ORGANIZATION_ID, EMAIL, USER_ID);
 
         // verifications
-        InOrder order = inOrder(installerLinkRateLimiter, installerLinkMailer, installCodeService);
+        InOrder order = inOrder(installerLinkMailer, installerLinkRateLimiter, installCodeService);
+        order.verify(installerLinkMailer).requireConfigured();
         order.verify(installerLinkRateLimiter).checkEmail();
         order.verify(installerLinkMailer).send(EMAIL, LINK, MSP_NAME);
-        order.verify(installCodeService).issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, EMAIL);
+        order.verify(installCodeService).issueForLink(newLinkCaptor.capture());
+        assertThat(newLinkCaptor.getValue())
+                .extracting(NewInstallerLink::getOrganizationId, NewInstallerLink::getUserId, NewInstallerLink::getMspName,
+                        NewInstallerLink::getToken, NewInstallerLink::getRecipient, NewInstallerLink::isEmailed)
+                .containsExactly(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, EMAIL, true);
     }
 
     @Test
-    void create_emailWithSurroundingSpaces_sentToTheTrimmedAddress() {
+    void create_emailTemplateNotConfigured_throwsUnavailableWithoutCountingTheEmail() {
         // setup
         stubChecksPassed();
+        doThrow(new InstallerLinkEmailUnavailableException()).when(installerLinkMailer).requireConfigured();
 
         // execution
-        service.create(ORGANIZATION_ID, "  " + EMAIL + " ", USER_ID);
+        InstallerLinkEmailUnavailableException ex = assertThrows(InstallerLinkEmailUnavailableException.class,
+                () -> service.create(ORGANIZATION_ID, EMAIL, USER_ID));
 
         // verifications
-        verify(installerLinkMailer).send(EMAIL, LINK, MSP_NAME);
-        verify(installCodeService).issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, EMAIL);
+        assertThat(ex.getMessage()).isEqualTo("The email could not be sent. Copy the link instead.");
+        verify(installerLinkMailer, never()).send(EMAIL, LINK, MSP_NAME);
+        verifyNoInteractions(installerLinkRateLimiter, installCodeService);
     }
 
     @Test
@@ -142,7 +156,8 @@ class InstallerLinkServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Too many installer emails today. Copy the link instead.");
-        verifyNoInteractions(installerLinkMailer, installCodeService);
+        verify(installerLinkMailer, never()).send(EMAIL, LINK, MSP_NAME);
+        verifyNoInteractions(installCodeService);
     }
 
     @Test
@@ -163,7 +178,8 @@ class InstallerLinkServiceTest {
     @Test
     void create_organizationUnknownOrDeleted_throwsNotFoundAndCreatesNothing() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+        doThrow(new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found"))
+                .when(installerOrganizations).requireExisting(ORGANIZATION_ID);
 
         // execution
         NotFoundException ex = assertThrows(NotFoundException.class,
@@ -178,7 +194,6 @@ class InstallerLinkServiceTest {
     @Test
     void create_companyNameNotAllowed_throwsNotAvailableAndCreatesNothing() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenThrow(new InstallerNotAvailableException());
 
         // execution
@@ -196,7 +211,6 @@ class InstallerLinkServiceTest {
             "evil.example@acme.openframe.ai"})
     void create_tenantDomainNotAHostName_throwsUnavailableAndCreatesNothing(String tenantDomain) {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(tenantDomainService.getTenantDomain()).thenReturn(tenantDomain);
 
@@ -210,7 +224,6 @@ class InstallerLinkServiceTest {
     }
 
     private void stubChecksPassed() {
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
         when(secretKeyGenerator.generate()).thenReturn(TOKEN);

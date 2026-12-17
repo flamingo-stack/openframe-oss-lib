@@ -25,8 +25,6 @@ class InstallCodeServiceAuditTargetTest {
     private static final Object[] ARGUMENTS = {"org-1", InstallerPlatform.WINDOWS, "admin-1", "Acme IT"};
     private static final String TOKEN = "Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
     private static final String RECIPIENT = "client@example.com";
-    private static final Object[] EMAILED_LINK_ARGUMENTS = {"org-1", "admin-1", "Acme IT", TOKEN, RECIPIENT};
-    private static final Object[] COPIED_LINK_ARGUMENTS = {"org-1", "admin-1", "Acme IT", TOKEN, null};
 
     @Mock
     private RelayIdCodec relayIdCodec;
@@ -34,6 +32,8 @@ class InstallCodeServiceAuditTargetTest {
     private AuditExpressions auditExpressions;
     private IssuedInstallCode issued;
     private InstallCode storedLink;
+    private Object[] emailedLinkArguments;
+    private Object[] copiedLinkArguments;
 
     @BeforeEach
     void setUp() {
@@ -41,6 +41,21 @@ class InstallCodeServiceAuditTargetTest {
         InstallCode installCode = InstallCode.builder().id(CODE_ID).build();
         issued = IssuedInstallCode.builder().code(CODE).installCode(installCode).build();
         storedLink = InstallCode.builder().id(CODE_ID).build();
+        NewInstallerLink emailedLink = NewInstallerLink.builder()
+                .organizationId("org-1")
+                .userId("admin-1")
+                .mspName("Acme IT")
+                .token(TOKEN)
+                .recipient(RECIPIENT)
+                .build();
+        NewInstallerLink copiedLink = NewInstallerLink.builder()
+                .organizationId("org-1")
+                .userId("admin-1")
+                .mspName("Acme IT")
+                .token(TOKEN)
+                .build();
+        emailedLinkArguments = new Object[]{emailedLink};
+        copiedLinkArguments = new Object[]{copiedLink};
     }
 
     @Test
@@ -64,7 +79,7 @@ class InstallCodeServiceAuditTargetTest {
         Audited audited = issueForLink.getAnnotation(Audited.class);
 
         // execution
-        String evaluated = auditExpressions.evaluate(audited.targetId(), issueForLink, EMAILED_LINK_ARGUMENTS, storedLink);
+        String evaluated = auditExpressions.evaluate(audited.targetId(), issueForLink, emailedLinkArguments, storedLink);
 
         // verifications
         assertThat(audited.action()).isEqualTo(AuditAction.INSTALL_LINK_CREATE);
@@ -78,7 +93,7 @@ class InstallCodeServiceAuditTargetTest {
         String[] details = issueForLink.getAnnotation(Audited.class).details();
 
         // execution
-        Map<String, Object> evaluated = auditExpressions.details(details, issueForLink, EMAILED_LINK_ARGUMENTS, storedLink);
+        Map<String, Object> evaluated = auditExpressions.details(details, issueForLink, emailedLinkArguments, storedLink);
 
         // verifications
         assertThat(evaluated)
@@ -94,7 +109,7 @@ class InstallCodeServiceAuditTargetTest {
         String[] details = issueForLink.getAnnotation(Audited.class).details();
 
         // execution
-        Map<String, Object> evaluated = auditExpressions.details(details, issueForLink, COPIED_LINK_ARGUMENTS, storedLink);
+        Map<String, Object> evaluated = auditExpressions.details(details, issueForLink, copiedLinkArguments, storedLink);
 
         // verifications
         assertThat(evaluated)
@@ -109,14 +124,13 @@ class InstallCodeServiceAuditTargetTest {
         String[] details = issueForLink.getAnnotation(Audited.class).details();
 
         // execution
-        Map<String, Object> evaluated = auditExpressions.details(details, issueForLink, EMAILED_LINK_ARGUMENTS, storedLink);
+        Map<String, Object> evaluated = auditExpressions.details(details, issueForLink, emailedLinkArguments, storedLink);
 
         // verifications
         assertThat(evaluated).doesNotContainValue(TOKEN);
     }
 
     private static Method issueForLinkMethod() throws NoSuchMethodException {
-        return InstallCodeService.class.getMethod("issueForLink", String.class, String.class, String.class,
-                String.class, String.class);
+        return InstallCodeService.class.getMethod("issueForLink", NewInstallerLink.class);
     }
 }

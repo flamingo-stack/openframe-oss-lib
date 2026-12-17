@@ -113,7 +113,8 @@ class InstallCodeControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not-an-email", "client@", "@example.com", "client@example.com, other@example.com"})
+    @ValueSource(strings = {"not-an-email", "client@", "@example.com", "client@example.com, other@example.com",
+            " client@example.com", "client@example.com "})
     void createLink_malformedEmail_returns400AndCreatesNothing(String email) throws Exception {
         // setup
 

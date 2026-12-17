@@ -4,9 +4,7 @@ import com.openframe.audit.Audited;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.installer.InstallCodeRepository;
-import com.openframe.data.service.OrganizationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -18,13 +16,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,7 +33,7 @@ class InstallerFilesServiceTest {
     private static final String ORGANIZATION_ID = "org-1";
 
     @Mock
-    private OrganizationService organizationService;
+    private InstallerOrganizations installerOrganizations;
     @Mock
     private InstallCodeRepository installCodeRepository;
 
@@ -48,7 +46,6 @@ class InstallerFilesServiceTest {
     @Test
     void revokeAll_knownOrganization_returnsHowManyWereRevoked() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installCodeRepository.revokeAll(eq(ORGANIZATION_ID), any(Instant.class))).thenReturn(3L);
 
         // execution
@@ -61,7 +58,6 @@ class InstallerFilesServiceTest {
     @Test
     void revokeAll_knownOrganization_revokedAtTheCurrentTime() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installCodeRepository.revokeAll(eq(ORGANIZATION_ID), any(Instant.class))).thenReturn(0L);
 
         // execution
@@ -75,7 +71,8 @@ class InstallerFilesServiceTest {
     @Test
     void revokeAll_organizationUnknownOrDeleted_throwsNotFoundAndRevokesNothing() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+        doThrow(new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found"))
+                .when(installerOrganizations).requireExisting(ORGANIZATION_ID);
 
         // execution
         NotFoundException ex = assertThrows(NotFoundException.class, () -> service.revokeAll(ORGANIZATION_ID));
@@ -89,7 +86,6 @@ class InstallerFilesServiceTest {
     @Test
     void countActive_knownOrganization_returnsTheCountOfItsCodesNotRevoked() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installCodeRepository.countActive(ORGANIZATION_ID)).thenReturn(4L);
 
         // execution
@@ -102,7 +98,8 @@ class InstallerFilesServiceTest {
     @Test
     void countActive_organizationUnknownOrDeleted_throwsNotFound() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+        doThrow(new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found"))
+                .when(installerOrganizations).requireExisting(ORGANIZATION_ID);
 
         // execution
         NotFoundException ex = assertThrows(NotFoundException.class, () -> service.countActive(ORGANIZATION_ID));

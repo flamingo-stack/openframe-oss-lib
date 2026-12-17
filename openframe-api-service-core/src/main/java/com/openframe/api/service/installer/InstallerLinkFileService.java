@@ -6,16 +6,17 @@ import com.openframe.core.util.Sha256;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.InstallerPlatform;
 import com.openframe.data.repository.installer.InstallCodeRepository;
-import com.openframe.data.service.OrganizationService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class InstallerLinkFileService {
 
     private final InstallCodeRepository installCodeRepository;
-    private final OrganizationService organizationService;
+    private final InstallerOrganizations installerOrganizations;
     private final InstallerDownloadService installerDownloadService;
 
     public String mspNameOf(String token) {
@@ -24,9 +25,12 @@ public class InstallerLinkFileService {
     }
 
     public InstallerDownload file(String token, InstallerPlatform platform) {
-        requireLive(token);
+        InstallCode installCode = requireLive(token);
         String code = InstallerLinkCode.of(token);
-        return installerDownloadService.fileFor(code, platform);
+        InstallerDownload download = installerDownloadService.fileFor(code, platform);
+        log.info("Installer for {} served from link {} of organization {}", platform.value(), installCode.getId(),
+                installCode.getOrganizationId());
+        return download;
     }
 
     private InstallCode requireLive(String token) {
@@ -42,6 +46,6 @@ public class InstallerLinkFileService {
 
     private boolean hasLiveOrganization(InstallCode installCode) {
         String organizationId = installCode.getOrganizationId();
-        return organizationService.getOrganizationByOrganizationId(organizationId).isPresent();
+        return installerOrganizations.exists(organizationId);
     }
 }

@@ -7,8 +7,6 @@ import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.InstallerPlatform;
-import com.openframe.data.document.organization.Organization;
-import com.openframe.data.service.OrganizationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,10 +16,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,7 +35,7 @@ class InstallerDownloadServiceTest {
     private static final byte[] FILE = {77, 90, 1, 2, 3};
 
     @Mock
-    private OrganizationService organizationService;
+    private InstallerOrganizations installerOrganizations;
     @Mock
     private InstallerMspName installerMspName;
     @Mock
@@ -85,7 +83,6 @@ class InstallerDownloadServiceTest {
     })
     void download_tenantDomain_slugIsItsFirstLabelInLowerCase(String tenantDomain, String slug) {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
         when(tenantDomainService.getTenantDomain()).thenReturn(tenantDomain);
@@ -108,8 +105,8 @@ class InstallerDownloadServiceTest {
         service.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID);
 
         // verifications
-        InOrder order = inOrder(organizationService, installerMspName, installerFileSource, tenantDomainService, installCodeService);
-        order.verify(organizationService).getOrganizationByOrganizationId(ORGANIZATION_ID);
+        InOrder order = inOrder(installerOrganizations, installerMspName, installerFileSource, tenantDomainService, installCodeService);
+        order.verify(installerOrganizations).requireExisting(ORGANIZATION_ID);
         order.verify(installerMspName).requireAllowed();
         order.verify(installerFileSource).file(InstallerPlatform.WINDOWS);
         order.verify(tenantDomainService).getTenantDomain();
@@ -119,7 +116,8 @@ class InstallerDownloadServiceTest {
     @Test
     void download_organizationUnknownOrDeleted_throwsNotFoundAndIssuesNoCode() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+        doThrow(new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found"))
+                .when(installerOrganizations).requireExisting(ORGANIZATION_ID);
 
         // execution
         NotFoundException ex = assertThrows(NotFoundException.class,
@@ -135,7 +133,6 @@ class InstallerDownloadServiceTest {
     @Test
     void download_companyNameNotAllowed_throwsNotAvailableAndIssuesNoCode() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenThrow(new InstallerNotAvailableException());
 
         // execution
@@ -151,7 +148,6 @@ class InstallerDownloadServiceTest {
     @Test
     void download_fileUnavailable_throwsFileUnavailableAndIssuesNoCode() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenThrow(new InstallerFileUnavailableException());
 
@@ -201,7 +197,7 @@ class InstallerDownloadServiceTest {
         service.fileFor(CODE, InstallerPlatform.WINDOWS);
 
         // verifications
-        verifyNoInteractions(installCodeService, organizationService, installerMspName);
+        verifyNoInteractions(installCodeService, installerOrganizations, installerMspName);
     }
 
     @Test
@@ -218,7 +214,6 @@ class InstallerDownloadServiceTest {
     }
 
     private void stubChecksPassed(InstallerPlatform platform) {
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(installerFileSource.file(platform)).thenReturn(FILE);
         when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);

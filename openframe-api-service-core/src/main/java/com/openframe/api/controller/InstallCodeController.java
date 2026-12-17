@@ -12,7 +12,6 @@ import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,7 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/installer")
 @RequiredArgsConstructor
-@Slf4j
 @PreAuthorize("hasAuthority('ADMIN')")
 @ConditionalOnProperty(name = "openframe.installer.file.url-template")
 public class InstallCodeController {
@@ -46,7 +44,6 @@ public class InstallCodeController {
         InstallerLink link = installerLinkService.create(organizationId, email, userId);
         String address = link.getLink();
         boolean emailed = link.isEmailed();
-        log.info("Installer link created for organization {} by user {}, emailed: {}", organizationId, userId, emailed);
         return InstallerLinkResponse.builder()
                 .link(address)
                 .emailed(emailed)

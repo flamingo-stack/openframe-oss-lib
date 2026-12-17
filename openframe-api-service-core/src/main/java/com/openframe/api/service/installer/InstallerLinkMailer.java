@@ -21,19 +21,27 @@ public class InstallerLinkMailer {
     private final EmailService emailService;
     private final InstallerLinkProperties installerLinkProperties;
 
+    public void requireConfigured() {
+        requireTemplateId();
+    }
+
     public void send(String email, String link, String mspName) {
-        String templateId = installerLinkProperties.getEmailTemplateId();
-        if (!StringUtils.hasText(templateId)) {
-            log.error("Installer link not emailed, the email template is not configured");
-            throw new InstallerLinkEmailUnavailableException();
-        }
+        String templateId = requireTemplateId();
         String subject = mspName + SUBJECT_SUFFIX;
         Map<String, Object> properties = Map.of(LINK_PROPERTY, link, MSP_NAME_PROPERTY, mspName);
         try {
             emailService.send(templateId, email, subject, properties);
         } catch (RuntimeException e) {
-            log.error("Installer link email not sent", e);
             throw new InstallerLinkEmailUnavailableException(e);
         }
+    }
+
+    private String requireTemplateId() {
+        String templateId = installerLinkProperties.getEmailTemplateId();
+        if (!StringUtils.hasText(templateId)) {
+            log.error("Installer link not emailed, the email template is not configured");
+            throw new InstallerLinkEmailUnavailableException();
+        }
+        return templateId;
     }
 }
