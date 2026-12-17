@@ -1,5 +1,7 @@
 package com.openframe.api.security;
 
+import com.openframe.security.access.AccessRoleHierarchy;
+import com.openframe.security.access.AccessCheck;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.service.access.UserAccessService;
@@ -61,7 +63,7 @@ class GrantRulesTest {
     private final AccessSettingsService accessSettingsService = mock(AccessSettingsService.class);
     private final UserAccessService userAccessService = mock(UserAccessService.class);
     private final GrantRules rules = new GrantRules(roleService, rolesFeature, accessSettingsService, userAccessService,
-            new GraphQLAccessMapper(CODEC));
+            new GraphQLAccessMapper(CODEC), new AccessCheck(AccessRoleHierarchy.create()));
 
     @BeforeEach
     void rolesOn() {
@@ -92,11 +94,21 @@ class GrantRulesTest {
     }
 
     @Test
-    void defineRole_noRole_refused() {
-        GrantNotAllowedException refused = catchThrowableOfType(GrantNotAllowedException.class,
-                () -> rules.canDefineRole(AccessLevels.none(), modeOff("machine-1", "AGENT")));
+    void defineRole_withoutUsersAndRolesManage_refusedBeforeTheGrantRules() {
+        assertThat(rules.canDefineRole(AccessLevels.none(), modeOff("machine-1", "AGENT"))).isFalse();
+        assertThat(rules.canDefineRole(AccessLevels.none(), enforce("u1", BuiltInRole.TECHNICIAN))).isFalse();
+    }
 
-        assertThat(refused.getRefusal()).isEqualTo(GrantRefusal.NO_ACCESS);
+    @Test
+    void pickers_peopleManagersAndKeyHolders() {
+        assertThat(rules.canPickGrants(enforce("u1", BuiltInRole.TECHNICIAN))).isTrue();
+        assertThat(rules.canPickGrants(enforce("u1", BuiltInRole.READ_ONLY))).isFalse();
+        assertThat(rules.canPickGrants(modeOff("u1", "ADMIN"))).isTrue();
+    }
+
+    @Test
+    void adminEditingAnyRole_noRoleLookupNeeded() {
+        assertThat(rules.canEditRole("whatever", AccessLevels.allManage(), enforce("u1", BuiltInRole.ADMIN))).isTrue();
     }
 
     @Test
@@ -273,12 +285,12 @@ class GrantRulesTest {
 
     @Test
     void invite_tokenWithoutARole_refused() {
-        assertRefused(() -> rules.canInvite(null, modeOff("u1")), GrantRefusal.NO_ACCESS);
+        assertThat(rules.canInvite(null, modeOff("u1"))).isFalse();
     }
 
     @Test
     void invite_technicianWithViewOnPeople_refused() {
-        assertRefused(() -> rules.canInvite(null, enforce("u1", BuiltInRole.TECHNICIAN)), GrantRefusal.NO_PERMISSION);
+        assertThat(rules.canInvite(null, enforce("u1", BuiltInRole.TECHNICIAN))).isFalse();
     }
 
     @Test
@@ -322,8 +334,7 @@ class GrantRulesTest {
     void removeUser_readOnly_refused() {
         target("u2", UserStatus.ACTIVE, UserRole.ADMIN);
 
-        assertRefused(() -> rules.canRemoveUserById("u2", enforce("u1", BuiltInRole.READ_ONLY)),
-                GrantRefusal.NO_PERMISSION);
+        assertThat(rules.canRemoveUserById("u2", enforce("u1", BuiltInRole.READ_ONLY))).isFalse();
     }
 
     @Test

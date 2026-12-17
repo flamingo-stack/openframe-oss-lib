@@ -1,5 +1,19 @@
 package com.openframe.api.architecture;
 
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyString;
+import com.openframe.graphql.relay.NodeType;
+import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.user.User;
+import com.openframe.data.document.access.AccessPreset;
+import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.mapper.GraphQLAccessMapper;
+import com.openframe.api.dto.user.DeleteUserInput;
+import com.openframe.api.dto.access.SetUserAccessInput;
+import com.openframe.api.dto.access.SetDefaultAccessInput;
+import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.security.GrantRules;
@@ -115,7 +129,27 @@ class AccessMatrixTest {
             Map.entry("@grantRules.canEditRole(#input.id, #input.levelsToCheck(), authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canDeleteRole(#input.id, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canSetAccess(#input, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canSetDefault(#input.preset, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canInvite(#input.access, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canRemoveUser(#input.id, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canRemoveUserById(#id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)));
+
+    /**
+     * Inputs a grant rule reads, filled in: another active Admin of the tenant (never the caller) is given Admin
+     * with every customer, so only the permission decides, as for the raw ids every other operation gets.
+     */
+    private static final Map<Class<?>, Object> SAMPLES = Map.of(
+            SetUserAccessInput.class, SetUserAccessInput.builder()
+                    .userId(new RelayIdCodec().encode(NodeType.USER, ID)).roleId(BuiltInRole.ADMIN.getId()).build(),
+            SetDefaultAccessInput.class, new SetDefaultAccessInput(AccessPreset.ADMIN_ALL_CUSTOMERS),
+            DeleteUserInput.class, new DeleteUserInput(new RelayIdCodec().encode(NodeType.USER, ID)));
 
     @Configuration
     @EnableMethodSecurity
@@ -138,10 +172,31 @@ class AccessMatrixTest {
             return mock(TimeEntryService.class);
         }
 
-        /** The grant rules' data; an Owner or Admin holds everything, so the matrix's raw ids never reach it. */
+        /** The grant rules' data: the Admin role, and every id another active Admin of the tenant. */
         @Bean
         RoleService roleService() {
-            return mock(RoleService.class);
+            RoleService roles = mock(RoleService.class);
+            when(roles.requireRole(BuiltInRole.ADMIN.getId())).thenReturn(RoleView.builder()
+                    .id(BuiltInRole.ADMIN.getId()).levels(BuiltInRole.ADMIN.getTemplateLevels()).build());
+            return roles;
+        }
+
+        @Bean
+        UserAccessService userAccessService() {
+            UserAccessService users = mock(UserAccessService.class);
+            when(users.requirePerson(anyString())).thenAnswer(call -> User.builder().id(call.getArgument(0))
+                    .tenantId("tenant-1").status(UserStatus.ACTIVE).roles(List.of(UserRole.ADMIN)).build());
+            return users;
+        }
+
+        @Bean
+        AccessSettingsService accessSettingsService() {
+            return mock(AccessSettingsService.class);
+        }
+
+        @Bean
+        GraphQLAccessMapper graphQLAccessMapper(RelayIdCodec relayIdCodec) {
+            return new GraphQLAccessMapper(relayIdCodec);
         }
 
         @Bean
@@ -224,6 +279,9 @@ class AccessMatrixTest {
     }
 
     private static Object argument(Class<?> type) {
+        if (SAMPLES.containsKey(type)) {
+            return SAMPLES.get(type);
+        }
         if (type == String.class) {
             return ID;
         }

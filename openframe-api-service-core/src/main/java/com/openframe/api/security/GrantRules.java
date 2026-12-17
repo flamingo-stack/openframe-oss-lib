@@ -15,11 +15,13 @@ import com.openframe.data.document.access.AccessPreset;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessCheck;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.Area;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.Level;
+import com.openframe.security.access.Permissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -45,9 +47,13 @@ public class GrantRules {
     private final AccessSettingsService accessSettingsService;
     private final UserAccessService userAccessService;
     private final GraphQLAccessMapper accessMapper;
+    private final AccessCheck accessCheck;
 
     /** A new role: every level at or below the caller's. */
     public boolean canDefineRole(AccessLevels levels, Authentication authentication) {
+        if (!managesPeople(authentication)) {
+            return false;
+        }
         return allowed(withRole(authentication)
                 .map(caller -> decideLevels(levels, caller))
                 .orElseGet(GrantRules::noAccess));
@@ -55,6 +61,9 @@ public class GrantRules {
 
     /** An edit of a role: its current levels and the new ones (null keeps them) at or below the caller's. */
     public boolean canEditRole(String roleId, AccessLevels newLevels, Authentication authentication) {
+        if (!managesPeople(authentication)) {
+            return false;
+        }
         return allowed(withRole(authentication)
                 .map(caller -> decideRoleEdit(roleId, newLevels, caller))
                 .orElseGet(GrantRules::noAccess));
@@ -70,6 +79,9 @@ public class GrantRules {
      * Owner, active and not above the caller, and the role and customers are within the caller's.
      */
     public boolean canSetAccess(SetUserAccessInput input, Authentication authentication) {
+        if (!managesPeople(authentication)) {
+            return false;
+        }
         String userId = accessMapper.toUserId(input.getUserId());
         User target = userAccessService.requirePerson(userId);
         CustomerScope scope = accessMapper.toScope(input.getCustomers());
@@ -86,6 +98,9 @@ public class GrantRules {
      * people and the access is within theirs. With roles off the default is today's Admin.
      */
     public boolean canInvite(AccessAssignmentInput access, Authentication authentication) {
+        if (!managesPeople(authentication)) {
+            return false;
+        }
         return allowed(withRole(authentication)
                 .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideInvitation(access, caller)))
                 .orElseGet(GrantRules::noAccess));
@@ -93,6 +108,9 @@ public class GrantRules {
 
     /** The default for new people: the caller manages people and the preset is within theirs. */
     public boolean canSetDefault(AccessPreset preset, Authentication authentication) {
+        if (!managesPeople(authentication)) {
+            return false;
+        }
         return allowed(withRole(authentication)
                 .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideAssignment(
                         preset.getRoleId(), AccessSettingsService.scopeOf(preset), caller)))
@@ -112,6 +130,9 @@ public class GrantRules {
     public boolean canRemoveUserById(String userId, Authentication authentication) {
         if (CallerAccess.isCaller(authentication, userId)) {
             return true;
+        }
+        if (!managesPeople(authentication)) {
+            return false;
         }
         User target = userAccessService.requirePerson(userId);
         MemberAssignment assignment = UserAccessService.assignmentOf(target);
@@ -141,6 +162,14 @@ public class GrantRules {
         }
         boolean owner = MemberAssignment.of(target.getAccess(), target.getRoles()).isOwner();
         return owner ? GrantDecision.refused(GrantRefusal.OWNER) : GrantDecision.allowed();
+    }
+
+    /**
+     * Whether the caller may read the pickers: they give people access (Users and roles Manage) or create API keys
+     * (API keys View, which works on one's own keys).
+     */
+    public boolean canPickGrants(Authentication authentication) {
+        return managesPeople(authentication) || accessCheck.has(authentication, Permissions.API_KEYS_VIEW);
     }
 
     /**
@@ -221,6 +250,9 @@ public class GrantRules {
     }
 
     static GrantDecision decideLevels(AccessLevels levels, Access.WithRole caller) {
+        if (holdsEverything(caller)) {
+            return GrantDecision.allowed();
+        }
         return levels.isWithin(caller.levels())
                 ? GrantDecision.allowed()
                 : GrantDecision.refused(GrantRefusal.ROLE_ABOVE_YOURS);
@@ -250,6 +282,9 @@ public class GrantRules {
     }
 
     private GrantDecision decideRoleEdit(String roleId, AccessLevels newLevels, Access.WithRole caller) {
+        if (holdsEverything(caller)) {
+            return GrantDecision.allowed();
+        }
         RoleView role = roleService.requireRole(roleId);
         GrantDecision current = decideLevels(role.levels(), caller);
         boolean nothingMoreToCheck = !current.isAllowed() || newLevels == null;
@@ -261,8 +296,7 @@ public class GrantRules {
 
     /** Whether the person's role and customers are inside the caller's; an Admin or Owner holds everything. */
     private boolean isWithinCaller(MemberAssignment target, Access.WithRole caller) {
-        boolean holdsEverything = caller.levels().equals(AccessLevels.allManage()) && caller.scope().all();
-        if (holdsEverything) {
+        if (holdsEverything(caller)) {
             return true;
         }
         return roleService.levelsOf(target.roleId()).isWithin(caller.levels())
@@ -280,6 +314,16 @@ public class GrantRules {
 
     static Optional<Access.WithRole> withRole(Authentication authentication) {
         return CallerAccess.withRole(authentication);
+    }
+
+    /** Owner or Admin: every area at Manage and every customer, so any role and customers are within theirs. */
+    static boolean holdsEverything(Access.WithRole caller) {
+        return caller.levels().equals(AccessLevels.allManage()) && caller.scope().all();
+    }
+
+    /** Users and roles Manage, through the access role hierarchy (the legacy bridge included). */
+    private boolean managesPeople(Authentication authentication) {
+        return accessCheck.has(authentication, Permissions.USERS_AND_ROLES_MANAGE);
     }
 
     /** True, or the refusal thrown for {@code @PreAuthorize}. */

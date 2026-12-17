@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.security.access.AccessSecurityConfiguration;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.netflix.graphql.dgs.springgraphql.autoconfig.DgsSpringGraphQLAutoConfiguration;
 import com.openframe.api.config.DateScalarConfig;
@@ -141,7 +142,8 @@ class UserAccessDgsTest {
     @ImportAutoConfiguration({GraphQlAutoConfiguration.class, DgsSpringGraphQLAutoConfiguration.class,
             RelayAutoConfiguration.class})
     @Import({UserDataFetcher.class, InvitationDataFetcher.class, UserAccessDataFetcher.class, RoleDataLoader.class,
-            GraphQLUserMapper.class, GraphQLAccessMapper.class, GrantRules.class, InstantScalarConfig.class,
+            GraphQLUserMapper.class, GraphQLAccessMapper.class, GrantRules.class, AccessSecurityConfiguration.class,
+            InstantScalarConfig.class,
             DateScalarConfig.class, LongScalarConfig.class, JsonScalarConfig.class})
     static class App {
     }

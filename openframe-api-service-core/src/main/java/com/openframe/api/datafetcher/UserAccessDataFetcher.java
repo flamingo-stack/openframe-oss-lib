@@ -64,7 +64,7 @@ public class UserAccessDataFetcher {
     private final GraphQLAccessMapper mapper;
 
     @DgsMutation
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') and @grantRules.canSetAccess(#input, authentication)")
+    @PreAuthorize("@grantRules.canSetAccess(#input, authentication)")
     public SetUserAccessPayload setUserAccess(@InputArgument @Valid SetUserAccessInput input) {
         String userId = mapper.toUserId(input.getUserId());
         userAccessService.setAccess(userId, input.getRoleId(), mapper.toScope(input.getCustomers()));
@@ -78,7 +78,7 @@ public class UserAccessDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') and @grantRules.canSetDefault(#input.preset, authentication)")
+    @PreAuthorize("@grantRules.canSetDefault(#input.preset, authentication)")
     public DefaultAccessView setDefaultAccess(@InputArgument @Valid SetDefaultAccessInput input) {
         String actorId = CallerAccess.requireUserId(SecurityContextHolder.getContext().getAuthentication());
         AccessPreset preset = accessSettingsService.setDefaultPreset(input.getPreset(), actorId);

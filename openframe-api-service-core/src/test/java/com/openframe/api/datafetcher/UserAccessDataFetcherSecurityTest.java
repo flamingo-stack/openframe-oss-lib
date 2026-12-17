@@ -49,8 +49,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * {@code setUserAccess} and {@code setDefaultAccess} through Spring method security, with authorities exactly as
- * the servlet chain builds them. Like every new operation, they answer a mode-off token only once the legacy
- * bridge (ADMIN implies every permission) is in the role hierarchy.
+ * the servlet chain builds them; a mode-off {@code ADMIN} token passes through the legacy bridge.
  */
 @SpringBootTest(classes = UserAccessDataFetcherSecurityTest.App.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -115,11 +114,19 @@ class UserAccessDataFetcherSecurityTest {
     }
 
     @Test
-    void setUserAccess_modeOffAdminToken_refusedUntilTheLegacyBridge() {
+    void setUserAccess_modeOffAdminToken_throughTheLegacyBridge_allowed() {
         signIn(modeOff("u1", "ADMIN"));
+
+        assertThat(catchThrowable(() -> fetcher.setUserAccess(input("u2", "TECHNICIAN")))).isNull();
+    }
+
+    @Test
+    void setUserAccess_modeOffTokenWithoutRoles_refused() {
+        signIn(modeOff("u1"));
 
         assertThat(catchThrowable(() -> fetcher.setUserAccess(input("u2", "TECHNICIAN"))))
                 .isInstanceOf(AccessDeniedException.class);
+        verify(userAccessService, never()).setAccess(any(), any(), any());
     }
 
     @Test
