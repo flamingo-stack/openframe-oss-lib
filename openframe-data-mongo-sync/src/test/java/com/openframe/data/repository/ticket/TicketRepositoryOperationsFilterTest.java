@@ -66,6 +66,37 @@ class TicketRepositoryOperationsFilterTest {
     }
 
     @Test
+    void buildTicketQuery_requesterIds_combinedWithStatusAndCustomer() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder()
+                .requesterIds(List.of("profile-1", "profile-folded"))
+                .statusIds(List.of("st-open"))
+                .organizationIds(List.of("org-1"))
+                .build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query)
+                .containsEntry("requesterPerson.profileId", new Document("$in", List.of("profile-1", "profile-folded")))
+                .containsKeys("statusId", "organizationId");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void buildTicketQuery_noRequesterIds_requesterNotNarrowed(List<String> requesterIds) {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().requesterIds(requesterIds).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKey("requesterPerson.profileId");
+    }
+
+    @Test
     void buildTicketQuery_escalatedByUserTrue_onlyTicketsTheClientEscalated() {
         // setup
         TicketQueryFilter filter = TicketQueryFilter.builder().escalatedByUser(true).build();

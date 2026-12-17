@@ -64,6 +64,7 @@ class TicketLifecycleServiceArchiveFilterTest {
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private TicketStatusHistoryService historyService;
     @Mock private TicketEventListener listener;
+    @Mock private TicketRequesterReader ticketRequesterReader;
     @Captor private ArgumentCaptor<TicketQueryFilter> filterCaptor;
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
@@ -79,7 +80,7 @@ class TicketLifecycleServiceArchiveFilterTest {
 
     @BeforeEach
     void setUp() {
-        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver);
+        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver, ticketRequesterReader);
         service = new TicketLifecycleService(ticketRepository, statusRepository, transitionPolicy,
                 tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketQueryFilterMapper,
                 ticketResolverStamp, historyService, List.of(listener), auditedMethodRunner, auditRecorder);
@@ -276,5 +277,18 @@ class TicketLifecycleServiceArchiveFilterTest {
 
     private static TicketStatusDefinition definition(String id, TicketStatusKind kind) {
         return TicketStatusDefinition.builder().id(id).kind(kind).name(id).build();
+    }
+
+    @Test
+    void archiveResolvedTickets_requesterFilter_narrowsTheArchiveToThatPerson() {
+        when(ticketRequesterReader.idsOnTickets(List.of("profile-1"))).thenReturn(List.of("profile-1", "profile-folded"));
+        TicketFilterInput filter = TicketFilterInput.builder().requesterIds(List.of("profile-1")).build();
+
+        service.archiveResolvedTickets(admin, filter);
+
+        verify(ticketRepository, atLeastOnce()).buildTicketQuery(filterCaptor.capture(), isNull(), any(), isNull());
+        assertThat(filterCaptor.getValue())
+                .returns(List.of("profile-1", "profile-folded"), TicketQueryFilter::getRequesterIds)
+                .returns(List.of("st-resolved"), TicketQueryFilter::getStatusIds);
     }
 }

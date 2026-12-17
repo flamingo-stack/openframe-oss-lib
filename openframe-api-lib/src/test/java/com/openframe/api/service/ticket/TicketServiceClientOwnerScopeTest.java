@@ -59,6 +59,7 @@ class TicketServiceClientOwnerScopeTest {
     @Mock private TicketLifecycleService ticketLifecycleService;
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
+    @Mock private TicketRequesters ticketRequesters;
 
     @InjectMocks private TicketService service;
 

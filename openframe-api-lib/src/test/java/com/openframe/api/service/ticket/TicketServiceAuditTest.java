@@ -6,6 +6,7 @@ import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditExpressions;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.authentication.ActorType;
@@ -32,6 +33,7 @@ class TicketServiceAuditTest {
     private static final AuthPrincipal ADMIN = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
 
     @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private TicketRequesters ticketRequesters;
     @InjectMocks private TicketService ticketService;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
@@ -75,6 +77,13 @@ class TicketServiceAuditTest {
         assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "title", "Printer offline", "deviceId", "device-other", "organizationId", "org-1",
                 "assigneeId", "u-1", "tagIds", List.of("tag-1")));
+    }
+
+    @Test
+    void unlinkRequesterFromTicket_called_auditedAsRequesterUnlinkOfThatTicket() {
+        audited().unlinkRequesterFromTicket(ADMIN, "t-1");
+
+        assertThat(capturedCall().action()).isEqualTo(AuditAction.TICKET_REQUESTER_UNLINK);
     }
 
     private TicketService audited() {

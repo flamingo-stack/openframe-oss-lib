@@ -346,6 +346,8 @@ public enum AuditAction {
     TICKET_UNASSIGN("ticket.unassign", "Ticket unassigned", CHANGE, TICKET),
     TICKET_DEVICE_UNLINK("ticket.device.unlink", "Device unlinked from ticket", CHANGE, TICKET),
     TICKET_ORGANIZATION_UNLINK("ticket.organization.unlink", "Customer unlinked from ticket", CHANGE, TICKET),
+    TICKET_REQUESTER_SET("ticket.requester.set", "Ticket requester set", CHANGE, TICKET),
+    TICKET_REQUESTER_UNLINK("ticket.requester.unlink", "Requester unlinked from ticket", CHANGE, TICKET),
     TICKET_ARCHIVE("ticket.archive", "Tickets archived", CHANGE, TICKET),
     TICKET_TAG_ADD("ticket.tag.add", "Ticket tag added", CHANGE, TICKET),
     TICKET_TAG_REMOVE("ticket.tag.remove", "Ticket tag removed", CHANGE, TICKET),
