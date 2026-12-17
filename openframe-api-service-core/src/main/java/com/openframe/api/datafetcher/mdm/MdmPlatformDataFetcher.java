@@ -4,10 +4,13 @@ import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.openframe.api.dto.mdm.MdmPlatformStatus;
 import com.openframe.api.service.mdm.MdmPlatformService;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.util.List;
 
+@ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsComponent
 @RequiredArgsConstructor
 public class MdmPlatformDataFetcher {
