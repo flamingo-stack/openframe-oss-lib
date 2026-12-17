@@ -65,7 +65,6 @@ class OpenApiConfigTest {
         Info info = config.openAPI().getInfo();
 
         // verifications
-        assertEquals("1.7.0", info.getVersion());
         assertTrue(info.getDescription().contains("**1.7.0**"));
         assertTrue(info.getDescription().contains("`requesterId`"));
     }
@@ -292,11 +291,11 @@ class OpenApiConfigTest {
     }
 
     @Test
-    void openApi_version_1_7_0_announcesTheAlertDedupKey() {
+    void openApi_version_1_8_0_announcesTheAlertDedupKey() {
         Info info = config.openAPI().getInfo();
 
-        assertEquals("1.7.0", info.getVersion());
-        assertTrue(info.getDescription().contains("**1.7.0**"), "changelog has no 1.7.0 entry");
+        assertEquals("1.8.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.8.0**"), "changelog has no 1.8.0 entry");
         assertTrue(info.getDescription().contains("dedupKey"), "changelog does not name the dedupKey field");
     }
 
