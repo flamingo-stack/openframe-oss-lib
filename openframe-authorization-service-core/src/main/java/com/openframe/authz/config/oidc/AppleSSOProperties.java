@@ -48,4 +48,15 @@ public class AppleSSOProperties extends AbstractOidcProviderProperties {
      * the native exchange.
      */
     private java.util.List<String> nativeClientIds = java.util.List.of();
+
+    /** CU-17tkuw6g459: the default app's client secret signed by a Cloud KMS key instead of the .p8. */
+    private Kms kms = new Kms();
+
+    @Data
+    public static class Kms {
+        private boolean enabled;
+        /** Full resource name of the EC_SIGN_P256_SHA256 key version. */
+        private String keyVersion;
+        private java.time.Duration timeout = java.time.Duration.ofSeconds(3);
+    }
 }

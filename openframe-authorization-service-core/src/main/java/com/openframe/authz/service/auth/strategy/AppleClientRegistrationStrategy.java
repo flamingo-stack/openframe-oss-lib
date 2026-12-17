@@ -39,14 +39,14 @@ import static org.springframework.security.oauth2.core.ClientAuthenticationMetho
 public class AppleClientRegistrationStrategy extends BaseOidcClientRegistrationStrategy {
 
     private final AppleSSOProperties appleProps;
-    private final AppleClientSecretFactory clientSecretFactory;
+    private final AppleClientSecrets clientSecrets;
 
     public AppleClientRegistrationStrategy(SSOConfigService ssoConfigService,
                                            AppleSSOProperties appleProps,
-                                           AppleClientSecretFactory clientSecretFactory) {
+                                           AppleClientSecrets clientSecrets) {
         super(ssoConfigService);
         this.appleProps = appleProps;
-        this.clientSecretFactory = clientSecretFactory;
+        this.clientSecrets = clientSecrets;
     }
 
     @Override
@@ -66,7 +66,7 @@ public class AppleClientRegistrationStrategy extends BaseOidcClientRegistrationS
 
     @Override
     protected String clientSecret(SSOConfig cfg) {
-        return clientSecretFactory.mint(cfg.getTeamId(), cfg.getKeyId(), super.clientSecret(cfg), cfg.getClientId());
+        return clientSecrets.clientSecret(cfg, cfg.getClientId());
     }
 
     @Override

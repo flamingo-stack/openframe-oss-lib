@@ -2,7 +2,7 @@ package com.openframe.authz.service.sso.apple;
 
 import com.openframe.audit.AuditRecorder;
 import com.openframe.authz.config.oidc.AppleSSOProperties;
-import com.openframe.authz.service.auth.strategy.AppleClientSecretFactory;
+import com.openframe.authz.service.auth.strategy.AppleClientSecrets;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
@@ -43,7 +43,7 @@ public class AppleTokenService {
     private final AppleUserTokenRepository tokenRepository;
     private final EncryptionService encryptionService;
     private final SSOConfigService ssoConfigService;
-    private final AppleClientSecretFactory clientSecretFactory;
+    private final AppleClientSecrets clientSecrets;
     private final AppleSSOProperties appleProps;
     private final RestClient restClient;
     private final AuditRecorder auditRecorder;
@@ -51,14 +51,14 @@ public class AppleTokenService {
     public AppleTokenService(AppleUserTokenRepository tokenRepository,
                              EncryptionService encryptionService,
                              SSOConfigService ssoConfigService,
-                             AppleClientSecretFactory clientSecretFactory,
+                             AppleClientSecrets clientSecrets,
                              AppleSSOProperties appleProps,
                              RestClient.Builder restClientBuilder,
                              AuditRecorder auditRecorder) {
         this.tokenRepository = tokenRepository;
         this.encryptionService = encryptionService;
         this.ssoConfigService = ssoConfigService;
-        this.clientSecretFactory = clientSecretFactory;
+        this.clientSecrets = clientSecrets;
         this.appleProps = appleProps;
         this.restClient = restClientBuilder.build();
         this.auditRecorder = auditRecorder;
@@ -102,8 +102,7 @@ public class AppleTokenService {
                 recordRevocation(token, false);
                 return true;
             }
-            String pem = ssoConfigService.getDecryptedClientSecret(cfg);
-            String clientSecret = clientSecretFactory.mint(cfg.getTeamId(), cfg.getKeyId(), pem, token.getClientId());
+            String clientSecret = clientSecrets.clientSecret(cfg, token.getClientId());
 
             MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
             form.add("client_id", token.getClientId());
