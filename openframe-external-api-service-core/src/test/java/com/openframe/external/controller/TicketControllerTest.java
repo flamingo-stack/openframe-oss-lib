@@ -6,6 +6,7 @@ import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.ticket.CreateTicketInput;
+import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TicketFilterOption;
 import com.openframe.api.dto.ticket.TicketFilters;
@@ -21,6 +22,7 @@ import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.external.exception.TicketNoteNotFoundException;
+import com.openframe.api.service.ticket.TicketDedupService;
 import com.openframe.api.service.ticket.TicketFilterService;
 import com.openframe.api.service.ticket.TicketLifecycleService;
 import com.openframe.api.service.ticket.TicketNoteService;
@@ -119,6 +121,8 @@ class TicketControllerTest {
     private TicketReadService ticketReadService;
     @Mock
     private ApiKeyPrincipalResolver principalResolver;
+    @Mock
+    private TicketDedupService ticketDedupService;
 
     private MockMvc mockMvc;
 
@@ -127,7 +131,7 @@ class TicketControllerTest {
         mockMvc = ExternalApiMockMvc.standalone(new TicketController(
                 ticketService, ticketFilterService, ticketStatusService, ticketTagService, ticketNoteService,
                 ticketStatisticsService, ticketLifecycleService, ticketReadService, new TicketMapper(),
-                principalResolver));
+                principalResolver, ticketDedupService));
     }
 
     @Test
@@ -409,7 +413,7 @@ class TicketControllerTest {
     void createIs201AndMapsTheRequestOntoTheDomainInput() throws Exception {
         AuthPrincipal principal = resolvedPrincipal();
         Ticket created = ticket();
-        when(ticketService.createTicket(same(principal), any())).thenReturn(created);
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
         when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
 
         mockMvc.perform(jsonRequest(post(BASE), body(
@@ -426,7 +430,7 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.customerId").value("org-1"));
 
         ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
-        verify(ticketService).createTicket(same(principal), input.capture());
+        verify(ticketDedupService).createOrRepeat(same(principal), input.capture());
         assertEquals(CreateTicketInput.builder()
                 .title("Printer is on fire")
                 .description("Smoke everywhere")
@@ -443,14 +447,14 @@ class TicketControllerTest {
     void createWithOnlyATitleLeavesTheOptionalInputFieldsNull() throws Exception {
         AuthPrincipal principal = resolvedPrincipal();
         Ticket created = ticket();
-        when(ticketService.createTicket(same(principal), any())).thenReturn(created);
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
         when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
 
         mockMvc.perform(jsonRequest(post(BASE), body("title", "T".repeat(255))))
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
-        verify(ticketService).createTicket(same(principal), input.capture());
+        verify(ticketDedupService).createOrRepeat(same(principal), input.capture());
         assertEquals(CreateTicketInput.builder().title("T".repeat(255)).creationSource(TicketCreationSource.API).build(),
                 input.getValue());
     }
@@ -596,7 +600,7 @@ class TicketControllerTest {
     @Test
     void createRejectedByTheDomainAsConflictIs409() throws Exception {
         AuthPrincipal principal = resolvedPrincipal();
-        when(ticketService.createTicket(same(principal), any()))
+        when(ticketDedupService.createOrRepeat(same(principal), any()))
                 .thenThrow(new ConflictException(ErrorCode.CONFLICT, "Device doesn't belong to selected organization"));
 
         mockMvc.perform(jsonRequest(post(BASE), body("title", "ok", "deviceId", "machine-1", "customerId", "org-2")))
@@ -1080,7 +1084,7 @@ class TicketControllerTest {
     void post_withExternalRef_passesToService() throws Exception {
         AuthPrincipal principal = resolvedPrincipal();
         Ticket created = ticket();
-        when(ticketService.createTicket(same(principal), any())).thenReturn(created);
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
         when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
 
         mockMvc.perform(jsonRequest(post(BASE), body("title", "Printer",
@@ -1088,7 +1092,7 @@ class TicketControllerTest {
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
-        verify(ticketService).createTicket(same(principal), input.capture());
+        verify(ticketDedupService).createOrRepeat(same(principal), input.capture());
         assertEquals(new TicketExternalRef("halo", "48213", "https://psa.example/t/48213"), input.getValue().getExternalRef());
     }
 
@@ -1129,7 +1133,7 @@ class TicketControllerTest {
     void post_refAtTheLengthLimits_accepted() throws Exception {
         AuthPrincipal principal = resolvedPrincipal();
         Ticket created = ticket();
-        when(ticketService.createTicket(same(principal), any())).thenReturn(created);
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
         when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
 
         mockMvc.perform(jsonRequest(post(BASE), body("title", "Printer",
@@ -1140,7 +1144,7 @@ class TicketControllerTest {
     @Test
     void post_conflict_409_withTicketId() throws Exception {
         AuthPrincipal principal = resolvedPrincipal();
-        when(ticketService.createTicket(same(principal), any()))
+        when(ticketDedupService.createOrRepeat(same(principal), any()))
                 .thenThrow(new TicketExternalRefConflictException("t-other"));
 
         mockMvc.perform(jsonRequest(post(BASE), body("title", "Printer",
@@ -1252,5 +1256,97 @@ class TicketControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(ticketService);
+    }
+
+    // --- alert dedup key (CU-17tkuw6g44k) ---
+
+    @Test
+    void post_dedupKeyAtTheLengthLimit_acceptedAndPassedOn() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket created = ticket();
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
+        when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
+
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", "k".repeat(200))))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
+        verify(ticketDedupService).createOrRepeat(same(principal), input.capture());
+        assertEquals("k".repeat(200), input.getValue().getDedupKey());
+    }
+
+    @Test
+    void post_dedupKeyOverTheLengthLimit_400() throws Exception {
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", "k".repeat(201))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("dedupKey"));
+
+        verifyNoInteractions(ticketDedupService, ticketService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void post_blankDedupKey_400(String dedupKey) throws Exception {
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", dedupKey)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("dedupKey"));
+
+        verifyNoInteractions(ticketDedupService, ticketService);
+    }
+
+    @Test
+    void post_newTicket_201() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket created = ticket();
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
+        when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
+
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", "s1:alert-7")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(TICKET_ID));
+    }
+
+    @Test
+    void post_repeatOfAnOpenTicket_200WithThatTicket() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket open = ticket();
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(open, false));
+        when(ticketReadService.toResponse(same(principal), same(open))).thenReturn(ticketResponse());
+
+        mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", "s1:alert-7")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(TICKET_ID));
+    }
+
+    @Test
+    void list_dedupKey_passedToTheFilter() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        stubEmptyPage(principal);
+
+        mockMvc.perform(get(BASE).param("dedupKey", "s1:alert-7"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<TicketFilterInput> filter = ArgumentCaptor.forClass(TicketFilterInput.class);
+        verify(ticketService).getTickets(same(principal), filter.capture(), any(), any(), any());
+        assertEquals("s1:alert-7", filter.getValue().getDedupKey());
+    }
+
+    // The key is set only on create: a PATCH carrying one neither fails nor reaches the domain.
+    @Test
+    void patch_withDedupKey_keyIsNotUpdated() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        Ticket updated = ticket();
+        when(ticketService.updateTicket(same(principal), eq(TICKET_ID), any())).thenReturn(updated);
+        when(ticketReadService.toResponse(same(principal), same(updated))).thenReturn(ticketResponse());
+
+        mockMvc.perform(jsonRequest(patch(BASE + "/" + TICKET_ID), body("title", "New title", "dedupKey", "other")))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<UpdateTicketInput> input = ArgumentCaptor.forClass(UpdateTicketInput.class);
+        verify(ticketService).updateTicket(same(principal), eq(TICKET_ID), input.capture());
+        assertEquals(UpdateTicketInput.builder().id(TICKET_ID).title("New title").build(), input.getValue());
+        verifyNoInteractions(ticketDedupService);
     }
 }
