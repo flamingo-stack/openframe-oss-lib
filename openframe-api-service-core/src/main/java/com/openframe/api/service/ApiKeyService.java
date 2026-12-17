@@ -1,23 +1,33 @@
 package com.openframe.api.service;
 
+import com.openframe.access.AccessMapper;
+import com.openframe.api.dto.ApiKeyCustomers;
 import com.openframe.api.dto.ApiKeyResponse;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.CreateApiKeyResponse;
 import com.openframe.api.dto.UpdateApiKeyRequest;
+import com.openframe.api.service.access.RolesFeature;
+import com.openframe.api.service.access.UserAccessService;
 import com.openframe.core.exception.ApiKeyException;
+import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.data.document.apikey.ApiKeyDisabledReason;
 import com.openframe.data.document.apikey.ApiKeyStats;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.apikey.ApiKeyStatsMongoRepository;
+import com.openframe.security.access.CustomerScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -27,7 +37,12 @@ public class ApiKeyService {
     private final ApiKeyRepository apiKeyRepository;
     private final ApiKeyStatsMongoRepository apiKeyStatsMongoRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RolesFeature rolesFeature;
+    private final UserAccessService userAccessService;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    /** The longest a key may live once roles are on: a year, with a day's slack for time zones. */
+    static final Duration MAX_LIFETIME = Duration.ofDays(366);
 
     private static final String KEY_ID_PREFIX = "ak_";
     private static final String SECRET_PREFIX = "sk_";
@@ -39,9 +54,11 @@ public class ApiKeyService {
      */
     public CreateApiKeyResponse createApiKey(String userId, CreateApiKeyRequest request) {
         log.info("Creating API key '{}' for user: {}", request.name(), userId);
+        Instant expiresAt = requireExpiry(request.expiresAt(), true);
+        AccessAssignment access = accessOf(request.roleId(), request.customers());
 
         try {
-            return buildAndSaveApiKey(userId, request.name(), request.description(), request.expiresAt());
+            return buildAndSaveApiKey(userId, request.name(), request.description(), expiresAt, access);
         } catch (Exception e) {
             log.error("Failed to create API key for user: {}", userId, e);
             throw new ApiKeyException("Failed to create API key", e);
@@ -77,11 +94,14 @@ public class ApiKeyService {
         if (request.description() != null) {
             apiKey.setDescription(request.description());
         }
+        if (Boolean.TRUE.equals(request.enabled())) {
+            requireNotDisabledBySystem(apiKey);
+        }
         if (request.enabled() != null) {
             apiKey.setEnabled(request.enabled());
         }
         if (request.expiresAt() != null) {
-            apiKey.setExpiresAt(request.expiresAt());
+            apiKey.setExpiresAt(requireExpiry(request.expiresAt(), false));
         }
 
         touch(apiKey, userId);
@@ -109,12 +129,87 @@ public class ApiKeyService {
 
         for (ApiKey key : expiredKeys) {
             key.setEnabled(false);
+            key.setDisabledReason(ApiKeyDisabledReason.EXPIRED);
             key.setUpdatedAt(Instant.now());
             apiKeyRepository.save(key);
             log.info("Disabled expired API key: {}", key.getKeyId());
         }
     }
 
+
+    /**
+     * The key's own role and customers, when the owner may give them (the grant rules ran on the operation);
+     * null follows the owner.
+     */
+    private AccessAssignment accessOf(String roleId, ApiKeyCustomers customers) {
+        if (!StringUtils.hasText(roleId)) {
+            return null;
+        }
+        return userAccessService.requireAssignable(roleId, scopeOf(customers)).toAssignment();
+    }
+
+    /** The customers a request names; null or all is every customer. */
+    public static CustomerScope scopeOf(ApiKeyCustomers customers) {
+        boolean everyCustomer = customers == null || customers.all();
+        if (everyCustomer) {
+            return CustomerScope.allCustomers();
+        }
+        return CustomerScope.of(customers.organizationIds() == null
+                ? Set.of()
+                : Set.copyOf(customers.organizationIds()));
+    }
+
+    /**
+     * With roles on, a key lives at most a year and a new key must say when it ends; with them off, any expiry
+     * or none, as before.
+     *
+     * @throws IllegalArgumentException for a missing, past or too distant expiry
+     */
+    private Instant requireExpiry(Instant expiresAt, boolean creating) {
+        if (!rolesFeature.isEnabled()) {
+            return expiresAt;
+        }
+        if (expiresAt == null) {
+            if (creating) {
+                throw new IllegalArgumentException("An API key needs an expiry: 30, 90 or 180 days, or a year");
+            }
+            return null;
+        }
+        Instant now = Instant.now();
+        if (!expiresAt.isAfter(now)) {
+            throw new IllegalArgumentException("An API key's expiry must be in the future");
+        }
+        if (expiresAt.isAfter(now.plus(MAX_LIFETIME))) {
+            throw new IllegalArgumentException("An API key lives at most a year");
+        }
+        return expiresAt;
+    }
+
+    /** A key the system disabled is never enabled or regenerated: the owner creates a new one (decision 14). */
+    private static void requireNotDisabledBySystem(ApiKey apiKey) {
+        if (apiKey.getDisabledReason() != null) {
+            throw new IllegalStateException("This key was disabled (" + apiKey.getDisabledReason()
+                    + ") and cannot be enabled again; create a new key");
+        }
+    }
+
+    /** Why the key does not work without anyone disabling it by hand; EXPIRED for one past its expiry. */
+    private static ApiKeyDisabledReason disabledReasonOf(ApiKey apiKey) {
+        if (apiKey.getDisabledReason() != null) {
+            return apiKey.getDisabledReason();
+        }
+        return apiKey.isExpired() ? ApiKeyDisabledReason.EXPIRED : null;
+    }
+
+    private static ApiKeyCustomers customersOf(AccessAssignment access) {
+        if (access == null) {
+            return null;
+        }
+        CustomerScope scope = AccessMapper.scopeOf(access.getScope());
+        return scope.all()
+                ? ApiKeyCustomers.allCustomers()
+                : new ApiKeyCustomers(false, List.copyOf(scope.organizationIds()));
+    }
 
     private void touch(ApiKey apiKey, String actor) {
         apiKey.setUpdatedAt(Instant.now());
@@ -168,6 +263,9 @@ public class ApiKeyService {
                 .totalRequests(totalStats != null ? totalStats.getTotalRequests() : 0L)
                 .successfulRequests(totalStats != null ? totalStats.getSuccessfulRequests() : 0L)
                 .failedRequests(totalStats != null ? totalStats.getFailedRequests() : 0L)
+                .roleId(apiKey.getAccess() == null ? null : apiKey.getAccess().getRoleId())
+                .customers(customersOf(apiKey.getAccess()))
+                .disabledReason(disabledReasonOf(apiKey))
                 .build();
     }
 
@@ -178,6 +276,7 @@ public class ApiKeyService {
         log.info("Regenerating API key {} for user: {}", keyId, userId);
 
         ApiKey existingKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
+        requireNotDisabledBySystem(existingKey);
 
         String name = existingKey.getName();
         String description = existingKey.getDescription();
@@ -186,13 +285,14 @@ public class ApiKeyService {
         apiKeyRepository.delete(existingKey);
         log.debug("Deleted old API key: {}", keyId);
 
-        return buildAndSaveApiKey(userId, name, description, expiresAt);
+        return buildAndSaveApiKey(userId, name, description, expiresAt, existingKey.getAccess());
     }
 
     /**
      * Build and save API key with generated credentials
      */
-    private CreateApiKeyResponse buildAndSaveApiKey(String userId, String name, String description, Instant expiresAt) {
+    private CreateApiKeyResponse buildAndSaveApiKey(String userId, String name, String description, Instant expiresAt,
+                                                    AccessAssignment access) {
         String keyId = generateKeyId();
         String secret = generateSecret();
         String hashedSecret = passwordEncoder.encode(secret);
@@ -209,6 +309,7 @@ public class ApiKeyService {
                 .userId(userId)
                 .enabled(true)
                 .expiresAt(expiresAt)
+                .access(access)
                 .createdAt(now)
                 .updatedAt(now)
                 .createdBy(userId)

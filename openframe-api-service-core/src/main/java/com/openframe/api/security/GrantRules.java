@@ -1,11 +1,13 @@
 package com.openframe.api.security;
 
+import com.openframe.api.dto.ApiKeyCustomers;
 import com.openframe.api.dto.access.AccessAssignmentInput;
 import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.dto.access.SetUserAccessInput;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.exception.GrantNotAllowedException;
 import com.openframe.api.mapper.GraphQLAccessMapper;
+import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.access.RoleService;
@@ -25,6 +27,7 @@ import com.openframe.security.access.Permissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -114,6 +117,23 @@ public class GrantRules {
         return allowed(withRole(authentication)
                 .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideAssignment(
                         preset.getRoleId(), AccessSettingsService.scopeOf(preset), caller)))
+                .orElseGet(GrantRules::noAccess));
+    }
+
+    /**
+     * Creating an API key: API keys View (it works on one's own keys), and a key with its own role is never Owner,
+     * only Admin while roles are off, and within the caller's levels and customers. A key without a role follows
+     * its owner and is never wider.
+     */
+    public boolean canGrantKey(String roleId, ApiKeyCustomers customers, Authentication authentication) {
+        if (!accessCheck.has(authentication, Permissions.API_KEYS_VIEW)) {
+            return false;
+        }
+        if (!StringUtils.hasText(roleId)) {
+            return true;
+        }
+        return allowed(withRole(authentication)
+                .map(caller -> decideAssignment(roleId, ApiKeyService.scopeOf(customers), caller))
                 .orElseGet(GrantRules::noAccess));
     }
 

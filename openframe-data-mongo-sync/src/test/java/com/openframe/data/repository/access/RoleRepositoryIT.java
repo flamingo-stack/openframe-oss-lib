@@ -7,6 +7,7 @@ import com.openframe.data.document.access.Role;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.access.ScopeType;
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.data.document.apikey.ApiKeyDisabledReason;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.User;
@@ -30,6 +31,7 @@ import org.springframework.data.mongodb.core.index.IndexInfo;
 import org.springframework.data.mongodb.core.index.IndexResolver;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -281,6 +283,19 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
         assertThat(users.findByTenantIdAndId(OTHER_TENANT, "u-1")).isEmpty();
         assertThat(invitations.findByTenantIdAndId(TENANT, "i-1")).isPresent();
         assertThat(invitations.findByTenantIdAndId(OTHER_TENANT, "i-1")).isEmpty();
+    }
+
+    @Test
+    void aRemovedPersonsKeysAreDisabledWithTheReason() {
+        mongoTemplate.save(ApiKey.builder().keyId("k-1").tenantId(TENANT).userId("u-1").enabled(true).build());
+        mongoTemplate.save(ApiKey.builder().keyId("k-2").tenantId(OTHER_TENANT).userId("u-1").enabled(true).build());
+
+        assertThat(apiKeys.disableAllByTenantIdAndUserId(TENANT, "u-1", Instant.now())).isEqualTo(1);
+
+        ApiKey disabled = mongoTemplate.findById("k-1", ApiKey.class);
+        assertThat(disabled.isEnabled()).isFalse();
+        assertThat(disabled.getDisabledReason()).isEqualTo(ApiKeyDisabledReason.OWNER_REMOVED);
+        assertThat(mongoTemplate.findById("k-2", ApiKey.class).isEnabled()).isTrue();
     }
 
     private static Role role(String tenantId, String name, Map<String, String> levels) {

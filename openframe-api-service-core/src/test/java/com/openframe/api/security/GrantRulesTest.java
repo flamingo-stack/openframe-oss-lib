@@ -5,6 +5,7 @@ import com.openframe.security.access.AccessCheck;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.dto.ApiKeyCustomers;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import com.openframe.graphql.relay.NodeType;
@@ -314,6 +315,35 @@ class GrantRulesTest {
         assertThat(rules.canSetDefault(AccessPreset.ADMIN_ALL_CUSTOMERS, enforce("u1", BuiltInRole.ADMIN))).isTrue();
         assertRefused(() -> rules.canSetDefault(AccessPreset.READ_ONLY_ALL_CUSTOMERS, manager()),
                 GrantRefusal.ROLE_ABOVE_YOURS);
+    }
+
+    @Test
+    void apiKey_withoutARole_followsItsOwner_soAlwaysAllowed() {
+        assertThat(rules.canGrantKey(null, null, modeOff("u1", "ADMIN"))).isTrue();
+    }
+
+    @Test
+    void apiKey_ownerRole_refused() {
+        assertRefused(() -> rules.canGrantKey("OWNER", null, enforce("u1", BuiltInRole.OWNER)), GrantRefusal.OWNER);
+    }
+
+    @Test
+    void apiKey_roleWithinTheCaller_allowed_aboveRefused_customersFromTheirsOnly() {
+        when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
+        Authentication scoped = enforce("u1", "manager", TICKETS_MANAGE, customers("org-1"));
+
+        assertThat(rules.canGrantKey("helpdesk", new ApiKeyCustomers(false, List.of("org-1")), scoped)).isTrue();
+        assertRefused(() -> rules.canGrantKey("helpdesk", ApiKeyCustomers.allCustomers(), scoped),
+                GrantRefusal.CUSTOMERS_OUTSIDE_YOURS);
+        assertRefused(() -> rules.canGrantKey("ADMIN", null, scoped), GrantRefusal.ROLE_ABOVE_YOURS);
+    }
+
+    @Test
+    void apiKey_roleBelowAdminWhileRolesOff_refused() {
+        when(rolesFeature.isEnabled()).thenReturn(false);
+
+        assertRefused(() -> rules.canGrantKey("TECHNICIAN", null, modeOff("u1", "ADMIN")),
+                GrantRefusal.ROLES_NOT_ENABLED);
     }
 
     @Test

@@ -40,10 +40,15 @@ public class ApiKeyController {
         return apiKeyService.getApiKeysForUser(principal.getId());
     }
 
+    /**
+     * A key with its own role passes the grant rules: never Owner, nothing above the caller's own role and
+     * customers. A key without one follows its owner and is never wider.
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@grantRules.canGrantKey(#request.roleId(), #request.customers(), authentication)")
     @Audited(action = API_KEY_CREATE, targetId = "#result.apiKey.id", targetName = "#request.name()",
-            details = "expiresAt=#request.expiresAt()")
+            details = {"expiresAt=#request.expiresAt()", "roleId=#request.roleId()"})
     public CreateApiKeyResponse createApiKey(
             @Valid @RequestBody CreateApiKeyRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {

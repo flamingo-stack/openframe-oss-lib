@@ -1,5 +1,11 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.service.access.RolesFeature;
+import com.openframe.api.service.access.RoleService;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.security.GrantRules;
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.SSOConfigRequest;
@@ -58,6 +64,11 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
     @MockitoBean private DeviceWipeService deviceWipeService;
     @MockitoBean private ApiKeyRepository apiKeyRepository;
+    @MockitoBean private RoleService roleService;
+    @MockitoBean private RolesFeature rolesFeature;
+    @MockitoBean private AccessSettingsService accessSettingsService;
+    @MockitoBean private UserAccessService userAccessService;
+    @MockitoBean private GraphQLAccessMapper accessMapper;
 
     @Autowired private ApplicationContext context;
 
@@ -153,7 +164,7 @@ class AdminEndpointsSecurityTest {
     @SpringBootConfiguration
     @EnableMethodSecurity
     @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
-            ApiKeyAccess.class, AccessSecurityConfiguration.class})
+            ApiKeyAccess.class, AccessSecurityConfiguration.class, GrantRules.class})
     static class AdminEndpointsApp {
     }
 }
