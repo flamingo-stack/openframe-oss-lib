@@ -51,7 +51,7 @@ public class OsUpdatePolicyDataFetcher {
 
     @DgsQuery
     public OsUpdatePolicyResponse osUpdatePolicy(@InputArgument String id) {
-        return osUpdatePolicyService.findPolicy(id);
+        return osUpdatePolicyService.findPolicy(id).orElse(null);
     }
 
     @DgsQuery

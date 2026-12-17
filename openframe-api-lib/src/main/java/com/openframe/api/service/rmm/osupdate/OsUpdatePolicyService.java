@@ -38,6 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -67,11 +68,14 @@ public class OsUpdatePolicyService {
         return toResponses(osUpdatePolicies);
     }
 
-    // Null = the tenant has no such policy.
-    public OsUpdatePolicyResponse findPolicy(String id) {
+    public OsUpdatePolicyResponse getPolicy(String id) {
+        OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
+        return toResponse(osUpdatePolicy);
+    }
+
+    public Optional<OsUpdatePolicyResponse> findPolicy(String id) {
         return osUpdatePolicyRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), id)
-                .map(this::toResponse)
-                .orElse(null);
+                .map(this::toResponse);
     }
 
     // Null = no policy names the device.
