@@ -467,7 +467,11 @@ async fn a_script_own_exit_code_carries_no_reason_on_every_kind() {
         for (code, exit) in [(EXITS_3, 3), (EXITS_85, 85), (EXITS_98, 98)] {
             let id = format!("exit-{exit}-{}", kind.name());
             agent.send(kind.name(), kind.request(&id, code, 30)).await;
-
+        }
+    }
+    for kind in SINGLE_KINDS {
+        for exit in [3, 85, 98] {
+            let id = format!("exit-{exit}-{}", kind.name());
             let (subject, result) = agent.result(&id, None).await;
             assert_eq!(subject, result_subject(kind.name()));
             assert_wire_shape(&result, false);
@@ -490,7 +494,7 @@ async fn agent_failures_carry_their_reason_and_keep_the_legacy_fields_on_every_k
         agent
             .send(
                 kind.name(),
-                kind.request(&format!("timeout-{}", kind.name()), SLEEPS, 2),
+                kind.request(&format!("timeout-{}", kind.name()), SLEEPS, 1),
             )
             .await;
         agent
@@ -512,7 +516,7 @@ async fn agent_failures_carry_their_reason_and_keep_the_legacy_fields_on_every_k
         assert!(timed_out["stderr"]
             .as_str()
             .unwrap()
-            .ends_with("Script timed out after 2 seconds"));
+            .ends_with("Script timed out after 1 seconds"));
         assert!(timed_out.get("error").is_none(), "{timed_out}");
         assert_eq!(timed_out["failure_reason"], "AGENT_TIMED_OUT");
         assert_eq!(legacy_status(&timed_out), "FAILED");
@@ -542,7 +546,7 @@ async fn a_schedule_reports_every_script_with_its_own_outcome() {
                 &[
                     ("ok", OK, 30),
                     ("exits-85", EXITS_85, 30),
-                    ("times-out", SLEEPS, 2),
+                    ("times-out", SLEEPS, 1),
                     ("cannot-launch", CANNOT_LAUNCH, 30),
                 ],
             ),
@@ -722,7 +726,7 @@ async fn with_the_flag_off_failures_go_out_without_a_reason_as_before_on_every_k
     };
     for kind in SINGLE_KINDS {
         for (prefix, code, timeout_secs) in [
-            ("timeout", SLEEPS, 2),
+            ("timeout", SLEEPS, 1),
             ("launch", CANNOT_LAUNCH, 30),
             ("exit-85", EXITS_85, 30),
         ] {
