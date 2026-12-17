@@ -533,13 +533,16 @@ class TicketControllerTest {
         // setup
         AuthPrincipal principal = resolvedPrincipal();
         ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
+        Ticket created = ticket();
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenReturn(new TicketCreation(created, true));
+        when(ticketReadService.toResponse(same(principal), same(created))).thenReturn(ticketResponse());
 
         // execution
         mockMvc.perform(jsonRequest(post(BASE), body("title", "ok", "requesterId", "profile-1")))
                 .andExpect(status().isCreated());
 
         // verifications
-        verify(ticketService).createTicket(same(principal), input.capture());
+        verify(ticketDedupService).createOrRepeat(same(principal), input.capture());
         assertEquals("profile-1", input.getValue().getRequesterId());
     }
 
@@ -564,7 +567,7 @@ class TicketControllerTest {
                                                            String code) throws Exception {
         // setup
         AuthPrincipal principal = resolvedPrincipal();
-        when(ticketService.createTicket(same(principal), any())).thenThrow(refusal);
+        when(ticketDedupService.createOrRepeat(same(principal), any())).thenThrow(refusal);
 
         // execution
         ResultActions result = mockMvc.perform(
