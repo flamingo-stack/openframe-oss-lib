@@ -51,6 +51,8 @@ class ForceClientUninstallServiceTest {
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private MachineWriter machineWriter;
     @Mock private DeviceService deviceService;
+    @Mock private ToolConnectionService toolConnectionService;
+    @Mock private InstalledAgentService installedAgentService;
     @Mock(answer = CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
     @Captor private ArgumentCaptor<MachineUpdate> updateCaptor;
     @Captor private ArgumentCaptor<ClientUninstallDeliverySeed> seedCaptor;
@@ -64,7 +66,7 @@ class ForceClientUninstallServiceTest {
     @BeforeEach
     void setUp() {
         service = new ForceClientUninstallService(machineRepository, machineWriter, deliveryRouter, deviceService,
-                auditedMethodRunner);
+                toolConnectionService, installedAgentService, auditedMethodRunner);
         machine = new Machine();
         machine.setMachineId(MACHINE_ID);
         machine.setStatus(DeviceStatus.ONLINE);
@@ -107,6 +109,19 @@ class ForceClientUninstallServiceTest {
     }
 
     @Test
+    void process_noRouteReachesTheMachine_toolConnectionsAndInstalledAgentsDisconnected() {
+        // setup
+        when(deliveryRouter.dispatch(any())).thenReturn(false);
+
+        // execution
+        service.process(request);
+
+        // verifications
+        verify(toolConnectionService).disconnectAll(MACHINE_ID);
+        verify(installedAgentService).disconnectAll(MACHINE_ID);
+    }
+
+    @Test
     void process_routeCarriesIt_notDeletedUntilTheClientReports() {
         // setup
         when(deliveryRouter.dispatch(any())).thenReturn(true);
@@ -116,6 +131,8 @@ class ForceClientUninstallServiceTest {
 
         // verifications
         verify(deviceService, never()).updateStatusByMachineId(anyString(), any());
+        verify(toolConnectionService, never()).disconnectAll(anyString());
+        verify(installedAgentService, never()).disconnectAll(anyString());
     }
 
     @Test
@@ -129,6 +146,8 @@ class ForceClientUninstallServiceTest {
         ForceClientUninstallResponse response = service.process(request);
 
         // verifications
+        verify(toolConnectionService, never()).disconnectAll(anyString());
+        verify(installedAgentService, never()).disconnectAll(anyString());
         assertThat(response.getItems().get(0).getStatus()).isEqualTo(ForceAgentStatus.FAILED);
     }
 

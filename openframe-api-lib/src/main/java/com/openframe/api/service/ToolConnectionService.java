@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -46,6 +47,19 @@ public class ToolConnectionService {
     public List<ToolConnection> getToolConnectionsForMachine(String machineId) {
         log.debug("Getting tool connections for machine: {}", machineId);
         return excludeDisconnected(toolConnectionRepository.findByMachineId(machineId));
+    }
+
+    /** Marks every tool connection of a device DISCONNECTED: the device was deleted without its client's uninstall. */
+    @Transactional
+    public void disconnectAll(String machineId) {
+        List<ToolConnection> connections = excludeDisconnected(toolConnectionRepository.findByMachineId(machineId));
+        Instant disconnectedAt = Instant.now();
+        connections.forEach(connection -> {
+            connection.setStatus(ConnectionStatus.DISCONNECTED);
+            connection.setDisconnectedAt(disconnectedAt);
+        });
+        toolConnectionRepository.saveAll(connections);
+        log.info("Marked {} tool connections DISCONNECTED for machine {}", connections.size(), machineId);
     }
 
     private List<ToolConnection> excludeDisconnected(List<ToolConnection> connections) {
