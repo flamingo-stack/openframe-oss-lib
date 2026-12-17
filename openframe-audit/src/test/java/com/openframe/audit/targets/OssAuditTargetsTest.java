@@ -116,6 +116,19 @@ class OssAuditTargetsTest {
     }
 
     @Test
+    void targets_installCodeOfALink_namedAsALink() {
+        // setup
+        InstallCode installCode = new InstallCode();
+        installCode.setLinkTokenHash("hash-1");
+
+        // execution
+        AuditTarget<?> target = targetOf(InstallCode.class);
+
+        // verifications
+        assertThat(target.nameOf(installCode)).isEqualTo("link");
+    }
+
+    @Test
     void targets_device_enrolledViaKeptOutOfTheDiff() {
         // setup
 
