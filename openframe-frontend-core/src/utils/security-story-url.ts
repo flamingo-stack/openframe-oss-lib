@@ -1,6 +1,6 @@
 /**
- * The addresses of a security story (design doc #107): urgency in a URL, the list and story paths, the link that
- * opens its playbook in OpenFrame, and the MCP call that reads a story. The shape is `types/security-story`.
+ * The addresses of a security story (design doc #107): urgency in a URL, the list and story paths, and the MCP call
+ * that reads a story. Its playbook opens in OpenFrame through `aiPlaybookLink`. The shape is `types/security-story`.
  */
 
 import { recordHref } from '../chat-protocol/record-link';
@@ -10,7 +10,6 @@ import {
   type SecurityStoryScript,
   type SecurityStoryUrgency,
 } from '../types/security-story';
-import { aiPlaybookLink } from './openframe-app-link';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
@@ -29,14 +28,6 @@ export const SECURITY_STORY_URGENCY_PARAM = 'urgency';
 export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStoryUrgency): string {
   return `${basePath}?${SECURITY_STORY_URGENCY_PARAM}=${SECURITY_STORY_URGENCY_URL_VALUES[urgency]}`;
 }
-/**
- * Fix with OpenFrame Mingo opens the desktop app with this link: Mingo, with the story's command (`script.command`) in
- * its message box, and the source tag the HOST names (the site the reader came from). The person sends it.
- */
-export function securityStoryFixLink(command: string, source: string): string {
-  return aiPlaybookLink(command, source);
-}
-
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
 

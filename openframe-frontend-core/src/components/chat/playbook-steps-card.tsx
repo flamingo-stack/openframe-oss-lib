@@ -15,6 +15,7 @@ import {
   type PlaybookStepState,
 } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
+import { platformDisplayNames } from '../../utils/platform-identity';
 import { Button } from '../ui/button';
 import { StatusLine, type StatusLineTone } from '../ui/status-line';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
@@ -28,6 +29,10 @@ const STEP_STATUS: Record<Exclude<PlaybookStepState, 'todo'>, { tone: StatusLine
   stopped: { tone: 'muted', label: 'Stopped' },
   failed: { tone: 'error', label: 'Failed' },
 };
+
+/** The open link's words. The link opens the same command in OpenFrame, where its tools are (`openUrl`), so the product
+ *  it names is that one, by the name the lib keeps for it. */
+const OPEN_LABEL = `Open it in ${platformDisplayNames.openframe}`;
 
 const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
 
@@ -59,7 +64,7 @@ export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
       </div>
       {/* What the run is about, so the steps read in context. */}
       {summary && <p className="break-words text-ods-text-secondary text-h6">{summary}</p>}
-      <ol className="flex flex-col gap-[var(--spacing-system-xsf)]">
+      <ol className="grid gap-[var(--spacing-system-xsf)]">
         {steps.map((step, index) => (
           <PlaybookStepRow key={`${index}-${step.text}`} number={index + 1} step={step} />
         ))}
@@ -67,7 +72,7 @@ export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
       {openUrl && (
         <div>
           <Button variant="outline" size="small" href={openUrl}>
-            Open it in OpenFrame
+            {OPEN_LABEL}
           </Button>
         </div>
       )}
@@ -84,7 +89,7 @@ function PlaybookStepRow({ number, step }: { number: number; step: ChatPlaybookS
       <span aria-hidden="true" className="shrink-0 tabular-nums text-ods-text-secondary text-h6">
         {number}.
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)]">
+      <div className="grid min-w-0 flex-1 gap-[var(--spacing-system-xxs)]">
         <span
           className={cn(
             'min-w-0 break-words text-h6',

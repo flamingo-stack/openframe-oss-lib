@@ -10,40 +10,25 @@
  * thread shows what was asked and starts nothing.
  */
 
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import {
   type ChatPlaybookField,
   type ChatPlaybookInputsPart,
   type ChatPlaybookOption,
   PLAYBOOK_RECORD_FIELD,
-  PLAYBOOK_WIRE_LIMITS,
   type PlaybookRequest,
   playbookCommand,
   readPlaybookCommand,
 } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
-import { FilterPill } from '../ui/filter-pill';
-import { Input } from '../ui/input';
-import { Label } from '../ui/label';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
-import { RecordField } from './record-field';
-import { useCanPickRecords } from './record-picker';
+import { PlaybookField } from './playbook-field';
 
 /** Several picks of one field, as the one line a message and a request carry. */
 const PICKS_SEPARATOR = ', ';
 
-const FIELD_ORIGIN_NOTE: Record<NonNullable<ChatPlaybookField['from']>, string> = {
-  command: 'From the command',
-  default: 'Suggested',
-};
-
 type Answers = Readonly<Record<string, readonly ChatPlaybookOption[]>>;
-
-const questionOf = (field: ChatPlaybookField) => (field.required ? field.question : `${field.question} (optional)`);
-
-const textAnswer = (text: string): ChatPlaybookOption[] =>
-  text.trim() ? [{ value: text.trim(), label: text.trim() }] : [];
 
 function initialAnswers(fields: readonly ChatPlaybookField[]): Answers {
   return Object.fromEntries(fields.map(field => [field.name, field.value ? [field.value] : []]));
@@ -126,93 +111,5 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
         </div>
       )}
     </form>
-  );
-}
-
-interface PlaybookFieldProps {
-  command: string;
-  field: ChatPlaybookField;
-  value: readonly ChatPlaybookOption[];
-  disabled: boolean;
-  onChange: (next: readonly ChatPlaybookOption[]) => void;
-}
-
-function TextControl({ field, value, disabled, onChange }: PlaybookFieldProps) {
-  return (
-    <Input
-      label={questionOf(field)}
-      defaultValue={value[0]?.label ?? ''}
-      maxLength={PLAYBOOK_WIRE_LIMITS.answer}
-      disabled={disabled}
-      onChange={event => onChange(textAnswer(event.target.value))}
-    />
-  );
-}
-
-function ChoiceControl({ field, value, disabled, onChange }: PlaybookFieldProps) {
-  const labelId = useId();
-  const picked = new Set(value.map(option => option.value));
-  const toggle = (option: ChatPlaybookOption) => {
-    if (!field.many) onChange([option]);
-    else if (picked.has(option.value)) onChange(value.filter(existing => existing.value !== option.value));
-    else onChange([...value, option]);
-  };
-  return (
-    <div role="group" aria-labelledby={labelId} className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)]">
-      <Label id={labelId}>{questionOf(field)}</Label>
-      <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
-        {(field.options ?? []).map(option => (
-          <FilterPill
-            key={option.value}
-            size="small"
-            label={option.label}
-            selected={picked.has(option.value)}
-            onClick={disabled ? undefined : () => toggle(option)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** A record, in the field OpenFrame's own forms pick one with. Where none can be listed, its name is typed. */
-function RecordControl({ command, field, value, disabled, onChange }: PlaybookFieldProps) {
-  const canPick = useCanPickRecords(field.source);
-  if (!field.source || !canPick) {
-    return <TextControl command={command} field={field} value={value} disabled={disabled} onChange={onChange} />;
-  }
-  return (
-    <RecordField
-      label={questionOf(field)}
-      command={command}
-      source={field.source}
-      input={field.name === PLAYBOOK_RECORD_FIELD ? undefined : field.name}
-      offered={field.options}
-      value={value}
-      many={field.many}
-      disabled={disabled}
-      onChange={onChange}
-    />
-  );
-}
-
-/** How each kind of question is answered. */
-const FIELD_CONTROLS: Record<ChatPlaybookField['kind'], (props: PlaybookFieldProps) => ReactNode> = {
-  text: TextControl,
-  choice: ChoiceControl,
-  record: RecordControl,
-};
-
-/** One question: its words, the answer's control, and where an answer already there came from. */
-function PlaybookField({ command, field, value, disabled, onChange }: PlaybookFieldProps) {
-  const sameAsGiven = field.from && value.length === 1 && value[0].value === field.value?.value;
-  const Control = FIELD_CONTROLS[field.kind];
-  return (
-    <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)]">
-      <Control command={command} field={field} value={value} disabled={disabled} onChange={onChange} />
-      {sameAsGiven && field.from && (
-        <span className="text-ods-text-secondary text-h6">{FIELD_ORIGIN_NOTE[field.from]}</span>
-      )}
-    </div>
   );
 }

@@ -9,15 +9,12 @@ import {
   useEffect,
   useMemo,
   type ReactNode,
-  type FocusEvent,
   type KeyboardEvent,
   type ClipboardEvent,
   type MouseEvent,
 } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PLAYBOOK_GROUP_SOURCE, PLAYBOOK_NAME_PATTERN } from '../../chat-protocol/playbook';
 import { extractRecordLinks, parseRecordHref, recordHref, recordLinkMarkdown } from '../../chat-protocol/record-link';
-import { arrangeSlashCommands } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
 import { Send01Icon, StopCircleIcon } from '../icons-v2-generated';
 import { AvatarStack } from '../ui/avatar-stack';
@@ -25,21 +22,19 @@ import { Button } from '../ui/button';
 import { Tag } from '../ui/tag';
 import { ChatInputLengthNote, showsLengthNote } from './chat-input-length-note';
 import { ChatTypingIndicator } from './chat-typing-indicator';
+import { useComposerPopups } from './hooks/use-composer-popups';
+import { placeCaretAtEnd, useEditorCaret } from './hooks/use-editor-caret';
 import { useOpenFrameDropZone, useOpenFrameFilePicker } from './hooks/use-openframe-file-intake';
-import { useRecordCommand } from './hooks/use-record-command';
+import { useSlashSuggestions } from './hooks/use-slash-suggestions';
 import { OpenFrameAttachButton } from './openframe-attach-button';
 import { OpenFrameAttachmentCounter } from './openframe-attachment-counter';
 import { OpenFrameAttachmentNotes } from './openframe-attachment-notes';
 import { OpenFrameAttachmentTray } from './openframe-attachment-tray';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
-import { RecordPicker, useCanPickRecords } from './record-picker';
+import { RecordPicker } from './record-picker';
 import { SlashCommandSuggestions } from './slash-command-suggestions';
 import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } from './types';
-import type { PickedRecord } from './types/context-item.types';
 import { summarizeOpenFrameTray } from './utils/openframe-attachment-view';
-
-/** A command being typed: a slash and the start of a playbook's name (`PLAYBOOK_NAME_PATTERN`, the one rule). */
-const SLASH_INPUT_TRIGGER = new RegExp(`^/(${PLAYBOOK_NAME_PATTERN})?$`);
 
 /** A committed `@`-mention is a RECORD LINK in the draft text (`[MacBook Pro](record://device/<id>)`,
  *  `chat-protocol/record-link.ts`), the one grammar a record is named by: the user's message carries the same link an
@@ -134,18 +129,6 @@ function rebuildDom(el: HTMLElement, value: string, meta: Map<string, MentionMet
     else el.appendChild(buildChipEl(seg.token, seg.label, seg.icon));
   }
   if (needsLinePlaceholder(value)) el.appendChild(document.createElement('br'));
-}
-
-function placeCaretAtEnd(el: HTMLElement): void {
-  const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-  if (!sel) return;
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  // Before the line placeholder: that is the empty last line.
-  if (el.lastChild?.nodeName === 'BR') range.setEndBefore(el.lastChild);
-  range.collapse(false);
-  sel.removeAllRanges();
-  sel.addRange(range);
 }
 
 /** Place the caret at a character offset in a PLAIN-text editor (no chips) —
@@ -280,34 +263,9 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   const attachmentsBlockSend = attachmentSummary?.sendBlocked ?? false;
   const hasSendableAttachments = (attachmentSummary?.messageCount ?? 0) > 0;
 
-  // A contenteditable, unlike a textarea, forgets its caret when it loses the focus, and any focus that does not come
-  // from a click into it (code, a picker or the `/` list closing, Tab) puts the caret at its start. So the editor keeps
-  // its own caret, the way a textarea does: `caretRef` is where it last was, and every such focus puts it back there.
-  const caretRef = useRef<Range | null>(null);
-  const pointerFocusRef = useRef(false);
-  const rememberCaret = useCallback(() => {
-    const el = editorRef.current;
-    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-    if (!el || !sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
-    caretRef.current = sel.getRangeAt(0).cloneRange();
-  }, []);
-  const restoreCaret = useCallback(() => {
-    const el = editorRef.current;
-    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-    if (!el || !sel) return;
-    const saved = caretRef.current;
-    if (saved && el.contains(saved.startContainer) && el.contains(saved.endContainer)) {
-      sel.removeAllRanges();
-      sel.addRange(saved.cloneRange());
-    } else placeCaretAtEnd(el);
-  }, []);
-  useEffect(() => {
-    const onSelectionChange = () => {
-      if (document.activeElement === editorRef.current) rememberCaret();
-    };
-    document.addEventListener('selectionchange', onSelectionChange);
-    return () => document.removeEventListener('selectionchange', onSelectionChange);
-  }, [rememberCaret]);
+  // The editor keeps its own caret, the way a textarea does (`useEditorCaret`).
+  const editorCaret = useEditorCaret(editorRef);
+  const { rememberCaret } = editorCaret;
   const focusEditor = useCallback(() => {
     if (disabled) return;
     editorRef.current?.focus({ preventScroll: true });
@@ -480,105 +438,39 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   }, [mentionEnabled, mentionQuery, onMentionQueryChange]);
 
   // ── slash-command autocomplete ──────────────────────────────────────────────
-  const slashMatch = useMemo(() => (slashCommands ? value.match(SLASH_INPUT_TRIGGER) : null), [value, slashCommands]);
-  const slashPrefix = slashMatch ? (slashMatch[1] ?? '') : null;
-  const [slashSuggestions, setSlashSuggestions] = useState<SlashCommandSummary[]>([]);
-  const [highlightedIdx, setHighlightedIdx] = useState(0);
-
-  useEffect(() => {
-    if (slashPrefix == null || !slashCommands) {
-      setSlashSuggestions([]);
-      return undefined;
-    }
-    let cancelled = false;
-    const ctrl = new AbortController();
-    // Named async function rather than an async timer callback: `setTimeout`
-    // discards its callback's return value, so a rejection would escape as an
-    // unhandled one instead of reaching the handler on the call site below.
-    const runFetch = async () => {
-      try {
-        const next = await slashCommands.fetchCommands(slashPrefix, ctrl.signal);
-        if (!cancelled) {
-          // Kept in the order drawn (best match, then sections), so the keyboard walks the rows as they are shown.
-          setSlashSuggestions(arrangeSlashCommands(next, slashPrefix).map(row => row.command));
-          setHighlightedIdx(0);
-        }
-      } catch (err) {
-        if (!cancelled && (err as Error)?.name !== 'AbortError') {
-          console.warn('[chat-input] slash-command fetch failed:', err);
-        }
-      }
-    };
-    const handle = setTimeout(() => {
-      runFetch().catch((err: unknown) => {
-        console.warn('[chat-input] slash-command fetch threw unexpectedly:', err);
-      });
-    }, 150);
-    return () => {
-      cancelled = true;
-      ctrl.abort();
-      clearTimeout(handle);
-    };
-  }, [slashPrefix, slashCommands]);
+  const slash = useSlashSuggestions(value, slashCommands);
+  const { rows: slashRows, highlightedIdx, setHighlightedIdx, clear: clearSlash } = slash;
 
   const acceptSuggestion = useCallback(
     (cmd: SlashCommandSummary) => {
       metaRef.current = new Map();
       const next = `/${cmd.id} `;
       applyValue(next, next.length);
-      setSlashSuggestions([]);
+      clearSlash();
       requestAnimationFrame(() => focusEditor());
     },
-    [applyValue, focusEditor],
+    [applyValue, focusEditor, clearSlash],
   );
 
-  // ── the record after a command ──────────────────────────────────────────────
+  // ── the `/` list and the record picker (the combobox rule) ─────────────────────
   const {
-    open: recordCommand,
-    dismiss: dismissRecordPicker,
-    reopen: reopenRecordPicker,
-  } = useRecordCommand(value, slashCommands);
-
-  // ── when the `/` list and the record picker show (the combobox rule) ─────────────────────────────────────────────
-  // Only while the focus is in the composer (the editor or one of them): leaving closes them, coming back opens them
-  // again. Esc closes one until the draft changes or the focus leaves and comes back, never just until the focus
-  // returns from the picker it closed: moving between the editor and a picker is no leave.
-  const [composerFocused, setComposerFocused] = useState(false);
-  const composerFocusedRef = useRef(false);
-  /** The draft the `/` list was closed on with Esc. */
-  const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
-  const onComposerFocus = () => {
-    if (composerFocusedRef.current) return;
-    composerFocusedRef.current = true;
-    setComposerFocused(true);
-    setSlashDismissed(null);
-    reopenRecordPicker();
-  };
-  const onComposerBlur = (e: FocusEvent<HTMLDivElement>) => {
-    const next = e.relatedTarget as Node | null;
-    if (next && e.currentTarget.contains(next)) return;
-    composerFocusedRef.current = false;
-    setComposerFocused(false);
-  };
-  const slashOpen = composerFocused && slashPrefix !== null && slashDismissed !== value && slashSuggestions.length > 0;
-  const canPickRecord = useCanPickRecords(recordCommand?.command.recordSource);
-  const pickRecord = (record: PickedRecord) => {
-    if (!recordCommand) return;
-    dismissRecordPicker();
-    if (!slashCommands?.onPickRecord?.(recordCommand.command, record)) {
-      // A playbook picked from its group is followed by a space: the record it works on, if any, is asked for next.
-      const next = recordCommand.command.recordSource === PLAYBOOK_GROUP_SOURCE ? ' ' : '';
-      applyValue(`/${recordCommand.command.id} ${record.value}${next}`);
-    }
-    requestAnimationFrame(() => focusEditor());
-  };
-  // Closed without a pick: the words searched for stay after the command, and go out as they are.
-  const closeRecordPicker = (query: string) => {
-    if (!recordCommand) return;
-    dismissRecordPicker();
-    if (query !== recordCommand.typed) applyValue(`/${recordCommand.command.id} ${query}`);
-    requestAnimationFrame(() => focusEditor());
-  };
+    composerFocused,
+    onComposerFocus,
+    onComposerBlur,
+    slashOpen,
+    dismissSlash,
+    recordCommand,
+    canPickRecord,
+    pickRecord,
+    closeRecordPicker,
+  } = useComposerPopups({
+    draft: value,
+    slashCommands,
+    slashPrefix: slash.prefix,
+    slashCount: slashRows.length,
+    applyValue,
+    focusEditor,
+  });
 
   // ── editor events ───────────────────────────────────────────────────────────
   const syncFromDom = useCallback(() => {
@@ -626,23 +518,23 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       if (slashOpen) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setSlashDismissed(valueRef.current);
+          dismissSlash(valueRef.current);
           return;
         }
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          setHighlightedIdx(i => (i + 1) % slashSuggestions.length);
+          setHighlightedIdx(i => (i + 1) % slashRows.length);
           return;
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault();
-          setHighlightedIdx(i => (i - 1 + slashSuggestions.length) % slashSuggestions.length);
+          setHighlightedIdx(i => (i - 1 + slashRows.length) % slashRows.length);
           return;
         }
         if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
           e.preventDefault();
-          const sel = slashSuggestions[highlightedIdx];
-          if (sel) acceptSuggestion(sel);
+          const sel = slashRows[highlightedIdx];
+          if (sel) acceptSuggestion(sel.command);
           return;
         }
       }
@@ -689,9 +581,11 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       }
     },
     [
-      slashSuggestions,
+      slashRows,
       slashOpen,
       highlightedIdx,
+      setHighlightedIdx,
+      dismissSlash,
       acceptSuggestion,
       handleSubmit,
       mentionQuery,
@@ -818,8 +712,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
           {attachments && openframeDropZone && <OpenFrameDropOverlay visible={dropZone.dragging} />}
           {filePicker.input}
           <SlashCommandSuggestions
-            commands={slashOpen ? slashSuggestions : []}
-            query={slashPrefix ?? ''}
+            rows={slashOpen ? slashRows : []}
+            query={slash.prefix ?? ''}
             highlightedIdx={highlightedIdx}
             onHover={setHighlightedIdx}
             onSelect={acceptSuggestion}
@@ -948,12 +842,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
                   onMouseDown={handleEditorMouseDown}
-                  onPointerDown={() => {
-                    pointerFocusRef.current = true;
-                  }}
-                  onPointerUp={() => {
-                    pointerFocusRef.current = false;
-                  }}
+                  onPointerDown={editorCaret.onPointerDown}
+                  onPointerUp={editorCaret.onPointerUp}
                   onCompositionStart={() => {
                     isComposingRef.current = true;
                   }}
@@ -963,13 +853,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   }}
                   onFocus={() => {
                     setFocused(true);
-                    // A click places the caret where it lands. Any other focus gets back the caret it had, once the
-                    // browser has placed its own (at the start, right after the focus events).
-                    if (pointerFocusRef.current) pointerFocusRef.current = false;
-                    else
-                      queueMicrotask(() => {
-                        if (document.activeElement === editorRef.current) restoreCaret();
-                      });
+                    editorCaret.onFocus();
                   }}
                   onBlur={() => {
                     rememberCaret();

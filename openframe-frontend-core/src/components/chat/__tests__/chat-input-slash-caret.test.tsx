@@ -13,9 +13,10 @@ import { ChatInput } from '../chat-input';
 import type { ChatInputRef, SlashCommandsProp } from '../types/component.types';
 
 const slashCommands: SlashCommandsProp = {
-  fetchCommands: async () => [
-    { id: 'devices', description: 'Device playbooks', actions: [], label: 'Devices', section: 'playbooks' },
-  ],
+  fetchCommands: () =>
+    Promise.resolve([
+      { id: 'devices', description: 'Device playbooks', actions: [], label: 'Devices', section: 'playbooks' },
+    ]),
 };
 
 /** Where the caret is, as an offset into the editor's text. */

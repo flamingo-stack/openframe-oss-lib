@@ -3,7 +3,7 @@
 /**
  * `<FixWithMingoDialog>`: `fixWithAgentLabel` for one story. Says what the assistant (named by its identity) will do (the story's AI playbook: its message and its
  * steps, marking the ones that wait for the reader's OK), the price line the HOST states (the lib types no number),
- * and opens the OpenFrame desktop app with the story's command written in Mingo's message box (`securityStoryFixLink`). When the app does not open
+ * and opens the OpenFrame desktop app with the story's command written in Mingo's message box (`aiPlaybookLink`). When the app does not open
  * within a moment, it offers the free trial and an email of the steps to the IT person. A reader whose IT provider
  * runs their computers sends the provider the story's message; a reader on a phone sends the check to their computer.
  */
@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMdUp } from '../../../hooks/ui/use-media-query';
 import type { SecurityStory } from '../../../types/security-story';
 import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
+import { aiPlaybookLink } from '../../../utils/openframe-app-link';
 import {
   EMAIL_STEPS_LABEL,
   fixWithAgentIntro,
@@ -20,7 +21,6 @@ import {
   NOTHING_CHANGES_WITHOUT_OK,
   TRY_OPENFRAME_FREE_LABEL,
 } from '../../../utils/security-story-copy';
-import { securityStoryFixLink } from '../../../utils/security-story-url';
 import { useAgentIdentityName } from '../../agent-identity';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { Button } from '../../ui/button';
@@ -103,7 +103,7 @@ export function FixWithMingoDialog({
         )}
         <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
           {desktop && script ? (
-            <Button href={securityStoryFixLink(script.command, sourceTag)} onClick={onOpenApp}>
+            <Button href={aiPlaybookLink(script.command, sourceTag)} onClick={onOpenApp}>
               Open OpenFrame
             </Button>
           ) : (

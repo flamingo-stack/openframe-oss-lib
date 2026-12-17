@@ -9,7 +9,7 @@
  * record states nothing.
  */
 
-import { useEffect, useId, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { parseRecordHref, recordHref } from '../chat-protocol/record-link';
 
 export interface StatedPageRecord {
@@ -19,9 +19,13 @@ export interface StatedPageRecord {
   name: string | null;
 }
 
-/** Each mounted page's record, in mount order: the newest is the page in front. */
-const stated = new Map<string, StatedPageRecord>();
+/** Each mounted page's record with its place: the highest place is the page in front. */
+const stated = new Map<string, { place: number; record: StatedPageRecord }>();
 const listeners = new Set<() => void>();
+/** Places are handed out at a PageRecord's first render, in render order: a page drawn after its layout, or mounted
+ *  later, holds the higher place, and keeps it for as long as it is mounted. Insertion order cannot say this: an effect
+ *  that runs again (a renamed record) states its record again, at the end. */
+let lastPlace = 0;
 
 function changed(): void {
   for (const listener of listeners) listener();
@@ -31,7 +35,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 /** The record of the page on screen, read once (a send's own moment). */
-export const currentPageRecord = (): StatedPageRecord | null => [...stated.values()].pop() ?? null;
+export const currentPageRecord = (): StatedPageRecord | null => {
+  let front: { place: number; record: StatedPageRecord } | null = null;
+  for (const entry of stated.values()) if (!front || entry.place > front.place) front = entry;
+  return front?.record ?? null;
+};
 const noRecordOnTheServer = (): null => null;
 
 export interface PageRecordProps {
@@ -44,17 +52,18 @@ export interface PageRecordProps {
 /** States the record this page is about, for as long as it is mounted. Draws nothing. */
 export function PageRecord({ uri, name = null }: PageRecordProps): null {
   const id = useId();
+  const [place] = useState(() => ++lastPlace);
   const named = uri ? parseRecordHref(uri) : null;
   const record = named ? recordHref(named.type, named.id) : null;
   useEffect(() => {
     if (!record) return undefined;
-    stated.set(id, { uri: record, name });
+    stated.set(id, { place, record: { uri: record, name } });
     changed();
     return () => {
       stated.delete(id);
       changed();
     };
-  }, [id, record, name]);
+  }, [id, place, record, name]);
   return null;
 }
 

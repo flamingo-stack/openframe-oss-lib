@@ -6,7 +6,7 @@
  * draws ({@link useRecordItems}); here each list hands its items to the field instead of drawing rows.
  */
 
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
 import { openFrameRecordKindOf } from '../../chat-protocol/openframe-record-types';
 import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { useDebounce } from '../../hooks/ui/use-debounce';
@@ -16,7 +16,9 @@ import { LOADING_NOOP } from '../ui/loading-scope';
 import { TruncateText } from '../ui/truncate-text';
 import { ContextItems } from './chat-context-picker';
 import { ContextErrorBoundary, ContextItemsFieldContext, type ContextItemsPage } from './context-items-list';
-import { type RecordItemsOf, RecordPickerHostContext, useRecordItems } from './record-picker';
+import type { RecordItemsOf } from './hub-record-items';
+import { RecordListFailed } from './record-list-failed';
+import { RecordPickerHostContext, useRecordItems } from './record-picker';
 
 const SEARCH_DEBOUNCE_MS = 300;
 /** Records read per search, as the dashboard's own customer and device fields read them. */
@@ -109,7 +111,7 @@ export function RecordField({ label, value, many = false, disabled, onChange, ..
       )}
       {!disabled && (
         <ContextItemsFieldContext.Provider value={take}>
-          <ContextErrorBoundary resetKey={query} fallback={<ListFailed onFailed={fail} />}>
+          <ContextErrorBoundary resetKey={query} fallback={<RecordListFailed onFailed={fail} />}>
             {/* Read here, drawn by the field: nothing of the list itself is shown. */}
             <div hidden>
               <ContextItems
@@ -142,10 +144,4 @@ function pictureRow({ label, icon }: AutocompleteOption, isSelected: boolean) {
       {isSelected && <CheckIcon className="text-ods-accent" size={20} />}
     </div>
   );
-}
-
-/** Tells the field its list failed. */
-function ListFailed({ onFailed }: { onFailed: () => void }) {
-  useEffect(onFailed, [onFailed]);
-  return null;
 }

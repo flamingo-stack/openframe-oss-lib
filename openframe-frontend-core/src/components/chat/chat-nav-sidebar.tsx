@@ -67,6 +67,9 @@ const ChatNavSidebar = forwardRef<HTMLElement, ChatNavSidebarProps>(
                 active={item.active}
                 onClick={item.onClick}
                 disabled={item.loading}
+                // The skeleton is hidden from screen readers, so a loading row keeps its name here.
+                aria-label={item.loading ? item.label : undefined}
+                aria-busy={item.loading || undefined}
               >
                 {item.loading ? <TextLineSkeleton as="span" type="h4" className="w-36" /> : item.label}
               </ChatNavSidebarButton>

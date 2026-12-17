@@ -440,6 +440,27 @@ describe('createMingoDecoder: the table', () => {
       ]);
     });
 
+    it('leaves no running row behind when the live stream announced the question first', () => {
+      const executing = {
+        type: 'EXECUTING_TOOL',
+        toolExecutionRequestId: 'ask-2',
+        toolFunction: 'get_playbook',
+        parameters: {},
+      };
+      const asked = {
+        type: 'EXECUTED_TOOL',
+        toolExecutionRequestId: 'ask-2',
+        toolFunction: 'get_playbook',
+        result: JSON.stringify({ text: 'Which device?', form }),
+        success: true,
+        resultIsAnswer: true,
+      };
+      expect(partsOf(decodeAll(executing, asked))).toEqual([
+        { type: 'text', text: 'Which device?', state: 'done' },
+        { type: 'data-playbook-inputs', data: form },
+      ]);
+    });
+
     it('shows one step list, moved in place by each report, and never the tool that reports', () => {
       const chunks = decodeAll(
         report('run-1', run('todo')),
@@ -454,7 +475,11 @@ describe('createMingoDecoder: the table', () => {
 
     it('keeps a get_playbook the model called itself as an ordinary tool row', () => {
       const called = report('c4', '{"ref":"/slow-device"}', { toolFunction: 'get_playbook' });
+      const executing = { type: 'EXECUTING_TOOL', toolExecutionRequestId: 'c4', toolFunction: 'get_playbook' };
       expect(partsOf(decodeAll(called))).toMatchObject([{ type: 'dynamic-tool', state: 'output-available' }]);
+      expect(partsOf(decodeAll(executing, called))).toMatchObject([
+        { type: 'dynamic-tool', state: 'output-available' },
+      ]);
     });
   });
 

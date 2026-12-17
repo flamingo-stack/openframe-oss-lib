@@ -417,7 +417,9 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 
       case MESSAGE_TYPE.EXECUTING_TOOL: {
         const toolCallId = nonEmpty(raw.toolExecutionRequestId);
-        if (!toolCallId || raw.toolFunction === PLAYBOOK_STEP_TOOL) break;
+        // Neither playbook tool opens a row while it runs: a run's report is its step list, and a playbook's question
+        // is the turn's answer, known only from the result. A get_playbook that is not an answer gets its row then.
+        if (!toolCallId || raw.toolFunction === PLAYBOOK_STEP_TOOL || raw.toolFunction === PLAYBOOK_FORM_TOOL) break;
         closeOpen(out);
         out.push(grantOfRun(toolCallId), toolInput(raw, toolCallId));
         break;

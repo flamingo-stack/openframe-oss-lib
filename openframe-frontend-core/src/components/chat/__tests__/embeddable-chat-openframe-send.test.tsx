@@ -161,7 +161,10 @@ describe('EmbeddableChat with OpenFrame files', () => {
 
     expect(order).toEqual(['take', 'send']);
     expect(onMessageSend).toHaveBeenCalledWith('');
-    expect(sendMessage).toHaveBeenCalledWith('', { openframeAttachments: [SENT], onSendFailed: expect.any(Function) });
+    expect(sendMessage).toHaveBeenCalledWith('', {
+      openframeAttachments: [SENT],
+      onSendFailed: expect.any(Function) as unknown,
+    });
   });
 
   it('hands the files back to the host when the send fails and the draft comes back', async () => {

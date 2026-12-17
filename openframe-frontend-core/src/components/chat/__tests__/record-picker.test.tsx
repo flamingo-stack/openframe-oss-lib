@@ -16,7 +16,7 @@ import { ChatRuntimeContext, type ChatRuntime } from '../../../contexts/chat-run
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { ChatInput } from '../chat-input';
 import { ContextItemsList } from '../context-items-list';
-import { PlaybookInputsCard } from '../playbook-inputs-card';
+import { PlaybookInputsCard, type PlaybookInputsCardProps } from '../playbook-inputs-card';
 import { RecordPickerHostContext } from '../record-picker';
 import type { ChatInputRef, SlashCommandSummary } from '../types/component.types';
 import type { ChatContextPickerConfig, ContextItemsRenderArgs } from '../types/context-item.types';
@@ -151,7 +151,7 @@ describe("a record in a playbook's form", () => {
   const open = () => fireEvent.click(field());
 
   it("lists the host's records in the form's own field, and sends the one picked", async () => {
-    const onStart = vi.fn();
+    const onStart = vi.fn<NonNullable<PlaybookInputsCardProps['onStart']>>();
     const { config, searched } = hostPicker();
     render(
       <Hosts picker={config}>
@@ -183,7 +183,7 @@ describe("a record in a playbook's form", () => {
   });
 
   it('takes several, each shown on its own', async () => {
-    const onStart = vi.fn();
+    const onStart = vi.fn<NonNullable<PlaybookInputsCardProps['onStart']>>();
     render(
       <Hosts picker={hostPicker().config}>
         <PlaybookInputsCard data={form(true)} onStart={onStart} />

@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { withCampaignTags } from '../campaign-url';
 import { mailtoHref } from '../mailto';
-import { openFrameAppLink } from '../openframe-app-link';
+import { aiPlaybookLink, openFrameAppLink } from '../openframe-app-link';
 import { queryString } from '../query-string';
-import { securityStoryFixLink } from '../security-story-url';
 
 describe('link builders', () => {
   it('encodes a space as %20 and leaves out undefined values', () => {
@@ -17,7 +16,7 @@ describe('link builders', () => {
   });
 
   it('keeps the story fix link byte for byte', () => {
-    expect(securityStoryFixLink('/opensec a-b', 'opensec')).toBe(
+    expect(aiPlaybookLink('/opensec a-b', 'opensec')).toBe(
       'openframe-console://ai/playbook?name=%2Fopensec%20a-b&source=opensec',
     );
   });

@@ -6,6 +6,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { arrangeSlashCommands } from '../../../chat-protocol/slash-command-sections';
 import { SlashCommandSuggestions } from '../slash-command-suggestions';
 import type { SlashCommandSummary } from '../types';
 
@@ -32,7 +33,7 @@ afterEach(() => {
 function list(highlightedIdx: number, onHover = vi.fn()) {
   return (
     <SlashCommandSuggestions
-      commands={commands}
+      rows={arrangeSlashCommands(commands, '')}
       highlightedIdx={highlightedIdx}
       onHover={onHover}
       onSelect={vi.fn()}

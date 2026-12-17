@@ -102,6 +102,24 @@ describe('the chips', () => {
     expect(String(vi.mocked(embedAuthedFetch).mock.calls[0][0])).not.toContain('ACME');
   });
 
+  it("name the page's record on the cards too", async () => {
+    vi.mocked(embedAuthedFetch).mockReset();
+    answers({ playbooks: [], cards: [{ ...playbook, answers: { device: 'record://device/d1' } }] });
+    const client = new QueryClient();
+    render(<PageRecord uri="record://device/d1" name="ACME-LT-042" />);
+    const { result } = renderHook(() => useEmptyStateConfig('https://hub.test/e'), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() =>
+      expect(result.current.config.cards[0]).toMatchObject({
+        prompt: '/disk-cleanup [ACME-LT-042](record://device/d1)',
+        answers: { device: '[ACME-LT-042](record://device/d1)' },
+      }),
+    );
+  });
+
   it('carry what the page answers for a playbook, its record named as a picked one is', async () => {
     vi.mocked(embedAuthedFetch).mockReset();
     const restart = {

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { useState } from 'react';
+import { arrangeSlashCommands } from '../chat-protocol/slash-command-sections';
 import { SlashCommandSuggestions } from '../components/chat/slash-command-suggestions';
 import type { SlashCommandActionId, SlashCommandSummary } from '../components/chat/types';
 
@@ -256,7 +257,7 @@ const SAMPLE_COMMANDS: SlashCommandSummary[] = [
 /** Static — first row highlighted, full command set visible. */
 export const Default: Story = {
   args: {
-    commands: SAMPLE_COMMANDS,
+    rows: arrangeSlashCommands(SAMPLE_COMMANDS, ''),
     highlightedIdx: 0,
     onHover: () => {},
     onSelect: cmd => {
@@ -276,7 +277,7 @@ export const Interactive: Story = {
     return (
       <SlashCommandSuggestions
         {...args}
-        commands={SAMPLE_COMMANDS}
+        rows={arrangeSlashCommands(SAMPLE_COMMANDS, '')}
         highlightedIdx={idx}
         onHover={setIdx}
         onSelect={cmd => {
@@ -294,7 +295,7 @@ export const Interactive: Story = {
 /** Single match — narrow result set, mimics typing `/road` to filter. */
 export const FilteredSingle: Story = {
   args: {
-    commands: SAMPLE_COMMANDS.slice(0, 1),
+    rows: arrangeSlashCommands(SAMPLE_COMMANDS.slice(0, 1), ''),
     highlightedIdx: 0,
     onHover: () => {},
     onSelect: () => {},
@@ -306,7 +307,7 @@ export const FilteredSingle: Story = {
  *  and the row is click-only (default-select behavior). */
 export const NoActions: Story = {
   args: {
-    commands: SAMPLE_COMMANDS,
+    rows: arrangeSlashCommands(SAMPLE_COMMANDS, ''),
     highlightedIdx: 2,
     onHover: () => {},
     onSelect: () => {},

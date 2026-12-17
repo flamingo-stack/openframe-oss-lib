@@ -1,7 +1,7 @@
 'use client';
 
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useRef } from 'react';
-import { arrangeSlashCommands } from '../../chat-protocol/slash-command-sections';
+import type { ArrangedSlashCommand } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { EscapeLayer } from '../ui/escape-layer';
@@ -9,9 +9,10 @@ import type { SlashCommandActionId, SlashCommandSourceMeta, SlashCommandSummary 
 import { resolveIcon } from './utils/icon-library';
 
 interface SlashCommandSuggestionsProps {
-  /** The commands to list, in the order drawn (`arrangeSlashCommands`). Empty list → component renders null. */
-  commands: SlashCommandSummary[];
-  /** What is typed after the slash: its letters are bolded in each row, and it picks the best match. */
+  /** The rows, in the order drawn, as the host arranged them (`arrangeSlashCommands`): the host's keys walk the same
+   *  rows, so the highlighted one is the one Enter takes. Empty list → component renders null. */
+  rows: readonly ArrangedSlashCommand<SlashCommandSummary>[];
+  /** What is typed after the slash: its letters are bolded in each row. */
   query?: string;
   /** Index of the currently-highlighted suggestion (keyboard cursor or hover). */
   highlightedIdx: number;
@@ -64,7 +65,7 @@ function withMatch(text: string, query: string): ReactNode {
  * section's heading. Not a listbox: ARIA 1.2 forbids interactive children inside an `option`, and a row hosts buttons.
  */
 export function SlashCommandSuggestions({
-  commands,
+  rows,
   query = '',
   highlightedIdx,
   onHover,
@@ -85,9 +86,8 @@ export function SlashCommandSuggestions({
     const row = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
     // Not every renderer lays rows out (a test's DOM has no scrolling).
     if (typeof row?.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
-  }, [highlightedIdx, commands]);
-  if (commands.length === 0) return null;
-  const rows = arrangeSlashCommands(commands, query);
+  }, [highlightedIdx, rows]);
+  if (rows.length === 0) return null;
   // Each heading's count: the rows from it to the next heading.
   const counts = rows.map((row, at) => {
     if (!row.heading) return 0;

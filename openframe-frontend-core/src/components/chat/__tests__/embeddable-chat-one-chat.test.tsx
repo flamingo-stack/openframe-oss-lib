@@ -41,7 +41,7 @@ const runtime: ChatRuntime = {
   source: 'openframe',
 };
 
-const sendMessage = vi.fn(async () => undefined);
+const sendMessage = vi.fn(() => Promise.resolve(undefined));
 const agentEngine = {
   messages: [],
   isLoading: false,
@@ -67,8 +67,10 @@ function show(engine: UnifiedChatState | null, props: EmbeddableChatProps = {}) 
 beforeEach(() => {
   sendMessage.mockClear();
   fetched.mockReset();
-  fetched.mockImplementation(async url =>
-    url.includes('empty-state') ? new Response(JSON.stringify(ASSISTANT)) : new Response('{}', { status: 404 }),
+  fetched.mockImplementation(url =>
+    Promise.resolve(
+      url.includes('empty-state') ? new Response(JSON.stringify(ASSISTANT)) : new Response('{}', { status: 404 }),
+    ),
   );
 });
 

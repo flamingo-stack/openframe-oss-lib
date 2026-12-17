@@ -6,6 +6,8 @@
  * app slot: `data-playbook-inputs`, the one form card for what is still missing, and `data-playbook-steps`, the run's
  * progress. Both are stored with the message, so a reload shows the same run. Server-safe: no React, no browser APIs.
  */
+import { OPENFRAME_APP_SCHEME } from '../utils/openframe-app-link';
+import { UNSAFE_URL_CHARS, isSameOriginPath } from '../utils/url-safety';
 import { isRecord } from './wire-narrow';
 
 /** What a person types for one record after a command: its slug, version or name. */
@@ -231,13 +233,32 @@ function stepOf(raw: unknown): ChatPlaybookStep | null {
   };
 }
 
+/** The schemes a run's "open it" link may use: the web, and the OpenFrame desktop app's own (`aiPlaybookLink`). */
+const OPEN_URL_SCHEMES = ['https:', 'http:', `${OPENFRAME_APP_SCHEME}:`];
+
+/** A run's "open it" link, kept only when it goes to the web, to the OpenFrame app or to a path on this site. The part is
+ *  model output, and the link becomes an anchor's href, so a `javascript:` or `data:` value is dropped here. */
+function openUrlOf(raw: unknown): string | undefined {
+  const text = textOf(raw)?.trim();
+  if (!text || UNSAFE_URL_CHARS.test(text)) return undefined;
+  if (text.startsWith('/')) return isSameOriginPath(text) ? text : undefined;
+  try {
+    const url = new URL(text);
+    if (!OPEN_URL_SCHEMES.includes(url.protocol)) return undefined;
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.hostname) return undefined;
+    return text;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A run's progress off the wire or out of a stored row; null when it is not one. */
 export function parsePlaybookSteps(raw: unknown): ChatPlaybookStepsPart['data'] | null {
   if (!isRecord(raw) || typeof raw.ref !== 'string' || typeof raw.title !== 'string' || !Array.isArray(raw.steps))
     return null;
   const steps = raw.steps.map(stepOf).filter((step): step is ChatPlaybookStep => step !== null);
   if (steps.length === 0) return null;
-  const openUrl = textOf(raw.openUrl);
+  const openUrl = openUrlOf(raw.openUrl);
   const summary = textOf(raw.summary);
   const runId = textOf(raw.runId);
   return {

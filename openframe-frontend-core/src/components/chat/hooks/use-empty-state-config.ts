@@ -204,12 +204,13 @@ export function useEmptyStateConfig(
   const config = useMemo(() => {
     const read = query.data ?? EMPTY_STATE_FALLBACK;
     if (!record?.name) return read;
-    const quickActions = read.quickActions.map(chip => ({
-      ...chip,
-      prompt: nameCommandRecord(chip.prompt, record),
-      ...(chip.answers ? { answers: nameAnswerRecords(chip.answers, record) } : {}),
-    }));
-    return { ...read, quickActions };
+    const named = (chips: EmptyStateQuickAction[]): EmptyStateQuickAction[] =>
+      chips.map(chip => ({
+        ...chip,
+        prompt: nameCommandRecord(chip.prompt, record),
+        ...(chip.answers ? { answers: nameAnswerRecords(chip.answers, record) } : {}),
+      }));
+    return { ...read, quickActions: named(read.quickActions), cards: named(read.cards) };
   }, [query.data, record]);
   return {
     config,

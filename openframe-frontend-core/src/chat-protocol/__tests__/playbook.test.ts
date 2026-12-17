@@ -100,4 +100,19 @@ describe('the run parts', () => {
       parsePlaybookSteps({ ref: '/x', title: 'X', steps: [{ text: 'a', state: 'nonsense' }] })?.steps[0].state,
     ).toBe('todo');
   });
+
+  it('keeps an open link only to the web, the OpenFrame app or a path on this site', () => {
+    const openUrlOf = (openUrl: string) =>
+      parsePlaybookSteps({ ref: '/x', title: 'X', steps: [{ text: 'a' }], openUrl })?.openUrl;
+    expect(openUrlOf('https://openframe.ai/run')).toBe('https://openframe.ai/run');
+    expect(openUrlOf('http://localhost:3000/run')).toBe('http://localhost:3000/run');
+    expect(openUrlOf('openframe-console://ai/playbook?name=%2Fx')).toBe('openframe-console://ai/playbook?name=%2Fx');
+    expect(openUrlOf('/runs/1')).toBe('/runs/1');
+    expect(openUrlOf('javascript:alert(1)')).toBeUndefined();
+    expect(openUrlOf(' JavaScript:alert(1)')).toBeUndefined();
+    expect(openUrlOf('data:text/html,<script>alert(1)</script>')).toBeUndefined();
+    expect(openUrlOf('//evil.example/run')).toBeUndefined();
+    expect(openUrlOf('/\\evil.example/run')).toBeUndefined();
+    expect(openUrlOf('https://open\u200bframe.ai')).toBeUndefined();
+  });
 });

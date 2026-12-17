@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SlashCommandSummary } from '../../types/component.types';
 
-const search = vi.fn();
+const search = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 vi.mock('../use-playbook-records', () => ({ searchPlaybookRecords: (...args: unknown[]) => search(...args) }));
 
 import { useRecordCommand } from '../use-record-command';
@@ -14,7 +14,7 @@ const devices: SlashCommandSummary = {
   recordSource: 'playbooks',
   recordType: 'playbook',
 };
-const slashCommands = { fetchCommands: async () => [devices] };
+const slashCommands = { fetchCommands: () => Promise.resolve([devices]) };
 
 describe('useRecordCommand on a group', () => {
   beforeEach(() => {
