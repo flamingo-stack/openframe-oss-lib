@@ -533,7 +533,8 @@ class OsUpdateSchemaContractTest {
         Map<String, String> expectedWindow = Map.of(
                 "daysOfWeek", "[DayOfWeek!]!", "fromTime", "String!", "toTime", "String!");
         Map<String, String> expectedIncidentSettings = Map.of(
-                "createIncident", "Boolean!", "severity", "OsUpdateIncidentSeverity", "createTicket", "Boolean!");
+                "createIncident", "Boolean!", "severity", "OsUpdateIncidentSeverity", "createTicket", "Boolean!",
+                "ticketStatusId", "ID", "ticketAssigneeId", "ID");
 
         // execution, verifications
         assertThat(fields("OsUpdatePolicy")).containsExactlyInAnyOrderEntriesOf(expected);
@@ -669,7 +670,12 @@ class OsUpdateSchemaContractTest {
         Map<String, String> expectedPreviewFields = Map.of(
                 "targets", "[OsUpdatePolicyTurnOnTarget!]!",
                 "notManageableDeviceCount", "Int!",
+                "notManageableDevices", "[OsUpdateNotManageableDevice!]!",
                 "productTypeNotReportedDeviceCount", "Int!");
+        Map<String, String> expectedNotManageableDeviceFields = Map.of(
+                "machineId", "String!",
+                "reasons", "[String!]!",
+                "machine", "Machine");
         Map<String, String> expectedTargetFields = Map.of(
                 "osUpdatePolicy", "OsUpdatePolicy",
                 "newPolicy", "OsUpdateNewPolicy",
@@ -684,6 +690,8 @@ class OsUpdateSchemaContractTest {
         assertThat(print(query.get().getType())).isEqualTo("OsUpdatePolicyTurnOnPreview!");
         assertThat(fields("OsUpdatePolicyTurnOnPreview")).containsExactlyInAnyOrderEntriesOf(expectedPreviewFields);
         assertThat(fields("OsUpdatePolicyTurnOnTarget")).containsExactlyInAnyOrderEntriesOf(expectedTargetFields);
+        assertThat(fields("OsUpdateNotManageableDevice"))
+                .containsExactlyInAnyOrderEntriesOf(expectedNotManageableDeviceFields);
         assertThat(schema.getType("OsUpdatePolicyTurnOnLeftOutDevice")).isEmpty();
         assertThat(schema.getType("OsUpdatePolicyTurnOnLeftOutReason")).isEmpty();
     }
