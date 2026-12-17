@@ -1014,6 +1014,46 @@ fn every_read_settles_whose_updates_they_are() {
 }
 
 #[test]
+fn a_silent_windows_update_keeps_the_automatic_updates_taken_only_after_a_whole_read() {
+    let answers = [
+        silent(),
+        readable(),
+        silent(),
+        closed(NO_ANSWER, &[NotManageableReason::Wsus]),
+        silent(),
+    ];
+    let count = Arc::new(AtomicU32::new(0));
+    let settles = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (read, settle) = (count.clone(), settles.clone());
+    let source = settled(
+        true,
+        move |_| answers[read.fetch_add(1, Ordering::SeqCst) as usize].clone(),
+        move |_, whose: &Manageability| {
+            settle.lock().unwrap().push(whose.clone());
+            false
+        },
+    );
+
+    for _ in 0..5 {
+        source(Source::Cache);
+    }
+
+    let unread = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Unreadable],
+    };
+    assert_eq!(
+        *settles.lock().unwrap(),
+        [
+            unread.clone(),
+            Manageability::Manageable,
+            Manageability::Manageable,
+            managed_elsewhere(),
+            unread
+        ]
+    );
+}
+
+#[test]
 fn a_lifted_pause_is_read_behind_and_microsoft_is_asked_once_after_it() {
     let reads = |from, changed| settled_reads(true, from, Manageability::Manageable, changed).0;
 

@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -336,15 +337,27 @@ fn scanned(
 }
 
 /// `read`, after who manages the device is settled: a pause is lifted before Microsoft is asked, so
-/// one search is enough. Read again when that changed what Windows offers.
+/// one search is enough. Read again when that changed what Windows offers. A device read whole as
+/// ours keeps counting as ours while only Windows Update is silent: something may have removed the
+/// agent's hold on the automatic updates, and Windows installs by itself until it is set again.
 fn settled(
     patching: bool,
     read: impl Fn(Source) -> Option<OsUpdates> + Clone,
     settle: impl Fn(bool, &Manageability) -> bool + Clone,
 ) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
+    let ours = Arc::new(AtomicBool::new(false));
     move |from| {
         let found = read(Source::Cache)?;
-        let changed = settle(patching, &found.1);
+        let silent = update_service_silent(&found.0, &found.1);
+        if !silent {
+            ours.store(found.1 == Manageability::Manageable, Ordering::Relaxed);
+        }
+        let whose = if silent && ours.load(Ordering::Relaxed) {
+            &Manageability::Manageable
+        } else {
+            &found.1
+        };
+        let changed = settle(patching, whose);
         let search = from == Source::Online && found.1 == Manageability::Manageable;
         if changed || search {
             return read(from);
