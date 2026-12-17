@@ -16,8 +16,7 @@ pub fn read_from(source: Source) -> Option<(WindowsInventory, Manageability)> {
     if let Err(error) = windows::search_online() {
         warn!(?error, "Windows did not finish looking for updates");
     }
-    // Windows may still be busy with the search: what it said before it holds.
-    read().map(|found| if found.1.unread() { known } else { found })
+    read()
 }
 
 #[cfg(not(target_os = "windows"))]

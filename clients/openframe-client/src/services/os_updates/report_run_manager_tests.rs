@@ -9,6 +9,7 @@ use super::super::defender::tests::stale;
 use super::super::report_publisher::tests::Backend;
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{manageable, stable};
+use crate::platform::os_updates::windows::ReadError;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::test_support::{connection_manager, directories, registered_agent};
 
@@ -359,13 +360,65 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
     running.abort();
 }
 
-fn closed(reasons: &[NotManageableReason]) -> Option<OsUpdates> {
+const NO_ANSWER: ReadError = ReadError {
+    step: "WUA",
+    hresult: None,
+    message: String::new(),
+};
+
+/// The gate's answer when `failed` is the one reading that could not be made.
+fn closed(failed: ReadError, reasons: &[NotManageableReason]) -> Option<OsUpdates> {
+    let mut inventory = manageable();
+    inventory.management.update_services = Err(failed);
     Some((
-        manageable(),
+        inventory,
         Manageability::NotManageable {
             reasons: reasons.to_vec(),
         },
     ))
+}
+
+fn silent() -> Option<OsUpdates> {
+    closed(NO_ANSWER, &[NotManageableReason::Unreadable])
+}
+
+#[test]
+fn only_a_windows_update_that_gives_no_answer_holds_the_report_back() {
+    use NotManageableReason::{Mdm, Unreadable};
+    let com_error = ReadError {
+        hresult: Some(0x8007_0422_u32 as i32),
+        ..NO_ANSWER
+    };
+    let registry = ReadError {
+        step: "RegOpenKeyExW",
+        hresult: None,
+        message: String::new(),
+    };
+    let cases = [
+        (closed(NO_ANSWER, &[Unreadable]), true),
+        (closed(NO_ANSWER, &[Unreadable, Mdm]), false),
+        (closed(com_error, &[Unreadable]), false),
+        (closed(registry, &[Unreadable]), false),
+        (
+            Some((
+                manageable(),
+                Manageability::NotManageable {
+                    reasons: vec![Unreadable],
+                },
+            )),
+            false,
+        ),
+        (readable(), false),
+    ];
+    for (read, silent) in cases {
+        let (inventory, manageability) = read.unwrap();
+        assert_eq!(
+            update_service_silent(&inventory, &manageability),
+            silent,
+            "{manageability:?} {:?}",
+            inventory.unread()
+        );
+    }
 }
 
 /// What the run asked `source` for in its first `reads` reads, which leave `reports` reports.
@@ -392,7 +445,7 @@ async fn unread_run(
         installing,
         ReportTiming {
             first: NEVER,
-            interval: NEVER,
+            interval: SOON,
             retry: NEVER,
             unread_retry: SOON,
             unread_reads: 2,
@@ -405,13 +458,16 @@ async fn unread_run(
     for _ in 0..reads {
         seen.push(timeout(BOUND, sources.recv()).await.unwrap().unwrap());
     }
-    timeout(BOUND, async {
-        while backend.stored_count().await < reports {
-            sleep(SOON).await;
-        }
-    })
-    .await
-    .expect("the reports within the bound");
+    // A read after them comes only once they are reported.
+    if timeout(QUIET * 2, sources.recv()).await.is_err() {
+        timeout(BOUND, async {
+            while backend.stored_count().await < reports {
+                sleep(SOON).await;
+            }
+        })
+        .await
+        .expect("the reports within the bound");
+    }
     running.abort();
     assert_eq!(backend.stored_count().await, reports);
     seen
@@ -424,7 +480,7 @@ async fn a_busy_windows_is_not_reported_and_the_scan_is_still_owed() {
     };
     backend.create_stream().await;
     let busy_twice = |read| match read {
-        0 | 1 => closed(&[NotManageableReason::Unreadable]),
+        0 | 1 => silent(),
         _ => readable(),
     };
 
@@ -439,9 +495,7 @@ async fn a_windows_that_never_answers_is_reported_after_the_agreed_reads() {
         return;
     };
     backend.create_stream().await;
-    let never = |_| closed(&[NotManageableReason::Unreadable]);
-
-    unread_run(&backend, never, || false, 3, 1).await;
+    unread_run(&backend, |_| silent(), || false, 3, 1).await;
 }
 
 #[tokio::test]
@@ -450,9 +504,7 @@ async fn a_windows_busy_with_the_agents_own_install_is_never_reported_unread() {
         return;
     };
     backend.create_stream().await;
-    let never = |_| closed(&[NotManageableReason::Unreadable]);
-
-    unread_run(&backend, never, || true, 8, 0).await;
+    unread_run(&backend, |_| silent(), || true, 8, 0).await;
 }
 
 #[tokio::test]
@@ -461,9 +513,40 @@ async fn a_lasting_reason_is_reported_at_once_though_windows_is_busy() {
         return;
     };
     backend.create_stream().await;
-    let managed = |_| closed(&[NotManageableReason::Unreadable, NotManageableReason::Mdm]);
+    let managed = |_| {
+        closed(
+            NO_ANSWER,
+            &[NotManageableReason::Unreadable, NotManageableReason::Mdm],
+        )
+    };
 
     unread_run(&backend, managed, || false, 1, 1).await;
+}
+
+#[tokio::test]
+async fn an_answer_between_silent_reads_starts_the_count_again() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let answered_once = |read| match read {
+        1 => readable(),
+        _ => silent(),
+    };
+
+    unread_run(&backend, answered_once, || false, 4, 1).await;
+}
+
+#[tokio::test]
+async fn reads_during_the_agents_own_install_are_not_counted_and_start_nothing_again() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let calls = Arc::new(AtomicU32::new(0));
+    let installing = move || calls.fetch_add(1, Ordering::SeqCst) == 1;
+
+    unread_run(&backend, |_| silent(), installing, 4, 1).await;
 }
 
 #[test]

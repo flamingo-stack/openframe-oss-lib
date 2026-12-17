@@ -143,6 +143,13 @@ pub struct ReadError {
     pub message: String,
 }
 
+impl ReadError {
+    /// Windows Update gave no answer: not in time, or not to the agent's previous read either.
+    pub fn unanswered(&self) -> bool {
+        self.step == "WUA" && self.hresult.is_none()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowsInventory {
@@ -725,17 +732,6 @@ pub struct WriteFilterFacts {
 pub enum Manageability {
     Manageable,
     NotManageable { reasons: Vec<NotManageableReason> },
-}
-
-impl Manageability {
-    /// Not manageable only because the device could not be read whole: it may be manageable.
-    pub fn unread(&self) -> bool {
-        matches!(
-            self,
-            Self::NotManageable { reasons }
-                if reasons.iter().all(|reason| *reason == NotManageableReason::Unreadable)
-        )
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
