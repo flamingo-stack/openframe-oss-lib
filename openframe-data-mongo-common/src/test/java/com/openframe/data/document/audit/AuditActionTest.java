@@ -34,6 +34,18 @@ class AuditActionTest {
     }
 
     @Test
+    void labelOf_customerEmailThatDidNotLeave_saysItWasNotSent() {
+        // setup
+        String action = "insight_group.customer_email.fail";
+
+        // execution
+        String label = AuditAction.labelOf(action);
+
+        // verifications
+        assertThat(label).isEqualTo("Customer email not sent");
+    }
+
+    @Test
     void getTargetType_incidentCustomerEmail_changeOfTheIncident() {
         // setup
         AuditAction action = INSIGHT_GROUP_CUSTOMER_EMAIL_SEND;
