@@ -86,10 +86,12 @@ public class OsUpdateService {
         skippedOsUpdates.stream()
                 .filter(skippedOsUpdate -> isSameUpdate(skippedOsUpdate, newOsUpdate))
                 .findFirst()
-                .ifPresent(skippedOsUpdate -> {
-                    newOsUpdate.setSkippedAt(skippedOsUpdate.getSkippedAt());
-                    newOsUpdate.setSkippedBy(skippedOsUpdate.getSkippedBy());
-                });
+                .ifPresent(skippedOsUpdate -> copySkip(skippedOsUpdate, newOsUpdate));
+    }
+
+    private static void copySkip(OsUpdate skippedOsUpdate, OsUpdate newOsUpdate) {
+        newOsUpdate.setSkippedAt(skippedOsUpdate.getSkippedAt());
+        newOsUpdate.setSkippedBy(skippedOsUpdate.getSkippedBy());
     }
 
     private static boolean isSameUpdate(OsUpdate skippedOsUpdate, OsUpdate newOsUpdate) {
