@@ -99,21 +99,24 @@ public class OsUpdateStabilityService {
                 .toList();
         Set<InstallKey> seenInstalls = new HashSet<>();
         List<List<DeviceOsUpdateHistoryEntry>> batches = new ArrayList<>();
-        Instant previousInstalledAt = null;
         for (DeviceOsUpdateHistoryEntry osInstall : osInstalls) {
-            if (!seenInstalls.add(InstallKey.of(osInstall))) {
-                continue;
+            if (seenInstalls.add(InstallKey.of(osInstall))) {
+                addToBatch(batches, osInstall);
             }
-            Instant installedAt = osInstall.getInstalledAt();
-            if (previousInstalledAt == null || isNextBatch(previousInstalledAt, installedAt)) {
-                batches.add(new ArrayList<>());
-            }
-            batches.getLast().add(osInstall);
-            previousInstalledAt = installedAt;
         }
         return batches.stream()
                 .map(InstallBatch::new)
                 .toList();
+    }
+
+    private void addToBatch(List<List<DeviceOsUpdateHistoryEntry>> batches, DeviceOsUpdateHistoryEntry osInstall) {
+        Instant installedAt = osInstall.getInstalledAt();
+        Instant previousInstalledAt = batches.isEmpty() ? null : batches.getLast().getLast().getInstalledAt();
+        boolean startsNewBatch = previousInstalledAt == null || isNextBatch(previousInstalledAt, installedAt);
+        if (startsNewBatch) {
+            batches.add(new ArrayList<>());
+        }
+        batches.getLast().add(osInstall);
     }
 
     // A KB that is not maintenance, as the agent tells its last OS install.
@@ -382,10 +385,11 @@ public class OsUpdateStabilityService {
                 .toList();
     }
 
-    // The update was uninstalled after this install of it.
+    // The update was uninstalled after this install of it. A failed uninstall left it installed.
     private static boolean isRolledBack(OsUpdateStability stability, List<DeviceOsUpdateHistoryEntry> historyEntries) {
         return historyEntries.stream()
                 .filter(historyEntry -> historyEntry.getOperation() == OsUpdateOperation.UNINSTALL)
+                .filter(historyEntry -> historyEntry.getResult() == OsUpdateInstallResult.SUCCEEDED)
                 .filter(historyEntry -> stability.getIdentifier().equals(historyEntry.getIdentifier()))
                 .anyMatch(historyEntry -> historyEntry.getInstalledAt().isAfter(stability.getInstalledAt()));
     }
@@ -501,15 +505,14 @@ public class OsUpdateStabilityService {
         if (penalty <= 0) {
             return Optional.empty();
         }
-        OsUpdateStabilityReason reason = OsUpdateStabilityReason.builder()
+        return Optional.of(OsUpdateStabilityReason.builder()
                 .type(type)
                 .afterInstall(afterInstall)
                 .expected(roundToTenth(expected))
                 .firstDay(firstDay)
                 .penalty(roundToTenth(penalty))
                 .programs(programs)
-                .build();
-        return Optional.of(reason);
+                .build());
     }
 
     private static OsUpdateStabilityReason rolledBackReason(double penalty) {

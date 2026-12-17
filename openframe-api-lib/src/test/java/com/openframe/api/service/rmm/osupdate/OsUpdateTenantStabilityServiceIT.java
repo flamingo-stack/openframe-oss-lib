@@ -38,7 +38,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 // The service on a real Mongo: the summaries come from the aggregation of OsUpdateStabilityRepository.
 @ExtendWith(MockitoExtension.class)
@@ -66,6 +66,7 @@ class OsUpdateTenantStabilityServiceIT {
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
     private OsUpdateTenantStabilityService osUpdateTenantStabilityService;
+    private OsUpdateDeviceStabilityService osUpdateDeviceStabilityService;
 
     @BeforeAll
     static void startMongo() {
@@ -90,7 +91,9 @@ class OsUpdateTenantStabilityServiceIT {
                 new OsUpdateResponseMapper(), tenantIdProvider,
                 new OsUpdateTenantStabilityMetrics(meterRegistry),
                 new OsUpdateRatingStatistics(osUpdateStabilityProperties));
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        osUpdateDeviceStabilityService = new OsUpdateDeviceStabilityService(osUpdateStabilityRepository,
+                new OsUpdateResponseMapper(), tenantIdProvider);
+        lenient().when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
     }
 
     @Test
@@ -316,14 +319,49 @@ class OsUpdateTenantStabilityServiceIT {
 
         // execution
         Map<String, OsUpdateStabilityResponse> found =
-                osUpdateTenantStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
+                osUpdateDeviceStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
 
         // verifications
         assertThat(found).isEqualTo(Map.of(CUMULATIVE, expected));
     }
 
+    @Test
+    void averageOwnBaselines_twoInstallsOfOneDevice_latestBaselineOfEachDeviceCountedOnce() {
+        // setup
+        String osVersion = "10.0.26100";
+        List<OsUpdateStability> stabilities = List.of(
+                withBaseline("m1", osVersion, INSTALLED_AT, 1.0, false),
+                withBaseline("m1", osVersion, INSTALLED_AT.plusSeconds(86_400), 3.0, false),
+                withBaseline("m2", osVersion, INSTALLED_AT, 5.0, false),
+                withBaseline("m3", osVersion, INSTALLED_AT.plusSeconds(172_800), 100.0, true),
+                withBaseline("m4", "10.0.22631", INSTALLED_AT, 100.0, false));
+        mongoTemplate.insertAll(stabilities);
+
+        // execution
+        List<OsStabilityBaseline> found =
+                osUpdateStabilityRepository.averageOwnBaselines(TENANT_ID, osVersion, 7.0, 1000);
+
+        // verifications
+        assertThat(found).singleElement()
+                .extracting(OsStabilityBaseline::getBlueScreensPerDay)
+                .isEqualTo(4.0);
+    }
+
     private OsUpdateTenantStability findOne() {
         return osUpdateTenantStabilityService.findTenantStabilities(List.of(CUMULATIVE)).get(CUMULATIVE);
+    }
+
+    private static OsUpdateStability withBaseline(String machineId, String osVersion, Instant installedAt,
+                                                  double blueScreensPerDay, boolean fromPeers) {
+        return OsUpdateStability.builder()
+                .tenantId(TENANT_ID)
+                .machineId(machineId)
+                .identifier(CUMULATIVE)
+                .osVersion(osVersion)
+                .installedAt(installedAt)
+                .baseline(OsStabilityBaseline.builder().systemDays(30).blueScreensPerDay(blueScreensPerDay)
+                        .fromPeers(fromPeers).build())
+                .build();
     }
 
     // afterInstall.days = 1, so blueScreensPerDay is the expected count.

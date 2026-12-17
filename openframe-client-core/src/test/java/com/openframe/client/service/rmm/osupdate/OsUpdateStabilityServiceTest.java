@@ -29,7 +29,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -371,7 +370,7 @@ class OsUpdateStabilityServiceTest {
         osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(15)));
 
         // verifications
-        verify(osUpdateStabilityRepository, times(1)).averageOwnBaselines(TENANT_ID, OS_VERSION, 7.0, 1000);
+        verify(osUpdateStabilityRepository).averageOwnBaselines(TENANT_ID, OS_VERSION, 7.0, 1000);
         assertThat(saved()).hasSize(2);
     }
 
@@ -396,6 +395,25 @@ class OsUpdateStabilityServiceTest {
         assertThat(savedOne().getBaseline())
                 .extracting(OsStabilityBaseline::getBlueScreensPerDay, OsStabilityBaseline::isFromPeers)
                 .containsExactly(0.0, true);
+    }
+
+    @Test
+    void applyReport_uninstallOfTheUpdateFailed_notRolledBack() {
+        // setup
+        DeviceOsUpdateHistoryEntry failedUninstall = historyEntry(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE,
+                INSTALLED_AT.plus(Duration.ofMinutes(20)), OsUpdateOperation.UNINSTALL);
+        failedUninstall.setResult(OsUpdateInstallResult.FAILED);
+        List<DeviceOsUpdateHistoryEntry> history =
+                List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT), failedUninstall);
+        DeviceOsReport report = report(history, stabilityReport(List.of(), List.of()));
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(30)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability.getScore()).isNull();
+        assertThat(stability.getReasons()).isEmpty();
     }
 
     @Test

@@ -76,7 +76,7 @@ public class DeviceOsReportFacade {
     private void refreshStability(String machineId, DeviceOsReport deviceOsReport, Instant receivedAt) {
         try {
             osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
-        } catch (RuntimeException stabilityFailure) {
+        } catch (Exception stabilityFailure) {
             log.error("OS update stability of machineId={} not refreshed", machineId, stabilityFailure);
             deviceOsReportMetrics.recordStabilityFailed(stabilityFailure);
         }

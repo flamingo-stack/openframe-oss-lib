@@ -1,7 +1,7 @@
 package com.openframe.api.dataloader;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
-import com.openframe.api.service.rmm.osupdate.OsUpdateTenantStabilityService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceStabilityService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -19,7 +19,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class DeviceOsUpdateStabilityDataLoaderTest {
 
-    @Mock private OsUpdateTenantStabilityService osUpdateTenantStabilityService;
+    @Mock private OsUpdateDeviceStabilityService osUpdateDeviceStabilityService;
 
     @InjectMocks private DeviceOsUpdateStabilityDataLoader dataLoader;
 
@@ -28,9 +28,9 @@ class DeviceOsUpdateStabilityDataLoaderTest {
         // setup
         OsUpdateStabilityResponse firstOnOne = OsUpdateStabilityResponse.builder().score(9.0).build();
         OsUpdateStabilityResponse firstOnTwo = OsUpdateStabilityResponse.builder().score(3.0).build();
-        when(osUpdateTenantStabilityService.findDeviceStabilities("machine-1", List.of("kb-1", "kb-2")))
+        when(osUpdateDeviceStabilityService.findDeviceStabilities("machine-1", List.of("kb-1", "kb-2")))
                 .thenReturn(Map.of("kb-1", firstOnOne));
-        when(osUpdateTenantStabilityService.findDeviceStabilities("machine-2", List.of("kb-1")))
+        when(osUpdateDeviceStabilityService.findDeviceStabilities("machine-2", List.of("kb-1")))
                 .thenReturn(Map.of("kb-1", firstOnTwo));
 
         // execution

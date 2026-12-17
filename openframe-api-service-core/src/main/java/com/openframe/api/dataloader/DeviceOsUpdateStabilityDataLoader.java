@@ -2,7 +2,7 @@ package com.openframe.api.dataloader;
 
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
-import com.openframe.api.service.rmm.osupdate.OsUpdateTenantStabilityService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceStabilityService;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.BatchLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 public class DeviceOsUpdateStabilityDataLoader
         implements BatchLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> {
 
-    private final OsUpdateTenantStabilityService osUpdateTenantStabilityService;
+    private final OsUpdateDeviceStabilityService osUpdateDeviceStabilityService;
 
     @Override
     public CompletionStage<List<OsUpdateStabilityResponse>> load(List<DeviceOsUpdateStabilityKey> keys) {
@@ -40,7 +40,7 @@ public class DeviceOsUpdateStabilityDataLoader
 
     private Map<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> findDeviceStabilities(String machineId,
                                                                                          List<String> identifiers) {
-        return osUpdateTenantStabilityService.findDeviceStabilities(machineId, identifiers).entrySet().stream()
+        return osUpdateDeviceStabilityService.findDeviceStabilities(machineId, identifiers).entrySet().stream()
                 .collect(Collectors.toMap(entry -> toKey(machineId, entry.getKey()), Map.Entry::getValue));
     }
 
