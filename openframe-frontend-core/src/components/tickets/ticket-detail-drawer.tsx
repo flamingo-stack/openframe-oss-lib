@@ -190,7 +190,12 @@ function TicketTimelinePanel({ ticket }: { ticket: AnyTicket }) {
   // invalidates `['ticket-engagements', id]` on stream events, so new
   // agent replies surface without any interval (polling was deleted
   // 2026-08; `refetchOnWindowFocus` remains the no-stream fallback).
-  const { engagements, isLoading } = useTicketEngagements(externalId, !!externalId);
+  const {
+    engagements,
+    isLoading,
+    error: engagementsError,
+    refetch: refetchEngagements,
+  } = useTicketEngagements(externalId, !!externalId);
 
   // Read-state lifecycle — this panel mounts exactly while the drawer is
   // open, so it owns: register the open ticket (provider suppresses
@@ -309,6 +314,24 @@ function TicketTimelinePanel({ ticket }: { ticket: AnyTicket }) {
             {() => <ChatMessageRow loading displayName="" body="" data-loading-item />}
           </LoadingItems>
         </LoadingRegion>
+      </div>
+    );
+  }
+
+  // The conversation could not be read (retries spent) and none was read
+  // before: say so, with a Retry, rather than show the ticket body alone or
+  // "No conversation yet" as if the thread were empty. A failed background
+  // refetch keeps the conversation it already has, so it never lands here.
+  if (engagementsError && engagements.length === 0) {
+    return (
+      <div
+        role="alert"
+        className={`${TICKET_FEED_FRAME} ${TICKET_FEED_HEIGHT} flex flex-col items-center justify-center gap-[var(--spacing-system-sf)] p-[var(--spacing-system-xlf)] text-center`}
+      >
+        <p className="text-ods-error text-h6">Couldn&rsquo;t load the conversation. {engagementsError.message}</p>
+        <Button type="button" variant="accent" onClick={refetchEngagements}>
+          Retry
+        </Button>
       </div>
     );
   }

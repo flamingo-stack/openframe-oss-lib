@@ -205,6 +205,26 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it('stops loading once a first read failed for good, and loads again on a retry', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+    const { result } = renderEngagements(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    expect(result.current.isLoading).toBe(true);
+    await advance(0);
+    expect(result.current.error).not.toBeNull();
+    expect(result.current.isLoading).toBe(false);
+
+    const answer = heldRead();
+    act(() => result.current.refetch());
+    await advance(0);
+    expect(result.current.isLoading).toBe(true);
+
+    answer(linked);
+    await advance(0);
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.engagements).toEqual(linked);
+  });
+
   it.each([
     { policy: 'retry: 1', retry: 1, requests: 2 },
     { policy: 'a retry function', retry: (failureCount: number) => failureCount < 2, requests: 3 },

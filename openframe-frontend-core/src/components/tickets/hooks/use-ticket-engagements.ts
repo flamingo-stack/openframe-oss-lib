@@ -227,7 +227,11 @@ export function useTicketEngagements(
     // cold query fetch (`data === undefined`). A background poll keeps
     // `query.data` defined, so it never re-flashes the skeleton. Non-fetchable
     // (optimistic/disabled) or a resolved-anon viewer → not loading.
-    isLoading: fetchable && (identity.isLoading || (queryEnabled && query.data === undefined)),
+    // A read that failed for good (retries spent, nothing on its way) is not
+    // loading either: without this the drawer showed its skeleton forever.
+    isLoading:
+      fetchable &&
+      (identity.isLoading || (queryEnabled && query.data === undefined && !(query.isError && !query.isFetching))),
     isFetching: query.isFetching,
     error: query.error ?? null,
     refetch: () => {
