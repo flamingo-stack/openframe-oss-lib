@@ -152,6 +152,7 @@ class TicketRequesterReaderTest {
     @Test
     void shown_noRequesters_noLookup() {
         // setup
+        stubPeople();
 
         // execution
         Map<RequesterPerson, ShownRequester> shown = reader.shown(List.of());
@@ -199,14 +200,12 @@ class TicketRequesterReaderTest {
     @ParameterizedTest
     @NullAndEmptySource
     void idsOnTickets_nothingAsked_noRestrictionAndNoLookup(List<String> asked) {
-        // setup
-
         // execution
         List<String> ids = reader.idsOnTickets(asked);
 
         // verifications
         assertThat(ids).isNullOrEmpty();
-        verifyNoInteractions(ticketPeople);
+        verifyNoInteractions(ticketPeopleProvider);
     }
 
     private void stubPeople() {

@@ -97,7 +97,7 @@ class TicketRequestersTest {
 
         // verifications
         assertThat(ticket.getRequesterPerson()).isEqualTo(stored);
-        verifyNoInteractions(ticketPeople);
+        verifyNoInteractions(ticketPeopleProvider);
     }
 
     @Test
@@ -267,17 +267,13 @@ class TicketRequestersTest {
     }
 
     @Test
-    void apply_sameCustomerButThePersonLeftIt_kept() {
-        // setup
-        RequesterPerson stored = RequesterPerson.of(ANNIE, TECHNICIAN_PICK);
-        ticket.setRequesterPerson(stored);
-
+    void apply_noRequesterOnTheTicketNewCustomer_staysWithoutOne() {
         // execution
-        ticketRequesters.apply(ticket, null, CUSTOMER);
+        ticketRequesters.apply(ticket, null, OTHER_CUSTOMER);
 
         // verifications
-        assertThat(ticket.getRequesterPerson()).isEqualTo(stored);
-        verifyNoInteractions(ticketPeople);
+        assertThat(ticket.getRequesterPerson()).isNull();
+        verifyNoInteractions(ticketPeopleProvider);
     }
 
     @Test
