@@ -3,6 +3,7 @@ package com.openframe.data.config;
 import com.openframe.data.document.access.Role;
 import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import org.assertj.core.groups.Tuple;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,22 @@ class MongoIndexConfigTest {
 
         // verifications
         verify(mongoTemplate.indexOps(DeviceOsUpdateHistoryEntry.class)).createIndex(indexCaptor.capture());
+        assertThat(indexCaptor.getValue().getIndexKeys()).isEqualTo(expectedKeys);
+        assertThat(indexCaptor.getValue().getIndexOptions()).isEqualTo(expectedOptions);
+    }
+
+    @Test
+    void initIndexes_osUpdateStability_ttlIndexOnTheWindowCloseWithTheRetentionOfTheDocument() {
+        // setup
+        Document expectedKeys = new Document("closesAt", 1);
+        Document expectedOptions = new Document("name", "os_update_stabilities_ttl")
+                .append("expireAfterSeconds", OsUpdateStability.RETENTION.toSeconds());
+
+        // execution
+        mongoIndexConfig.initIndexes();
+
+        // verifications
+        verify(mongoTemplate.indexOps(OsUpdateStability.class)).createIndex(indexCaptor.capture());
         assertThat(indexCaptor.getValue().getIndexKeys()).isEqualTo(expectedKeys);
         assertThat(indexCaptor.getValue().getIndexOptions()).isEqualTo(expectedOptions);
     }

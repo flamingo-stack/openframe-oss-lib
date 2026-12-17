@@ -36,6 +36,7 @@ class TicketReferenceChecksTest {
     @Mock private MachineRepository machineRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private UserRepository userRepository;
+    @Mock private TicketRequesters ticketRequesters;
 
     @InjectMocks private TicketService service;
 

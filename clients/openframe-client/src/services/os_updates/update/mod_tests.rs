@@ -15,6 +15,7 @@ struct Agent {
     updater: Arc<OsUpdater>,
     machine: Arc<FakeMachine>,
     installs: WindowsInstalls,
+    installing: InProgress,
     client_update: ClientUpdatePendingFlag,
     agent_restart: Latch,
     windows_restart: WindowsRestart,
@@ -54,6 +55,7 @@ fn agent(machine: FakeMachine) -> Agent {
         updater: Arc::new(updater),
         machine,
         installs: activity.installs,
+        installing: activity.installing,
         client_update,
         agent_restart,
         windows_restart,
@@ -456,6 +458,28 @@ async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps
     release.send(()).unwrap();
     agent.turn_free().await;
     assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_install_is_seen_from_its_download_on_and_holds_the_agent_only_once_windows_installs() {
+    let agent = agent(with_offered_lcu());
+    let (release, hold) = channel();
+    {
+        let mut world = agent.machine.session.world();
+        world.updates[0].update.is_downloaded = false;
+        world.download_hold = Some(hold);
+    }
+    let updater = agent.updater.clone();
+    let install = tokio::spawn(async move { updater.install(vec![id(LCU)], false, None).await });
+
+    let machine = agent.machine.clone();
+    wait_until(move || !machine.session.world().downloads.is_empty()).await;
+    assert!(agent.installing.view().is_active());
+    assert!(!agent.installs.view().is_active());
+
+    release.send(()).unwrap();
+    install.await.unwrap().unwrap();
+    assert!(!agent.installing.view().is_active());
 }
 
 #[tokio::test]

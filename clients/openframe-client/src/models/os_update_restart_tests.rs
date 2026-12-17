@@ -12,6 +12,7 @@ fn the_backends_command_is_read() {
         "requestId": "r-1",
         "mode": "FORCE",
         "countdownSeconds": 300,
+        "validUntil": "2026-12-16T18:30:00.123Z",
     }));
     let asked = read(json!({ "requestId": "r-2", "mode": "ASK" }));
     let without_a_mode = read(json!({ "requestId": "r-3" }));
@@ -21,6 +22,11 @@ fn the_backends_command_is_read() {
         (forced.mode, forced.countdown_seconds),
         (OsUpdateRestartMode::Force, Some(300))
     );
+    assert_eq!(
+        forced.valid_until.map(|until| until.to_rfc3339()),
+        Some("2026-12-16T18:30:00.123+00:00".to_string())
+    );
+    assert_eq!(asked.valid_until, None);
     assert_eq!(asked.mode, OsUpdateRestartMode::Ask);
     assert_eq!(without_a_mode.mode, OsUpdateRestartMode::Force);
     assert_eq!(newer.mode, OsUpdateRestartMode::Unknown);

@@ -36,6 +36,7 @@ public abstract class AuditEventViewMapper {
     @Mapping(target = "organizationIds", source = "criteria.organizationIds")
     @Mapping(target = "deviceIds", source = "criteria.deviceIds")
     @Mapping(target = "search", source = "search")
+    @Mapping(target = "withDetails", constant = "false")
     public abstract AuditEventQueryFilter toQueryFilter(AuditEventFilterCriteria criteria, String tenantId,
                                                         Instant occurredFrom, AuditEventSearch search);
 

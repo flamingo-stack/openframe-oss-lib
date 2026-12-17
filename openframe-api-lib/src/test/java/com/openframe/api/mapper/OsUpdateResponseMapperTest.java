@@ -1,26 +1,31 @@
 package com.openframe.api.mapper;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
-import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRebootBehavior;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReason;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReasonType;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -222,6 +227,7 @@ class OsUpdateResponseMapperTest {
                 .displayName("Name of the update")
                 .build();
         DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .machineId(MACHINE_ID)
                 .identifier(IDENTIFIER)
                 .osUpdate(osUpdateResponse)
                 .title("Name of the update")
@@ -275,6 +281,7 @@ class OsUpdateResponseMapperTest {
                 .installedAt(PUBLISHED_AT)
                 .build();
         DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .machineId(MACHINE_ID)
                 .identifier(IDENTIFIER)
                 .osUpdate(null)
                 .title("Title of the history")
@@ -477,5 +484,49 @@ class OsUpdateResponseMapperTest {
 
     private static OsUpdateFilterOption option(String value, int count) {
         return OsUpdateFilterOption.builder().value(value).label(value).count(count).build();
+    }
+
+    @Test
+    void toStabilityResponse_ratedInstall_everyShownValueAndItsReasons() {
+        // setup
+        Instant installedAt = Instant.parse("2026-12-01T03:00:00Z");
+        OsUpdateStability stability = OsUpdateStability.builder()
+                .tenantId("tenant-1")
+                .machineId(MACHINE_ID)
+                .installedAt(installedAt)
+                .identifier("cu-1:200")
+                .title("2026-12 Cumulative Update (KB5070001)")
+                .installedTogether(List.of("net-1:100"))
+                .bootedAt(installedAt.plusSeconds(600))
+                .status(OsUpdateStabilityStatus.PRELIMINARY)
+                .score(4.0)
+                .onlineHours(2)
+                .closesAt(installedAt.plusSeconds(1_209_600))
+                .windowsIndexBefore(8.1)
+                .windowsIndexAfter(6.2)
+                .reasons(List.of(OsUpdateStabilityReason.builder()
+                        .type(OsUpdateStabilityReasonType.APP_CRASHES)
+                        .afterInstall(9).expected(0.0).penalty(2.0).programs(List.of("explorer.exe")).build()))
+                .build();
+        OsUpdateStabilityResponse expected = OsUpdateStabilityResponse.builder()
+                .installedAt(installedAt)
+                .installedTogether(List.of("net-1:100"))
+                .bootedAt(installedAt.plusSeconds(600))
+                .status(OsUpdateStabilityStatus.PRELIMINARY)
+                .score(4.0)
+                .onlineHours(2)
+                .closesAt(installedAt.plusSeconds(1_209_600))
+                .windowsIndexBefore(8.1)
+                .windowsIndexAfter(6.2)
+                .reasons(List.of(OsUpdateStabilityResponse.Reason.builder()
+                        .type(OsUpdateStabilityReasonType.APP_CRASHES)
+                        .afterInstall(9).expected(0.0).penalty(2.0).programs(List.of("explorer.exe")).build()))
+                .build();
+
+        // execution
+        OsUpdateStabilityResponse response = mapper.toStabilityResponse(stability);
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
     }
 }

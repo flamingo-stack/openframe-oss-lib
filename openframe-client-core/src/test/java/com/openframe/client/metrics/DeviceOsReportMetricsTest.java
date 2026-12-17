@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -116,6 +117,19 @@ class DeviceOsReportMetricsTest {
                 .tags("exception", "DataAccessResourceFailureException").counter().count()).isEqualTo(2.0);
         assertThat(registry.get(REPORT_FAILED_COUNTER)
                 .tags("exception", "IllegalStateException").counter().count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void recordStabilityFailed_failure_countedPerExceptionClass() {
+        // setup
+        OptimisticLockingFailureException concurrentReport = new OptimisticLockingFailureException("version changed");
+
+        // execution
+        metrics.recordStabilityFailed(concurrentReport);
+
+        // verifications
+        assertThat(registry.get("openframe.rmm.os_update.stability.failed")
+                .tags("exception", "OptimisticLockingFailureException").counter().count()).isEqualTo(1.0);
     }
 
     @Test

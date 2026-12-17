@@ -78,6 +78,17 @@ class OssAuditTargetsTest {
     }
 
     @Test
+    void targets_ticket_nameAndPhoneOfARemovedRequesterMasked() {
+        // setup
+
+        // execution
+        AuditTarget<?> target = targetOf(Ticket.class);
+
+        // verifications
+        assertThat(target.maskedFields()).containsExactlyInAnyOrder("requesterPerson.name", "requesterPerson.phone");
+    }
+
+    @Test
     void targets_installCode_registeredAsAnInstallerFile() {
         // setup
 

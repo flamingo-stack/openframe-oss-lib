@@ -47,6 +47,7 @@ class TicketServiceCreationSourceTest {
     @Mock private TicketLifecycleService ticketLifecycleService;
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private TicketQueryFilterMapper ticketQueryFilterMapper;
+    @Mock private TicketRequesters ticketRequesters;
     @Spy private List<TicketEventListener> listeners = new ArrayList<>();
     @InjectMocks private TicketService service;
 
