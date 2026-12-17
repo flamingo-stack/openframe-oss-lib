@@ -38,6 +38,7 @@ import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -113,6 +114,7 @@ class DeviceServiceTest {
     @Mock private TagAssignmentRepository tagAssignmentRepository;
     @Mock private DeviceStatusProcessor deviceStatusProcessor;
     @Mock private DeviceFilterOptionMapper deviceFilterOptionMapper;
+    @Mock private DeliveryTracker deliveryTracker;
     @Mock
     private TenantIdProvider tenantIdProvider;
     @Mock
@@ -128,7 +130,7 @@ class DeviceServiceTest {
                 deviceSoftwareConnectivitySync,
                 machineWriter, tagRepository, tagAssignmentRepository,
                 deviceStatusProcessor, deviceFilterOptionMapper, tenantIdProvider,
-                eventPublisher);
+                eventPublisher, deliveryTracker);
         lenient().when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         lenient().when(machineRepository.countMachines(any(), any(MachineQueryFilter.class), any())).thenReturn(0L);
         lenient().when(machineRepository.findMachinesWithCursor(any(), any(MachineQueryFilter.class), any(),
@@ -514,6 +516,7 @@ class DeviceServiceTest {
         service().updateStatusByMachineId("m-del", DeviceStatus.DELETED);
 
         verify(deletedMachineCleanup).markDeleted(m);
+        verify(deliveryTracker).cancelAllOf("m-del", "the device is gone");
     }
 
     @Test

@@ -90,6 +90,7 @@ public class MachineOsUpdatesMessage {
         private Boolean browseOnly;
         private String updateType;
         private Boolean canRequestUserInput;
+        private Boolean eulaAccepted;
     }
 
     @Data
