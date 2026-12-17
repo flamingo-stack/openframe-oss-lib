@@ -1,7 +1,9 @@
 package com.openframe.gateway.security;
 
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
+import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
+import com.openframe.security.access.AccessMode;
 import com.openframe.security.cookie.CookieService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,7 +57,8 @@ class GatewayRouteAuthorizationTest {
         ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = exchange -> Mono.just(tokenManager);
         proxy = new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(
                 ServerHttpSecurity.http(), resolver, new AddAuthorizationHeaderFilter(cookieService),
-                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class))));
+                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
+                new MeshCentralSessionAccess(AccessMode.OFF)));
     }
 
     private int status(MockServerHttpRequest.BaseBuilder<?> request) {

@@ -172,4 +172,11 @@ class AccessAutoConfigurationTest {
                 .withBean(ApiKeyRepository.class, () -> mock(ApiKeyRepository.class))
                 .withBean(RoleRepository.class, () -> mock(RoleRepository.class));
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", " "})
+    void blankMode_isOffAsTheConvertersReadIt(String mode) {
+        withRepositories().withPropertyValues("openframe.access.mode=" + mode)
+                .run(context -> assertThat(context).doesNotHaveBean(AccessResolver.class));
+    }
 }
