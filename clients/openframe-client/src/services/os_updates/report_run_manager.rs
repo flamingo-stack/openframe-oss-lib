@@ -345,19 +345,19 @@ fn settled(
     read: impl Fn(Source) -> Option<OsUpdates> + Clone,
     settle: impl Fn(bool, &Manageability) -> bool + Clone,
 ) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
-    let ours = Arc::new(AtomicBool::new(false));
+    let read_manageable = Arc::new(AtomicBool::new(false));
     move |from| {
         let found = read(Source::Cache)?;
         let silent = update_service_silent(&found.0, &found.1);
         if !silent {
-            ours.store(found.1 == Manageability::Manageable, Ordering::Relaxed);
+            read_manageable.store(found.1 == Manageability::Manageable, Ordering::Relaxed);
         }
-        let whose = if silent && ours.load(Ordering::Relaxed) {
+        let manageability = if silent && read_manageable.load(Ordering::Relaxed) {
             &Manageability::Manageable
         } else {
             &found.1
         };
-        let changed = settle(patching, whose);
+        let changed = settle(patching, manageability);
         let search = from == Source::Online && found.1 == Manageability::Manageable;
         if changed || search {
             return read(from);

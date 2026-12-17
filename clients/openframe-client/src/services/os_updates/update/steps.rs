@@ -131,12 +131,7 @@ pub(super) fn install(
             return Err(UpdateError::Busy);
         };
         match session.install(&batch) {
-            Err(error)
-                if matches!(
-                    error.hresult,
-                    Some(WU_E_OPERATIONINPROGRESS | WU_E_INSTALL_NOT_ALLOWED)
-                ) =>
-            {
+            Err(error) if error.hresult.is_some_and(windows_busy) => {
                 if installed {
                     break;
                 }
@@ -191,12 +186,14 @@ pub(super) fn install(
                 if !updates.is_empty()
                     && updates.iter().all(|(_, attempt)| {
                         attempt.result == Some(OperationResult::Failed)
-                            && matches!(
-                                attempt.hresult,
-                                WU_E_OPERATIONINPROGRESS | WU_E_INSTALL_NOT_ALLOWED
-                            )
+                            && windows_busy(attempt.hresult)
                     }) =>
             {
+                warn!(
+                    hresult = format!("{:#010x}", updates[0].1.hresult),
+                    ?updates,
+                    "Windows installs something else; the install is tried again later"
+                );
                 if installed {
                     break;
                 }
@@ -306,6 +303,11 @@ fn download(
         }
     }
     why
+}
+
+/// Windows installs something else now: an answer to try again later, not a failure.
+fn windows_busy(hresult: i32) -> bool {
+    matches!(hresult, WU_E_OPERATIONINPROGRESS | WU_E_INSTALL_NOT_ALLOWED)
 }
 
 fn outcome(attempt: Attempt) -> InstallOutcome {
