@@ -1,7 +1,9 @@
 package com.openframe.api.dto.device.mdm;
 
 import com.openframe.data.document.device.DeviceLockState;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceWipeState;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.MdmNotSupportedReason;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,7 +18,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class DeviceMdmResponse {
-    private MdmStatus status;
+    private DeviceMdmStatus status;
     private MdmEnrollmentState state;
     private MdmPlatform platform;
     private MdmNotSupportedReason notSupportedReason;
@@ -24,6 +26,7 @@ public class DeviceMdmResponse {
     private List<MdmDeviceActionAvailability> actions;
     private LockResponse lock;
     private WipeResponse wipe;
+    private DiskEncryptionResponse diskEncryption;
     private Instant enrolledAt;
     private Instant unenrolledAt;
     private String enrollmentError;
@@ -39,6 +42,8 @@ public class DeviceMdmResponse {
         private String requestedBy;
         private Instant requestedAt;
         private Instant lockedAt;
+        private Instant failedAt;
+        private String error;
     }
 
     @Data
@@ -51,5 +56,26 @@ public class DeviceMdmResponse {
         private String requestedBy;
         private Instant requestedAt;
         private Instant wipedAt;
+        private Instant failedAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class DiskEncryptionResponse {
+        private DiskEncryptionState state;
+        private Boolean bitLockerOn;
+        private String error;
+        private String drive;
+        @Builder.Default
+        private List<String> protectors = List.of();
+        private String keyProtectorId;
+        private boolean recoveryKeyStored;
+        private Instant recoveryKeyStoredAt;
+        private Instant recoveryKeyLastViewedAt;
+        private String recoveryKeyLastViewedByUserId;
+        private String incidentId;
+        private Instant updatedAt;
     }
 }

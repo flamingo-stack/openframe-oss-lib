@@ -48,6 +48,28 @@ class OpenApiConfigTest {
         assertTrue(info.getVersion().matches("\\d+\\.\\d+\\.\\d+"), "not a semantic version: " + info.getVersion());
     }
 
+    @Test
+    void versionAndChangelogAnnounceTheTicketConversation() {
+        Info info = config.openAPI().getInfo();
+
+        assertTrue(info.getDescription().contains("**1.4.0**"), "changelog lost its 1.4.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/conversation"),
+                "changelog does not name the conversation endpoint");
+    }
+
+    @Test
+    void openApi_requesterOnTickets_version170InTheChangelog() {
+        // setup
+
+        // execution
+        Info info = config.openAPI().getInfo();
+
+        // verifications
+        assertEquals("1.7.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.7.0**"));
+        assertTrue(info.getDescription().contains("`requesterId`"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Devices", "Customers", "Tickets", "Knowledge Base", "Logs", "Tools"})
     void descriptionListsEveryResource(String resource) {
@@ -250,5 +272,22 @@ class OpenApiConfigTest {
 
     private static Operation operation() {
         return new Operation().responses(new ApiResponses());
+    }
+
+    @Test
+    void openApi_changelog_1_5_0_announcesThePsaReference() {
+        Info info = config.openAPI().getInfo();
+
+        assertTrue(info.getDescription().contains("**1.5.0**"), "changelog has no 1.5.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/external-ref"),
+                "changelog does not name the external-ref endpoint");
+    }
+
+    @Test
+    void openApi_changelog_announcesTheUpdatedFromFilter() {
+        Info info = config.openAPI().getInfo();
+
+        assertTrue(info.getDescription().contains("**1.6.0**"), "changelog has no 1.6.0 entry");
+        assertTrue(info.getDescription().contains("updatedFrom"), "changelog does not name the updatedFrom filter");
     }
 }

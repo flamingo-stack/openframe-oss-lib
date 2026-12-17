@@ -1,5 +1,8 @@
 package com.openframe.api.dto.ticket;
 
+import com.openframe.data.document.ticket.TicketExternalRef;
+import com.openframe.data.document.ticket.TicketCreationSource;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -25,11 +28,14 @@ public class CreateTicketInput {
     private String deviceId;
     private String organizationId;
     private String assigneeId;
+    private String requesterId;
     // TODO: insight is a SaaS concept and should not be named here.
     /** Raw insight id when the ticket is filed from an insight; links the two on create. */
     private String insightId;
     // Raw insight group id when the ticket is filed from a group; links the two on create.
     private String insightGroupId;
+    // Set by the caller that knows where the request came from (the external API); null keeps the default.
+    private TicketCreationSource creationSource;
     @Size(max = 20)
     private List<String> tagIds;
     //TODO Backward compatibility alias. Remove after FE alignment
@@ -45,4 +51,7 @@ public class CreateTicketInput {
     private List<String> assignedTicketIds;
     @Size(max = 50)
     private List<String> assignedKnowledgeArticleIds;
+    /** PSA reference; admin creates only (the External API). */
+    @Valid
+    private TicketExternalRef externalRef;
 }

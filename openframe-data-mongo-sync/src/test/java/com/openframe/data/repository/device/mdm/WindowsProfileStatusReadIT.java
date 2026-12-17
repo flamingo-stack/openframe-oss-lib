@@ -67,7 +67,7 @@ class WindowsProfileStatusReadIT extends BaseMongoIntegrationTest {
         status(tenant, profileId, "02-first", 99, FAILED);
 
         // execution
-        var first = statuses.page(tenant, profileId, List.of(FAILED), null, 1);
+        var first = statuses.page(tenant, profileId, List.of(FAILED), "", 1);
         var second = statuses.page(tenant, profileId, List.of(FAILED), "02-first", 1);
         var counts = statuses.counts(tenant, List.of(profileId));
 

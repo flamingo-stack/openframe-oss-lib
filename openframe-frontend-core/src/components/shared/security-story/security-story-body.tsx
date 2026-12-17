@@ -5,12 +5,13 @@ import { Fragment, type ReactNode, useRef } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
 import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
+  agentActsLine,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
 import { securityStoryMingoCommand } from '../../../utils/security-story-url';
-import { AgentNameText } from '../../agent-identity';
+import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
 import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
@@ -50,6 +51,7 @@ export function SecurityStoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
+  const agentName = useAgentIdentityName(MINGO);
   // The phone's bottom bar: between the meta row and the fix card.
   const metaRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -92,7 +94,7 @@ export function SecurityStoryBody({
         <PageSection
           title={
             <>
-              Or let <AgentNameText agent={MINGO} /> do it
+              Or let <AgentNameText agent={MINGO} /> act on it now
             </>
           }
         >
@@ -107,7 +109,7 @@ export function SecurityStoryBody({
           )}
           {story.script && (
             <P data-loading-optional tone="secondary">
-              Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
+              {agentName ? `${agentActsLine(agentName)} ` : null}The same prompt runs as{' '}
               {securityStoryMingoCommand(story.slug)} in <AgentNameText agent={MINGO} />
               {host.mcpLine ? `, ${host.mcpLine}` : ''}.
             </P>
@@ -130,7 +132,7 @@ export function SecurityStoryBody({
       {!loading && story.software.length > 0 && (
         <PageSection title={SECURITY_STORY_SECTION_TITLES.software}>
           <div data-loading-optional>
-            <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
+            <StorySoftware software={story.software} />
           </div>
         </PageSection>
       )}
@@ -146,7 +148,7 @@ export function SecurityStoryBody({
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
         <PageSection title={SECURITY_STORY_SECTION_TITLES.itDetails}>
           <div data-loading-optional>
-            <StoryItDetails story={story} />
+            <StoryItDetails story={story} cveBasePath={host.cveBasePath} />
           </div>
         </PageSection>
       )}

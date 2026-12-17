@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -330,7 +332,8 @@ class DeviceOsStateServiceTest {
     @ParameterizedTest
     @NullSource
     @EnumSource(value = OsRebootPending.class, names = {"YES", "UNKNOWN"})
-    void saveIfNotOlder_restartNotNoLongerPending_promptOfTheStoredStateKept(OsRebootPending rebootPending) {
+    void saveIfNotOlder_restartNotNoLongerPending_promptKeptAndItsDeadlineRestartCheckedBeforeTheSave(
+            OsRebootPending rebootPending) {
         // setup
         OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
         reportedState.setRebootPending(rebootPending);
@@ -342,9 +345,11 @@ class DeviceOsStateServiceTest {
         service.saveIfNotOlder(reportedState);
 
         // verifications
-        verify(deviceOsStateRepository).save(reportedState);
         assertThat(reportedState.getRestartPrompt()).isSameAs(restartPrompt);
-        verifyNoInteractions(osUpdateRestartPromptService);
+        InOrder inOrder = inOrder(osUpdateRestartPromptService, deviceOsStateRepository);
+        inOrder.verify(osUpdateRestartPromptService).holdDeadlineRestartAgainIfOver(reportedState);
+        inOrder.verify(deviceOsStateRepository).save(reportedState);
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
     }
 
     @Test

@@ -2,7 +2,8 @@
  * Esc in `ChatInput` stops a streaming reply as the Stop button does: only while Stop is armed (`sending` with
  * `onStop`), once, without touching the draft, not while an IME composition ends, and only after an open `/` list or
  * `@` query has taken its own Esc. It claims the key (`defaultPrevented`) so a host's document-level Esc (the Mingo
- * sheet closing) skips it, and leaves the key alone when nothing streams.
+ * sheet closing) skips it, and leaves the key alone when nothing streams. The host's `onEscape` (the composer closing
+ * a `+` menu a tap opened, CU-17tkuw6ftcg) is asked before the stop, after the `/` list and the `@` query.
  */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -130,5 +131,51 @@ describe('ChatInput Esc stops a streaming reply', () => {
     const { editor } = setup({ sending: false, onStop: vi.fn() });
     fireEvent.keyDown(editor, { key: 'Escape' });
     expect(prevented).toEqual([false]);
+  });
+});
+
+describe('ChatInput Esc asks the host first (onEscape)', () => {
+  it('a taken Esc is claimed and does not stop the reply; the next one stops it', () => {
+    const prevented = watchDocumentEsc();
+    const onStop = vi.fn();
+    const onEscape = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+    const { ref, editor } = setup({ sending: true, onStop, onEscape });
+
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(onStop).not.toHaveBeenCalled();
+    expect(ref.current?.getValue()).toBe(DRAFT);
+
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(prevented).toEqual([true, true]);
+  });
+
+  it('an Esc the host does not take is left to the page when nothing streams', () => {
+    const prevented = watchDocumentEsc();
+    const onEscape = vi.fn(() => false);
+    const { editor } = setup({ onEscape });
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(prevented).toEqual([false]);
+  });
+
+  it('is not asked for the Esc that ends an IME composition', () => {
+    const onEscape = vi.fn(() => true);
+    const { editor } = setup({ onEscape });
+    fireEvent.compositionStart(editor);
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    fireEvent.compositionEnd(editor);
+    fireEvent.keyDown(editor, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(editor, { key: 'Escape', keyCode: 229 });
+    expect(onEscape).not.toHaveBeenCalled();
+  });
+
+  it('is not asked while an @ query takes the Esc', () => {
+    const onEscape = vi.fn(() => true);
+    const { ref, editor } = setup({ onEscape, onMentionQueryChange: vi.fn() }, 'ask @mac');
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    expect(ref.current?.getValue()).toBe('ask ');
+    expect(onEscape).not.toHaveBeenCalled();
   });
 });

@@ -1,21 +1,25 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.DiskEncryptionResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
 import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.api.dto.device.mdm.MdmPlatform;
-import com.openframe.api.dto.device.mdm.MdmStatus;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
 import com.openframe.api.service.mdm.DeviceMdmService;
+import com.openframe.data.document.device.BitLockerConversionStatus;
 import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceMdmEnrollmentState;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.MdmNotSupportedReason;
 import com.openframe.data.document.rmm.script.OsType;
@@ -72,7 +76,7 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.MANAGED);
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.ENROLLED);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
         assertThat(mdm.getPlatform()).isEqualTo(MdmPlatform.WINDOWS);
         assertThat(mdm.getEnrolledAt()).isEqualTo(ENROLLED_AT);
         assertThat(mdm.getLock()).isNull();
@@ -124,7 +128,7 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.PENDING);
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.PENDING);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.PENDING);
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, NOT_IN_MDM),
                 notLocked(),
@@ -141,7 +145,7 @@ class DeviceMdmServiceTest {
     })
     void mdmOf_pcNotManaged_showsItsStateAndBlocksLockAndWipeButNotItsRecoveryKey(DeviceMdmEnrollmentState stored,
                                                                                  MdmEnrollmentState state,
-                                                                                 MdmStatus status) {
+                                                                                 DeviceMdmStatus status) {
         // execution
         DeviceMdmResponse mdm = service.mdmOf(encrypted(windows(enrollment(stored))));
 
@@ -185,7 +189,7 @@ class DeviceMdmServiceTest {
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.LOCK_PENDING);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.LOCK_PENDING);
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.MANAGED);
         assertThat(mdm.getLock()).isEqualTo(LockResponse.builder()
                 .state(DeviceLockState.LOCK_PENDING)
@@ -210,7 +214,7 @@ class DeviceMdmServiceTest {
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.LOCKED);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.LOCKED);
         assertThat(mdm.getLock().getLockedAt()).isEqualTo(ANSWERED_AT);
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, LOCKED),
@@ -249,7 +253,7 @@ class DeviceMdmServiceTest {
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPE_PENDING);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.WIPE_PENDING);
         assertThat(mdm.getWipe()).isEqualTo(WipeResponse.builder()
                 .state(DeviceWipeState.WIPE_PENDING)
                 .requestedBy("tech@example.com")
@@ -269,7 +273,7 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.WIPED);
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPED);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.WIPED);
         assertThat(mdm.getWipe().getWipedAt()).isEqualTo(ANSWERED_AT);
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, WIPED),
@@ -289,7 +293,7 @@ class DeviceMdmServiceTest {
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPED);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.WIPED);
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.WIPED);
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
                 .containsOnly(WIPED);
@@ -305,7 +309,7 @@ class DeviceMdmServiceTest {
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
-        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.ENROLLED);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
         assertThat(mdm.getWipe().getError()).isEqualTo("Refused by the PC");
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK),
@@ -322,6 +326,106 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getState().name()).isEqualTo(stored.name());
+    }
+
+    @Test
+    void mdmOf_managedPcFailingToEncrypt_diskEncryptionFailedWithThePcsReason() {
+        // setup
+        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setStatus(DeviceStatus.ONLINE);
+        machine.getMdmEnrollment().setFleetUpdatedAt(ANSWERED_AT);
+        machine.setDiskEncryption(DeviceDiskEncryption.builder()
+                .required(true)
+                .bitLockerOn(false)
+                .conversionStatus(BitLockerConversionStatus.FULLY_DECRYPTED)
+                .error("TPM not found")
+                .keyProtectorId("{0D1A2B3C-0000-4000-8000-000000000001}")
+                .requirementUpdatedAt(REQUESTED_AT)
+                .build());
+
+        // execution
+        DiskEncryptionResponse diskEncryption = service.mdmOf(machine).getDiskEncryption();
+
+        // verifications
+        assertThat(diskEncryption.getState()).isEqualTo(DiskEncryptionState.FAILED);
+        assertThat(diskEncryption.getError()).isEqualTo("TPM not found");
+        assertThat(diskEncryption.getBitLockerOn()).isFalse();
+        assertThat(diskEncryption.getKeyProtectorId()).isEqualTo("{0D1A2B3C-0000-4000-8000-000000000001}");
+        assertThat(diskEncryption.isRecoveryKeyStored()).isFalse();
+        assertThat(diskEncryption.getProtectors()).isEmpty();
+        assertThat(diskEncryption.getIncidentId()).isNull();
+        assertThat(diskEncryption.getUpdatedAt()).isEqualTo(ANSWERED_AT);
+    }
+
+    @Test
+    void mdmOf_pcNotInMdmWithAStoredKey_diskEncryptionNotManagedAndKeyStillShown() {
+        // execution
+        DiskEncryptionResponse diskEncryption = service.mdmOf(encrypted(windows(null))).getDiskEncryption();
+
+        // verifications
+        assertThat(diskEncryption.getState()).isEqualTo(DiskEncryptionState.NOT_MANAGED);
+        assertThat(diskEncryption.isRecoveryKeyStored()).isTrue();
+        assertThat(diskEncryption.getRecoveryKeyStoredAt()).isEqualTo(ENROLLED_AT);
+        assertThat(diskEncryption.getError()).isNull();
+    }
+
+    @Test
+    void mdmOf_recoveryKeyViewed_carriesWhenAndByWhom() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.getDiskEncryption().setRecoveryKeyLastViewedAt(ANSWERED_AT);
+        machine.getDiskEncryption().setRecoveryKeyLastViewedBy("technician");
+
+        // execution
+        DiskEncryptionResponse diskEncryption = service.mdmOf(machine).getDiskEncryption();
+
+        // verifications
+        assertThat(diskEncryption.getRecoveryKeyLastViewedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(diskEncryption.getRecoveryKeyLastViewedByUserId()).isEqualTo("technician");
+    }
+
+    @Test
+    void mdmOf_lockFailed_carriesWhenAndWhy() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.setLock(DeviceLock.builder()
+                .requestId("lock-1")
+                .state(DeviceLockState.LOCK_FAILED)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .failedAt(ANSWERED_AT)
+                .error("BitLocker is not protecting the drive")
+                .build());
+
+        // execution
+        LockResponse lock = service.mdmOf(machine).getLock();
+
+        // verifications
+        assertThat(lock.getState()).isEqualTo(DeviceLockState.LOCK_FAILED);
+        assertThat(lock.getFailedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(lock.getError()).isEqualTo("BitLocker is not protecting the drive");
+    }
+
+    @Test
+    void mdmOf_wipeFailed_carriesWhen() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.setWipe(DeviceWipe.builder()
+                .requestId("wipe-1")
+                .state(DeviceWipeState.FAILED)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .failedAt(ANSWERED_AT)
+                .error("refused")
+                .build());
+
+        // execution
+        WipeResponse wipe = service.mdmOf(machine).getWipe();
+
+        // verifications
+        assertThat(wipe.getState()).isEqualTo(DeviceWipeState.FAILED);
+        assertThat(wipe.getFailedAt()).isEqualTo(ANSWERED_AT);
+        assertThat(wipe.getError()).isEqualTo("refused");
     }
 
     private Machine windows(DeviceMdmEnrollment enrollment) {

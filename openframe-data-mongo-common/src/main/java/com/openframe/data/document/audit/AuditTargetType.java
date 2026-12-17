@@ -41,6 +41,7 @@ public enum AuditTargetType {
     INSIGHT("Insight"),
     INSIGHT_CHECK("Insight check"),
     INSIGHT_GROUP("Insight group"),
+    INSTALL_CODE("Installer file"),
     INTEGRATED_TOOL("Integrated tool"),
     INVITATION("Invitation"),
     INVOICE("Invoice"),
@@ -73,7 +74,10 @@ public enum AuditTargetType {
     TICKET_STATUS("Ticket status"),
     TIME_ENTRY("Time entry"),
     TOKEN_BALANCE("AI token balance"),
-    USER("User");
+    USER("User"),
+    WEBHOOK_ENDPOINT("Webhook endpoint"),
+    WEBHOOK_EVENT("Webhook event"),
+    WEBHOOK_SETTINGS("Webhook settings");
 
     private static final Map<String, String> LABELS = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(AuditTargetType::name, AuditTargetType::getLabel));

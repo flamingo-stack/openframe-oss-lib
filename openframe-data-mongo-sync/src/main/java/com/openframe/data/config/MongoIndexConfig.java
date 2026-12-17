@@ -4,6 +4,7 @@ import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.repository.access.RoleIndexes;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
@@ -67,6 +68,12 @@ public class MongoIndexConfig implements SmartLifecycle {
     }
 
     public void initIndexes() {
+        // One service client per tenant: two would leave the tenant reading a secret the auth-server no longer accepts
+        mongoTemplate.indexOps("tenant_service_clients")
+            .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
+                                    .unique()
+                                    .named("tenant_service_clients_tenant_unique"));
+
         mongoTemplate.indexOps(WindowsMdmProfile.class)
             .ensureIndex(new Index().on("tenantId", Sort.Direction.ASC)
                                     .on("nameKey", Sort.Direction.ASC)
@@ -122,6 +129,7 @@ public class MongoIndexConfig implements SmartLifecycle {
                 .named("os_update_devices_ttl")
                 .partial(installedOnly);
         ensureTtlIndex(OsUpdateOnDevice.class, osUpdateOnDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
+        ensureTtlIndex(OsUpdateStability.class, "os_update_stabilities_ttl", "closesAt", OsUpdateStability.RETENTION);
 
         // Drop stale 'name' unique index from tags collection (legacy schema)
         dropStaleIndex("tags", "name");

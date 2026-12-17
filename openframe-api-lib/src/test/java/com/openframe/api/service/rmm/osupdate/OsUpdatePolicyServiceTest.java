@@ -14,6 +14,7 @@ import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.mapper.OsUpdatePolicyTurnOnResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.core.exception.ValidationException;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -51,17 +52,20 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -602,6 +606,67 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
+    void countDevices_archivedPendingDeletionAndDeletedDevicesWithAnOsState_notCounted() {
+        // setup
+        List<DeviceOsState> windowsDeviceOsStates = List.of(deviceOsState("machine-3", OsPlatform.WINDOWS),
+                deviceOsState("machine-4", OsPlatform.WINDOWS), deviceOsState("machine-5", OsPlatform.WINDOWS),
+                deviceOsState("machine-6", OsPlatform.WINDOWS));
+        when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
+                .thenReturn(windowsDeviceOsStates);
+        when(deviceService.findMachineIdsWithStatusIn(List.of("machine-3", "machine-4", "machine-5", "machine-6"),
+                DeviceStatus.FROZEN)).thenReturn(Set.of("machine-4", "machine-5", "machine-6"));
+        List<DeviceOsState> ofTheExistingDevice = List.of(windowsDeviceOsStates.getFirst());
+        when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(ofTheExistingDevice))
+                .thenReturn(List.of("machine-3"));
+
+        // execution
+        OsUpdatePolicyDeviceCounts deviceCounts = osUpdatePolicyService.countDevices(EVERY_ORGANIZATION);
+
+        // verifications
+        assertThat(deviceCounts.getDeviceCount()).isEqualTo(1);
+        assertThat(deviceCounts.getNoPolicyDeviceCount()).isEqualTo(1);
+    }
+
+    @Test
+    void turnOnForAll_archivedDeviceWithAnOsState_notHandedToThePlanner() {
+        // setup
+        DeviceOsState ofAnArchivedDevice = deviceOsState("machine-6", OsPlatform.WINDOWS);
+        List<DeviceOsState> windowsDeviceOsStates = List.of(deviceOfTheOrganization, ofAnArchivedDevice);
+        when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
+                .thenReturn(windowsDeviceOsStates);
+        when(deviceService.findMachineIdsWithStatusIn(List.of("machine-5", "machine-6"), DeviceStatus.FROZEN))
+                .thenReturn(Set.of("machine-6"));
+        when(osUpdatePolicyTurnOnPlanner.plan(List.of(deviceOfTheOrganization), List.of(laptopsPolicy, kiosksPolicy)))
+                .thenReturn(turnOnPlan());
+
+        // execution
+        List<OsUpdatePolicyResponse> joinedPolicies = osUpdatePolicyService.turnOnForAll(EVERY_ORGANIZATION);
+
+        // verifications
+        assertThat(joinedPolicies).isEmpty();
+        verify(osUpdatePolicyTurnOnPlanner).plan(List.of(deviceOfTheOrganization), List.of(laptopsPolicy, kiosksPolicy));
+    }
+
+    @Test
+    void queryAssignableDevices_deletedDeviceWithAnOsState_notHandedToTheRule() {
+        // setup
+        DeviceOsState ofADeletedDevice = deviceOsState("machine-6", OsPlatform.WINDOWS);
+        DeviceOsState ofAManagedDevice = deviceOsState("machine-7", OsPlatform.WINDOWS);
+        when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
+                .thenReturn(List.of(ofADeletedDevice, ofAManagedDevice));
+        when(deviceService.findMachineIdsWithStatusIn(List.of("machine-6", "machine-7"), DeviceStatus.FROZEN))
+                .thenReturn(Set.of("machine-6"));
+        when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(List.of(ofAManagedDevice)))
+                .thenReturn(List.of("machine-7"));
+
+        // execution
+        osUpdatePolicyService.queryAssignableDevices(null, null, null, null);
+
+        // verifications
+        verify(deviceService).queryDevicesAmong(List.of("machine-7"), null, null, null, null);
+    }
+
+    @Test
     void countDevices_noDeviceReportedItsOs_everyCountZero() {
         // setup
         laptopsPolicy.setEnabled(true);
@@ -655,6 +720,37 @@ class OsUpdatePolicyServiceTest {
         assertThat(updated.getName()).isEqualTo("Servers");
         assertThat(updated.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(updated.getUpdatedAt()).isAfter(CREATED_AT);
+    }
+
+    @Test
+    void updatePolicy_restartDeadlineChanged_theDevicesItNamedHoldTheirRestartAgain() {
+        // setup
+        OsUpdatePolicyInput withADeadline = osUpdatePolicyInput.toBuilder()
+                .restartDeadlineSeconds(86400L)
+                .build();
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", withADeadline, null);
+
+        // verifications
+        verify(osUpdatePolicyDeviceAssigner).holdDeadlineRestartsAgain(
+                argThat(osUpdatePolicy -> Long.valueOf(86400L).equals(osUpdatePolicy.getRestartDeadlineSeconds())),
+                eq(List.of("machine-1")));
+    }
+
+    @Test
+    void updatePolicy_restartSettingsStoredAlreadyByAFailedSave_theDevicesItNamedStillHoldTheirRestartAgain() {
+        // setup
+        kiosksPolicy.setRestartDeadlineSeconds(86400L);
+        OsUpdatePolicyInput withTheStoredDeadline = osUpdatePolicyInput.toBuilder()
+                .restartDeadlineSeconds(86400L)
+                .build();
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", withTheStoredDeadline, null);
+
+        // verifications
+        verify(osUpdatePolicyDeviceAssigner).holdDeadlineRestartsAgain(kiosksPolicy, List.of("machine-1"));
     }
 
     @Test
@@ -1085,7 +1181,7 @@ class OsUpdatePolicyServiceTest {
     }
 
     private void stubAssignableMachineIds(List<String> assignableMachineIds) {
-        List<DeviceOsState> deviceOsStates = List.of(new DeviceOsState());
+        List<DeviceOsState> deviceOsStates = List.of(deviceOsState("machine-9", OsPlatform.WINDOWS));
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS)).thenReturn(deviceOsStates);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates)).thenReturn(assignableMachineIds);
     }

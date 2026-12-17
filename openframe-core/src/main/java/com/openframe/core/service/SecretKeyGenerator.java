@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
+import java.util.regex.Pattern;
 
 @Component
 @RequiredArgsConstructor
@@ -13,6 +14,7 @@ public class SecretKeyGenerator {
 
     // Alphanumeric only: the key is pasted unquoted into install commands, and a leading '-' was parsed as a CLI flag
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    private static final Pattern KEY_SHAPE = Pattern.compile("[A-Za-z0-9]{" + KEY_LENGTH + "}");
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -22,6 +24,10 @@ public class SecretKeyGenerator {
             key.append(ALPHABET.charAt(secureRandom.nextInt(ALPHABET.length())));
         }
         return key.toString();
+    }
+
+    public static boolean hasKeyShape(String value) {
+        return value != null && KEY_SHAPE.matcher(value).matches();
     }
 
 }

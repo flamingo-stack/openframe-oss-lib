@@ -76,6 +76,9 @@ fn only_an_enrollment_with_a_provider_counts() {
     intune.set_value("ProviderID", &"MS DM Server").unwrap();
     intune.set_value("EnrollmentType", &6u32).unwrap();
     intune.set_value("EnrollmentState", &1u32).unwrap();
+    intune
+        .set_value("DiscoveryServiceFullURL", &"https://mdm.test/discovery")
+        .unwrap();
     test.enrollment("empty")
         .set_value("ProviderID", &"")
         .unwrap();
@@ -87,6 +90,10 @@ fn only_an_enrollment_with_a_provider_counts() {
     assert_eq!(enrollments[0].provider_id, "MS DM Server");
     assert_eq!(enrollments[0].enrollment_type, Some(6));
     assert_eq!(enrollments[0].enrollment_state, Some(1));
+    assert_eq!(
+        enrollments[0].discovery_url.as_deref(),
+        Some("https://mdm.test/discovery")
+    );
 }
 
 #[test]

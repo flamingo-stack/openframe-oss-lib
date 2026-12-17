@@ -10,6 +10,7 @@ import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
+import com.openframe.api.service.mdm.WindowsDiskEncryptionDevices;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -40,7 +41,8 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(
         classes = WindowsMdmMutationsDgsTest.WindowsMdmGraphQlApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls")
+        properties = {"dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls",
+                "openframe.fe-feature-flag.windows-mdm-profiles=true"})
 class WindowsMdmMutationsDgsTest {
 
     private static final String USER_ID = "user-1";
@@ -54,6 +56,9 @@ class WindowsMdmMutationsDgsTest {
 
     @MockitoBean
     private DiskEncryptionOrganizations diskEncryptionOrganizations;
+
+    @MockitoBean
+    private WindowsDiskEncryptionDevices windowsDiskEncryptionDevices;
 
     @MockitoBean
     private OrganizationRepository organizationRepository;

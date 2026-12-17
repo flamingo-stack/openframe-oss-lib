@@ -1,6 +1,7 @@
 package com.openframe.external.util;
 
 import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.dto.ticket.conversation.ConversationPosition;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.repository.cursor.KeysetCursor;
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -113,5 +115,20 @@ class ExternalCursorsTest {
         assertEquals("Invalid cursor: " + cursor, ex.getMessage());
         assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
         assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-12-01T10:00:00Z|", "|6750a1b2c3d4e5f601234567", "no-separator", "yesterday|6750a1b2c3d4e5f601234567"})
+    void decodeConversation_notAPosition_badRequest(String raw) {
+        String cursor = CursorCodec.encode(raw);
+
+        assertThrows(BadRequestException.class, () -> ExternalCursors.decodeConversation(cursor));
+    }
+
+    @Test
+    void decodeConversation_encodedPosition_roundTrips() {
+        ConversationPosition position = new ConversationPosition(Instant.parse("2026-12-01T10:00:00.123Z"), "6750a1b2c3d4e5f601234567");
+
+        assertEquals(position, ExternalCursors.decodeConversation(ExternalCursors.encodeConversation(position)));
     }
 }

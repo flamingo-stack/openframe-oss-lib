@@ -27,15 +27,20 @@ import org.dataloader.DataLoader;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -60,6 +65,8 @@ class ScriptExecutionDataFetcherTest {
     private GraphQLScriptExecutionMapper executionMapper;
     @Spy
     private RelayIdCodec relayIdCodec = new RelayIdCodec();
+    @Captor
+    private ArgumentCaptor<ScriptExecutionFilterInput> filterCaptor;
 
     @InjectMocks
     private ScriptExecutionDataFetcher dataFetcher;
@@ -171,6 +178,42 @@ class ScriptExecutionDataFetcherTest {
         assertThat(dataFetcher.scheduleExecutions(globalScheduleId, null, null, sort, 10, null, null, null))
                 .isSameAs(connection);
         verify(scriptExecutionService).list(ExecutionOwnerScope.forSchedule(rawScheduleId), null, null, sort, pagination);
+    }
+
+    @Test
+    void scheduleExecutions_executionIdsFilter_forwardedRawToService() {
+        // setup
+        String rawScheduleId = "6a681dba27c56915cbcaac2d";
+        ScriptExecutionFilterInput filter = ScriptExecutionFilterInput.builder()
+                .executionIds(List.of("run-a"))
+                .build();
+
+        // execution
+        dataFetcher.scheduleExecutions(rawScheduleId, filter, "disk", null, 20, null, null, null);
+
+        // verifications
+        verify(scriptExecutionService).list(eq(ExecutionOwnerScope.forSchedule(rawScheduleId)), filterCaptor.capture(),
+                eq("disk"), isNull(), isNull());
+        assertThat(filterCaptor.getValue().getExecutionIds()).containsExactly("run-a");
+    }
+
+    @Test
+    void scheduleExecutionFilters_executionIdsFilter_forwardedRawToFilterService() {
+        // setup
+        String rawScheduleId = "6a681dba27c56915cbcaac2d";
+        ScriptExecutionFilterInput filter = ScriptExecutionFilterInput.builder()
+                .executionIds(List.of("run-a"))
+                .build();
+        ScriptExecutionFilters filters = ScriptExecutionFilters.builder().filteredCount(0).build();
+        when(scriptExecutionFilterService.getExecutionFilters(ExecutionOwnerScope.forSchedule(rawScheduleId), filter, "disk"))
+                .thenReturn(filters);
+
+        // execution
+        ScriptExecutionFilters result = dataFetcher.scheduleExecutionFilters(rawScheduleId, filter, "disk");
+
+        // verifications
+        assertThat(result).isSameAs(filters);
+        assertThat(filter.getExecutionIds()).containsExactly("run-a");
     }
 
     @Test

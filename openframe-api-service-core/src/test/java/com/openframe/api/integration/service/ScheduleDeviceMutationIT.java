@@ -50,11 +50,13 @@ import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.mdm.DeviceWipeRecorder;
+import com.openframe.data.service.mdm.MdmDeviceEventRecorder;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -249,7 +251,7 @@ class ScheduleDeviceMutationIT {
                 mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class), () -> TENANT,
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class), mock(DeliveryTracker.class));
 
         // execution
         assertThatThrownBy(() -> service.updateStatusByMachineId(machineId, DeviceStatus.DELETED))
@@ -341,7 +343,8 @@ class ScheduleDeviceMutationIT {
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
                 osUpdateOnDeviceRepository());
-        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()), cleanup);
+        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()),
+                new MdmDeviceEventRecorder(mongoTemplate), cleanup);
 
         // execution
         assertThatThrownBy(() -> recorder.recordWiped(TENANT, deviceId, wipedAt)).hasMessage("simulated projection failure");

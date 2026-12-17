@@ -20,6 +20,7 @@ public class UpdateTicketInput {
     private String deviceId;
     private String organizationId;
     private String assigneeId;
+    private String requesterId;
     private List<String> tagIds;
     //TODO Backward compatibility alias. Remove after FE alignment
     @Deprecated

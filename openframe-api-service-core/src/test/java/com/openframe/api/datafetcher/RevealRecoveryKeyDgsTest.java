@@ -35,7 +35,8 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(
         classes = RevealRecoveryKeyDgsTest.RecoveryKeyGraphQlApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls")
+        properties = {"dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls",
+                "openframe.fe-feature-flag.windows-mdm-profiles=true"})
 class RevealRecoveryKeyDgsTest {
 
     private static final String MACHINE_ID = "machine-1";
@@ -58,7 +59,7 @@ class RevealRecoveryKeyDgsTest {
         // setup
         signIn("ADMIN");
         Instant storedAt = Instant.parse("2026-10-14T10:20:00Z");
-        when(recoveryKeyService.revealRecoveryKey(MACHINE_ID))
+        when(recoveryKeyService.revealRecoveryKey(MACHINE_ID, "user-1"))
                 .thenReturn(RecoveryKey.builder().machineId(MACHINE_ID).key(KEY).keyProtectorId(KEY_ID).drive("C:")
                         .storedAt(storedAt).build());
 

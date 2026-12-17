@@ -3,6 +3,7 @@ package com.openframe.data.config;
 import com.openframe.data.document.access.Role;
 import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import org.assertj.core.groups.Tuple;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,22 @@ class MongoIndexConfigTest {
     }
 
     @Test
+    void initIndexes_osUpdateStability_ttlIndexOnTheWindowCloseWithTheRetentionOfTheDocument() {
+        // setup
+        Document expectedKeys = new Document("closesAt", 1);
+        Document expectedOptions = new Document("name", "os_update_stabilities_ttl")
+                .append("expireAfterSeconds", OsUpdateStability.RETENTION.toSeconds());
+
+        // execution
+        mongoIndexConfig.initIndexes();
+
+        // verifications
+        verify(mongoTemplate.indexOps(OsUpdateStability.class)).createIndex(indexCaptor.capture());
+        assertThat(indexCaptor.getValue().getIndexKeys()).isEqualTo(expectedKeys);
+        assertThat(indexCaptor.getValue().getIndexOptions()).isEqualTo(expectedOptions);
+    }
+
+    @Test
     void initIndexes_agentTokenKeys_oneActiveKeyPerTenantAndKeyIdsUniquePerTenant() {
         // setup
         Document activeOnly = new Document("active", true);
@@ -84,11 +101,7 @@ class MongoIndexConfigTest {
     @Test
     void initIndexes_agentTokenKeys_sameIndexesAsTheDocumentDeclares() {
         // setup
-        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
-        MongoMappingContext mappingContext = new MongoMappingContext();
-        mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
-        MongoPersistentEntityIndexResolver declaredIndexes = new MongoPersistentEntityIndexResolver(mappingContext);
-        Iterable<? extends IndexDefinition> declared = declaredIndexes.resolveIndexFor(AgentTokenKey.class);
+        Iterable<? extends IndexDefinition> declared = declaredIndexesOf(AgentTokenKey.class);
 
         // execution
         mongoIndexConfig.initIndexes();
@@ -103,11 +116,7 @@ class MongoIndexConfigTest {
     @Test
     void initIndexes_roles_sameIndexesAsTheDocumentDeclares() {
         // setup
-        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
-        MongoMappingContext mappingContext = new MongoMappingContext();
-        mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
-        MongoPersistentEntityIndexResolver declaredIndexes = new MongoPersistentEntityIndexResolver(mappingContext);
-        Iterable<? extends IndexDefinition> declared = declaredIndexes.resolveIndexFor(Role.class);
+        Iterable<? extends IndexDefinition> declared = declaredIndexesOf(Role.class);
 
         // execution
         mongoIndexConfig.initIndexes();
@@ -151,6 +160,14 @@ class MongoIndexConfigTest {
         IndexInfo index = mock(IndexInfo.class);
         when(index.getName()).thenReturn(name);
         return index;
+    }
+
+    /** The indexes the document's annotations declare, as Spring Data would create them. */
+    private static Iterable<? extends IndexDefinition> declaredIndexesOf(Class<?> document) {
+        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
+        MongoMappingContext mappingContext = new MongoMappingContext();
+        mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
+        return new MongoPersistentEntityIndexResolver(mappingContext).resolveIndexFor(document);
     }
 
     private static List<Tuple> keysAndOptionsOf(Iterable<? extends IndexDefinition> indexes) {

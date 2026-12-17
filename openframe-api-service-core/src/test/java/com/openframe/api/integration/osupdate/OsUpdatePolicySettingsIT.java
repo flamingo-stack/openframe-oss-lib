@@ -376,20 +376,23 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void policyCreatedWithAllAssignableDevicesOfAnMdmState_refusedAsTheAssignableDevicesListRefusesThatFilter() {
+    void policyCreatedWithAllAssignableDevicesOfAnMdmState_onlyThePcsInThatStateJoinIt() {
         // setup
+        mongoTemplate.getCollection(MACHINES).updateOne(Filters.eq("machineId", THIRD_MACHINE_ID),
+                new Document("$set", new Document("lock.state", "LOCKED")));
         Map<String, Object> filter = Map.of("mdmStatuses", List.of("LOCKED"));
-        Map<String, Object> allAssignableDevices = Map.of("filter", filter);
-        Map<String, Object> input = input("Servers", FIRST_MACHINE_ID);
+        Map<String, Object> allAssignableDevices = Map.of("filter", filter, "search", OWN_MACHINES);
+        Map<String, Object> input = input("Kiosks");
 
         // execution
         ExecutionResult created = queryExecutor.execute(
                 CREATE, Map.of("input", input, "allAssignableDevices", allAssignableDevices));
 
         // verifications
-        assertError(created, "VALIDATION_ERROR",
-                "Filtering devices by MDM or disk encryption state is not available yet");
-        assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
+        assertThat(created.getErrors()).isEmpty();
+        Map<String, Object> createdPolicy = policy(created, "createOsUpdatePolicy");
+        assertThat(createdPolicy.get("machineIds")).asInstanceOf(InstanceOfAssertFactories.LIST)
+                .containsExactly(THIRD_MACHINE_ID);
     }
 
     @Test

@@ -21,7 +21,7 @@ import java.util.Set;
  */
 @Getter
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-public class AccessAuthentication extends AbstractAuthenticationToken {
+public class AccessAuthentication extends AbstractAuthenticationToken implements HasAccess {
 
     @Serial
     private static final long serialVersionUID = 1L;

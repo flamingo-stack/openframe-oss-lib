@@ -20,6 +20,7 @@ import static com.openframe.api.dto.SSODomainVerificationStatus.PENDING;
 import static com.openframe.api.dto.SSODomainVerificationStatus.VERIFIED;
 import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_NOT_LISTED;
 import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFICATION_DISABLED;
+import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFIED_ELSEWHERE;
 import static com.openframe.api.exception.SsoDomainErrorCode.NO_VERIFIED_DOMAIN;
 import static com.openframe.api.exception.SsoDomainErrorCode.TXT_RECORD_NOT_FOUND;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -210,14 +210,24 @@ class SSODomainVerificationServiceTest {
     }
 
     @Test
-    @DisplayName("verify: a domain another tenant holds is refused before DNS is asked")
+    @DisplayName("verify: with the record found, a domain another organization holds is refused and nothing is saved")
     void verify_domainHeldElsewhere_refused() {
         givenStored(withPending(config("acme.com"), "acme.com", "token-1"));
-        doThrow(new IllegalArgumentException("taken")).when(domainValidation).validateExists(List.of("acme.com"));
+        when(lookup.txtRecords(RECORD)).thenReturn(List.of("token-1"));
+        when(domainValidation.isHeldElsewhere(List.of("acme.com"))).thenReturn(true);
 
-        assertThatThrownBy(() -> service.verify("google", "acme.com")).isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(lookup);
+        assertRefusedWith(() -> service.verify("google", "acme.com"), DOMAIN_VERIFIED_ELSEWHERE);
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("verify: without the record, the answer does not depend on whether the domain is held elsewhere")
+    void verify_recordMissing_doesNotAskWhetherHeldElsewhere() {
+        givenStored(withPending(config("acme.com"), "acme.com", "token-1"));
+        when(lookup.txtRecords(RECORD)).thenReturn(List.of());
+
+        assertRefusedWith(() -> service.verify("google", "acme.com"), TXT_RECORD_NOT_FOUND);
+        verifyNoInteractions(domainValidation);
     }
 
     @Test
