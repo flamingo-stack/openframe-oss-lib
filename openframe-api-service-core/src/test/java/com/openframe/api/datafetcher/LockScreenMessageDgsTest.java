@@ -39,7 +39,8 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(
         classes = LockScreenMessageDgsTest.LockScreenMessageGraphQlApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls")
+        properties = {"dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls",
+                "openframe.fe-feature-flag.windows-mdm-profiles=true"})
 class LockScreenMessageDgsTest {
 
     private static final String ORGANIZATION_ID = "org-northwind";
