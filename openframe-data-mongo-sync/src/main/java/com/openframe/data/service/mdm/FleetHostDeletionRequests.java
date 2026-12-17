@@ -26,12 +26,14 @@ public class FleetHostDeletionRequests {
         if (machine.getOsType() != OsType.WINDOWS || machine.getTenantId() == null) {
             return;
         }
-        String machineId = machine.getMachineId();
-        fleetHostIdOf(machineId).ifPresent(hostId -> {
-            deletions.request(machine.getTenantId(), machineId, machine.getEnrollmentId(), hostId, Instant.now());
-            log.info("Fleet host {} of deleted machineId={} tenantId={} is queued for deletion", hostId, machineId,
-                    machine.getTenantId());
-        });
+        fleetHostIdOf(machine.getMachineId()).ifPresent(hostId -> queue(machine, hostId));
+    }
+
+    private void queue(Machine machine, long hostId) {
+        deletions.request(machine.getTenantId(), machine.getMachineId(), machine.getEnrollmentId(), hostId,
+                Instant.now());
+        log.info("Fleet host {} of deleted machineId={} tenantId={} is queued for deletion", hostId,
+                machine.getMachineId(), machine.getTenantId());
     }
 
     private Optional<Long> fleetHostIdOf(String machineId) {

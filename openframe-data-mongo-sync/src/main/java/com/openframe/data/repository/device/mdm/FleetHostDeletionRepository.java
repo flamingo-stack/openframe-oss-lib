@@ -57,6 +57,11 @@ public class FleetHostDeletionRepository {
         mongoTemplate.updateFirst(query, update, FleetHostDeletion.class);
     }
 
+    public void waitUntil(FleetHostDeletion deletion, Instant nextAttemptAt) {
+        Query query = Query.query(Criteria.where(ID).is(deletion.getId()).and(TENANT_ID).is(deletion.getTenantId()));
+        mongoTemplate.updateFirst(query, new Update().set(NEXT_ATTEMPT_AT, nextAttemptAt), FleetHostDeletion.class);
+    }
+
     public void remove(FleetHostDeletion deletion) {
         Query query = Query.query(Criteria.where(ID).is(deletion.getId())
                 .and(TENANT_ID).is(deletion.getTenantId())

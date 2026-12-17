@@ -97,7 +97,8 @@ public class FleetHostDeletionService {
         if (host != null && seenSince(host, now.minus(delay))) {
             log.info("Fleet host {} of deleted machine {} still checks in; deletion waits", hostId,
                     deletion.getMachineId());
-            postpone(deletion, now, "still_seen");
+            deletions.waitUntil(deletion, now.plus(retryAfter));
+            count("still_seen");
             return;
         }
         boolean deleted = host != null && fleet.deleteHost(hostId);

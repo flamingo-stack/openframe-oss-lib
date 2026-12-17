@@ -122,9 +122,58 @@ class FleetHostDeletionServiceTest {
         // verifications
         verify(fleet, never()).deleteHost(anyLong());
         ArgumentCaptor<Instant> nextAttempt = ArgumentCaptor.forClass(Instant.class);
-        verify(deletions).retryAt(eq(deletion), nextAttempt.capture());
+        verify(deletions).waitUntil(eq(deletion), nextAttempt.capture());
         assertThat(nextAttempt.getValue()).isCloseTo(Instant.now().plus(RETRY_AFTER), within(Duration.ofSeconds(5)));
+        verify(deletions, never()).retryAt(any(), any());
         verify(deletions, never()).remove(any());
+        assertThat(counted("still_seen")).isEqualTo(1.0);
+    }
+
+    @Test
+    void deleteDueHosts_hostStillChecksInAfterTheLastFailure_keepsWaitingInsteadOfGivingUp() {
+        // setup
+        FleetHostDeletion deletion = givenDue(MAX_ATTEMPTS - 1);
+        givenMachine(DeviceStatus.DELETED, ENROLLMENT_ID);
+        when(fleet.getHostById(HOST_ID)).thenReturn(hostSeen(Instant.now().minus(Duration.ofMinutes(1))));
+
+        // execution
+        service.deleteDueHosts(fleetTool());
+
+        // verifications
+        verify(deletions).waitUntil(eq(deletion), any());
+        verify(deletions, never()).remove(any());
+        assertThat(counted("abandoned")).isZero();
+    }
+
+    @Test
+    void deleteDueHosts_hostNeverSeen_deletesIt() {
+        // setup
+        givenDue(0);
+        givenMachine(DeviceStatus.DELETED, ENROLLMENT_ID);
+        when(fleet.getHostById(HOST_ID)).thenReturn(hostSeenAt(""));
+        when(fleet.deleteHost(HOST_ID)).thenReturn(true);
+
+        // execution
+        service.deleteDueHosts(fleetTool());
+
+        // verifications
+        verify(fleet).deleteHost(HOST_ID);
+        assertThat(counted("deleted")).isEqualTo(1.0);
+    }
+
+    @Test
+    void deleteDueHosts_unreadableSeenTime_waitsAsIfTheHostStillChecksIn() {
+        // setup
+        FleetHostDeletion deletion = givenDue(0);
+        givenMachine(DeviceStatus.DELETED, ENROLLMENT_ID);
+        when(fleet.getHostById(HOST_ID)).thenReturn(hostSeenAt("yesterday"));
+
+        // execution
+        service.deleteDueHosts(fleetTool());
+
+        // verifications
+        verify(fleet, never()).deleteHost(anyLong());
+        verify(deletions).waitUntil(eq(deletion), any());
     }
 
     @Test
@@ -268,8 +317,12 @@ class FleetHostDeletionServiceTest {
     }
 
     private static Host hostSeen(Instant seenAt) {
+        return hostSeenAt(seenAt == null ? null : seenAt.toString());
+    }
+
+    private static Host hostSeenAt(String seenTime) {
         Host host = new Host();
-        ReflectionTestUtils.setField(host, "seenTime", seenAt == null ? null : seenAt.toString());
+        ReflectionTestUtils.setField(host, "seenTime", seenTime);
         return host;
     }
 
