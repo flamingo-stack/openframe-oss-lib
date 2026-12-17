@@ -1,6 +1,7 @@
 package com.openframe.api.controller;
 
 import static org.mockito.Mockito.mock;
+import com.openframe.api.dto.me.MeView;
 import com.openframe.api.service.access.MeAccessService;
 import com.openframe.api.service.tenant.SuperUserResolver;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -8,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,7 +37,6 @@ class MeControllerTest {
         assertThat(new MeController(new SuperUserResolver(SUPER_TENANT_ID), mock(MeAccessService.class)).getCurrentUser(null).getStatusCode().value()).isEqualTo(401);
     }
 
-    @SuppressWarnings("unchecked")
     private static boolean isSuperUser(MeController controller, String tenantId) {
         AuthPrincipal principal = AuthPrincipal.builder()
                 .id("user-1")
@@ -47,7 +46,6 @@ class MeControllerTest {
                 .build();
 
         ResponseEntity<?> response = controller.getCurrentUser(principal);
-        Map<String, Object> user = (Map<String, Object>) ((Map<String, Object>) response.getBody()).get("user");
-        return (boolean) user.get("isSuperUser");
+        return ((MeView) response.getBody()).user().isSuperUser();
     }
 }

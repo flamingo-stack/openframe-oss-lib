@@ -1,5 +1,8 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.dto.me.MeAccessView;
+import com.openframe.api.dto.me.MeUserView;
+import com.openframe.api.dto.me.MeView;
 import com.openframe.api.service.access.MeAccessService;
 import com.openframe.api.service.tenant.SuperUserResolver;
 import com.openframe.security.access.AccessExempt;
@@ -12,7 +15,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -41,17 +43,10 @@ public class MeController {
 
         log.debug("Getting current user info for: {}", principal.getId());
 
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("authenticated", true);
-        body.put("user", Map.of(
-                "id", principal.getId(),
-                "email", principal.getEmail(),
-                "displayName", principal.getDisplayName(),
-                "roles", principal.getRoles(),
-                "tenantId", principal.getTenantId(),
-                "isSuperUser", superUserResolver.isSuperUser(principal)
-        ));
-        body.putAll(meAccessService.describe(SecurityContextHolder.getContext().getAuthentication(), principal));
-        return ResponseEntity.ok(body);
+        MeUserView user = new MeUserView(principal.getId(), principal.getEmail(), principal.getDisplayName(),
+                principal.getRoles(), principal.getTenantId(), superUserResolver.isSuperUser(principal));
+        MeAccessView access = meAccessService.describe(SecurityContextHolder.getContext().getAuthentication(),
+                principal);
+        return ResponseEntity.ok(new MeView(true, user, access));
     }
 }

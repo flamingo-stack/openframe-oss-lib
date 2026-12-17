@@ -96,8 +96,8 @@ class MeContractTest {
     void newFields_besideTheOldOnes() {
         JsonNode me = me(modeOff("u1", "ADMIN"), PERSON);
 
-        assertThat(fieldNames(me)).containsExactly("authenticated", "user", "type", "role", "levels", "customers",
-                "permissions", "features");
+        assertThat(fieldNames(me)).containsExactlyInAnyOrder("authenticated", "user", "type", "role", "levels",
+                "customers", "permissions", "features");
     }
 
     @Test

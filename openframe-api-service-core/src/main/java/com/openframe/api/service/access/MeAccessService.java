@@ -1,7 +1,10 @@
 package com.openframe.api.service.access;
 
 import com.openframe.api.dto.access.CustomersView;
-import com.openframe.api.dto.access.RoleView;
+import com.openframe.api.dto.access.AreaLevel;
+import com.openframe.api.dto.me.MeAccessView;
+import com.openframe.api.dto.me.MeFeaturesView;
+import com.openframe.api.dto.me.MeRoleView;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.security.CallerAccess;
 import com.openframe.security.access.Access;
@@ -21,11 +24,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -51,20 +51,17 @@ public class MeAccessService {
     private final CustomerScopeService customerScopeService;
     private final GraphQLAccessMapper accessMapper;
 
-    /**
-     * The access fields of {@code /me}: {@code type}, {@code role}, {@code levels}, {@code customers},
-     * {@code permissions} and {@code features}. Null values are kept, so every key is always present.
-     */
-    public Map<String, Object> describe(Authentication authentication, AuthPrincipal principal) {
+    /** The access fields of {@code /me}, from the request's authentication. */
+    public MeAccessView describe(Authentication authentication, AuthPrincipal principal) {
         Optional<Access> access = CallerAccess.of(authentication);
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("type", access.map(Access::type).orElseGet(() -> typeOf(principal)).name());
-        fields.put("role", access.flatMap(MeAccessService::roleIdOf).map(this::roleOf).orElse(null));
-        fields.put("levels", access.map(MeAccessService::levelsOf).orElseGet(List::of));
-        fields.put("customers", customersOf(access.map(Access::scope).orElseGet(() -> CustomerScope.of(Set.of()))));
-        fields.put("permissions", access.map(MeAccessService::permissionsOf).orElseGet(List::of));
-        fields.put("features", Map.of("roles", rolesFeature.isEnabled()));
-        return fields;
+        String type = access.map(Access::type).orElseGet(() -> typeOf(principal)).name();
+        MeRoleView role = access.flatMap(MeAccessService::roleIdOf).flatMap(this::roleOf).orElse(null);
+        List<AreaLevel> levels = access.map(MeAccessService::levelsOf).orElseGet(List::of);
+        CustomerScope scope = access.map(Access::scope).orElseGet(() -> CustomerScope.of(Set.of()));
+        CustomersView customers = accessMapper.toCustomers(scope, customerScopeService.customersOf(scope));
+        List<String> permissions = access.map(MeAccessService::permissionsOf).orElseGet(List::of);
+        return new MeAccessView(type, role, levels, customers, permissions,
+                new MeFeaturesView(rolesFeature.isEnabled()));
     }
 
     /** A token without an access the backend can read: a device, or a person with no role. */
@@ -76,35 +73,15 @@ public class MeAccessService {
         return access instanceof Access.WithRole withRole ? Optional.of(withRole.roleId()) : Optional.empty();
     }
 
-    /** {@code {id, name, builtIn}}; null for a role that no longer exists (the person can do nothing). */
-    private Map<String, Object> roleOf(String roleId) {
-        RoleView role = roleService.describeRoles(List.of(roleId)).get(roleId);
-        if (role == null) {
-            return null;
-        }
-        Map<String, Object> view = new LinkedHashMap<>();
-        view.put("id", role.id());
-        view.put("name", role.name());
-        view.put("builtIn", BuiltInRole.byId(role.id()).isPresent());
-        return view;
+    /** The role shown; empty for a role that no longer exists (the person can do nothing). */
+    private Optional<MeRoleView> roleOf(String roleId) {
+        return Optional.ofNullable(roleService.describeRoles(List.of(roleId)).get(roleId))
+                .map(role -> new MeRoleView(role.id(), role.name(), BuiltInRole.byId(role.id()).isPresent()));
     }
 
     /** Every area with its level, None included, in catalogue order. */
-    private static List<Map<String, String>> levelsOf(Access access) {
-        List<Map<String, String>> levels = new ArrayList<>();
-        for (Area area : Area.values()) {
-            levels.add(Map.of("area", area.name(), "level", access.levels().level(area).name()));
-        }
-        return levels;
-    }
-
-    /** {@code {all, items: [{id, name}]}}; ids are the customers' global ids, as GraphQL gives them. */
-    private Map<String, Object> customersOf(CustomerScope scope) {
-        CustomersView view = accessMapper.toCustomers(scope, customerScopeService.customersOf(scope));
-        List<Map<String, String>> items = view.items().stream()
-                .map(customer -> Map.of("id", customer.id(), "name", customer.name()))
-                .toList();
-        return Map.of("all", view.all(), "items", items);
+    private static List<AreaLevel> levelsOf(Access access) {
+        return AccessCatalogue.everyArea(access.levels());
     }
 
     /** The catalogue permissions the access holds, Manage including View, in catalogue order. */
