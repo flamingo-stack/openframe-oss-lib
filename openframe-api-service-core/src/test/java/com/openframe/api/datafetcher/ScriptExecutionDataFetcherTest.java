@@ -209,12 +209,11 @@ class ScriptExecutionDataFetcherTest {
                 .thenReturn(filters);
 
         // execution
-        dataFetcher.scheduleExecutionFilters(rawScheduleId, filter, "disk");
+        ScriptExecutionFilters result = dataFetcher.scheduleExecutionFilters(rawScheduleId, filter, "disk");
 
         // verifications
-        verify(scriptExecutionFilterService).getExecutionFilters(eq(ExecutionOwnerScope.forSchedule(rawScheduleId)),
-                filterCaptor.capture(), eq("disk"));
-        assertThat(filterCaptor.getValue().getExecutionIds()).containsExactly("run-a");
+        assertThat(result).isSameAs(filters);
+        assertThat(filter.getExecutionIds()).containsExactly("run-a");
     }
 
     @Test

@@ -25,10 +25,12 @@ import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationResults;
 import org.springframework.data.mongodb.core.query.Query;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -96,7 +98,31 @@ class CustomScriptExecutionRepositoryImplExecutionIdsTest {
         verify(mongoTemplate).find(queryCaptor.capture(), eq(ScriptExecution.class));
         Document queryObject = queryCaptor.getValue().getQueryObject();
         assertThat(conjunctClause(queryObject, "executionId")).isEqualTo(RUN_CLAUSE);
-        assertThat(conjunctClause(queryObject, "$or")).isNotNull();
+        assertThat(searchFields(conjunctClause(queryObject, "$or")))
+                .containsExactly("executionId", "machineId", "stdout", "stderr");
+    }
+
+    @Test
+    void findPage_executionIdsAndDispatchedRangeAndInitiators_allApply() {
+        // setup
+        Instant from = Instant.parse("2026-12-01T00:00:00Z");
+        Instant to = Instant.parse("2026-12-02T00:00:00Z");
+        ScriptExecutionQueryFilter filter = ScriptExecutionQueryFilter.builder()
+                .executionIds(List.of(RUN_A, RUN_B))
+                .initiatedByIds(List.of("user-1"))
+                .dispatchedAtFrom(from)
+                .dispatchedAtTo(to)
+                .build();
+
+        // execution
+        repository.findPage(TENANT_ID, OWNER, filter, SORT_FIELD, Sort.Direction.DESC, null, false, 20, null);
+
+        // verifications
+        verify(mongoTemplate).find(queryCaptor.capture(), eq(ScriptExecution.class));
+        Document queryObject = queryCaptor.getValue().getQueryObject();
+        assertThat(conjunctClause(queryObject, "executionId")).isEqualTo(RUN_CLAUSE);
+        assertThat(conjunctClause(queryObject, "initiatedBy")).isEqualTo(new Document("$in", List.of("user-1")));
+        assertThat(conjunctClause(queryObject, "dispatchedAt")).isEqualTo(new Document("$gte", from).append("$lte", to));
     }
 
     @Test
@@ -129,13 +155,14 @@ class CustomScriptExecutionRepositoryImplExecutionIdsTest {
                 .initiatedByIds(List.of("user-1"))
                 .machineIds(List.of("machine-1"))
                 .build();
-        when(mongoTemplate.aggregate(aggregationCaptor.capture(), eq(ScriptExecution.class), eq(Document.class)))
+        when(mongoTemplate.aggregate(any(Aggregation.class), eq(ScriptExecution.class), eq(Document.class)))
                 .thenReturn(new AggregationResults<>(List.of(), new Document()));
 
         // execution
         repository.facet(TENANT_ID, OWNER, filter, null, facet);
 
         // verifications
+        verify(mongoTemplate).aggregate(aggregationCaptor.capture(), eq(ScriptExecution.class), eq(Document.class));
         assertThat(matchStage(aggregationCaptor.getValue())).containsEntry("executionId", RUN_CLAUSE);
     }
 
@@ -155,6 +182,25 @@ class CustomScriptExecutionRepositoryImplExecutionIdsTest {
         assertThat(queryCaptor.getValue().getQueryObject())
                 .containsEntry("executionId", RUN_CLAUSE)
                 .containsEntry("_id", new Document(cursorOperator, new ObjectId(CURSOR)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void findPage_executionIdsWithCompoundCursor_keptInBothDirections(boolean backward) {
+        // setup
+        ScriptExecutionQueryFilter filter = ScriptExecutionQueryFilter.builder()
+                .executionIds(List.of(RUN_A, RUN_B))
+                .build();
+        String cursor = "1796000000000|" + CURSOR;
+
+        // execution
+        repository.findPage(TENANT_ID, OWNER, filter, "dispatchedAt", Sort.Direction.DESC, cursor, backward, 20, null);
+
+        // verifications
+        verify(mongoTemplate).find(queryCaptor.capture(), eq(ScriptExecution.class));
+        Document queryObject = queryCaptor.getValue().getQueryObject();
+        assertThat(conjunctClause(queryObject, "executionId")).isEqualTo(RUN_CLAUSE);
+        assertThat(conjunctClause(queryObject, "$or")).isNotNull();
     }
 
     @ParameterizedTest
@@ -187,6 +233,13 @@ class CustomScriptExecutionRepositoryImplExecutionIdsTest {
                 .map(stage -> stage.get("$match", Document.class))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private static List<String> searchFields(Object disjunction) {
+        return ((List<?>) disjunction).stream()
+                .map(Document.class::cast)
+                .map(clause -> clause.keySet().iterator().next())
+                .toList();
     }
 
     private static Object conjunctClause(Document node, String key) {

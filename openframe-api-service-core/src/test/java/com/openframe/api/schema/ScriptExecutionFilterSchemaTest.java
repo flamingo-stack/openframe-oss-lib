@@ -25,10 +25,11 @@ class ScriptExecutionFilterSchemaTest {
 
     @Test
     void scriptExecutionFilterInput_declaresExecutionIdsAsOptionalStringList() {
+        // setup
+        String typeName = "ScriptExecutionFilterInput";
+
         // execution
-        InputObjectTypeDefinition input = registry
-                .getType("ScriptExecutionFilterInput", InputObjectTypeDefinition.class)
-                .orElseThrow();
+        InputObjectTypeDefinition input = registry.getType(typeName, InputObjectTypeDefinition.class).orElseThrow();
 
         // verifications
         assertThat(input.getInputValueDefinitions())
