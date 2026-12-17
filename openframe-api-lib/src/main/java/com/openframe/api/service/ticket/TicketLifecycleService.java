@@ -102,6 +102,7 @@ public class TicketLifecycleService {
         stampResolverIfResolved(context.ticket(), target, principal);
         if (reopening) {
             clearResolutionTrace(context.ticket());
+            retakeDedupKey(context.ticket());
         }
         ticketRepository.save(context.ticket());
         String transitionReason = hasText(input.getReopenReason()) ? input.getReopenReason() : input.getReason();
@@ -115,6 +116,15 @@ public class TicketLifecycleService {
                 context.ticket().getId(), context.currentStatus().getKind(), target.getKind(),
                 principal.getDisplayName());
         return context.ticket();
+    }
+
+    // A reopened alert ticket takes its key back, unless another open ticket holds it by now.
+    private void retakeDedupKey(Ticket ticket) {
+        String dedupKey = ticket.getDedupKey();
+        if (dedupKey != null) {
+            boolean heldElsewhere = ticketRepository.isDedupKeyHeldByAnotherOpenTicket(dedupKey, ticket.getId());
+            ticket.setDedupKeyActive(!heldElsewhere);
+        }
     }
 
     /**

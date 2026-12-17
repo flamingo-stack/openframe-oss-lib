@@ -65,7 +65,6 @@ class OpenApiConfigTest {
         Info info = config.openAPI().getInfo();
 
         // verifications
-        assertEquals("1.7.0", info.getVersion());
         assertTrue(info.getDescription().contains("**1.7.0**"));
         assertTrue(info.getDescription().contains("`requesterId`"));
     }
@@ -289,5 +288,25 @@ class OpenApiConfigTest {
 
         assertTrue(info.getDescription().contains("**1.6.0**"), "changelog has no 1.6.0 entry");
         assertTrue(info.getDescription().contains("updatedFrom"), "changelog does not name the updatedFrom filter");
+    }
+
+    @Test
+    void openApi_version_1_8_0_announcesTheAlertDedupKey() {
+        Info info = config.openAPI().getInfo();
+
+        assertEquals("1.8.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.8.0**"), "changelog has no 1.8.0 entry");
+        assertTrue(info.getDescription().contains("dedupKey"), "changelog does not name the dedupKey field");
+    }
+
+    @Test
+    void dedupKeyFieldRecommendsAToolPrefix() throws Exception {
+        io.swagger.v3.oas.annotations.media.Schema schema = com.openframe.external.dto.ticket.CreateTicketRequest.class
+                .getDeclaredField("dedupKey")
+                .getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class);
+
+        assertNotNull(schema);
+        assertTrue(schema.description().contains("prefix"), "dedupKey does not recommend a tool prefix");
+        assertTrue(schema.description().contains("open"), "dedupKey does not explain repeats on the open ticket");
     }
 }

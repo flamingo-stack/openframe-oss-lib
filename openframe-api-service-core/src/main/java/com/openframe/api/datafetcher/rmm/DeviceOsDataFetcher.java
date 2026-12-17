@@ -5,6 +5,7 @@ import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.DeviceOsProductTypeDataLoader;
 import com.openframe.api.dataloader.DeviceOsUpdateStabilityKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
@@ -20,6 +21,8 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -56,6 +59,14 @@ public class DeviceOsDataFetcher {
     public Boolean supportEnded(DgsDataFetchingEnvironment dfe) {
         DeviceOsStateResponse deviceOsStateResponse = dfe.getSource();
         return deviceOsStateService.findSupportEnded(deviceOsStateResponse);
+    }
+
+    @DgsData(parentType = "Machine", field = "osProductType")
+    public CompletableFuture<OsProductType> osProductType(DgsDataFetchingEnvironment dfe) {
+        Machine machine = dfe.getSource();
+        DataLoader<String, OsProductType> deviceOsProductTypeDataLoader =
+                dfe.getDataLoader(DeviceOsProductTypeDataLoader.NAME);
+        return deviceOsProductTypeDataLoader.load(machine.getMachineId());
     }
 
     @DgsQuery
