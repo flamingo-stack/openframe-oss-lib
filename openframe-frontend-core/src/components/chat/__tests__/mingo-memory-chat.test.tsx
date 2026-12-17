@@ -322,6 +322,63 @@ describe('standing approvals', () => {
   });
 });
 
+describe('Forget approval after execution', () => {
+  const entries = [
+    { factId: 'fact-1', revisionId: 'revision-1', suggested: true },
+    { factId: 'fact-2', revisionId: 'revision-2', suggested: true },
+  ];
+  const result = JSON.stringify({ forgottenCount: 1, text: 'The approved memory entry was forgotten.' });
+  const parts = [
+    {
+      type: 'APPROVAL_REQUEST',
+      approvalRequestId: 'request-1',
+      approvalType: 'ADMIN',
+      toolCalls: [
+        {
+          toolExecutionRequestId: 'call-1',
+          toolName: 'forgetConversationMemory',
+          requiresApproval: true,
+          toolCallArguments: { entries },
+        },
+      ],
+    },
+    { type: 'APPROVAL_RESULT', approvalRequestId: 'request-1', approved: true },
+    {
+      type: 'EXECUTING_TOOL',
+      toolExecutionRequestId: 'call-1',
+      toolFunction: 'forgetConversationMemory',
+      parameters: { entries: '[{factId=fact-1, revisionId=revision-1}, {factId=fact-2, revisionId=revision-2}]' },
+    },
+    {
+      type: 'EXECUTED_TOOL',
+      toolExecutionRequestId: 'call-1',
+      toolFunction: 'forgetConversationMemory',
+      success: true,
+      result,
+    },
+  ];
+
+  it.each([
+    { path: 'live stream', messages: () => liveThread(parts) },
+    {
+      path: 'reloaded history',
+      messages: () =>
+        processHistoricalMessages([
+          {
+            id: 'm-1',
+            createdAt: '2026-12-17T20:23:25.000Z',
+            owner: { type: 'ASSISTANT' },
+            parts,
+          } as HistoricalMessage,
+        ]).messages,
+    },
+  ])('preserves both proposed entries and the actual result in the $path', ({ messages }) => {
+    const view = approvalBatchViewOf(messages().flatMap(message => message.parts.filter(isToolPart)));
+    expect(view.data.toolCalls[0]?.toolCallArguments).toEqual({ entries });
+    expect(view.data.executions?.['call-1']).toMatchObject({ status: 'done', success: true, result });
+  });
+});
+
 describe("the host's words for a tool call", () => {
   const toolCall = {
     handles: (toolName: string) => toolName === 'rememberConversationMemoryRule',
