@@ -42,7 +42,6 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BinaryOperator;
@@ -65,6 +64,10 @@ public class OsUpdateOnDeviceService {
 
     private static final Set<OsUpdateOnDeviceStatus> INSTALLED_STATUSES =
             EnumSet.of(OsUpdateOnDeviceStatus.RESTART_PENDING, OsUpdateOnDeviceStatus.INSTALLED);
+
+    // FAILED with one of these codes: the agent refused the update before Windows tried it, nothing failed.
+    private static final Set<String> REFUSAL_ERROR_CODES = Set.of("NOT_OFFERED", "HIDDEN");
+    private static final String EXCLUSION_ERROR_CODE_PREFIX = "EXCLUDED_";
 
     private static final int PAGE_SIZE = 500;
     private static final Limit PAGE_LIMIT = Limit.of(PAGE_SIZE);
@@ -214,7 +217,9 @@ public class OsUpdateOnDeviceService {
     public void applyInstallResult(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage,
                                    Instant receivedAt) {
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
-        if (outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED) {
+        boolean didNotStart = outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED
+                || isRefusal(osUpdateInstallResultMessage);
+        if (didNotStart) {
             closeNotStarted(machineId, osUpdateInstallResultMessage, receivedAt);
             return;
         }
@@ -227,6 +232,13 @@ public class OsUpdateOnDeviceService {
                 osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
                 () -> log.debug("OS update install result: no row of the command requestId={} machineId={} "
                         + "identifier={}", requestId, machineId, identifier));
+    }
+
+    private static boolean isRefusal(OsUpdateInstallResultMessage osUpdateInstallResultMessage) {
+        String errorCode = osUpdateInstallResultMessage.getErrorCode();
+        boolean failed = osUpdateInstallResultMessage.getOutcome() == OsUpdateInstallResultMessage.Outcome.FAILED;
+        return failed && errorCode != null
+                && (REFUSAL_ERROR_CODES.contains(errorCode) || errorCode.startsWith(EXCLUSION_ERROR_CODE_PREFIX));
     }
 
     private static boolean isOfCommand(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
@@ -666,6 +678,8 @@ public class OsUpdateOnDeviceService {
         String lastInstallErrorCode = statusKept
                 ? storedOsUpdateOnDevice.getLastInstallErrorCode()
                 : toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+        Instant keptOrReportedFailedAt =
+                statusKept ? storedOsUpdateOnDevice.getLastInstallFailedAt() : lastInstallFailedAt;
         String installRequestId = statusKept ? storedOsUpdateOnDevice.getInstallRequestId() : null;
         Instant installingSince = statusKept ? storedOsUpdateOnDevice.getInstallingSince() : null;
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
@@ -681,7 +695,7 @@ public class OsUpdateOnDeviceService {
                 .status(status)
                 .pendingSince(pendingSince)
                 .installedAt(installedAt)
-                .lastInstallFailedAt(lastInstallFailedAt)
+                .lastInstallFailedAt(keptOrReportedFailedAt)
                 .lastInstallErrorCode(lastInstallErrorCode)
                 .installRequestId(installRequestId)
                 .installingSince(installingSince)
@@ -690,21 +704,24 @@ public class OsUpdateOnDeviceService {
     }
 
     // WARNING: a report keeps the status the backend set while it shows nothing new of the update: INSTALLING until
-    // the outcome of the command, FAILED with DEVICE_CLOCK_WRONG until Windows installs the update or fails it.
+    // the outcome of the command, FAILED (by an install result or DEVICE_CLOCK_WRONG) until Windows installs the
+    // update or fails it later. Windows may know nothing of a failure the agent reported: back to NOT_INSTALLED,
+    // the update would never be told as recovered.
     private static boolean isStatusKept(OsUpdateOnDevice storedOsUpdateOnDevice,
                                         OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
         boolean setByTheBackend = storedOsUpdateOnDevice != null
                 && (storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING
-                || isClockWrong(storedOsUpdateOnDevice));
+                || storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.FAILED);
         return setByTheBackend && isUnchangedSince(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
     }
 
-    // The report shows the update as the stored row knew it before any install command: still waiting, with the
-    // same last failed install or none.
+    // The report shows the update still waiting, with no failed install later than the stored one.
     private static boolean isUnchangedSince(OsUpdateOnDevice storedOsUpdateOnDevice,
                                             OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
-        return INSTALLABLE_STATUSES.contains(reportedStatus)
-                && Objects.equals(lastInstallFailedAt, storedOsUpdateOnDevice.getLastInstallFailedAt());
+        Instant storedLastInstallFailedAt = storedOsUpdateOnDevice.getLastInstallFailedAt();
+        boolean failedLater = lastInstallFailedAt != null
+                && (storedLastInstallFailedAt == null || lastInstallFailedAt.isAfter(storedLastInstallFailedAt));
+        return INSTALLABLE_STATUSES.contains(reportedStatus) && !failedLater;
     }
 
     // WARNING: a report may carry a shorter history than the one before: without a later successful install or

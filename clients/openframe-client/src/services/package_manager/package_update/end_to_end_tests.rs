@@ -1,3 +1,4 @@
+use crate::services::os_updates::update::WindowsInstalls;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -22,6 +23,7 @@ use crate::models::{
 };
 use crate::platform::process_snapshot::RunningProcess;
 use crate::platform::DirectoryManager;
+use crate::services::agent_work::AgentWork;
 use crate::services::delivery_results::DeliveryResults;
 use crate::services::execution_service::ExecutionService;
 use crate::services::nats_connection_manager::NatsConnectionManager;
@@ -313,10 +315,14 @@ impl Bench {
         );
         let package_upgrades = InProgress::default();
         let gate = RestartGate::new(
-            ToolOps::default().busy_tools(),
-            ExecutionService::new(&crate::models::FeatureFlags::default()).running_scripts(),
-            ClientUpdatePendingFlag::default().view(),
-            package_upgrades.view(),
+            AgentWork {
+                busy_tools: ToolOps::default().busy_tools(),
+                running_scripts: ExecutionService::new(&crate::models::FeatureFlags::default())
+                    .running_scripts(),
+                client_update: ClientUpdatePendingFlag::default().view(),
+                package_upgrades: package_upgrades.view(),
+            },
+            WindowsInstalls::default().view(),
             Latch::default(),
         );
         let context = CommandContext::new(
@@ -345,6 +351,8 @@ impl Bench {
             signals: RestartSignals {
                 client_update: ClientUpdatePendingFlag::default().view(),
                 agent_restart: Latch::default().view(),
+                windows_restart: crate::services::agent_work::WindowsRestart::default(),
+                uninstall: crate::utils::latch::Latch::default().view(),
             },
             package_upgrades,
         };

@@ -20,7 +20,7 @@ public class RecoveryKeyDataFetcher {
     @DgsMutation
     public RecoveryKey revealRecoveryKey(@InputArgument String machineId,
                                          @AuthenticationPrincipal AuthPrincipal principal) {
-        requireHumanUserId(principal);
-        return recoveryKeyService.revealRecoveryKey(machineId);
+        String viewedBy = requireHumanUserId(principal);
+        return recoveryKeyService.revealRecoveryKey(machineId, viewedBy);
     }
 }

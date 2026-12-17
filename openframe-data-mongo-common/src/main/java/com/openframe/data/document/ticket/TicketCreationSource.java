@@ -10,5 +10,11 @@ public enum TicketCreationSource {
     ADMIN_DASHBOARD,
     EMAIL,
     MDM_PROFILE,
-    INCIDENT
+    INCIDENT,
+    API;
+
+    /** Created by a technician (dashboard or their integration), not by the end user. */
+    public boolean isTechnicianCreated() {
+        return this == ADMIN_DASHBOARD || this == API;
+    }
 }

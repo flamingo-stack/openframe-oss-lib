@@ -1,10 +1,10 @@
 package com.openframe.authz.config;
 
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
-import com.openframe.authz.keys.TenantKeyService;
+import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.keys.signing.TenantJwtEncoder;
+import com.openframe.authz.keys.signing.TenantSigningKeys;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.LogoutAuditProvider;
 import com.openframe.authz.security.ProviderAwareAuthenticationEntryPoint;
@@ -20,6 +20,7 @@ import com.openframe.authz.service.sso.apple.AppleTokenService;
 import com.openframe.authz.service.sso.apple.AppleNativeTokenVerifier;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.authz.service.sso.SSOConfigService;
+import com.openframe.authz.service.auth.TenantServiceClients;
 import com.openframe.authz.service.tenant.TenantService;
 import com.openframe.authz.service.user.UserService;
 import com.openframe.data.document.auth.AuthUser;
@@ -47,7 +48,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
@@ -78,6 +81,11 @@ import static com.openframe.authz.config.tenant.TenantContext.getTenantId;
 @EnableWebSecurity
 @Slf4j
 public class AuthorizationServerConfig {
+
+    // internal-api tells service tokens from user tokens by this claim (saas-lib InternalAuthClaims)
+    static final String TENANT_ID_CLAIM = "tenant_id";
+    static final String SERVICE_TOKEN_USE_CLAIM = "token_use";
+    static final String SERVICE_TOKEN_USE = "internal-service";
 
     @Bean
     @Order(1)
@@ -155,18 +163,16 @@ public class AuthorizationServerConfig {
         return matcher;
     }
 
+    /** Public keys only: signing goes through {@link TenantJwtEncoder}. */
     @Bean
-    public JWKSource<SecurityContext> jwkSource(TenantKeyService tenantKeyService) {
+    public JWKSource<SecurityContext> jwkSource(TenantSigningKeys tenantSigningKeys) {
         return (jwkSelector, securityContext) -> {
             String tenantId = getTenantId();
             if (tenantId == null || tenantId.isBlank()) {
                 log.error("JWKS request without resolved tenant id");
                 throw new IllegalStateException("Tenant id not resolved for JWK request");
             }
-            RSAKey tenantKey = tenantKeyService.getOrCreateActiveKey(tenantId);
-            String kid = tenantKey.getKeyID();
-            log.debug("Serving JWKS for tenantId='{}' with kid='{}'", tenantId, kid);
-            return jwkSelector.select(new JWKSet(tenantKey));
+            return jwkSelector.select(tenantSigningKeys.publishedKeys(tenantId));
         };
     }
 
@@ -190,8 +196,8 @@ public class AuthorizationServerConfig {
     }
 
     @Bean
-    public JwtEncoder jwtEncoder(JWKSource<SecurityContext> jwkSource) {
-        return new NimbusJwtEncoder(jwkSource);
+    public JwtEncoder jwtEncoder(TenantSigningKeys tenantSigningKeys) {
+        return new TenantJwtEncoder(tenantSigningKeys, TenantContext::getTenantId);
     }
 
     /**
@@ -200,8 +206,12 @@ public class AuthorizationServerConfig {
     @Bean
     public OAuth2TokenCustomizer<JwtEncodingContext> tokenCustomizer(UserService userService) {
         return context -> {
-            Authentication authentication = context.getPrincipal();
             String tenantId = getTenantId();
+            if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(context.getAuthorizationGrantType())) {
+                serviceTokenClaims(context, tenantId);
+                return;
+            }
+            Authentication authentication = context.getPrincipal();
 
             String username = authentication != null ? authentication.getName().toLowerCase(Locale.ROOT) : null;
 
@@ -220,7 +230,7 @@ public class AuthorizationServerConfig {
                 }
 
                 context.getClaims().claims(claims -> {
-                    claims.put("tenant_id", tenantId);
+                    claims.put(TENANT_ID_CLAIM, tenantId);
                     claims.put("userId", user.getId());
 
                     claims.put("roles", UserRole.effective(user.getRoles()).stream()
@@ -234,6 +244,26 @@ public class AuthorizationServerConfig {
         };
     }
 
+
+    /**
+     * A tenant service's internal-api token: no user behind it. Only the tenant's own service client gets one, on its
+     * own tenant's token endpoint, so a client of one tenant can never get a token signed with another tenant's key.
+     */
+    private static boolean isOwnServiceClient(String tenantId, String clientId) {
+        return tenantId != null && TenantServiceClients.clientId(tenantId).equals(clientId);
+    }
+
+    private static void serviceTokenClaims(JwtEncodingContext context, String tenantId) {
+        String clientId = context.getRegisteredClient().getClientId();
+        if (!isOwnServiceClient(tenantId, clientId)) {
+            log.warn("Refusing a service token to clientId='{}' on the token endpoint of tenantId='{}'", clientId, tenantId);
+            throw new OAuth2AuthenticationException(OAuth2ErrorCodes.UNAUTHORIZED_CLIENT);
+        }
+        context.getClaims().claims(claims -> {
+            claims.put(TENANT_ID_CLAIM, tenantId);
+            claims.put(SERVICE_TOKEN_USE_CLAIM, SERVICE_TOKEN_USE);
+        });
+    }
 
     /**
      * UserDetailsService for Spring Security authentication

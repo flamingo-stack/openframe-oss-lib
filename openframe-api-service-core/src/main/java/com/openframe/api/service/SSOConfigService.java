@@ -216,7 +216,11 @@ public class SSOConfigService {
         List<String> normalized = normalizeDomains(request.getAllowedDomains());
         domainValidationService.validateGenericPublicDomain(normalized);
         emailDomainPolicy.ensureDomainsAllowed(normalized);
-        domainValidationService.validateExists(normalized);
+        if (!domainVerificationService.isRequired()) {
+            // With verification on, a new domain starts as pending and has no effect, so the question
+            // is asked at verification instead, once control of the domain is proven.
+            domainValidationService.validateExists(normalized);
+        }
 
         request.setAllowedDomains(normalized);
 

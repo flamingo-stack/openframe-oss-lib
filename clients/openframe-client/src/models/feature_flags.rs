@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::DeliveryRef;
-use crate::config::update_config::DEV_CLIENT_VERSION;
+use crate::config::update_config::{DEV_CLIENT_VERSION, MAIN_CLIENT_VERSION};
 use crate::utils::version_comparator::{parse_version, precedence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -15,16 +15,18 @@ pub enum Feature {
     DeliveryClientUpdate,
     PackageAutoUpdate,
     OsUpdateReport,
+    OsUpdateInstall,
     ScriptFailureReason,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 6] = [
+    pub const ALL: [Feature; 7] = [
         Feature::DeliveryToolInstallation,
         Feature::DeliveryClientUninstall,
         Feature::DeliveryClientUpdate,
         Feature::PackageAutoUpdate,
         Feature::OsUpdateReport,
+        Feature::OsUpdateInstall,
         Feature::ScriptFailureReason,
     ];
 
@@ -35,6 +37,7 @@ impl Feature {
             Feature::DeliveryClientUpdate => "delivery-client-update",
             Feature::PackageAutoUpdate => "package-auto-update",
             Feature::OsUpdateReport => "os-update-report",
+            Feature::OsUpdateInstall => "os-update-install",
             Feature::ScriptFailureReason => "script-failure-reason",
         }
     }
@@ -45,6 +48,7 @@ impl Feature {
             | Feature::DeliveryClientUninstall
             | Feature::DeliveryClientUpdate
             | Feature::PackageAutoUpdate
+            | Feature::OsUpdateInstall
             | Feature::ScriptFailureReason => false,
             Feature::OsUpdateReport => true,
         }
@@ -75,7 +79,7 @@ pub struct FeatureFlag {
 
 impl FeatureFlag {
     fn effective(&self, running_version: &str, default: bool) -> bool {
-        if running_version == DEV_CLIENT_VERSION {
+        if [DEV_CLIENT_VERSION, MAIN_CLIENT_VERSION].contains(&running_version) {
             return self.enabled;
         }
         match (

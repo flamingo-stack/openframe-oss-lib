@@ -29,9 +29,9 @@ describe('AccountPopover', () => {
 
     const menu = await openMenu(trigger);
     expect(menu).toHaveTextContent('ada@example.com');
-    // The design system's menu: links for places, a danger row for Log out.
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
-    expect(screen.getByRole('link', { name: 'Help Center' })).toHaveAttribute('href', '/help-center');
+    // The design system's menu: link rows (menuitems with an href) for places, a danger row for Log out.
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('menuitem', { name: 'Help Center' })).toHaveAttribute('href', '/help-center');
     expect(within(screen.getByRole('menuitem', { name: 'Log out' })).getByText('Log out')).toHaveClass(
       'text-ods-error',
     );
@@ -149,6 +149,6 @@ describe('AccountPopover', () => {
     expect(hasDot()).toBe(true);
 
     await openMenu(screen.getByRole('button', { name: /Ada Lovelace/ }));
-    expect(screen.getByRole('link', { name: /Support replies/ })).toHaveTextContent('3');
+    expect(screen.getByRole('menuitem', { name: /Support replies/ })).toHaveTextContent('3');
   });
 });

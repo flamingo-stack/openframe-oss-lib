@@ -45,7 +45,7 @@ class PermissionCatalogueTest {
 
     @Test
     void unattendedAccessHasNoViewLevel() {
-        assertThat(Area.UNATTENDED_ACCESS.allows(Level.VIEW)).isFalse();
+        assertThat(Area.UNATTENDED_ACCESS.canSet(Level.VIEW)).isFalse();
         assertThat(Area.values()).hasSize(19);
         assertThatThrownBy(() -> AccessLevels.of(Map.of(Area.UNATTENDED_ACCESS, Level.VIEW)))
                 .isInstanceOf(IllegalArgumentException.class);

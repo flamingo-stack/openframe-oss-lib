@@ -134,4 +134,5 @@ enum TicketCreationSource {
     EMAIL
     MDM_PROFILE
     INCIDENT
+    API
 }
