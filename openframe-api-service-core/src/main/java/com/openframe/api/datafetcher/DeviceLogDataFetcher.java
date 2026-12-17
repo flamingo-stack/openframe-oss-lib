@@ -10,6 +10,8 @@ import com.openframe.api.dto.device.DeviceLogEntry;
 import com.openframe.api.dto.device.DeviceLogFilterInput;
 import com.openframe.api.mapper.GraphQLDeviceLogMapper;
 import com.openframe.api.service.device.DeviceLogService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +22,7 @@ import org.springframework.validation.annotation.Validated;
 import java.util.List;
 import java.util.stream.Stream;
 
+@RequiresPermission(Permissions.DEVICES_VIEW)
 @DgsComponent
 @Slf4j
 @Validated

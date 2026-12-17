@@ -1,6 +1,7 @@
 package com.openframe.api.controller;
 
 import com.openframe.api.service.tenant.SuperUserResolver;
+import com.openframe.security.access.AccessExempt;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+@AccessExempt(reason = "own profile")
 @Slf4j
 @RestController
 @RequiredArgsConstructor

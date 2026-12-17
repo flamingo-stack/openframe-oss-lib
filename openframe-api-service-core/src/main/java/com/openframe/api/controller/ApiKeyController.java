@@ -6,10 +6,11 @@ import com.openframe.api.dto.CreateApiKeyResponse;
 import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.service.ApiKeyService;
 import com.openframe.audit.Audited;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.prepost.PreAuthorize;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,10 +24,10 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_ROTATE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_UPDATE;
 
 /** The caller's own API keys; Admin and Owner only until roles ship. */
+@RequiresPermission(Permissions.API_KEYS_VIEW)
 @Slf4j
 @RestController
 @RequestMapping("/api-keys")
-@PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
 @RequiredArgsConstructor
 public class ApiKeyController {
 
@@ -42,6 +43,7 @@ public class ApiKeyController {
     @ResponseStatus(HttpStatus.CREATED)
     @Audited(action = API_KEY_CREATE, targetId = "#result.apiKey.id", targetName = "#request.name()",
             details = "expiresAt=#request.expiresAt()")
+    @RequiresPermission(Permissions.API_KEYS_MANAGE)
     public CreateApiKeyResponse createApiKey(
             @Valid @RequestBody CreateApiKeyRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -63,6 +65,7 @@ public class ApiKeyController {
                     "description=#result == null ? #request.description() : null",
                     "enabled=#result == null ? #request.enabled() : null",
                     "expiresAt=#result == null ? #request.expiresAt() : null"})
+    @RequiresPermission(Permissions.API_KEYS_MANAGE)
     public ApiKeyResponse updateApiKey(
             @PathVariable String keyId,
             @Valid @RequestBody UpdateApiKeyRequest request,
@@ -74,6 +77,7 @@ public class ApiKeyController {
     @DeleteMapping("/{keyId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Audited(action = API_KEY_DELETE, targetId = "#keyId")
+    @RequiresPermission(Permissions.API_KEYS_MANAGE)
     public void deleteApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -84,6 +88,7 @@ public class ApiKeyController {
     @PostMapping("/{keyId}/regenerate")
     @Audited(action = API_KEY_ROTATE, targetId = "#keyId",
             details = {"apiKeyIds={#result.apiKey.id}", "enabled=#result.apiKey.enabled"})
+    @RequiresPermission(Permissions.API_KEYS_MANAGE)
     public CreateApiKeyResponse regenerateApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {

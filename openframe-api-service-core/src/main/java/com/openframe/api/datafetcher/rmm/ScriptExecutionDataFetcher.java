@@ -27,6 +27,8 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.filter.ExecutionOwnerScope;
 import com.openframe.data.document.rmm.software.SoftwareAction;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -69,12 +71,14 @@ public class ScriptExecutionDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptExecutionResponse scriptExecution(@InputArgument @NotBlank String id) {
         String executionId = relayIdCodec.decode(id, SCRIPT_EXECUTION);
         return scriptExecutionService.get(executionId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptExecutionResponse>> scriptExecutions(
             @InputArgument @NotBlank String scriptId,
             @InputArgument @Valid ScriptExecutionFilterInput filter,
@@ -90,6 +94,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptExecutionResponse>> scheduleExecutions(
             @InputArgument @NotBlank String scheduleId,
             @InputArgument @Valid ScriptExecutionFilterInput filter,
@@ -105,6 +110,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptExecutionResponse>> softwareExecutions(
             @InputArgument PackageManagerType packageManager,
             @InputArgument @NotBlank String packageName,
@@ -121,6 +127,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptExecutionFilters scriptExecutionFilters(
             @InputArgument @NotBlank String scriptId,
             @InputArgument ScriptExecutionFilterInput filter,
@@ -131,6 +138,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public ScriptExecutionFilters softwareExecutionFilters(
             @InputArgument PackageManagerType packageManager,
             @InputArgument @NotBlank String packageName,
@@ -141,6 +149,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptExecutionFilters scheduleExecutionFilters(
             @InputArgument @NotBlank String scheduleId,
             @InputArgument ScriptExecutionFilterInput filter,

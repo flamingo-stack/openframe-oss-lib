@@ -4,6 +4,8 @@ import com.openframe.api.dto.user.UpdateUserRequest;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.dto.user.UserPageResponse;
 import com.openframe.api.service.user.UserService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
 
+@RequiresPermission(Permissions.USERS_AND_ROLES_VIEW)
 @RestController
 @RequestMapping("/users")
 @RequiredArgsConstructor
@@ -37,6 +40,7 @@ public class UserController {
 
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#id, authentication)")
     public UserResponse updateUserById(
             @PathVariable String id,
             @Valid @RequestBody UpdateUserRequest request
@@ -46,6 +50,7 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#id, authentication)")
     public void deleteUser(@PathVariable String id,
                            @AuthenticationPrincipal AuthPrincipal principal) {
         if (principal.getId().equals(id)) {
@@ -57,7 +62,7 @@ public class UserController {
 
     @PostMapping("/{id}/transfer-ownership")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAuthority('OWNER')")
+    @RequiresPermission(Permissions.OWNERSHIP_TRANSFER)
     public void transferOwnership(@PathVariable String id,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
         userService.transferOwnership(id, principal.getId());

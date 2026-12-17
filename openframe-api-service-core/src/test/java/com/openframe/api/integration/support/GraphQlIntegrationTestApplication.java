@@ -1,5 +1,6 @@
 package com.openframe.api.integration.support;
 
+import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.api.config.DateScalarConfig;
 import com.openframe.api.config.InstantScalarConfig;
 import com.openframe.api.config.LongScalarConfig;
@@ -50,6 +51,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
         GraphQLNotificationMapper.class,
         NotificationDataFetcher.class,
         RelayIdCodec.class,
+        AccessSecurityConfiguration.class,
         InstantScalarConfig.class,
         DateScalarConfig.class,
         LongScalarConfig.class

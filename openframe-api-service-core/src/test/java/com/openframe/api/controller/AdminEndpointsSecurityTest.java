@@ -1,5 +1,6 @@
 package com.openframe.api.controller;
 
+import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.SSOConfigRequest;
@@ -148,7 +149,8 @@ class AdminEndpointsSecurityTest {
 
     @SpringBootConfiguration
     @EnableMethodSecurity
-    @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class})
+    @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
+            AccessSecurityConfiguration.class})
     static class AdminEndpointsApp {
     }
 }

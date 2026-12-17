@@ -20,6 +20,8 @@ import com.openframe.api.mapper.GraphQLUserMapper;
 import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.service.user.InvitationService.InviteUsersResult;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ import org.springframework.validation.annotation.Validated;
 
 import static com.openframe.graphql.relay.NodeType.INVITATION;
 
+@RequiresPermission(Permissions.USERS_AND_ROLES_VIEW)
 @DgsComponent
 @RequiredArgsConstructor
 @Slf4j
@@ -63,6 +66,7 @@ public class InvitationDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.USERS_AND_ROLES_MANAGE)
     public InviteUsersPayload inviteUsers(@InputArgument @Valid InviteUsersInput input) {
         InviteUsersResult result = invitationService.inviteUsers(input.getEmails());
         return InviteUsersPayload.builder()
@@ -72,6 +76,7 @@ public class InvitationDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.USERS_AND_ROLES_MANAGE)
     public RevokeInvitationPayload revokeInvitation(@InputArgument @Valid InvitationIdInput input) {
         String id = relayIdCodec.decode(input.getId(), INVITATION);
         invitationService.revokeInvitation(id);
@@ -79,6 +84,7 @@ public class InvitationDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.USERS_AND_ROLES_MANAGE)
     public ResendInvitationPayload resendInvitation(@InputArgument @Valid InvitationIdInput input) {
         String id = relayIdCodec.decode(input.getId(), INVITATION);
         InvitationResponse created = invitationService.renewInvitation(id);

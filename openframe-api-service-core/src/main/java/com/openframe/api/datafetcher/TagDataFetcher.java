@@ -7,16 +7,20 @@ import com.openframe.api.service.rmm.script.ScriptTagService;
 import com.openframe.api.service.TagService;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagEntityType;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
 import static com.openframe.graphql.relay.NodeType.TAG;
 
+@RequiresPermission(Permissions.DEVICES_VIEW)
 @DgsComponent
 @Slf4j
 @Validated
@@ -57,18 +61,21 @@ public class TagDataFetcher {
     }
 
     @DgsQuery
+    @PreAuthorize("@tagAccess.canView(#entityType, authentication)")
     public List<Tag> tagsByEntityType(@InputArgument @NotNull TagEntityType entityType) {
         log.debug("Fetching tags for entity type: {}", entityType);
         return tagService.findByEntityType(entityType);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_VIEW)
     public List<Tag> scriptsTags(@InputArgument Boolean archived) {
         log.debug("Fetching script tags (archived={})", archived);
         return scriptTagService.getAllTags(Boolean.TRUE.equals(archived));
     }
 
     @DgsMutation
+    @PreAuthorize("@tagAccess.canManageType(#entityType, authentication)")
     public Tag createTag(
             @InputArgument @NotBlank String key,
             @InputArgument @NotBlank String entityType,
@@ -80,6 +87,7 @@ public class TagDataFetcher {
     }
 
     @DgsMutation
+    @PreAuthorize("@tagAccess.canManageTag(#id, authentication)")
     public Tag updateTag(
             @InputArgument @NotBlank String id,
             @InputArgument String key,
@@ -91,6 +99,7 @@ public class TagDataFetcher {
     }
 
     @DgsMutation
+    @PreAuthorize("@tagAccess.canManageTag(#id, authentication)")
     public boolean deleteTag(@InputArgument @NotBlank String id) {
         String rawId = relayIdCodec.decode(id, TAG);
         log.info("Deleting tag with global ID: {}, rawId: {}", id, rawId);

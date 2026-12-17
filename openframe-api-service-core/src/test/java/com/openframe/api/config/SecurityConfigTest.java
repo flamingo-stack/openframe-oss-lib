@@ -130,12 +130,12 @@ class SecurityConfigTest {
     }
 
     @Test
-    void listUsers_noToken_isServedAnonymously() throws Exception {
+    void listUsers_noToken_isRefusedBeforeTheService() throws Exception {
         mockMvc.perform(get("/users"))
-                .andExpect(status().isOk())
+                .andExpect(status().isUnauthorized())
                 .andExpect(unauthenticated());
 
-        verify(userService).listUsers(0, 20);
+        verifyNoInteractions(userService);
     }
 
     @ParameterizedTest

@@ -6,6 +6,8 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.device.mdm.LockWindowsDeviceInput;
 import com.openframe.api.service.mdm.DeviceLockService;
 import com.openframe.data.document.device.Machine;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
+@RequiresPermission(Permissions.DEVICES_MANAGE)
 @DgsComponent
 @Validated
 @RequiredArgsConstructor

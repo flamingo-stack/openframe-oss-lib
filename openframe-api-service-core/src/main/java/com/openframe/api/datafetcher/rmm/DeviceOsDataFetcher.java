@@ -18,6 +18,8 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
@@ -36,6 +38,7 @@ public class DeviceOsDataFetcher {
     private final DeviceOsGraphQLMapper deviceOsGraphQLMapper;
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public DeviceOsStateResponse deviceOsState(@InputArgument String machineId) {
         return deviceOsStateService.findOsState(machineId);
     }
@@ -53,16 +56,19 @@ public class DeviceOsDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<DeviceOsPendingUpdateResponse> deviceOsPendingUpdates(@InputArgument String machineId) {
         return deviceOsPendingUpdateService.listPendingUpdates(machineId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<DeviceOsUpdateResponse> deviceOsUpdates(@InputArgument String machineId) {
         return osUpdateOnDeviceService.listDeviceUpdates(machineId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public GenericConnection<GenericEdge<DeviceOsUpdateHistoryEntryResponse>> deviceOsUpdateHistory(
             @InputArgument String machineId, @InputArgument Integer first, @InputArgument String after) {
         CursorPaginationCriteria pagination = deviceOsGraphQLMapper.toCursorPaginationCriteria(first, after);

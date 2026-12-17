@@ -36,6 +36,8 @@ import com.openframe.api.service.TimeEntryService;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.timetracking.TimeEntry;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -79,6 +81,7 @@ public class TimeEntryDataFetcher {
     private final AuditedMethodRunner auditedMethodRunner;
 
     @DgsQuery
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public TimeEntry currentTimer() {
         String userId = getCurrentUserId();
         log.debug("Loading current timer for user {}", userId);
@@ -86,12 +89,14 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public TimeEntry timeEntry(@InputArgument @NotBlank String id) {
         String rawId = relayIdCodec.decode(id, TIME_ENTRY);
         return timeEntryService.getTimeEntry(rawId).orElse(null);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public CountedGenericConnection<GenericEdge<TimeEntry>> myTimeEntries(
             @InputArgument @Valid DateRangeInput period,
             @InputArgument String search,
@@ -110,6 +115,7 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public CountedGenericConnection<GenericEdge<TimeEntry>> employeeTimeEntries(
             @InputArgument @Valid TimeEntryFilterInput filter,
             @InputArgument String search,
@@ -124,12 +130,14 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public EmployeeTimeStats employeeTimeStats(@InputArgument @Valid TimeEntryFilterInput filter) {
         decodeFilterIds(filter);
         return timeEntryService.getEmployeeTimeStats(filter);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public TimeEntry startTimer(@InputArgument StartTimerInput input) {
         String userId = getCurrentUserId();
         log.info("startTimer mutation by user {}", userId);
@@ -138,6 +146,7 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public TimeEntry pauseTimer() {
         String userId = getCurrentUserId();
         log.info("pauseTimer mutation by user {}", userId);
@@ -145,6 +154,7 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public TimeEntry resumeTimer() {
         String userId = getCurrentUserId();
         log.info("resumeTimer mutation by user {}", userId);
@@ -152,6 +162,7 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public TimeEntry stopTimer(@InputArgument StopTimerInput input) {
         String userId = getCurrentUserId();
         log.info("stopTimer mutation by user {}", userId);
@@ -160,6 +171,7 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.TIME_ENTRIES_VIEW)
     public boolean cancelTimer() {
         String userId = getCurrentUserId();
         log.info("cancelTimer mutation by user {}", userId);
@@ -168,7 +180,8 @@ public class TimeEntryDataFetcher {
 
     /** Logs time: for oneself, or for anyone as an Admin. */
     @DgsMutation
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER') or @timeEntryAccess.isSelf(#input.userId, authentication)")
+    @PreAuthorize("hasAuthority('TIME_ENTRIES_MANAGE')"
+            + " or (hasAuthority('TIME_ENTRIES_VIEW') and @timeEntryAccess.isSelf(#input.userId, authentication))")
     public TimeEntry createTimeEntry(@InputArgument @Valid CreateTimeEntryInput input) {
         String actingUserId = getCurrentUserId();
         CreateTimeEntryCommand cmd = toCreateTimeEntryCommand(input);
@@ -183,7 +196,8 @@ public class TimeEntryDataFetcher {
 
     /** Edits an entry: one's own, kept one's own, or any as an Admin. */
     @DgsMutation
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER') or (@timeEntryAccess.isAuthor(#input.id, authentication)"
+    @PreAuthorize("hasAuthority('TIME_ENTRIES_MANAGE') or (hasAuthority('TIME_ENTRIES_VIEW')"
+            + " and @timeEntryAccess.isAuthor(#input.id, authentication)"
             + " and (#input.userId == null or @timeEntryAccess.isSelf(#input.userId, authentication)))")
     public TimeEntry updateTimeEntry(@InputArgument @Valid UpdateTimeEntryInput input) {
         String actingUserId = getCurrentUserId();
@@ -197,7 +211,8 @@ public class TimeEntryDataFetcher {
 
     /** Unlinks the ticket from an entry: one's own, or any as an Admin. */
     @DgsMutation
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER') or @timeEntryAccess.isAuthor(#id, authentication)")
+    @PreAuthorize("hasAuthority('TIME_ENTRIES_MANAGE')"
+            + " or (hasAuthority('TIME_ENTRIES_VIEW') and @timeEntryAccess.isAuthor(#id, authentication))")
     @Audited(action = TIME_ENTRY_TICKET_UNLINK, targetId = "rawId(#id)")
     public TimeEntry unlinkTicketFromTimeEntry(@InputArgument @NotBlank String id) {
         String actingUserId = getCurrentUserId();
@@ -207,7 +222,8 @@ public class TimeEntryDataFetcher {
 
     /** Deletes an entry: one's own, or any as an Admin. */
     @DgsMutation
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER') or @timeEntryAccess.isAuthor(#id, authentication)")
+    @PreAuthorize("hasAuthority('TIME_ENTRIES_MANAGE')"
+            + " or (hasAuthority('TIME_ENTRIES_VIEW') and @timeEntryAccess.isAuthor(#id, authentication))")
     public boolean deleteTimeEntry(@InputArgument @NotBlank String id) {
         String actingUserId = getCurrentUserId();
         String rawId = relayIdCodec.decode(id, TIME_ENTRY);

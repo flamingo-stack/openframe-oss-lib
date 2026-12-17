@@ -1,5 +1,6 @@
 package com.openframe.api.controller;
 
+import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.api.dto.force.request.ForceClientFeatureFlagsRequest;
 import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.dto.force.request.ForceToolInstallationAllRequest;
@@ -131,7 +132,7 @@ class ForceAgentControllerSecurityTest {
 
     @SpringBootConfiguration
     @EnableMethodSecurity
-    @Import(ForceAgentController.class)
+    @Import({ForceAgentController.class, AccessSecurityConfiguration.class})
     static class ForceAgentApp {
     }
 }

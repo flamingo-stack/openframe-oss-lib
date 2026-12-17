@@ -25,6 +25,8 @@ import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.Machine;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
@@ -40,21 +42,25 @@ public class OsUpdatePolicyDataFetcher {
     private final DeviceService deviceService;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<OsUpdatePolicyResponse> osUpdatePolicies() {
         return osUpdatePolicyService.listPolicies();
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdatePolicyResponse osUpdatePolicy(@InputArgument String id) {
         return osUpdatePolicyService.getPolicy(id);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdatePolicyResponse deviceOsUpdatePolicy(@InputArgument String machineId) {
         return osUpdatePolicyService.findPolicyOfDevice(machineId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<Machine>> osUpdatePolicyAssignableDevices(
             @InputArgument DeviceFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
@@ -71,6 +77,7 @@ public class OsUpdatePolicyDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public DeviceFilters osUpdatePolicyAssignableDeviceFilters(@InputArgument DeviceFilterInput filter,
                                                                @InputArgument String search) {
         DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
@@ -78,22 +85,26 @@ public class OsUpdatePolicyDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdatePolicyDeviceCounts osUpdatePolicyDeviceCounts(@InputArgument List<String> organizationIds) {
         return osUpdatePolicyService.countDevices(organizationIds);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdatePolicyTurnOnPreviewResponse osUpdatePolicyTurnOnPreview(
             @InputArgument List<String> organizationIds) {
         return osUpdatePolicyService.previewTurnOnForAll(organizationIds);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public List<OsUpdatePolicyResponse> turnOnOsUpdatePolicies(@InputArgument List<String> organizationIds) {
         return osUpdatePolicyService.turnOnForAll(organizationIds);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public OsUpdatePolicyResponse createOsUpdatePolicy(
             @InputArgument OsUpdatePolicyInput input,
             @InputArgument OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices) {
@@ -103,6 +114,7 @@ public class OsUpdatePolicyDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public OsUpdatePolicyResponse updateOsUpdatePolicy(
             @InputArgument String id,
             @InputArgument OsUpdatePolicyInput input,
@@ -113,6 +125,7 @@ public class OsUpdatePolicyDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public String deleteOsUpdatePolicy(@InputArgument String id) {
         osUpdatePolicyService.deletePolicy(id);
         return id;

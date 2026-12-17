@@ -4,6 +4,8 @@ import com.openframe.api.service.installer.InstallerDownload;
 import com.openframe.api.service.installer.InstallerDownloadService;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.installer.InstallerPlatform;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -14,18 +16,17 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@RequiresPermission(Permissions.DEVICES_MANAGE)
 @RestController
 @RequestMapping("/installer")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasAuthority('ADMIN')")
 @ConditionalOnProperty(name = "openframe.installer.file.url-template")
 public class InstallerDownloadController {
 
