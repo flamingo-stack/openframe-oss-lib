@@ -1,17 +1,15 @@
 package com.openframe.authz.service.sso.apple;
 
 import com.openframe.authz.keys.signing.KmsEs256Signer;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /** Tries the Apple KMS key once after startup, so a broken key shows in the logs before the first Apple login. */
 @Slf4j
+@RequiredArgsConstructor
 public class AppleKmsStartupCheck {
 
     private final KmsEs256Signer signer;
-
-    public AppleKmsStartupCheck(KmsEs256Signer signer) {
-        this.signer = signer;
-    }
 
     public void run() {
         try {

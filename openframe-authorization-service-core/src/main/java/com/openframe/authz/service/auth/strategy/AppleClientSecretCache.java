@@ -7,6 +7,7 @@ import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Date;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
@@ -33,13 +34,15 @@ public class AppleClientSecretCache {
         if (isFresh(cached)) {
             return cached.secret();
         }
-        synchronized (locks.computeIfAbsent(key, k -> new Object())) {
+        Object lock = locks.computeIfAbsent(key, k -> new Object());
+        synchronized (lock) {
             cached = secrets.get(key);
             if (isFresh(cached)) {
                 return cached.secret();
             }
             try {
-                Cached minted = Cached.of(mint.get());
+                String secret = mint.get();
+                Cached minted = Cached.of(secret);
                 evictExpired();
                 secrets.put(key, minted);
                 return minted.secret();
@@ -58,21 +61,33 @@ public class AppleClientSecretCache {
         return secrets.size();
     }
 
+    int lockCount() {
+        return locks.size();
+    }
+
     private boolean isFresh(Cached cached) {
         return cached != null && clock.instant().plus(refreshAhead).isBefore(cached.expiresAt());
     }
 
-    // Keys change when a tenant's .p8 is re-encrypted or replaced; expired secrets are dropped so they do not pile up
+    // Keys change when a tenant's .p8 is re-encrypted or replaced; expired secrets and their locks are dropped so they
+    // do not pile up. A caller still holding a dropped lock can at worst mint once more for the same key.
     private void evictExpired() {
         Instant now = clock.instant();
-        secrets.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().expiresAt()));
+        secrets.entrySet().removeIf(entry -> {
+            boolean expired = !now.isBefore(entry.getValue().expiresAt());
+            if (expired) {
+                locks.remove(entry.getKey());
+            }
+            return expired;
+        });
     }
 
     private record Cached(String secret, Instant expiresAt) {
 
         static Cached of(String secret) {
             try {
-                return new Cached(secret, JWTParser.parse(secret).getJWTClaimsSet().getExpirationTime().toInstant());
+                Date expiration = JWTParser.parse(secret).getJWTClaimsSet().getExpirationTime();
+                return new Cached(secret, expiration.toInstant());
             } catch (ParseException e) {
                 throw new IllegalStateException("A minted Apple client secret is not a JWT", e);
             }

@@ -2,6 +2,7 @@ package com.openframe.authz.keys.signing;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.crypto.impl.ECDSA;
+import lombok.RequiredArgsConstructor;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -16,6 +17,7 @@ import java.util.Base64;
  * ES256 signatures from one Cloud KMS EC_SIGN_P256_SHA256 key version. The version is checked before its first
  * signature, and every signature is verified with the version's public key before it is handed out.
  */
+@RequiredArgsConstructor
 public class KmsEs256Signer {
 
     public static final String ALGORITHM = "EC_SIGN_P256_SHA256";
@@ -27,11 +29,6 @@ public class KmsEs256Signer {
     private final String versionName;
     private volatile PublicKey publicKey;
 
-    public KmsEs256Signer(KmsEcClient kms, String versionName) {
-        this.kms = kms;
-        this.versionName = versionName;
-    }
-
     public String versionName() {
         return versionName;
     }
@@ -39,9 +36,10 @@ public class KmsEs256Signer {
     /** The JOSE (R||S, 64 bytes) signature of the signing input. */
     public byte[] sign(byte[] signingInput) {
         PublicKey verifier = usableKey();
+        byte[] digest = sha256(signingInput);
         byte[] der;
         try {
-            der = kms.sign(versionName, sha256(signingInput));
+            der = kms.sign(versionName, digest);
         } catch (RuntimeException e) {
             throw new IllegalStateException("Cloud KMS could not sign with " + versionName + ": " + e.getMessage(), e);
         }
@@ -68,8 +66,10 @@ public class KmsEs256Signer {
             synchronized (this) {
                 key = publicKey;
                 if (key == null) {
-                    requireUsable(kms.version(versionName));
-                    key = parsePublicKey(kms.publicKeyPem(versionName));
+                    KmsKeyVersion version = kms.version(versionName);
+                    requireUsable(version);
+                    String pem = kms.publicKeyPem(versionName);
+                    key = parsePublicKey(pem);
                     publicKey = key;
                 }
             }
@@ -92,7 +92,9 @@ public class KmsEs256Signer {
         String base64 = pem.replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "")
                 .replaceAll("\\s", "");
         try {
-            return KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(base64)));
+            byte[] der = Base64.getDecoder().decode(base64);
+            X509EncodedKeySpec spec = new X509EncodedKeySpec(der);
+            return KeyFactory.getInstance("EC").generatePublic(spec);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             throw new IllegalStateException("Cannot read the public key of Cloud KMS version " + versionName, e);
         }

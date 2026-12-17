@@ -135,7 +135,9 @@ class GcpKmsSigningClient implements KmsSigningClient, KmsEcClient {
     public KmsKeyVersion version(String versionName) {
         try {
             CryptoKeyVersion version = versions().get(versionName).execute();
-            return new KmsKeyVersion(version.getState(), version.getAlgorithm());
+            String state = version.getState();
+            String algorithm = version.getAlgorithm();
+            return new KmsKeyVersion(state, algorithm);
         } catch (IOException e) {
             throw new UncheckedIOException("Cloud KMS could not read " + versionName, e);
         }

@@ -59,7 +59,7 @@ public class AppleAuthorizationCodeClient {
     public String redeemAndVerify(String bundleId, String authorizationCode, String expectedSubject, String tenantId) {
         SSOConfig cfg = ssoConfigService.getEffectiveSSOConfig(tenantId, APPLE)
                 .orElseThrow(() -> invalidGrant("Apple SSO is not configured for this tenant."));
-        String clientSecret = clientSecrets.clientSecret(cfg, bundleId);
+        String clientSecret = clientSecretOf(cfg, bundleId);
 
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "authorization_code");
@@ -102,6 +102,17 @@ public class AppleAuthorizationCodeClient {
     private String tokenUrl() {
         String configured = appleProps.getTokenUrl();
         return configured != null && !configured.isBlank() ? configured : APPLE_ISSUER + "/auth/token";
+    }
+
+    // A KMS outage is ordinary operations, not a bad request: the app gets a clear server_error
+    private String clientSecretOf(SSOConfig cfg, String bundleId) {
+        try {
+            return clientSecrets.clientSecret(cfg, bundleId);
+        } catch (RuntimeException e) {
+            log.error("Apple client secret unavailable for client '{}': {}", bundleId, e.getMessage(), e);
+            throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.SERVER_ERROR,
+                    "Sign in with Apple is temporarily unavailable.", null), e);
+        }
     }
 
     private static OAuth2AuthenticationException invalidGrant(String description) {

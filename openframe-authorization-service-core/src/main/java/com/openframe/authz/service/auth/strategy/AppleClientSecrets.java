@@ -19,6 +19,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Set;
 
@@ -36,6 +37,7 @@ public class AppleClientSecrets {
     private final AppleSSOProperties props;
     private final SSOConfigService ssoConfigService;
     private final AppleClientSecretFactory factory;
+    // null when the flag is off or no key version is set: the default app then refuses with an explicit error
     private final KmsEs256Signer kms;
     private final Clock clock;
     private final AppleClientSecretCache cache;
@@ -57,29 +59,42 @@ public class AppleClientSecrets {
     }
 
     public String clientSecret(SSOConfig cfg, String clientId) {
+        String teamId = cfg.getTeamId();
+        String keyId = cfg.getKeyId();
         if (!props.getKms().isEnabled()) {
-            return factory.mint(cfg.getTeamId(), cfg.getKeyId(), ssoConfigService.getDecryptedClientSecret(cfg), clientId);
+            String pem = ssoConfigService.getDecryptedClientSecret(cfg);
+            return factory.mint(teamId, keyId, pem, clientId);
         }
         if (cfg instanceof SSOPerTenantConfig tenant) {
-            TenantApp key = new TenantApp(tenant.getTenantId(), sha256(tenant.getClientSecret()), cfg.getTeamId(),
-                    cfg.getKeyId(), clientId);
-            return cache.get(key, () -> factory.mint(cfg.getTeamId(), cfg.getKeyId(),
-                    ssoConfigService.getDecryptedClientSecret(cfg), clientId, clock.instant(), CACHED_LIFETIME));
+            String secretHash = sha256(tenant.getClientSecret());
+            TenantApp key = new TenantApp(tenant.getTenantId(), secretHash, teamId, keyId, clientId);
+            return cache.get(key, () -> mintFromP8(cfg, clientId));
         }
         if (kms == null) {
             throw new IllegalStateException("Apple client secret signing in Cloud KMS is on, but "
                     + "openframe.sso.apple.kms.key-version is not set");
         }
-        DefaultApp key = new DefaultApp(kms.versionName(), cfg.getTeamId(), cfg.getKeyId(), clientId);
-        return cache.get(key, () -> factory.mint(cfg.getTeamId(), cfg.getKeyId(), clientId, new KmsJwsSigner(kms),
-                clock.instant(), CACHED_LIFETIME));
+        DefaultApp key = new DefaultApp(kms.versionName(), teamId, keyId, clientId);
+        return cache.get(key, () -> mintInKms(teamId, keyId, clientId));
+    }
+
+    private String mintFromP8(SSOConfig cfg, String clientId) {
+        String pem = ssoConfigService.getDecryptedClientSecret(cfg);
+        Instant now = clock.instant();
+        return factory.mint(cfg.getTeamId(), cfg.getKeyId(), pem, clientId, now, CACHED_LIFETIME);
+    }
+
+    private String mintInKms(String teamId, String keyId, String clientId) {
+        KmsJwsSigner signer = new KmsJwsSigner(kms);
+        Instant now = clock.instant();
+        return factory.mint(teamId, keyId, clientId, signer, now, CACHED_LIFETIME);
     }
 
     // The ciphertext's hash, not the tenant id alone: a new or re-encrypted .p8 gets a new secret at once
     private static String sha256(String value) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(String.valueOf(value).getBytes(StandardCharsets.UTF_8));
+            byte[] bytes = String.valueOf(value).getBytes(StandardCharsets.UTF_8);
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
@@ -103,7 +118,8 @@ public class AppleClientSecrets {
 
         @Override
         public Base64URL sign(JWSHeader header, byte[] signingInput) {
-            return Base64URL.encode(kms.sign(signingInput));
+            byte[] signature = kms.sign(signingInput);
+            return Base64URL.encode(signature);
         }
 
         @Override
