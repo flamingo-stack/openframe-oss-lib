@@ -23,6 +23,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -144,7 +145,7 @@ class MachineFieldLevelWritesIT {
                 mock(TagRepository.class),
                 mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class),
-                mock(TenantIdProvider.class), mock(ApplicationEventPublisher.class));
+                mock(TenantIdProvider.class), mock(ApplicationEventPublisher.class), mock(DeliveryTracker.class));
 
         // execution
         service.updateStatusByMachineId(MACHINE_ID, DeviceStatus.ARCHIVED);
