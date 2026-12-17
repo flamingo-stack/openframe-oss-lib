@@ -1,6 +1,7 @@
 use crate::config::update_config::{
-    DOWNLOAD_ATTEMPT_MAX_SECS, DOWNLOAD_RETRY_BUDGET_SECS, DOWNLOAD_RETRY_INITIAL_DELAY_SECS,
-    DOWNLOAD_RETRY_MAX_DELAY_SECS, DOWNLOAD_STALL_TIMEOUT_SECS, MIN_BINARY_SIZE_BYTES,
+    DOWNLOAD_ATTEMPT_MAX_SECS, DOWNLOAD_PROGRESS_LOG_SECS, DOWNLOAD_RETRY_BUDGET_SECS,
+    DOWNLOAD_RETRY_INITIAL_DELAY_SECS, DOWNLOAD_RETRY_MAX_DELAY_SECS, DOWNLOAD_STALL_TIMEOUT_SECS,
+    MIN_BINARY_SIZE_BYTES,
 };
 use crate::models::download_configuration::DownloadConfiguration;
 use crate::platform::binary_writer;
@@ -231,7 +232,6 @@ impl GithubDownloadService {
     /// Downloads file from URL and returns bytes; fails once no data arrives for the stall timeout.
     async fn download(&self, url: &str) -> Result<Bytes> {
         let stall = self.timings.stall;
-        let stalled = || anyhow!("No data received for {:?}", stall);
         let request = self
             .http_client
             .get(url)
@@ -239,17 +239,38 @@ impl GithubDownloadService {
             .send();
         let mut response = tokio::time::timeout(stall, request)
             .await
-            .map_err(|_| stalled())?
+            .map_err(|_| anyhow!("No response for {:?}", stall))?
             .context("Failed to send download request")?
             .error_for_status()?;
 
+        let expected = response
+            .content_length()
+            .map_or_else(|| "?".to_string(), |len| len.to_string());
+        let started = Instant::now();
+        let mut logged = started;
         let mut body = Vec::new();
         while let Some(chunk) = tokio::time::timeout(stall, response.chunk())
             .await
-            .map_err(|_| stalled())?
+            .map_err(|_| {
+                anyhow!(
+                    "No data received for {:?} after {} of {} bytes",
+                    stall,
+                    body.len(),
+                    expected
+                )
+            })?
             .context("Failed to read response bytes")?
         {
             body.extend_from_slice(&chunk);
+            if logged.elapsed() >= Duration::from_secs(DOWNLOAD_PROGRESS_LOG_SECS) {
+                logged = Instant::now();
+                info!(
+                    "Downloaded {} of {} bytes in {:?}",
+                    body.len(),
+                    expected,
+                    started.elapsed()
+                );
+            }
         }
 
         Ok(body.into())

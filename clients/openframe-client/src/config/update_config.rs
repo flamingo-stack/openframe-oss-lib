@@ -2,6 +2,7 @@
 pub const DOWNLOAD_RETRY_BUDGET_SECS: u64 = 240; // no new attempt after this; an attempt still receiving data is not cut
 pub const DOWNLOAD_STALL_TIMEOUT_SECS: u64 = 60; // an attempt with no data for this long is dropped and retried
 pub const DOWNLOAD_ATTEMPT_MAX_SECS: u64 = 3600; // replaces the download client's total timeout for one attempt
+pub const DOWNLOAD_PROGRESS_LOG_SECS: u64 = 60;
 pub const DOWNLOAD_RETRY_INITIAL_DELAY_SECS: u64 = 5;
 pub const DOWNLOAD_RETRY_MAX_DELAY_SECS: u64 = 60;
 pub const MIN_BINARY_SIZE_BYTES: u64 = 1024 * 100; // 100 KB
@@ -61,3 +62,5 @@ pub const UPDATER_SERVICE_STOP_TIMEOUT_SECS: u64 = 240;
 
 // Client-before-tool update ordering
 pub const CLIENT_UPDATE_PENDING_TTL_SECS: u64 = 300;
+/// How often a running client download renews the pending mark, well inside its TTL.
+pub const CLIENT_UPDATE_PENDING_RENEW_SECS: u64 = 60;

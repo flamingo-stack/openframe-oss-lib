@@ -116,18 +116,7 @@ impl StandardToGuiAppMigrator {
 
         let tool_agent_id = &tool.tool_agent_id;
 
-        // 1. Remove old standard binary
-        let old_agent_path = self.deps.directory_manager.get_agent_path(tool_agent_id);
-        if old_agent_path.exists() {
-            info!(
-                tool_id = %tool_agent_id,
-                "Removing old standard binary: {}",
-                old_agent_path.display()
-            );
-            fs::remove_file(&old_agent_path).await.ok();
-        }
-
-        // 2. Download and extract new .app bundle to /Applications
+        // 1. Download and extract the new .app bundle to /Applications; the old binary stays until it is in place
         let applications_dir = PathBuf::from("/Applications");
         info!(
             tool_id = %tool_agent_id,
@@ -139,6 +128,17 @@ impl StandardToGuiAppMigrator {
             .github_download_service
             .download_and_extract_all(config, &applications_dir)
             .await?;
+
+        // 2. Remove old standard binary
+        let old_agent_path = self.deps.directory_manager.get_agent_path(tool_agent_id);
+        if old_agent_path.exists() {
+            info!(
+                tool_id = %tool_agent_id,
+                "Removing old standard binary: {}",
+                old_agent_path.display()
+            );
+            fs::remove_file(&old_agent_path).await.ok();
+        }
 
         // 3. Resolve executable path from .app bundle
         let new_app_path = applications_dir.join(&config.target_file_name);
