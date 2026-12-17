@@ -7,7 +7,6 @@ import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import org.dataloader.DataLoader;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -19,7 +18,6 @@ import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,15 +36,11 @@ class MdmUserDataFetcherTest {
     private final MdmUserDataFetcher dataFetcher = new MdmUserDataFetcher();
     private final UserResponse user = UserResponse.builder().id(USER_ID).build();
 
-    @BeforeEach
-    void setUp() {
-        lenient().doReturn(loader).when(dfe).getDataLoader("userDataLoader");
-    }
-
     @Test
     void lockRequestedByUser_technicianWhoSentTheLock_resolvedByTheLoader() throws Exception {
         // setup
         doReturn(LockResponse.builder().requestedBy(USER_ID).build()).when(dfe).getSource();
+        givenTheUserLoader();
         when(loader.load(USER_ID)).thenReturn(CompletableFuture.completedFuture(user));
 
         // execution
@@ -60,6 +54,7 @@ class MdmUserDataFetcherTest {
     void wipeRequestedByUser_technicianWhoSentTheWipe_resolvedByTheLoader() throws Exception {
         // setup
         doReturn(WipeResponse.builder().requestedBy(USER_ID).build()).when(dfe).getSource();
+        givenTheUserLoader();
         when(loader.load(USER_ID)).thenReturn(CompletableFuture.completedFuture(user));
 
         // execution
@@ -75,6 +70,7 @@ class MdmUserDataFetcherTest {
         Profile profile = new Profile("profile-1", "Block USB", "<SyncML/>", List.of(), USER_ID, Instant.EPOCH,
                 null, 0, 0, 0, 0);
         doReturn(profile).when(dfe).getSource();
+        givenTheUserLoader();
         when(loader.load(USER_ID)).thenReturn(CompletableFuture.completedFuture(user));
 
         // execution
@@ -88,6 +84,7 @@ class MdmUserDataFetcherTest {
     void diskEncryptionUpdatedByUser_userWhoLastSavedIt_resolvedByTheLoader() throws Exception {
         // setup
         doReturn(WindowsDiskEncryption.builder().updatedBy(USER_ID).build()).when(dfe).getSource();
+        givenTheUserLoader();
         when(loader.load(USER_ID)).thenReturn(CompletableFuture.completedFuture(user));
 
         // execution
@@ -107,13 +104,14 @@ class MdmUserDataFetcherTest {
 
         // verifications
         assertThat(resolved).isNull();
-        verify(loader, never()).load(USER_ID);
+        verify(dfe, never()).getDataLoader("userDataLoader");
     }
 
     @Test
     void lockRequestedByUser_userGone_null() throws Exception {
         // setup
         doReturn(LockResponse.builder().requestedBy(USER_ID).build()).when(dfe).getSource();
+        givenTheUserLoader();
         when(loader.load(USER_ID)).thenReturn(CompletableFuture.completedFuture(null));
 
         // execution
@@ -121,5 +119,9 @@ class MdmUserDataFetcherTest {
 
         // verifications
         assertThat(resolved).isNull();
+    }
+
+    private void givenTheUserLoader() {
+        doReturn(loader).when(dfe).getDataLoader("userDataLoader");
     }
 }

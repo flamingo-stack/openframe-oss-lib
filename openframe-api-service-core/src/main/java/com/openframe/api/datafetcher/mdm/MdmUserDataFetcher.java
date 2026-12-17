@@ -16,26 +16,33 @@ import java.util.concurrent.CompletableFuture;
 public class MdmUserDataFetcher {
 
     private static final String USER_DATA_LOADER = "userDataLoader";
+    private static final String DEVICE_LOCK_TYPE = "DeviceLock";
+    private static final String DEVICE_WIPE_TYPE = "DeviceWipe";
+    private static final String MDM_PROFILE_TYPE = "MdmProfile";
+    private static final String WINDOWS_DISK_ENCRYPTION_TYPE = "WindowsDiskEncryption";
+    private static final String REQUESTED_BY_USER_FIELD = "requestedByUser";
+    private static final String CREATED_BY_USER_FIELD = "createdByUser";
+    private static final String UPDATED_BY_USER_FIELD = "updatedByUser";
 
-    @DgsData(parentType = "DeviceLock", field = "requestedByUser")
+    @DgsData(parentType = DEVICE_LOCK_TYPE, field = REQUESTED_BY_USER_FIELD)
     public CompletableFuture<UserResponse> lockRequestedByUser(DgsDataFetchingEnvironment dfe) {
         LockResponse lock = dfe.getSource();
         return userOf(dfe, lock.getRequestedBy());
     }
 
-    @DgsData(parentType = "DeviceWipe", field = "requestedByUser")
+    @DgsData(parentType = DEVICE_WIPE_TYPE, field = REQUESTED_BY_USER_FIELD)
     public CompletableFuture<UserResponse> wipeRequestedByUser(DgsDataFetchingEnvironment dfe) {
         WipeResponse wipe = dfe.getSource();
         return userOf(dfe, wipe.getRequestedBy());
     }
 
-    @DgsData(parentType = "MdmProfile", field = "createdByUser")
+    @DgsData(parentType = MDM_PROFILE_TYPE, field = CREATED_BY_USER_FIELD)
     public CompletableFuture<UserResponse> profileCreatedByUser(DgsDataFetchingEnvironment dfe) {
         Profile profile = dfe.getSource();
         return userOf(dfe, profile.createdBy());
     }
 
-    @DgsData(parentType = "WindowsDiskEncryption", field = "updatedByUser")
+    @DgsData(parentType = WINDOWS_DISK_ENCRYPTION_TYPE, field = UPDATED_BY_USER_FIELD)
     public CompletableFuture<UserResponse> diskEncryptionUpdatedByUser(DgsDataFetchingEnvironment dfe) {
         WindowsDiskEncryption diskEncryption = dfe.getSource();
         return userOf(dfe, diskEncryption.getUpdatedBy());
