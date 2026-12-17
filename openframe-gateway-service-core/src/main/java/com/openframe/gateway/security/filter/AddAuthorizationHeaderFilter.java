@@ -77,9 +77,7 @@ public class AddAuthorizationHeaderFilter implements WebFilter {
                         || path.equals(CLIENTS_PREFIX + "/oauth/token")
         );
 
-        boolean apiPrivate = path.startsWith(API_PREFIX + "/") && !isPublicApiPath(path);
-
-        return apiPrivate
+        return isPrivateApiPath(path)
                 || path.startsWith(TOOLS_PREFIX + "/")
                 || path.startsWith(WS_TOOLS_PREFIX + "/")
                 || path.startsWith(NATS_WS_ENDPOINT_PATH)
@@ -88,6 +86,10 @@ public class AddAuthorizationHeaderFilter implements WebFilter {
                 || path.startsWith(CONTENT_PREFIX + "/")
                 || path.startsWith(INTERNAL_AUTH_PROBE)
                 || clientPrivate;
+    }
+
+    private static boolean isPrivateApiPath(String path) {
+        return path.startsWith(API_PREFIX + "/") && !isPublicApiPath(path);
     }
 
     private static boolean isPublicApiPath(String path) {
