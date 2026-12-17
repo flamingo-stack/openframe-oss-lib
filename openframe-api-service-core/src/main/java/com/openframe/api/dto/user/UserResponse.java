@@ -7,9 +7,14 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.springframework.util.StringUtils.hasText;
 
 @Data
 @Builder
@@ -30,6 +35,13 @@ public class UserResponse {
     /** The stored role and customers, for the GraphQL access fields; not part of the REST contract. */
     @JsonIgnore
     private AccessAssignment access;
+
+    public String nameOrEmail() {
+        String name = Stream.of(firstName, lastName)
+                .filter(StringUtils::hasText)
+                .collect(Collectors.joining(" "));
+        return hasText(name) ? name : email;
+    }
 }
 
 

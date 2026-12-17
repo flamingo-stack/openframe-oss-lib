@@ -30,7 +30,7 @@ export interface TenantStatusTag {
 
 /** What the last probe of a directory connection found. */
 export type TenantAccessState =
-  'DISCONNECTED' | 'NOT_AUTHORISED' | 'CONSENT_REVOKED' | 'READ_ONLY' | 'WRITE_AVAILABLE' | 'WRITE_ENABLED';
+  'DISCONNECTED' | 'PENDING' | 'NOT_AUTHORISED' | 'CONSENT_REVOKED' | 'READ_ONLY' | 'WRITE_AVAILABLE' | 'WRITE_ENABLED';
 
 /** The directory providers a tenant connects to. */
 export type TenantProvider = 'MICROSOFT_365' | 'GOOGLE_WORKSPACE';
@@ -41,6 +41,7 @@ export type TenantProvider = 'MICROSOFT_365' | 'GOOGLE_WORKSPACE';
 // and follows CONSENT_REVOKED: it is the other "the directory refused us" state.
 const ACCESS_STATE_PRESENTATION = {
   DISCONNECTED: { label: 'Disconnected', variant: 'error' },
+  PENDING: { label: 'Pending', variant: 'grey' },
   NOT_AUTHORISED: { label: 'Not authorised', variant: 'error' },
   CONSENT_REVOKED: { label: 'Consent revoked', variant: 'error' },
   READ_ONLY: { label: 'Read only', variant: 'grey' },

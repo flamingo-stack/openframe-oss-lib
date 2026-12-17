@@ -143,6 +143,8 @@ public enum AuditAction {
     DEVICE_RECOVERY_KEY_VIEW("device.recovery_key.view", "Recovery key viewed", SENSITIVE_READ, DEVICE),
     DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, TENANT),
     DEVICE_LOCK("device.lock", "Device lock requested", CHANGE, DEVICE),
+    ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE("organization.lock_screen_message.update", "Lock screen message changed",
+            CHANGE, ORGANIZATION),
     WINDOWS_MDM_PROFILE_CREATE("mdm.profile.create", "Windows MDM profile created", CHANGE, MDM_PROFILE),
     WINDOWS_MDM_PROFILE_UPDATE("mdm.profile.update", "Windows MDM profile edited", CHANGE, MDM_PROFILE),
     WINDOWS_MDM_PROFILE_DELETE("mdm.profile.delete", "Windows MDM profile deleted", CHANGE, MDM_PROFILE),

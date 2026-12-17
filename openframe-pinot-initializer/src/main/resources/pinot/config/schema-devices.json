@@ -64,6 +64,18 @@
       "dataType": "STRING",
       "singleValueField": true,
       "defaultNullValue": "NONE"
+    },
+    {
+      "name": "mdmStatus",
+      "dataType": "STRING",
+      "singleValueField": true,
+      "defaultNullValue": ""
+    },
+    {
+      "name": "diskEncryptionState",
+      "dataType": "STRING",
+      "singleValueField": true,
+      "defaultNullValue": ""
     }
   ],
   "dateTimeFieldSpecs": [
