@@ -280,7 +280,9 @@ public class ApiKeyService {
 
         String name = existingKey.getName();
         String description = existingKey.getDescription();
-        Instant expiresAt = existingKey.getExpiresAt();
+        // The new key gets the expiry rules too, checked before the old key goes: rotation never makes a key
+        // without an expiry, or one beyond a year, once roles are on.
+        Instant expiresAt = requireExpiry(existingKey.getExpiresAt(), true);
 
         apiKeyRepository.delete(existingKey);
         log.debug("Deleted old API key: {}", keyId);

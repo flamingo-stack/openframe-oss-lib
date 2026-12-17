@@ -128,6 +128,37 @@ class ApiKeyLifecycleTest {
         }
 
         @Test
+        void regenerate_keyWithoutAnExpiry_refusedAndTheOldKeyKept() {
+            ApiKey key = stored(null);
+            key.setEnabled(true);
+
+            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("expiry");
+            verify(apiKeyRepository, never()).delete(any());
+        }
+
+        @Test
+        void regenerate_keyPastItsExpiry_refused() {
+            ApiKey key = stored(null);
+            key.setEnabled(true);
+            key.setExpiresAt(Instant.now().minusSeconds(60));
+
+            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verify(apiKeyRepository, never()).delete(any());
+        }
+
+        @Test
+        void regenerate_keyWithinAYear_keepsItsExpiry() {
+            ApiKey key = stored(null);
+            key.setEnabled(true);
+            Instant inNinetyDays = Instant.now().plus(Duration.ofDays(90));
+            key.setExpiresAt(inNinetyDays);
+
+            assertThat(service.regenerateApiKey(key.getKeyId(), OWNER).apiKey().getExpiresAt()).isEqualTo(inNinetyDays);
+        }
+
+        @Test
         void extendingBeyondAYear_refused() {
             ApiKey key = stored(null);
 
