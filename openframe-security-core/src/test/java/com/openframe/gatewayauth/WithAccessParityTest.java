@@ -151,6 +151,22 @@ class WithAccessParityTest {
         };
     }
 
+    @ParameterizedTest
+    @EnumSource(value = BuiltInRole.class, names = {"OWNER", "ADMIN"})
+    void customersForOwnerOrAdmin_failWithAMessageSayingWhy(BuiltInRole role) {
+        assertThatThrownBy(() -> fromAnnotation(withAccess(role.getId(), PrincipalType.STAFF, "org-1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("always has every customer")
+                .hasMessageContaining("TECHNICIAN or READ_ONLY");
+    }
+
+    @Test
+    void theDefaultAdminWithoutCustomers_hasEveryCustomer() {
+        AccessJwtAuthentication admin = (AccessJwtAuthentication) fromAnnotation(withAccess("ADMIN", PrincipalType.STAFF));
+
+        assertThat(admin.getAccess().scope().all()).isTrue();
+    }
+
     @Test
     void customers_scopeTheAccess() {
         AccessJwtAuthentication scoped =

@@ -60,7 +60,16 @@ public class WithAccessSecurityContextFactory implements WithSecurityContextFact
         }
         BuiltInRole role = BuiltInRole.byId(annotation.role())
                 .orElseThrow(() -> new IllegalArgumentException("not a built-in role: " + annotation.role()));
+        if (isLockedWithCustomers(role, annotation)) {
+            throw new IllegalArgumentException("@WithAccess(role = \"" + role.getId() + "\") always has every customer;"
+                    + " drop customers, or use TECHNICIAN or READ_ONLY to test a scoped person");
+        }
         return new Access.WithRole(annotation.type(), role.getId(), role.getTemplateLevels(), scopeOf(annotation));
+    }
+
+    /** Owner and Admin cannot be scoped: naming customers for them is a mistake in the test, not a scope. */
+    private static boolean isLockedWithCustomers(BuiltInRole role, WithAccess annotation) {
+        return role.isLocked() && annotation.customers().length > 0;
     }
 
     private static CustomerScope scopeOf(WithAccess annotation) {

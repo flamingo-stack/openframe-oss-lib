@@ -26,7 +26,10 @@ public @interface WithAccess {
     /** A built-in role id ({@code OWNER}, {@code ADMIN}, {@code TECHNICIAN}, {@code READ_ONLY}) at its template. */
     String role() default "ADMIN";
 
-    /** The customers in scope; empty means every customer. Owner and Admin always have every customer. */
+    /**
+     * The customers in scope; empty means every customer. Owner and Admin always have every customer, so naming
+     * customers for them fails the test with a message saying so.
+     */
     String[] customers() default {};
 
     /** Who the request runs as; {@code DEVICE} ignores the role and has no customers. */
