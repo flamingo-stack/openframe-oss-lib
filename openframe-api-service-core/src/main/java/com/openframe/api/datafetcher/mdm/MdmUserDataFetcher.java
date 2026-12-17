@@ -12,6 +12,7 @@ import org.dataloader.DataLoader;
 
 import java.util.concurrent.CompletableFuture;
 
+/** Resolves the recorded actor for MDM history fields, if a user is available. */
 @DgsComponent
 public class MdmUserDataFetcher {
 
