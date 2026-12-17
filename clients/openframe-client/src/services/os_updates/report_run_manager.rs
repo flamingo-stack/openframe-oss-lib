@@ -191,8 +191,8 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 );
             }
             unread_reads = 0;
+            scan_asked = false;
         }
-        scan_asked = false;
 
         if let Ok(history) = &inventory.history {
             let (complete, unreadable) = (history.complete, history.unreadable_entries);

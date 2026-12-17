@@ -524,6 +524,18 @@ async fn a_lasting_reason_is_reported_at_once_though_windows_is_busy() {
 }
 
 #[tokio::test]
+async fn a_scan_stays_owed_after_the_device_is_reported_unread() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+
+    let seen = unread_run(&backend, |_| silent(), || false, 4, 2).await;
+
+    assert_eq!(seen, [Source::Online; 4]);
+}
+
+#[tokio::test]
 async fn an_answer_between_silent_reads_starts_the_count_again() {
     let Some(backend) = Backend::start().await else {
         return;
