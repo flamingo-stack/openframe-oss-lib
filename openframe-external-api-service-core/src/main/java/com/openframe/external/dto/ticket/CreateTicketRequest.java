@@ -3,6 +3,7 @@ package com.openframe.external.dto.ticket;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
@@ -42,7 +43,14 @@ public record CreateTicketRequest(
         @Schema(description = "PSA reference to keep on the ticket. A reference already on another ticket is rejected with 409.")
         TicketExternalRefRequest externalRef,
 
-        @Schema(description = "Alert dedup key")
+        @Size(max = 200)
+        @Pattern(regexp = ".*\\S.*", message = "must not be blank")
+        @Schema(description = "Dedup key of an alert from another tool, 1-200 characters, unique per tenant. While a " +
+                "ticket with this key is open, a repeat adds to it instead of opening a new ticket: the repeat counter " +
+                "grows, a note records the alert when its title or description changed, the rest of the request is " +
+                "ignored and the response is 200. Once that ticket is resolved, the key opens a new ticket. Use a tool " +
+                "prefix, e.g. `sentinelone:<alertId>`, so keys of different tools never meet.",
+                example = "sentinelone:1873402")
         String dedupKey
 ) {
 }

@@ -41,6 +41,7 @@ import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketExternalRef;
+import com.openframe.data.document.ticket.TicketRepeatDigest;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.ticket.TicketType;
@@ -259,6 +260,7 @@ public class TicketService {
             TicketExternalRef externalRef = input.getExternalRef() == null ? null : input.getExternalRef().normalized();
             requireExternalRefFree(externalRef, null);
             ticket.setExternalRef(externalRef);
+            applyDedupKey(ticket, TicketDedupKeys.normalize(input.getDedupKey()));
             // Manually (admin) created tickets pick a custom status (default: first custom),
             // never AI_ASSISTANCE which is reserved for the AI assistant.
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
@@ -609,6 +611,17 @@ public class TicketService {
     // column. Requires the lifecycle status to be applied beforehand.
     private String computeTopOrder(Ticket ticket) {
         return ticketLifecycleService.computeRankAtTop(ticket.getStatusId());
+    }
+
+    // An alert ticket starts with its key active, no repeats, and its own content as the last recorded one.
+    private static void applyDedupKey(Ticket ticket, String dedupKey) {
+        if (dedupKey == null) {
+            return;
+        }
+        ticket.setDedupKey(dedupKey);
+        ticket.setDedupKeyActive(true);
+        ticket.setRepeatCount(0);
+        ticket.setLastRepeatDigest(TicketRepeatDigest.of(ticket.getTitle(), ticket.getDescription()));
     }
 
     private void requireExternalRefFree(TicketExternalRef externalRef, String ticketId) {

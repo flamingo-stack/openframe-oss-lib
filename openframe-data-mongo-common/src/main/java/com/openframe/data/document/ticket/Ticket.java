@@ -44,7 +44,10 @@ import java.time.Instant;
                 def = "{'tenantId': 1, 'externalRef.system': 1, 'externalRef.externalId': 1}",
                 unique = true, partialFilter = "{'externalRef': {$type: 'object'}}"),
         @CompoundIndex(name = "tenant_requester_profile", def = "{'tenantId': 1, 'requesterPerson.profileId': 1}",
-                partialFilter = "{'requesterPerson.profileId': {'$exists': true}}")
+                partialFilter = "{'requesterPerson.profileId': {'$exists': true}}"),
+        // One open ticket per alert dedup key; must list TicketStatusKind.OPEN_KINDS.
+        @CompoundIndex(name = "tenant_open_dedup_key", def = "{'tenantId': 1, 'dedupKey': 1}", unique = true,
+                partialFilter = "{'dedupKeyActive': true, 'statusKind': {$in: ['AI_ASSISTANCE', 'TECH_REQUIRED', 'CUSTOM']}}")
 })
 public class Ticket implements TenantScoped {
     @Id

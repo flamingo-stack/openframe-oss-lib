@@ -119,12 +119,12 @@ public class TicketResponse {
     @Schema(description = "How many times the ticket was reopened")
     private Integer reopenCount;
 
-    @Schema(description = "Alert dedup key")
+    @Schema(description = "Dedup key of the alert this ticket was created for; null for other tickets")
     private String dedupKey;
 
-    @Schema(description = "Alert repeats added to this ticket")
+    @Schema(description = "Alert repeats added to this ticket while it was open; 0 for a ticket without repeats")
     private Integer repeatCount;
 
-    @Schema(description = "When the last alert repeat arrived")
+    @Schema(description = "When the last alert repeat arrived; null without repeats")
     private Instant lastRepeatAt;
 }

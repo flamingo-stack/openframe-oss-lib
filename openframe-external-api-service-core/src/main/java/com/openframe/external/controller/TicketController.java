@@ -4,6 +4,7 @@ import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.ticket.CreateTicketInput;
+import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
@@ -34,6 +35,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -97,6 +99,8 @@ public class TicketController {
             @RequestParam(required = false) @Size(max = 100) String externalId,
             @Parameter(description = "Only tickets changed at or after this time (ISO-8601): edited, moved or with a new message")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant updatedFrom,
+            @Parameter(description = "Alert dedup key the ticket was created with")
+            @RequestParam(required = false) @Size(max = 200) String dedupKey,
             @Parameter(hidden = true) ApiCaller caller) {
         if (hasText(externalSystem) != hasText(externalId)) {
             throw new ValidationException("externalSystem and externalId must be given together");
@@ -112,6 +116,7 @@ public class TicketController {
             filter.setExternalId(externalId);
         }
         filter.setUpdatedFrom(updatedFrom);
+        filter.setDedupKey(dedupKey);
         CountedGenericQueryResult<Ticket> result = ticketService.getTickets(
                 principal,
                 filter,
@@ -194,14 +199,15 @@ public class TicketController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Ticket created",
                     content = @Content(schema = @Schema(implementation = TicketResponse.class))),
+            @ApiResponse(responseCode = "200", description = "Alert repeat added to the open ticket with the same dedupKey",
+                    content = @Content(schema = @Schema(implementation = TicketResponse.class))),
             @ApiResponse(responseCode = "404", description = "An assignee, requester, device, customer, status or tag in the request does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping
-    @ResponseStatus(CREATED)
-    public TicketResponse createTicket(
+    public ResponseEntity<TicketResponse> createTicket(
             @Valid @RequestBody CreateTicketRequest request,
             @Parameter(hidden = true) ApiCaller caller) {
 
@@ -218,8 +224,11 @@ public class TicketController {
                 .tagIds(request.tagIds())
                 .creationSource(TicketCreationSource.API)
                 .externalRef(ticketMapper.toExternalRef(request.externalRef()))
+                .dedupKey(request.dedupKey())
                 .build();
-        return ticketReadService.toResponse(principal, ticketService.createTicket(principal, input));
+        TicketCreation creation = ticketDedupService.createOrRepeat(principal, input);
+        return ResponseEntity.status(creation.created() ? CREATED : OK)
+                .body(ticketReadService.toResponse(principal, creation.ticket()));
     }
 
     @Operation(summary = "Update a ticket",
