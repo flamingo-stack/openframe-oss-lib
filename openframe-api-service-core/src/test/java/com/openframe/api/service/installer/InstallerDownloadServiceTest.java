@@ -164,6 +164,59 @@ class InstallerDownloadServiceTest {
         verifyNoInteractions(installCodeService);
     }
 
+    @Test
+    void fileFor_windows_returnsTheExeNamedAfterTheSlugAndTheGivenCode() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
+        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
+
+        // execution
+        InstallerDownload download = service.fileFor(CODE, InstallerPlatform.WINDOWS);
+
+        // verifications
+        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.exe");
+        assertThat(download.getContent()).isEqualTo(FILE);
+    }
+
+    @Test
+    void fileFor_macos_returnsThePkgNamedAfterTheSlugAndTheGivenCode() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.MACOS)).thenReturn(FILE);
+        when(tenantDomainService.getTenantDomain()).thenReturn("Acme.OpenFrame.ai");
+
+        // execution
+        InstallerDownload download = service.fileFor(CODE, InstallerPlatform.MACOS);
+
+        // verifications
+        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg");
+    }
+
+    @Test
+    void fileFor_code_issuesNoCodeAndChecksNothingElse() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
+        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
+
+        // execution
+        service.fileFor(CODE, InstallerPlatform.WINDOWS);
+
+        // verifications
+        verifyNoInteractions(installCodeService, organizationService, installerMspName);
+    }
+
+    @Test
+    void fileFor_fileUnavailable_throwsFileUnavailable() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenThrow(new InstallerFileUnavailableException());
+
+        // execution
+        InstallerFileUnavailableException ex = assertThrows(InstallerFileUnavailableException.class,
+                () -> service.fileFor(CODE, InstallerPlatform.WINDOWS));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("The installer file is not available right now. Try again later.");
+    }
+
     private void stubChecksPassed(InstallerPlatform platform) {
         when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);

@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,6 +31,9 @@ class InstallCodeServiceTest {
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "admin-1";
     private static final String MSP_NAME = "Acme IT";
+    private static final String TOKEN = "Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
+    private static final String TOKEN_CODE = "TQcXKEOn9y30W22Ukai9IBfAOwXVU4oD";
+    private static final String RECIPIENT = "client@example.com";
 
     @Mock
     private InstallCodeRepository installCodeRepository;
@@ -100,8 +104,72 @@ class InstallCodeServiceTest {
         assertThat(codeCaptor.getValue().getPlatform()).isEqualTo("macos");
     }
 
+    @Test
+    void issueForLink_token_storesOnlyTheHashesOfTheTokenAndOfItsCode() {
+        // setup
+        stubLinkStored();
+
+        // execution
+        service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, RECIPIENT);
+
+        // verifications
+        verify(installCodeRepository).save(codeCaptor.capture());
+        assertThat(codeCaptor.getValue())
+                .extracting(InstallCode::getLinkTokenHash, InstallCode::getCodeHash)
+                .containsExactly(Sha256.hex(TOKEN), Sha256.hex(TOKEN_CODE));
+        assertThat(codeCaptor.getValue()).asString()
+                .doesNotContain(TOKEN)
+                .doesNotContain(TOKEN_CODE);
+    }
+
+    @Test
+    void issueForLink_token_storesTheOrganizationTheAdminAndTheNameWithoutAPlatform() {
+        // setup
+        stubLinkStored();
+
+        // execution
+        service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, null);
+
+        // verifications
+        verify(installCodeRepository).save(codeCaptor.capture());
+        assertThat(codeCaptor.getValue())
+                .extracting(InstallCode::getOrganizationId, InstallCode::getCreatedBy, InstallCode::getPlatform,
+                        InstallCode::getMspName, InstallCode::getRevokedAt, InstallCode::getLastUsedAt,
+                        InstallCode::getEnrolledCount)
+                .containsExactly(ORGANIZATION_ID, USER_ID, null, MSP_NAME, null, null, 0L);
+        assertThat(codeCaptor.getValue().getCreatedAt()).isCloseTo(Instant.now(), within(5, ChronoUnit.SECONDS));
+    }
+
+    @Test
+    void issueForLink_token_returnsTheStoredCode() {
+        // setup
+        stubLinkStored();
+
+        // execution
+        InstallCode stored = service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, RECIPIENT);
+
+        // verifications
+        assertThat(stored.getId()).isEqualTo(CODE_ID);
+    }
+
+    @Test
+    void issueForLink_token_generatesNoOtherCode() {
+        // setup
+        stubLinkStored();
+
+        // execution
+        service.issueForLink(ORGANIZATION_ID, USER_ID, MSP_NAME, TOKEN, RECIPIENT);
+
+        // verifications
+        verifyNoInteractions(secretKeyGenerator);
+    }
+
     private void stubCodeStored() {
         when(secretKeyGenerator.generate()).thenReturn(CODE);
+        when(installCodeRepository.save(any(InstallCode.class))).thenAnswer(invocation -> withId(invocation.getArgument(0)));
+    }
+
+    private void stubLinkStored() {
         when(installCodeRepository.save(any(InstallCode.class))).thenAnswer(invocation -> withId(invocation.getArgument(0)));
     }
 

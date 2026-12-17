@@ -89,14 +89,14 @@ class OssAuditTargetsTest {
     }
 
     @Test
-    void targets_installCode_hashMaskedAndUsageCountersKeptOutOfTheDiff() {
+    void targets_installCode_hashesMaskedAndUsageCountersKeptOutOfTheDiff() {
         // setup
 
         // execution
         AuditTarget<?> target = targetOf(InstallCode.class);
 
         // verifications
-        assertThat(target.maskedFields()).containsExactly("codeHash");
+        assertThat(target.maskedFields()).containsExactlyInAnyOrder("codeHash", "linkTokenHash");
         assertThat(target.ignoredFields()).containsExactlyInAnyOrder("lastUsedAt", "enrolledCount");
     }
 
