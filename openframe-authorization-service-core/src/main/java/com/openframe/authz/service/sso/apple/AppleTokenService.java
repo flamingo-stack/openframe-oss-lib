@@ -95,11 +95,11 @@ public class AppleTokenService {
     public boolean revokeAndForget(AppleUserToken token) {
         try {
             SSOConfig cfg = ssoConfigService.getEffectiveSSOConfig(token.getTenantId(), APPLE).orElse(null);
-            if (cfg == null && appleProps.getKms().isEnabled()) {
-                // KMS on without a usable default app is a broken key (CU-17tkuw6g459): keep the token for retry
-                throw new IllegalStateException("Apple client secret signing in Cloud KMS is on but not configured");
-            }
             if (cfg == null) {
+                if (appleProps.getKms().isEnabled()) {
+                    // KMS on without a usable default app is a broken key (CU-17tkuw6g459): keep the token for retry
+                    throw new IllegalStateException("Apple client secret signing in Cloud KMS is on but not configured");
+                }
                 // No Apple key material — nothing we can do; drop the token rather than retry forever.
                 log.warn("event=apple-token-revocation-skipped user={} reason=no-apple-config", token.getUserId());
                 tokenRepository.delete(token);

@@ -108,6 +108,10 @@ public class AppleAuthorizationCodeClient {
     private String clientSecretOf(SSOConfig cfg, String bundleId) {
         try {
             return clientSecrets.clientSecret(cfg, bundleId);
+        } catch (IllegalArgumentException e) {
+            log.error("Apple SSO is misconfigured for client '{}': {}", bundleId, e.getMessage());
+            throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT,
+                    "Sign in with Apple is misconfigured for this tenant.", null), e);
         } catch (RuntimeException e) {
             log.error("Apple client secret unavailable for client '{}': {}", bundleId, e.getMessage(), e);
             throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.SERVER_ERROR,

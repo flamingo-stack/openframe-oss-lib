@@ -47,7 +47,7 @@ public class AppleClientSecretCache {
                 secrets.put(key, minted);
                 return minted.secret();
             } catch (RuntimeException e) {
-                if (cached != null && clock.instant().isBefore(cached.expiresAt())) {
+                if (isStillValid(cached)) {
                     log.warn("Could not refresh the Apple client secret, serving the current one until {}: {}",
                             cached.expiresAt(), e.getMessage());
                     return cached.secret();
@@ -67,6 +67,10 @@ public class AppleClientSecretCache {
 
     private boolean isFresh(Cached cached) {
         return cached != null && clock.instant().plus(refreshAhead).isBefore(cached.expiresAt());
+    }
+
+    private boolean isStillValid(Cached cached) {
+        return cached != null && clock.instant().isBefore(cached.expiresAt());
     }
 
     // Keys change when a tenant's .p8 is re-encrypted or replaced; expired secrets and their locks are dropped so they
