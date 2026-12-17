@@ -122,7 +122,7 @@ class GraphQLDeviceMapperTest {
     @Test
     void toOsUpdatePolicyAllAssignableDevicesCriteria_mdmStateFilter_carriedAsTheDeviceFilterIs() {
         // setup
-        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of("LOCKED")).build();
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED)).build();
         OsUpdatePolicyAllAssignableDevicesInput input =
                 OsUpdatePolicyAllAssignableDevicesInput.builder().filter(deviceFilterInput).build();
 
@@ -136,20 +136,20 @@ class GraphQLDeviceMapperTest {
     @Test
     void toDeviceFilterCriteria_mdmStatuses_carriedAsStatuses() {
         // setup
-        DeviceFilterInput input = DeviceFilterInput.builder().mdmStatuses(List.of("LOCKED", "WIPE_PENDING")).build();
+        DeviceFilterInput input = DeviceFilterInput.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED, DeviceMdmStatus.WIPE_PENDING)).build();
 
         // execution
         DeviceFilterCriteria criteria = mapper.toDeviceFilterCriteria(input);
 
         // verifications
         assertThat(criteria.getMdmStatuses()).containsExactly(DeviceMdmStatus.LOCKED, DeviceMdmStatus.WIPE_PENDING);
-        assertThat(criteria.getDiskEncryptionStates()).isEmpty();
+        assertThat(criteria.getDiskEncryptionStates()).isNull();
     }
 
     @Test
     void toDeviceFilterCriteria_diskEncryptionStates_carriedAsStates() {
         // setup
-        DeviceFilterInput input = DeviceFilterInput.builder().diskEncryptionStates(List.of("FAILED", "NOT_MANAGED")).build();
+        DeviceFilterInput input = DeviceFilterInput.builder().diskEncryptionStates(List.of(DiskEncryptionState.FAILED, DiskEncryptionState.NOT_MANAGED)).build();
 
         // execution
         DeviceFilterCriteria criteria = mapper.toDeviceFilterCriteria(input);
@@ -157,7 +157,7 @@ class GraphQLDeviceMapperTest {
         // verifications
         assertThat(criteria.getDiskEncryptionStates())
                 .containsExactly(DiskEncryptionState.FAILED, DiskEncryptionState.NOT_MANAGED);
-        assertThat(criteria.getMdmStatuses()).isEmpty();
+        assertThat(criteria.getMdmStatuses()).isNull();
     }
 
     @Test

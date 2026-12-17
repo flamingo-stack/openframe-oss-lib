@@ -51,30 +51,20 @@ public class WindowsMdmCriteria {
         return inMdm(new Criteria());
     }
 
-    public static Criteria diskEncryptionIn(DiskEncryptionState state) {
-        return switch (state) {
-            case ENCRYPTED -> fullyEncryptedWithKey();
-            case FAILED -> new Criteria().andOperator(required(), Criteria.where(ERROR).ne(null),
-                    new Criteria().norOperator(fullyEncryptedWithKey()));
-            case ENCRYPTING -> new Criteria().andOperator(required(), noError(),
-                    Criteria.where(CONVERSION_STATUS).in(names(ENCRYPTING)));
-            case VERIFYING -> new Criteria().andOperator(required(), noError(),
-                    Criteria.where(CONVERSION_STATUS).is(FULLY_ENCRYPTED.name()),
-                    Criteria.where(RECOVERY_KEY_STORED).ne(true));
-            case PENDING -> new Criteria().andOperator(required(), noError(),
-                    Criteria.where(CONVERSION_STATUS).nin(names(STARTED)));
-            case NOT_REQUIRED -> Criteria.where(REQUIRED).ne(true);
-            case NOT_MANAGED -> throw new IllegalArgumentException("A PC outside MDM has no disk encryption state to query");
-        };
-    }
-
-    public static Criteria devicesInDiskEncryption(DiskEncryptionState state) {
-        Criteria inMdm = inMdm();
-        if (state == DiskEncryptionState.NOT_MANAGED) {
-            return new Criteria().norOperator(inMdm);
+    public static Criteria inDiskEncryption(Collection<DiskEncryptionState> states) {
+        List<Criteria> any = new ArrayList<>();
+        Criteria[] managed = states.stream()
+                .filter(state -> state != DiskEncryptionState.NOT_MANAGED)
+                .map(WindowsMdmCriteria::diskEncryptionIn)
+                .toArray(Criteria[]::new);
+        if (managed.length > 0) {
+            Criteria anyManaged = new Criteria().orOperator(managed);
+            any.add(new Criteria().andOperator(inMdm(), anyManaged));
         }
-        Criteria inState = diskEncryptionIn(state);
-        return new Criteria().andOperator(inMdm, inState);
+        if (states.contains(DiskEncryptionState.NOT_MANAGED)) {
+            any.add(new Criteria().norOperator(inMdm()));
+        }
+        return any.size() == 1 ? any.getFirst() : new Criteria().orOperator(any);
     }
 
     public static Criteria mdmStatusIn(DeviceMdmStatus status) {
@@ -102,6 +92,23 @@ public class WindowsMdmCriteria {
                 .and(STATUS).in(IN_ORGANIZATION_NAMES)
                 .and(ENROLLMENT_STATE).is(DeviceMdmEnrollmentState.MANAGED.name())
                 .and(WIPE_STATE).ne(DeviceWipeState.WIPED.name());
+    }
+
+    private static Criteria diskEncryptionIn(DiskEncryptionState state) {
+        return switch (state) {
+            case ENCRYPTED -> fullyEncryptedWithKey();
+            case FAILED -> new Criteria().andOperator(required(), Criteria.where(ERROR).ne(null),
+                    new Criteria().norOperator(fullyEncryptedWithKey()));
+            case ENCRYPTING -> new Criteria().andOperator(required(), noError(),
+                    Criteria.where(CONVERSION_STATUS).in(names(ENCRYPTING)));
+            case VERIFYING -> new Criteria().andOperator(required(), noError(),
+                    Criteria.where(CONVERSION_STATUS).is(FULLY_ENCRYPTED.name()),
+                    Criteria.where(RECOVERY_KEY_STORED).ne(true));
+            case PENDING -> new Criteria().andOperator(required(), noError(),
+                    Criteria.where(CONVERSION_STATUS).nin(names(STARTED)));
+            case NOT_REQUIRED -> Criteria.where(REQUIRED).ne(true);
+            case NOT_MANAGED -> throw new IllegalArgumentException("A PC outside MDM has no disk encryption state to query");
+        };
     }
 
     private static Criteria enrolledAs(String enrollmentState) {

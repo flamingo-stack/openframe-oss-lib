@@ -11,12 +11,9 @@ import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.PageInfo;
-import com.openframe.core.exception.BadRequestException;
-import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
-import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.packagesearch.PackageManagerState;
@@ -52,24 +49,9 @@ public class GraphQLDeviceMapper {
                 .tagValues(input.getTagValues())
                 .directorySources(input.getDirectorySources())
                 .userLinks(input.getUserLinks())
-                .mdmStatuses(valuesOf(input.getMdmStatuses(), DeviceMdmStatus.class))
-                .diskEncryptionStates(valuesOf(input.getDiskEncryptionStates(), DiskEncryptionState.class))
+                .mdmStatuses(input.getMdmStatuses())
+                .diskEncryptionStates(input.getDiskEncryptionStates())
                 .build();
-    }
-
-    private static <E extends Enum<E>> List<E> valuesOf(List<String> names, Class<E> type) {
-        if (names == null) {
-            return List.of();
-        }
-        return names.stream().map(name -> valueOf(type, name)).toList();
-    }
-
-    private static <E extends Enum<E>> E valueOf(Class<E> type, String name) {
-        try {
-            return Enum.valueOf(type, name);
-        } catch (IllegalArgumentException unknown) {
-            throw new BadRequestException("Unknown " + type.getSimpleName() + ": " + name);
-        }
     }
 
     public DeviceFilterCriteria toDeviceFilterCriteria(DeviceFilterInput input,

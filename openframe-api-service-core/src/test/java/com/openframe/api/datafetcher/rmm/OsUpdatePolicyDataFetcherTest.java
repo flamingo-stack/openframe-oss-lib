@@ -173,8 +173,7 @@ class OsUpdatePolicyDataFetcherTest {
         OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices = OsUpdatePolicyAllAssignableDevicesInput.builder()
                 .filter(deviceFilterInput).search("host")
                 .build();
-        DeviceFilterCriteria deviceFilterCriteria = DeviceFilterCriteria.builder().organizationIds(List.of("org-1"))
-                .mdmStatuses(List.of()).diskEncryptionStates(List.of()).build();
+        DeviceFilterCriteria deviceFilterCriteria = DeviceFilterCriteria.builder().organizationIds(List.of("org-1")).build();
         OsUpdatePolicyAllAssignableDevicesCriteria expectedCriteria = OsUpdatePolicyAllAssignableDevicesCriteria.builder()
                 .deviceFilterCriteria(deviceFilterCriteria).search("host")
                 .build();
@@ -193,12 +192,11 @@ class OsUpdatePolicyDataFetcherTest {
         // setup
         OsUpdatePolicyDataFetcher dataFetcher = dataFetcherWithTheDeviceMapper();
         OsUpdatePolicyInput osUpdatePolicyInput = OsUpdatePolicyInput.builder().name("Servers").build();
-        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of("LOCKED")).build();
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED)).build();
         OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices =
                 OsUpdatePolicyAllAssignableDevicesInput.builder().filter(deviceFilterInput).build();
         DeviceFilterCriteria deviceFilterCriteria =
-                DeviceFilterCriteria.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED))
-                        .diskEncryptionStates(List.of()).build();
+                DeviceFilterCriteria.builder().mdmStatuses(List.of(DeviceMdmStatus.LOCKED)).build();
         OsUpdatePolicyAllAssignableDevicesCriteria expectedCriteria = OsUpdatePolicyAllAssignableDevicesCriteria.builder()
                 .deviceFilterCriteria(deviceFilterCriteria)
                 .build();

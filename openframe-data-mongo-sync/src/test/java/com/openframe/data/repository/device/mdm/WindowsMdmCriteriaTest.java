@@ -5,8 +5,9 @@ import com.openframe.data.service.mdm.WindowsDiskEncryptionHosts;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class WindowsMdmCriteriaTest {
 
@@ -37,8 +38,39 @@ class WindowsMdmCriteriaTest {
     }
 
     @Test
-    void diskEncryptionIn_notManaged_refused() {
-        assertThatThrownBy(() -> WindowsMdmCriteria.diskEncryptionIn(DiskEncryptionState.NOT_MANAGED))
-                .isInstanceOf(IllegalArgumentException.class);
+    void inDiskEncryption_onlyStatesInMdm_oneMdmConditionForAllOfThem() {
+        // execution
+        Document query = WindowsMdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.ENCRYPTED,
+                DiskEncryptionState.FAILED)).getCriteriaObject();
+
+        // verifications
+        List<?> all = query.get("$and", List.class);
+        assertThat(all).hasSize(2);
+        assertThat(((Document) all.get(0)).get("mdmEnrollment.state")).isEqualTo("MANAGED");
+        assertThat(((Document) all.get(1)).get("$or", List.class)).hasSize(2);
+    }
+
+    @Test
+    void inDiskEncryption_notManaged_everyDeviceOutsideMdm() {
+        // execution
+        Document query = WindowsMdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.NOT_MANAGED)).getCriteriaObject();
+
+        // verifications
+        List<?> none = query.get("$nor", List.class);
+        assertThat(none).hasSize(1);
+        assertThat(((Document) none.getFirst()).get("mdmEnrollment.state")).isEqualTo("MANAGED");
+    }
+
+    @Test
+    void inDiskEncryption_notManagedAndAStateInMdm_either() {
+        // execution
+        Document query = WindowsMdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.NOT_MANAGED,
+                DiskEncryptionState.PENDING)).getCriteriaObject();
+
+        // verifications
+        List<?> either = query.get("$or", List.class);
+        assertThat(either).hasSize(2);
+        assertThat((Document) either.get(0)).containsKey("$and");
+        assertThat((Document) either.get(1)).containsKey("$nor");
     }
 }

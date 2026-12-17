@@ -897,8 +897,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         }
         List<DiskEncryptionState> diskEncryptionStates = filter.getDiskEncryptionStates();
         if (!isEmpty(diskEncryptionStates)) {
-            Criteria[] each = diskEncryptionStates.stream().map(WindowsMdmCriteria::devicesInDiskEncryption).toArray(Criteria[]::new);
-            criteriaList.add(new Criteria().orOperator(each));
+            criteriaList.add(WindowsMdmCriteria.inDiskEncryption(diskEncryptionStates));
         }
     }
 
