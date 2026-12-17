@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { OSTypeIcon } from '../components/features/os-type-badge';
 import { PathsDisplay } from '../components/features/paths-display';
 import { WarningBlock } from '../components/features/warning-block';
+import { writeClipboard } from '../utils/clipboard';
 
 /**
  * Sample command for the doctor block. The app builds the real one from the
@@ -37,9 +38,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const copyPath = (path: string) => {
-  if (typeof navigator !== 'undefined' && navigator.clipboard) {
-    void navigator.clipboard.writeText(path);
-  }
+  void writeClipboard(path).catch(() => undefined);
 };
 
 /** Minimal usage — a banner title with a single description paragraph. */
