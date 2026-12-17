@@ -18,6 +18,7 @@ import com.openframe.external.dto.ticket.*;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
 
 @Component
 public class TicketMapper extends BaseRestMapper {
@@ -47,6 +48,9 @@ public class TicketMapper extends BaseRestMapper {
                 .availableTransitions(rel.availableTransitions() == null ? null : toStatusResponses(rel.availableTransitions()))
                 .creationSource(ticket.getCreationSource())
                 .externalRef(toExternalRefResponse(ticket.getExternalRef()))
+                .dedupKey(ticket.getDedupKey())
+                .repeatCount(Objects.requireNonNullElse(ticket.getRepeatCount(), 0))
+                .lastRepeatAt(ticket.getLastRepeatAt())
                 .owner(toOwnerResponse(ticket.getOwner()))
                 .deviceId(ticket.getDeviceId())
                 .deviceHostname(ticket.getDeviceHostname())
