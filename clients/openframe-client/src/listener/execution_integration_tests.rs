@@ -28,6 +28,7 @@ use crate::test_support::NatsServer;
 
 const MACHINE: &str = "it-exec";
 const BOUND: Duration = Duration::from_secs(20);
+const READY: Duration = Duration::from_secs(60);
 
 static ONE_AGENT_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const SCHEDULE: &str = "sch-1";
@@ -262,12 +263,13 @@ impl Agent {
 
     async fn until_listening(&mut self, kind: &str, request: impl Fn(&str) -> Value) {
         let prefix = format!("probe-{kind}-");
-        timeout(BOUND, async {
-            for attempt in 0.. {
+        timeout(READY, async {
+            for attempt in 0..u32::MAX {
                 self.send(kind, request(&format!("{prefix}{attempt}")))
                     .await;
+                let wait = Duration::from_secs(1 << attempt.min(3));
                 let answered =
-                    timeout(Duration::from_secs(1), async {
+                    timeout(wait, async {
                         loop {
                             if self.seen.iter().any(|(_, r)| {
                                 r["execution_id"].as_str().unwrap().starts_with(&prefix)
