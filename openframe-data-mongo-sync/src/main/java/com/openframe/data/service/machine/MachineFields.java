@@ -105,6 +105,8 @@ public final class MachineFields {
             field("wipe.requestedAt", (machine, requestedAt) -> machine.getWipe().setRequestedAt(requestedAt));
     public static final MachineField<Instant> WIPE_WIPED_AT =
             field("wipe.wipedAt", (machine, wipedAt) -> machine.getWipe().setWipedAt(wipedAt));
+    public static final MachineField<Instant> WIPE_FAILED_AT =
+            field("wipe.failedAt", (machine, failedAt) -> machine.getWipe().setFailedAt(failedAt));
     public static final MachineField<String> WIPE_ERROR =
             field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
 
