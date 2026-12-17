@@ -204,6 +204,9 @@ class ScriptExecutionDataFetcherTest {
         ScriptExecutionFilterInput filter = ScriptExecutionFilterInput.builder()
                 .executionIds(List.of("run-a"))
                 .build();
+        ScriptExecutionFilters filters = ScriptExecutionFilters.builder().filteredCount(0).build();
+        when(scriptExecutionFilterService.getExecutionFilters(ExecutionOwnerScope.forSchedule(rawScheduleId), filter, "disk"))
+                .thenReturn(filters);
 
         // execution
         dataFetcher.scheduleExecutionFilters(rawScheduleId, filter, "disk");
