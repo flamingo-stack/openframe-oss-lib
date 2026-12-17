@@ -39,6 +39,7 @@ import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import com.openframe.delivery.track.DeliveryTracker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -70,6 +71,9 @@ import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 public class DeviceService {
 
     // the API only ends a device's life; registration, promotion and the archive job own every other transition
+    // WARNING: a command held for the device (a restart at the policy deadline) would reach it if the agent registers
+    // again under the same machine id.
+    private static final String DEVICE_GONE = "the device is gone";
     private static final Set<DeviceStatus> API_SETTABLE_STATUSES = EnumSet.of(DeviceStatus.DELETED, DeviceStatus.ARCHIVED);
     private static final List<String> SCHEDULE_EXCLUDED_STATUSES = Arrays.stream(DeviceStatus.values())
             .filter(status -> !DeviceStatus.CONNECTED.contains(status))
@@ -87,6 +91,7 @@ public class DeviceService {
     private final DeviceFilterOptionMapper deviceFilterOptionMapper;
     private final TenantIdProvider tenantIdProvider;
     private final ApplicationEventPublisher eventPublisher;
+    private final DeliveryTracker deliveryTracker;
 
     public Optional<Machine> findByMachineId(@NotBlank String machineId) {
         log.debug("Finding machine by ID: {}", machineId);
@@ -476,6 +481,7 @@ public class DeviceService {
         if (status == DeviceStatus.DELETED) {
             LifecycleChange deleted = deletedMachineCleanup.markDeleted(machine);
             auditRecorder.recordAll(deleted.scheduleRemovals());
+            deliveryTracker.cancelAllOf(machineId, DEVICE_GONE);
             return deleted.machine();
         }
 

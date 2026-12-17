@@ -56,6 +56,7 @@ import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -245,13 +246,12 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository(),
-                absent());
+                osUpdateOnDeviceRepository());
         DeviceService service = new DeviceService(machines, cleanup, mock(AuditRecorder.class),
                 mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class), () -> TENANT,
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class), mock(DeliveryTracker.class));
 
         // execution
         assertThatThrownBy(() -> service.updateStatusByMachineId(machineId, DeviceStatus.DELETED))
@@ -292,8 +292,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository(),
-                absent());
+                osUpdateOnDeviceRepository());
 
         // execution
         assertThatThrownBy(() -> cleanup.markDeleted(machine)).hasMessage("simulated inventory projection failure");
@@ -343,8 +342,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository(),
-                absent());
+                osUpdateOnDeviceRepository());
         DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()),
                 new MdmDeviceEventRecorder(mongoTemplate), cleanup);
 
@@ -383,8 +381,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository(),
-                absent());
+                osUpdateOnDeviceRepository());
         String deviceId = "restored-schedule-device";
         Machine machine = new Machine();
         machine.setTenantId(TENANT);
@@ -438,8 +435,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository(),
-                absent());
+                osUpdateOnDeviceRepository());
         SoftwareScheduleRepository schedules = repositoryFactory.getRepository(SoftwareScheduleRepository.class);
         SoftwareSchedule schedule = schedules.save(SoftwareSchedule.builder().tenantId(TENANT)
                 .selectionMode(ScheduleDeviceSelectionMode.SPECIFIC).status(ScriptStatus.ACTIVE).packages(List.of()).build());

@@ -4,7 +4,6 @@ import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.MachineDeliveryRepository;
-import com.openframe.data.service.delivery.MachineDeliveryCanceller;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.config.DeliveryProperties.PolicyOverride;
@@ -24,7 +23,7 @@ import java.util.Optional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DeliveryTracker implements MachineDeliveryCanceller {
+public class DeliveryTracker {
 
     private final MachineDeliveryRepository repository;
     private final DeliveryProperties properties;
@@ -113,7 +112,6 @@ public class DeliveryTracker implements MachineDeliveryCanceller {
     }
 
     // the machine is gone: none of its open rows is re-published
-    @Override
     public void cancelAllOf(String machineId, String reason) {
         Instant now = Instant.now();
         List<MachineDelivery> openRows = repository.findOpenOfMachine(machineId);
