@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 // What TicketService stores for an alert's dedup key; repeats are TicketDedupService's.
@@ -54,6 +55,7 @@ class TicketServiceDedupKeyTest {
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private AuditRecorder auditRecorder;
+    @Mock private TicketRequesters ticketRequesters;
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
 
@@ -62,10 +64,10 @@ class TicketServiceDedupKeyTest {
     @BeforeEach
     void setUp() {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                new TicketQueryFilterMapper(ticketStalenessResolver), machineRepository,
+                new TicketQueryFilterMapper(ticketStalenessResolver, mock(TicketRequesterReader.class)), machineRepository,
                 organizationRepository, userRepository, assignmentService, ticketLifecycleService,
                 ticketResolverStamp, clientOwnerScopeResolver, List.of(), auditedMethodRunner,
-                auditRecorder);
+                auditRecorder, ticketRequesters);
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
     }
