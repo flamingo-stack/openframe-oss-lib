@@ -49,10 +49,14 @@ public final class TokenShape {
             }
             return new TokenShape(true, tenantId, null, roles);
         }
-        if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(userId)) {
+        if (!namesPerson(tenantId, userId)) {
             throw new BadCredentialsException("The token is neither a person's nor a device's");
         }
         return new TokenShape(false, tenantId, userId, roles);
+    }
+
+    private static boolean namesPerson(String tenantId, String userId) {
+        return StringUtils.hasText(tenantId) && StringUtils.hasText(userId);
     }
 
     public boolean isDevice() {

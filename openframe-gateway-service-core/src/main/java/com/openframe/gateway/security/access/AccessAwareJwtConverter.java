@@ -62,10 +62,13 @@ public class AccessAwareJwtConverter implements Converter<Jwt, Mono<AbstractAuth
         return resolver.resolve(jwt)
                 .doOnNext(access -> logIfRolesDiffer(jwt, LegacyRoles.of(access)))
                 .then()
-                .onErrorResume(failure -> {
-                    logShadowFailure(jwt, failure);
-                    return Mono.empty();
-                });
+                .onErrorResume(failure -> ignoreShadowFailure(jwt, failure));
+    }
+
+    /** Logs a shadow refusal or failure and completes empty, so today's token still answers. */
+    private static Mono<Void> ignoreShadowFailure(Jwt jwt, Throwable failure) {
+        logShadowFailure(jwt, failure);
+        return Mono.empty();
     }
 
     private static void logIfRolesDiffer(Jwt jwt, Set<String> resolved) {

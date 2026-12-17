@@ -71,7 +71,7 @@ public class ReactiveAccessResolver implements AccessCache {
      */
     private Mono<StoredRole> storedRoleOf(User user) {
         AccessAssignment assignment = user.getAccess();
-        if (assignment == null || !hasText(assignment.getRoleId())) {
+        if (namesNoRole(assignment)) {
             return Mono.just(StoredRole.NONE);
         }
         String tenantId = user.getTenantId();
@@ -79,6 +79,11 @@ public class ReactiveAccessResolver implements AccessCache {
         return BuiltInRole.byId(roleId)
                 .map(builtIn -> builtInEdit(tenantId, builtIn))
                 .orElseGet(() -> customRole(tenantId, roleId));
+    }
+
+    /** No assignment, or one without a role: the mapper reads no stored role. */
+    private static boolean namesNoRole(AccessAssignment assignment) {
+        return assignment == null || !hasText(assignment.getRoleId());
     }
 
     /** A locked role is never stored; an editable one may have the tenant's edit. */
@@ -98,14 +103,18 @@ public class ReactiveAccessResolver implements AccessCache {
                 .defaultIfEmpty(StoredRole.NONE);
     }
 
+    /**
+     * Removes from the future map, in-flight loads included: a load started before the eviction answers its own
+     * callers, and Caffeine does not put a removed future back when it completes, so it is never cached.
+     */
     @Override
     public void evictUser(String tenantId, String userId) {
-        cache.synchronous().asMap().keySet().removeIf(key -> key.isUserOrKeyOf(tenantId, userId));
+        cache.asMap().keySet().removeIf(key -> key.isUserOrKeyOf(tenantId, userId));
     }
 
     @Override
     public void evictTenant(String tenantId) {
-        cache.synchronous().asMap().keySet().removeIf(key -> key.isOfTenant(tenantId));
+        cache.asMap().keySet().removeIf(key -> key.isOfTenant(tenantId));
     }
 
     /** A refusal stays a refusal; anything else is the store failing. */

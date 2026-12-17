@@ -62,4 +62,14 @@ class GatewayAccessConfigurationTest {
             return false;
         }
     }
+
+    /** The listener container subscribes on start; against a mock connection factory that start is what fails. */
+    @Test
+    void withRedisOn_listensForEvictions() {
+        contexts.withPropertyValues("openframe.access.mode=shadow", "spring.redis.enabled=true")
+                .withBean(org.springframework.data.redis.connection.RedisConnectionFactory.class,
+                        () -> mock(org.springframework.data.redis.connection.RedisConnectionFactory.class))
+                .run(context -> assertThat(context).getFailure()
+                        .hasMessageContaining("gatewayAccessInvalidationListenerContainer"));
+    }
 }

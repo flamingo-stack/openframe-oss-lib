@@ -24,11 +24,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -177,6 +179,24 @@ class ReactiveAccessResolverTest {
         resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1").block();
 
         verify(users, times(3)).findByTenantIdAndId(TENANT, "u-1");
+    }
+
+    @Test
+    void anEvictionDuringALoad_keepsThatLoadOutOfTheCache() {
+        Sinks.One<User> slowRead = Sinks.one();
+        when(users.findByTenantIdAndId(TENANT, "u-1"))
+                .thenReturn(slowRead.asMono())
+                .thenReturn(Mono.just(legacy("u-1", UserRole.ADMIN)));
+        CompletableFuture<Access.WithRole> inFlight =
+                resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1").toFuture();
+
+        resolver.evictUser(TENANT, "u-1");
+        slowRead.tryEmitValue(legacy("u-1", UserRole.ADMIN));
+        assertThat(inFlight.join()).isEqualTo(Access.staff(BuiltInRole.ADMIN));
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1").block();
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1").block();
+
+        verify(users, times(2)).findByTenantIdAndId(TENANT, "u-1");
     }
 
     private static User legacy(String id, UserRole role) {

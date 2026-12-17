@@ -8,6 +8,7 @@ import com.openframe.data.reactive.repository.access.ReactiveRoleRepository;
 import com.openframe.data.reactive.repository.user.ReactiveUserRepository;
 import com.openframe.security.access.AccessModeOnCondition;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -24,6 +25,9 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 @Configuration(proxyBeanMethods = false)
 @Conditional(AccessModeOnCondition.class)
 public class GatewayAccessConfiguration {
+
+    /** By name, as the servlet twin guards its listener: the check itself loads nothing without Redis. */
+    static final String REDIS_LISTENER_CONTAINER = "org.springframework.data.redis.listener.RedisMessageListenerContainer";
 
     @Bean
     ReactiveAccessResolver reactiveAccessResolver(ReactiveUserRepository users, ReactiveRoleRepository roles) {
@@ -44,6 +48,7 @@ public class GatewayAccessConfiguration {
 
     /** Evictions from the services that change access, over Redis; the property the gateway's Redis config reads. */
     @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = GatewayAccessConfiguration.REDIS_LISTENER_CONTAINER)
     @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
     static class RedisEvictions {
 
