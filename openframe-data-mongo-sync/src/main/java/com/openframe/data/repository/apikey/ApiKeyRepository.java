@@ -41,4 +41,7 @@ public interface ApiKeyRepository extends MongoRepository<ApiKey, String>, BaseA
     @Query("{ 'tenantId': ?0, 'userId': ?1, 'enabled': true }")
     @Update("{ '$set': { 'enabled': false, 'updatedAt': ?2 } }")
     long disableAllByTenantIdAndUserId(String tenantId, String userId, Instant updatedAt);
+
+    /** How many keys of the tenant hold the role ({@code access.roleId}), enabled or not. */
+    long countByTenantIdAndAccessRoleId(String tenantId, String roleId);
 } 

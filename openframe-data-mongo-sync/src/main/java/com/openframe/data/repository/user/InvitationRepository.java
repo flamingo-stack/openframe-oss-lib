@@ -19,4 +19,7 @@ public interface InvitationRepository extends MongoRepository<Invitation, String
     List<Invitation> findAllByEmailAndStatus(String email, InvitationStatus status);
 
     Page<Invitation> findByStatusNotIn(Collection<InvitationStatus> statuses, Pageable pageable);
+
+    /** How many invitations of the tenant in this status give the role ({@code access.roleId}). */
+    long countByTenantIdAndAccessRoleIdAndStatus(String tenantId, String roleId, InvitationStatus status);
 }

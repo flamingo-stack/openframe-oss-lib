@@ -6,9 +6,14 @@ import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.access.ScopeType;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.user.Invitation;
+import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.User;
+import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.AccessIntegrationTestApplication;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
+import com.openframe.data.repository.user.InvitationRepository;
+import com.openframe.data.repository.user.UserRepository;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,6 +51,15 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
 
     @Autowired
     private RoleRepository repository;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private InvitationRepository invitations;
+
+    @Autowired
+    private ApiKeyRepository apiKeys;
 
     @BeforeEach
     void clean() {
@@ -189,6 +203,37 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
 
         assertThat(legacy.getAccess()).isNull();
         assertThat(legacy.getRoles()).extracting(Enum::name).containsExactly("ADMIN");
+    }
+
+    @Test
+    void customRolesAreCountedWithoutTheEditedBuiltIns() {
+        Role technician = role(TENANT, "Technician", Map.of());
+        technician.setOverrides("TECHNICIAN");
+        repository.save(technician);
+        repository.save(role(TENANT, "Helpdesk", Map.of()));
+        repository.save(role(OTHER_TENANT, "Billing", Map.of()));
+
+        assertThat(repository.countByTenantIdAndOverridesIsNull(TENANT)).isEqualTo(1);
+    }
+
+    @Test
+    void theHoldersOfARoleAreCountedInTheTenant() {
+        AccessAssignment helpdesk = AccessAssignment.builder().roleId("r-1").build();
+        mongoTemplate.save(User.builder().id("u-1").tenantId(TENANT).email("a@x.io").access(helpdesk).build());
+        mongoTemplate.save(User.builder().id("u-2").tenantId(TENANT).email("b@x.io").access(helpdesk)
+                .status(UserStatus.DELETED).build());
+        mongoTemplate.save(User.builder().id("u-3").tenantId(OTHER_TENANT).email("c@x.io").access(helpdesk).build());
+        mongoTemplate.save(Invitation.builder().id("i-1").tenantId(TENANT).email("d@x.io").access(helpdesk).build());
+        mongoTemplate.save(Invitation.builder().id("i-2").tenantId(TENANT).email("e@x.io").access(helpdesk)
+                .status(InvitationStatus.ACCEPTED).build());
+        mongoTemplate.save(ApiKey.builder().keyId("k-1").tenantId(TENANT).userId("u-1").access(helpdesk)
+                .enabled(false).build());
+
+        assertThat(users.countByTenantIdAndAccessRoleIdAndStatus(TENANT, "r-1", UserStatus.ACTIVE)).isEqualTo(1);
+        assertThat(invitations.countByTenantIdAndAccessRoleIdAndStatus(TENANT, "r-1", InvitationStatus.PENDING))
+                .isEqualTo(1);
+        assertThat(apiKeys.countByTenantIdAndAccessRoleId(TENANT, "r-1")).isEqualTo(1);
+        assertThat(apiKeys.countByTenantIdAndAccessRoleId(TENANT, "r-2")).isZero();
     }
 
     private static Role role(String tenantId, String name, Map<String, String> levels) {

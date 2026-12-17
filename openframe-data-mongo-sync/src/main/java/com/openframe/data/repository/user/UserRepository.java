@@ -34,4 +34,7 @@ public interface UserRepository extends MongoRepository<User, String>, BaseUserR
      * tell a real tenant member apart from a cross-tenant super user.
      */
     boolean existsByTenantIdAndId(String tenantId, String id);
+
+    /** How many people of the tenant in this status hold the role ({@code access.roleId}). */
+    long countByTenantIdAndAccessRoleIdAndStatus(String tenantId, String roleId, UserStatus status);
 }
