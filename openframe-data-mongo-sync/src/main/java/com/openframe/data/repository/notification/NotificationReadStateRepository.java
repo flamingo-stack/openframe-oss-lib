@@ -99,13 +99,21 @@ public interface NotificationReadStateRepository
     @Update(pipeline = "{ '$set': { 'status': 'ARCHIVED', 'readAt': '$$NOW' } }")
     long archiveUnreadByEntity(NotificationEntityType entityType, String entityId, String tenantId);
 
-    @Query("{ 'tenantId': ?5, 'recipientId': ?0, 'recipientType': ?1, 'entityType': ?2, 'entityId': ?3, 'status': { '$in': ?4 } }")
-    List<NotificationReadState> findByRecipientIdAndRecipientTypeAndEntity(String recipientId,
-                                                                          RecipientType recipientType,
-                                                                          NotificationEntityType entityType,
-                                                                          String entityId,
-                                                                          Collection<ReadStatus> statuses,
-                                                                          String tenantId);
+    @Query("{ 'tenantId': ?2, 'entityType': ?0, 'entityId': { '$in': ?1 }, 'status': 'UNREAD' }")
+    List<NotificationReadState> findUnreadByEntities(NotificationEntityType entityType, Collection<String> entityIds,
+                                                     String tenantId);
+
+    @Query("{ 'tenantId': ?0, '_id': { '$in': ?1 }, 'status': 'UNREAD' }")
+    @Update(pipeline = "{ '$set': { 'status': 'READ', 'readAt': '$$NOW' } }")
+    long markRowsAsRead(String tenantId, Collection<String> rowIds);
+
+    @Query("{ 'tenantId': ?5, 'recipientId': ?0, 'recipientType': ?1, 'entityType': ?2, 'entityId': { '$in': ?3 }, 'status': { '$in': ?4 } }")
+    List<NotificationReadState> findByRecipientIdAndRecipientTypeAndEntities(String recipientId,
+                                                                            RecipientType recipientType,
+                                                                            NotificationEntityType entityType,
+                                                                            Collection<String> entityIds,
+                                                                            Collection<ReadStatus> statuses,
+                                                                            String tenantId);
 
     // Flips exactly the ids the caller snapshotted, never "everything still unread on that entity":
     // a notification arriving mid-call would otherwise turn read without anyone retracting its push.
