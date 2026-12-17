@@ -2,7 +2,7 @@ extend type Query {
     """The OS update policies of the tenant, the earliest created first."""
     osUpdatePolicies: [OsUpdatePolicy!]!
 
-    """Fails with OS_UPDATE_POLICY_NOT_FOUND when the tenant has no such policy."""
+    """Null = the tenant has no such policy."""
     osUpdatePolicy(id: ID!): OsUpdatePolicy
 
     """The policy that names the device. Null = no policy names it."""
