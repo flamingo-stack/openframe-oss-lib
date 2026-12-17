@@ -9,9 +9,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -69,6 +73,16 @@ class AccessAnnotationsTest {
         @AccessExempt(reason = "own profile")
         public String me() {
             return "me";
+        }
+
+        @StaffOrDevice
+        public String ownNotifications() {
+            return "own notifications";
+        }
+
+        @PublicOperation(reason = "health check")
+        public String health() {
+            return "OK";
         }
     }
 
@@ -141,6 +155,71 @@ class AccessAnnotationsTest {
 
         signIn(Access.staff(BuiltInRole.ADMIN));
         assertThatThrownBy(operations::heartbeat).isInstanceOf(AuthorizationDeniedException.class);
+    }
+
+    @Test
+    void staffOrDevice_admitsPeopleAndDevices_butNotKeysOrSystemJobs() {
+        signIn(Access.staff(BuiltInRole.READ_ONLY));
+        assertThat(operations.ownNotifications()).isEqualTo("own notifications");
+
+        signIn(Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of("org-a"))));
+        assertThat(operations.ownNotifications()).isEqualTo("own notifications");
+
+        signIn(new Access.WithRole(PrincipalType.API_KEY, "READ_ONLY", BuiltInRole.READ_ONLY.getTemplateLevels(),
+                CustomerScope.allCustomers()));
+        assertThatThrownBy(operations::ownNotifications).isInstanceOf(AuthorizationDeniedException.class);
+
+        signIn(Access.system());
+        assertThatThrownBy(operations::ownNotifications).isInstanceOf(AuthorizationDeniedException.class);
+    }
+
+    @Test
+    void publicOperation_admitsEveryone_evenWithoutAnAuthentication() {
+        assertThat(operations.health()).isEqualTo("OK");
+
+        signIn(Access.system());
+        assertThat(operations.health()).isEqualTo("OK");
+    }
+
+    @Test
+    void modeOff_anAdminTokenPassesEveryAnnotationButOwnershipAndDevice() {
+        signInWithClaim("ADMIN");
+
+        assertThat(operations.list()).isEqualTo("devices");
+        assertThat(operations.reboot()).isEqualTo("rebooted");
+        assertThat(operations.notifications()).isEqualTo("notifications");
+        assertThat(operations.ownNotifications()).isEqualTo("own notifications");
+        assertThat(operations.me()).isEqualTo("me");
+        assertThat(tickets.close()).isEqualTo("closed");
+        assertThatThrownBy(operations::transferOwnership).isInstanceOf(AuthorizationDeniedException.class);
+        assertThatThrownBy(operations::heartbeat).isInstanceOf(AuthorizationDeniedException.class);
+    }
+
+    @Test
+    void modeOff_anOwnerTokenAlsoTransfersOwnership() {
+        signInWithClaim("ADMIN", "OWNER");
+
+        assertThat(operations.transferOwnership()).isEqualTo("transferred");
+        assertThat(operations.reboot()).isEqualTo("rebooted");
+    }
+
+    @Test
+    void modeOff_anAgentTokenPassesDeviceOperationsOnly() {
+        signInWithClaim("AGENT");
+
+        assertThat(operations.heartbeat()).isEqualTo("ok");
+        assertThat(operations.ownNotifications()).isEqualTo("own notifications");
+        assertThatThrownBy(operations::list).isInstanceOf(AuthorizationDeniedException.class);
+        assertThatThrownBy(operations::notifications).isInstanceOf(AuthorizationDeniedException.class);
+        assertThatThrownBy(operations::me).isInstanceOf(AuthorizationDeniedException.class);
+    }
+
+    /** A token as the converter builds it with the mode off: its {@code roles} claim as bare authorities. */
+    private static void signInWithClaim(String... roles) {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("user-1")
+                .claim("roles", List.of(roles)).build();
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(jwt, AuthorityUtils.createAuthorityList(roles)));
     }
 
     private static void signIn(Access access) {

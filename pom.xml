@@ -38,6 +38,7 @@
         <spring-retry.version>2.0.13</spring-retry.version>
         <!-- DGS 12 needs Jackson3JsonProvider (json-path 3); the Spring Boot 4.1 BOM still manages 2.10 -->
         <json-path.version>3.0.0</json-path.version>
+        <archunit.version>1.5.1</archunit.version>
         <!-- Security overrides on top of the Spring Boot BOM: versions with fixes for HIGH/CRITICAL CVEs flagged by Trivy.
              Jackson stays on the BOM's minor line: 3.2 rejects the chat MessageData type id / type property overlap. -->
         <jackson-bom.version>3.1.7</jackson-bom.version>
@@ -254,6 +255,18 @@
                 <groupId>com.openframe.oss</groupId>
                 <artifactId>openframe-security-core</artifactId>
                 <version>${revision}</version>
+            </dependency>
+            <!-- The access architecture rules (AccessArchitectureRules) for each service's own test -->
+            <dependency>
+                <groupId>com.openframe.oss</groupId>
+                <artifactId>openframe-security-core</artifactId>
+                <version>${revision}</version>
+                <type>test-jar</type>
+            </dependency>
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit-junit5</artifactId>
+                <version>${archunit.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.openframe.oss</groupId>
