@@ -184,15 +184,16 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 );
             }
         } else {
-            if let Some(since) = silent_since.take() {
-                info!(
-                    counted_reads = unread_reads,
-                    waited = ?since.elapsed(),
-                    "Windows Update answers again"
-                );
-            }
             unread_reads = 0;
-            scan_asked = false;
+            if !inventory.unread().iter().any(|error| error.unanswered()) {
+                if let Some(since) = silent_since.take() {
+                    info!(
+                        waited = ?since.elapsed(),
+                        "Windows Update answers again"
+                    );
+                }
+                scan_asked = false;
+            }
         }
 
         if let Ok(history) = &inventory.history {
@@ -253,6 +254,9 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                         if reasons.contains(&NotManageableReason::Unreadable)
                 );
                 delay = next_delay(&timing, &mut unsettled, !unreadable);
+                if scan_asked {
+                    delay = delay.min(timing.retry);
+                }
             }
             Err(e) => {
                 let log = backoff.should_log();
