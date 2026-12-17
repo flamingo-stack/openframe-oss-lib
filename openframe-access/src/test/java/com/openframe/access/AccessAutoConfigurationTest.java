@@ -4,6 +4,7 @@ import com.openframe.data.config.MongoSyncConfig;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
+import com.openframe.security.access.TokenAccessResolver;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -26,16 +27,53 @@ import static org.mockito.Mockito.when;
 
 class AccessAutoConfigurationTest {
 
+    private static final String FLAG_ON = "openframe.access.mode=enforce";
+
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AccessAutoConfiguration.class));
+            .withConfiguration(AutoConfigurations.of(AccessAutoConfiguration.class))
+            .withPropertyValues(FLAG_ON);
 
     @Test
     void withTheRepositories_theResolverAndInvalidationExist() {
         withRepositories().run(context -> {
             assertThat(context).hasSingleBean(AccessResolver.class);
             assertThat(context).hasSingleBean(AccessCacheInvalidation.class);
+            assertThat(context).hasSingleBean(TokenAccessResolver.class);
             assertThat(context).doesNotHaveBean(RedisMessageListenerContainer.class);
         });
+    }
+
+    @Test
+    void inShadowMode_theTokenAccessExists() {
+        withRepositories().withPropertyValues("openframe.access.mode=shadow")
+                .run(context -> assertThat(context).hasSingleBean(TokenAccessResolver.class));
+    }
+
+    @Test
+    void withoutAMode_nothingIsCreated() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(AccessAutoConfiguration.class))
+                .withBean(UserRepository.class, () -> mock(UserRepository.class))
+                .withBean(ApiKeyRepository.class, () -> mock(ApiKeyRepository.class))
+                .withBean(RoleRepository.class, () -> mock(RoleRepository.class))
+                .run(context -> assertThat(context).doesNotHaveBean(AccessResolver.class));
+    }
+
+    @Test
+    void withTheModeOff_nothingIsCreated() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(AccessAutoConfiguration.class))
+                .withBean(UserRepository.class, () -> mock(UserRepository.class))
+                .withBean(ApiKeyRepository.class, () -> mock(ApiKeyRepository.class))
+                .withBean(RoleRepository.class, () -> mock(RoleRepository.class))
+                .withBean(StringRedisTemplate.class, () -> mock(StringRedisTemplate.class))
+                .withBean(RedisConnectionFactory.class, () -> mock(RedisConnectionFactory.class))
+                .withPropertyValues("spring.redis.enabled=true", "openframe.access.mode=Off")
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(AccessResolver.class);
+                    assertThat(context).doesNotHaveBean(TokenAccessResolver.class);
+                    assertThat(context).doesNotHaveBean(RedisMessageListenerContainer.class);
+                });
     }
 
     @Test
@@ -43,7 +81,7 @@ class AccessAutoConfigurationTest {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(AccessAutoConfiguration.class, MongoSyncConfig.class))
                 .withBean("mongoTemplate", MongoTemplate.class, AccessAutoConfigurationTest::mongoTemplateWithoutAServer)
-                .withPropertyValues("spring.data.mongodb.enabled=true")
+                .withPropertyValues("spring.data.mongodb.enabled=true", FLAG_ON)
                 .run(context -> {
                     assertThat(context).hasSingleBean(RoleRepository.class);
                     assertThat(context).hasSingleBean(AccessResolver.class);

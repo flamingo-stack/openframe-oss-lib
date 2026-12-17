@@ -39,6 +39,10 @@ impl OsUpdateRestartHandler {
     }
 
     async fn restart(&self, command: &OsUpdateRestartMessage) -> Outcome {
+        if let Some(until) = command.valid_until.filter(|until| Utc::now() >= *until) {
+            info!(request_id = %command.request_id, %until, "OS update restart came too late, not made");
+            return Outcome::Failed(format!("expired at {until}"));
+        }
         let countdown = command
             .countdown_seconds
             .map_or(MIN_COUNTDOWN, |seconds| Duration::from_secs(seconds.into()))
@@ -59,6 +63,7 @@ impl OsUpdateRestartHandler {
                     countdown_seconds: countdown.as_secs(),
                     ordered_at: Utc::now(),
                     ordered_at_uptime: System::uptime(),
+                    valid_until: command.valid_until,
                 };
                 self.queue.force(waits).into()
             }

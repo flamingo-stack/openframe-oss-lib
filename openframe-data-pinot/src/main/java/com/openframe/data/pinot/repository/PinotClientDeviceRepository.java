@@ -29,6 +29,8 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
     private static final String TAG_KEY_VALUES = "tagKeyValues";
     private static final String DIRECTORY_SOURCES = "directorySources";
     private static final String DIRECTORY_USER_LINK = "directoryUserLink";
+    private static final String MDM_STATUS = "mdmStatus";
+    private static final String DISK_ENCRYPTION_STATE = "diskEncryptionState";
     private static final String AGENT_VERSION_KEY = "agentVersionKey";
     // args: column, column, threshold key / column, column, threshold key, column
     private static final String OUTDATED_CONDITION = "(%s >= 0 AND %s < %d)";
@@ -75,9 +77,11 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         return executeFacetQuery(STATUS, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, STATUS);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, STATUS);
     }
 
     @Override
@@ -92,9 +96,11 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         return executeFacetQuery(CONNECTIVITY, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys,
-                tagKeyValues, directorySources, userLinks, CONNECTIVITY);
+                tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates, CONNECTIVITY);
     }
 
     @Override
@@ -108,12 +114,14 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         // Two counts, one per side of the clientOutdated filter, every other filter as given
         int outdated = getFilteredDeviceCount(tenantId, statuses, connectivity, Boolean.TRUE, deviceTypes, osTypes,
-                organizationIds, tagKeys, tagKeyValues, directorySources, userLinks);
+                organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates);
         int notOutdated = getFilteredDeviceCount(tenantId, statuses, connectivity, Boolean.FALSE, deviceTypes, osTypes,
-                organizationIds, tagKeys, tagKeyValues, directorySources, userLinks);
+                organizationIds, tagKeys, tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates);
         Map<String, Integer> options = new LinkedHashMap<>();
         options.put(OUTDATED_FACET_VALUE, outdated);
         options.put(NOT_OUTDATED_FACET_VALUE, notOutdated);
@@ -132,9 +140,11 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         return executeFacetQuery(DEVICE_TYPE, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, DEVICE_TYPE);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, DEVICE_TYPE);
     }
 
     @Override
@@ -149,9 +159,11 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         return executeFacetQuery(OS_TYPE, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, OS_TYPE);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, OS_TYPE);
     }
 
     @Override
@@ -166,10 +178,12 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         // Organization device counts only include active devices (ONLINE / OFFLINE).
         return executeActiveFacetQuery(ORGANIZATION_ID, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys,
-                tagKeyValues, directorySources, userLinks, ORGANIZATION_ID);
+                tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates, ORGANIZATION_ID);
     }
 
     @Override
@@ -184,9 +198,11 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         return executeFacetQuery(TAG_KEY_VALUES, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys,
-                tagKeyValues, directorySources, userLinks, TAG_KEY_VALUES);
+                tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates, TAG_KEY_VALUES);
     }
 
     @Override
@@ -201,10 +217,12 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         // A machine no directory knows stores [""] (the column's defaultNullValue), which executeKeyCountQuery skips.
         return executeFacetQuery(DIRECTORY_SOURCES, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys,
-                tagKeyValues, directorySources, userLinks, DIRECTORY_SOURCES);
+                tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates, DIRECTORY_SOURCES);
     }
 
     @Override
@@ -219,11 +237,51 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         // A machine no external directory integration wrote reads NONE (the column's defaultNullValue), so it is
         // counted.
         return executeFacetQuery(DIRECTORY_USER_LINK, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys,
-                tagKeyValues, directorySources, userLinks, DIRECTORY_USER_LINK);
+                tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates, DIRECTORY_USER_LINK);
+    }
+
+    @Override
+    public Map<String, Integer> getMdmStatusFilterOptions(
+            String tenantId,
+            List<String> statuses,
+            List<String> connectivity,
+            Boolean clientOutdated,
+            List<String> deviceTypes,
+            List<String> osTypes,
+            List<String> organizationIds,
+            List<String> tagKeys,
+            List<String> tagKeyValues,
+            List<String> directorySources,
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
+        return executeFacetQuery(MDM_STATUS, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys,
+                tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates, MDM_STATUS);
+    }
+
+    @Override
+    public Map<String, Integer> getDiskEncryptionStateFilterOptions(
+            String tenantId,
+            List<String> statuses,
+            List<String> connectivity,
+            Boolean clientOutdated,
+            List<String> deviceTypes,
+            List<String> osTypes,
+            List<String> organizationIds,
+            List<String> tagKeys,
+            List<String> tagKeyValues,
+            List<String> directorySources,
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
+        return executeFacetQuery(DISK_ENCRYPTION_STATE, tenantId, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys,
+                tagKeyValues, directorySources, userLinks, mdmStatuses, diskEncryptionStates, DISK_ENCRYPTION_STATE);
     }
 
     @Override
@@ -238,11 +296,13 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
             List<String> tagKeys,
             List<String> tagKeyValues,
             List<String> directorySources,
-            List<String> userLinks) {
+            List<String> userLinks,
+            List<String> mdmStatuses,
+            List<String> diskEncryptionStates) {
         PinotQueryBuilder queryBuilder = new PinotQueryBuilder(devicesTable, tenantId)
                 .selectCountAll();
         applyDeviceFilters(queryBuilder, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, null);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, null);
         return executeCountQuery(queryBuilder.build());
     }
 
@@ -264,10 +324,12 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
                                                     List<String> tagKeyValues,
                                                     List<String> directorySources,
                                                     List<String> userLinks,
+                                                    List<String> mdmStatuses,
+                                                    List<String> diskEncryptionStates,
                                                     String excludeField) {
         PinotQueryBuilder queryBuilder = newFacetQueryBuilder(facetField, tenantId);
         applyDeviceFilters(queryBuilder, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, excludeField);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, excludeField);
         return executeKeyCountQuery(queryBuilder.build());
     }
 
@@ -287,10 +349,12 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
                                                          List<String> tagKeyValues,
                                                          List<String> directorySources,
                                                          List<String> userLinks,
+                                                         List<String> mdmStatuses,
+                                                         List<String> diskEncryptionStates,
                                                          String excludeField) {
         PinotQueryBuilder queryBuilder = newFacetQueryBuilder(facetField, tenantId);
         applyActiveDeviceFilters(queryBuilder, statuses, connectivity, clientOutdated, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, excludeField);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, excludeField);
         return executeKeyCountQuery(queryBuilder.build());
     }
 
@@ -321,6 +385,8 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
                                     List<String> tagKeyValues,
                                     List<String> directorySources,
                                     List<String> userLinks,
+                                    List<String> mdmStatuses,
+                                    List<String> diskEncryptionStates,
                                     String excludeField) {
         List<String> requestedStatuses = sanitizeStatuses(statuses);
         if (!requestedStatuses.contains(DELETED.name())) {
@@ -330,7 +396,7 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
         applyConnectivityFilter(queryBuilder, connectivity, excludeField);
         applyClientOutdatedFilter(queryBuilder, clientOutdated);
         applyNonStatusFilters(queryBuilder, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, excludeField);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, excludeField);
     }
 
     /**
@@ -349,13 +415,15 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
                                           List<String> tagKeyValues,
                                           List<String> directorySources,
                                           List<String> userLinks,
+                                          List<String> mdmStatuses,
+                                          List<String> diskEncryptionStates,
                                           String excludeField) {
         queryBuilder.whereIn(STATUS, ACTIVE_STATUSES);
         applyStatusFilter(queryBuilder, sanitizeStatuses(statuses), excludeField);
         applyConnectivityFilter(queryBuilder, connectivity, excludeField);
         applyClientOutdatedFilter(queryBuilder, clientOutdated);
         applyNonStatusFilters(queryBuilder, deviceTypes, osTypes, organizationIds, tagKeys, tagKeyValues,
-                directorySources, userLinks, excludeField);
+                directorySources, userLinks, mdmStatuses, diskEncryptionStates, excludeField);
     }
 
     private static List<String> sanitizeStatuses(List<String> statuses) {
@@ -413,6 +481,8 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
                                        List<String> tagKeyValues,
                                        List<String> directorySources,
                                        List<String> userLinks,
+                                       List<String> mdmStatuses,
+                                       List<String> diskEncryptionStates,
                                        String excludeField) {
         if (!DEVICE_TYPE.equals(excludeField) && deviceTypes != null && !deviceTypes.isEmpty()) {
             queryBuilder.whereOr(DEVICE_TYPE, deviceTypes);
@@ -441,6 +511,14 @@ public class PinotClientDeviceRepository extends AbstractPinotRepository impleme
 
         if (!DIRECTORY_USER_LINK.equals(excludeField) && userLinks != null && !userLinks.isEmpty()) {
             queryBuilder.whereOr(DIRECTORY_USER_LINK, userLinks);
+        }
+
+        if (!MDM_STATUS.equals(excludeField) && mdmStatuses != null && !mdmStatuses.isEmpty()) {
+            queryBuilder.whereOr(MDM_STATUS, mdmStatuses);
+        }
+
+        if (!DISK_ENCRYPTION_STATE.equals(excludeField) && diskEncryptionStates != null && !diskEncryptionStates.isEmpty()) {
+            queryBuilder.whereOr(DISK_ENCRYPTION_STATE, diskEncryptionStates);
         }
     }
 }

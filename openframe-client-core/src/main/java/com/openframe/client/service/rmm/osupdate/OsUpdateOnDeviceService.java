@@ -68,6 +68,7 @@ public class OsUpdateOnDeviceService {
     // FAILED with one of these codes: the agent refused the update before Windows tried it, nothing failed.
     private static final Set<String> REFUSAL_ERROR_CODES = Set.of("NOT_OFFERED", "HIDDEN");
     private static final String EXCLUSION_ERROR_CODE_PREFIX = "EXCLUDED_";
+    private static final List<String> UNREADABLE_ONLY = List.of("UNREADABLE");
 
     private static final int PAGE_SIZE = 500;
     private static final Limit PAGE_LIMIT = Limit.of(PAGE_SIZE);
@@ -117,6 +118,10 @@ public class OsUpdateOnDeviceService {
     public void replaceOsUpdateOnDevices(Machine machine, DeviceOsState deviceOsState,
                                        List<DeviceOsPendingUpdate> pendingUpdates,
                                        List<DeviceOsUpdateHistoryEntry> reportedHistoryEntries) {
+        if (isUnreadableOnly(deviceOsState)) {
+            log.debug("OS update rows kept: Windows Update did not answer machineId={}", machine.getMachineId());
+            return;
+        }
         String tenantId = machine.getTenantId();
         String machineId = machine.getMachineId();
         List<OsUpdateOnDevice> storedOsUpdateOnDevices =
@@ -629,6 +634,15 @@ public class OsUpdateOnDeviceService {
         Instant lastInstallFailedAt = osUpdateOnDevice.getLastInstallFailedAt();
         boolean everFailed = lastInstallFailedAt != null;
         return everFailed && lastInstallFailedAt.isAfter(installingSince);
+    }
+
+    // WARNING: Windows Update that did not answer says nothing about the updates: removing the rows would drop an
+    // install in progress and close a failure as RECOVERED. Old agents report it after every restart with an update.
+    private static boolean isUnreadableOnly(DeviceOsState deviceOsState) {
+        OsUpdateManageability manageability = deviceOsState.getManageability();
+        return manageability != null
+                && manageability.getState() == OsUpdateManageabilityState.NOT_MANAGEABLE
+                && UNREADABLE_ONLY.equals(manageability.getReasons());
     }
 
     // WARNING: a device we cannot manage has no pending part here, as in every list and count of pending updates.
