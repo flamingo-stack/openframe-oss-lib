@@ -180,4 +180,5 @@ pub struct HistoryEntry {
     pub operation: HistoryOperation,
     pub result_code: HistoryResult,
     pub hresult: i32,
+    pub os_install: bool,
 }
