@@ -43,10 +43,19 @@ class ApiKeyControllerAuditTest {
     }
 
     @Test
-    void createApiKey_refused_keepsTheAskedExpiryInTheDetails() {
+    void createApiKey_refused_keepsTheAskedExpiryAndRoleInTheDetails() {
         audited().createApiKey(createRequest(), PRINCIPAL);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsOnly(entry("expiresAt", EXPIRES_AT));
+        assertThat(capturedCall().detailsFromResult().apply(null))
+                .containsOnly(entry("expiresAt", EXPIRES_AT), entry("roleId", null));
+    }
+
+    @Test
+    void createApiKey_withItsOwnRole_namesTheRoleInTheDetails() {
+        audited().createApiKey(CreateApiKeyRequest.builder().name("CI pipeline").expiresAt(EXPIRES_AT)
+                .roleId("READ_ONLY").build(), PRINCIPAL);
+
+        assertThat(capturedCall().detailsFromResult().apply(null)).containsEntry("roleId", "READ_ONLY");
     }
 
     @Test

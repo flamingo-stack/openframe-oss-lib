@@ -60,6 +60,7 @@ public enum AuditTargetType {
     REMOTE_ACCESS_REQUEST("Remote access request"),
     REMOTE_SESSION("Remote session"),
     REQUEST("Request"),
+    ROLE("Role"),
     SCRIPT("Script"),
     SCRIPT_SCHEDULE("Script schedule"),
     SOFTWARE("Software"),

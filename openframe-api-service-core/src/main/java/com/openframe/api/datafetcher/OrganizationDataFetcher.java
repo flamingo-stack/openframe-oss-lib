@@ -15,6 +15,8 @@ import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.organization.OrganizationQueryService;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.service.OrganizationService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +54,7 @@ public class OrganizationDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.CUSTOMERS_VIEW)
     public CountedGenericConnection<GenericEdge<Organization>> organizations(
             @InputArgument @Valid OrganizationFilterInput filter,
             @InputArgument Integer first,
@@ -74,6 +77,7 @@ public class OrganizationDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.CUSTOMERS_VIEW)
     public Organization organization(@InputArgument @NotBlank String id) {
         String organizationId = relayIdCodec.decode(id, ORGANIZATION);
         log.debug("Fetching organization by global ID: {}, organizationId: {}", id, organizationId);
@@ -81,6 +85,7 @@ public class OrganizationDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.CUSTOMERS_VIEW)
     public Organization organizationByOrganizationId(@InputArgument @NotBlank String organizationId) {
         log.debug("Fetching organization by organizationId: {}", organizationId);
         return organizationService.getOrganizationByOrganizationId(organizationId).orElse(null);

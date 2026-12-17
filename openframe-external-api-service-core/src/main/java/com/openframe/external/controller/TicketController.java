@@ -18,6 +18,8 @@ import com.openframe.external.mapper.TicketMapper;
 import com.openframe.external.security.ApiKeyPrincipalResolver;
 import com.openframe.external.service.TicketReadService;
 import com.openframe.external.util.ExternalCursors;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -47,6 +49,7 @@ import static org.springframework.util.StringUtils.hasText;
  * behalf of the API key owner, so behaviour — numbering, lifecycle rules, notifications — is the
  * same as in the dashboard.
  */
+@RequiresPermission(Permissions.TICKETS_VIEW)
 @RestController
 @RequestMapping("/api/v1/tickets")
 @RequiredArgsConstructor
@@ -198,6 +201,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping
     @ResponseStatus(CREATED)
     public TicketResponse createTicket(
@@ -230,6 +234,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PatchMapping("/{id}")
     @ResponseStatus(OK)
     public TicketResponse updateTicket(
@@ -261,6 +266,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "Transition not allowed from the current status",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping("/{id}/transition")
     @ResponseStatus(OK)
     public TicketResponse transitionTicket(
@@ -287,6 +293,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "The reference is already set on another ticket; the message names it",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PutMapping("/{id}/external-ref")
     @ResponseStatus(OK)
     public TicketResponse setExternalRef(
@@ -305,6 +312,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/external-ref")
     @ResponseStatus(OK)
     public TicketResponse clearExternalRef(
@@ -321,6 +329,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found, or the assignee does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PutMapping("/{id}/assignee")
     @ResponseStatus(OK)
     public TicketResponse assignTicket(
@@ -338,6 +347,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/assignee")
     @ResponseStatus(OK)
     public TicketResponse unassignTicket(
@@ -354,6 +364,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/device")
     @ResponseStatus(OK)
     public TicketResponse unlinkDevice(
@@ -390,6 +401,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/customer")
     @ResponseStatus(OK)
     public TicketResponse unlinkCustomer(
@@ -406,6 +418,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping("/{id}/tags/{tagId}")
     @ResponseStatus(OK)
     public TicketResponse addTag(
@@ -425,6 +438,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/tags/{tagId}")
     @ResponseStatus(OK)
     public TicketResponse removeTag(
@@ -446,6 +460,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping("/{id}/notes")
     @ResponseStatus(CREATED)
     public TicketNoteResponse addNote(
@@ -466,6 +481,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Note not found on this ticket",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PutMapping("/{id}/notes/{noteId}")
     @ResponseStatus(OK)
     public TicketNoteResponse updateNote(
@@ -487,6 +503,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Note not found on this ticket",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/notes/{noteId}")
     @ResponseStatus(NO_CONTENT)
     public void deleteNote(

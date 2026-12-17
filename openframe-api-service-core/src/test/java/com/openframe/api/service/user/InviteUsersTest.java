@@ -1,5 +1,9 @@
 package com.openframe.api.service.user;
 
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.service.access.AccessChangeEffects;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.invitation.InvitationResponse;
@@ -66,10 +70,12 @@ class InviteUsersTest {
         InvitationMapper mapper = new InvitationMapper();
         ReflectionTestUtils.setField(mapper, "ttl", Duration.ofHours(24));
         UserService userService = new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(),
-                userProcessor, emailService, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), auditRecorder, mock(TenantRepository.class));
+                userProcessor, emailService, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), auditRecorder, mock(TenantRepository.class),
+                mock(AccessChangeEffects.class));
         return new InvitationService(invitationRepository, mapper, emailService, userService,
                 invitationProcessor, emailDomainPolicy, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-                auditRecorder);
+                auditRecorder, mock(UserAccessService.class), mock(AccessSettingsService.class),
+                mock(TenantIdProvider.class));
     }
 
     @Test

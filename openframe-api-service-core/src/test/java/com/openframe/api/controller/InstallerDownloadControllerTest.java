@@ -1,5 +1,7 @@
 package com.openframe.api.controller;
 
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.api.exception.InstallerFileUnavailableException;
 import com.openframe.api.exception.InstallerNotAvailableException;
 import com.openframe.api.service.installer.InstallerDownload;
@@ -19,7 +21,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.support.WebDataBinderFactory;
@@ -178,15 +179,15 @@ class InstallerDownloadControllerTest {
     }
 
     @Test
-    void download_callerRule_adminsOnly() {
+    void download_callerRule_devicesManage() {
         // setup
 
         // execution
-        PreAuthorize rule = InstallerDownloadController.class.getAnnotation(PreAuthorize.class);
+        RequiresPermission rule = InstallerDownloadController.class.getAnnotation(RequiresPermission.class);
 
         // verifications
         assertThat(rule).isNotNull();
-        assertThat(rule.value()).isEqualTo("hasAuthority('ADMIN')");
+        assertThat(rule.value()).isEqualTo(Permissions.DEVICES_MANAGE);
     }
 
     private static class AdminPrincipalResolver implements HandlerMethodArgumentResolver {

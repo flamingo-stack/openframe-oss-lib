@@ -18,6 +18,8 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.service.rmm.software.SoftwareActionDetailService;
 import com.openframe.api.service.rmm.software.SoftwareActionService;
 import com.openframe.audit.Audited;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -37,11 +39,13 @@ public class SoftwareActionDataFetcher {
     private final SoftwareActionDetailService softwareActionDetailService;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareActionResponse softwareAction(@InputArgument String id) {
         return softwareActionService.findById(id).orElse(null);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<SoftwareActionResponse>> softwareActions(
             @InputArgument SoftwareActionFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
@@ -53,6 +57,7 @@ public class SoftwareActionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareActionFilters softwareActionFilters(
             @InputArgument SoftwareActionFilterInput filter,
             @InputArgument String search) {
@@ -60,6 +65,7 @@ public class SoftwareActionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<SoftwareActionDeviceResponse> softwareActionExecutions(
             @InputArgument String actionId,
             @InputArgument SoftwareActionDeviceFilterInput filter,
@@ -79,6 +85,7 @@ public class SoftwareActionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareActionDeviceFilters softwareActionExecutionFilters(
             @InputArgument String actionId,
             @InputArgument SoftwareActionDeviceFilterInput filter,

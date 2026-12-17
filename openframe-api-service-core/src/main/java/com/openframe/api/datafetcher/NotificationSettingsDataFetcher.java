@@ -12,6 +12,7 @@ import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.notification.NotificationSettingGroup;
+import com.openframe.security.access.StaffOnly;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,6 +24,7 @@ import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.NOTIFICATION_SETTINGS_UPDATE;
 
+@StaffOnly
 @DgsComponent
 @RequiredArgsConstructor
 public class NotificationSettingsDataFetcher {

@@ -102,4 +102,34 @@ class AccessJwtAuthenticationTest {
     private static List<String> names(AccessJwtAuthentication authentication) {
         return authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
     }
+
+    @Test
+    void withTheGatewaysRolePrefix_theDerivedRolesCarryIt() {
+        JwtAuthenticationToken today = legacy("ROLE_ADMIN", "SCOPE_openid");
+
+        AccessJwtAuthentication owner = new AccessJwtAuthentication(today, Access.staff(BuiltInRole.OWNER), "ROLE_");
+
+        assertThat(names(owner))
+                .contains("ROLE_ADMIN", "ROLE_OWNER", "SCOPE_openid", Permissions.OWNERSHIP_TRANSFER,
+                        Permissions.DEVICES_MANAGE)
+                .doesNotContain("ADMIN", "OWNER", "ROLE_" + Permissions.DEVICES_MANAGE);
+    }
+
+    @Test
+    void withTheGatewaysRolePrefix_aTechnicianWhoseTokenSaysAdminIsNotAdmin() {
+        JwtAuthenticationToken today = legacy("ROLE_ADMIN", "ROLE_OWNER");
+
+        AccessJwtAuthentication technician =
+                new AccessJwtAuthentication(today, Access.staff(BuiltInRole.TECHNICIAN), "ROLE_");
+
+        assertThat(names(technician)).doesNotContain("ROLE_ADMIN", "ROLE_OWNER").contains(Permissions.DEVICES_MANAGE);
+    }
+
+    @Test
+    void withTheGatewaysRolePrefix_aDeviceIsAgent() {
+        AccessJwtAuthentication device = new AccessJwtAuthentication(legacy("ROLE_AGENT"),
+                Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of())), "ROLE_");
+
+        assertThat(names(device)).containsExactlyInAnyOrder("ROLE_AGENT", PrincipalType.DEVICE.authority());
+    }
 }

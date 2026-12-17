@@ -6,17 +6,19 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
 import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.data.document.device.Machine;
-import com.openframe.featureflags.WindowsMdmProfilesFlag;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
+@RequiresPermission(Permissions.DEVICES_MANAGE)
 @ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsComponent
 @Validated
@@ -27,7 +29,6 @@ public class DeviceWipeDataFetcher {
 
     /** Erases the device. Admin and Owner only. */
     @DgsMutation
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
     public Machine wipeWindowsDevice(@InputArgument @Valid WipeWindowsDeviceInput input,
                                      @AuthenticationPrincipal AuthPrincipal principal) {
         String requestedBy = requireHumanUserId(principal);

@@ -27,6 +27,8 @@ import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -65,6 +67,7 @@ public class AuditEventDataFetcher {
     private final AuditedMethodRunner auditedMethodRunner;
 
     @DgsQuery
+    @RequiresPermission(Permissions.AUDIT_LOG_VIEW)
     public GenericConnection<GenericEdge<AuditEventSummary>> auditEvents(
             @InputArgument @Valid AuditEventFilterInput filter,
             @InputArgument @Size(max = MAX_SEARCH_LENGTH) String search,
@@ -82,11 +85,13 @@ public class AuditEventDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.AUDIT_LOG_VIEW)
     public AuditEventDetails auditEvent(@InputArgument @NotBlank String id) {
         return auditEventQueryService.openEvent(mapper.toEventId(id));
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.AUDIT_LOG_VIEW)
     public CompletableFuture<AuditEventFilters> auditEventFilters(@InputArgument @Valid AuditEventFilterInput filter,
                                                                   @InputArgument @Size(max = MAX_SEARCH_LENGTH) String search,
                                                                   DgsDataFetchingEnvironment dfe) {

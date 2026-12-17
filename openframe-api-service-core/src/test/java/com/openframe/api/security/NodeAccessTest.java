@@ -1,0 +1,67 @@
+package com.openframe.api.security;
+
+import com.openframe.graphql.relay.NodeType;
+import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.Permissions;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static com.openframe.api.security.AccessBeanFixtures.accessCheck;
+import static com.openframe.api.security.AccessBeanFixtures.device;
+import static com.openframe.api.security.AccessBeanFixtures.person;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class NodeAccessTest {
+
+    private final RelayIdCodec codec = new RelayIdCodec();
+    private final NodeAccess access = new NodeAccess(codec, accessCheck());
+
+    @Test
+    void canView_needsViewOnTheTypesArea() {
+        String machine = codec.encode(NodeType.MACHINE, "m-1");
+        String ticket = codec.encode(NodeType.TICKET, "t-1");
+
+        assertThat(access.canView(machine, person("STAFF", Permissions.DEVICES_VIEW))).isTrue();
+        assertThat(access.canView(ticket, person("STAFF", Permissions.DEVICES_VIEW))).isFalse();
+        assertThat(access.canView(ticket, person("ADMIN"))).isTrue();
+    }
+
+    @Test
+    void canView_typeWithoutAreaOrRawIdIsAnyStaffMember() {
+        assertThat(access.canView(codec.encode(NodeType.USER, "u-1"), person("STAFF"))).isTrue();
+        assertThat(access.canView(codec.encode(NodeType.LOG_EVENT, "l-1"), person("STAFF"))).isTrue();
+        assertThat(access.canView("raw-id", person("STAFF"))).isTrue();
+        assertThat(access.canView("raw-id", device())).isFalse();
+    }
+
+    @Test
+    void canViewAll_everyNodeMustBeReadable() {
+        String machine = codec.encode(NodeType.MACHINE, "m-1");
+        String script = codec.encode(NodeType.SCRIPT, "s-1");
+
+        assertThat(access.canViewAll(List.of(machine), person("STAFF", Permissions.DEVICES_VIEW))).isTrue();
+        assertThat(access.canViewAll(List.of(machine, script), person("STAFF", Permissions.DEVICES_VIEW))).isFalse();
+    }
+
+    @Test
+    void items_needTheLevelOnTheItemsArea_orOnEveryAssignableAreaForARawId() {
+        String article = codec.encode(NodeType.KNOWLEDGE_BASE_ITEM, "a-1");
+
+        assertThat(access.canViewItem(article, person(Permissions.KNOWLEDGE_BASE_VIEW))).isTrue();
+        assertThat(access.canManageItem(article, person(Permissions.KNOWLEDGE_BASE_VIEW))).isFalse();
+        assertThat(access.canManageItem("raw-id", person(Permissions.TICKETS_MANAGE))).isFalse();
+        assertThat(access.canManageItem("raw-id", person(Permissions.TICKETS_MANAGE,
+                Permissions.KNOWLEDGE_BASE_MANAGE, Permissions.INCIDENTS_MANAGE))).isTrue();
+    }
+
+    @Test
+    void items_aRelayIdOfANonAssignableTypeOrGarbage_needsEveryAssignableArea() {
+        String machine = codec.encode(NodeType.MACHINE, "m-1");
+
+        assertThat(access.canViewItem(machine, person(Permissions.DEVICES_VIEW))).isFalse();
+        assertThat(access.canViewItem("%%%not-base64", person(Permissions.TICKETS_VIEW))).isFalse();
+        assertThat(access.canViewItem(machine, person("ADMIN"))).isTrue();
+        assertThat(access.canView("%%%not-base64", person("STAFF"))).isTrue();
+    }
+}

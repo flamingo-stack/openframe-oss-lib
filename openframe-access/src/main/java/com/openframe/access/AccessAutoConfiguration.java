@@ -5,15 +5,15 @@ import com.openframe.data.config.TenantAwareSyncConfig;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
-import com.openframe.security.access.TokenAccessResolver;
+import com.openframe.security.access.AccessModeOnCondition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -22,13 +22,21 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 /**
  * The resolver, its cache invalidation and the token access, only when {@code openframe.access.mode} is
- * {@code shadow} or {@code enforce}, so a service with it off has none of it (no cache, no Redis subscription);
- * after the Mongo configs, so the repositories already exist.
+ * {@code shadow} or {@code enforce} (blank is off, as {@code AccessMode} reads it), so a service with it off has
+ * none of it (no cache, no Redis subscription); after the Mongo configs, so the repositories already exist. A
+ * service without the sync repositories on its classpath (the reactive gateway) never parses this class.
  */
 @AutoConfiguration(after = {MongoSyncConfig.class, TenantAwareSyncConfig.class})
-@ConditionalOnExpression("!'${openframe.access.mode:off}'.trim().equalsIgnoreCase('off')")
+@Conditional(AccessModeOnCondition.class)
+@ConditionalOnClass(name = {AccessAutoConfiguration.USER_REPOSITORY, AccessAutoConfiguration.API_KEY_REPOSITORY,
+        AccessAutoConfiguration.ROLE_REPOSITORY})
 @ConditionalOnBean({UserRepository.class, ApiKeyRepository.class, RoleRepository.class})
 public class AccessAutoConfiguration {
+
+    /** By name, so the check itself loads nothing on a classpath without them. */
+    static final String USER_REPOSITORY = "com.openframe.data.repository.user.UserRepository";
+    static final String API_KEY_REPOSITORY = "com.openframe.data.repository.apikey.ApiKeyRepository";
+    static final String ROLE_REPOSITORY = "com.openframe.data.repository.access.RoleRepository";
 
     @Bean
     AccessResolver accessResolver(UserRepository users, ApiKeyRepository apiKeys, RoleRepository roles) {
@@ -37,7 +45,7 @@ public class AccessAutoConfiguration {
 
     /** The servlet chain's access for a token; super-tenant staff are not in this tenant's store. */
     @Bean
-    TokenAccessResolver tokenAccessResolver(AccessResolver resolver,
+    TokenAccess tokenAccessResolver(AccessResolver resolver,
                                             @Value("${openframe.security.jwt.super-tenant-id:}") String superTenantId) {
         return new TokenAccess(resolver, superTenantId);
     }

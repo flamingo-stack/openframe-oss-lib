@@ -6,12 +6,14 @@ import com.openframe.api.dto.CreateApiKeyResponse;
 import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.service.ApiKeyService;
 import com.openframe.audit.Audited;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.prepost.PreAuthorize;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,10 +25,10 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_ROTATE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_UPDATE;
 
 /** The caller's own API keys; Admin and Owner only until roles ship. */
+@RequiresPermission(Permissions.API_KEYS_VIEW)
 @Slf4j
 @RestController
 @RequestMapping("/api-keys")
-@PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
 @RequiredArgsConstructor
 public class ApiKeyController {
 
@@ -38,10 +40,15 @@ public class ApiKeyController {
         return apiKeyService.getApiKeysForUser(principal.getId());
     }
 
+    /**
+     * A key with its own role passes the grant rules: never Owner, nothing above the caller's own role and
+     * customers. A key without one follows its owner and is never wider.
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@grantRules.canGrantKey(#request.roleId(), #request.customers(), authentication)")
     @Audited(action = API_KEY_CREATE, targetId = "#result.apiKey.id", targetName = "#request.name()",
-            details = "expiresAt=#request.expiresAt()")
+            details = {"expiresAt=#request.expiresAt()", "roleId=#request.roleId()"})
     public CreateApiKeyResponse createApiKey(
             @Valid @RequestBody CreateApiKeyRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -50,6 +57,7 @@ public class ApiKeyController {
     }
 
     @GetMapping("/{keyId}")
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public ApiKeyResponse getApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -63,6 +71,7 @@ public class ApiKeyController {
                     "description=#result == null ? #request.description() : null",
                     "enabled=#result == null ? #request.enabled() : null",
                     "expiresAt=#result == null ? #request.expiresAt() : null"})
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public ApiKeyResponse updateApiKey(
             @PathVariable String keyId,
             @Valid @RequestBody UpdateApiKeyRequest request,
@@ -74,6 +83,7 @@ public class ApiKeyController {
     @DeleteMapping("/{keyId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Audited(action = API_KEY_DELETE, targetId = "#keyId")
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public void deleteApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -84,6 +94,7 @@ public class ApiKeyController {
     @PostMapping("/{keyId}/regenerate")
     @Audited(action = API_KEY_ROTATE, targetId = "#keyId",
             details = {"apiKeyIds={#result.apiKey.id}", "enabled=#result.apiKey.enabled"})
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public CreateApiKeyResponse regenerateApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {

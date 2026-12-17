@@ -1,5 +1,6 @@
 package com.openframe.audit.targets;
 
+import com.openframe.data.document.access.Role;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.installer.InstallCode;
@@ -42,6 +43,7 @@ import static com.openframe.data.document.audit.AuditTargetType.OAUTH_CLIENT;
 import static com.openframe.data.document.audit.AuditTargetType.ORGANIZATION;
 import static com.openframe.data.document.audit.AuditTargetType.OS_UPDATE;
 import static com.openframe.data.document.audit.AuditTargetType.OS_UPDATE_POLICY;
+import static com.openframe.data.document.audit.AuditTargetType.ROLE;
 import static com.openframe.data.document.audit.AuditTargetType.SCRIPT;
 import static com.openframe.data.document.audit.AuditTargetType.SCRIPT_SCHEDULE;
 import static com.openframe.data.document.audit.AuditTargetType.SOFTWARE_SCHEDULE;
@@ -109,6 +111,8 @@ public class OssAuditTargets implements AuditTargetProvider {
                 AuditTarget.of(TICKET_STATUS, TicketStatusDefinition.class, TicketStatusDefinition::getName),
                 AuditTarget.of(TIME_ENTRY, TimeEntry.class, OssAuditTargets::timeEntryName)
                         .withOrganizationId(TimeEntry::getOrganizationId),
+                AuditTarget.of(ROLE, Role.class, Role::getName)
+                        .withIgnoredFields(Set.of("version", "createdAt", "updatedAt")),
                 AuditTarget.of(API_KEY, ApiKey.class, ApiKey::getName)
                         .withMaskedFields(Set.of("hashedKey")),
                 AuditTarget.of(INSTALL_CODE, InstallCode.class, InstallCode::getPlatform)
