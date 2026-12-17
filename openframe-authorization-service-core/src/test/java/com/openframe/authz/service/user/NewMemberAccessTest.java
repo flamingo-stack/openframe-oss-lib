@@ -19,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** What SSO gives a person it creates: today's Admin while roles are off, the tenant's default once on. */
@@ -30,11 +31,30 @@ class NewMemberAccessTest {
     private final AccessSettingsRepository settings = mock(AccessSettingsRepository.class);
 
     @Test
-    void rolesOff_todaysAdmin_noAssignment() {
+    void rolesOff_todaysAdmin_noAssignment_defaultPresetNeverRead() {
         MemberAccess access = new NewMemberAccess(flags, settings, false).forTenant(TENANT);
 
         assertThat(access.roles()).containsExactly(UserRole.ADMIN);
         assertThat(access.access()).isNull();
+        verifyNoInteractions(settings);
+    }
+
+    @Test
+    void rolesOff_flagReadFails_stillTodaysAdmin() {
+        when(flags.findFirstByTenantId(TENANT)).thenThrow(new IllegalStateException("mongo down"));
+
+        MemberAccess access = new NewMemberAccess(flags, settings, false).forTenant(TENANT);
+
+        assertThat(access).isEqualTo(MemberAccess.legacy(List.of(UserRole.ADMIN)));
+        verifyNoInteractions(settings);
+    }
+
+    @Test
+    void rolesOffByTenantOverride_defaultPresetNeverRead() {
+        when(flags.findFirstByTenantId(TENANT)).thenReturn(Optional.of(flagsOf(false)));
+
+        assertThat(new NewMemberAccess(flags, settings, true).forTenant(TENANT).access()).isNull();
+        verifyNoInteractions(settings);
     }
 
     @Test
@@ -69,7 +89,7 @@ class NewMemberAccessTest {
     }
 
     @Test
-    void storeFailure_failsTheProvisioningInsteadOfFallingBackToAdmin() {
+    void rolesOn_presetReadFails_failsTheProvisioningInsteadOfFallingBackToAdmin() {
         when(flags.findFirstByTenantId(TENANT)).thenReturn(Optional.of(flagsOf(true)));
         when(settings.findFirstByTenantId(TENANT)).thenThrow(new IllegalStateException("mongo down"));
 
