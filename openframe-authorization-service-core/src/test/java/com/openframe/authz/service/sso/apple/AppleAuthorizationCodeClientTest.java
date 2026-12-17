@@ -82,6 +82,20 @@ class AppleAuthorizationCodeClientTest {
         verify(ssoConfigService, never()).getDecryptedClientSecret(any());
     }
 
+    // Review CU-17tkuw6g459 #2: a KMS outage is an OAuth server_error, not an unhandled 500
+    @Test
+    void aClientSecretFailureIsAnOAuthServerError() {
+        when(clientSecrets.clientSecret(any(SSOConfig.class), eq("com.openframe.app")))
+                .thenThrow(new IllegalStateException("Cloud KMS could not sign"));
+
+        assertThatThrownBy(() -> client.redeemAndVerify("com.openframe.app", "code-1", "apple-sub", "tenant-1"))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class, e -> {
+                    assertThat(e.getError().getErrorCode()).isEqualTo("server_error");
+                    assertThat(e.getError().getDescription()).contains("temporarily unavailable");
+                });
+        apple.verify();
+    }
+
     @Test
     void shouldRejectCodeThatBelongsToAnotherAppleUser() {
         apple.expect(requestTo(TOKEN_URL)).andRespond(withSuccess(tokenResponse("someone-else"), MediaType.APPLICATION_JSON));

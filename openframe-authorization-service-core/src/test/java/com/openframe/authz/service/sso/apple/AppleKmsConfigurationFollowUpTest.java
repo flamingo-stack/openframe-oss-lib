@@ -41,6 +41,13 @@ class AppleKmsConfigurationFollowUpTest {
                 });
     }
 
+    // Review CU-17tkuw6g459 #8: the value is never parsed as SpEL, so no value can stop the context
+    @Test
+    void aKeyVersionWithAQuoteStillStartsTheService() {
+        runner.withPropertyValues("openframe.sso.apple.kms.enabled=true", "openframe.sso.apple.kms.key-version=it's")
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(KmsEs256Signer.class));
+    }
+
     @Test
     void aSetKeyVersionLogsNoMissingKeyVersionError(CapturedOutput output) {
         runner.withPropertyValues("openframe.sso.apple.kms.enabled=true", "openframe.sso.apple.kms.key-version=" + VERSION)

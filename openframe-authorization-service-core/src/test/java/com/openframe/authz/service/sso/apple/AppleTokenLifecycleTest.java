@@ -205,6 +205,19 @@ class AppleTokenLifecycleTest {
         apple.verify();
     }
 
+    // Review CU-17tkuw6g459 #1: a flag on with no key version is a broken key, not "Apple is off": keep for retry
+    @Test
+    void shouldKeepTokenForRetryWhenTheKmsFlagIsOnButAppleIsNotConfigured() {
+        AppleSSOProperties props = new AppleSSOProperties();
+        props.getKms().setEnabled(true);
+        AppleTokenService kmsOn = new AppleTokenService(tokenRepository, encryption, ssoConfigService, clientSecrets,
+                props, RestClient.builder(), auditRecorder);
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.empty());
+
+        assertThat(kmsOn.revokeAndForget(storedToken())).isFalse();
+        verify(tokenRepository, never()).delete(any());
+    }
+
     @Test
     void shouldForgetTokenWithoutRevocationWhenAppleIsNotConfigured() {
         // Pinned: with no key material the token is dropped rather than retried forever.

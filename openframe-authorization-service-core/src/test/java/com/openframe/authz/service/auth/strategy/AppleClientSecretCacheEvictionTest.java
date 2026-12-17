@@ -63,6 +63,17 @@ class AppleClientSecretCacheEvictionTest {
         assertThat(cache.size()).isEqualTo(1);
     }
 
+    // Review CU-17tkuw6g459 #5: the per-key locks go with the expired secrets, they do not pile up
+    @Test
+    void theLocksOfExpiredSecretsAreDroppedToo() {
+        cache.get("a", mint);
+        clock.set(T0.plus(Duration.ofHours(2)));
+
+        cache.get("b", mint);
+
+        assertThat(cache.lockCount()).isEqualTo(1);
+    }
+
     @Test
     void parallelCallersAllGetTheOneMintedSecret() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
