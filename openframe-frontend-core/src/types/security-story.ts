@@ -376,7 +376,7 @@ export interface SecurityStoryCve {
   stories: SecurityStorySummary[];
   /** How many published stories cite it (more than `stories` holds only past one page). */
   storyCount: number;
-  /** The ids of those stories this week's recap sends; empty on a host with no recap. */
+  /** The ids of those stories the next recap sends; empty on a host with no recap. */
   inRecap: string[];
   /** Its public record; null until it is read, or when it has none. */
   record: SecurityStoryCveRecord | null;
