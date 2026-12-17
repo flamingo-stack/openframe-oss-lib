@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,7 +52,6 @@ class TicketServiceStatusFilterTest {
     @Mock private TicketNumberService ticketNumberService;
     @Mock private TicketTagService ticketTagService;
     @Mock private TicketIdsForFilter ticketIdsForFilter;
-    @Mock private TicketStalenessResolver ticketStalenessResolver;
     @Mock private MachineRepository machineRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private UserRepository userRepository;
@@ -62,6 +62,8 @@ class TicketServiceStatusFilterTest {
     @Mock private TicketEventListener listener;
 
     @Spy private List<TicketEventListener> listeners = new ArrayList<>();
+    @Spy private TicketQueryFilterMapper ticketQueryFilterMapper =
+            new TicketQueryFilterMapper(mock(TicketStalenessResolver.class));
 
     @InjectMocks private TicketService service;
 

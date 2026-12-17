@@ -1,5 +1,6 @@
 package com.openframe.api.dto.mdm;
 
+import com.openframe.data.document.mdm.MdmDeviceEventType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

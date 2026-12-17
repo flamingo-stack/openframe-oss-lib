@@ -280,6 +280,7 @@ class OsUpdateOnDeviceServiceTest {
         when(deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, List.of(INSTALLED_IDENTIFIER)))
                 .thenReturn(Map.of(INSTALLED_IDENTIFIER, "Security Intelligence Update (KB2267602)"));
         DeviceOsUpdateResponse expectedFailed = DeviceOsUpdateResponse.builder()
+                .machineId(MACHINE_ID)
                 .identifier(IDENTIFIER)
                 .osUpdate(osUpdateResponse)
                 .title("2026-11 Cumulative Update for Windows 11 (KB5068861)")
@@ -287,6 +288,7 @@ class OsUpdateOnDeviceServiceTest {
                 .pendingSince(PENDING_SINCE)
                 .build();
         DeviceOsUpdateResponse expectedInstalled = DeviceOsUpdateResponse.builder()
+                .machineId(MACHINE_ID)
                 .identifier(INSTALLED_IDENTIFIER)
                 .osUpdate(null)
                 .title("Security Intelligence Update (KB2267602)")

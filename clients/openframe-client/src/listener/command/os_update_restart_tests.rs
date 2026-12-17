@@ -5,6 +5,7 @@ use crate::platform::os_updates::windows::{
 use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World};
 use crate::services::os_updates::update::updater_over;
 use crate::utils::in_progress::InProgress;
+use chrono::TimeDelta;
 
 fn machine(reboot_pending: RebootPending) -> Arc<FakeMachine> {
     Arc::new(server(reboot_pending))
@@ -52,6 +53,7 @@ fn command(countdown_seconds: Option<u32>) -> OsUpdateRestartMessage {
         request_id: "r-1".into(),
         mode: OsUpdateRestartMode::Force,
         countdown_seconds,
+        valid_until: None,
     }
 }
 
@@ -212,6 +214,29 @@ async fn asked_again_after(answer: RestartAnswer) {
         answer == RestartAnswer::Started,
         "nobody is asked while it comes"
     );
+}
+
+#[tokio::test]
+async fn a_forced_restart_past_its_limit_is_not_made_now_or_later() {
+    let machine = machine(RebootPending::Yes);
+    let late = handler(&machine, &InProgress::default());
+    let busy = InProgress::default();
+    let _upgrade = busy.begin();
+    let kept = handler(&machine, &busy);
+    let until = |seconds| OsUpdateRestartMessage {
+        valid_until: Some(Utc::now() + TimeDelta::seconds(seconds)),
+        ..command(Some(300))
+    };
+
+    let outcome = late.restart(&until(-1)).await;
+    kept.restart(&until(600)).await;
+
+    assert!(matches!(outcome, Outcome::Failed(_)));
+    assert!(restarts(&machine).is_empty());
+    assert!(kept
+        .queue
+        .forced()
+        .is_some_and(|forced| forced.valid_until.is_some()));
 }
 
 #[tokio::test]
