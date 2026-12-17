@@ -46,7 +46,7 @@ class ApiKeyPrincipalResolverAuditTest {
 
         audited().resolve("user-1");
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsOnly(entry("path", "POST /api/v1/tickets"));
+        assertThat(capturedCall().detailsOf().apply(null)).containsOnly(entry("path", "POST /api/v1/tickets"));
     }
 
     @Test

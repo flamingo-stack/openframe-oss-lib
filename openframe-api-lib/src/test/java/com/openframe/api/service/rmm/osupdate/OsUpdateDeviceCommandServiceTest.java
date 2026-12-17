@@ -328,7 +328,7 @@ class OsUpdateDeviceCommandServiceTest {
     }
 
     @Test
-    void scanOsUpdates_sent_auditedOnTheDeviceThoughItDoesNotChange() {
+    void scanOsUpdates_sent_auditedOnTheDeviceWithoutComparingIt() {
         // setup
         when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(true);
 
@@ -340,11 +340,11 @@ class OsUpdateDeviceCommandServiceTest {
         assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_SCAN);
         assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
         assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
-        assertThat(auditCall.storeIfUnchanged().test(true)).isTrue();
+        assertThat(auditCall.compare()).isFalse();
     }
 
     @Test
-    void restartDevice_sent_auditedOnTheDeviceThoughItDoesNotChange() {
+    void restartDevice_sent_auditedOnTheDeviceWithoutComparingIt() {
         // setup
         when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(true);
 
@@ -356,7 +356,7 @@ class OsUpdateDeviceCommandServiceTest {
         assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_RESTART);
         assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
         assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
-        assertThat(auditCall.storeIfUnchanged().test(true)).isTrue();
+        assertThat(auditCall.compare()).isFalse();
     }
 
     @Test

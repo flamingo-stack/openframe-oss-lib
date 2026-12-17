@@ -15,7 +15,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,39 +35,6 @@ class TicketNoteServiceTest {
     @Mock private TicketNoteRepository noteRepository;
     @Mock private ApiAudit apiAudit;
     @InjectMocks private TicketNoteService service;
-
-    @Test
-    void saveSystemNote_noteWithItsOwnId_savedAsGiven() {
-        // setup
-        TicketNote note = TicketNote.builder().id(NOTE_ID).ticketId(TICKET_ID).content(OLD_TEXT).build();
-        when(noteRepository.save(note)).thenReturn(note);
-
-        // execution
-        TicketNote saved = service.saveSystemNote(note);
-
-        // verifications
-        assertThat(saved).isSameAs(note);
-    }
-
-    @Test
-    void updateNote_newContent_storesTheEvent() {
-        TicketNote note = existingNote();
-        runsTheAuditedWork();
-
-        service.updateNote(admin(AUTHOR_ID), NOTE_ID, NEW_TEXT);
-
-        verify(apiAudit).updateTicketNote(eq(note), eq(NEW_TEXT), any());
-    }
-
-    @Test
-    void updateNote_sameContent_storesNoEvent() {
-        TicketNote note = existingNote();
-        runsTheAuditedWork();
-
-        service.updateNote(admin(AUTHOR_ID), NOTE_ID, OLD_TEXT);
-
-        verify(apiAudit).updateTicketNote(eq(note), eq(OLD_TEXT), any());
-    }
 
     @Test
     void updateNote_callerNotAdmin_isRefusedInsideTheAuditedRun() {

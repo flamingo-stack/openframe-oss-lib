@@ -33,6 +33,11 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
+import static com.openframe.data.document.audit.AuditDetailKey.OUTCOMES;
+import static com.openframe.data.document.audit.AuditDetailKey.PATH;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TITLE;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Named.named;
@@ -244,22 +249,11 @@ class AuditedMethodsCheckTest {
                 + "so its events are never stored");
     }
 
-    @ParameterizedTest
-    @MethodSource("detailsWithoutKeyOrExpression")
-    void afterSingletonsInstantiated_detailWithoutKeyOrExpression_refusesToStart(Object endpoint, String problem) {
-        onlySingleton(proxyOf(endpoint));
+    @Test
+    void afterSingletonsInstantiated_detailWithoutExpression_refusesToStart() {
+        onlySingleton(proxyOf(new DetailWithoutExpression()));
 
-        assertRefusal(problem);
-    }
-
-    static Stream<Arguments> detailsWithoutKeyOrExpression() {
-        return Stream.of(
-                arguments(new DetailWithoutKey(), "DetailWithoutKey.addTag: detail ' = #tagId' has no key or no"
-                        + " expression, write it as key = expression"),
-                arguments(new DetailWithEmptyKey(), "DetailWithEmptyKey.addTag: detail ' = #tagId' has no key or no"
-                        + " expression, write it as key = expression"),
-                arguments(new DetailWithoutExpression(), "DetailWithoutExpression.addTag: detail 'tagId = ' has no key"
-                        + " or no expression, write it as key = expression"));
+        assertRefusal("DetailWithoutExpression.addTag: detail 'tagIds' has no expression");
     }
 
     @Test
@@ -335,7 +329,7 @@ class AuditedMethodsCheckTest {
     void afterSingletonsInstantiated_detailKeyUsedTwice_refusesToStart() {
         onlySingleton(proxyOf(new DuplicateDetailKey()));
 
-        assertRefusal("DuplicateDetailKey.addTag: detail key 'tag' appears twice, only the last one is stored");
+        assertRefusal("DuplicateDetailKey.addTag: detail key 'tagIds' appears twice, only the last one is stored");
     }
 
     @Test
@@ -412,12 +406,14 @@ class AuditedMethodsCheckTest {
         public void archive(String id) {
         }
 
-        @Audited(action = AuditAction.TICKET_CREATE, targetId = "#result", details = "title = #title")
+        @Audited(action = AuditAction.TICKET_CREATE, targetId = "#result",
+                details = @AuditDetail(key = TITLE, value = "#title"))
         public String create(String title) {
             return title;
         }
 
-        @Audited(action = AuditAction.TICKET_ARCHIVE, details = "ticketIds = #ids.![#root.rawId(#this)]")
+        @Audited(action = AuditAction.TICKET_ARCHIVE,
+                details = @AuditDetail(key = TICKET_IDS, value = "#ids.![#root.rawId(#this)]"))
         public void archiveAll(List<String> ids) {
         }
 
@@ -605,9 +601,9 @@ class AuditedMethodsCheckTest {
 
     static class UnknownParameters {
 
-        @Audited(action = AuditAction.TICKET_ARCHIVE, targetId = "#ticketId", condition = "#force",
+        @Audited(action = AuditAction.TICKET_ARCHIVE, targetId = "#ticketId", storeIf = "#force",
                 tenantId = "#tenant", targetName = "#title", organizationId = "#organization", deviceId = "#device",
-                details = "tagId = #tag")
+                details = @AuditDetail(key = TAG_IDS, value = "#tag"))
         public void archive(String id) {
         }
     }
@@ -619,23 +615,10 @@ class AuditedMethodsCheckTest {
         }
     }
 
-    static class DetailWithoutKey {
-
-        @Audited(action = AuditAction.TICKET_TAG_ADD, targetId = "#ticketId", details = "#tagId")
-        public void addTag(String ticketId, String tagId) {
-        }
-    }
-
-    static class DetailWithEmptyKey {
-
-        @Audited(action = AuditAction.TICKET_TAG_ADD, targetId = "#ticketId", details = " = #tagId")
-        public void addTag(String ticketId, String tagId) {
-        }
-    }
-
     static class DetailWithoutExpression {
 
-        @Audited(action = AuditAction.TICKET_TAG_ADD, targetId = "#ticketId", details = "tagId =")
+        @Audited(action = AuditAction.TICKET_TAG_ADD, targetId = "#ticketId",
+                details = @AuditDetail(key = TAG_IDS, value = ""))
         public void addTag(String ticketId, String tagId) {
         }
     }
@@ -650,7 +633,8 @@ class AuditedMethodsCheckTest {
 
     static class ParameterNamedResult {
 
-        @Audited(action = AuditAction.TICKET_ARCHIVE, targetId = "#id", details = "outcome = #result")
+        @Audited(action = AuditAction.TICKET_ARCHIVE, targetId = "#id",
+                details = @AuditDetail(key = OUTCOMES, value = "#result"))
         public String archive(String id, String result) {
             return id;
         }
@@ -658,7 +642,8 @@ class AuditedMethodsCheckTest {
 
     static class ParameterNamedRoot {
 
-        @Audited(action = AuditAction.TICKET_ARCHIVE, targetId = "#id", details = "node = #root")
+        @Audited(action = AuditAction.TICKET_ARCHIVE, targetId = "#id",
+                details = @AuditDetail(key = PATH, value = "#root"))
         public String archive(String id, String root) {
             return id;
         }
@@ -730,7 +715,9 @@ class AuditedMethodsCheckTest {
     static class DuplicateDetailKey {
 
         @Audited(action = AuditAction.TICKET_TAG_ADD, targetId = "#ticketId",
-                details = {"tag = #tagId", "tag = #ticketId"})
+                details = {
+                        @AuditDetail(key = TAG_IDS, value = "#tagId"),
+                        @AuditDetail(key = TAG_IDS, value = "#ticketId")})
         public void addTag(String ticketId, String tagId) {
         }
     }

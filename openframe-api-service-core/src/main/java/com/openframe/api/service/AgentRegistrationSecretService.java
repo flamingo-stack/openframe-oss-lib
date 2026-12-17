@@ -4,6 +4,7 @@ import com.openframe.api.dto.AgentRegistrationSecretResponse;
 import com.openframe.api.exception.AgentRegistrationSecretNotFoundException;
 import com.openframe.api.service.ApiServiceAudit.SecretRotation;
 import com.openframe.api.service.processor.AgentRegistrationSecretProcessor;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.service.SecretKeyGenerator;
@@ -22,6 +23,7 @@ import java.util.List;
 import static com.openframe.data.document.audit.AuditAction.AGENT_REGISTRATION_SECRET_VIEW;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_REGISTRATION_SECRET;
+import static com.openframe.data.document.audit.AuditDetailKey.SECRET_IDS;
 
 @Slf4j
 @Service
@@ -35,14 +37,14 @@ public class AgentRegistrationSecretService {
     private final TenantIdProvider tenantIdProvider;
     private final ApiServiceAudit apiServiceAudit;
 
-    @Audited(action = AGENT_REGISTRATION_SECRET_VIEW, details = "secretIds={#result.id}")
+    @Audited(action = AGENT_REGISTRATION_SECRET_VIEW, details = @AuditDetail(key = SECRET_IDS, value = "{#result.id}"))
     public AgentRegistrationSecretResponse getActiveSecret() {
         return secretRepository.findByActiveTrue()
                 .map(this::toResponse)
                 .orElseThrow(() -> new AgentRegistrationSecretNotFoundException(ErrorCode.AGENT_REGISTRATION_SECRET_NOT_FOUND, "Active agent registration secret not found"));
     }
 
-    @Audited(action = AGENT_REGISTRATION_SECRET_VIEW, details = "secretIds=#result.![id]")
+    @Audited(action = AGENT_REGISTRATION_SECRET_VIEW, details = @AuditDetail(key = SECRET_IDS, value = "#result.![id]"))
     public List<AgentRegistrationSecretResponse> getAllSecrets() {
         List<AgentRegistrationSecret> secrets = secretRepository.findAll();
         return secrets.stream()

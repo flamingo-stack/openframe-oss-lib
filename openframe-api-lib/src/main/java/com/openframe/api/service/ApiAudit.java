@@ -3,10 +3,6 @@ package com.openframe.api.service;
 import com.openframe.api.dto.audit.AuditEventDetails;
 import com.openframe.api.dto.knowledgebase.UpdateArticleCommand;
 import com.openframe.api.dto.rmm.DispatchResponse;
-import com.openframe.api.dto.rmm.script.BatchRunScriptInput;
-import com.openframe.api.dto.rmm.script.RunScriptInput;
-import com.openframe.api.dto.rmm.script.ScriptEnvVarInput;
-import com.openframe.api.dto.rmm.script.ScriptResponse;
 import com.openframe.api.dto.rmm.software.SoftwareBundleResponse;
 import com.openframe.api.dto.rmm.software.SoftwareBundleScheduleInput;
 import com.openframe.api.dto.rmm.software.SoftwareResponse;
@@ -26,13 +22,10 @@ import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
-import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
-import com.openframe.data.document.rmm.script.ExecutionSource;
-import com.openframe.data.document.rmm.script.PrivilegeLevel;
 import com.openframe.data.document.rmm.software.PackageUpdateSettings;
 import com.openframe.data.document.rmm.software.SoftwareAutoUpdate;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
@@ -45,13 +38,12 @@ import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.nats.rmm.util.ScriptArgsTokenizer;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -74,7 +66,6 @@ import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UNPUBLISH
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UPDATE;
 import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_ADD;
 import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_DELETE;
-import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_DOWNLOAD;
 import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_DELETE;
 import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_RENAME;
 import static com.openframe.data.document.audit.AuditAction.KB_ITEM_MOVE;
@@ -82,8 +73,6 @@ import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.LINK_CREATE;
 import static com.openframe.data.document.audit.AuditAction.LINK_DELETE;
-import static com.openframe.data.document.audit.AuditAction.SCRIPT_RUN;
-import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_RUN;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_ADOPT;
@@ -93,16 +82,15 @@ import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_CR
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_SET;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_UPDATE;
 import static com.openframe.data.document.audit.AuditAction.TAG_CREATE;
-import static com.openframe.data.document.audit.AuditAction.TAG_UPDATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_DELETE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_UPDATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
 import static com.openframe.data.document.audit.AuditDetailKey.ACTION;
 import static com.openframe.data.document.audit.AuditDetailKey.ADDED;
-import static com.openframe.data.document.audit.AuditDetailKey.ARGS_OVERRIDDEN;
 import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ASSIGNED_NAME;
 import static com.openframe.data.document.audit.AuditDetailKey.ASSIGNED_TO;
@@ -118,27 +106,24 @@ import static com.openframe.data.document.audit.AuditDetailKey.DELETE_ATTACHMENT
 import static com.openframe.data.document.audit.AuditDetailKey.DESCRIPTION;
 import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ENTITY_TYPE;
-import static com.openframe.data.document.audit.AuditDetailKey.ENV_VAR_NAMES;
 import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.FILE_NAMES;
 import static com.openframe.data.document.audit.AuditDetailKey.KEY;
 import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.METHOD;
 import static com.openframe.data.document.audit.AuditDetailKey.MOVE_TO_ROOT;
 import static com.openframe.data.document.audit.AuditDetailKey.NAME;
 import static com.openframe.data.document.audit.AuditDetailKey.NOTE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.PACKAGES;
 import static com.openframe.data.document.audit.AuditDetailKey.PARENT_ID;
-import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
+import static com.openframe.data.document.audit.AuditDetailKey.PATH;
 import static com.openframe.data.document.audit.AuditDetailKey.REASON;
 import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
 import static com.openframe.data.document.audit.AuditDetailKey.REOPEN_REASON;
 import static com.openframe.data.document.audit.AuditDetailKey.REPEAT;
-import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
-import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
 import static com.openframe.data.document.audit.AuditDetailKey.SOFTWARE_ACTION;
 import static com.openframe.data.document.audit.AuditDetailKey.SOFTWARE_IDS;
-import static com.openframe.data.document.audit.AuditDetailKey.SOURCE;
 import static com.openframe.data.document.audit.AuditDetailKey.START_AT;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS_ID;
@@ -151,9 +136,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.TARGET_NAMES;
 import static com.openframe.data.document.audit.AuditDetailKey.TARGET_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TO_STATUS_ID;
-import static com.openframe.data.document.audit.AuditDetailKey.UNSAVED_DRAFT;
 import static com.openframe.data.document.audit.AuditDetailKey.UPDATE_MODE;
-import static com.openframe.data.document.audit.AuditDetailKey.VIA;
 import static com.openframe.data.document.audit.AuditTargetType.TICKET;
 import static org.springframework.util.StringUtils.hasText;
 
@@ -213,7 +196,7 @@ public class ApiAudit {
         AuditCall auditCall = AuditCall.of(AUDIT_LOG_EVENT_VIEW, eventId)
                 .withOrganizationIdOf(result -> result instanceof AuditEventDetails event ? event.getOrganizationId() : null)
                 .withDeviceIdOf(result -> result instanceof AuditEventDetails event ? event.getDeviceId() : null)
-                .withDetailsFromResult(result -> result instanceof AuditEventDetails event
+                .withDetailsOf(result -> result instanceof AuditEventDetails event
                         ? Map.of(ACTION.getKey(), event.getAction()) : Map.of());
         return auditedMethodRunner.run(auditCall, open::get);
     }
@@ -225,7 +208,7 @@ public class ApiAudit {
         AuditCall auditCall = AuditCall.of(TAG_CREATE, null, details)
                 .withCompare(false)
                 .withTargetIdInResult(true)
-                .withTargetIdFromResult(created -> ((Tag) created).getId())
+                .withTargetIdOf(created -> ((Tag) created).getId())
                 .withTargetNameOf(_ -> key);
         return auditedMethodRunner.run(auditCall, create::get);
     }
@@ -236,19 +219,6 @@ public class ApiAudit {
         details.put(DESCRIPTION.getKey(), description);
         details.put(COLOR.getKey(), color);
         return details;
-    }
-
-    public Tag updateTag(String tagId, String key, String description, String color, Supplier<Tag> find,
-                         Function<Tag, Tag> update) {
-        Map<String, Object> details = new HashMap<>();
-        AuditCall auditCall = AuditCall.of(TAG_UPDATE, tagId, details)
-                .withDetailsFromResult(updatedTag -> updatedTag == null
-                        ? withAskedValues(details, key, description, color) : details);
-        return auditedMethodRunner.run(auditCall, () -> {
-            Tag tag = find.get();
-            details.put(ENTITY_TYPE.getKey(), tag.getEntityType());
-            return update.apply(tag);
-        });
     }
 
     public void recordTagRemovals(Tag tag, List<String> entityIds,
@@ -299,34 +269,6 @@ public class ApiAudit {
 
     public void recordScheduleRemovals(LifecycleChange change) {
         auditRecorder.recordAll(ScheduleRemovals.of(change));
-    }
-
-    public record AttachmentResult<T>(T value, KnowledgeBaseItemAttachment attachment) {
-    }
-
-    public String downloadKbAttachment(String attachmentId, Supplier<AttachmentResult<String>> download) {
-        return runAudited(KB_ATTACHMENT_DOWNLOAD, attachmentId, download);
-    }
-
-    private <T> T runAudited(AuditAction action, String attachmentId, Supplier<AttachmentResult<T>> work) {
-        AuditCall auditCall = AuditCall.of(action, null)
-                .withCompare(false)
-                .withTargetIdInResult(true)
-                .withTargetIdFromResult(result -> ((AttachmentResult<?>) result).attachment().getItemId())
-                .withDetailsFromResult(result -> attachmentDetails(attachmentId, (AttachmentResult<?>) result));
-        return auditedMethodRunner.run(auditCall, work::get).value();
-    }
-
-    private static Map<String, Object> attachmentDetails(String attachmentId, AttachmentResult<?> result) {
-        if (result == null) {
-            return Map.of(ATTACHMENT_IDS.getKey(), List.of(attachmentId));
-        }
-        return Map.of(ATTACHMENT_IDS.getKey(), List.of(attachmentId),
-                FILE_NAMES.getKey(), List.of(result.attachment().getFileName()));
-    }
-
-    public void deleteKbAttachment(String attachmentId, Supplier<AttachmentResult<String>> delete) {
-        runAudited(KB_ATTACHMENT_DELETE, attachmentId, delete);
     }
 
     public KnowledgeBaseItem renameKbItem(String id, KnowledgeBaseItemType type, Supplier<KnowledgeBaseItem> rename) {
@@ -387,7 +329,7 @@ public class ApiAudit {
                                              Supplier<KnowledgeBaseItem> update) {
         Map<String, Object> requested = requestedDetails(cmd);
         AuditCall auditCall = AuditCall.of(renameActionOf(type), cmd.getId(), requested)
-                .withDetailsFromResult(saved -> saved == null ? requested : Map.of());
+                .withDetailsOf(saved -> saved == null ? requested : Map.of());
         return auditedMethodRunner.run(auditCall, update::get);
     }
 
@@ -501,118 +443,13 @@ public class ApiAudit {
 
     public DispatchResponse cancelExecution(String machineId, String executionId, Supplier<String> executionRowId,
                                             Supplier<DispatchResponse> cancel) {
-        Map<String, Object> details = Map.of(EXECUTION_IDS.getKey(), List.of(executionId),
-                MACHINE_IDS.getKey(), List.of(machineId));
+        Map<String, Object> details = Map.of(EXECUTION_IDS.getKey(), List.of(executionId));
         AuditCall auditCall = AuditCall.of(EXECUTION_CANCEL, null, details)
                 .withTargetIdBeforeCall(executionRowId)
                 .withCompare(false)
                 .withTargetNameOf(_ -> executionId)
                 .withDeviceIdOf(_ -> machineId);
         return auditedMethodRunner.run(auditCall, cancel::get);
-    }
-
-    public record ScriptRun(DispatchResponse response, List<String> machineIds, ScriptResponse script) {
-    }
-
-    public DispatchResponse runScript(RunScriptInput input, ExecutionSource source, Supplier<ScriptRun> dispatch) {
-        AuditCall auditCall = auditCallOfRun(input.getScriptId(), List.of(input.getMachineId()),
-                input.getPrivilegeLevel(), source, input.getEnvVars(), Map.of(),
-                run -> detailsOfRun(run, input.getEnvVars(), input.getArgs()));
-        return auditedMethodRunner.run(auditCall, dispatch::get).response();
-    }
-
-    private static AuditCall auditCallOfRun(String scriptId, List<String> machineIds, PrivilegeLevel privilegeLevel,
-                                            ExecutionSource source, List<ScriptEnvVarInput> envVars,
-                                            Map<String, Object> draft,
-                                            Function<ScriptRun, Map<String, Object>> runDetails) {
-        Map<String, Object> asked = new HashMap<>(draft);
-        asked.put(MACHINE_IDS.getKey(), machineIds);
-        asked.put(PRIVILEGE_LEVEL.getKey(), privilegeLevel);
-        asked.put(SOURCE.getKey(), source);
-        return AuditCall.of(SCRIPT_RUN, scriptId)
-                .withCompare(false)
-                .withDeviceIdOf(result -> onlyDevice(result instanceof ScriptRun run ? run.machineIds() : machineIds))
-                .withDetailsFromResult(result -> {
-                    Map<String, Object> details = new HashMap<>(asked);
-                    details.putAll(result instanceof ScriptRun run
-                            ? runDetails.apply(run)
-                            : Map.of(ENV_VAR_NAMES.getKey(), overriddenEnvVarNames(null, envVars)));
-                    return details;
-                });
-    }
-
-    private static String onlyDevice(List<String> machineIds) {
-        return machineIds.size() == 1 ? machineIds.getFirst() : null;
-    }
-
-    private static List<String> overriddenEnvVarNames(List<ScriptEnvVarInput> stored, List<ScriptEnvVarInput> asked) {
-        if (asked == null) {
-            return List.of();
-        }
-        Map<String, ScriptEnvVarInput> storedByName = stored == null ? Map.of() : stored.stream()
-                .collect(Collectors.toMap(ScriptEnvVarInput::getName, Function.identity(), (_, last) -> last));
-        return asked.stream()
-                .filter(envVar -> envVar.getName() != null && !(envVar.isSecret() && envVar.getValue() == null))
-                .filter(envVar -> overrides(storedByName.get(envVar.getName()), envVar))
-                .map(ScriptEnvVarInput::getName)
-                .distinct()
-                .toList();
-    }
-
-    private static boolean overrides(ScriptEnvVarInput stored, ScriptEnvVarInput asked) {
-        return stored == null || stored.isSecret() != asked.isSecret()
-                || !Objects.equals(stored.getValue(), asked.getValue());
-    }
-
-    private static Map<String, Object> detailsOfRun(ScriptRun run, List<ScriptEnvVarInput> envVars, List<String> args) {
-        ScriptResponse script = run.script();
-        Map<String, Object> details = new HashMap<>();
-        details.put(EXECUTION_IDS.getKey(), List.of(run.response().getExecutionId()));
-        details.put(ENV_VAR_NAMES.getKey(), overriddenEnvVarNames(script.getEnvVars(), envVars));
-        boolean argsOverridden = args != null && !ScriptArgsTokenizer.tokenize(args)
-                .equals(ScriptArgsTokenizer.tokenize(Objects.requireNonNullElse(script.getDefaultArgs(), List.of())));
-        details.put(ARGS_OVERRIDDEN.getKey(), argsOverridden ? true : null);
-        return details;
-    }
-
-    public DispatchResponse batchRunScript(BatchRunScriptInput input, ExecutionSource source,
-                                           Supplier<ScriptRun> dispatch) {
-        AuditCall auditCall = auditCallOfRun(input.getScriptId(), input.getMachineIds(), input.getPrivilegeLevel(),
-                source, input.getEnvVars(), draftDetails(input), run -> batchDetailsOfRun(run, input));
-        return auditedMethodRunner.run(auditCall, dispatch::get).response();
-    }
-
-    private static Map<String, Object> draftDetails(BatchRunScriptInput input) {
-        Map<String, Object> details = new HashMap<>();
-        if (StringUtils.hasText(input.getScriptBody())) {
-            details.put(UNSAVED_DRAFT.getKey(), true);
-            details.put(SHELL.getKey(), input.getShell());
-        }
-        return details;
-    }
-
-    private static Map<String, Object> batchDetailsOfRun(ScriptRun run, BatchRunScriptInput input) {
-        Map<String, Object> details = detailsOfRun(run, input.getEnvVars(), input.getArgs());
-        if (StringUtils.hasText(input.getScriptBody())) {
-            details.put(SHELL.getKey(), run.script().getShell());
-        }
-        return details;
-    }
-
-    public record ScheduleRun(DispatchResponse response, List<String> machineIds, List<String> scriptIds) {
-    }
-
-    public DispatchResponse runSchedule(String scheduleId, Supplier<ScheduleRun> dispatch) {
-        AuditCall auditCall = AuditCall.of(SCRIPT_SCHEDULE_RUN, scheduleId)
-                .withCompare(false)
-                .withDeviceIdOf(result -> result instanceof ScheduleRun run ? onlyDevice(run.machineIds()) : null)
-                .withDetailsFromResult(result -> result instanceof ScheduleRun run ? scheduleRunDetails(run) : Map.of());
-        return auditedMethodRunner.run(auditCall, dispatch::get).response();
-    }
-
-    private static Map<String, Object> scheduleRunDetails(ScheduleRun run) {
-        return Map.of(EXECUTION_IDS.getKey(), List.of(run.response().getExecutionId()),
-                MACHINE_IDS.getKey(), run.machineIds(), SCRIPT_IDS.getKey(), run.scriptIds());
     }
 
     public void recordScriptTagChanges(String scriptId, Set<String> before, Set<String> after,
@@ -678,7 +515,9 @@ public class ApiAudit {
         if (input.getSchedule() != null) {
             details.put(SOFTWARE_ACTION.getKey(), input.getAction());
         }
-        details.put(MACHINE_IDS.getKey(), machineIds);
+        if (input.getSchedule() != null || machineIds.size() > 1) {
+            details.put(MACHINE_IDS.getKey(), machineIds);
+        }
         details.put(PACKAGES.getKey(), input.getPackages().stream()
                 .map(softwarePackage -> hasText(softwarePackage.getPackageName())
                         ? softwarePackage.getPackageName() : softwarePackage.getSoftwareId())
@@ -694,11 +533,11 @@ public class ApiAudit {
                     .withCompare(false)
                     .withTargetNameOf(_ -> input.getSchedule().getName())
                     .withTargetIdInResult(true)
-                    .withTargetIdFromResult(result -> ((SoftwareBundleResponse) result).getScheduleId())
-                    .withDetailsFromResult(submitted -> submitted == null
+                    .withTargetIdOf(result -> ((SoftwareBundleResponse) result).getScheduleId())
+                    .withDetailsOf(submitted -> submitted == null
                             ? withAskedTiming(details, input.getSchedule()) : details);
         }
-        String machineId = machineIds.size() == 1 ? machineIds.getFirst() : null;
+        String machineId = onlyMachineOf(machineIds);
         AuditAction action = switch (input.getAction()) {
             case INSTALL -> SOFTWARE_INSTALL;
             case UPDATE -> SOFTWARE_UPDATE;
@@ -770,7 +609,7 @@ public class ApiAudit {
         }
 
         public void sent(List<String> targets, String executionId) {
-            details.put(MACHINE_IDS.getKey(), targets);
+            details.put(MACHINE_IDS.getKey(), severalMachinesOf(targets));
             details.put(EXECUTION_IDS.getKey(), List.of(executionId));
         }
     }
@@ -780,15 +619,19 @@ public class ApiAudit {
         SoftwareAdopt adoption = new SoftwareAdopt();
         Map<String, Object> details = adoption.details;
         details.put(SOFTWARE_IDS.getKey(), List.of(softwareId));
-        details.put(MACHINE_IDS.getKey(), machineIds);
+        details.put(MACHINE_IDS.getKey(), severalMachinesOf(machineIds));
         AuditCall auditCall = AuditCall.of(SOFTWARE_ADOPT, onlyMachineOf(machineIds), details)
                 .withCompare(false)
-                .withTargetIdFromResult(targets -> onlyMachineOf((List<?>) targets));
+                .withTargetIdOf(targets -> onlyMachineOf((List<?>) targets));
         return auditedMethodRunner.run(auditCall, () -> adopt.apply(adoption));
     }
 
     private static String onlyMachineOf(List<?> targets) {
         return targets.size() == 1 ? (String) targets.getFirst() : null;
+    }
+
+    private static List<String> severalMachinesOf(List<String> machineIds) {
+        return machineIds.size() > 1 ? machineIds : null;
     }
 
     public void recordSoftwareScheduleDevicesChanged(String scheduleId, ScheduleDeviceChange change) {
@@ -891,11 +734,6 @@ public class ApiAudit {
                 .build());
     }
 
-    public void autoAssignTicket(String ticketId, String adminId, Runnable assign) {
-        Map<String, Object> details = Map.of(ASSIGNEE_ID.getKey(), adminId, VIA.getKey(), AuditVia.DIRECT_MODE.getValue());
-        auditedMethodRunner.run(TICKET_ASSIGN, ticketId, details, assign);
-    }
-
     public boolean addTicketTag(String ticketId, String tagId, Tag tag, BooleanSupplier add) {
         return auditedMethodRunner.runWhenChanged(TICKET_TAG_ADD, TICKET, ticketId, tagDetails(tagId, tag), add);
     }
@@ -923,5 +761,12 @@ public class ApiAudit {
 
     public void recordToolCredentialViews(List<IntegratedTool> tools) {
         auditRecorder.recordAll(ToolCredentialParts.views(tools));
+    }
+
+    public ResponseEntity<String> runToolProxyCall(String toolId, String method, String toolPath,
+                                                   Supplier<ResponseEntity<String>> proxy) {
+        Map<String, Object> details = Map.of(METHOD.getKey(), method, PATH.getKey(), toolPath);
+        AuditCall auditCall = AuditCall.of(TOOL_PROXY_CALL_RUN, toolId, details).withCompare(false);
+        return auditedMethodRunner.run(auditCall, proxy::get);
     }
 }

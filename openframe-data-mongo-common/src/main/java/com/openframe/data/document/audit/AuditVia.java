@@ -26,7 +26,7 @@ public enum AuditVia {
     LEGACY_REPAIR("legacy-repair"),
     RATING("rating"),
     TICKET_ARCHIVE("ticket-archive"),
-    TICKET_CREATED("ticket-created"),
+    TICKET_CREATION("ticket-creation"),
     TICKET_REOPEN("ticket-reopen"),
     TICKET_REPLY("ticket-reply"),
     TICKET_TRANSITION("ticket-transition");

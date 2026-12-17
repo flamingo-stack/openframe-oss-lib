@@ -160,9 +160,8 @@ public class AuditedMethodsCheck implements SmartInitializingSingleton {
         }
         List<DetailExpression> details = DetailExpression.allOf(audited);
         details.stream()
-                .filter(detail -> !detail.hasKeyAndExpression())
-                .forEach(detail -> problems.add(where + ": detail '" + detail.key() + " = " + detail.expression()
-                        + "' has no key or no expression, write it as key = expression"));
+                .filter(detail -> !detail.hasExpression())
+                .forEach(detail -> problems.add(where + ": detail '" + detail.key() + "' has no expression"));
         repeatedDetailKeys(details).forEach(key ->
                 problems.add(where + ": detail key '" + key + "' appears twice, only the last one is stored"));
         String[] names = parameterNames.getParameterNames(method);
@@ -228,7 +227,7 @@ public class AuditedMethodsCheck implements SmartInitializingSingleton {
     }
 
     private static List<String> expressionsOf(Audited audited, List<DetailExpression> details) {
-        Stream<String> single = Stream.of(audited.targetId(), audited.condition(), audited.tenantId(),
+        Stream<String> single = Stream.of(audited.targetId(), audited.storeIf(), audited.tenantId(),
                 audited.targetName(), audited.organizationId(), audited.deviceId());
         Stream<String> detailExpressions = details.stream().map(DetailExpression::expression);
         return Stream.concat(single, detailExpressions).filter(StringUtils::hasText).toList();
@@ -236,7 +235,7 @@ public class AuditedMethodsCheck implements SmartInitializingSingleton {
 
     private static List<String> repeatedDetailKeys(List<DetailExpression> details) {
         return details.stream()
-                .filter(DetailExpression::hasKeyAndExpression)
+                .filter(DetailExpression::hasExpression)
                 .collect(Collectors.groupingBy(DetailExpression::key, LinkedHashMap::new, Collectors.counting()))
                 .entrySet().stream()
                 .filter(keyCount -> keyCount.getValue() > 1)

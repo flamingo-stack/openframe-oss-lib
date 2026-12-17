@@ -17,6 +17,7 @@ import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.mapper.UserMapper;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.UserProcessor;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.User;
@@ -49,6 +50,8 @@ import java.util.Optional;
 import static com.openframe.data.document.audit.AuditAction.USER_DELETE;
 import static com.openframe.data.document.audit.AuditAction.USER_OWNERSHIP_TRANSFER;
 import static com.openframe.data.document.audit.AuditAction.USER_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.FIRST_NAME;
+import static com.openframe.data.document.audit.AuditDetailKey.LAST_NAME;
 import static com.openframe.data.document.user.UserRole.ADMIN;
 import static com.openframe.data.document.user.UserRole.OWNER;
 import static com.openframe.data.document.user.UserRole.grantedFor;
@@ -177,8 +180,9 @@ public class UserService {
     }
 
     @Audited(action = USER_UPDATE, targetId = "#id",
-            details = {"firstName=#result == null ? #request.firstName : null",
-                    "lastName=#result == null ? #request.lastName : null"})
+            details = {
+                    @AuditDetail(key = FIRST_NAME, value = "#request.firstName", onlyWhenNoResult = true),
+                    @AuditDetail(key = LAST_NAME, value = "#request.lastName", onlyWhenNoResult = true)})
     public UserResponse updateUser(String id, UpdateUserRequest request) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException(id));

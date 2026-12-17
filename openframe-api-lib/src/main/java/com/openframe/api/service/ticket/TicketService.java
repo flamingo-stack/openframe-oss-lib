@@ -75,6 +75,8 @@ import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ASSIGNEE_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.EXTERNAL_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.EXTERNAL_SYSTEM;
 import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_GROUP_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
@@ -82,6 +84,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TITLE;
 import static com.openframe.data.document.audit.AuditDetailKey.VIA;
 import static org.springframework.util.StringUtils.hasText;
 
@@ -218,23 +221,23 @@ public class TicketService {
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#input.title",
             organizationId = "#input.organizationId", deviceId = "#input.deviceId",
-            keyedDetails = {
-                    @AuditDetail(key = STATUS_ID, value = "#result == null ? #input.statusId : null"),
-                    @AuditDetail(key = ASSIGNEE_ID, value = "#result == null ? #input.assigneeId : null"),
-                    @AuditDetail(key = DEVICE_ID, value = "#result == null ? #input.deviceId : null"),
-                    @AuditDetail(key = ORGANIZATION_ID, value = "#result == null ? #input.organizationId : null"),
+            details = {
+                    @AuditDetail(key = STATUS_ID, value = "#input.statusId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ASSIGNEE_ID, value = "#input.assigneeId", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEVICE_ID, value = "#input.deviceId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ORGANIZATION_ID, value = "#input.organizationId", onlyWhenNoResult = true),
                     @AuditDetail(key = VIA, value = "#principal.actorType == "
                             + "T(com.openframe.security.authentication.ActorType).AGENT "
                             + "? T(com.openframe.data.document.audit.AuditVia).FORM.value : null"),
-                    @AuditDetail(key = TAG_IDS, value = "#result == null ? #input.tagIds : null"),
+                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true),
                     @AuditDetail(key = ORGANIZATION_IDS,
-                            value = "#result == null ? #input.assignedOrganizationIds : null"),
-                    @AuditDetail(key = DEVICE_IDS, value = "#result == null ? #input.assignedDeviceIds : null"),
-                    @AuditDetail(key = TICKET_IDS, value = "#result == null ? #input.assignedTicketIds : null"),
+                            value = "#input.assignedOrganizationIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEVICE_IDS, value = "#input.assignedDeviceIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = TICKET_IDS, value = "#input.assignedTicketIds", onlyWhenNoResult = true),
                     @AuditDetail(key = ARTICLE_IDS,
-                            value = "#result == null ? #input.assignedKnowledgeArticleIds : null"),
-                    @AuditDetail(key = INSIGHT_IDS, value = "#result == null ? {#input.insightId} : null"),
-                    @AuditDetail(key = INSIGHT_GROUP_IDS, value = "#result == null ? {#input.insightGroupId} : null")})
+                            value = "#input.assignedKnowledgeArticleIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = INSIGHT_IDS, value = "{#input.insightId}", onlyWhenNoResult = true),
+                    @AuditDetail(key = INSIGHT_GROUP_IDS, value = "{#input.insightGroupId}", onlyWhenNoResult = true)})
     public Ticket createTicket(AuthPrincipal principal, CreateTicketInput input) {
         log.info("Creating ticket by {} {}", principal.getActorType(), principal.getDisplayName());
 
@@ -288,7 +291,7 @@ public class TicketService {
      */
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id",
-            keyedDetails = @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIALOG.value"))
+            details = @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIALOG.value"))
     public Ticket createTicketFromDialog(AuthPrincipal principal) {
         log.info("Creating ticket from dialog for {}", principal.getDisplayName());
 
@@ -334,7 +337,7 @@ public class TicketService {
      */
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
-            keyedDetails = @AuditDetail(key = VIA,
+            details = @AuditDetail(key = VIA,
                     value = "T(com.openframe.data.document.audit.AuditVia).ESCALATION.value"))
     public Ticket createEscalationTicket(AuthPrincipal principal, String title, String description) {
         log.info("Creating escalation ticket from dialog for {}", principal.getDisplayName());
@@ -384,11 +387,12 @@ public class TicketService {
 
     @Transactional
     @Audited(action = TICKET_UPDATE, targetId = "#ticketId",
-            details = {"title=#result == null ? #input.title : null",
-                    "deviceId=#result == null ? #input.deviceId : null",
-                    "organizationId=#result == null ? #input.organizationId : null",
-                    "assigneeId=#result == null ? #input.assigneeId : null",
-                    "tagIds=#result == null ? #input.tagIds : null"})
+            details = {
+                    @AuditDetail(key = TITLE, value = "#input.title", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEVICE_ID, value = "#input.deviceId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ORGANIZATION_ID, value = "#input.organizationId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ASSIGNEE_ID, value = "#input.assigneeId", onlyWhenNoResult = true),
+                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true)})
     public Ticket updateTicket(AuthPrincipal principal, @NotBlank String ticketId, UpdateTicketInput input) {
         validateAdminAccess(principal);
         log.info("Updating ticket {} by user: {}", ticketId, principal.getDisplayName());
@@ -421,7 +425,8 @@ public class TicketService {
     }
 
     @Transactional
-    @Audited(action = TICKET_ASSIGN, targetId = "#ticketId", details = "assigneeId=#assigneeId")
+    @Audited(action = TICKET_ASSIGN, targetId = "#ticketId",
+            details = @AuditDetail(key = ASSIGNEE_ID, value = "#assigneeId"))
     public Ticket assignTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String assigneeId) {
         validateAdminAccess(principal);
         log.info("Assigning ticket {} to user {} by: {}", ticketId, assigneeId, principal.getDisplayName());
@@ -434,6 +439,10 @@ public class TicketService {
     }
 
     @Transactional
+    @Audited(action = TICKET_ASSIGN, targetId = "#ticketId",
+            details = {
+                    @AuditDetail(key = ASSIGNEE_ID, value = "#principal.id"),
+                    @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIRECT_MODE.value")})
     public void autoAssignToSelfIfUnassigned(AuthPrincipal principal, @NotBlank String ticketId) {
         validateAdminAccess(principal);
 
@@ -445,18 +454,16 @@ public class TicketService {
         }
 
         String adminId = principal.getId();
-        apiAudit.autoAssignTicket(ticketId, adminId, () -> assign(ticket, adminId));
-        log.info("Auto-assigned ticket {} to admin {} on direct chat start", ticketId, adminId);
-    }
-
-    private void assign(Ticket ticket, String adminId) {
         populateAssignee(ticket, adminId);
         ticketRepository.save(ticket);
+        log.info("Auto-assigned ticket {} to admin {} on direct chat start", ticketId, adminId);
     }
 
     @Transactional
     @Audited(action = TICKET_UPDATE, targetId = "#ticketId",
-            details = {"externalSystem=#externalRef.system", "externalId=#externalRef.externalId"})
+            details = {
+                    @AuditDetail(key = EXTERNAL_SYSTEM, value = "#externalRef.system", onlyWhenNoResult = true),
+                    @AuditDetail(key = EXTERNAL_ID, value = "#externalRef.externalId", onlyWhenNoResult = true)})
     public Ticket setExternalRef(AuthPrincipal principal, @NotBlank String ticketId, @NotNull @Valid TicketExternalRef externalRef) {
         validateAdminAccess(principal);
         Ticket ticket = getById(ticketId);
@@ -470,7 +477,7 @@ public class TicketService {
     }
 
     @Transactional
-    @Audited(action = TICKET_UPDATE, targetId = "#ticketId", details = "externalRef=cleared")
+    @Audited(action = TICKET_UPDATE, targetId = "#ticketId")
     public Ticket clearExternalRef(AuthPrincipal principal, @NotBlank String ticketId) {
         validateAdminAccess(principal);
         Ticket ticket = getById(ticketId);

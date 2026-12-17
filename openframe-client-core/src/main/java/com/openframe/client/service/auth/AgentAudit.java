@@ -9,6 +9,7 @@ import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.targets.ScheduleRemovals;
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
 import com.openframe.client.dto.agent.AgentRegistrationResponse;
+import com.openframe.client.service.installer.InstallerTicketService.IssuedTicket;
 import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.agentkey.AgentKeyResponse;
 import com.openframe.data.document.audit.AuditAction;
@@ -39,6 +40,7 @@ import static com.openframe.data.document.audit.AuditAction.DEVICE_ORGANIZATION_
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REINSTALL;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL;
+import static com.openframe.data.document.audit.AuditAction.REGISTRATION_TICKET_ISSUE;
 import static com.openframe.data.document.audit.AuditAction.TAG_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TAG_UPDATE;
 import static com.openframe.data.document.audit.AuditActorType.DEVICE;
@@ -49,6 +51,8 @@ import static com.openframe.data.document.audit.AuditDetailKey.ENTITY_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.GRANT_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.KEY;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.PLATFORM;
+import static com.openframe.data.document.audit.AuditDetailKey.REGISTRATION_TICKET_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.REQUEST;
 import static com.openframe.data.document.audit.AuditDetailKey.TAGS;
 import static com.openframe.data.document.audit.AuditDetailKey.VALUES;
@@ -79,6 +83,17 @@ public class AgentAudit {
                 details.put(TAGS.getKey(), tags);
             }
         }
+    }
+
+    public IssuedTicket issueRegistrationTicket(String platform, String clientIp, Supplier<IssuedTicket> issue) {
+        AuditCall auditCall = AuditCall.of(REGISTRATION_TICKET_ISSUE, null, Map.of())
+                .withTargetIdOf(issued -> ((IssuedTicket) issued).installCode().getId())
+                .withDetailsOf(issued -> issued instanceof IssuedTicket ticket
+                        ? Map.of(REGISTRATION_TICKET_ID.getKey(), ticket.ticketId(), PLATFORM.getKey(), platform)
+                        : Map.of(PLATFORM.getKey(), platform))
+                .withRepeatedRefusalKey(clientIp)
+                .withActorOf(_ -> AuditActor.system());
+        return auditedMethodRunner.run(auditCall, issue::get);
     }
 
     public AgentRegistrationResponse register(String machineId, RegistrationCredential credential,

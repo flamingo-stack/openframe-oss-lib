@@ -16,6 +16,7 @@ import com.openframe.api.dto.user.FilterOption;
 import com.openframe.api.mapper.InvitationMapper;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.InvitationProcessor;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.BaseException;
@@ -49,6 +50,7 @@ import java.util.regex.Pattern;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_RESEND;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_REVOKE;
+import static com.openframe.data.document.audit.AuditDetailKey.INVITATION_IDS;
 import static com.openframe.data.document.user.UserRole.grantedFor;
 
 @Service
@@ -258,7 +260,7 @@ public class InvitationService {
     }
 
     @Audited(action = INVITATION_RESEND, targetId = "#expiredInvitationId",
-            details = "invitationIds={T(com.openframe.core.util.Sha256).hex(#result.id)}")
+            details = @AuditDetail(key = INVITATION_IDS, value = "{T(com.openframe.core.util.Sha256).hex(#result.id)}"))
     public InvitationResponse renewInvitation(String expiredInvitationId) {
         Invitation old = invitationRepository.findById(expiredInvitationId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));

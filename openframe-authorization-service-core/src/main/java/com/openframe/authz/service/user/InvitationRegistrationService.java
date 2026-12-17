@@ -60,19 +60,24 @@ public class InvitationRegistrationService {
      */
     public AuthUser registerByInvitationWithPassword(InvitationRegistrationRequest request) {
         AuthInvitation invitation = load(request.getInvitationId());
-        return authAudit.acceptInvitation(invitation, null, false, () -> {
-            invitationValidator.ensureAcceptable(invitation);
-            ssoConfigService.refuseUnlessOpenframeLoginEnabled(invitation.getTenantId());
-            return accept(invitation, request);
-        });
+        return authAudit.acceptInvitation(invitation, null, false, () -> acceptWithPassword(invitation, request));
     }
 
     public AuthUser registerByInvitation(InvitationRegistrationRequest request) {
         AuthInvitation invitation = load(request.getInvitationId());
-        return authAudit.acceptInvitation(invitation, request.getProviderEmail(), request.isAgreeTerms(), () -> {
-            invitationValidator.ensureAcceptable(invitation);
-            return accept(invitation, request);
-        });
+        return authAudit.acceptInvitation(invitation, request.getProviderEmail(), request.isAgreeTerms(),
+                () -> accept(invitation, request));
+    }
+
+    private AuthUser acceptWithPassword(AuthInvitation invitation, InvitationRegistrationRequest request) {
+        invitationValidator.ensureAcceptable(invitation);
+        ssoConfigService.refuseUnlessOpenframeLoginEnabled(invitation.getTenantId());
+        return addInvitedUser(invitation, request);
+    }
+
+    private AuthUser accept(AuthInvitation invitation, InvitationRegistrationRequest request) {
+        invitationValidator.ensureAcceptable(invitation);
+        return addInvitedUser(invitation, request);
     }
 
     private AuthInvitation load(String invitationId) {
@@ -84,7 +89,7 @@ public class InvitationRegistrationService {
         }
     }
 
-    private AuthUser accept(AuthInvitation invitation, InvitationRegistrationRequest request) {
+    private AuthUser addInvitedUser(AuthInvitation invitation, InvitationRegistrationRequest request) {
         String targetTenantId = invitation.getTenantId();
 
         var existing = userService.findActiveByEmail(invitation.getEmail());

@@ -26,7 +26,6 @@ import com.openframe.api.dto.timetracking.TimeEntryFilterInput;
 import com.openframe.api.dto.timetracking.UpdateTimeEntryCommand;
 import com.openframe.api.dto.timetracking.UpdateTimeEntryInput;
 import com.openframe.api.dto.user.UserResponse;
-import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.audit.Audited;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.ParsedRelayId;
@@ -68,7 +67,6 @@ public class TimeEntryDataFetcher {
 
     private final TimeEntryService timeEntryService;
     private final RelayIdCodec relayIdCodec;
-    private final ApiServiceAudit apiServiceAudit;
 
     @DgsQuery
     public TimeEntry currentTimer() {
@@ -164,7 +162,7 @@ public class TimeEntryDataFetcher {
     public TimeEntry createTimeEntry(@InputArgument @Valid CreateTimeEntryInput input) {
         String actingUserId = getCurrentUserId();
         CreateTimeEntryCommand cmd = toCreateTimeEntryCommand(input);
-        return apiServiceAudit.createTimeEntry(cmd, () -> timeEntryService.createTimeEntry(actingUserId, cmd));
+        return timeEntryService.createTimeEntry(actingUserId, cmd);
     }
 
     /** Edits an entry: one's own, kept one's own, or any as an Admin. */
@@ -174,7 +172,7 @@ public class TimeEntryDataFetcher {
     public TimeEntry updateTimeEntry(@InputArgument @Valid UpdateTimeEntryInput input) {
         String actingUserId = getCurrentUserId();
         UpdateTimeEntryCommand cmd = toUpdateTimeEntryCommand(input);
-        return apiServiceAudit.updateTimeEntry(cmd, () -> timeEntryService.updateTimeEntry(actingUserId, cmd));
+        return timeEntryService.updateTimeEntry(actingUserId, cmd);
     }
 
     /** Unlinks the ticket from an entry: one's own, or any as an Admin. */
@@ -193,8 +191,7 @@ public class TimeEntryDataFetcher {
     public boolean deleteTimeEntry(@InputArgument @NotBlank String id) {
         String actingUserId = getCurrentUserId();
         String rawId = relayIdCodec.decode(id, TIME_ENTRY);
-        return apiServiceAudit.deleteTimeEntry(rawId, () -> timeEntryService.getTimeEntry(rawId),
-                () -> timeEntryService.deleteTimeEntry(actingUserId, rawId));
+        return timeEntryService.deleteTimeEntry(actingUserId, rawId) != null;
     }
 
     @DgsData(parentType = "TimeEntry", field = "state")

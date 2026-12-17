@@ -145,15 +145,15 @@ public class AuditedMethodRunner {
             recorder.failureResolved(auditCall.action(), systemJobKey);
         }
         if (succeeded && !hasChildren
-                && Boolean.FALSE.equals(tryGet("condition", auditCall, () -> auditCall.storeIf().test(result)))) {
+                && Boolean.FALSE.equals(tryGet("store if", auditCall, () -> auditCall.storeIf().test(result)))) {
             return result;
         }
         String targetId = targetIdBeforeCall != null
                 ? targetIdBeforeCall
-                : tryGet("target id", auditCall, () -> auditCall.targetIdFromResult().apply(result));
+                : tryGet("target id", auditCall, () -> auditCall.targetIdOf().apply(result));
         Map<String, Object> details = detailsOf(auditCall, result);
         boolean repeatableRead = auditCall.action().getKind() == AuditKind.SENSITIVE_READ
-                && !auditCall.recordsEveryRead()
+                && !auditCall.action().isStoredOnEveryRead()
                 && (targetId != null || auditCall.oncePerHourWithoutTarget());
         String readKey = succeeded && repeatableRead
                 ? tryGet("read key", auditCall, () -> sensitiveReadKeyOf(auditCall, context, targetId, details)) : null;
@@ -162,9 +162,9 @@ public class AuditedMethodRunner {
         }
         LoadedTarget after = read(auditCall, rereadCandidates, targetId);
         LoadedTarget latest = firstNonNull(after, before);
-        Map<String, AuditChange> changes = auditCall.changesFromResult() == null
+        Map<String, AuditChange> changes = auditCall.changesOf() == null
                 ? changesBetween(auditCall, compares, before, after)
-                : tryGet("changes", auditCall, () -> auditCall.changesFromResult().apply(result));
+                : tryGet("changes", auditCall, () -> auditCall.changesOf().apply(result));
         if (changedNothing(changes, outcome) && !hasChildren
                 && Boolean.FALSE.equals(tryGet("store when unchanged", auditCall,
                         () -> auditCall.storeIfUnchanged().test(result)))) {
@@ -302,7 +302,7 @@ public class AuditedMethodRunner {
     private static Map<String, Object> detailsOf(AuditCall auditCall, Object result) {
         return AuditEntry.builder()
                 .action(auditCall.action())
-                .details(auditCall.detailsFromResult().apply(result))
+                .details(auditCall.detailsOf().apply(result))
                 .build()
                 .plainDetails();
     }

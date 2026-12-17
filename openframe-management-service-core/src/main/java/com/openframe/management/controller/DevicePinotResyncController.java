@@ -28,8 +28,8 @@ public class DevicePinotResyncController {
     private final MachineTagEventService machineTagEventService;
 
     @PostMapping("/pinot-resync")
-    @Audited(action = PLATFORM_DEVICE_INDEX_SYNC, compare = false, condition = "#result.body['count'] > 0",
-            keyedDetails = @AuditDetail(key = COUNT, value = "#result.body['count']"))
+    @Audited(action = PLATFORM_DEVICE_INDEX_SYNC, compare = false, storeIf = "#result.body['count'] > 0",
+            details = @AuditDetail(key = COUNT, value = "#result.body['count']"))
     public ResponseEntity<Map<String, Object>> resyncAllDevicesToPinot() {
         log.info("Starting Pinot device resync for all machines");
         List<Machine> machines = machineRepository.findAll();

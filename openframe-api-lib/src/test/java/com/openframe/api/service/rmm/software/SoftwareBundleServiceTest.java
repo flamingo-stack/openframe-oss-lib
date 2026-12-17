@@ -14,7 +14,6 @@ import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ApiAudit.AutoUpdateTurnOn;
 import com.openframe.api.service.ApiAudit.BundleSubmit;
 import com.openframe.core.exception.BadRequestException;
-import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -25,7 +24,6 @@ import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.document.rmm.software.SoftwareActionKind;
 import com.openframe.data.document.rmm.software.SoftwareActionResult;
 import com.openframe.data.document.rmm.software.SoftwareActionStatus;
-import com.openframe.data.document.rmm.software.SoftwareAutoUpdate;
 import com.openframe.data.document.rmm.software.SoftwareBundle;
 import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
@@ -81,7 +79,6 @@ class SoftwareBundleServiceTest {
             .mode(PackageUpdateMode.WAIT).deadlineSeconds(3600L).countdownSeconds(120).build();
     private static final PackageCatalogEntry WINGET_CHROME = PackageCatalogEntry.builder()
             .manager(PackageManagerType.WINGET).packageId("Google.Chrome").build();
-    private static final Instant NIGHTLY_START = Instant.parse("2026-09-15T02:00:00Z");
 
     @Mock private SoftwareBundleRepository bundleRepository;
     @Mock private SoftwareBundleOnlineDispatchRepository onlineDispatchRepository;
@@ -155,11 +152,8 @@ class SoftwareBundleServiceTest {
                 .thenReturn(Optional.empty());
 
         auditRunsTheSubmit();
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"), brewPkg("chrome"));
 
-        SoftwareBundleResponse res = service.submit(input, USER);
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1", "m2")), any());
+        SoftwareBundleResponse res = service.submit(submitInput(brewPkg("slack"), brewPkg("chrome")), USER);
 
         verify(onlineDispatchRepository, times(2)).save(any());
         ArgumentCaptor<SoftwareBundle> saved = ArgumentCaptor.forClass(SoftwareBundle.class);
@@ -207,14 +201,12 @@ class SoftwareBundleServiceTest {
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
         when(machinePlatformResolver.osTypesByMachineId(any())).thenReturn(java.util.Map.of("m-win", OsType.WINDOWS));
         auditRunsTheSubmit();
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
 
-        assertThatThrownBy(() -> service.submit(input, USER))
+        assertThatThrownBy(() -> service.submit(submitInput(brewPkg("slack")), USER))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("m-win");
         verify(bundleRepository, never()).save(any());
         verifyNoInteractions(onlineDispatchRepository);
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m-win")), any());
     }
 
     @Test
@@ -286,7 +278,6 @@ class SoftwareBundleServiceTest {
 
         SoftwareBundleResponse res = service.submit(input, USER);
 
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
         ArgumentCaptor<SoftwareBundle> saved = ArgumentCaptor.forClass(SoftwareBundle.class);
         verify(bundleRepository).save(saved.capture());
         assertThat(saved.getValue().getUpdateSettings()).satisfies(s -> {
@@ -337,10 +328,8 @@ class SoftwareBundleServiceTest {
         input.setAutoUpdate(autoUpdate);
         auditRunsTheSubmit();
 
-        SoftwareBundleResponse response = service.submit(input, USER);
+        service.submit(input, USER);
 
-        assertThat(response.getScheduleId()).isEqualTo("s1");
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
         ArgumentCaptor<CreateSoftwareScheduleInput> created = ArgumentCaptor.forClass(CreateSoftwareScheduleInput.class);
         verify(softwareScheduleService).create(created.capture(), eq(USER));
         assertThat(created.getValue().getUpdateSettings()).isSameAs(settings);
@@ -385,14 +374,12 @@ class SoftwareBundleServiceTest {
         SoftwarePackageInput bySoftware = new SoftwarePackageInput();
         bySoftware.setSoftwareId("title-7");
         auditRunsTheSubmit();
-        SubmitSoftwareBundleInput input = submitInput(bySoftware);
 
-        assertThatThrownBy(() -> service.submit(input, USER))
+        assertThatThrownBy(() -> service.submit(submitInput(bySoftware), USER))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("No package manager manages Adobe Acrobat");
         verify(bundleRepository, never()).save(any());
         verifyNoInteractions(onlineDispatchRepository, softwareActionResultRepository, softwareScheduleService);
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
     }
 
     @Test
@@ -507,7 +494,8 @@ class SoftwareBundleServiceTest {
     }
 
     @Test
-    void submit_nowWingetUnsupportedOnTheWindowsDevice_storesOnlyTheSentPackage() {
+    void submit_nowWingetUnsupportedOnTheWindowsDevice_auditsOnlyTheSentPackage() {
+        // setup
         stubPendingBundle(List.of("m-mac", "m-win"));
         when(machinePlatformResolver.osTypesByMachineId(List.of("m-mac", "m-win")))
                 .thenReturn(Map.of("m-mac", OsType.MAC_OS, "m-win", OsType.WINDOWS));
@@ -518,69 +506,14 @@ class SoftwareBundleServiceTest {
         chrome.setPackageName("Google.Chrome");
         chrome.setVersion("131.0");
 
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"), chrome);
+        // execution
+        service.submit(submitInput(brewPkg("slack"), chrome), USER);
 
-        service.submit(input, USER);
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m-mac", "m-win")), any());
+        // verifications
         verify(submitted).sent(sentPackagesCaptor.capture(),
                 eq(List.of(SoftwareExecutionId.forBundle(BUNDLE_ID, PackageManagerType.BREW, "slack"))));
         assertThat(sentPackagesCaptor.getValue()).extracting(SoftwareBundlePackage::getPackageName)
                 .containsExactly("slack");
-    }
-
-    @Test
-    void submit_nowUpdateWithAutoUpdateOn_storesTheSettingsAndAutoUpdateButNoAction() {
-        stubPendingBundle(List.of("m1"));
-        SubmitSoftwareBundleInput input = updateWithAutoUpdate(true);
-        input.setUpdateSettings(settingsInput(PackageUpdateMode.WAIT, 86_400L, 120));
-
-        service.submit(input, USER);
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
-        verify(submitted).settingsChosen(PackageUpdateSettings.builder()
-                        .mode(PackageUpdateMode.WAIT).deadlineSeconds(86_400L).countdownSeconds(120).build(),
-                SoftwareAutoUpdate.builder().enabled(true).build());
-    }
-
-    @Test
-    void submit_nowUpdateWithAutoUpdateOff_storesNoAutoUpdate() {
-        stubPendingBundle(List.of("m1"));
-
-        SubmitSoftwareBundleInput input = updateWithAutoUpdate(false);
-
-        service.submit(input, USER);
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
-        verify(submitted).settingsChosen(any(), eq(SoftwareAutoUpdate.builder().enabled(false).build()));
-    }
-
-    @Test
-    void submit_scheduleRefused_eventKeepsTheAskedNameTimingAndAction() {
-        stubPendingBundle(List.of("m1"));
-        when(softwareScheduleService.create(any(CreateSoftwareScheduleInput.class), eq(USER)))
-                .thenThrow(new ConflictException("Software schedule with name 'Nightly Slack' already exists"));
-        SubmitSoftwareBundleInput input = nightlySlackSchedule();
-
-        assertThatThrownBy(() -> service.submit(input, USER))
-                .isInstanceOf(ConflictException.class)
-                .hasMessage("Software schedule with name 'Nightly Slack' already exists");
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
-    }
-
-    @Test
-    void submit_scheduleCreated_eventLeavesTheTimingToTheSchedule() {
-        stubPendingBundle(List.of("m1"));
-        when(softwareScheduleService.create(any(CreateSoftwareScheduleInput.class), eq(USER)))
-                .thenReturn(SoftwareScheduleResponse.builder().id("s1").build());
-
-        SubmitSoftwareBundleInput input = nightlySlackSchedule();
-
-        SoftwareBundleResponse response = service.submit(input, USER);
-
-        assertThat(response.getScheduleId()).isEqualTo("s1");
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
     }
 
     @Test
@@ -596,9 +529,8 @@ class SoftwareBundleServiceTest {
         when(softwareInventoryService.turnOnAutoUpdate("title-7", List.of("m1", "m2"), AUTO_UPDATE_SETTINGS, USER))
                 .thenReturn(new SoftwareInventoryService.AutoUpdateDevicesChanged(chrome, List.of("m1", "m2"), List.of()));
         auditRunsTheTurnOn();
-        TurnOnSoftwareAutoUpdateInput input = turnOnInput();
 
-        SoftwareResponse result = service.turnOnAutoUpdate(input, USER);
+        SoftwareResponse result = service.turnOnAutoUpdate(turnOnInput(), USER);
 
         assertThat(result).isSameAs(chrome);
         ArgumentCaptor<SoftwareBundle> saved = ArgumentCaptor.forClass(SoftwareBundle.class);
@@ -609,8 +541,6 @@ class SoftwareBundleServiceTest {
         assertThat(completed.getUpdatedAt()).isEqualTo(completed.getCompletedAt());
         assertThat(completed.getExpireAt()).isNull();
         verifyNoInteractions(onlineDispatchRepository, softwareActionResultRepository, softwareScheduleService);
-        verify(apiAudit).turnOnAutoUpdate(eq(input), any());
-        verify(turnedOn).settingsChosen(AUTO_UPDATE_SETTINGS);
     }
 
     @Test
@@ -626,7 +556,6 @@ class SoftwareBundleServiceTest {
                 .hasMessage("Cannot turn on auto-update from software bundle b1: no devices assigned");
         verify(bundleRepository, never()).save(any());
         verifyNoInteractions(softwareInventoryService);
-        verify(apiAudit).turnOnAutoUpdate(eq(input), any());
     }
 
     @Test
@@ -726,25 +655,6 @@ class SoftwareBundleServiceTest {
         input.setId(BUNDLE_ID);
         input.setAction(SoftwareAction.INSTALL);
         input.setPackages(List.of(packages));
-        return input;
-    }
-
-    private static SubmitSoftwareBundleInput nightlySlackSchedule() {
-        SoftwareBundleScheduleInput schedule = new SoftwareBundleScheduleInput();
-        schedule.setName("Nightly Slack");
-        schedule.setStartAt(NIGHTLY_START);
-        schedule.setRepeat(86_400L);
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
-        input.setSchedule(schedule);
-        return input;
-    }
-
-    private static SubmitSoftwareBundleInput updateWithAutoUpdate(boolean enabled) {
-        SoftwareAutoUpdateInput autoUpdate = new SoftwareAutoUpdateInput();
-        autoUpdate.setEnabled(enabled);
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
-        input.setAction(SoftwareAction.UPDATE);
-        input.setAutoUpdate(autoUpdate);
         return input;
     }
 

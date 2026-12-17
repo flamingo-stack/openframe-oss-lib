@@ -323,12 +323,12 @@ public class AuthAudit {
 
     public Tenant registerTenant(TenantRegistrationRequest request, Supplier<Registered> work) {
         AuditCall auditCall = AuditCall.of(TENANT_REGISTER, request.reservedTenantId())
-                .withDetailsFromResult(registered -> registered == null
+                .withDetailsOf(registered -> registered == null
                         ? signupDetails(request.getTenantDomain())
                         : signupDetails(((Registered) registered).tenant()))
                 .withCompare(false)
                 .withTargetIdInResult(true)
-                .withTargetIdFromResult(registered -> ((Registered) registered).tenant().getId())
+                .withTargetIdOf(registered -> ((Registered) registered).tenant().getId())
                 .withTargetNameOf(_ -> request.getTenantName())
                 .withRepeatedRefusalKey(ClientIp.current())
                 .withTenantIdOf(registered -> registered == null ? null : ((Registered) registered).tenant().getId())
@@ -387,7 +387,7 @@ public class AuthAudit {
                 .withRepeatedRefusalKey(ClientIp.current() + ":" + user.getId())
                 .withTenantIdOf(_ -> user.getTenantId())
                 .withActorOf(_ -> actorOf(user))
-                .withDetailsFromResult(revoked -> revoked == null
+                .withDetailsOf(revoked -> revoked == null
                         ? Map.of()
                         : Map.of(REVOKED_SESSIONS.getKey(), revoked));
         auditedMethodRunner.run(auditCall, work::get);

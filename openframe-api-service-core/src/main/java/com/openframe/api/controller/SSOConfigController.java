@@ -56,7 +56,7 @@ public class SSOConfigController {
      */
     @GetMapping("/{provider}")
     @ResponseStatus(OK)
-    @Audited(action = SSO_CONFIG_SECRET_VIEW, targetId = "#provider", condition = "#result.clientSecret != null")
+    @Audited(action = SSO_CONFIG_SECRET_VIEW, targetId = "#provider", storeIf = "#result.clientSecret != null")
     public SSOConfigResponse getConfig(@PathVariable String provider) {
         return ssoConfigService.getConfig(provider);
     }
@@ -74,8 +74,7 @@ public class SSOConfigController {
     }
 
     private SSOConfigResponse setConfig(String provider, SSOConfigRequest request) {
-        return apiServiceAudit.setSsoConfig(provider, request, () -> ssoConfigService.isNewConfig(provider),
-                () -> ssoConfigService.upsertConfig(provider, request));
+        return ssoConfigService.upsertConfig(provider, request).response();
     }
 
     /**
@@ -85,8 +84,7 @@ public class SSOConfigController {
     @ResponseStatus(OK)
     public SSODomainVerificationResponse verifyDomain(@PathVariable String provider,
                                                       @Valid @RequestBody SSODomainVerifyRequest request) {
-        String domain = request.getDomain();
-        return apiServiceAudit.verifySsoDomain(provider, domain, () -> domainVerificationService.verify(provider, domain));
+        return domainVerificationService.verify(provider, request.getDomain());
     }
 
     @PatchMapping("/{provider}/toggle")

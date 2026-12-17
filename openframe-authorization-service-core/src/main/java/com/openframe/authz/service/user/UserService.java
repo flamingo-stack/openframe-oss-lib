@@ -171,23 +171,21 @@ public class UserService {
                                    String rawPassword,
                                    List<UserRole> roles,
                                    String via) {
-        return authAudit.restoreUser(user, via, () -> {
-            restoreAccount(user, firstName, lastName, rawPassword, roles);
-            return userRepository.save(user);
-        });
+        return authAudit.restoreUser(user, via, () -> restoreAccount(user, firstName, lastName, rawPassword, roles));
     }
 
-    private void restoreAccount(AuthUser user,
-                                String firstName,
-                                String lastName,
-                                String rawPassword,
-                                List<UserRole> roles) {
+    private AuthUser restoreAccount(AuthUser user,
+                                    String firstName,
+                                    String lastName,
+                                    String rawPassword,
+                                    List<UserRole> roles) {
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setRoles(roles);
         user.setStatus(ACTIVE);
         revokeEarlierTokens(user);
+        return userRepository.save(user);
     }
 
     private AuthUser createUser(String tenantId,
@@ -290,16 +288,23 @@ public class UserService {
                                            String providerRegistrationId) {
         String randomPassword = randomUUID().toString();
         boolean verifiedBefore = user.isEmailVerified();
-        AuthUser restored = authAudit.restoreUser(user, providerRegistrationId, () -> {
-            restoreAccount(user, firstName, lastName, randomPassword, roles);
-            user.setEmailVerified(true);
-            user.setLoginProvider(providerRegistrationId);
-            return userRepository.save(user);
-        });
+        AuthUser restored = authAudit.restoreUser(user, providerRegistrationId,
+                () -> restoreSsoAccount(user, firstName, lastName, randomPassword, roles, providerRegistrationId));
         if (!verifiedBefore) {
             recordEmailVerified(restored, providerRegistrationId);
         }
         return restored;
+    }
+
+    private AuthUser restoreSsoAccount(AuthUser user,
+                                       String firstName,
+                                       String lastName,
+                                       String rawPassword,
+                                       List<UserRole> roles,
+                                       String providerRegistrationId) {
+        user.setEmailVerified(true);
+        user.setLoginProvider(providerRegistrationId);
+        return restoreAccount(user, firstName, lastName, rawPassword, roles);
     }
 
     private void recordEmailVerified(AuthUser user, String via) {

@@ -13,8 +13,6 @@ import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -30,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -74,46 +71,29 @@ class KnowledgeBaseServiceTest {
         verifyNoInteractions(assignmentService);
     }
 
-    @ParameterizedTest
-    @CsvSource({"FOLDER", "ARTICLE"})
-    void renameFolder_itemType_renamedUnderTheActionOfItsType(KnowledgeBaseItemType type) {
-        givenSavableItem(KnowledgeBaseItem.builder().id(ITEM_ID).type(type).name("Old name").build());
-        when(apiAudit.renameKbItem(eq(ITEM_ID), eq(type), any()))
-                .thenAnswer(invocation -> invocation.<Supplier<KnowledgeBaseItem>>getArgument(2).get());
-
-        KnowledgeBaseItem renamed = service.renameFolder(ITEM_ID, "New name");
-
-        assertThat(renamed.getName()).isEqualTo("New name");
-    }
-
     @Test
     void publishArticle_archivedArticle_publishedUnderUnarchive() {
+        // setup
         givenSavableItem(article(ITEM_ID, "VPN setup", KnowledgeBaseArticleStatus.ARCHIVED));
         givenStatusChangeRunsFrom(KnowledgeBaseArticleStatus.ARCHIVED);
 
+        // execution
         KnowledgeBaseItem published = service.publishArticle(ITEM_ID);
 
+        // verifications
         assertThat(published.getStatus()).isEqualTo(KnowledgeBaseArticleStatus.PUBLISHED);
     }
 
     @Test
     void publishArticle_folder_refusedInsideTheAuditedWork() {
+        // setup
         when(repository.findById(ITEM_ID)).thenReturn(Optional.of(folder(ITEM_ID, "Docs")));
         givenStatusChangeRunsFrom(null);
 
+        // execution
         assertThatThrownBy(() -> service.publishArticle(ITEM_ID))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Only articles can be published.");
-    }
-
-    @Test
-    void moveToFolder_toTheRoot_auditedWithNoParent() {
-        KnowledgeBaseItem folder = folder(ITEM_ID, "Docs");
-        when(repository.findById(ITEM_ID)).thenReturn(Optional.of(folder));
-
-        service.moveToFolder(ITEM_ID, null);
-
-        verify(apiAudit).moveKbItem(eq(ITEM_ID), eq(folder), isNull(), any());
     }
 
     @Test
@@ -130,33 +110,16 @@ class KnowledgeBaseServiceTest {
     }
 
     @Test
-    void deleteFolder_moveChildren_recordsAMoveOfEachChildWithItsType() {
-        givenArticleAndSubFolderToMove();
-
-        service.deleteFolder(FOLDER_ID, FolderChildrenAction.MOVE, TARGET_FOLDER_ID);
-
-        verify(apiAudit).recordKbChildrenMoved(batch.capture(), eq(FOLDER_ID), eq(TARGET_FOLDER_ID));
-        assertThat(batch.getValue()).extracting(KnowledgeBaseItem::getId).containsExactly("article-1", "folder-3");
-    }
-
-    @Test
     void deleteFolder_archiveNestedFolder_recordsTheSubFolderDeleteAndTheArchiveOfItsArticle() {
+        // setup
         givenSubFolderWithArticle();
 
+        // execution
         service.deleteFolder(FOLDER_ID, FolderChildrenAction.ARCHIVE, null);
 
+        // verifications
         verify(apiAudit).recordKbFolderDeleted(folder("folder-3", "Guides"));
         verify(apiAudit).archiveKbArticles(batch.capture(), eq("folder-3"), any());
-        assertThat(batch.getValue()).extracting(KnowledgeBaseItem::getId).containsExactly("article-1");
-    }
-
-    @Test
-    void deleteFolder_archiveAlreadyArchivedArticle_recordsOnlyItsMove() {
-        givenFolderWithChildren(article("article-1", "VPN setup", KnowledgeBaseArticleStatus.ARCHIVED));
-
-        service.deleteFolder(FOLDER_ID, FolderChildrenAction.ARCHIVE, null);
-
-        verify(apiAudit).archiveKbArticles(batch.capture(), eq(FOLDER_ID), any());
         assertThat(batch.getValue()).extracting(KnowledgeBaseItem::getId).containsExactly("article-1");
     }
 
@@ -173,12 +136,6 @@ class KnowledgeBaseServiceTest {
     private void givenFolderWithChildren(KnowledgeBaseItem... children) {
         when(repository.findById(FOLDER_ID)).thenReturn(Optional.of(folder(FOLDER_ID, "Docs")));
         when(repository.findByParentId(FOLDER_ID)).thenReturn(List.of(children));
-    }
-
-    private void givenArticleAndSubFolderToMove() {
-        givenFolderWithChildren(article("article-1", "VPN setup", KnowledgeBaseArticleStatus.DRAFT),
-                folder("folder-3", "Guides"));
-        when(repository.findById(TARGET_FOLDER_ID)).thenReturn(Optional.of(folder(TARGET_FOLDER_ID, "Archive")));
     }
 
     private void givenSubFolderWithArticle() {

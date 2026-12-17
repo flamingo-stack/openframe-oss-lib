@@ -20,8 +20,8 @@ class AuditExpressionsTest {
             ReflectionUtils.findMethod(TicketEndpoints.class, "addTag", String.class, String.class);
     private static final Method ARCHIVE_ALL = ReflectionUtils.findMethod(TicketEndpoints.class, "archiveAll", List.class);
     private static final Object[] TAG_ARGUMENTS = {"ticket-1", "tag-9"};
-    private static final List<DetailExpression> TAG_DETAILS = List.of(new DetailExpression("tagId", "#tagId"),
-            new DetailExpression("ticketTitle", "#result?.ticket?.title"));
+    private static final List<DetailExpression> TAG_DETAILS = List.of(new DetailExpression("tagId", "#tagId", false),
+            new DetailExpression("ticketTitle", "#result?.ticket?.title", false));
     private static final TicketView TICKET = new TicketView("ticket-1", "Printer offline", "org-1");
 
     private final AuditExpressions expressions = new AuditExpressions(new RelayIdCodec());
@@ -126,7 +126,7 @@ class AuditExpressionsTest {
     void details_noResultAndAnEntryFallsBackToAnArgument_keepsIt() {
         // setup
         List<DetailExpression> fallingBack =
-                List.of(new DetailExpression("ticketId", "#result?.ticket?.id ?: #ticketId"));
+                List.of(new DetailExpression("ticketId", "#result?.ticket?.id ?: #ticketId", false));
 
         // execution
         Map<String, Object> details = expressions.details(fallingBack, ADD_TAG, TAG_ARGUMENTS, null);
@@ -136,10 +136,35 @@ class AuditExpressionsTest {
     }
 
     @Test
+    void details_onlyWhenNoResultAndNoResult_keepsIt() {
+        // setup
+        List<DetailExpression> onlyWhenNoResult = List.of(new DetailExpression("tagId", "#tagId", true));
+
+        // execution
+        Map<String, Object> details = expressions.details(onlyWhenNoResult, ADD_TAG, TAG_ARGUMENTS, null);
+
+        // verifications
+        assertThat(details).containsOnly(entry("tagId", "tag-9"));
+    }
+
+    @Test
+    void details_onlyWhenNoResultAndAResult_leavesItOut() {
+        // setup
+        List<DetailExpression> onlyWhenNoResult = List.of(new DetailExpression("tagId", "#tagId", true));
+
+        // execution
+        Map<String, Object> details = expressions.details(onlyWhenNoResult, ADD_TAG, TAG_ARGUMENTS,
+                new TicketPayload(TICKET, true));
+
+        // verifications
+        assertThat(details).isEmpty();
+    }
+
+    @Test
     void details_rawIdOfAListOfIds_mapsEachId() {
         // setup
-        List<DetailExpression> rawIds = List.of(new DetailExpression("ticketIds", "rawId(#ids)"),
-                new DetailExpression("projected", "#ids.![#root.rawId(#this)]"));
+        List<DetailExpression> rawIds = List.of(new DetailExpression("ticketIds", "rawId(#ids)", false),
+                new DetailExpression("projected", "#ids.![#root.rawId(#this)]", false));
         Object[] ids = {List.of("VGlja2V0OnJhdy03", "671a9e03c2f4")};
 
         // execution
@@ -154,8 +179,9 @@ class AuditExpressionsTest {
     @Test
     void details_oneExpressionFails_keepsTheOtherDetails() {
         // setup
-        List<DetailExpression> failingFirst = List.of(new DetailExpression("ticketTitle", "#result.ticket.title"),
-                new DetailExpression("tagId", "#tagId"));
+        List<DetailExpression> failingFirst = List.of(
+                new DetailExpression("ticketTitle", "#result.ticket.title", false),
+                new DetailExpression("tagId", "#tagId", false));
         TicketPayload withoutTicket = new TicketPayload(null, false);
 
         // execution

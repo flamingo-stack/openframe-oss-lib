@@ -72,7 +72,7 @@ class TicketServiceCreateAuditDetailsTest {
         Map<String, Object> recorded = detailsOf(input, created);
 
         // verifications
-        assertThat(recorded).containsEntry("insightGroupIds", null);
+        assertThat(recorded).doesNotContainKey("insightGroupIds");
     }
 
     private Map<String, Object> detailsOf(CreateTicketInput input, Ticket created) {

@@ -13,6 +13,8 @@ import com.openframe.api.dto.timetracking.StopTimerCommand;
 import com.openframe.api.dto.timetracking.TimeEntryFilterInput;
 import com.openframe.api.dto.timetracking.UpdateTimeEntryCommand;
 import com.openframe.api.exception.TimeEntryNotFoundException;
+import com.openframe.audit.AuditDetail;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
@@ -40,6 +42,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_CREATE;
+import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_DELETE;
+import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.DURATION_SECONDS;
+import static com.openframe.data.document.audit.AuditDetailKey.STARTED_AT;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.USER_ID;
 
 @Service
 @Slf4j
@@ -157,6 +167,13 @@ public class TimeEntryService {
     }
 
     @Transactional
+    @Audited(action = TIME_ENTRY_CREATE, targetId = "#result.id",
+            organizationId = "#result == null ? #cmd.organizationId : null",
+            details = {
+                    @AuditDetail(key = USER_ID, value = "#cmd.userId"),
+                    @AuditDetail(key = TICKET_IDS, value = "#cmd.ticketId?.isBlank() == false ? {#cmd.ticketId} : null"),
+                    @AuditDetail(key = DURATION_SECONDS, value = "#cmd.durationSeconds"),
+                    @AuditDetail(key = STARTED_AT, value = "#cmd.startedAt")})
     public TimeEntry createTimeEntry(String actingUserId, CreateTimeEntryCommand cmd) {
         log.info("Creating time entry for user {} by {}", cmd.getUserId(), actingUserId);
         if (cmd.getUserId() == null) {
@@ -190,6 +207,13 @@ public class TimeEntryService {
     }
 
     @Transactional
+    @Audited(action = TIME_ENTRY_UPDATE, targetId = "#cmd.id",
+            details = {
+                    @AuditDetail(key = USER_ID, value = "#cmd.userId", onlyWhenNoResult = true),
+                    @AuditDetail(key = TICKET_IDS, value = "#cmd.ticketId?.isBlank() == false ? {#cmd.ticketId} : null",
+                            onlyWhenNoResult = true),
+                    @AuditDetail(key = DURATION_SECONDS, value = "#cmd.durationSeconds", onlyWhenNoResult = true),
+                    @AuditDetail(key = STARTED_AT, value = "#cmd.startedAt", onlyWhenNoResult = true)})
     public TimeEntry updateTimeEntry(String actingUserId, UpdateTimeEntryCommand cmd) {
         log.info("Updating time entry {} by {}", cmd.getId(), actingUserId);
         TimeEntry entry = requireEntry(cmd.getId());
@@ -253,12 +277,19 @@ public class TimeEntryService {
     }
 
     @Transactional
-    public boolean deleteTimeEntry(String actingUserId, String entryId) {
+    @Audited(action = TIME_ENTRY_DELETE, targetId = "#entryId", storeIf = "#result != null",
+            details = {
+                    @AuditDetail(key = USER_ID, value = "#result.userId"),
+                    @AuditDetail(key = TICKET_IDS,
+                            value = "#result.ticketId?.isBlank() == false ? {#result.ticketId} : null"),
+                    @AuditDetail(key = DURATION_SECONDS, value = "#result.durationSeconds"),
+                    @AuditDetail(key = STARTED_AT, value = "#result.startedAt")})
+    public TimeEntry deleteTimeEntry(String actingUserId, String entryId) {
         log.info("Deleting time entry {} by {}", entryId, actingUserId);
         Optional<TimeEntry> entry = timeEntryRepository.findById(entryId);
-        if (entry.isEmpty()) return false;
+        if (entry.isEmpty()) return null;
         timeEntryRepository.delete(entry.get());
-        return true;
+        return entry.get();
     }
 
     public CountedGenericQueryResult<TimeEntry> queryEntries(

@@ -2,6 +2,7 @@ package com.openframe.api.service;
 
 import com.openframe.api.dto.device.DeviceFilterOption;
 import com.openframe.api.dto.device.MachineTag;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -23,6 +24,12 @@ import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import static com.openframe.data.document.audit.AuditAction.TAG_DELETE;
+import static com.openframe.data.document.audit.AuditAction.TAG_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.COLOR;
+import static com.openframe.data.document.audit.AuditDetailKey.DESCRIPTION;
+import static com.openframe.data.document.audit.AuditDetailKey.ENTITY_TYPE;
+import static com.openframe.data.document.audit.AuditDetailKey.KEY;
+import static com.openframe.data.document.audit.AuditDetailKey.REMOVED_ASSIGNMENTS;
 
 @Service
 @Slf4j
@@ -274,14 +281,15 @@ public class TagService {
     }
 
     @Transactional
+    @Audited(action = TAG_UPDATE, targetId = "#tagId",
+            details = {
+                    @AuditDetail(key = ENTITY_TYPE, value = "#result.entityType"),
+                    @AuditDetail(key = KEY, value = "#key", onlyWhenNoResult = true),
+                    @AuditDetail(key = DESCRIPTION, value = "#description", onlyWhenNoResult = true),
+                    @AuditDetail(key = COLOR, value = "#color", onlyWhenNoResult = true)})
     public Tag updateTag(String tagId, String key, String description, String color) {
         log.info("Updating tag: {}", tagId);
-        return apiAudit.updateTag(tagId, key, description, color, () -> requireTag(tagId),
-                tag -> applyUpdate(tag, key, description, color));
-    }
-
-    private Tag applyUpdate(Tag tag, String key, String description, String color) {
-        String tagId = tag.getId();
+        Tag tag = requireTag(tagId);
         if (key != null) {
             TagEntityType entityType = tag.getEntityType();
             boolean duplicateExists = tagRepository.existsByKeyIgnoreCaseAndEntityTypeAndIdNot(key, entityType, tagId);
@@ -302,7 +310,9 @@ public class TagService {
 
     @Transactional
     @Audited(action = TAG_DELETE, targetId = "#tagId",
-            details = {"entityType=#result.entityType", "removedAssignments=#result.removedAssignments"})
+            details = {
+                    @AuditDetail(key = ENTITY_TYPE, value = "#result.entityType"),
+                    @AuditDetail(key = REMOVED_ASSIGNMENTS, value = "#result.removedAssignments")})
     public DeletedTag deleteTag(String tagId) {
         log.info("Deleting tag: {}", tagId);
         Tag tag = requireTag(tagId);

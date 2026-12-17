@@ -32,7 +32,7 @@ public class RecoveryKeyService {
     private final FleetHostIdResolver fleetHostIdResolver;
     private final FleetMdmClientProvider fleetMdmClientProvider;
 
-    @Audited(action = DEVICE_RECOVERY_KEY_VIEW, targetId = "#machineId", everyRead = true)
+    @Audited(action = DEVICE_RECOVERY_KEY_VIEW, targetId = "#machineId")
     public RecoveryKey revealRecoveryKey(@NotBlank String machineId) {
         Machine machine = deviceService.getByMachineId(machineId);
         if (machine.getOsType() != OsType.WINDOWS) {

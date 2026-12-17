@@ -32,6 +32,7 @@ public enum AuditTargetType {
     DIRECTORY_CONNECTION("Directory connection"),
     DIRECTORY_GROUP("Directory group"),
     DIRECTORY_USER("Directory user"),
+    DISK_ENCRYPTION("Disk encryption"),
     EXECUTION("Run"),
     FLEET_LABEL("Fleet label"),
     FLEET_POLICY("Fleet policy"),

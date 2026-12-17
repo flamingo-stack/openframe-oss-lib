@@ -68,6 +68,7 @@ public class AuditExpressions {
         Map<String, Object> details = new LinkedHashMap<>();
         MethodBasedEvaluationContext context = context(method, arguments, result);
         entries.stream()
+                .filter(entry -> entry.isStoredFor(result))
                 .filter(entry -> !isFromMissingResult(entry.expression(), result))
                 .forEach(entry -> {
                     try {

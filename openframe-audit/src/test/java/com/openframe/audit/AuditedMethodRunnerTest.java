@@ -57,6 +57,7 @@ import static org.mockito.Mockito.when;
 class AuditedMethodRunnerTest {
 
     private static final String TICKET_ID = "ticket-1";
+    private static final String TENANT_ID = "tenant-1";
     private static final AuditTarget<Ticket> TICKET_TARGET =
             AuditTarget.of(AuditTargetType.TICKET, Ticket.class, Ticket::getTitle)
                     .withOrganizationId(Ticket::getOrganizationId)
@@ -680,31 +681,30 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sameSensitiveReadTwiceBySameActor_recordsItOnce() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         succeeds("signed-url");
         noChildrenRecorded();
         when(recorder.recordAudited(any(), any())).thenReturn(true);
         when(recorder.context()).thenReturn(REQUEST_CONTEXT);
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
-        String second = runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
+        String second = runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
 
         assertThat(second).isEqualTo("signed-url");
         verify(recorder).recordAudited(any(), any());
     }
 
     @Test
-    void run_sameSensitiveReadTwiceThatRecordsEveryRead_recordsBoth() {
+    void run_sameClickedReadTwice_recordsBoth() {
         remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
-        AuditCall everyRead = AuditCall.of(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID).withRecordsEveryRead(true);
 
-        runner.run(everyRead, () -> "signed-url");
-        runner.run(everyRead, () -> "signed-url");
+        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
+        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
 
         verify(recorder, times(2)).recordAudited(any(), any());
         verify(recorder, never()).markReadRecorded(any());
@@ -713,15 +713,15 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sameSensitiveReadByAnotherActor_recordsBoth() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
         when(recorder.context()).thenReturn(REQUEST_CONTEXT,
                 new AuditContext(AuditActor.staff("staff-2"), REQUEST_CONTEXT.requestInfo(), null));
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
 
         verify(recorder, times(2)).recordAudited(any(), any());
     }
@@ -729,13 +729,13 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sameSensitiveReadTwiceAndTheFirstEventWasNotStored_recordsItAgain() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(false);
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
 
         verify(recorder, times(2)).recordAudited(any(), any());
     }
@@ -743,14 +743,14 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sameSensitiveReadTwiceAndAnEventWasRecordedUnderTheSecond_recordsBoth() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
         when(writer.stopTrackingChildrenOf(any())).thenReturn(false, true);
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
 
         verify(recorder, times(2)).recordAudited(any(), any());
     }
@@ -758,14 +758,14 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sensitiveReadRefusedThenAnswered_recordsBoth() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         when(outcomeResolver.ofResult("denied")).thenReturn(new ActionOutcome(AuditOutcome.REFUSED, "Not yours"));
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "denied");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "denied");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "signed-url");
 
         assertThat(recordedEntries()).extracting(AuditEntry::getOutcome)
                 .containsExactly(AuditOutcome.REFUSED, AuditOutcome.SUCCESS);
@@ -777,13 +777,13 @@ class AuditedMethodRunnerTest {
         runsTheWork();
         succeeds("secret");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
-        when(writer.targetIdOf(AuditTargetType.DEVICE, "machine-1")).thenReturn("machine-1");
+        when(writer.targetIdOf(AuditTargetType.TENANT, TENANT_ID)).thenReturn(TENANT_ID);
 
-        runner.run(AuditAction.FLEET_HOST_SECRET_VIEW, "machine-1", () -> "secret");
-        runner.run(AuditAction.REMOTE_CLIPBOARD_VIEW, "machine-1", () -> "secret");
+        runner.run(AuditAction.AGENT_REGISTRATION_SECRET_VIEW, TENANT_ID, () -> "secret");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, () -> "secret");
 
         assertThat(recordedEntries()).extracting(AuditEntry::getAction)
-                .containsExactly(AuditAction.FLEET_HOST_SECRET_VIEW, AuditAction.REMOTE_CLIPBOARD_VIEW);
+                .containsExactly(AuditAction.AGENT_REGISTRATION_SECRET_VIEW, AuditAction.AGENT_LOG_KEY_VIEW);
     }
 
     @Test
@@ -792,13 +792,13 @@ class AuditedMethodRunnerTest {
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
-        when(writer.targetIdOf(AuditTargetType.TICKET, "ticket-1")).thenReturn("ticket-1");
-        when(writer.targetIdOf(AuditTargetType.TICKET, "ticket-2")).thenReturn("ticket-2");
+        when(writer.targetIdOf(AuditTargetType.TENANT, "tenant-1")).thenReturn("tenant-1");
+        when(writer.targetIdOf(AuditTargetType.TENANT, "tenant-2")).thenReturn("tenant-2");
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, "ticket-1", () -> "signed-url");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, "ticket-2", () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, "tenant-1", () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, "tenant-2", () -> "signed-url");
 
-        assertThat(recordedEntries()).extracting(AuditEntry::getTargetId).containsExactly("ticket-1", "ticket-2");
+        assertThat(recordedEntries()).extracting(AuditEntry::getTargetId).containsExactly("tenant-1", "tenant-2");
     }
 
     @Test
@@ -1001,7 +1001,7 @@ class AuditedMethodRunnerTest {
         succeeds("saved");
         connectionUpdated(connection(false), connection(true));
         AuditCall call = AuditCall.of(AuditAction.DIRECTORY_CONNECTION_UPDATE, CONNECTION_ID)
-                .withDetailsFromResult(_ -> Map.of("read", ++detailReads));
+                .withDetailsOf(_ -> Map.of("read", ++detailReads));
 
         runner.run(call, () -> "saved");
 
@@ -1040,13 +1040,13 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sameSensitiveReadOfAnotherItemOfTheTarget_recordsBoth() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, Map.of("attachmentId", "a1"), () -> "signed-url");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, Map.of("attachmentId", "a2"), () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, Map.of("attachmentId", "a1"), () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, Map.of("attachmentId", "a2"), () -> "signed-url");
 
         assertThat(recordedEntries()).extracting(AuditEntry::getDetails)
                 .containsExactly(Map.of("attachmentId", "a1"), Map.of("attachmentId", "a2"));
@@ -1055,13 +1055,13 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sameSensitiveReadWithDetailsThatOnlyLookTheSame_recordsBoth() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, Map.of("count", 1), () -> "signed-url");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, Map.of("count", "1"), () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, Map.of("count", 1), () -> "signed-url");
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, Map.of("count", "1"), () -> "signed-url");
 
         verify(recorder, times(2)).recordAudited(any(), any());
     }
@@ -1069,15 +1069,15 @@ class AuditedMethodRunnerTest {
     @Test
     void run_sameSensitiveReadWithADetailTheEventDrops_recordsItOnce() {
         remembersRecordedReads();
-        ticketIdKnown();
+        tenantIdKnown();
         runsTheWork();
         succeeds("signed-url");
         noChildrenRecorded();
         when(recorder.recordAudited(any(), any())).thenReturn(true);
 
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, Map.of("fields", new String[]{"password"}),
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, Map.of("fields", new String[]{"password"}),
                 () -> "signed-url");
-        runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, Map.of("fields", new String[]{"password"}),
+        runner.run(AuditAction.AGENT_LOG_KEY_VIEW, TENANT_ID, Map.of("fields", new String[]{"password"}),
                 () -> "signed-url");
 
         verify(recorder).recordAudited(any(), any());
@@ -1366,7 +1366,7 @@ class AuditedMethodRunnerTest {
     private static AuditCall settingsSaved(Map<String, AuditChange> changes) {
         return AuditCall.of(AuditAction.NOTIFICATION_SETTINGS_UPDATE, "user-1")
                 .withCompare(false)
-                .withChangesFromResult(_ -> changes);
+                .withChangesOf(_ -> changes);
     }
 
     private AuditEntry entryOfAFailedUpdate(RuntimeException failure) {
@@ -1389,6 +1389,10 @@ class AuditedMethodRunnerTest {
 
     private void ticketIdKnown() {
         when(writer.targetIdOf(AuditTargetType.TICKET, TICKET_ID)).thenReturn(TICKET_ID);
+    }
+
+    private void tenantIdKnown() {
+        when(writer.targetIdOf(AuditTargetType.TENANT, TENANT_ID)).thenReturn(TENANT_ID);
     }
 
     private void runsTheWork() {
@@ -1495,13 +1499,13 @@ class AuditedMethodRunnerTest {
 
     private static AuditCall ticketIdInResult() {
         return AuditCall.of(AuditAction.TICKET_CREATE, AuditTargetType.TICKET, null, Map.of())
-                .withTargetIdFromResult(String.class::cast)
+                .withTargetIdOf(String.class::cast)
                 .withTargetIdInResult(true);
     }
 
     private static AuditCall connectionIdInResult(AuditAction action) {
         return AuditCall.of(action, AuditTargetType.DIRECTORY_CONNECTION, null, Map.of())
-                .withTargetIdFromResult(String.class::cast)
+                .withTargetIdOf(String.class::cast)
                 .withTargetIdInResult(true);
     }
 

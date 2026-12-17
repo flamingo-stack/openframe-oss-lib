@@ -1,6 +1,5 @@
 package com.openframe.api.service.installer;
 
-import com.openframe.audit.Audited;
 import com.openframe.core.service.SecretKeyGenerator;
 import com.openframe.core.util.Sha256;
 import com.openframe.data.document.installer.InstallCode;
@@ -12,8 +11,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 
-import static com.openframe.data.document.audit.AuditAction.INSTALL_CODE_CREATE;
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -22,7 +19,6 @@ public class InstallCodeService {
     private final InstallCodeRepository installCodeRepository;
     private final SecretKeyGenerator secretKeyGenerator;
 
-    @Audited(action = INSTALL_CODE_CREATE, targetId = "#result.installCode.id")
     public IssuedInstallCode issue(String organizationId, InstallerPlatform platform, String userId, String mspName) {
         String code = secretKeyGenerator.generate();
         String codeHash = Sha256.hex(code);

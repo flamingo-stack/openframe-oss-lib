@@ -4,8 +4,10 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -135,7 +137,7 @@ public enum AuditAction {
     DEVICE_UNINSTALL("device.uninstall", "Device uninstalled", CHANGE, DEVICE),
     DEVICE_WIPE("device.wipe", "Device wiped", CHANGE, DEVICE),
     DEVICE_RECOVERY_KEY_VIEW("device.recovery_key.view", "Recovery key viewed", SENSITIVE_READ, DEVICE),
-    DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, TENANT),
+    DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, DISK_ENCRYPTION),
     DEVICE_LOCK("device.lock", "Device lock requested", CHANGE, DEVICE),
     WINDOWS_MDM_PROFILE_CREATE("mdm.profile.create", "Windows MDM profile created", CHANGE, MDM_PROFILE),
     WINDOWS_MDM_PROFILE_UPDATE("mdm.profile.update", "Windows MDM profile edited", CHANGE, MDM_PROFILE),
@@ -518,6 +520,10 @@ public enum AuditAction {
             .map(AuditAction::getName)
             .toList();
 
+    private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW, FLEET_HOST_SECRET_VIEW,
+            BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
+            TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD, INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
+
     private static final Map<String, String> LABELS = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(AuditAction::getName, AuditAction::getLabel));
 
@@ -525,6 +531,16 @@ public enum AuditAction {
     private final String label;
     private final AuditKind kind;
     private final AuditTargetType targetType;
+
+    /**
+     * True for a sensitive read that only a person's click causes: every click is stored.
+     * Every other sensitive read is stored once per hour for the same person and record: our pages reload such data
+     * by themselves (some every 30 seconds), and storing each reload would flood the audit log.
+     * Other kinds of events are not affected.
+     */
+    public boolean isStoredOnEveryRead() {
+        return CLICKED_READS.contains(this);
+    }
 
     public static String labelOf(String name) {
         return LABELS.getOrDefault(name, name);

@@ -13,6 +13,7 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -55,6 +56,17 @@ import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_CREATE;
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UNARCHIVE;
 import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_CREATE;
 import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_DELETE;
+import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ATTACHMENT_TEMP_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.CHILDREN_ACTION;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MOVE_TARGET_FOLDER_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.PARENT_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
+import static com.openframe.data.document.audit.AuditDetailKey.SUMMARY;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
 
 @Service
 @Slf4j
@@ -286,7 +298,8 @@ public class KnowledgeBaseService {
     }
 
     @Transactional
-    @Audited(action = KB_FOLDER_CREATE, targetId = "#result.id", targetName = "#name", details = "parentId=#parentId")
+    @Audited(action = KB_FOLDER_CREATE, targetId = "#result.id", targetName = "#name",
+            details = @AuditDetail(key = PARENT_ID, value = "#parentId"))
     public KnowledgeBaseItem createFolder(String name, String parentId) {
         log.info("Creating folder: {} under parent: {}", name, parentId);
         validateParentIsFolder(parentId);
@@ -318,7 +331,9 @@ public class KnowledgeBaseService {
      */
     @Transactional
     @Audited(action = KB_FOLDER_DELETE, targetId = "#id",
-            details = {"childrenAction=#action", "moveTargetFolderId=#moveTargetFolderId"})
+            details = {
+                    @AuditDetail(key = CHILDREN_ACTION, value = "#action"),
+                    @AuditDetail(key = MOVE_TARGET_FOLDER_ID, value = "#moveTargetFolderId")})
     public void deleteFolder(String id, FolderChildrenAction action, String moveTargetFolderId) {
         log.info("Deleting folder {} (childrenAction={}, moveTarget={})", id, action, moveTargetFolderId);
         KnowledgeBaseItem folder = getById(id);
@@ -341,12 +356,16 @@ public class KnowledgeBaseService {
 
     @Transactional
     @Audited(action = KB_ARTICLE_CREATE, targetId = "#result.id", targetName = "#cmd.name",
-            details = {"parentId=#cmd.parentId", "status=#result == null ? #cmd.status : #result.status",
-                    "tagIds=#cmd.tagIds",
-                    "organizationIds=#cmd.assignedOrganizationIds", "deviceIds=#cmd.assignedDeviceIds",
-                    "ticketIds=#cmd.assignedTicketIds", "articleIds=#cmd.assignedKnowledgeArticleIds",
-                    "summary=#result == null ? #cmd.summary : null",
-                    "attachmentTempIds=#result == null ? #cmd.attachmentTempIds : null"})
+            details = {
+                    @AuditDetail(key = PARENT_ID, value = "#cmd.parentId"),
+                    @AuditDetail(key = STATUS, value = "#result == null ? #cmd.status : #result.status"),
+                    @AuditDetail(key = TAG_IDS, value = "#cmd.tagIds"),
+                    @AuditDetail(key = ORGANIZATION_IDS, value = "#cmd.assignedOrganizationIds"),
+                    @AuditDetail(key = DEVICE_IDS, value = "#cmd.assignedDeviceIds"),
+                    @AuditDetail(key = TICKET_IDS, value = "#cmd.assignedTicketIds"),
+                    @AuditDetail(key = ARTICLE_IDS, value = "#cmd.assignedKnowledgeArticleIds"),
+                    @AuditDetail(key = SUMMARY, value = "#cmd.summary", onlyWhenNoResult = true),
+                    @AuditDetail(key = ATTACHMENT_TEMP_IDS, value = "#cmd.attachmentTempIds", onlyWhenNoResult = true)})
     public KnowledgeBaseItem createArticle(String currentUserId, CreateArticleCommand cmd) {
         log.info("Creating article: {} by user: {} under parent: {}", cmd.getName(), currentUserId, cmd.getParentId());
         validateParentIsFolder(cmd.getParentId());
@@ -505,7 +524,8 @@ public class KnowledgeBaseService {
     }
 
     @Transactional
-    @Audited(action = KB_ARTICLE_UNARCHIVE, targetId = "#id", details = "parentId=#parentId")
+    @Audited(action = KB_ARTICLE_UNARCHIVE, targetId = "#id",
+            details = @AuditDetail(key = PARENT_ID, value = "#parentId"))
     public KnowledgeBaseItem unarchiveArticle(String id, String parentId) {
         log.info("Unarchiving article {} into folder {}", id, parentId);
         KnowledgeBaseItem item = getById(id);

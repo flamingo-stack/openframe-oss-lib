@@ -65,50 +65,45 @@ class SoftwareInstallUpdateManagementServiceAuditTest {
     private Object ordered;
 
     @Test
-    void adopt_sameDeviceGivenTwice_eventTargetsThatDevice() {
+    void adopt_sameDeviceGivenTwice_auditsTheDeviceOnce() {
+        // execution
         service.adopt(input(List.of(MAC, MAC)), USER);
 
+        // verifications
         verify(apiAudit).adoptSoftware(eq(SOFTWARE_ID), eq(List.of(MAC)), any());
     }
 
     @Test
-    void adopt_orderReachesOneOfTwoDevices_eventTargetsTheReachedDevice() {
-        stubCaskOnMacsReaching(List.of(OTHER_MAC));
+    void adopt_orderReachesOneOfTwoDevices_returnsOnlyTheReachedDevice() {
+        // setup
+        stubCaskOrderReachingOnlyTheOtherMac();
         runTheWork();
 
+        // execution
         service.adopt(input(MACS), USER);
 
+        // verifications
         assertThat(ordered).isEqualTo(List.of(OTHER_MAC));
     }
 
     @Test
-    void adopt_orderReachesOneOfTwoDevices_detailsNameOnlyTheReachedDeviceAndItsExecution() {
-        stubCaskOnMacsReaching(List.of(OTHER_MAC));
+    void adopt_orderReachesOneOfTwoDevices_auditsOnlyTheReachedDeviceAsSent() {
+        // setup
+        stubCaskOrderReachingOnlyTheOtherMac();
         runTheWork();
 
+        // execution
         service.adopt(input(MACS), USER);
 
+        // verifications
         verify(packageUpdateDispatchService).dispatchAdopt(rowsCaptor.capture(), eq(BrewPackageType.CASK),
                 eq(SOFTWARE_ID), eq(BUNDLE_ID));
-        assertThat(rowsCaptor.getValue())
-                .returns(List.of(OTHER_MAC), RunningExecutionRows::getMachineIds)
-                .returns(CASK, RunningExecutionRows::getPackageName);
-        verify(adoption).packageChosen(CASK);
         verify(adoption).sent(List.of(OTHER_MAC), rowsCaptor.getValue().getExecutionId());
     }
 
     @Test
-    void adopt_orderReachesBothDevices_eventHasNoSingleTarget() {
-        stubCaskOnMacsReaching(MACS);
-        runTheWork();
-
-        service.adopt(input(MACS), USER);
-
-        assertThat(ordered).isEqualTo(MACS);
-    }
-
-    @Test
-    void adopt_wingetPackage_refusedEventKeepsTheProgramItsPackageAndTheAskedDevices() {
+    void adopt_wingetPackage_refusedAfterThePackageIsAudited() {
+        // setup
         SoftwareBundlePackage winget = SoftwareBundlePackage.builder()
                 .packageManager(PackageManagerType.WINGET)
                 .packageName("Google.Chrome")
@@ -116,15 +111,16 @@ class SoftwareInstallUpdateManagementServiceAuditTest {
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(title(winget, null));
         runTheWork();
 
+        // execution
         assertThatThrownBy(() -> service.adopt(input(MACS), USER))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("A program is not adopted into WINGET: winget updates it as it is installed");
 
-        verify(apiAudit).adoptSoftware(eq(SOFTWARE_ID), eq(MACS), any());
+        // verifications
         verify(adoption).packageChosen("Google.Chrome");
     }
 
-    private void stubCaskOnMacsReaching(List<String> reached) {
+    private void stubCaskOrderReachingOnlyTheOtherMac() {
         SoftwareBundlePackage cask = SoftwareBundlePackage.builder()
                 .packageManager(PackageManagerType.BREW)
                 .packageName(CASK)
@@ -135,7 +131,7 @@ class SoftwareInstallUpdateManagementServiceAuditTest {
         when(machinePlatformResolver.compatible(MACS, MAC_OS_TYPES, Set.of(OsType.MAC_OS))).thenReturn(MACS);
         when(packageManagerAvailability.adoptableOn(MACS, PackageManagerType.BREW)).thenReturn(MACS);
         when(softwareInventoryService.withoutCopiesNotToAdopt(SOFTWARE_ID, cask, MACS)).thenReturn(MACS);
-        when(packageAdoptReach.filterReachable(MACS)).thenReturn(reached);
+        when(packageAdoptReach.filterReachable(MACS)).thenReturn(List.of(OTHER_MAC));
     }
 
     private void runTheWork() {

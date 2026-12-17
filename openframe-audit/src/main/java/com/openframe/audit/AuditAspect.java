@@ -37,7 +37,7 @@ public class AuditAspect {
         Audited audited = AnnotationUtils.findAnnotation(method, Audited.class);
         Object[] arguments = joinPoint.getArgs();
         String idExpression = audited.targetId();
-        String condition = audited.condition();
+        String storeIf = audited.storeIf();
         boolean targetIdInResult = expressions.isFromResult(idExpression);
         AuditTargetType targetType = audited.targetType().length > 0
                 ? audited.targetType()[0]
@@ -53,15 +53,14 @@ public class AuditAspect {
                 audited.compare(),
                 _ -> audited.storeIfUnchanged(),
                 false,
-                result -> !StringUtils.hasText(condition) || expressions.isConditionMet(condition, method, arguments, result),
+                result -> !StringUtils.hasText(storeIf) || expressions.isConditionMet(storeIf, method, arguments, result),
                 result -> expressions.evaluate(audited.tenantId(), method, arguments, result),
                 result -> expressions.evaluate(audited.targetName(), method, arguments, result),
                 result -> expressions.evaluate(audited.organizationId(), method, arguments, result),
                 result -> expressions.evaluate(audited.deviceId(), method, arguments, result),
                 _ -> null,
                 null,
-                false,
-                audited.everyRead());
+                false);
         return auditedMethodRunner.run(auditCall, joinPoint::proceed);
     }
 }

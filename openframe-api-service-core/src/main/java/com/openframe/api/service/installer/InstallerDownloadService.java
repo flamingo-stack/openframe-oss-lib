@@ -1,6 +1,7 @@
 package com.openframe.api.service.installer;
 
 import com.openframe.api.service.tenant.TenantDomainService;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.installer.InstallerPlatform;
@@ -9,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+
+import static com.openframe.data.document.audit.AuditAction.INSTALL_CODE_CREATE;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +27,8 @@ public class InstallerDownloadService {
     private final TenantDomainService tenantDomainService;
     private final InstallCodeService installCodeService;
 
+    @Audited(action = INSTALL_CODE_CREATE, targetId = "#result.installCodeId", organizationId = "#organizationId",
+            targetName = "#platform.value()")
     public InstallerDownload download(String organizationId, InstallerPlatform platform, String userId) {
         requireOrganization(organizationId);
         String mspName = installerMspName.requireAllowed();
@@ -34,6 +39,7 @@ public class InstallerDownloadService {
         IssuedInstallCode issued = installCodeService.issue(organizationId, platform, userId, mspName);
         String fileName = FILE_NAME_PREFIX + slug + FILE_NAME_SEPARATOR + issued.getCode() + platform.fileExtension();
         return InstallerDownload.builder()
+                .installCodeId(issued.getInstallCode().getId())
                 .fileName(fileName)
                 .content(content)
                 .build();

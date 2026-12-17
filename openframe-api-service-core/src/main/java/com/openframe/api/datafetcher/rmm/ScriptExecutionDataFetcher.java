@@ -18,6 +18,7 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.mapper.GraphQLScriptExecutionMapper;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -37,6 +38,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_OUTPUT_VIEW;
+import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 import static com.openframe.data.document.audit.AuditTargetType.EXECUTION;
 import static com.openframe.graphql.relay.NodeType.SCRIPT;
 import static com.openframe.graphql.relay.NodeType.SCRIPT_EXECUTION;
@@ -234,8 +237,10 @@ public class ScriptExecutionDataFetcher {
     @DgsData(parentType = "ScriptExecution", field = "stdout")
     @DgsData(parentType = "ScriptExecution", field = "stderr")
     @Audited(action = SCRIPT_OUTPUT_VIEW, targetType = EXECUTION, targetId = "#dfe.source.id",
-            condition = "#result?.isBlank() == false",
-            details = {"executionIds={#dfe.source.executionId}", "machineIds={#dfe.source.machineId}"})
+            storeIf = "#result?.isBlank() == false",
+            details = {
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#dfe.source.executionId}"),
+                    @AuditDetail(key = MACHINE_IDS, value = "{#dfe.source.machineId}")})
     public String output(DgsDataFetchingEnvironment dfe) {
         ScriptExecutionResponse execution = dfe.getSource();
         return "stdout".equals(dfe.getField().getName()) ? execution.getStdout() : execution.getStderr();

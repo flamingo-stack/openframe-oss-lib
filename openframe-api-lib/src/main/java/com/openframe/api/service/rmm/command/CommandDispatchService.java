@@ -7,6 +7,7 @@ import com.openframe.api.dto.rmm.DispatchResponse;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.TestRunPolicy;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ScriptExecution;
@@ -24,6 +25,11 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.openframe.data.document.audit.AuditAction.COMMAND_RUN;
+import static com.openframe.data.document.audit.AuditDetailKey.COMMAND;
+import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
+import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
 
 @Slf4j
 @Service
@@ -40,8 +46,12 @@ public class CommandDispatchService {
     private final ApiAudit apiAudit;
 
     @Audited(action = COMMAND_RUN, targetId = "#input.machineId", compare = false,
-            details = {"machineIds={#input.machineId}", "command=#input.command", "shell=#input.shell",
-                    "privilegeLevel=#input.privilegeLevel", "executionIds={#result.executionId}"})
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "{#input.machineId}"),
+                    @AuditDetail(key = COMMAND, value = "#input.command"),
+                    @AuditDetail(key = SHELL, value = "#input.shell"),
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#result.executionId}")})
     public DispatchResponse runCommand(RunCommandInput input, String initiatedBy) {
         deviceService.verifyDispatchable(input.getMachineId());
 
@@ -76,8 +86,12 @@ public class CommandDispatchService {
      */
     @Audited(action = COMMAND_RUN, compare = false,
             targetId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
-            details = {"machineIds=#input.machineIds", "command=#input.command", "shell=#input.shell",
-                    "privilegeLevel=#input.privilegeLevel", "executionIds={#result.executionId}"})
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds"),
+                    @AuditDetail(key = COMMAND, value = "#input.command"),
+                    @AuditDetail(key = SHELL, value = "#input.shell"),
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#result.executionId}")})
     public DispatchResponse batchRunCommand(BatchRunCommandInput input, String initiatedBy) {
         List<String> machineIds = input.getMachineIds().stream().distinct().toList();
 

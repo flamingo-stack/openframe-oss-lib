@@ -131,7 +131,7 @@ class UserServiceTest {
     }
 
     @Test
-    void deleteOwnAccount_activeAccount_storesOnlyTheSelfDeletedStatus() {
+    void deleteOwnAccount_activeAccount_reportsItDeleted() {
         ownActiveAccount();
 
         boolean deleted = ownAccountDelete().getAsBoolean();
@@ -140,7 +140,7 @@ class UserServiceTest {
     }
 
     @Test
-    void deleteOwnAccount_accountNoLongerActive_storesNoEvent() {
+    void deleteOwnAccount_accountNoLongerActive_reportsNothingDeleted() {
         User user = user("u-1", ADMIN);
         user.setStatus(SELF_DELETED);
         when(userRepository.findById("u-1")).thenReturn(Optional.of(user));

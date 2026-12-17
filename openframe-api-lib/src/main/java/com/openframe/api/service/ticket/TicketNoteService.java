@@ -2,6 +2,7 @@ package com.openframe.api.service.ticket;
 
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.service.ApiAudit;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.ForbiddenException;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
 import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_ADD;
+import static com.openframe.data.document.audit.AuditDetailKey.NOTE_IDS;
 
 @Service
 @Slf4j
@@ -36,7 +38,8 @@ public class TicketNoteService {
     private final ApiAudit apiAudit;
 
     @Transactional
-    @Audited(action = TICKET_NOTE_ADD, targetId = "#ticketId", compare = false, details = "noteIds={#result.id}")
+    @Audited(action = TICKET_NOTE_ADD, targetId = "#ticketId", compare = false,
+            details = @AuditDetail(key = NOTE_IDS, value = "{#result.id}"))
     public TicketNote addNote(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String content) {
         validateAdminAccess(principal);
         validateTicketExists(ticketId);

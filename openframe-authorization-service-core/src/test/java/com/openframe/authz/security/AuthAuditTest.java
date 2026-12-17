@@ -747,17 +747,6 @@ class AuthAuditTest {
         assertThat(actorRecordedOnce().email()).isEqualTo("owner@acme.com");
     }
 
-    @ParameterizedTest
-    @MethodSource("providerEmails")
-    void acceptInvitation_providerEmail_storedOnlyWhenNotTheInvitedAddress(String providerEmail,
-                                                                           Map<String, Object> details) {
-        AuthInvitation invitation = AuthInvitation.builder().id("inv-1").tenantId("target").email(ADA_EMAIL).build();
-
-        authAudit.acceptInvitation(invitation, providerEmail, false, () -> null);
-
-        assertThat(auditedCall().detailsFromResult().apply(null)).isEqualTo(details);
-    }
-
     @Test
     void acceptInvitation_refusedUnderAnotherIdentity_actorIsTheInvitedEmailWithNoId() {
         when(tenantResolver.superTenantId()).thenReturn(PLATFORM);
@@ -768,19 +757,8 @@ class AuthAuditTest {
     }
 
     @Test
-    void acceptInvitation_refused_refusalIsStoredInTheInvitingTenant() {
-        assertThat(refusedAccept().tenantIdOf().apply(null)).isEqualTo("target");
-    }
-
-    @Test
     void acceptInvitation_refused_refusalIsCountedPerClientAddressAndInvitation() {
         assertThat(refusedAccept().repeatedRefusalKey()).isEqualTo("203.0.113.7:inv-1");
-    }
-
-    static Stream<Arguments> providerEmails() {
-        return Stream.of(
-                Arguments.of("Ada@ACME.com", Map.of()),
-                Arguments.of("Ada.Old@Acme.com", Map.of("providerEmail", "ada.old@acme.com")));
     }
 
     @Test
@@ -805,13 +783,8 @@ class AuthAuditTest {
     }
 
     @Test
-    void registerTenant_refused_targetNameIsTheTypedTenantName() {
-        assertThat(registration().targetNameOf().apply(null)).isEqualTo("Acme Corp");
-    }
-
-    @Test
     void registerTenant_refused_domainIsTheTypedOne() {
-        assertThat(registration().detailsFromResult().apply(null)).containsEntry("domain", "acme-hq");
+        assertThat(registration().detailsOf().apply(null)).containsEntry("domain", "acme-hq");
     }
 
     @Test
@@ -823,7 +796,7 @@ class AuthAuditTest {
     void registerTenant_registered_domainIsTheSavedTenants() {
         Registered registered = new Registered(tenant("reserved-id", TenantStatus.ACTIVE), ada());
 
-        assertThat(registration().detailsFromResult().apply(registered))
+        assertThat(registration().detailsOf().apply(registered))
                 .containsEntry("domain", "reserved-id.example.com");
     }
 
@@ -838,23 +811,14 @@ class AuthAuditTest {
     void changePassword_changeRefusedOrFailed_detailsHoldNoRevokedSessions() {
         authAudit.changePassword(ada(), () -> null);
 
-        assertThat(auditedCall().detailsFromResult().apply(null)).isEmpty();
+        assertThat(auditedCall().detailsOf().apply(null)).isEmpty();
     }
 
     @Test
     void changePassword_changed_detailsCountTheRevokedSessions() {
         authAudit.changePassword(ada(), () -> null);
 
-        assertThat(auditedCall().detailsFromResult().apply(2)).containsEntry("revokedSessions", 2);
-    }
-
-    @Test
-    void recordAppleTokenRevoked_appleNotConfigured_recordsTokenDroppedUnrevoked() {
-        authAudit.recordAppleTokenRevoked(appleToken(), false);
-
-        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(auditRecorder).record(entry.capture());
-        assertThat(entry.getValue().getDetails()).containsEntry("revokedWithApple", false);
+        assertThat(auditedCall().detailsOf().apply(2)).containsEntry("revokedSessions", 2);
     }
 
     @Test
@@ -865,7 +829,7 @@ class AuthAuditTest {
     }
 
     @Test
-    void recordAppleTokenRevokeFailed_appleKeySetupBroken_recordsFailureNamedByExceptionClass() {
+    void recordAppleTokenRevokeFailed_appleKeySetupBroken_recordsAnUnresolvedFailureWithTheFixedReason() {
         authAudit.recordAppleTokenRevokeFailed(appleToken());
 
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);

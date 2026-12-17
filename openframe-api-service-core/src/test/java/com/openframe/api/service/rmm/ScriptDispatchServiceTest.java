@@ -8,9 +8,6 @@ import com.openframe.api.dto.rmm.script.RunScriptInput;
 import com.openframe.api.dto.rmm.script.ScriptEnvVarInput;
 import com.openframe.api.dto.rmm.script.ScriptResponse;
 import com.openframe.api.exception.DeviceNotFoundException;
-import com.openframe.api.service.ApiAudit;
-import com.openframe.api.service.ApiAudit.ScheduleRun;
-import com.openframe.api.service.ApiAudit.ScriptRun;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.schedule.ScheduleScriptDeviceService;
 import com.openframe.api.service.rmm.schedule.ScheduleScriptService;
@@ -43,7 +40,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import static com.openframe.data.document.rmm.script.ScriptShell.BASH;
 import static com.openframe.data.document.rmm.script.ScriptStatus.ACTIVE;
@@ -90,8 +86,6 @@ class ScriptDispatchServiceTest {
 
     @Mock
     private ObjectProvider<ScriptSecretSealer> secretSealer;
-    @Mock
-    private ApiAudit apiAudit;
 
     @InjectMocks
     private ScriptDispatchService scriptDispatchService;
@@ -120,7 +114,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: validates the timeout override first — a rejected timeout throws (400) and nothing is dispatched")
     void runScript_validatesTimeoutBeforeDispatch() {
-        runsTheScript();
         input.setTimeoutSeconds(700);
         doThrow(new BadRequestException(ErrorCode.VALIDATION_ERROR, "timeoutSeconds must not exceed 600 seconds"))
                 .when(timeoutValidator).validate(700);
@@ -135,7 +128,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: validates the timeout override first — a rejected timeout throws (400) and nothing is dispatched")
     void batchRunScript_validatesTimeoutBeforeDispatch() {
-        runsTheBatch();
         BatchRunScriptInput batch = new BatchRunScriptInput();
         batch.setMachineIds(List.of(MACHINE_ID));
         batch.setScriptId(SCRIPT_ID);
@@ -154,8 +146,7 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: persists an Execution History row BEFORE publishing on NATS — RUNNING status, scriptId only (name resolved at read time), same executionId as wire + response. Order matters: if publish fails the row survives and the management watchdog resolves it later.")
     void runScript_persistsExecutionRowBeforeNatsPublish() {
-        runsTheScript();
-        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
+        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response();
 
         org.mockito.InOrder inOrder = inOrder(scriptExecutionService, scriptNatsPublisher);
         // Persist FIRST, publish SECOND. Locked in — the watchdog story depends on this.
@@ -173,7 +164,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: a null initiatedBy is forwarded as-is — defensive fallback so an unauthenticated edge-case still produces a History row instead of NPE-ing")
     void runScript_nullInitiatedBy_persistedAsNull() {
-        runsTheScript();
         scriptDispatchService.runScript(input, null, ExecutionSource.MANUAL);
 
         verify(scriptExecutionService).create(
@@ -189,8 +179,7 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: resolves the saved script and builds an agent-shaped ScriptMessage — the SAME executionId is returned to the FE and carried in the wire payload (so the agent's result correlates back), plus machineId/code/shell/privilegeLevel/envVars verbatim")
     void runScript_resolvesScriptPublishesAndReturnsExecutionId() {
-        runsTheScript();
-        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
+        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response();
 
         assertThat(response.getExecutionId()).isNotBlank();
 
@@ -214,7 +203,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: with no overrides, args and timeoutSeconds fall back to the script's stored defaults")
     void runScript_usesScriptDefaultsWhenNoOverride() {
-        runsTheScript();
         scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
 
         ScriptMessage sent = capturePublished();
@@ -225,7 +213,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: a combined '-Name value' override arg is tokenized into separate argv tokens on the wire (fixes the name leaking into the value)")
     void runScript_tokenizesCombinedArgs() {
-        runsTheScript();
         input.setArgs(List.of("-Bucket BGCSouthVancouverIsland"));
 
         scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
@@ -237,7 +224,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: input args and timeoutSeconds override the script's stored defaults")
     void runScript_overridesArgsAndTimeout() {
-        runsTheScript();
         input.setArgs(List.of("-x", "--verbose"));
         input.setTimeoutSeconds(90);
 
@@ -251,7 +237,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: the effective timeout (override wins over the script default) is persisted on the History row AND sent on the wire — same value, so the watchdog's threshold matches what the agent enforces")
     void runScript_persistsEffectiveTimeoutOnRow() {
-        runsTheScript();
         input.setTimeoutSeconds(90);   // override beats the script default (60)
 
         scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
@@ -264,7 +249,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: input env vars are merged over the script's stored ones — a same-named var overrides, a new name is added; secret flag is preserved")
     void runScript_mergesAndOverridesEnvVars() {
-        runsTheScript();
         input.setEnvVars(List.of(
                 ScriptEnvVarInput.builder().name("ENV").value("staging").secret(false).build(),   // overrides stored ENV=prod
                 ScriptEnvVarInput.builder().name("TOKEN").value("xyz").secret(true).build()        // new var
@@ -284,7 +268,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: forwards the privilegeLevel (USER vs ADMIN) verbatim — from the input, not a backend default")
     void runScript_forwardsPrivilegeLevelVerbatim() {
-        runsTheScript();
         input.setPrivilegeLevel(PrivilegeLevel.USER);
 
         scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
@@ -295,10 +278,9 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: each invocation generates a distinct executionId (returned to FE in DispatchResponse; not present in the wire payload)")
     void runScript_generatesDistinctExecutionIds() {
-        runsTheScript();
-        String first = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).getExecutionId();
-        String second = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).getExecutionId();
-        String third = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).getExecutionId();
+        String first = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response().getExecutionId();
+        String second = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response().getExecutionId();
+        String third = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response().getExecutionId();
 
         assertThat(List.of(first, second, third)).doesNotHaveDuplicates();
         verify(scriptNatsPublisher, times(3)).publishScript(eq(MACHINE_ID), any(ScriptMessage.class));
@@ -307,7 +289,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: a non-existent machine is rejected (DeviceNotFoundException) — no Execution row is created and nothing is published. The machine check runs FIRST, before any persistence side-effect.")
     void runScript_rejectsUnknownMachine() {
-        runsTheScript();
         doThrow(new DeviceNotFoundException("Machine not found: " + MACHINE_ID))
                 .when(deviceService).verifyDispatchable(MACHINE_ID);
 
@@ -322,7 +303,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: a machine in PENDING_DELETION is rejected (BadRequestException) — the row would never receive the message, so fail fast rather than dispatch")
     void runScript_rejectsPendingDeletionMachine() {
-        runsTheScript();
         doThrow(new BadRequestException(
                 "Machine is not in a dispatchable state (must be ONLINE or OFFLINE): " + MACHINE_ID))
                 .when(deviceService).verifyDispatchable(MACHINE_ID);
@@ -337,7 +317,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: a machine already in DELETED is rejected (BadRequestException) — same fail-fast as PENDING_DELETION")
     void runScript_rejectsDeletedMachine() {
-        runsTheScript();
         doThrow(new BadRequestException(
                 "Machine is not in a dispatchable state (must be ONLINE or OFFLINE): " + MACHINE_ID))
                 .when(deviceService).verifyDispatchable(MACHINE_ID);
@@ -359,10 +338,10 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: resolves the script once, mints ONE executionId, persists N History rows under it, and fans the same payload (shared executionId, per-machine machineId) out to every target")
     void batchRunScript_fansOutWithSharedExecutionId() {
-        runsTheBatch();
         List<String> machines = List.of("machine-1", "machine-2", "machine-3");
 
-        DispatchResponse response = scriptDispatchService.batchRunScript(batchInput(machines), USER_ID, ExecutionSource.MANUAL);
+        DispatchResponse response = scriptDispatchService.batchRunScript(batchInput(machines), USER_ID, ExecutionSource.MANUAL)
+                .response();
 
         assertThat(response.getExecutionId()).isNotBlank();
 
@@ -398,7 +377,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: an unknown machine rejects the whole batch — nothing is persisted, nothing is published")
     void batchRunScript_rejectsUnknownMachine() {
-        runsTheBatch();
         doThrow(new DeviceNotFoundException("Machine not found: machine-missing"))
                 .when(deviceService).verifyDispatchable(anyList());
 
@@ -413,7 +391,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: any PENDING_DELETION target rejects the whole batch — no half-dispatch across live and inactive machines")
     void batchRunScript_rejectsBatchWithPendingDeletionMachine() {
-        runsTheBatch();
         doThrow(new BadRequestException(
                 "Machine is not in a dispatchable state (must be ONLINE or OFFLINE): machine-decom"))
                 .when(deviceService).verifyDispatchable(anyList());
@@ -429,7 +406,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: duplicate machineIds collapse to one publish per machine — and one Execution row per machine")
     void batchRunScript_dedupsMachineIds() {
-        runsTheBatch();
         scriptDispatchService.batchRunScript(batchInput(List.of("machine-1", "machine-1")), USER_ID, ExecutionSource.MANUAL);
 
         verify(scriptExecutionService).createBatch(
@@ -440,7 +416,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: an unsaved draft body and shell replace the saved ones, and the run keeps the script's stored env vars, secrets included")
     void batchRunScript_draftBody_runsWithTheStoredEnvVars() {
-        runsTheBatch();
         ScriptEnvVarInput token = ScriptEnvVarInput.builder().name("TOKEN").value("s3cr3t").secret(true).build();
         ScriptResponse withSecret = ScriptResponse.builder()
                 .id(SCRIPT_ID).shell(BASH).scriptBody("df -h").defaultTimeoutSeconds(60)
@@ -465,7 +440,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: a draft body without a shell keeps the saved script's shell")
     void batchRunScript_draftWithoutShell_keepsTheSavedShell() {
-        runsTheBatch();
         BatchRunScriptInput draft = batchInput(List.of(MACHINE_ID));
         draft.setScriptBody("du -sh /tmp");
 
@@ -479,7 +453,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("batchRunScript: a blank draft body runs the saved body and shell")
     void batchRunScript_blankDraft_runsTheSavedScript() {
-        runsTheBatch();
         BatchRunScriptInput draft = batchInput(List.of(MACHINE_ID));
         draft.setScriptBody("  ");
         draft.setShell(ScriptShell.POWERSHELL);
@@ -501,7 +474,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runSchedule: a script's stored custom params override its args + env for the manual run (full replace, not merge)")
     void runSchedule_customParamsOverrideArgsAndEnv() {
-        runsTheSchedule();
         String scheduleId = "sched-1";
         com.openframe.api.dto.rmm.schedule.ScriptScheduleResponse schedule =
                 com.openframe.api.dto.rmm.schedule.ScriptScheduleResponse.builder()
@@ -544,7 +516,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runSchedule: with encryption on, the batch that goes to the router carries its secrets encrypted")
     void runSchedule_secretsSealedInTheBatch() {
-        runsTheSchedule();
         String scheduleId = "sched-1";
         ScriptSecretSealer sealer = new ScriptSecretSealer(TestEncryption.SERVICE, TestEncryption.tenant());
         when(secretSealer.getIfAvailable()).thenReturn(sealer);
@@ -576,7 +547,6 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runSchedule: a schedule that waits for offline machines sends its window with the batch")
     void runSchedule_scheduleThatWaitsForOfflineMachines_theWindowTravelsWithTheBatch() {
-        runsTheSchedule();
         String scheduleId = "sched-1";
         com.openframe.api.dto.rmm.schedule.ScriptScheduleResponse schedule =
                 com.openframe.api.dto.rmm.schedule.ScriptScheduleResponse.builder()
@@ -606,18 +576,4 @@ class ScriptDispatchServiceTest {
         assertThat(seedCaptor.getValue().getReconnectWindowSeconds()).isEqualTo(7200L);
     }
 
-    private void runsTheScript() {
-        when(apiAudit.runScript(any(), any(), any()))
-                .thenAnswer(call -> call.<Supplier<ScriptRun>>getArgument(2).get().response());
-    }
-
-    private void runsTheBatch() {
-        when(apiAudit.batchRunScript(any(), any(), any()))
-                .thenAnswer(call -> call.<Supplier<ScriptRun>>getArgument(2).get().response());
-    }
-
-    private void runsTheSchedule() {
-        when(apiAudit.runSchedule(any(), any()))
-                .thenAnswer(call -> call.<Supplier<ScheduleRun>>getArgument(1).get().response());
-    }
 }

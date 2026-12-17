@@ -46,8 +46,8 @@ class TicketServiceAuditTest {
         audited().createTicket(ADMIN, input);
 
         // verifications
-        Map<String, Object> details = capturedCall().detailsFromResult().apply(created);
-        assertThat(details).containsEntry("statusId", null).containsEntry("assigneeId", null);
+        Map<String, Object> details = capturedCall().detailsOf().apply(created);
+        assertThat(details).doesNotContainKeys("statusId", "assigneeId");
     }
 
     @Test
@@ -61,7 +61,7 @@ class TicketServiceAuditTest {
     void createTicket_refused_keepsTheAskedStatusDeviceAndCustomerInTheDetails() {
         audited().createTicket(ADMIN, askedCreate());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsAllEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsAllEntriesOf(Map.of(
                 "statusId", "st-asked", "deviceId", "device-other", "organizationId", "org-1"));
     }
 
@@ -79,7 +79,7 @@ class TicketServiceAuditTest {
         audited().updateTicket(ADMIN, "t-1", UpdateTicketInput.builder().id("t-1").title("Printer offline")
                 .deviceId("device-other").organizationId("org-1").assigneeId("u-1").tagIds(List.of("tag-1")).build());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "title", "Printer offline", "deviceId", "device-other", "organizationId", "org-1",
                 "assigneeId", "u-1", "tagIds", List.of("tag-1")));
     }

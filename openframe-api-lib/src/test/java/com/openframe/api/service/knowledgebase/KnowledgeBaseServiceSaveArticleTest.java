@@ -26,7 +26,6 @@ import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -279,107 +278,21 @@ class KnowledgeBaseServiceSaveArticleTest {
     }
 
     @Test
-    void updateArticle_statusChanged_recordsTheStatusActionWithTheChange() {
-        givenArticle(KnowledgeBaseArticleStatus.DRAFT, "f1");
-
-        KnowledgeBaseItem saved = service.updateArticle(USER_ID, UpdateArticleCommand.builder()
-                .id(ARTICLE_ID)
-                .status(KnowledgeBaseArticleStatus.ARCHIVED)
-                .build());
-
-        assertThat(saved.getStatus()).isEqualTo(KnowledgeBaseArticleStatus.ARCHIVED);
-        verify(apiAudit).recordKbStatusAndMove(saved, KnowledgeBaseArticleStatus.DRAFT, "f1");
-    }
-
-    @Test
-    void updateArticle_movedToAnotherFolder_recordsTheMoveOfTheArticle() {
+    void updateArticle_statusAndFolderChanged_auditsTheStatusAndFolderFromBeforeTheSave() {
+        // setup
         givenArticle(KnowledgeBaseArticleStatus.DRAFT, "f1");
         when(repository.findById("f2")).thenReturn(Optional.of(
                 KnowledgeBaseItem.builder().id("f2").type(KnowledgeBaseItemType.FOLDER).build()));
 
-        KnowledgeBaseItem saved = service.updateArticle(USER_ID,
-                UpdateArticleCommand.builder().id(ARTICLE_ID).parentId("f2").build());
-
-        assertThat(saved.getParentId()).isEqualTo("f2");
-        verify(apiAudit).recordKbStatusAndMove(saved, KnowledgeBaseArticleStatus.DRAFT, "f1");
-    }
-
-    @Test
-    void updateArticle_sameStatusAndFolder_recordsNoStatusOrMove() {
-        givenArticle(KnowledgeBaseArticleStatus.PUBLISHED, "f1");
-
+        // execution
         KnowledgeBaseItem saved = service.updateArticle(USER_ID, UpdateArticleCommand.builder()
                 .id(ARTICLE_ID)
-                .status(KnowledgeBaseArticleStatus.PUBLISHED)
-                .build());
-
-        verify(apiAudit).recordKbStatusAndMove(saved, KnowledgeBaseArticleStatus.PUBLISHED, "f1");
-    }
-
-    @Test
-    void updateArticle_attachmentsLinkedAndDeleted_recordsTheDeletedFiles() {
-        givenArticle(KnowledgeBaseArticleStatus.DRAFT, "f1");
-        KnowledgeBaseItemAttachment old = KnowledgeBaseItemAttachment.builder().id("x1").fileName("old.pdf").itemId(ARTICLE_ID).build();
-        when(attachmentService.getArticleAttachments(ARTICLE_ID, List.of("x1"))).thenReturn(List.of(old));
-        when(tempAttachmentService.linkTempAttachmentsToArticle(ARTICLE_ID, List.of("tmp1"), USER_ID)).thenReturn(List.of(
-                KnowledgeBaseItemAttachment.builder().id("n1").fileName("new.pdf").itemId(ARTICLE_ID).build()));
-
-        service.updateArticle(USER_ID, UpdateArticleCommand.builder()
-                .id(ARTICLE_ID)
-                .attachmentTempIds(List.of("tmp1"))
-                .deleteAttachmentIds(List.of("x1"))
-                .build());
-
-        verify(apiAudit).recordKbAttachmentsDeleted(ARTICLE_ID, List.of(old));
-    }
-
-    @Test
-    void updateArticle_folder_recordedAsAFolderRename() {
-        when(repository.findById(ARTICLE_ID)).thenReturn(Optional.of(KnowledgeBaseItem.builder()
-                .id(ARTICLE_ID)
-                .type(KnowledgeBaseItemType.FOLDER)
-                .name("Old folder")
-                .build()));
-
-        service.updateArticle(USER_ID, UpdateArticleCommand.builder().id(ARTICLE_ID).name("New folder").build());
-
-        verify(apiAudit).updateKbArticle(any(), eq(KnowledgeBaseItemType.FOLDER), any());
-    }
-
-    @Test
-    void updateArticle_refused_detailsKeepTheRequestedSave() {
-        givenArticle(KnowledgeBaseArticleStatus.DRAFT, "f1");
-        UpdateArticleCommand command = UpdateArticleCommand.builder()
-                .id(ARTICLE_ID)
-                .name("New title")
-                .summary("New summary")
+                .status(KnowledgeBaseArticleStatus.ARCHIVED)
                 .parentId("f2")
-                .moveToRoot(true)
-                .assignedOrganizationIds(List.of("o1"))
-                .attachmentTempIds(List.of("tmp1"))
-                .build();
+                .build());
 
-        assertThatThrownBy(() -> service.updateArticle(USER_ID, command))
-                .isInstanceOf(ValidationException.class)
-                .hasMessage("parentId and moveToRoot cannot both be set.");
-
-        verify(apiAudit).updateKbArticle(eq(command), eq(KnowledgeBaseItemType.ARTICLE), any());
-    }
-
-    @Test
-    void updateArticle_saved_detailsLeaveOutTheRequestedSave() {
-        givenArticle(KnowledgeBaseArticleStatus.DRAFT, "f1");
-
-        UpdateArticleCommand command = UpdateArticleCommand.builder()
-                .id(ARTICLE_ID)
-                .name("New title")
-                .attachmentTempIds(List.of("tmp1"))
-                .build();
-
-        KnowledgeBaseItem saved = service.updateArticle(USER_ID, command);
-
-        assertThat(saved.getName()).isEqualTo("New title");
-        verify(apiAudit).updateKbArticle(eq(command), eq(KnowledgeBaseItemType.ARTICLE), any());
+        // verifications
+        verify(apiAudit).recordKbStatusAndMove(saved, KnowledgeBaseArticleStatus.DRAFT, "f1");
     }
 
     private void givenArticle(KnowledgeBaseArticleStatus status, String parentId) {

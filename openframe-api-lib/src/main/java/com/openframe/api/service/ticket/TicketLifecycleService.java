@@ -9,6 +9,7 @@ import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -42,6 +43,7 @@ import java.util.Set;
 import static com.openframe.api.service.ticket.TicketTransitionPolicyValidator.MANUALLY_CREATABLE_KINDS;
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ARCHIVE;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
 import static com.openframe.data.document.ticket.TicketStatusKind.AI_ASSISTANCE;
 import static com.openframe.data.document.ticket.TicketStatusKind.RESOLVED;
 import static org.springframework.util.StringUtils.hasText;
@@ -234,7 +236,8 @@ public class TicketLifecycleService {
     }
 
     @Transactional
-    @Audited(action = TICKET_ARCHIVE, compare = false, condition = "!#result.isEmpty()", details = "ticketIds=#result")
+    @Audited(action = TICKET_ARCHIVE, compare = false, storeIf = "!#result.isEmpty()",
+            details = @AuditDetail(key = TICKET_IDS, value = "#result"))
     public List<String> archiveResolvedTickets(AuthPrincipal principal, TicketFilterInput filterInput) {
         validateAdminAccess(principal);
         TicketStatusDefinition resolved = requireByKind(TicketStatusKind.RESOLVED);

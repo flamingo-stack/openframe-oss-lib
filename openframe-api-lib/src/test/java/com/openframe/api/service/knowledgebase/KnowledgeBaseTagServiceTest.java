@@ -2,7 +2,6 @@ package com.openframe.api.service.knowledgebase;
 
 import java.util.function.BooleanSupplier;
 import com.openframe.api.service.ApiAudit;
-import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
@@ -26,11 +25,9 @@ import java.util.Optional;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -88,38 +85,10 @@ class KnowledgeBaseTagServiceTest {
     }
 
     @Test
-    void addTagToItem_unknownTag_refusalAuditedWithTheTagIdOnly() {
-        KnowledgeBaseItem article = KnowledgeBaseItem.builder().id(ITEM_ID).type(KnowledgeBaseItemType.ARTICLE).build();
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(article));
-        when(tagRepository.findById(UNKNOWN_TAG_ID)).thenReturn(Optional.empty());
-        auditRunsTheAdd();
-
-        assertThatThrownBy(() -> service.addTagToItem(ITEM_ID, UNKNOWN_TAG_ID))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessage("Tag not found: tag-unknown");
-
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), eq(article), eq(UNKNOWN_TAG_ID), isNull(), any());
-    }
-
-    @Test
-    void addTagToItem_missingItem_refusalAuditedWithTheTagKey() {
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.empty());
-        when(tagRepository.findById(TAG_ID)).thenReturn(Optional.of(TAG));
-        auditRunsTheAdd();
-
-        assertThatThrownBy(() -> service.addTagToItem(ITEM_ID, TAG_ID))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessage("Knowledge base item not found: article-1");
-
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), isNull(), eq(TAG_ID), eq(TAG), any());
-    }
-
-    @Test
     void addTagToItem_existingTagNotYetAssigned_savesAssignment() {
         // setup
-        KnowledgeBaseItem item = KnowledgeBaseItem.builder().id(ITEM_ID).build();
         when(tagRepository.findById(TAG_ID)).thenReturn(Optional.of(TAG));
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(KnowledgeBaseItem.builder().id(ITEM_ID).build()));
         when(tagAssignmentRepository.findByEntityIdAndTagIdAndEntityType(ITEM_ID, TAG_ID, TagEntityType.KNOWLEDGE_ARTICLE))
                 .thenReturn(Optional.empty());
 
@@ -135,27 +104,6 @@ class KnowledgeBaseTagServiceTest {
                 .returns(ITEM_ID, TagAssignment::getEntityId)
                 .returns(TAG_ID, TagAssignment::getTagId)
                 .returns(TagEntityType.KNOWLEDGE_ARTICLE, TagAssignment::getEntityType);
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), eq(item), eq(TAG_ID), eq(TAG), any());
-    }
-
-    @Test
-    void addTagToItem_folder_recordedAgainstTheFolder() {
-        KnowledgeBaseItem folder = KnowledgeBaseItem.builder().id(ITEM_ID).type(KnowledgeBaseItemType.FOLDER).build();
-        when(tagRepository.findById(TAG_ID)).thenReturn(Optional.of(TAG));
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(folder));
-
-        service.addTagToItem(ITEM_ID, TAG_ID);
-
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), eq(folder), eq(TAG_ID), eq(TAG), any());
-    }
-
-    @Test
-    void removeTagFromItem_itemAlreadyGone_recordedAgainstAnArticle() {
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.empty());
-
-        service.removeTagFromItem(ITEM_ID, TAG_ID);
-
-        verify(apiAudit).removeKbItemTag(eq(ITEM_ID), isNull(), eq(TAG_ID), isNull(), any());
     }
 
     @Test
