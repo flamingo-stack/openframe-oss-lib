@@ -29,6 +29,7 @@ public class DeviceOsReportFacade {
     private final OsUpdateOnDeviceService osUpdateOnDeviceService;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
+    private final OsUpdateStabilityService osUpdateStabilityService;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
 
     public DeviceOsReportOutcome applyReport(String machineId, byte[] payload, Instant receivedAt) {
@@ -64,9 +65,21 @@ public class DeviceOsReportFacade {
         List<DeviceOsUpdateHistoryEntry> newHistoryEntries =
                 deviceOsUpdateHistoryService.saveMissing(machine, deviceOsReport.getHistoryEntries());
         deviceOsUpdateHistoryLogService.logNewEntries(newHistoryEntries);
+        refreshStability(machineId, deviceOsReport, receivedAt);
 
         deviceOsReportMetrics.recordApplied(deviceOsReport);
         return DeviceOsReportOutcome.APPLIED;
+    }
+
+    // WARNING: the stability of updates is an extra of the report: its failure must not lose the report. Nothing is
+    // lost for good: each report computes the stability again from the device's logs.
+    private void refreshStability(String machineId, DeviceOsReport deviceOsReport, Instant receivedAt) {
+        try {
+            osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
+        } catch (Exception stabilityFailure) {
+            log.error("OS update stability of machineId={} not refreshed", machineId, stabilityFailure);
+            deviceOsReportMetrics.recordStabilityFailed(stabilityFailure);
+        }
     }
 
     // The device could not read its updates = its stored pending updates stay as they are.

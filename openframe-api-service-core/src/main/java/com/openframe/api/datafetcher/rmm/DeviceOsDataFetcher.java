@@ -5,6 +5,7 @@ import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.DeviceOsUpdateStabilityKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
@@ -12,6 +13,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
@@ -21,15 +23,19 @@ import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
+import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @DgsComponent
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class DeviceOsDataFetcher {
+
+    private static final String DEVICE_STABILITY_DATA_LOADER = "deviceOsUpdateStabilityDataLoader";
 
     private final DeviceOsStateService deviceOsStateService;
     private final DeviceOsPendingUpdateService deviceOsPendingUpdateService;
@@ -65,6 +71,18 @@ public class DeviceOsDataFetcher {
     @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<DeviceOsUpdateResponse> deviceOsUpdates(@InputArgument String machineId) {
         return osUpdateOnDeviceService.listDeviceUpdates(machineId);
+    }
+
+    @DgsData(parentType = "DeviceOsUpdate", field = "stability")
+    public CompletableFuture<OsUpdateStabilityResponse> stability(DgsDataFetchingEnvironment dfe) {
+        DeviceOsUpdateResponse deviceOsUpdate = dfe.getSource();
+        DeviceOsUpdateStabilityKey key = DeviceOsUpdateStabilityKey.builder()
+                .machineId(deviceOsUpdate.getMachineId())
+                .identifier(deviceOsUpdate.getIdentifier())
+                .build();
+        DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader =
+                dfe.getDataLoader(DEVICE_STABILITY_DATA_LOADER);
+        return deviceStabilityDataLoader.load(key);
     }
 
     @DgsQuery

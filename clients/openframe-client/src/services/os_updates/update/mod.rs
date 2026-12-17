@@ -140,6 +140,9 @@ pub enum RestartError {
 pub struct OsUpdateActivity {
     /// Windows installs: the agent restart, its self-update and its uninstall wait for it.
     pub installs: WindowsInstalls,
+    /// The whole install, its search and download too, up to the install limit: Windows may not
+    /// answer the report meanwhile.
+    pub installing: InProgress,
 }
 
 /// Windows installs the agent started. One holds the rest of the agent back only until its hold
@@ -311,6 +314,7 @@ impl OsUpdater {
         if self.signals.pending() {
             return Err(UpdateError::Busy);
         }
+        let _installing = self.activity.installing.begin();
         let ids = unique(ids);
         let installs = self.activity.installs.clone();
         let signals = self.signals.clone();

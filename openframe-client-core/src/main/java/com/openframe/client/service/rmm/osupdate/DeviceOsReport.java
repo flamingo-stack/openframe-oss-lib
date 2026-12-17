@@ -24,4 +24,7 @@ public class DeviceOsReport {
     List<DeviceOsPendingUpdate> pendingUpdates;
 
     List<DeviceOsUpdateHistoryEntry> historyEntries;
+
+    // Null = the report has no stability block.
+    DeviceOsStabilityReport stabilityReport;
 }
