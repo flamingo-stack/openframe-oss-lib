@@ -208,15 +208,27 @@ input OsUpdateIncidentSettingsInput {
     createTicket: Boolean! = false
 }
 
-"""Numbers only: the devices themselves are those of `osUpdatePolicyAssignableDevices`."""
+"""The devices that would join a policy are those of `osUpdatePolicyAssignableDevices`."""
 type OsUpdatePolicyTurnOnPreview {
     """The stored policies first, as they were created, then the new ones. Empty = no device to place."""
     targets: [OsUpdatePolicyTurnOnTarget!]!
     """Devices no policy names that stay without one: we cannot manage their updates."""
     notManageableDeviceCount: Int!
+    """The devices of `notManageableDeviceCount`, each with why."""
+    notManageableDevices: [OsUpdateNotManageableDevice!]!
     """Devices no policy names that stay without one: their agent does not report whether they are workstations
     or servers."""
     productTypeNotReportedDeviceCount: Int!
+}
+
+"""A device we cannot manage the updates of."""
+type OsUpdateNotManageableDevice {
+    machineId: String!
+    """As the agent names them (WSUS, GROUP_POLICY, MDM, BITLOCKER_PRE_BOOT_INPUT, ...). The list is open: show an
+    unknown reason as it is. Empty = the agent named none."""
+    reasons: [String!]!
+    """Null = the device is no longer in the tenant."""
+    machine: Machine
 }
 
 """The devices added to one policy. One of `osUpdatePolicy` and `newPolicy` is set."""

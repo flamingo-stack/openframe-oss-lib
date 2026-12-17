@@ -6,6 +6,9 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import org.junit.jupiter.api.Test;
 
@@ -48,6 +51,7 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
         OsUpdatePolicyTurnOnPreviewResponse expected = OsUpdatePolicyTurnOnPreviewResponse.builder()
                 .targets(List.of(targetOfTheStoredPolicy))
                 .notManageableDeviceCount(0)
+                .notManageableDevices(List.of())
                 .productTypeNotReportedDeviceCount(0)
                 .build();
 
@@ -100,9 +104,14 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
     }
 
     @Test
-    void toPreviewResponse_leftOutDevices_theNumberOfNotManageableOnesAndOfThoseWithoutAProductType() {
+    void toPreviewResponse_leftOutDevices_theNotManageableOnesWithTheirReasonsAndTheNumberWithoutAProductType() {
         // setup
-        DeviceOsState notManageableDevice = DeviceOsState.builder().machineId("machine-1").build();
+        OsUpdateManageability managedByWsus = OsUpdateManageability.builder()
+                .state(OsUpdateManageabilityState.NOT_MANAGEABLE)
+                .reasons(List.of("WSUS", "GROUP_POLICY"))
+                .build();
+        DeviceOsState notManageableDevice =
+                DeviceOsState.builder().machineId("machine-1").manageability(managedByWsus).build();
         DeviceOsState otherNotManageableDevice = DeviceOsState.builder().machineId("machine-2").build();
         DeviceOsState deviceOfAnOldAgent = DeviceOsState.builder().machineId("machine-3").build();
         List<DeviceOsState> notManageableDeviceOsStates = List.of(notManageableDevice, otherNotManageableDevice);
@@ -112,6 +121,11 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
         OsUpdatePolicyTurnOnPreviewResponse expected = OsUpdatePolicyTurnOnPreviewResponse.builder()
                 .targets(List.of())
                 .notManageableDeviceCount(2)
+                .notManageableDevices(List.of(
+                        OsUpdateNotManageableDeviceResponse.builder()
+                                .machineId("machine-1").reasons(List.of("WSUS", "GROUP_POLICY")).build(),
+                        OsUpdateNotManageableDeviceResponse.builder()
+                                .machineId("machine-2").reasons(List.of()).build()))
                 .productTypeNotReportedDeviceCount(1)
                 .build();
 
