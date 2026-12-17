@@ -404,15 +404,29 @@ fn each_answer_of_windows_becomes_an_outcome() {
 #[test]
 fn windows_installing_something_else_is_a_busy_answer_to_retry() {
     for hresult in [WU_E_OPERATIONINPROGRESS, WU_E_INSTALL_NOT_ALLOWED] {
-        let run = Run::new(World {
+        let refused_call = Run::new(World {
             install_error: Some(error(hresult)),
             ..world(vec![offered(LCU)])
         });
+        let refused_update = Run::new(World {
+            results: [(
+                id(LCU),
+                Attempt {
+                    result: Some(OperationResult::Failed),
+                    hresult,
+                    reboot_required: false,
+                },
+            )]
+            .into(),
+            ..world(vec![offered(LCU)])
+        });
 
-        assert!(matches!(
-            run.install(&[LCU], false),
-            Err(UpdateError::WindowsBusy)
-        ));
+        for run in [refused_call, refused_update] {
+            assert!(matches!(
+                run.install(&[LCU], false),
+                Err(UpdateError::WindowsBusy)
+            ));
+        }
     }
 }
 

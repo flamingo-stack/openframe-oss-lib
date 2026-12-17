@@ -187,6 +187,21 @@ pub(super) fn install(
                 restart_required = true;
                 break;
             }
+            Ok(Installation::Ran { updates, .. })
+                if !updates.is_empty()
+                    && updates.iter().all(|(_, attempt)| {
+                        attempt.result == Some(OperationResult::Failed)
+                            && matches!(
+                                attempt.hresult,
+                                WU_E_OPERATIONINPROGRESS | WU_E_INSTALL_NOT_ALLOWED
+                            )
+                    }) =>
+            {
+                if installed {
+                    break;
+                }
+                return Err(UpdateError::WindowsBusy);
+            }
             Ok(Installation::Ran {
                 updates,
                 reboot_required,
