@@ -26,6 +26,7 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepositor
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
+import com.openframe.data.service.delivery.MachineDeliveryCanceller;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -33,6 +34,7 @@ import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.publishing.transaction.MongoTransactionRunner.Transaction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Component;
@@ -69,6 +71,7 @@ public class DeletedMachineCleanup {
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
     private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
+    private final ObjectProvider<MachineDeliveryCanceller> machineDeliveryCanceller;
 
     public record LifecycleChange(Machine machine, List<AuditEntry> scheduleRemovals) { }
 
@@ -91,6 +94,13 @@ public class DeletedMachineCleanup {
         }
         cleanUpSoftwareInventory(tenantId, machineId);
         removeOsUpdates(tenantId, machineId);
+        cancelDeliveries(machineId);
+    }
+
+    // WARNING: a held command (a restart at the policy deadline) would reach the device if it registers again under
+    // the same machine id.
+    private void cancelDeliveries(String machineId) {
+        machineDeliveryCanceller.ifAvailable(canceller -> canceller.cancelAllOf(machineId, "the device is gone"));
     }
 
     private void removeOsUpdates(String tenantId, String machineId) {

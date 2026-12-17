@@ -297,6 +297,23 @@ class OsUpdateRestartPromptServiceTest {
     }
 
     @Test
+    void applyRestartStatus_restartNowDeliveredAgainWithItsNanosecondTime_ignoredAndNoSecondForcedRestart() {
+        // setup
+        Instant natsTime = Instant.parse("2026-12-10T12:32:48.356539126Z");
+        OsUpdateRestartPrompt storedPrompt = storedPrompt(null);
+        storedPrompt.setLastStatusAt(Instant.parse("2026-12-10T12:32:48.356Z"));
+        deviceOsState.setRestartPrompt(storedPrompt);
+        givenStoredState();
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.RESTART_NOW), natsTime);
+
+        // verifications
+        verify(deviceOsStateRepository, never()).save(any());
+        verifyNoInteractions(deliveryDispatcher);
+    }
+
+    @Test
     void applyRestartStatus_firstStatusIsALater_promptStartedCountedAndBothCommandsHeld() {
         // setup
         givenStoredState();

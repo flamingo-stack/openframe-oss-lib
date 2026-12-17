@@ -291,6 +291,56 @@ class OsUpdateStabilityServiceTest {
     }
 
     @Test
+    void applyReport_systemLogUnreadableOnTheSeventhDay_blueScreenCountedBeforeKept() {
+        // setup
+        OsUpdateStability stored = storedStabilityWithABlueScreen();
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        DeviceOsStabilityReport systemLogUnreadable = DeviceOsStabilityReport.builder()
+                .appCrashesSince(LOGS_SINCE)
+                .appCrashes(List.of())
+                .build();
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                systemLogUnreadable);
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofDays(7)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability.getAfterInstall().getBlueScreens()).isEqualTo(1);
+        assertThat(stability.getScore()).isLessThan(10.0);
+        assertThat(stability.getReasons()).extracting(OsUpdateStabilityReason::getType)
+                .containsExactly(OsUpdateStabilityReasonType.BLUE_SCREEN);
+    }
+
+    @Test
+    void applyReport_systemLogClearedAfterTheBlueScreen_blueScreenCountedBeforeKept() {
+        // setup
+        OsUpdateStability stored = storedStabilityWithABlueScreen();
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        DeviceOsStabilityReport systemLogCleared = DeviceOsStabilityReport.builder()
+                .since(INSTALLED_AT.plus(Duration.ofDays(5)))
+                .blueScreens(List.of())
+                .unexpectedShutdowns(List.of())
+                .appCrashesSince(LOGS_SINCE)
+                .appCrashes(List.of())
+                .build();
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                systemLogCleared);
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofDays(7)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability.getAfterInstall().getBlueScreens()).isEqualTo(1);
+        assertThat(stability.getReasons()).extracting(OsUpdateStabilityReason::getType)
+                .containsExactly(OsUpdateStabilityReasonType.BLUE_SCREEN);
+    }
+
+    @Test
     void applyReport_nextInstallThreeDaysLater_earlierOneClosedThereAndTheNextOneOpened() {
         // setup
         Instant nextInstalledAt = INSTALLED_AT.plus(Duration.ofDays(3));
@@ -684,6 +734,21 @@ class OsUpdateStabilityServiceTest {
                 .lastReportAt(lastReportAt)
                 .reasons(List.of())
                 .build();
+    }
+
+    private static OsUpdateStability storedStabilityWithABlueScreen() {
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.PRELIMINARY, 120, 6,
+                INSTALLED_AT.plus(Duration.ofDays(6)));
+        stored.setAfterInstall(OsStabilityFailures.builder()
+                .to(INSTALLED_AT.plus(Duration.ofDays(6)))
+                .days(6)
+                .blueScreens(1)
+                .unexpectedShutdowns(0)
+                .appCrashes(0)
+                .firstDayBlueScreens(0)
+                .firstDayUnexpectedShutdowns(0)
+                .build());
+        return stored;
     }
 
     private List<OsUpdateStability> saved() {

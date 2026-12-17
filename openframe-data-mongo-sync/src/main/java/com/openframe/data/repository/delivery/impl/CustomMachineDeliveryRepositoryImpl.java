@@ -30,6 +30,7 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
 
     private static final String FIELD_ID = "_id";
     private static final String FIELD_TENANT_ID = "tenantId";
+    private static final String FIELD_MACHINE_ID = "machineId";
     private static final String FIELD_STATUS = "status";
     private static final String FIELD_TYPE = "type";
     private static final String FIELD_ATTEMPTS = "attempts";
@@ -79,6 +80,13 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
         Query query = new Query(Criteria.where(FIELD_ID).is(id)).withReadPreference(ReadPreference.primary());
         MachineDelivery row = mongoTemplate.findOne(query, MachineDelivery.class);
         return Optional.ofNullable(row);
+    }
+
+    @Override
+    public List<MachineDelivery> findOpenOfMachine(String machineId) {
+        Criteria open = Criteria.where(FIELD_MACHINE_ID).is(machineId).and(FIELD_STATUS).in(DeliveryStatus.OPEN);
+        Query query = new Query(open).withReadPreference(ReadPreference.primary());
+        return mongoTemplate.find(query, MachineDelivery.class);
     }
 
     // primary on purpose: a lagging secondary shows a row the sweep already re-sent as still due

@@ -23,6 +23,7 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.service.delivery.MachineDeliveryCanceller;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
@@ -37,12 +38,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.mongodb.core.query.Criteria;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_REMOVE;
@@ -72,6 +75,8 @@ class DeletedMachineCleanupTest {
     @Mock private DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     @Mock private DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
     @Mock private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
+    @Mock private ObjectProvider<MachineDeliveryCanceller> machineDeliveryCanceller;
+    @Mock private MachineDeliveryCanceller canceller;
 
     @InjectMocks private DeletedMachineCleanup cleanup;
 
@@ -304,6 +309,21 @@ class DeletedMachineCleanupTest {
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(osUpdateOnDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+    }
+
+    @Test
+    void cleanUpDeletedMachine_deviceWithCommandsStillHeldForIt_everyOneCancelled() {
+        // setup
+        doAnswer(invocation -> {
+            invocation.<Consumer<MachineDeliveryCanceller>>getArgument(0).accept(canceller);
+            return null;
+        }).when(machineDeliveryCanceller).ifAvailable(any());
+
+        // execution
+        cleanup.cleanUpDeletedMachine("t-1", "m-1");
+
+        // verifications
+        verify(canceller).cancelAllOf("m-1", "the device is gone");
     }
 
     @Test

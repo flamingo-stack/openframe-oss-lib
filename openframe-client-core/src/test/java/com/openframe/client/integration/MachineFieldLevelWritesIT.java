@@ -260,7 +260,8 @@ class MachineFieldLevelWritesIT {
                     mock(DeviceOsStateRepository.class),
                     mock(DeviceOsPendingUpdateRepository.class),
                     mock(DeviceOsUpdateHistoryRepository.class),
-                    mock(OsUpdateOnDeviceRepository.class));
+                    mock(OsUpdateOnDeviceRepository.class),
+                    mock(ObjectProvider.class));
             return new AgentUninstallService(knownClient(false), mock(ClientSecretValidator.class), machines,
                     mock(ToolConnectionService.class), mock(InstalledAgentService.class),
                     cleanup, mock(ApplicationEventPublisher.class), mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),

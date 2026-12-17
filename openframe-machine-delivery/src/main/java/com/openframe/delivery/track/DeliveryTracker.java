@@ -4,6 +4,7 @@ import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.MachineDeliveryRepository;
+import com.openframe.data.service.delivery.MachineDeliveryCanceller;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.config.DeliveryProperties.PolicyOverride;
@@ -23,7 +24,7 @@ import java.util.Optional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DeliveryTracker {
+public class DeliveryTracker implements MachineDeliveryCanceller {
 
     private final MachineDeliveryRepository repository;
     private final DeliveryProperties properties;
@@ -102,6 +103,21 @@ public class DeliveryTracker {
         Instant now = Instant.now();
         Optional<MachineDelivery> current = currentRow(type, targetId, machineId);
         current.ifPresent(row -> closer.cancel(row, DeliveryStatus.OPEN, reason, now));
+    }
+
+    // the request is withdrawn only while the machine has not taken it: an acknowledged one runs to its result
+    public void cancelUndelivered(DeliveryType type, String targetId, String machineId, String reason) {
+        Instant now = Instant.now();
+        Optional<MachineDelivery> current = currentRow(type, targetId, machineId);
+        current.ifPresent(row -> closer.cancel(row, DeliveryStatus.UNACKED, reason, now));
+    }
+
+    // the machine is gone: none of its open rows is re-published
+    @Override
+    public void cancelAllOf(String machineId, String reason) {
+        Instant now = Instant.now();
+        List<MachineDelivery> openRows = repository.findOpenOfMachine(machineId);
+        openRows.forEach(row -> closer.cancel(row, DeliveryStatus.OPEN, reason, now));
     }
 
     private Optional<DeliveryRef> currentRef(DeliveryType type, String targetId, String machineId) {

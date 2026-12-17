@@ -20,6 +20,8 @@ public interface CustomMachineDeliveryRepository {
 
     Optional<MachineDelivery> findByIdOnPrimary(String id);
 
+    List<MachineDelivery> findOpenOfMachine(String machineId);
+
     boolean upsertPending(MachineDelivery delivery);
 
     boolean markRepublished(String id, Set<DeliveryStatus> from, Instant dispatchedAt, int attempts, Instant dueAt);
