@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -189,6 +190,22 @@ class TicketDedupServiceTest {
         // verifications
         assertThat(result.created()).isFalse();
         assertThat(result.ticket()).isSameAs(winner);
+    }
+
+    // A duplicate from another index (e.g. externalRef) with no open key holder is not a repeat.
+    @Test
+    void createHitsADuplicateButNoOpenTicketHoldsTheKey_duplicateRethrown() {
+        // setup
+        DuplicateKeyException duplicate = new DuplicateKeyException("tenant_external_ref");
+        when(ticketService.createTicket(any(), any())).thenThrow(duplicate);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> service.createOrRepeat(admin, alert(TITLE, DESCRIPTION)));
+
+        // verifications
+        assertThat(thrown).isSameAs(duplicate);
+        verify(ticketRepository, times(2)).recordRepeat(eq(KEY), any(Instant.class));
+        verifyNoInteractions(ticketNoteService);
     }
 
     @Test
