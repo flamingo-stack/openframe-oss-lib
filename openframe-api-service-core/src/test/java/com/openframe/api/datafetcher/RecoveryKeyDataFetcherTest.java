@@ -32,7 +32,7 @@ class RecoveryKeyDataFetcherTest {
         // setup
         RecoveryKey key = RecoveryKey.builder().machineId(MACHINE_ID).build();
         AuthPrincipal technician = AuthPrincipal.builder().id("user-1").actorType(ActorType.ADMIN).build();
-        when(recoveryKeyService.revealRecoveryKey(MACHINE_ID)).thenReturn(key);
+        when(recoveryKeyService.revealRecoveryKey(MACHINE_ID, "user-1")).thenReturn(key);
 
         // execution / verifications
         assertThat(dataFetcher.revealRecoveryKey(MACHINE_ID, technician)).isSameAs(key);

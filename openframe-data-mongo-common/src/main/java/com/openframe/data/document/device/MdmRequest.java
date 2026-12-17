@@ -7,4 +7,6 @@ public interface MdmRequest {
     String getRequestId();
 
     Instant getRequestedAt();
+
+    String getRequestedBy();
 }

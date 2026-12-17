@@ -9,7 +9,7 @@ import { securityStoryFacts } from './security-story-figures';
 import { SecurityStorySoftwareLogo } from './security-story-software-logo';
 
 /** The row keeps a logo's height whether or not the story has one, so a row (and its skeleton) is one height. */
-const META_ROW_CLASS = 'flex min-h-8 flex-wrap items-center gap-[var(--spacing-system-sf)]';
+export const META_ROW_CLASS = 'flex min-h-8 flex-wrap items-center gap-[var(--spacing-system-sf)]';
 
 /**
  * THE first line of a story, above its title on a card and on its page: the software's directory logo (when the

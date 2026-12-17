@@ -20,4 +20,6 @@ public class DeviceDiskEncryption {
     private Instant requirementUpdatedAt;
     private Boolean bitLockerOn;
     private BitLockerConversionStatus conversionStatus;
+    private Instant recoveryKeyLastViewedAt;
+    private String recoveryKeyLastViewedBy;
 }

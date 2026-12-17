@@ -42,6 +42,8 @@ public class DeviceMdmResponse {
         private String requestedBy;
         private Instant requestedAt;
         private Instant lockedAt;
+        private Instant failedAt;
+        private String error;
     }
 
     @Data
@@ -54,6 +56,7 @@ public class DeviceMdmResponse {
         private String requestedBy;
         private Instant requestedAt;
         private Instant wipedAt;
+        private Instant failedAt;
     }
 
     @Data
@@ -70,6 +73,8 @@ public class DeviceMdmResponse {
         private String keyProtectorId;
         private boolean recoveryKeyStored;
         private Instant recoveryKeyStoredAt;
+        private Instant recoveryKeyLastViewedAt;
+        private String recoveryKeyLastViewedByUserId;
         private String incidentId;
         private Instant updatedAt;
     }
