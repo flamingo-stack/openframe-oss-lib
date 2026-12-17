@@ -52,8 +52,7 @@ public class ApiKeyController {
     }
 
     @GetMapping("/{keyId}")
-    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
-            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public ApiKeyResponse getApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -67,8 +66,7 @@ public class ApiKeyController {
                     "description=#result == null ? #request.description() : null",
                     "enabled=#result == null ? #request.enabled() : null",
                     "expiresAt=#result == null ? #request.expiresAt() : null"})
-    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
-            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public ApiKeyResponse updateApiKey(
             @PathVariable String keyId,
             @Valid @RequestBody UpdateApiKeyRequest request,
@@ -80,8 +78,7 @@ public class ApiKeyController {
     @DeleteMapping("/{keyId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Audited(action = API_KEY_DELETE, targetId = "#keyId")
-    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
-            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public void deleteApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -92,8 +89,7 @@ public class ApiKeyController {
     @PostMapping("/{keyId}/regenerate")
     @Audited(action = API_KEY_ROTATE, targetId = "#keyId",
             details = {"apiKeyIds={#result.apiKey.id}", "enabled=#result.apiKey.enabled"})
-    @PreAuthorize("hasAuthority('API_KEYS_MANAGE')"
-            + " or (hasAuthority('API_KEYS_VIEW') and @apiKeyAccess.isOwner(#keyId, authentication))")
+    @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public CreateApiKeyResponse regenerateApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {

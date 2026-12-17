@@ -12,7 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static com.openframe.data.document.audit.AuditAction.AGENT_LOG_KEY_VIEW;
 
-@RequiresPermission(Permissions.DEVICES_MANAGE)
+/** The tenant's agent log key in clear: secret material, so Settings Manage (Owner and Admin by template). */
+@RequiresPermission(Permissions.SETTINGS_MANAGE)
 @RestController
 @RequestMapping("/agent/log-key")
 @RequiredArgsConstructor

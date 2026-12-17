@@ -27,6 +27,10 @@ import java.util.Set;
 public class NodeAccess {
 
     /** The item types an assignment hangs on; a raw id of unknown type needs the level on all of their areas. */
+    private static final Set<NodeType> ASSIGNABLE_ITEM_TYPES =
+            EnumSet.of(NodeType.TICKET, NodeType.KNOWLEDGE_BASE_ITEM, NodeType.INSIGHT, NodeType.INSIGHT_GROUP);
+
+    /** The areas of those item types. */
     private static final Set<Area> ASSIGNABLE_ITEM_AREAS =
             EnumSet.of(Area.TICKETS, Area.KNOWLEDGE_BASE, Area.INCIDENTS);
 
@@ -61,13 +65,17 @@ public class NodeAccess {
         return holdsForItem(itemId, authentication, Level.MANAGE);
     }
 
-    /** The level on the item type's area; a raw id of unknown type needs it on every assignable area. */
+    /**
+     * The level on the item type's area; a raw id, or a Relay id of a type no assignment hangs on, needs it on every
+     * assignable area (the operation then reports the bad id).
+     */
     private boolean holdsForItem(String itemId, Authentication authentication, Level level) {
-        Optional<Area> area = areaOf(itemId);
-        if (area.isPresent()) {
-            return holds(authentication, area.get(), level);
-        }
-        return ASSIGNABLE_ITEM_AREAS.stream().allMatch(candidate -> holds(authentication, candidate, level));
+        return relayIdCodec.parse(itemId)
+                .flatMap(NodeAccess::typeOf)
+                .filter(ASSIGNABLE_ITEM_TYPES::contains)
+                .flatMap(NodeAreas::of)
+                .map(area -> holds(authentication, area, level))
+                .orElseGet(() -> ASSIGNABLE_ITEM_AREAS.stream().allMatch(area -> holds(authentication, area, level)));
     }
 
     /** The area of the id's type; empty for an id that is not a Relay id or a type without an area. */

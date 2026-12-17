@@ -40,7 +40,7 @@ public class UserController {
 
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#id, authentication)")
+    @PreAuthorize("@userAccess.canChange(#id, authentication)")
     public UserResponse updateUserById(
             @PathVariable String id,
             @Valid @RequestBody UpdateUserRequest request
@@ -50,7 +50,7 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#id, authentication)")
+    @PreAuthorize("@userAccess.canChange(#id, authentication)")
     public void deleteUser(@PathVariable String id,
                            @AuthenticationPrincipal AuthPrincipal principal) {
         if (principal.getId().equals(id)) {

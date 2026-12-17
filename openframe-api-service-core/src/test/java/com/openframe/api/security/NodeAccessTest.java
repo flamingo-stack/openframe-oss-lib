@@ -54,4 +54,14 @@ class NodeAccessTest {
         assertThat(access.canManageItem("raw-id", person(Permissions.TICKETS_MANAGE,
                 Permissions.KNOWLEDGE_BASE_MANAGE, Permissions.INCIDENTS_MANAGE))).isTrue();
     }
+
+    @Test
+    void items_aRelayIdOfANonAssignableTypeOrGarbage_needsEveryAssignableArea() {
+        String machine = codec.encode(NodeType.MACHINE, "m-1");
+
+        assertThat(access.canViewItem(machine, person(Permissions.DEVICES_VIEW))).isFalse();
+        assertThat(access.canViewItem("%%%not-base64", person(Permissions.TICKETS_VIEW))).isFalse();
+        assertThat(access.canViewItem(machine, person("ADMIN"))).isTrue();
+        assertThat(access.canView("%%%not-base64", person("STAFF"))).isTrue();
+    }
 }

@@ -1,6 +1,5 @@
 package com.openframe.api.controller;
 
-import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.api.dto.force.request.ForceClientFeatureFlagsRequest;
 import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.dto.force.request.ForceToolInstallationAllRequest;
@@ -14,6 +13,7 @@ import com.openframe.api.service.ForceClientUninstallService;
 import com.openframe.api.service.ForceClientUpdateService;
 import com.openframe.api.service.ForceToolAgentUpdateService;
 import com.openframe.api.service.ForceToolInstallationService;
+import com.openframe.security.access.AccessSecurityConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;

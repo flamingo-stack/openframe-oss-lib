@@ -16,8 +16,10 @@ import com.nimbusds.jwt.EncryptedJWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.openframe.api.controller.UserController;
+import com.openframe.api.security.UserAccess;
 import com.openframe.api.service.user.UserService;
 import com.openframe.core.exception.BaseGlobalExceptionHandler;
+import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = UserController.class)
 @ContextConfiguration(classes = {
         UserController.class,
+        UserAccess.class,
+        RelayIdCodec.class,
         SecurityConfig.class,
         AuthenticationConfig.class,
         BaseGlobalExceptionHandler.class

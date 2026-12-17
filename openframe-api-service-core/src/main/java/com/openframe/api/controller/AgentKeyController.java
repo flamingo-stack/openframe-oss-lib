@@ -16,9 +16,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Reads and rotates the tenant's agent keys: {@code /agent/keys/registration} (initialKey)
- * and {@code /agent/keys/log} (logKey). Both hand out or replace a tenant secret, so both take an admin.
+ * and {@code /agent/keys/log} (logKey). Both hand out or replace a tenant secret, so both take Settings Manage
+ * (Owner and Admin by template); a technician installs agents with the installer download, which carries a
+ * one-time install code instead.
  */
-@RequiresPermission(Permissions.DEVICES_MANAGE)
+@RequiresPermission(Permissions.SETTINGS_MANAGE)
 @RestController
 @RequestMapping("/agent/keys/{type}")
 @RequiredArgsConstructor
@@ -33,7 +35,6 @@ public class AgentKeyController {
 
     @PostMapping("/rotate")
     @ResponseStatus(HttpStatus.CREATED)
-    @RequiresPermission(Permissions.SETTINGS_MANAGE)
     public AgentKeyResponse rotate(@PathVariable AgentKeyType type) {
         return agentKeyService.rotate(type);
     }

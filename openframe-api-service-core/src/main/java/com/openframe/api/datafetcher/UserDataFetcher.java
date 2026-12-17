@@ -81,7 +81,7 @@ public class UserDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#input.id, authentication)")
+    @PreAuthorize("@userAccess.canChange(#input.id, authentication)")
     public UserPayload updateUser(@InputArgument @Valid UpdateUserInput input) {
         String id = relayIdCodec.decode(input.getId(), USER);
         UpdateUserRequest request = new UpdateUserRequest();
@@ -91,7 +91,7 @@ public class UserDataFetcher {
     }
 
     @DgsMutation
-    @PreAuthorize("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#input.id, authentication)")
+    @PreAuthorize("@userAccess.canChange(#input.id, authentication)")
     public UserPayload deleteUser(@InputArgument @Valid DeleteUserInput input,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
         String id = relayIdCodec.decode(input.getId(), USER);

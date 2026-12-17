@@ -1,16 +1,18 @@
 package com.openframe.api.controller;
 
-import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
+import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.SSOConfigService;
 import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
+import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.AfterEach;
@@ -55,6 +57,7 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private SSODomainVerificationService ssoDomainVerificationService;
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
     @MockitoBean private DeviceWipeService deviceWipeService;
+    @MockitoBean private ApiKeyRepository apiKeyRepository;
 
     @Autowired private ApplicationContext context;
 
@@ -150,7 +153,7 @@ class AdminEndpointsSecurityTest {
     @SpringBootConfiguration
     @EnableMethodSecurity
     @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
-            AccessSecurityConfiguration.class})
+            ApiKeyAccess.class, AccessSecurityConfiguration.class})
     static class AdminEndpointsApp {
     }
 }

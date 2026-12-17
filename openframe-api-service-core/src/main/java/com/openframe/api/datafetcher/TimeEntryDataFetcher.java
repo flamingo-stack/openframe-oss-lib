@@ -178,10 +178,9 @@ public class TimeEntryDataFetcher {
         return timeEntryService.cancelTimer(userId);
     }
 
-    /** Logs time: for oneself, or for anyone as an Admin. */
+    /** Logs time: with Time entries Manage for oneself; for someone else only as the Owner or an Admin. */
     @DgsMutation
-    @PreAuthorize("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE')"
-            + " and @timeEntryAccess.isSelf(#input.userId, authentication))")
+    @PreAuthorize("@timeEntryAccess.canCreate(#input.userId, authentication)")
     public TimeEntry createTimeEntry(@InputArgument @Valid CreateTimeEntryInput input) {
         String actingUserId = getCurrentUserId();
         CreateTimeEntryCommand cmd = toCreateTimeEntryCommand(input);
@@ -194,11 +193,12 @@ public class TimeEntryDataFetcher {
         return auditedMethodRunner.run(auditCall, () -> timeEntryService.createTimeEntry(actingUserId, cmd));
     }
 
-    /** Edits an entry: one's own, kept one's own, or any as an Admin. */
+    /**
+     * Edits an entry: with Time entries Manage one's own, kept one's own; someone else's only as the Owner or an
+     * Admin.
+     */
     @DgsMutation
-    @PreAuthorize("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE')"
-            + " and @timeEntryAccess.isAuthor(#input.id, authentication)"
-            + " and (#input.userId == null or @timeEntryAccess.isSelf(#input.userId, authentication)))")
+    @PreAuthorize("@timeEntryAccess.canChange(#input.id, #input.userId, authentication)")
     public TimeEntry updateTimeEntry(@InputArgument @Valid UpdateTimeEntryInput input) {
         String actingUserId = getCurrentUserId();
         UpdateTimeEntryCommand cmd = toUpdateTimeEntryCommand(input);
@@ -209,10 +209,12 @@ public class TimeEntryDataFetcher {
         return auditedMethodRunner.run(auditCall, () -> timeEntryService.updateTimeEntry(actingUserId, cmd));
     }
 
-    /** Unlinks the ticket from an entry: one's own, or any as an Admin. */
+    /**
+     * Unlinks the ticket from an entry: with Time entries Manage one's own; someone else's only as the Owner or an
+     * Admin.
+     */
     @DgsMutation
-    @PreAuthorize("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE')"
-            + " and @timeEntryAccess.isAuthor(#id, authentication))")
+    @PreAuthorize("@timeEntryAccess.canChange(#id, authentication)")
     @Audited(action = TIME_ENTRY_TICKET_UNLINK, targetId = "rawId(#id)")
     public TimeEntry unlinkTicketFromTimeEntry(@InputArgument @NotBlank String id) {
         String actingUserId = getCurrentUserId();
@@ -220,10 +222,9 @@ public class TimeEntryDataFetcher {
         return timeEntryService.unlinkTicketFromTimeEntry(actingUserId, rawId);
     }
 
-    /** Deletes an entry: one's own, or any as an Admin. */
+    /** Deletes an entry: with Time entries Manage one's own; someone else's only as the Owner or an Admin. */
     @DgsMutation
-    @PreAuthorize("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE')"
-            + " and @timeEntryAccess.isAuthor(#id, authentication))")
+    @PreAuthorize("@timeEntryAccess.canChange(#id, authentication)")
     public boolean deleteTimeEntry(@InputArgument @NotBlank String id) {
         String actingUserId = getCurrentUserId();
         String rawId = relayIdCodec.decode(id, TIME_ENTRY);

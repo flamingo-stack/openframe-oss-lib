@@ -97,19 +97,14 @@ class AccessMatrixTest {
             Map.entry("@nodeAccess.canManageItem(#itemId, authentication)", caller -> caller.has(Area.TICKETS, Level.MANAGE)
                     && caller.has(Area.KNOWLEDGE_BASE, Level.MANAGE) && caller.has(Area.INCIDENTS, Level.MANAGE)),
             Map.entry("@tagAccess.canView(#entityType, authentication)", caller -> caller.has(Area.DEVICES, Level.VIEW)),
-            Map.entry("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#input.id, authentication)",
+            Map.entry("@userAccess.canChange(#input.id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
-            Map.entry("hasAuthority('USERS_AND_ROLES_MANAGE') or @userAccess.isSelf(#id, authentication)",
+            Map.entry("@userAccess.canChange(#id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
-            Map.entry("hasAuthority('API_KEYS_MANAGE') or (hasAuthority('API_KEYS_VIEW') and "
-                    + "@apiKeyAccess.isOwner(#keyId, authentication))", caller -> caller.has(Area.API_KEYS, Level.MANAGE)),
-            Map.entry("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE') "
-                    + "and @timeEntryAccess.isSelf(#input.userId, authentication))", Caller::isOwnerOrAdmin),
-            Map.entry("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE') "
-                    + "and @timeEntryAccess.isAuthor(#input.id, authentication) and (#input.userId == null or "
-                    + "@timeEntryAccess.isSelf(#input.userId, authentication)))", Caller::isOwnerOrAdmin),
-            Map.entry("@timeEntryAccess.changesEveryonesEntries(authentication) or (hasAuthority('TIME_ENTRIES_MANAGE') "
-                    + "and @timeEntryAccess.isAuthor(#id, authentication))", Caller::isOwnerOrAdmin));
+            Map.entry("@apiKeyAccess.canUse(#keyId, authentication)", caller -> caller.has(Area.API_KEYS, Level.MANAGE)),
+            Map.entry("@timeEntryAccess.canCreate(#input.userId, authentication)", Caller::isOwnerOrAdmin),
+            Map.entry("@timeEntryAccess.canChange(#input.id, #input.userId, authentication)", Caller::isOwnerOrAdmin),
+            Map.entry("@timeEntryAccess.canChange(#id, authentication)", Caller::isOwnerOrAdmin));
 
     @Configuration
     @EnableMethodSecurity
