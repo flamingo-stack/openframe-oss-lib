@@ -143,7 +143,7 @@ class ClientOutdatedRuleConsistencyTest {
 
         // execution
         Map<String, Integer> buckets = pinotRepository.getClientOutdatedFilterOptions(TENANT_ID, List.of(), List.of(),
-                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
         // verifications
         assertEquals(List.of("true", "false"), List.copyOf(buckets.keySet()));
