@@ -41,7 +41,9 @@
       "tags",
       "tagKeyValues",
       "directorySources",
-      "directoryUserLink"
+      "directoryUserLink",
+      "mdmStatus",
+      "diskEncryptionState"
     ],
     "rangeIndexColumns": [
       "agentVersionKey"

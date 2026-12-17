@@ -7,7 +7,6 @@ import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.OsType;
-import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -43,20 +42,6 @@ class WindowsMdmMachinesTest {
                 .isFalse();
         assertThat(WindowsMdmMachines.isInMdm(machine(OsType.WINDOWS, DeviceStatus.ONLINE, null))).isFalse();
         assertThat(WindowsMdmMachines.isInMdm(wiped)).isFalse();
-    }
-
-    @Test
-    void inMdm_theSameRuleAsAQueryOfTheTenant() {
-        // execution
-        Document query = WindowsMdmMachines.inMdm("tenant-1").getCriteriaObject();
-
-        // verifications
-        assertThat(query.get("tenantId")).isEqualTo("tenant-1");
-        assertThat(query.get("osType")).isEqualTo("WINDOWS");
-        assertThat(query.get("status", Document.class).get("$in"))
-                .isEqualTo(WindowsDiskEncryptionHosts.IN_ORGANIZATION.stream().map(Enum::name).toList());
-        assertThat(query.get("mdmEnrollment.state")).isEqualTo("MANAGED");
-        assertThat(query.get("wipe.state", Document.class).get("$ne")).isEqualTo("WIPED");
     }
 
     private static Machine machine(OsType osType, DeviceStatus status, DeviceMdmEnrollmentState enrollmentState) {

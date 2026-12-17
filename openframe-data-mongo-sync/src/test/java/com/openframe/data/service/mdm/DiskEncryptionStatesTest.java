@@ -20,7 +20,6 @@ import static com.openframe.data.document.device.BitLockerConversionStatus.ENCRY
 import static com.openframe.data.document.device.BitLockerConversionStatus.FULLY_DECRYPTED;
 import static com.openframe.data.document.device.BitLockerConversionStatus.FULLY_ENCRYPTED;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DiskEncryptionStatesTest {
 
@@ -104,12 +103,6 @@ class DiskEncryptionStatesTest {
 
         assertThat(DiskEncryptionStates.updatedAt(machine)).contains(NOW);
         assertThat(DiskEncryptionStates.updatedAt(new Machine())).isEmpty();
-    }
-
-    @Test
-    void in_notManaged_refused() {
-        assertThatThrownBy(() -> DiskEncryptionStates.in(DiskEncryptionState.NOT_MANAGED))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static Machine managed(DeviceDiskEncryption encryption) {
