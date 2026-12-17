@@ -96,6 +96,20 @@ class AppleAuthorizationCodeClientTest {
         apple.verify();
     }
 
+    // Review CU-17tkuw6g459 r2 #5: a tenant key without teamId/keyId is a config error, not an outage
+    @Test
+    void aMisconfiguredAppleKeyIsAnInvalidClient() {
+        when(clientSecrets.clientSecret(any(SSOConfig.class), eq("com.openframe.app")))
+                .thenThrow(new IllegalArgumentException("Apple SSO config needs teamId and keyId"));
+
+        assertThatThrownBy(() -> client.redeemAndVerify("com.openframe.app", "code-1", "apple-sub", "tenant-1"))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class, e -> {
+                    assertThat(e.getError().getErrorCode()).isEqualTo("invalid_client");
+                    assertThat(e.getError().getDescription()).contains("misconfigured");
+                });
+        apple.verify();
+    }
+
     @Test
     void shouldRejectCodeThatBelongsToAnotherAppleUser() {
         apple.expect(requestTo(TOKEN_URL)).andRespond(withSuccess(tokenResponse("someone-else"), MediaType.APPLICATION_JSON));
