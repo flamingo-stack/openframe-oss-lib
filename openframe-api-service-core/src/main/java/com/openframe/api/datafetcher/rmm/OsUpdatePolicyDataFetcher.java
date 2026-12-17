@@ -118,6 +118,18 @@ public class OsUpdatePolicyDataFetcher {
     }
 
     @DgsMutation
+    public OsUpdatePolicyResponse addDevicesToOsUpdatePolicy(@InputArgument String id,
+                                                             @InputArgument List<String> machineIds) {
+        return osUpdatePolicyService.addDevices(id, machineIds);
+    }
+
+    @DgsMutation
+    public OsUpdatePolicyResponse removeDevicesFromOsUpdatePolicy(@InputArgument String id,
+                                                                  @InputArgument List<String> machineIds) {
+        return osUpdatePolicyService.removeDevices(id, machineIds);
+    }
+
+    @DgsMutation
     public String deleteOsUpdatePolicy(@InputArgument String id) {
         osUpdatePolicyService.deletePolicy(id);
         return id;

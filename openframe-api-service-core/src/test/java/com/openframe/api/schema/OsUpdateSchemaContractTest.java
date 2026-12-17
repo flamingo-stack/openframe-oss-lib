@@ -598,6 +598,22 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
+    void osUpdatePolicyDeviceMutations_takeTheIdAndTheDevicesAndReturnThePolicy() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("id", "ID!", "machineIds", "[String!]!");
+
+        // execution
+        FieldDefinition addDevices = mutationField("addDevicesToOsUpdatePolicy").orElseThrow();
+        FieldDefinition removeDevices = mutationField("removeDevicesFromOsUpdatePolicy").orElseThrow();
+
+        // verifications
+        assertThat(arguments(addDevices)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(addDevices.getType())).isEqualTo("OsUpdatePolicy!");
+        assertThat(arguments(removeDevices)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(removeDevices.getType())).isEqualTo("OsUpdatePolicy!");
+    }
+
+    @Test
     void osUpdatePolicyAllAssignableDevicesInput_theFilterAndSearchOfTheAssignableDevices() {
         // setup
         Map<String, String> expectedFields = Map.of("filter", "DeviceFilterInput", "search", "String");

@@ -660,6 +660,39 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
+    void verifyAddedDevices_noSettingsAndADeviceThePolicyCannotTake_refusedNamingOnlyThatDevice() {
+        // setup
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
+                .otherOsUpdatePolicies(List.of())
+                .addedMachineIds(List.of("machine-2"))
+                .addedMachines(List.of())
+                .addedDeviceOsStates(List.of())
+                .build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.verifyAddedDevices(osUpdatePolicyValidationContext))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("OS update policy is not valid: machineIds names devices a policy cannot take: machine-2");
+    }
+
+    @Test
+    void verifyAddedDevices_deviceOfAnotherPolicy_conflictNamingThatPolicy() {
+        // setup
+        OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
+                .otherOsUpdatePolicies(List.of(other))
+                .addedMachineIds(List.of("machine-2"))
+                .addedMachines(List.of(machine("machine-2", DeviceStatus.ONLINE)))
+                .addedDeviceOsStates(List.of(manageableWindowsDeviceOsState("machine-2")))
+                .build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.verifyAddedDevices(osUpdatePolicyValidationContext))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage("The policy 'Servers' already names the devices machine-2");
+    }
+
+    @Test
     void verifyDevicesToRemove_devicesThePolicyNames_passes() {
         // execution, verifications
         assertThatCode(() -> osUpdatePolicyValidator.verifyDevicesToRemove(List.of("machine-2"),
