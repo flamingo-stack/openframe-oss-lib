@@ -57,7 +57,8 @@ public class GatewaySecurityConfig {
     /** The converter every token authentication manager uses: today's, or today's with the resolved access. */
     public static final String JWT_CONVERTER = "gatewayJwtConverter";
 
-    private static final String ADMIN = "ADMIN";
+    /** The role the console's paths need today ({@code hasRole}, so {@code ROLE_ADMIN}). */
+    public static final String ADMIN = "ADMIN";
     private static final String AGENT = "AGENT";
 
     @Bean

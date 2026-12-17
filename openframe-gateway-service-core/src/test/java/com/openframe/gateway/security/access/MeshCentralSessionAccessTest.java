@@ -2,9 +2,13 @@ package com.openframe.gateway.security.access;
 
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.access.Permissions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -12,12 +16,15 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.server.authorization.AuthorizationContext;
 import reactor.core.publisher.Mono;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The MeshCentral session gate on its own. With built-in roles an Admin always holds Remote sessions Manage, so
  * these callers are hand-made: {@code ROLE_ADMIN} with and without the session permission.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class MeshCentralSessionAccessTest {
 
     private static final String DESKTOP = "/ws/tools/meshcentral-server/meshrelay.ashx?p=2";
@@ -56,6 +63,29 @@ class MeshCentralSessionAccessTest {
             assertThat(granted(gate, path, "ROLE_AGENT")).isFalse();
             assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
         }
+    }
+
+    @Test
+    void shadow_logsACallerTheSessionPermissionWouldRefuse(CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW);
+
+        assertThat(granted(gate, DESKTOP, "ROLE_ADMIN")).isTrue();
+
+        assertThat(output).containsOnlyOnce("would refuse MeshCentral session");
+    }
+
+    @Test
+    void shadow_logsACheckThatFailedAndKeepsTodaysAnswer(CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW);
+        AtomicInteger reads = new AtomicInteger();
+        Authentication admin = new TestingAuthenticationToken("person-1", null, "ROLE_ADMIN");
+        Mono<Authentication> failsOnSecondRead = Mono.defer(() -> reads.getAndIncrement() == 0
+                ? Mono.just(admin)
+                : Mono.error(new IllegalStateException("context lost")));
+
+        assertThat(gate.authorize(failsOnSecondRead, context(DESKTOP)).block().isGranted()).isTrue();
+
+        assertThat(output).containsOnlyOnce("could not check REMOTE_SESSIONS_MANAGE");
     }
 
     @ParameterizedTest

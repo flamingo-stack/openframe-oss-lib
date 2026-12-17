@@ -1,5 +1,6 @@
 package com.openframe.gateway.security.access;
 
+import com.openframe.gateway.security.GatewaySecurityConfig;
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.access.Permissions;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +27,7 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
 
     private final AccessMode mode;
     private final ReactiveAuthorizationManager<AuthorizationContext> today =
-            AuthorityReactiveAuthorizationManager.hasRole("ADMIN");
+            AuthorityReactiveAuthorizationManager.hasRole(GatewaySecurityConfig.ADMIN);
     /** Manage is the top level, so no role hierarchy is needed to read it. */
     private final ReactiveAuthorizationManager<AuthorizationContext> sessions =
             AuthorityReactiveAuthorizationManager.hasAuthority(Permissions.REMOTE_SESSIONS_MANAGE);
@@ -64,7 +65,14 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
                 .doOnNext(caller -> log.warn("Access shadow: would refuse MeshCentral session {} for {}: no {}",
                         path, caller.getName(), Permissions.REMOTE_SESSIONS_MANAGE))
                 .then()
-                .onErrorResume(failure -> Mono.empty());
+                .onErrorResume(failure -> ignoreShadowFailure(path, failure));
+    }
+
+    /** Logs that the session check could not run, once, and leaves today's answer in place. */
+    private static Mono<Void> ignoreShadowFailure(String path, Throwable failure) {
+        log.error("Access shadow: could not check {} for MeshCentral session {}", Permissions.REMOTE_SESSIONS_MANAGE,
+                path, failure);
+        return Mono.empty();
     }
 
     /**
