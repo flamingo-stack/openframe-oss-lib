@@ -200,13 +200,22 @@ class DeviceFiltersSelectionSetTest {
             assertThat(in).as("schema/device.graphqls on the test classpath").isNotNull();
             schema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        String deviceFiltersType = schema.substring(schema.indexOf("type DeviceFilters {"));
-        deviceFiltersType = deviceFiltersType.substring(0, deviceFiltersType.indexOf('}'));
+        String mdmSchema;
+        try (InputStream in = getClass().getResourceAsStream("/schema/mdm.graphqls")) {
+            assertThat(in).as("schema/mdm.graphqls on the test classpath").isNotNull();
+            mdmSchema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        String deviceFiltersType = typeBody(schema, "type DeviceFilters {") + typeBody(mdmSchema, "extend type DeviceFilters {");
 
         for (DeviceFilterFacet facet : DeviceFilterFacet.values()) {
             assertThat(deviceFiltersType)
                     .as("DeviceFilterFacet.%s maps to a field that must exist on type DeviceFilters", facet)
                     .contains(facet.graphQlField() + ":");
         }
+    }
+
+    private static String typeBody(String schema, String declaration) {
+        String type = schema.substring(schema.indexOf(declaration));
+        return type.substring(0, type.indexOf('}'));
     }
 }

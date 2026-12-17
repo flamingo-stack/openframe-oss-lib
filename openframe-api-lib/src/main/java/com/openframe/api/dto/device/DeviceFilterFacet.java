@@ -26,6 +26,8 @@ public enum DeviceFilterFacet {
     TAG_KEYS("tagKeys"),
     DIRECTORY_SOURCES("directorySources"),
     USER_LINKS("userLinks"),
+    MDM_STATUSES("mdmStatuses"),
+    DISK_ENCRYPTION_STATES("diskEncryptionStates"),
     FILTERED_COUNT("filteredCount");
 
     /**

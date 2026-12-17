@@ -29,5 +29,7 @@ public class MachinePinotMessage implements KafkaMessage {
     private List<String> tagKeyValues;      // "key:value" pairs for Pinot indexing
     private List<String> directorySources;  // DirectorySource names for the Pinot MV column; [] when none
     private String directoryUserLink;       // DirectoryUserLink name; NONE when the machine has no link
+    private String mdmStatus;
+    private String diskEncryptionState;
     private long ingestionTime;
 }

@@ -51,7 +51,7 @@ class TicketServiceClientOwnerScopeTest {
     @Mock private TicketNumberService ticketNumberService;
     @Mock private TicketTagService ticketTagService;
     @Mock private TicketIdsForFilter ticketIdsForFilter;
-    @Mock private TicketStalenessResolver ticketStalenessResolver;
+    @Mock private TicketQueryFilterMapper ticketQueryFilterMapper;
     @Mock private MachineRepository machineRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private UserRepository userRepository;
