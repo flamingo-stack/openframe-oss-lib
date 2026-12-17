@@ -119,7 +119,7 @@ export const SECURITY_STORY_MESSAGE_AUDIENCE_LABELS: Record<SecurityStoryMessage
 /** The label over what a story puts at risk (the impact box's first line), on the page and in its PDF. */
 export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 
-/** The label over a story's fix wherever it is named (the story's action rail, the weekly recap email). */
+/** The label over a story's fix wherever it is named (the story's action rail, the recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
 /** The heading over it, on the page and in the PDF; the short label is the level's. */
