@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -38,6 +39,9 @@ public class AccessResolver implements RoleLookup, AccessCache {
     private final RoleRepository roles;
     private final Clock clock;
     private final Cache<CacheKey, Entry> cache;
+
+    /** Counts evictions, so a load that an eviction overlapped is not kept (it may hold what was evicted). */
+    private final AtomicLong evictions = new AtomicLong();
 
     public AccessResolver(UserRepository users, ApiKeyRepository apiKeys, RoleRepository roles) {
         this(users, apiKeys, roles, Clock.systemUTC(), Ticker.systemTicker());
@@ -60,7 +64,7 @@ public class AccessResolver implements RoleLookup, AccessCache {
     /** A person ({@code STAFF}) or Mingo for one ({@code MINGO}). */
     public Access.WithRole resolveUser(PrincipalType type, String tenantId, String userId) {
         CacheKey key = new CacheKey(type, tenantId, userId);
-        return cache.get(key, k -> lookup(() -> userEntry(type, tenantId, userId))).getAccess();
+        return cached(key, () -> userEntry(type, tenantId, userId)).getAccess();
     }
 
     /** An API key, checked against its owner's current access. */
@@ -71,8 +75,21 @@ public class AccessResolver implements RoleLookup, AccessCache {
     /** An API key's access and the person it belongs to, as stored; never the caller's word for the owner. */
     public ApiKeyAccess resolveApiKeyWithOwner(String tenantId, String keyId) {
         CacheKey key = new CacheKey(PrincipalType.API_KEY, tenantId, keyId);
-        Entry entry = cache.get(key, k -> lookup(() -> keyEntry(tenantId, keyId)));
+        Entry entry = cached(key, () -> keyEntry(tenantId, keyId));
         return new ApiKeyAccess(keyId, entry.getOwnerId(), entry.getAccess());
+    }
+
+    /**
+     * The cached entry, or a fresh load. When an eviction ran while this call was reading, the entry may predate
+     * it, so it is answered once but not kept: the next request reads the store again.
+     */
+    private Entry cached(CacheKey key, Supplier<Entry> load) {
+        long before = evictions.get();
+        Entry entry = cache.get(key, k -> lookup(load));
+        if (evictions.get() != before) {
+            cache.asMap().remove(key, entry);
+        }
+        return entry;
     }
 
     private Entry userEntry(PrincipalType type, String tenantId, String userId) {
@@ -91,12 +108,14 @@ public class AccessResolver implements RoleLookup, AccessCache {
     /** Drops a person and the tenant's keys (one may be theirs). */
     @Override
     public void evictUser(String tenantId, String userId) {
+        evictions.incrementAndGet();
         cache.asMap().keySet().removeIf(key -> key.isUserOrKeyOf(tenantId, userId));
     }
 
     /** Drops everything cached for a tenant. */
     @Override
     public void evictTenant(String tenantId) {
+        evictions.incrementAndGet();
         cache.asMap().keySet().removeIf(key -> key.getTenantId().equals(tenantId));
     }
 

@@ -24,4 +24,18 @@ class AccessModeOnConditionTest {
 
         assertThat(new AccessModeOnCondition().matches(context, null)).isEqualTo(on);
     }
+
+    @ParameterizedTest
+    @CsvSource(value = {"<unset>,false", "'',false", "off,false", "shadow,false", "' Shadow ',false",
+            "enforce,true", "' ENFORCE ',true"}, nullValues = "<unset>")
+    void enforceCondition_matchesEnforceOnly(String mode, boolean enforce) {
+        MockEnvironment environment = new MockEnvironment();
+        if (mode != null) {
+            environment.setProperty(AccessModeOnCondition.MODE_PROPERTY, mode);
+        }
+        ConditionContext context = mock(ConditionContext.class);
+        when(context.getEnvironment()).thenReturn(environment);
+
+        assertThat(new AccessModeEnforceCondition().matches(context, null)).isEqualTo(enforce);
+    }
 }

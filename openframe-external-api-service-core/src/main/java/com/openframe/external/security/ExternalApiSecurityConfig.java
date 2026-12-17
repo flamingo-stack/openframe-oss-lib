@@ -4,6 +4,7 @@ import com.openframe.access.AccessResolver;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.gatewayauth.AccessDeniedExceptionHandler;
 import com.openframe.security.access.AccessMode;
+import com.openframe.security.access.AccessModeEnforceCondition;
 import com.openframe.security.access.AccessModeOnCondition;
 import com.openframe.security.access.AccessSecurityConfiguration;
 import jakarta.servlet.DispatcherType;
@@ -28,14 +29,13 @@ import java.util.EnumSet;
 /**
  * The External API's security chain, built from the API key ({@link ApiKeyAccessFilter}). Loaded only when
  * {@code openframe.access.mode} is {@code shadow} or {@code enforce}: with it off the service has no chain at all,
- * exactly as before. With it on the resolver must exist, so a service that did not load it fails at startup. A
- * refusal by method security is 403 ({@link AccessDeniedExceptionHandler}), not the catch-all handler's 500.
+ * exactly as before. With it on the resolver must exist, so a service that did not load it fails at startup. Method
+ * security runs in {@code enforce} only ({@link EnforcedOperations}): {@code shadow} sets no authentication, so it
+ * must not check any annotation either.
  */
 @Configuration(proxyBeanMethods = false)
 @Conditional(AccessModeOnCondition.class)
 @EnableWebSecurity
-@EnableMethodSecurity
-@Import({AccessSecurityConfiguration.class, AccessDeniedExceptionHandler.class})
 public class ExternalApiSecurityConfig {
 
     /** The same switch as every other service: {@code off} (default), {@code shadow} or {@code enforce}. */
@@ -48,7 +48,7 @@ public class ExternalApiSecurityConfig {
 
     @Bean
     SecurityFilterChain externalApiSecurityFilterChain(HttpSecurity http,
-                                                       @Value("${" + MODE_PROPERTY + ":off}") String mode,
+                                                       @Value("${" + MODE_PROPERTY + "}") String mode,
                                                        ObjectProvider<AccessResolver> accessResolver,
                                                        TenantIdProvider tenantIdProvider) throws Exception {
         AccessMode accessMode = AccessMode.parse(mode);
@@ -80,6 +80,17 @@ public class ExternalApiSecurityConfig {
         registration.setOrder(SECURITY_FILTER_ORDER);
         registration.setDispatcherTypes(EnumSet.of(DispatcherType.REQUEST, DispatcherType.ASYNC, DispatcherType.ERROR));
         return registration;
+    }
+
+    /**
+     * The annotations on operations ({@code @RequiresPermission}, ...), the access role hierarchy, and a refusal
+     * answered 403 ({@link AccessDeniedExceptionHandler}) rather than the catch-all handler's 500; enforce only.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @Conditional(AccessModeEnforceCondition.class)
+    @EnableMethodSecurity
+    @Import({AccessSecurityConfiguration.class, AccessDeniedExceptionHandler.class})
+    static class EnforcedOperations {
     }
 
     /** In enforce, the API and the tool passthrough need a key; in shadow nothing is refused. */

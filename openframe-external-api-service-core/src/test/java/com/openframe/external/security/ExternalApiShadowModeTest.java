@@ -22,6 +22,7 @@ import static com.openframe.external.security.ApiKeys.TENANT;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -93,5 +94,15 @@ class ExternalApiShadowModeTest {
     @Test
     void noKey_isStillServed() throws Exception {
         mockMvc.perform(get(KeyProbeController.TOOLS_PATH)).andExpect(status().isOk());
+    }
+
+    @Test
+    void anAnnotatedOperation_isAnsweredAsTodayWithOrWithoutAKey() throws Exception {
+        when(accessResolver.resolveApiKeyWithOwner(TENANT, KEY_ID)).thenReturn(ApiKeys.holding(BuiltInRole.READ_ONLY));
+
+        mockMvc.perform(post(KeyProbeController.MANAGE_PATH)).andExpect(status().isOk());
+        mockMvc.perform(post(KeyProbeController.MANAGE_PATH).header(X_API_KEY_ID, KEY_ID).header(X_USER_ID, OWNER))
+                .andExpect(status().isOk())
+                .andExpect(content().string("none"));
     }
 }

@@ -40,12 +40,17 @@ public class WithAccessSecurityContextFactory implements WithSecurityContextFact
     /** The authentication the real chain builds for this caller. */
     public static Authentication authentication(WithAccess annotation) {
         Access access = accessOf(annotation);
-        if (access instanceof Access.WithRole key && key.type() == PrincipalType.API_KEY) {
-            return AccessAuthentication.forApiKey(annotation.userId(), annotation.tenantId(), key);
+        if (isApiKey(access)) {
+            return AccessAuthentication.forApiKey(annotation.userId(), annotation.tenantId(), (Access.WithRole) access);
         }
         Jwt jwt = tokenOf(annotation, access);
         JwtAuthenticationToken today = (JwtAuthenticationToken) legacyConverter().convert(jwt);
         return new AccessJwtAuthentication(today, access);
+    }
+
+    /** An API key's access; only a role holder can be one. */
+    private static boolean isApiKey(Access access) {
+        return access instanceof Access.WithRole && access.type() == PrincipalType.API_KEY;
     }
 
     /** The resolved access: a built-in role at its template, or a device without one. */

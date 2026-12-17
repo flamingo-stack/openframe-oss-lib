@@ -73,8 +73,7 @@ class ApiKeyAccessFilter extends OncePerRequestFilter {
                 entryPoint.commence(request, response, refused);
                 return;
             }
-            log.warn("Access shadow: would answer {} for API key {} tenant {}: {}",
-                    refused.getClass().getSimpleName(), keyId, tenantId, refused.getMessage());
+            logShadowRefusal(refused, keyId, tenantId);
         } catch (RuntimeException failure) {
             if (mode == AccessMode.ENFORCE) {
                 throw failure;
@@ -100,11 +99,19 @@ class ApiKeyAccessFilter extends OncePerRequestFilter {
         try {
             return resolver.resolveApiKeyWithOwner(tenantId, keyId);
         } catch (AccessLookupException failure) {
-            if (mode == AccessMode.SHADOW) {
-                log.error("Access shadow: resolution failed for API key {} tenant {}", keyId, tenantId, failure);
-            }
             throw new AccessUnavailableException("Access lookup failed", failure);
         }
+    }
+
+    /** One line per shadow refusal: a store failure with its cause, anything else as what enforce would answer. */
+    private static void logShadowRefusal(AuthenticationException refused, String keyId, String tenantId) {
+        if (refused instanceof AccessUnavailableException) {
+            log.error("Access shadow: resolution failed for API key {} tenant {}", keyId, tenantId,
+                    refused.getCause());
+            return;
+        }
+        log.warn("Access shadow: would answer {} for API key {} tenant {}: {}",
+                refused.getClass().getSimpleName(), keyId, tenantId, refused.getMessage());
     }
 
     private static boolean isOtherOwner(String claimedOwner, String storedOwner) {
@@ -117,9 +124,13 @@ class ApiKeyAccessFilter extends OncePerRequestFilter {
         contexts.setContext(context);
     }
 
+    private boolean isShadowOfKeyOnlyPath(HttpServletRequest request) {
+        return mode == AccessMode.SHADOW && ExternalApiPaths.KEY_ONLY.matches(request);
+    }
+
     /** In shadow, a key-only path called without a key is what enforce would refuse. */
     private void logMissingKey(HttpServletRequest request) {
-        if (mode == AccessMode.SHADOW && ExternalApiPaths.KEY_ONLY.matches(request)) {
+        if (isShadowOfKeyOnlyPath(request)) {
             log.warn("Access shadow: would answer 401 for {} {}: no API key", request.getMethod(),
                     request.getRequestURI());
         }

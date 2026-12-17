@@ -26,6 +26,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -249,6 +254,35 @@ class AccessResolverTest {
         assertThat(expiry.expireAfterCreate(null, expired, 0)).isZero();
         assertThat(expiry.expireAfterUpdate(null, expired, 0, 5)).isZero();
         assertThat(expiry.expireAfterRead(null, expired, 0, 5)).isEqualTo(5);
+    }
+
+    @Test
+    void anEvictionDuringALoad_keepsThatLoadOutOfTheCache() throws Exception {
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch evicted = new CountDownLatch(1);
+        when(users.findById("u-1"))
+                .thenAnswer(invocation -> {
+                    loading.countDown();
+                    evicted.await(5, TimeUnit.SECONDS);
+                    return Optional.of(user("u-1", TENANT, UserRole.ADMIN));
+                })
+                .thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Access.WithRole> inFlight =
+                    executor.submit(() -> resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1"));
+            assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+            resolver.evictUser(TENANT, "u-1");
+            evicted.countDown();
+            inFlight.get(5, TimeUnit.SECONDS);
+
+            resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+            resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+        } finally {
+            executor.shutdownNow();
+        }
+
+        verify(users, times(2)).findById("u-1");
     }
 
     private static void advance(AtomicLong nanos, MutableClock clock, Duration by) {
