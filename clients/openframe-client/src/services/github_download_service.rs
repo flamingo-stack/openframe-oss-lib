@@ -1,6 +1,6 @@
 use crate::config::update_config::{
-    DOWNLOAD_RETRY_BUDGET_SECS, DOWNLOAD_RETRY_INITIAL_DELAY_SECS, DOWNLOAD_RETRY_MAX_DELAY_SECS,
-    MIN_BINARY_SIZE_BYTES,
+    DOWNLOAD_ATTEMPT_MAX_SECS, DOWNLOAD_RETRY_BUDGET_SECS, DOWNLOAD_RETRY_INITIAL_DELAY_SECS,
+    DOWNLOAD_RETRY_MAX_DELAY_SECS, DOWNLOAD_STALL_TIMEOUT_SECS, MIN_BINARY_SIZE_BYTES,
 };
 use crate::models::download_configuration::DownloadConfiguration;
 use crate::platform::binary_writer;
@@ -73,11 +73,31 @@ fn matches_declared_format(file_name: &str, bytes: &[u8]) -> bool {
     }
 }
 
+#[derive(Clone, Copy)]
+struct DownloadTimings {
+    retry_budget: Duration,
+    first_retry_delay: Duration,
+    max_retry_delay: Duration,
+    stall: Duration,
+}
+
+impl Default for DownloadTimings {
+    fn default() -> Self {
+        Self {
+            retry_budget: Duration::from_secs(DOWNLOAD_RETRY_BUDGET_SECS),
+            first_retry_delay: Duration::from_secs(DOWNLOAD_RETRY_INITIAL_DELAY_SECS),
+            max_retry_delay: Duration::from_secs(DOWNLOAD_RETRY_MAX_DELAY_SECS),
+            stall: Duration::from_secs(DOWNLOAD_STALL_TIMEOUT_SECS),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct GithubDownloadService {
     http_client: Client,
     #[allow(dead_code)] // read only by macos-only dmg extraction path
     dmg_extractor: crate::platform::DmgExtractor,
+    timings: DownloadTimings,
 }
 
 impl GithubDownloadService {
@@ -85,6 +105,7 @@ impl GithubDownloadService {
         Self {
             http_client,
             dmg_extractor,
+            timings: DownloadTimings::default(),
         }
     }
 
@@ -167,26 +188,23 @@ impl GithubDownloadService {
     }
 
     /// Download with a growing pause between attempts until the retry budget runs out.
+    /// The budget only stops new attempts: a running one ends when it stalls or finishes.
     /// No status, 5xx, 403, 408 and 429 are retried; any other status fails at once.
     async fn download_with_retry(&self, url: &str) -> Result<Bytes> {
-        let deadline = Instant::now() + Duration::from_secs(DOWNLOAD_RETRY_BUDGET_SECS);
-        let mut delay = Duration::from_secs(DOWNLOAD_RETRY_INITIAL_DELAY_SECS);
+        let deadline = Instant::now() + self.timings.retry_budget;
+        let mut delay = self.timings.first_retry_delay;
         let mut attempt = 0;
 
         loop {
             attempt += 1;
             info!("Download attempt {} for: {}", attempt, url);
 
-            let error = match tokio::time::timeout_at(deadline, self.download(url)).await {
-                Ok(Ok(bytes)) => {
+            let error = match self.download(url).await {
+                Ok(bytes) => {
                     info!("Download successful on attempt {}", attempt);
                     return Ok(bytes);
                 }
-                Ok(Err(e)) => e,
-                Err(_) => anyhow!(
-                    "Download timeout after {} seconds",
-                    DOWNLOAD_RETRY_BUDGET_SECS
-                ),
+                Err(e) => e,
             };
 
             let status = error
@@ -206,26 +224,35 @@ impl GithubDownloadService {
                 error
             );
             tokio::time::sleep(delay).await;
-            delay = (delay * 2).min(Duration::from_secs(DOWNLOAD_RETRY_MAX_DELAY_SECS));
+            delay = (delay * 2).min(self.timings.max_retry_delay);
         }
     }
 
-    /// Downloads file from URL and returns bytes
+    /// Downloads file from URL and returns bytes; fails once no data arrives for the stall timeout.
     async fn download(&self, url: &str) -> Result<Bytes> {
-        let response = self
+        let stall = self.timings.stall;
+        let stalled = || anyhow!("No data received for {:?}", stall);
+        let request = self
             .http_client
             .get(url)
-            .send()
+            .timeout(Duration::from_secs(DOWNLOAD_ATTEMPT_MAX_SECS))
+            .send();
+        let mut response = tokio::time::timeout(stall, request)
             .await
+            .map_err(|_| stalled())?
             .context("Failed to send download request")?
             .error_for_status()?;
 
-        let bytes = response
-            .bytes()
+        let mut body = Vec::new();
+        while let Some(chunk) = tokio::time::timeout(stall, response.chunk())
             .await
-            .context("Failed to read response bytes")?;
+            .map_err(|_| stalled())?
+            .context("Failed to read response bytes")?
+        {
+            body.extend_from_slice(&chunk);
+        }
 
-        Ok(bytes)
+        Ok(body.into())
     }
 
     /// Extracts a file from ZIP archive
