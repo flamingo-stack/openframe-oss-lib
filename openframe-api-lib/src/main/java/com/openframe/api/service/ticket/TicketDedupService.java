@@ -9,6 +9,7 @@ import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -31,37 +32,45 @@ public class TicketDedupService {
     public TicketCreation createOrRepeat(AuthPrincipal principal, CreateTicketInput input) {
         String dedupKey = TicketDedupKeys.normalize(input.getDedupKey());
         if (dedupKey == null) {
-            return new TicketCreation(ticketService.createTicket(principal, input), true);
+            Ticket created = ticketService.createTicket(principal, input);
+            return new TicketCreation(created, true);
         }
         return repeat(principal, dedupKey, input)
                 .orElseGet(() -> create(principal, dedupKey, input));
     }
 
-    // Not transactional: a create that loses the race to the unique index must not roll the repeat back.
+    // Not transactional: a create that loses the race must not roll the repeat back. The loser sees a duplicate
+    // key once the winner committed, a write conflict while the winner's outbox transaction is still open.
     private TicketCreation create(AuthPrincipal principal, String dedupKey, CreateTicketInput input) {
         try {
-            return new TicketCreation(ticketService.createTicket(principal, input), true);
-        } catch (DuplicateKeyException duplicate) {
-            return repeat(principal, dedupKey, input).orElseThrow(() -> duplicate);
+            Ticket created = ticketService.createTicket(principal, input);
+            return new TicketCreation(created, true);
+        } catch (DuplicateKeyException | OptimisticLockingFailureException lost) {
+            return repeat(principal, dedupKey, input).orElseThrow(() -> lost);
         }
     }
 
     private Optional<TicketCreation> repeat(AuthPrincipal principal, String dedupKey, CreateTicketInput input) {
         return ticketRepository.recordRepeat(dedupKey, Instant.now())
-                .map(ticket -> {
-                    noteIfChanged(principal, ticket, input);
-                    log.info("Alert repeat {} added to ticket {}", ticket.getRepeatCount(), ticket.getId());
-                    return new TicketCreation(ticket, false);
-                });
+                .map(ticket -> repeated(principal, ticket, input));
     }
 
+    private TicketCreation repeated(AuthPrincipal principal, Ticket ticket, CreateTicketInput input) {
+        noteIfChanged(principal, ticket, input);
+        log.info("Alert repeat {} added to ticket {}", ticket.getRepeatCount(), ticket.getId());
+        return new TicketCreation(ticket, false);
+    }
+
+    // The digest is claimed before the note, so of two repeats with the same new text only one adds it.
     private void noteIfChanged(AuthPrincipal principal, Ticket ticket, CreateTicketInput input) {
         String digest = TicketRepeatDigest.of(input.getTitle(), input.getDescription());
-        if (digest.equals(ticket.getLastRepeatDigest())) {
+        String previousDigest = ticket.getLastRepeatDigest();
+        if (digest.equals(previousDigest)
+                || !ticketRepository.updateLastRepeatDigest(ticket.getId(), previousDigest, digest)) {
             return;
         }
-        ticketNoteService.addNote(principal, ticket.getId(), noteContent(input));
-        ticketRepository.updateLastRepeatDigest(ticket.getId(), ticket.getLastRepeatDigest(), digest);
+        String content = noteContent(input);
+        ticketNoteService.addNote(principal, ticket.getId(), content);
     }
 
     private static String noteContent(CreateTicketInput input) {

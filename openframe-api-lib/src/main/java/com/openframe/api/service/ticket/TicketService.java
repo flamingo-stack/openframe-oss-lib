@@ -260,7 +260,8 @@ public class TicketService {
             TicketExternalRef externalRef = input.getExternalRef() == null ? null : input.getExternalRef().normalized();
             requireExternalRefFree(externalRef, null);
             ticket.setExternalRef(externalRef);
-            applyDedupKey(ticket, TicketDedupKeys.normalize(input.getDedupKey()));
+            String dedupKey = TicketDedupKeys.normalize(input.getDedupKey());
+            applyDedupKey(ticket, dedupKey);
             // Manually (admin) created tickets pick a custom status (default: first custom),
             // never AI_ASSISTANCE which is reserved for the AI assistant.
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
@@ -621,7 +622,8 @@ public class TicketService {
         ticket.setDedupKey(dedupKey);
         ticket.setDedupKeyActive(true);
         ticket.setRepeatCount(0);
-        ticket.setLastRepeatDigest(TicketRepeatDigest.of(ticket.getTitle(), ticket.getDescription()));
+        String digest = TicketRepeatDigest.of(ticket.getTitle(), ticket.getDescription());
+        ticket.setLastRepeatDigest(digest);
     }
 
     private void requireExternalRefFree(TicketExternalRef externalRef, String ticketId) {

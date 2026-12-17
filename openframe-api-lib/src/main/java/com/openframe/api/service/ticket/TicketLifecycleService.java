@@ -134,7 +134,8 @@ public class TicketLifecycleService {
     private void retakeDedupKey(Ticket ticket) {
         String dedupKey = ticket.getDedupKey();
         if (dedupKey != null) {
-            ticket.setDedupKeyActive(!ticketRepository.isDedupKeyHeldByAnotherOpenTicket(dedupKey, ticket.getId()));
+            boolean heldElsewhere = ticketRepository.isDedupKeyHeldByAnotherOpenTicket(dedupKey, ticket.getId());
+            ticket.setDedupKeyActive(!heldElsewhere);
         }
     }
 

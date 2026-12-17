@@ -35,6 +35,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -227,8 +228,9 @@ public class TicketController {
                 .dedupKey(request.dedupKey())
                 .build();
         TicketCreation creation = ticketDedupService.createOrRepeat(principal, input);
-        return ResponseEntity.status(creation.created() ? CREATED : OK)
-                .body(ticketReadService.toResponse(principal, creation.ticket()));
+        TicketResponse body = ticketReadService.toResponse(principal, creation.ticket());
+        HttpStatus status = creation.created() ? CREATED : OK;
+        return ResponseEntity.status(status).body(body);
     }
 
     @Operation(summary = "Update a ticket",
