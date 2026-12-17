@@ -6,6 +6,7 @@ import com.openframe.api.dto.rmm.script.ScriptFilterOption;
 import com.openframe.api.mapper.ScriptFilterOptionMapper;
 import com.openframe.api.service.rmm.script.ScriptExecutionFilterService;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.filter.ExecutionFacetField;
 import com.openframe.data.document.rmm.filter.ExecutionOwnerScope;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -154,6 +156,34 @@ class ScriptExecutionFilterServiceTest {
 
         // same mapped filter + same search reach the count
         verify(scriptExecutionRepository).count(eq(TENANT_ID), eq(ExecutionOwnerScope.forScript(SCRIPT_ID)), eq(qf), eq("alice"));
+    }
+
+    @Test
+    void getExecutionFilters_executionIdsFilter_forwardedToFacetsAndCount() {
+        // setup
+        ExecutionOwnerScope owner = ExecutionOwnerScope.forSchedule("schedule-1");
+        ScriptExecutionQueryFilter expected = ScriptExecutionQueryFilter.builder()
+                .excludedSources(List.of(ExecutionSource.SYSTEM_BOOTSTRAP))
+                .excludeTestRuns(true)
+                .executionIds(List.of("run-a"))
+                .build();
+        ScriptExecutionFilterInput input = ScriptExecutionFilterInput.builder()
+                .executionIds(List.of("run-a"))
+                .build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(scriptExecutionRepository.facet(TENANT_ID, owner, expected, null, ExecutionFacetField.INITIATOR)).thenReturn(Map.of());
+        when(scriptExecutionRepository.facet(TENANT_ID, owner, expected, null, ExecutionFacetField.STATUS)).thenReturn(Map.of("FAILED", 2));
+        when(scriptExecutionRepository.facet(TENANT_ID, owner, expected, null, ExecutionFacetField.MACHINE)).thenReturn(Map.of());
+        when(scriptExecutionRepository.count(TENANT_ID, owner, expected, null)).thenReturn(2L);
+
+        // execution
+        ScriptExecutionFilters result = service.getExecutionFilters(owner, input, null);
+
+        // verifications
+        assertThat(result.getFilteredCount()).isEqualTo(2);
+        assertThat(result.getStatuses())
+                .extracting(ScriptFilterOption::getValue, ScriptFilterOption::getCount)
+                .containsExactly(tuple("FAILED", 2));
     }
 
     private static User user(String id, String first, String last, String email) {

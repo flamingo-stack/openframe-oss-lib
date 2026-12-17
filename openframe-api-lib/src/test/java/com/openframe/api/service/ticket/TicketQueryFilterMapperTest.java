@@ -25,6 +25,7 @@ class TicketQueryFilterMapperTest {
     private static final Instant UPDATED_FROM = Instant.parse("2026-12-01T10:00:00Z");
 
     @Mock private TicketStalenessResolver ticketStalenessResolver;
+    @Mock private TicketRequesterReader ticketRequesterReader;
 
     @InjectMocks private TicketQueryFilterMapper mapper;
 
@@ -33,7 +34,9 @@ class TicketQueryFilterMapperTest {
         // setup
         TicketActivityCriteria staleCriteria = TicketActivityCriteria.builder().filters(STALE).build();
         when(ticketStalenessResolver.resolve(STALE)).thenReturn(staleCriteria);
+        when(ticketRequesterReader.idsOnTickets(List.of("profile-1"))).thenReturn(List.of("profile-1", "profile-folded"));
         TicketFilterInput filter = TicketFilterInput.builder()
+                .requesterIds(List.of("profile-1"))
                 .statusIds(List.of("status-1"))
                 .organizationIds(List.of("org-1"))
                 .deviceIds(List.of("machine-1"))
@@ -53,6 +56,7 @@ class TicketQueryFilterMapperTest {
 
         // verifications
         TicketQueryFilter expected = TicketQueryFilter.builder()
+                .requesterIds(List.of("profile-1", "profile-folded"))
                 .statusIds(List.of("status-1"))
                 .organizationIds(List.of("org-1"))
                 .deviceIds(List.of("machine-1"))

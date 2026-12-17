@@ -35,7 +35,8 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(
         classes = RevealRecoveryKeyDgsTest.RecoveryKeyGraphQlApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls")
+        properties = {"dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls",
+                "openframe.fe-feature-flag.windows-mdm-profiles=true"})
 class RevealRecoveryKeyDgsTest {
 
     private static final String MACHINE_ID = "machine-1";

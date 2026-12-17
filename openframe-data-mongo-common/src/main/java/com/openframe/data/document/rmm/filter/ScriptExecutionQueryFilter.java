@@ -32,6 +32,8 @@ public class ScriptExecutionQueryFilter {
     /** Match executions whose {@code machineId} is ANY of these. {@code null}/empty = no constraint. */
     private List<String> machineIds;
 
+    private List<String> executionIds;
+
     /** Inclusive lower bound on {@code dispatchedAt}. {@code null} = no lower bound. Mirrors the Logs {@code timestampFrom} pattern. */
     private Instant dispatchedAtFrom;
 

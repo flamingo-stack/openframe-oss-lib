@@ -12,9 +12,12 @@ import com.openframe.api.mapper.GraphQLMdmDeviceEventMapper;
 import com.openframe.api.service.mdm.MdmDeviceEventService;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @RequiresPermission(Permissions.DEVICES_VIEW)
+@ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsComponent
 @RequiredArgsConstructor
 public class MdmDeviceEventDataFetcher {

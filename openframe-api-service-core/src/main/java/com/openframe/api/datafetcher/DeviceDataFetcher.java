@@ -52,6 +52,7 @@ import com.openframe.data.service.ToolOsSupportService.AgentWithToolType;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -87,16 +88,28 @@ public class DeviceDataFetcher {
     private final NotificationRecipientResolver recipientResolver;
     private final ClientVersionThreshold clientVersionThreshold;
     private final ToolOsSupportService toolOsSupportService;
+    private final WindowsMdmProfilesFlag windowsMdm;
 
     @DgsQuery
     @RequiresPermission(Permissions.DEVICES_VIEW)
     public CompletableFuture<DeviceFilters> deviceFilters(@InputArgument @Valid DeviceFilterInput filter,
                                                           DgsDataFetchingEnvironment dfe) {
         DeviceFilterCriteria filterOptions = mapper.toDeviceFilterCriteria(filter);
-        Set<DeviceFilterFacet> facets = requestedFacets(dfe);
+        Set<DeviceFilterFacet> facets = availableFacets(dfe);
         log.debug("Fetching device filters with filter: {}, facets: {}", filter, facets);
 
         return deviceFilterService.getDeviceFilters(filterOptions, facets);
+    }
+
+    private Set<DeviceFilterFacet> availableFacets(DgsDataFetchingEnvironment dfe) {
+        Set<DeviceFilterFacet> requested = requestedFacets(dfe);
+        if (windowsMdm.isEnabled()) {
+            return requested;
+        }
+        EnumSet<DeviceFilterFacet> available = EnumSet.noneOf(DeviceFilterFacet.class);
+        available.addAll(requested);
+        available.removeAll(DeviceFilterFacet.WINDOWS_MDM);
+        return available;
     }
 
     /**

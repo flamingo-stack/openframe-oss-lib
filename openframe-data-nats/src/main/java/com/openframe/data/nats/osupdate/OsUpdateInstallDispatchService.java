@@ -24,6 +24,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.dispatch.DeliveryHandOffFailedException;
 import com.openframe.delivery.spec.DeliverySeed;
+import com.openframe.delivery.track.DeliveryTracker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -57,6 +58,7 @@ public class OsUpdateInstallDispatchService {
     private final MachineRepository machineRepository;
     private final DeliveryRouter deliveryRouter;
     private final DeliveryProperties deliveryProperties;
+    private final DeliveryTracker deliveryTracker;
     private final TenantIdProvider tenantIdProvider;
 
     public List<OsUpdateIdentifiersOfMachine> toIdentifiersOfMachines(List<OsUpdateOnDevice> osUpdateOnDevices) {
@@ -129,7 +131,8 @@ public class OsUpdateInstallDispatchService {
         return osUpdate.getUpdateType() == OsUpdateType.DRIVER
                 || osUpdate.getClassification() == OsUpdateClassification.OS_VERSION
                 || Boolean.TRUE.equals(osUpdate.getBrowseOnly())
-                || Boolean.TRUE.equals(osUpdate.getCanRequestUserInput());
+                || Boolean.TRUE.equals(osUpdate.getCanRequestUserInput())
+                || Boolean.FALSE.equals(osUpdate.getEulaAccepted());
     }
 
     private List<OsUpdateIdentifiersOfMachine> findAllowed(List<OsUpdateIdentifiersOfMachine> waiting,
@@ -217,6 +220,7 @@ public class OsUpdateInstallDispatchService {
                         .findByStatusAndCreatedAtAfter(OsUpdateInstallRequestDeviceStatus.SENT, sentAfter)
                 : osUpdateInstallRequestDeviceRepository.findByStatusAndMachineIdAndCreatedAtAfter(
                         OsUpdateInstallRequestDeviceStatus.SENT, machineId, sentAfter);
+        withdrawPassed(sentCommands, now);
         return keepStartable(sentCommands, now);
     }
 
@@ -229,6 +233,7 @@ public class OsUpdateInstallDispatchService {
         List<OsUpdateInstallRequestDevice> sentCommands = osUpdateInstallRequestDeviceRepository
                 .findByStatusAndMachineIdInAndCreatedAtAfter(OsUpdateInstallRequestDeviceStatus.SENT, machineIds,
                         sentAfter);
+        withdrawPassed(sentCommands, now);
         return keepStartable(sentCommands, now);
     }
 
@@ -240,14 +245,25 @@ public class OsUpdateInstallDispatchService {
         return now.minusSeconds(reconnectWindowSeconds);
     }
 
+    // WARNING: a command of a window that passed is no longer on its way, so the next window sends a new one; the
+    // engine would still hold the old one for an offline device and publish both when it comes back.
+    private void withdrawPassed(List<OsUpdateInstallRequestDevice> sentCommands, Instant now) {
+        sentCommands.stream()
+                .filter(sentCommand -> !isStartable(sentCommand, now))
+                .forEach(passedCommand -> deliveryTracker.cancelUndelivered(DeliveryType.OS_UPDATE_INSTALL,
+                        passedCommand.getRequestId(), passedCommand.getMachineId(), "its install window passed"));
+    }
+
     private static List<OsUpdateInstallRequestDevice> keepStartable(List<OsUpdateInstallRequestDevice> sentCommands,
                                                                     Instant now) {
         return sentCommands.stream()
-                .filter(sentCommand -> {
-                    Instant startBefore = sentCommand.getStartBefore();
-                    return startBefore == null || now.isBefore(startBefore);
-                })
+                .filter(sentCommand -> isStartable(sentCommand, now))
                 .toList();
+    }
+
+    private static boolean isStartable(OsUpdateInstallRequestDevice sentCommand, Instant now) {
+        Instant startBefore = sentCommand.getStartBefore();
+        return startBefore == null || now.isBefore(startBefore);
     }
 
     private Map<String, OsUpdatePolicy> findOsUpdatePolicyByMachineId(List<OsUpdateIdentifiersOfMachine> sendable) {

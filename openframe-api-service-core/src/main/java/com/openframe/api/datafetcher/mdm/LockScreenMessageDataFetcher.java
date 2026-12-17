@@ -14,12 +14,15 @@ import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.concurrent.CompletableFuture;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
+@ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsComponent
 @RequiredArgsConstructor
 public class LockScreenMessageDataFetcher {

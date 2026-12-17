@@ -50,7 +50,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest(
         classes = AdminEndpointsSecurityTest.AdminEndpointsApp.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE)
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "openframe.fe-feature-flag.windows-mdm-profiles=true")
 class AdminEndpointsSecurityTest {
 
     private static final String KEY_ID = "key-1";
