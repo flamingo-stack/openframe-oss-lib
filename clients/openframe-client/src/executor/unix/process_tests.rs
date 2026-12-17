@@ -46,6 +46,11 @@ async fn backgrounded_child_does_not_hang() {
     assert!(started.elapsed() < Duration::from_secs(5));
 }
 
+#[test]
+fn a_backgrounded_child_gets_five_seconds_to_close_its_output() {
+    assert_eq!(READ_GRACE, Duration::from_secs(5));
+}
+
 #[tokio::test]
 async fn signal_kill_yields_137() {
     let r = execute_with_timeout(sh("kill -9 $$"), 30).await;

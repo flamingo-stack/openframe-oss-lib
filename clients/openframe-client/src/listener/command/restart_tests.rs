@@ -56,15 +56,6 @@ async fn until_requested(gate: &RestartGate) {
         .expect("restart was never requested");
 }
 
-async fn drain_waits_until_released(gate: &RestartGate, release: impl FnOnce()) {
-    let draining = start_drain(gate);
-    until_closed(gate).await;
-    assert!(!draining.is_finished());
-
-    release();
-    until_requested(gate).await;
-}
-
 async fn drain_holds_until_released(gate: &RestartGate, release: impl FnOnce()) {
     let draining = start_drain(gate);
     until_closed(gate).await;
@@ -89,12 +80,12 @@ async fn admits_concurrent_commands_while_no_restart_is_pending() {
     assert!(second.is_some());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drain_refuses_new_commands_and_waits_for_the_admitted_one() {
     let gate = Work::default().gate();
     let running = gate.admit().expect("admitted before the restart");
 
-    drain_waits_until_released(&gate, || drop(running)).await;
+    drain_holds_until_released(&gate, || drop(running)).await;
 
     assert!(gate.admit().is_none());
 }
