@@ -711,14 +711,14 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
         move |_| silent_and_stale(),
         || None,
         move || {
-            let _ = refreshed.send(());
+            let _ = refreshed.send(Instant::now());
             async { Ok(()) }
         },
         Arc::new(Notify::new()),
         || false,
         ReportTiming {
             first: Duration::ZERO,
-            interval: NEVER,
+            interval: QUIET,
             retry: NEVER,
             unread_retry: SOON,
             unread_reads: u32::MAX,
@@ -728,12 +728,18 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
         },
     ));
 
-    timeout(BOUND, refreshes.recv())
-        .await
-        .expect("a refresh within the bound")
-        .expect("the run manager is alive");
+    let mut at = Vec::new();
+    for _ in 0..2 {
+        at.push(
+            timeout(BOUND, refreshes.recv())
+                .await
+                .expect("a refresh within the bound")
+                .expect("the run manager is alive"),
+        );
+    }
+    let (first, second) = (at[0], at[1]);
     assert!(
-        timeout(QUIET * 2, refreshes.recv()).await.is_err(),
+        second - first >= QUIET,
         "once an interval, not on every reread"
     );
     running.abort();
