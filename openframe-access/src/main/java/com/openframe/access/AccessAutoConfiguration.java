@@ -6,7 +6,6 @@ import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.access.AccessModeOnCondition;
-import com.openframe.security.access.TokenAccessResolver;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -46,7 +45,7 @@ public class AccessAutoConfiguration {
 
     /** The servlet chain's access for a token; super-tenant staff are not in this tenant's store. */
     @Bean
-    TokenAccessResolver tokenAccessResolver(AccessResolver resolver,
+    TokenAccess tokenAccessResolver(AccessResolver resolver,
                                             @Value("${openframe.security.jwt.super-tenant-id:}") String superTenantId) {
         return new TokenAccess(resolver, superTenantId);
     }

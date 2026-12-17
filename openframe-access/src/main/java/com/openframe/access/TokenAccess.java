@@ -36,10 +36,15 @@ public class TokenAccess implements TokenAccessResolver {
      * here, as the gateway allows today; on the super tenant's own pods they are found and resolved normally.
      */
     private Access person(TokenShape token) {
+        return person(PrincipalType.STAFF, token);
+    }
+
+    /** The same lookup as {@code type}: the person ({@code STAFF}) or Mingo acting for them ({@code MINGO}). */
+    Access person(PrincipalType type, TokenShape token) {
         try {
-            return resolver.resolveUser(PrincipalType.STAFF, token.tenantId(), token.userId());
+            return resolver.resolveUser(type, token.tenantId(), token.userId());
         } catch (UnknownUserException unknown) {
-            return token.ofUnknownPerson(unknown, superTenantId);
+            return token.ofUnknownPerson(unknown, superTenantId, type);
         } catch (AccessLookupException failure) {
             throw new AccessUnavailableException("Access lookup failed", failure);
         }

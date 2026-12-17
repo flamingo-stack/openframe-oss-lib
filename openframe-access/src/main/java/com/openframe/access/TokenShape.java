@@ -5,6 +5,8 @@ import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.LegacyRoles;
 import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.ActorType;
+import com.openframe.security.authentication.AuthPrincipal;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.util.StringUtils;
@@ -53,6 +55,20 @@ public final class TokenShape {
             throw new BadCredentialsException("The token is neither a person's nor a device's");
         }
         return new TokenShape(false, tenantId, userId, roles);
+    }
+
+    /**
+     * What an authenticated principal was read from: a device ({@code AGENT}, naming no person) or a person of a
+     * tenant, for a caller that holds the principal and no longer the token (a Mingo tool call). The principal was
+     * already authenticated, so nothing is refused here; a person the store cannot find is refused by the lookup.
+     */
+    public static TokenShape of(AuthPrincipal principal) {
+        List<String> roles = principal.getRoles() == null ? List.of() : principal.getRoles();
+        boolean device = principal.getActorType() == ActorType.AGENT || roles.contains(LegacyRoles.AGENT);
+        if (device) {
+            return new TokenShape(true, null, null, roles);
+        }
+        return new TokenShape(false, principal.getTenantId(), principal.getId(), roles);
     }
 
     private static boolean namesPerson(String tenantId, String userId) {
@@ -105,10 +121,25 @@ public final class TokenShape {
      * @throws UnknownUserException {@code unknown}, unless the token is a super-tenant Admin's
      */
     public Access.WithRole ofUnknownPerson(UnknownUserException unknown, String superTenantId) {
+        return ofUnknownPerson(unknown, superTenantId, PrincipalType.STAFF);
+    }
+
+    /**
+     * The same for {@code type}: the person ({@code STAFF}) or Mingo acting for them ({@code MINGO}).
+     *
+     * @throws UnknownUserException {@code unknown}, unless the token is a super-tenant Admin's
+     */
+    public Access.WithRole ofUnknownPerson(UnknownUserException unknown, String superTenantId, PrincipalType type) {
         if (isSuperTenantAdmin(superTenantId)) {
-            return Access.staff(BuiltInRole.ADMIN);
+            BuiltInRole admin = BuiltInRole.ADMIN;
+            return new Access.WithRole(type, admin.getId(), admin.getTemplateLevels(), CustomerScope.allCustomers());
         }
         throw unknown;
+    }
+
+    /** The person's legacy roles as the token named them. */
+    public List<String> roles() {
+        return roles;
     }
 
     private boolean isSuperTenantAdmin(String superTenantId) {
