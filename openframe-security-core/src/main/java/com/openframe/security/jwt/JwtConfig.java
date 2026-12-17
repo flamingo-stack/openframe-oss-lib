@@ -9,7 +9,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
@@ -51,9 +53,13 @@ public class JwtConfig {
     }
 
     private void requireConfigured(KeyConfig key, String name) {
-        if (strictSecrets && (key == null || key.getValue() == null || key.getValue().isBlank())) {
+        if (strictSecrets && isMissing(key)) {
             throw new IllegalStateException("The JWT " + name + " is not configured");
         }
+    }
+
+    private static boolean isMissing(KeyConfig key) {
+        return key == null || !StringUtils.hasText(key.getValue());
     }
 
     private <K> K refuseCompromised(K key, Predicate<K> compromised, String name) {
@@ -64,16 +70,19 @@ public class JwtConfig {
         return key;
     }
 
-    private RSAPrivateKey parsePrivateKey() throws Exception {
+    private RSAPrivateKey parsePrivateKey() {
         String privateKeyPEM = privateKey.getValue()
                 .replace("-----BEGIN PRIVATE KEY-----", "")
                 .replace("-----END PRIVATE KEY-----", "")
                 .replaceAll("\\s", "");
 
-        byte[] encoded = Base64.getDecoder().decode(privateKeyPEM);
-        KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-        PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(encoded);
-        return (RSAPrivateKey) keyFactory.generatePrivate(keySpec);
+        try {
+            byte[] encoded = Base64.getDecoder().decode(privateKeyPEM);
+            KeyFactory keyFactory = KeyFactory.getInstance("RSA");
+            return (RSAPrivateKey) keyFactory.generatePrivate(new PKCS8EncodedKeySpec(encoded));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Cannot parse the JWT private key", e);
+        }
     }
 
 }
