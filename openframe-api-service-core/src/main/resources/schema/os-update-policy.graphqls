@@ -143,6 +143,12 @@ type OsUpdateIncidentSettings {
     """Read only while createIncident is true."""
     severity: OsUpdateIncidentSeverity
     createTicket: Boolean!
+    """The TicketStatusDefinition.id of a status of the workspace whose kind is TECH_REQUIRED or CUSTOM. Null uses the
+    workspace's Tech Required status."""
+    ticketStatusId: ID
+    """The raw User.id of an active technician (admin or owner) of the workspace. Null leaves the new ticket
+    unassigned."""
+    ticketAssigneeId: ID
 }
 
 enum OsUpdateIncidentSeverity {
@@ -206,6 +212,10 @@ input OsUpdateIncidentSettingsInput {
     severity: OsUpdateIncidentSeverity
     """true only with createIncident true."""
     createTicket: Boolean! = false
+    """A status of the workspace whose kind is TECH_REQUIRED or CUSTOM."""
+    ticketStatusId: ID
+    """An active technician (admin or owner) of the workspace."""
+    ticketAssigneeId: ID
 }
 
 """The devices that would join a policy are those of `osUpdatePolicyAssignableDevices`."""
