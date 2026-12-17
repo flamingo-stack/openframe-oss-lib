@@ -63,6 +63,18 @@ class TicketServiceCreateAuditDetailsTest {
     }
 
     @Test
+    void createTicket_refusedWithARequester_auditsTheAskedPerson() {
+        // setup
+        CreateTicketInput input = CreateTicketInput.builder().title("Printer").requesterId("profile-1").build();
+
+        // execution
+        Map<String, Object> recorded = detailsOf(input, null);
+
+        // verifications
+        assertThat(recorded).containsEntry("requesterId", "profile-1");
+    }
+
+    @Test
     void createTicket_createdFromAnInsightGroup_leavesTheGroupToItsLinkEvent() {
         // setup
         CreateTicketInput input = CreateTicketInput.builder().title("Firewall off").insightGroupId(INSIGHT_GROUP_ID).build();

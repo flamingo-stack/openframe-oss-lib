@@ -83,6 +83,8 @@ import static com.openframe.data.document.audit.AuditAction.TAG_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_DELETE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_UPDATE;
+import static com.openframe.data.document.audit.AuditAction.TICKET_REQUESTER_SET;
+import static com.openframe.data.document.audit.AuditAction.TICKET_REQUESTER_UNLINK;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
@@ -119,6 +121,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.REASON;
 import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
 import static com.openframe.data.document.audit.AuditDetailKey.REOPEN_REASON;
 import static com.openframe.data.document.audit.AuditDetailKey.REPEAT;
+import static com.openframe.data.document.audit.AuditDetailKey.REQUESTER_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.SOFTWARE_ACTION;
 import static com.openframe.data.document.audit.AuditDetailKey.SOFTWARE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.START_AT;
@@ -719,6 +722,18 @@ public class ApiAudit {
                 .details(Map.of(ASSIGNEE_ID.getKey(), assigneeId))
                 .changes(Map.of(ASSIGNED_TO.getKey(), new AuditChange(assigneeBefore, saved.getAssignedTo()),
                         ASSIGNED_NAME.getKey(), new AuditChange(assigneeNameBefore, saved.getAssignedName())))
+                .build());
+    }
+
+    public void recordTicketRequesterChange(String ticketId, String requesterIdBefore, String requesterId) {
+        if (Objects.equals(requesterIdBefore, requesterId)) {
+            return;
+        }
+        auditRecorder.record(AuditEntry.builder()
+                .action(requesterId == null ? TICKET_REQUESTER_UNLINK : TICKET_REQUESTER_SET)
+                .outcome(AuditOutcome.SUCCESS)
+                .targetId(ticketId)
+                .changes(Map.of(REQUESTER_ID.getKey(), new AuditChange(requesterIdBefore, requesterId)))
                 .build());
     }
 

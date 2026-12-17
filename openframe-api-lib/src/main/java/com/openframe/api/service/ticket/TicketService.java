@@ -15,6 +15,7 @@ import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
+import com.openframe.api.exception.ticket.TicketRequesterRefusedException;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
@@ -30,6 +31,7 @@ import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
+import com.openframe.data.document.ticket.RequesterPerson;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
@@ -69,6 +71,7 @@ import static com.openframe.data.document.audit.AuditAction.TICKET_ASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_DEVICE_UNLINK;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ORGANIZATION_UNLINK;
+import static com.openframe.data.document.audit.AuditAction.TICKET_REQUESTER_UNLINK;
 import static com.openframe.data.document.audit.AuditAction.TICKET_UNASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_UPDATE;
 import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
@@ -81,11 +84,13 @@ import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_GROUP_IDS
 import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REQUESTER_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TITLE;
 import static com.openframe.data.document.audit.AuditDetailKey.VIA;
+import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -117,6 +122,7 @@ public class TicketService {
     private final ClientOwnerScopeResolver clientOwnerScopeResolver;
     private final List<TicketEventListener> listeners;
     private final ApiAudit apiAudit;
+    private final TicketRequesters ticketRequesters;
 
     public CountedGenericQueryResult<Ticket> getTickets(AuthPrincipal principal,
                                                         TicketFilterInput filter,
@@ -155,6 +161,7 @@ public class TicketService {
                                                            String search,
                                                            SortInput sort,
                                                            PageCursorIssuer cursors) {
+        refuseRequesterFilterOfDevice(principal, filter);
         ClientOwnerScope ownerScope = clientOwnerScopeResolver.isOwnerScoped(principal)
                 ? clientOwnerScopeResolver.scopeOf(principal)
                 : null;
@@ -237,11 +244,15 @@ public class TicketService {
                     @AuditDetail(key = ARTICLE_IDS,
                             value = "#input.assignedKnowledgeArticleIds", onlyWhenNoResult = true),
                     @AuditDetail(key = INSIGHT_IDS, value = "{#input.insightId}", onlyWhenNoResult = true),
-                    @AuditDetail(key = INSIGHT_GROUP_IDS, value = "{#input.insightGroupId}", onlyWhenNoResult = true)})
+                    @AuditDetail(key = INSIGHT_GROUP_IDS, value = "{#input.insightGroupId}", onlyWhenNoResult = true),
+                    @AuditDetail(key = REQUESTER_ID, value = "#input.requesterId", onlyWhenNoResult = true)})
     public Ticket createTicket(AuthPrincipal principal, CreateTicketInput input) {
         log.info("Creating ticket by {} {}", principal.getActorType(), principal.getDisplayName());
 
         boolean isAgentCreated = isAgent(principal);
+        if (isAgentCreated && input.getRequesterId() != null) {
+            throw TicketRequesterRefusedException.forbidden();
+        }
 
         Ticket ticket = Ticket.builder()
                 .ticketNumber(ticketNumberService.getNextTicketNumber())
@@ -322,6 +333,7 @@ public class TicketService {
         activeAssignee(assigneeId).ifPresent(user -> setAssignee(ticket, user));
         activeOrganization(organizationId).ifPresent(organization -> setOrganization(ticket, organization));
         existingDevice(deviceId).ifPresent(device -> setDevice(ticket, device));
+        ticketRequesters.fillFromEmail(ticket);
 
         Ticket savedTicket = saveAtTopOfStatusColumn(ticket);
         log.info("Created {} ticket #{} with ID: {}", savedTicket.getCreationSource(), savedTicket.getTicketNumber(),
@@ -405,9 +417,12 @@ public class TicketService {
         if (input.getDescription() != null) {
             ticket.setDescription(input.getDescription());
         }
+        String organizationIdBefore = ticket.getOrganizationId();
+        String requesterIdBefore = requesterIdOf(ticket);
         if (input.getDeviceId() != null || input.getOrganizationId() != null) {
             populateDeviceAndOrganization(ticket, input.getDeviceId(), input.getOrganizationId());
         }
+        ticketRequesters.apply(ticket, input.getRequesterId(), organizationIdBefore);
         String assigneeBefore = ticket.getAssignedTo();
         String assigneeNameBefore = ticket.getAssignedName();
         if (input.getAssigneeId() != null) {
@@ -417,6 +432,8 @@ public class TicketService {
         Ticket savedTicket = ticketRepository.save(ticket);
         apiAudit.recordTicketAssigneeChange(ticketId, input.getAssigneeId(), assigneeBefore, assigneeNameBefore,
                 savedTicket);
+
+        apiAudit.recordTicketRequesterChange(savedTicket.getId(), requesterIdBefore, requesterIdOf(savedTicket));
 
         ticketTagService.syncTagAssignments(savedTicket.getId(), input.getTagIds());
 
@@ -531,6 +548,19 @@ public class TicketService {
     }
 
     @Transactional
+    @Audited(action = TICKET_REQUESTER_UNLINK, targetId = "#ticketId")
+    public Ticket unlinkRequesterFromTicket(AuthPrincipal principal, @NotBlank String ticketId) {
+        validateAdminAccess(principal);
+        log.info("Unlinking requester from ticket {} by: {}", ticketId, principal.getDisplayName());
+
+        Ticket ticket = getById(ticketId);
+        boolean hasRequester = ticket.getRequesterPerson() != null;
+        ticketRequesters.clear(ticket);
+
+        return hasRequester ? ticketRepository.save(ticket) : ticket;
+    }
+
+    @Transactional
     public Ticket reorderTicket(AuthPrincipal principal, ReorderTicketInput input) {
         validateAdminAccess(principal);
         return ticketLifecycleService.reorderTicket(principal, input);
@@ -582,6 +612,9 @@ public class TicketService {
         }
         Optional.ofNullable(organizationId).ifPresent(this::requireOrganization);
         Optional.ofNullable(input.getAssigneeId()).ifPresent(this::requireAssignee);
+        if (input.getRequesterId() != null) {
+            ticketRequesters.requireAllowed(input.getRequesterId(), organizationId);
+        }
     }
 
     // ---------- internals ----------
@@ -704,6 +737,18 @@ public class TicketService {
         if (input.getAssigneeId() != null) {
             populateAssignee(ticket, input.getAssigneeId());
         }
+        ticketRequesters.apply(ticket, input.getRequesterId(), null);
+    }
+
+    private static void refuseRequesterFilterOfDevice(AuthPrincipal principal, TicketFilterInput filter) {
+        if (isAgent(principal) && filter != null && !isEmpty(filter.getRequesterIds())) {
+            throw TicketRequesterRefusedException.forbidden();
+        }
+    }
+
+    private static String requesterIdOf(Ticket ticket) {
+        RequesterPerson requester = ticket.getRequesterPerson();
+        return requester == null ? null : requester.getProfileId();
     }
 
     private void populateDeviceAndOrganization(Ticket ticket, String deviceId, String organizationId) {

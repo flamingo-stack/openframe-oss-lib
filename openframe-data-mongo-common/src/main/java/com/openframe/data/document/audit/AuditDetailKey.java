@@ -209,6 +209,7 @@ public enum AuditDetailKey {
     REPLACEMENT_STATUS_ID("replacementStatusId"),
     REQUEST("request"),
     REQUESTED_BY("requestedBy"),
+    REQUESTER_ID("requesterId"),
     REQUEST_ID("requestId"),
     RESET("reset"),
     RESTAMPED("restamped"),

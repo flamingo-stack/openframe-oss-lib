@@ -12,6 +12,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,6 +55,7 @@ class AgentUninstallServiceTest {
     @Mock private DeletedMachineCleanup deletedMachineCleanup;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private AgentAudit agentAudit;
+    @Mock private DeliveryTracker deliveryTracker;
 
     @InjectMocks private AgentUninstallService service;
 
@@ -124,6 +126,7 @@ class AgentUninstallServiceTest {
         order.verify(deletedMachineCleanup).markDeleted(machine);
         order.verify(toolConnectionService).disconnectAll(MACHINE);
         order.verify(installedAgentService).disconnectAll(MACHINE);
+        verify(deliveryTracker).cancelAllOf(MACHINE, "the device is gone");
         verify(machineRepository, never()).save(any());
         ArgumentCaptor<DeviceUninstalledEvent> event = ArgumentCaptor.forClass(DeviceUninstalledEvent.class);
         verify(eventPublisher).publishEvent(event.capture());

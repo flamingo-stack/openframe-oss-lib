@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -40,7 +41,7 @@ struct ReportTiming {
     unread_retry: Duration,
     /// So many of them in a row are not reported: a busy Windows Update does not answer for a while,
     /// and the report of a device that cannot be read takes its updates off the backend. Those
-    /// during the agent's own install are not counted.
+    /// during the agent's own install are not counted and always held back.
     unread_reads: u32,
     read_limit: Duration,
     /// A read that has Windows look for updates first.
@@ -116,7 +117,8 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     let mut logged_history = None;
     let mut unsettled = false;
     let mut unread_reads = 0;
-    let mut withheld_since = None;
+    let mut silent_since = None;
+    let mut defender_asked_at: Option<Instant> = None;
     let mut delay = timing.first;
 
     loop {
@@ -154,22 +156,24 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         }
 
         if update_service_silent(&inventory, &manageability) {
-            if !installing() {
+            if silent_since.is_none() {
+                info!("Windows Update does not answer now: the report waits, the last one stands");
+                silent_since = Some(Instant::now());
+            }
+            let own_install = installing();
+            if !own_install {
                 unread_reads += 1;
             }
-            if unread_reads <= timing.unread_reads {
-                if withheld_since.is_none() {
-                    info!(
-                        "Windows Update does not answer now: the report waits, the last one stands"
-                    );
-                    withheld_since = Some(Instant::now());
+            if own_install || unread_reads <= timing.unread_reads {
+                if defender_asked_at.is_none_or(|at| at.elapsed() >= timing.interval) {
+                    defender_asked_at = Some(Instant::now());
+                    refresh_defender(
+                        &inventory,
+                        &refresh_defender_definitions,
+                        &mut defender_backoff,
+                    )
+                    .await;
                 }
-                refresh_defender(
-                    &inventory,
-                    &refresh_defender_definitions,
-                    &mut defender_backoff,
-                )
-                .await;
                 delay = timing.unread_retry;
                 continue;
             }
@@ -180,17 +184,17 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 );
             }
         } else {
-            if let Some(since) = withheld_since {
-                info!(
-                    reads = unread_reads,
-                    waited = ?since.elapsed(),
-                    "Windows Update answers again"
-                );
-            }
             unread_reads = 0;
+            if !inventory.unread().iter().any(|error| error.unanswered()) {
+                if let Some(since) = silent_since.take() {
+                    info!(
+                        waited = ?since.elapsed(),
+                        "Windows Update answers again"
+                    );
+                }
+                scan_asked = false;
+            }
         }
-        withheld_since = None;
-        scan_asked = false;
 
         if let Ok(history) = &inventory.history {
             let (complete, unreadable) = (history.complete, history.unreadable_entries);
@@ -250,6 +254,9 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                         if reasons.contains(&NotManageableReason::Unreadable)
                 );
                 delay = next_delay(&timing, &mut unsettled, !unreadable);
+                if scan_asked {
+                    delay = delay.min(timing.retry);
+                }
             }
             Err(e) => {
                 let log = backoff.should_log();
@@ -334,15 +341,27 @@ fn scanned(
 }
 
 /// `read`, after who manages the device is settled: a pause is lifted before Microsoft is asked, so
-/// one search is enough. Read again when that changed what Windows offers.
+/// one search is enough. Read again when that changed what Windows offers. A device read whole as
+/// ours keeps counting as ours while only Windows Update is silent: something may have removed the
+/// agent's hold on the automatic updates, and Windows installs by itself until it is set again.
 fn settled(
     patching: bool,
     read: impl Fn(Source) -> Option<OsUpdates> + Clone,
     settle: impl Fn(bool, &Manageability) -> bool + Clone,
 ) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
+    let read_manageable = Arc::new(AtomicBool::new(false));
     move |from| {
         let found = read(Source::Cache)?;
-        let changed = settle(patching, &found.1);
+        let silent = update_service_silent(&found.0, &found.1);
+        if !silent {
+            read_manageable.store(found.1 == Manageability::Manageable, Ordering::Relaxed);
+        }
+        let manageability = if silent && read_manageable.load(Ordering::Relaxed) {
+            &Manageability::Manageable
+        } else {
+            &found.1
+        };
+        let changed = settle(patching, manageability);
         let search = from == Source::Online && found.1 == Manageability::Manageable;
         if changed || search {
             return read(from);

@@ -84,10 +84,7 @@ const PATH_SKELETON_WIDTHS = ['w-3/5', 'w-2/5', 'w-1/2', 'w-1/3'] as const;
  *   paths={windowsPaths}
  *   title="Antivirus Exclusions"
  *   description="Add these folders to your antivirus exclusions list"
- *   onCopyPath={(path) => {
- *     navigator.clipboard.writeText(path)
- *     toast({ title: 'Copied', description: 'Path copied to clipboard' })
- *   }}
+ *   onCopyPath={(path) => copy(path, { successDescription: 'Path copied to clipboard' })} // const { copy } = useCopyToClipboard()
  * />
  * ```
  */

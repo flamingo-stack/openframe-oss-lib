@@ -8,11 +8,14 @@ import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import org.dataloader.DataLoader;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.util.concurrent.CompletableFuture;
 
 /** Resolves the recorded actor for MDM history fields, if a user is available. */
+@ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsComponent
 public class MdmUserDataFetcher {
 

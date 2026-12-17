@@ -285,6 +285,7 @@ fn finished(entry: &windows::HistoryEntry) -> Option<HistoryEntry> {
         operation: entry.operation?,
         result_code: entry.result?,
         hresult: entry.hresult,
+        os_install: windows::is_os_install(entry),
     })
 }
 

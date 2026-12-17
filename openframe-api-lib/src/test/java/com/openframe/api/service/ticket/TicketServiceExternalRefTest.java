@@ -63,6 +63,8 @@ class TicketServiceExternalRefTest {
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
     @Mock private ApiAudit apiAudit;
+    @Mock private TicketRequesters ticketRequesters;
+    @Mock private TicketRequesterReader ticketRequesterReader;
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
 
@@ -71,9 +73,9 @@ class TicketServiceExternalRefTest {
     @BeforeEach
     void setUp() {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                new TicketQueryFilterMapper(ticketStalenessResolver), machineRepository,
+                new TicketQueryFilterMapper(ticketStalenessResolver, ticketRequesterReader), machineRepository,
                 organizationRepository, userRepository, assignmentService, ticketLifecycleService,
-                ticketResolverStamp, clientOwnerScopeResolver, List.of(), apiAudit);
+                ticketResolverStamp, clientOwnerScopeResolver, List.of(), apiAudit, ticketRequesters);
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
         when(ticketRepository.findByExternalRefSystemAndExternalRefExternalId(any(), any())).thenReturn(Optional.empty());

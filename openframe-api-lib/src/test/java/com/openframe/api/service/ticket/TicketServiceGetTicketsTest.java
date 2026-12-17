@@ -75,6 +75,8 @@ class TicketServiceGetTicketsTest {
     @Mock private TicketLifecycleService ticketLifecycleService;
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
+    @Mock private TicketRequesters ticketRequesters;
+    @Mock private TicketRequesterReader ticketRequesterReader;
 
     private final Query query = new Query();
 
@@ -82,10 +84,11 @@ class TicketServiceGetTicketsTest {
 
     @BeforeEach
     void setUp() {
-        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver);
+        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver, ticketRequesterReader);
         ticketService = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
-                ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), mock(ApiAudit.class));
+                ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), mock(ApiAudit.class),
+                ticketRequesters);
     }
 
     @ParameterizedTest

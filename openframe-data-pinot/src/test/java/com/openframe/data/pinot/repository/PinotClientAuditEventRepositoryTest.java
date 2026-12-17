@@ -50,6 +50,30 @@ class PinotClientAuditEventRepositoryTest {
     }
 
     @Test
+    void findEvents_detailsAsked_selectsThemBesideTheListColumns() {
+        // setup
+        AuditEventQueryFilter withDetails = filter().withDetails(true).build();
+
+        // execution
+        findEvents(withDetails);
+
+        // verifications
+        assertThat(executedQuery()).containsPattern("SELECT .*targetName.*details.* FROM");
+    }
+
+    @Test
+    void findEvents_detailsNotAsked_leavesThemOut() {
+        // setup
+        AuditEventQueryFilter plain = filter().build();
+
+        // execution
+        findEvents(plain);
+
+        // verifications
+        assertThat(executedQuery()).doesNotContain("details");
+    }
+
+    @Test
     void findEvent_internalActionsId_isNotFoundByItsId() {
         answer();
 

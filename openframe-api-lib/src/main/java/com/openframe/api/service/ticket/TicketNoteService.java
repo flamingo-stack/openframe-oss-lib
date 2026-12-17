@@ -35,6 +35,7 @@ public class TicketNoteService {
 
     private final TicketNoteRepository noteRepository;
     private final TicketRepository ticketRepository;
+    private final TicketActivityService ticketActivityService;
     private final ApiAudit apiAudit;
 
     @Transactional
@@ -49,7 +50,9 @@ public class TicketNoteService {
                 .content(content)
                 .authorId(principal.getId())
                 .build();
-        return noteRepository.save(note);
+        TicketNote saved = noteRepository.save(note);
+        ticketActivityService.recordActivity(ticketId);
+        return saved;
     }
 
     @Transactional
@@ -67,8 +70,13 @@ public class TicketNoteService {
     private TicketNote update(AuthPrincipal principal, TicketNote note, String content) {
         validateAdminAccess(principal);
         requireAuthor(note, principal, "Only the author can update this note");
+        boolean changed = !content.equals(note.getContent());
         note.setContent(content);
-        return noteRepository.save(note);
+        TicketNote saved = noteRepository.save(note);
+        if (changed) {
+            ticketActivityService.recordActivity(note.getTicketId());
+        }
+        return saved;
     }
 
     @Transactional
@@ -83,6 +91,7 @@ public class TicketNoteService {
         validateAdminAccess(principal);
         requireAuthor(note, principal, "Only the author can delete this note");
         noteRepository.delete(note);
+        ticketActivityService.recordActivity(note.getTicketId());
     }
 
     private static void requireAuthor(TicketNote note, AuthPrincipal principal, String message) {

@@ -52,6 +52,7 @@ import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -265,7 +266,7 @@ class MachineFieldLevelWritesIT {
                     mock(OsUpdateOnDeviceRepository.class));
             return new AgentUninstallService(knownClient(false), mock(ClientSecretValidator.class), machines,
                     mock(ToolConnectionService.class), mock(InstalledAgentService.class),
-                    cleanup, mock(ApplicationEventPublisher.class), agentAudit());
+                    cleanup, mock(ApplicationEventPublisher.class), agentAudit(), mock(DeliveryTracker.class));
         }
 
         private static AgentRegistrationService registrationService(MachineRepository machines) {

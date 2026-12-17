@@ -11,6 +11,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
+import com.openframe.delivery.track.DeliveryTracker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,6 +26,10 @@ import java.util.Optional;
 @Slf4j
 public class AgentUninstallService {
 
+    // WARNING: a command held for the device (a restart at the policy deadline) would reach it if the agent registers
+    // again under the same machine id.
+    private static final String DEVICE_GONE = "the device is gone";
+
     private final OAuthClientRepository oauthClientRepository;
     private final ClientSecretValidator clientSecretValidator;
     private final MachineRepository machineRepository;
@@ -33,6 +38,7 @@ public class AgentUninstallService {
     private final DeletedMachineCleanup deletedMachineCleanup;
     private final ApplicationEventPublisher eventPublisher;
     private final AgentAudit agentAudit;
+    private final DeliveryTracker deliveryTracker;
 
     public void uninstall(String machineId, String clientSecret) {
         Optional<OAuthClient> client = oauthClientRepository.findByMachineId(machineId);
@@ -79,6 +85,7 @@ public class AgentUninstallService {
         String machineId = machine.getMachineId();
         toolConnectionService.disconnectAll(machineId);
         installedAgentService.disconnectAll(machineId);
+        deliveryTracker.cancelAllOf(machineId, DEVICE_GONE);
         agentAudit.recordScheduleRemovals(deleted);
 
         eventPublisher.publishEvent(new DeviceUninstalledEvent(this, machine));

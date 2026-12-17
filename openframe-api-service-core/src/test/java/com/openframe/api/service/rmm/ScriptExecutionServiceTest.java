@@ -22,8 +22,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 
@@ -33,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,6 +56,9 @@ class ScriptExecutionServiceTest {
     private TenantIdProvider tenantIdProvider;
     @Mock
     private TestRunPolicy testRunPolicy;
+
+    @Captor
+    private ArgumentCaptor<ScriptExecutionQueryFilter> queryFilterCaptor;
 
     private ScriptExecutionService service;
 
@@ -290,6 +296,27 @@ class ScriptExecutionServiceTest {
         ArgumentCaptor<ScriptExecutionQueryFilter> countFilter = ArgumentCaptor.forClass(ScriptExecutionQueryFilter.class);
         verify(scriptExecutionRepository).count(eq(TENANT_ID), eq(ExecutionOwnerScope.forScript(SCRIPT_ID)), countFilter.capture(), any());
         assertThat(countFilter.getValue().getMachineIds()).containsExactly("m-1", "m-2");
+    }
+
+    @Test
+    void list_executionIdsFilter_forwardedToPageAndCount() {
+        // setup
+        ScriptExecutionFilterInput filter = ScriptExecutionFilterInput.builder()
+                .executionIds(List.of("run-a", "run-b"))
+                .build();
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(10).build();
+        ExecutionOwnerScope owner = ExecutionOwnerScope.forSchedule("schedule-1");
+
+        // execution
+        service.list(owner, filter, null, null, pagination);
+
+        // verifications
+        verify(scriptExecutionRepository).findPage(eq(TENANT_ID), eq(owner), queryFilterCaptor.capture(), isNull(),
+                eq(Sort.Direction.DESC), isNull(), eq(false), eq(11), isNull());
+        verify(scriptExecutionRepository).count(eq(TENANT_ID), eq(owner), queryFilterCaptor.capture(), isNull());
+        assertThat(queryFilterCaptor.getAllValues())
+                .extracting(ScriptExecutionQueryFilter::getExecutionIds)
+                .containsOnly(List.of("run-a", "run-b"));
     }
 
     @Test
