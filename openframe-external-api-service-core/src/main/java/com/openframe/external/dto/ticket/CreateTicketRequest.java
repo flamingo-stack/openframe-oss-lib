@@ -43,8 +43,8 @@ public record CreateTicketRequest(
         @Schema(description = "PSA reference to keep on the ticket. A reference already on another ticket is rejected with 409.")
         TicketExternalRefRequest externalRef,
 
-        // 1-200 characters once trimmed, line breaks allowed.
-        @Pattern(regexp = "(?s)\\s*\\S(.{0,198}\\S)?\\s*", message = "must be 1-200 characters, not counting leading and trailing spaces")
+        // 1-200 characters once stripped the way the key is stored (String.strip), line breaks allowed.
+        @Pattern(regexp = "(?s)\\p{javaWhitespace}*\\P{javaWhitespace}(.{0,198}\\P{javaWhitespace})?\\p{javaWhitespace}*", message = "must be 1-200 characters, not counting leading and trailing spaces")
         @Schema(description = "Dedup key of an alert from another tool, 1-200 characters, unique per tenant. While a " +
                 "ticket with this key is open, a repeat adds to it instead of opening a new ticket: the repeat counter " +
                 "grows, a note records the alert when its title or description changed, the rest of the request is " +

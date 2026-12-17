@@ -61,16 +61,20 @@ public class TicketDedupService {
         return new TicketCreation(ticket, false);
     }
 
-    // The digest is claimed before the note, so of two repeats with the same new text only one adds it.
     private void noteIfChanged(AuthPrincipal principal, Ticket ticket, CreateTicketInput input) {
         String digest = TicketRepeatDigest.of(input.getTitle(), input.getDescription());
-        String previousDigest = ticket.getLastRepeatDigest();
-        if (digest.equals(previousDigest)
-                || !ticketRepository.updateLastRepeatDigest(ticket.getId(), previousDigest, digest)) {
+        if (!claimNewDigest(ticket, digest)) {
             return;
         }
         String content = noteContent(input);
         ticketNoteService.addNote(principal, ticket.getId(), content);
+    }
+
+    // Of two repeats with the same new text only one claims the digest, so only one adds the note.
+    private boolean claimNewDigest(Ticket ticket, String digest) {
+        String previousDigest = ticket.getLastRepeatDigest();
+        return !digest.equals(previousDigest)
+                && ticketRepository.updateLastRepeatDigest(ticket.getId(), previousDigest, digest);
     }
 
     private static String noteContent(CreateTicketInput input) {
