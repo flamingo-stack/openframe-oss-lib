@@ -16,7 +16,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Properties;
 import java.util.function.Function;
@@ -29,58 +28,44 @@ import java.util.function.Supplier;
 public class PinotBrokerConfiguration implements DisposableBean {
 
     private static final String BROKER_LIST_PROPERTY = "brokerList";
-    static final Duration STARTUP_TOKEN_TIMEOUT = Duration.ofSeconds(15);
 
-    // Seams for tests.
-    Duration startupTokenTimeout = STARTUP_TOKEN_TIMEOUT;
+    // Tests replace it: the real one needs a metadata server.
     Function<String, OAuth2Credentials> brokerCredentials = PinotBrokerConfiguration::brokerIdTokenCredentials;
 
     PinotBrokerToken brokerToken;
-    private Connection builtBrokerConnection;
-    private boolean destroyed;
 
-    // Spring calls this once. A direct second call gets the same connection: a new one would need a new token,
-    // and stopping the earlier token's refresh would break the earlier connection.
     @Bean
-    public synchronized Connection pinotBrokerConnection(PinotProperties pinotProperties) {
-        if (destroyed) {
-            throw new IllegalStateException("The Pinot configuration has been destroyed");
-        }
-        if (builtBrokerConnection != null) {
-            return builtBrokerConnection;
-        }
+    public Connection pinotBrokerConnection(PinotProperties pinotProperties) {
         String brokerUrl = pinotProperties.getBroker().getUrl();
         Assert.hasText(brokerUrl, "pinot.broker.url must be configured");
         // Unset: no Authorization header, the connection is built as before.
-        String brokerAuthAudience = pinotProperties.getBroker().getAuth().getAudience();
-        if (!StringUtils.hasText(brokerAuthAudience)) {
+        PinotProperties.Auth auth = pinotProperties.getBroker().getAuth();
+        if (!StringUtils.hasText(auth.getAudience())) {
             log.info("Pinot broker authentication is off: pinot.broker.auth.audience is not set, queries carry no token");
-            builtBrokerConnection = brokerConnection(brokerUrl, null);
-            return builtBrokerConnection;
+            return brokerConnection(brokerUrl, null);
         }
         // Trimmed: a stray space would mint a token for an audience the broker does not accept.
-        String audience = brokerAuthAudience.trim();
+        String audience = auth.getAudience().trim();
         PinotBrokerToken token = new PinotBrokerToken(() -> brokerCredentials.apply(audience));
         // Fails startup when no token can be had, so a wrong setup shows at deploy and not as failing queries later.
-        token.start(startupTokenTimeout);
+        token.start(auth.getStartupTimeout());
         brokerToken = token;
         try {
-            builtBrokerConnection = brokerConnection(brokerUrl, token::authorization);
+            Connection connection = brokerConnection(brokerUrl, token::authorization);
+            log.info("Pinot broker authentication is on: queries carry a token for audience {}", audience);
+            return connection;
         } catch (RuntimeException e) {
             // No connection to use the token: stop its refresher, or a retry would leave it running.
             token.close();
             throw e;
         }
-        log.info("Pinot broker authentication is on: queries carry a token for audience {}", audience);
-        return builtBrokerConnection;
     }
 
+    // Stops the token's refresh thread with the context.
     @Override
-    public synchronized void destroy() {
-        destroyed = true;
+    public void destroy() {
         if (brokerToken != null) {
             brokerToken.close();
-            brokerToken = null;
         }
     }
 

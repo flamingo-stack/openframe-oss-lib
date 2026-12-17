@@ -32,8 +32,8 @@ pinot:
 When `pinot.broker.auth.audience` is set, every broker request carries `Authorization: Bearer <token>`, a Google ID token
 for the pod's Workload Identity service account with that audience, fetched from the metadata server.
 
-- At startup the service fetches the first token, retrying for up to 15 seconds, and fails to start if no usable one
-  can be had, so a wrong setup shows at deploy.
+- At startup the service fetches the first token, retrying for up to 15 seconds (`pinot.broker.auth.startup-timeout`), and
+  fails to start if no usable one can be had, so a wrong setup shows at deploy.
 - One background thread makes every token fetch. It looks at the clock at least once a minute, so a clock step or
   a suspended node cannot make it miss an expiry, and replaces the token from 5 minutes before it expires, so queries
   read the cached token and never wait for the metadata server. If a refresh fails, the current token stays in use.

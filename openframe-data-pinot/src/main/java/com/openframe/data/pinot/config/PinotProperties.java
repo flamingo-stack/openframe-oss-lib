@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.time.Duration;
+
 /** Binds the Pinot addresses used by applications and audit readers. */
 @Getter
 @RequiredArgsConstructor
@@ -28,10 +30,16 @@ public class PinotProperties {
 
     /** Broker authentication: without an audience no token is sent. */
     @Getter
-    @RequiredArgsConstructor
     public static class Auth {
 
         private final String audience;
+        /** How long startup waits for the first token before it fails. */
+        private final Duration startupTimeout;
+
+        public Auth(String audience, @DefaultValue("15s") Duration startupTimeout) {
+            this.audience = audience;
+            this.startupTimeout = startupTimeout;
+        }
     }
 
     @Getter

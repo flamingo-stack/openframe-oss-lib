@@ -14,9 +14,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.io.IOException;
@@ -30,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -156,21 +160,6 @@ class PinotBrokerConfigurationTest {
     }
 
     @Test
-    void pinotBrokerConnection_calledAgain_returnsTheSameConnectionAndKeepsItsToken() {
-        CountingMetadataServer metadataServer = new CountingMetadataServer();
-        config.brokerCredentials = audience -> metadataServer.credentials();
-
-        Connection first = ownTransport(config.pinotBrokerConnection(properties("pinot-dev")));
-        PinotBrokerToken token = config.brokerToken;
-        Connection second = config.pinotBrokerConnection(properties("pinot-dev"));
-
-        assertThat(second).isSameAs(first);
-        assertThat(config.brokerToken).isSameAs(token);
-        assertThat(token.isClosed()).isFalse();
-        assertThat(metadataServer.fetches).hasValue(1);
-    }
-
-    @Test
     void destroy_stopsTheTokenRefresher() {
         config.brokerCredentials = audience -> new CountingMetadataServer().credentials();
         ownTransport(config.pinotBrokerConnection(properties("pinot-dev")));
@@ -196,18 +185,7 @@ class PinotBrokerConfigurationTest {
     }
 
     @Test
-    void pinotBrokerConnection_afterDestroy_throwsInsteadOfReturningAConnectionWithoutARefresher() {
-        config.brokerCredentials = audience -> new CountingMetadataServer().credentials();
-        ownTransport(config.pinotBrokerConnection(properties("pinot-dev")));
-
-        config.destroy();
-
-        assertThatThrownBy(() -> config.pinotBrokerConnection(properties("pinot-dev"))).isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
     void pinotBrokerConnection_audienceSetButNoToken_failsStartupAndSendsNothing() {
-        config.startupTokenTimeout = Duration.ofSeconds(1);
         config.brokerCredentials = audience -> new OAuth2Credentials() {
             @Override
             public AccessToken refreshAccessToken() throws IOException {
@@ -215,7 +193,7 @@ class PinotBrokerConfigurationTest {
             }
         };
 
-        assertThatThrownBy(() -> config.pinotBrokerConnection(properties("pinot-dev")))
+        assertThatThrownBy(() -> config.pinotBrokerConnection(properties("pinot-dev", Duration.ofSeconds(1))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("pinot.broker.auth.audience")
                 .hasRootCauseMessage("metadata server unreachable");
@@ -267,6 +245,15 @@ class PinotBrokerConfigurationTest {
                         "pinot.tables.audit-events.name=audit_events");
     }
 
+    @ParameterizedTest
+    @CsvSource({"pinot.broker.url, broker:8099, 15", "pinot.broker.auth.startup-timeout, 40s, 40"})
+    void startupTimeout_isFifteenSecondsUnlessSet(String property, String value, long seconds) {
+        PinotProperties bound = new Binder(new MapConfigurationPropertySource(Map.of(property, value)))
+                .bind("pinot", PinotProperties.class).get();
+
+        assertThat(bound.getBroker().getAuth().getStartupTimeout()).hasSeconds(seconds);
+    }
+
     @Test
     void brokerIdTokenCredentials_buildsIdTokenCredentialsWithoutCallingOut() {
         assertThat(PinotBrokerConfiguration.brokerIdTokenCredentials("pinot-dev")).isInstanceOf(IdTokenCredentials.class);
@@ -281,7 +268,7 @@ class PinotBrokerConfigurationTest {
         assertThat(headers.size()).isEqualTo(1);
         assertThat(headers.toString()).doesNotContain("token-");
         assertThat(asked).hasValue(0);
-        assertThat(headers).containsExactly(java.util.Map.entry("Authorization", "Bearer token-1"));
+        assertThat(headers).containsExactly(Map.entry("Authorization", "Bearer token-1"));
     }
 
     private Connection ownTransport(Connection connection) {
@@ -290,7 +277,11 @@ class PinotBrokerConfigurationTest {
     }
 
     private PinotProperties properties(String audience) {
-        return new PinotProperties(new PinotProperties.Broker(brokerUrl, new PinotProperties.Auth(audience)), null);
+        return properties(audience, Duration.ofSeconds(15));
+    }
+
+    private PinotProperties properties(String audience, Duration startupTimeout) {
+        return new PinotProperties(new PinotProperties.Broker(brokerUrl, new PinotProperties.Auth(audience, startupTimeout)), null);
     }
 
     /** Stands in for the metadata server: the configuration gets its credentials before it builds the connection. */
