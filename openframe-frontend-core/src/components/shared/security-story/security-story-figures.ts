@@ -43,12 +43,29 @@ export function securityStoryFacts(
   ].filter((fact): fact is string => !!fact);
 }
 
-/** A tile's value is a figure when it starts with a number or a currency sign ("$142,000", "241 days", "30%"). */
-const FIGURE_START = /^[\d$€£¥]/;
+/** One part of a figure as it is drawn: a number ("$141K", "241", "30%") or the words around it ("days", "to"). */
+export interface FigurePart {
+  text: string;
+  number: boolean;
+}
 
-/** Whether a figure's value is a number a tile sets in figure type (else it is a phrase, set as the tile's sentence). */
-export function isFigureValue(value: string): boolean {
-  return FIGURE_START.test(value.trim());
+/** A number as a figure states it: an optional sign or currency, digits, and a scale or a percent after them. */
+const FIGURE_NUMBER = /^[~<>≈+\-−]?[$€£¥]?\d[\d.,]*[KMBT%+]?$/i;
+
+/**
+ * A figure split into its numbers and the words around them ("30 to 60 days" → 30 · to · 60 · days), so every number is
+ * drawn at one size on every card and the words at a smaller one. A value with no number ("Every US state") is one part
+ * of words. Neighbouring words stay one part, with their spaces.
+ */
+export function splitFigure(value: string): FigurePart[] {
+  const parts: FigurePart[] = [];
+  for (const token of value.trim().split(/\s+/).filter(Boolean)) {
+    const number = FIGURE_NUMBER.test(token);
+    const last = parts[parts.length - 1];
+    if (last && !last.number && !number) last.text += ` ${token}`;
+    else parts.push({ text: token, number });
+  }
+  return parts;
 }
 
 /** A day count under this is drawn as its number alone (it would round to a month). */

@@ -69,6 +69,7 @@ class OsUpdateParserTest {
         windowsUpdate.setIsDownloaded(true);
         windowsUpdate.setRebootBehavior("ALWAYS");
         windowsUpdate.setBrowseOnly(false);
+        windowsUpdate.setCanRequestUserInput(true);
         OsUpdate expected = OsUpdate.builder()
                 .tenantId(TENANT_ID)
                 .platform(OsPlatform.WINDOWS)
@@ -84,6 +85,7 @@ class OsUpdateParserTest {
                 .sizeBytes(764317696L)
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
+                .canRequestUserInput(true)
                 .firstSeenAt(RECEIVED_AT)
                 .build();
 
