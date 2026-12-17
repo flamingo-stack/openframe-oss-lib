@@ -48,7 +48,7 @@ public class JwtConfig {
         return refuseCompromised(key, CompromisedJwtKey::is, PUBLIC_KEY);
     }
 
-    public RSAPrivateKey loadPrivateKey() throws Exception {
+    public RSAPrivateKey loadPrivateKey() {
         requireConfigured(privateKey, PRIVATE_KEY);
         RSAPrivateKey key = parsePrivateKey();
         return refuseCompromised(key, CompromisedJwtKey::is, PRIVATE_KEY);
