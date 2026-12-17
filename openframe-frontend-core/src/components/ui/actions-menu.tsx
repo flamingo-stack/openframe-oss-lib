@@ -10,6 +10,7 @@ import { useMdUp } from '../../hooks/ui/use-media-query';
 import { useViewportCollisionPadding, withViewportPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
 import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
+import { tabOutTarget } from '../../utils/tab-out';
 import { CheckFillIcon, Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
 import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
@@ -1002,6 +1003,7 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
   // dialog's listener runs first, on the document, and closes the chat's panel with the menu inside it. So the menu hears
   // the key first, before the document does.
   const closedByEscape = React.useRef(false);
+  const closedByTab = React.useRef<{ target: HTMLElement | null } | null>(null);
   const openSubmenus = React.useMemo(() => new Map<string, OpenSubmenu>(), []);
   React.useEffect(() => {
     if (!open || loading) return undefined;
@@ -1078,6 +1080,16 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
           keyboardMoved.current = true;
         }}
         onKeyDown={event => {
+          // Tab leaves the menu (APG, "Menu Button"): every level closes and the focus moves on from the button. Radix
+          // cancels Tab in the menu and in each submenu, so this runs before the guard below, and a submenu's Tab reaches
+          // it through React's tree. The notes footer's own Tab never gets here: it stops the key on the menu first.
+          if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            const button = triggerRef.current;
+            closedByTab.current = { target: button ? tabOutTarget(button, event.shiftKey) : null };
+            setOpen(false);
+            return;
+          }
           if (event.defaultPrevented || event.currentTarget !== (event.target as HTMLElement).closest('[role="menu"]'))
             return;
           if (event.key === 'ArrowLeft' && page) {
@@ -1097,8 +1109,16 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
         // way on, and in a panel that closes on Escape it is what lets the panel hear the next one. A trigger inside a
         // Tooltip shows its tooltip on that focus, as on any focus, for a mouse user too (the history section's two): there
         // the next Escape closes the tooltip and the one after it the panel. Decided to keep as ordinary keyboard behaviour.
+        // Closed by Tab, the focus goes where Tab was going, whatever the host asks: Radix's own answer (the button) is
+        // prevented, and with no control to reach the button takes it.
         onCloseAutoFocus={event => {
-          if (closedByEscape.current) closedByEscape.current = false;
+          const tabbedOut = closedByTab.current;
+          closedByTab.current = null;
+          if (tabbedOut) {
+            closedByEscape.current = false;
+            event.preventDefault();
+            (tabbedOut.target?.isConnected ? tabbedOut.target : triggerRef.current)?.focus();
+          } else if (closedByEscape.current) closedByEscape.current = false;
           else onCloseAutoFocus?.(event);
         }}
         className={cn(
