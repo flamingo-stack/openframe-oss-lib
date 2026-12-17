@@ -1317,7 +1317,7 @@ class TicketControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   "})
+    @ValueSource(strings = {"", "   ", " ", " 　 ", "\u001C"})
     void post_blankDedupKey_400(String dedupKey) throws Exception {
         mockMvc.perform(jsonRequest(post(BASE), body("title", "Disk failing", "dedupKey", dedupKey)))
                 .andExpect(status().isBadRequest())

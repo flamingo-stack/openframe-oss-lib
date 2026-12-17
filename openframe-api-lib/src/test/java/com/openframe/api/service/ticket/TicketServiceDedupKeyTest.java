@@ -82,6 +82,25 @@ class TicketServiceDedupKeyTest {
     }
 
     @Test
+    void create_dedupKeyWithUnicodeSpaces_storedWithoutThem() {
+        // execution
+        service.createTicket(admin, CreateTicketInput.builder().title("Disk failing").dedupKey(" s1:alert-7　").build());
+
+        // verifications
+        assertThat(savedTicket().getDedupKey()).isEqualTo("s1:alert-7");
+    }
+
+    // A control character is not a space: the key stays as sent instead of collapsing to "".
+    @Test
+    void create_dedupKeyOfAControlCharacter_storedAsSent() {
+        // execution
+        service.createTicket(admin, CreateTicketInput.builder().title("Disk failing").dedupKey("\u0001").build());
+
+        // verifications
+        assertThat(savedTicket().getDedupKey()).isEqualTo("\u0001");
+    }
+
+    @Test
     void create_withDedupKey_activeWithNoRepeatsAndTheDigestOfItsContent() {
         // execution
         service.createTicket(admin, CreateTicketInput.builder()
