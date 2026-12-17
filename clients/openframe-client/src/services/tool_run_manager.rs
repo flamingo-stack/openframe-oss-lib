@@ -9,6 +9,7 @@ use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::utils::failure_log_backoff::FailureLogBackoff;
 use anyhow::{Context, Result};
 use std::collections::HashSet;
+use std::future::Future;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -64,6 +65,18 @@ impl ClientUpdatePendingFlag {
 
     pub(crate) fn clear(&self) {
         *self.since() = None;
+    }
+
+    /// Runs `work`, marking the flag now and every `every`, so work longer than the TTL stays pending.
+    pub(crate) async fn keep_marked<T>(&self, every: Duration, work: impl Future<Output = T>) -> T {
+        tokio::pin!(work);
+        let mut renew = tokio::time::interval(every);
+        loop {
+            tokio::select! {
+                done = &mut work => return done,
+                _ = renew.tick() => self.mark(),
+            }
+        }
     }
 
     pub fn view(&self) -> ClientUpdatePending {
@@ -241,6 +254,13 @@ impl ToolRunManager {
     pub fn mark_client_update_pending(&self) {
         self.client_update_pending.mark();
         info!("Client update pending: new tool operations are refused as busy");
+    }
+
+    /// Keeps the client update pending while `work` (its download) runs, however long it takes.
+    pub async fn keep_client_update_pending<T>(&self, work: impl Future<Output = T>) -> T {
+        let every =
+            Duration::from_secs(crate::config::update_config::CLIENT_UPDATE_PENDING_RENEW_SECS);
+        self.client_update_pending.keep_marked(every, work).await
     }
 
     pub fn is_client_update_pending(&self) -> bool {

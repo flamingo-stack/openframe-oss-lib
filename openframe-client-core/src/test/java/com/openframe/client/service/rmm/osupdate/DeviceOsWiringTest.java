@@ -56,6 +56,7 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsUpdateHistoryService.class, () -> mock(DeviceOsUpdateHistoryService.class))
             .withBean(DeviceOsUpdateHistoryLogService.class, () -> mock(DeviceOsUpdateHistoryLogService.class))
             .withBean(DeviceOsReportMetrics.class, () -> mock(DeviceOsReportMetrics.class))
+            .withBean(OsUpdateStabilityService.class, () -> mock(OsUpdateStabilityService.class))
             .withUserConfiguration(MachineOsUpdatesListener.class, DeviceOsReportFacade.class,
                     OsUpdateInstallScheduler.class, OsUpdateInstallResultListener.class,
                     OsUpdateRestartStatusListener.class);

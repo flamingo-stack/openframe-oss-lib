@@ -14,6 +14,9 @@ const FRESH_SCAN: TimeDelta = TimeDelta::hours(48);
 const AGING_SCAN: TimeDelta = TimeDelta::days(7);
 /// A program that crashes in a loop must not swell the report; past it the oldest are left out.
 const MAX_FAILURES: usize = 500;
+/// The size Windows gives is an upper bound, about 100 GB for a cumulative update; no update
+/// downloads that much, so a size past this says nothing.
+const MAX_DOWNLOAD: u64 = 20_000_000_000;
 
 pub fn report(
     inventory: &WindowsInventory,
@@ -226,7 +229,9 @@ fn update_item(update: &windows::WindowsUpdate) -> UpdateItem {
             categories: update.categories.clone(),
             cve_ids: update.cve_ids.clone(),
             published_at: update.last_deployment_change,
-            max_download_bytes: update.max_download_bytes,
+            max_download_bytes: update
+                .max_download_bytes
+                .filter(|bytes| *bytes <= MAX_DOWNLOAD),
             is_downloaded: update.is_downloaded,
             reboot_behavior: update.reboot_behavior,
             browse_only: update.browse_only,

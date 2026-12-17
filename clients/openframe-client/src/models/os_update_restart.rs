@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 pub const OS_UPDATE_RESTART_KIND: &str = "os-update-restart";
@@ -43,6 +44,10 @@ pub struct OsUpdateRestartMessage {
     /// With `Force`: how long before the restart its user is warned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub countdown_seconds: Option<u32>,
+    /// With `Force`: not made from then on, so a device that was offline at its deadline does not
+    /// restart once it is back. Absent: no limit, from a backend older than the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

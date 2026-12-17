@@ -36,6 +36,7 @@ public class DeviceOsReportMetrics {
     private static final String HISTORY_SAVED_COUNTER = "openframe.rmm.os_update.history.saved";
     private static final String HISTORY_OUTSIDE_RETENTION_COUNTER = "openframe.rmm.os_update.history.outside_retention";
     private static final String HISTORY_LOG_PUBLISHED_COUNTER = "openframe.rmm.os_update.history.log_published";
+    private static final String STABILITY_FAILED_COUNTER = "openframe.rmm.os_update.stability.failed";
 
     private static final String TAG_OUTCOME = "outcome";
     private static final String TAG_EXCEPTION = "exception";
@@ -79,6 +80,11 @@ public class DeviceOsReportMetrics {
     // One per delivery attempt: a report that keeps failing is counted on every redelivery.
     public void recordFailed(Exception failure) {
         meterRegistry.counter(REPORT_FAILED_COUNTER, TAG_EXCEPTION, failure.getClass().getSimpleName()).increment();
+    }
+
+    // The report is applied without it; the next report of the device computes the stability again.
+    public void recordStabilityFailed(Exception failure) {
+        meterRegistry.counter(STABILITY_FAILED_COUNTER, TAG_EXCEPTION, failure.getClass().getSimpleName()).increment();
     }
 
     public void recordApplied(DeviceOsReport deviceOsReport) {
