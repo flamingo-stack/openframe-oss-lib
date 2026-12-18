@@ -1,5 +1,8 @@
 package com.openframe.notification.spec;
 
+import com.openframe.data.document.access.AccessAssignment;
+import com.openframe.data.document.access.ScopeAssignment;
+import com.openframe.data.document.access.ScopeType;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
@@ -111,6 +114,26 @@ class AudienceResolverTest {
         Recipients recipients = resolver.resolve(Audience.allActiveAdmins().except("actor"));
 
         assertThat(recipients.isEmpty()).isTrue();
+    }
+
+    @Test
+    @DisplayName("A role broadcast skips people limited to some customers but keeps every-customer people and named users")
+    void marker_skips_people_limited_to_some_customers() {
+        User everyCustomer = user("admin-1");
+        User limited = user("tech-a");
+        when(limited.getAccess()).thenReturn(AccessAssignment.builder().roleId("TECHNICIAN")
+                .scope(ScopeAssignment.builder().type(ScopeType.ORGANIZATIONS).organizationIds(List.of("org-a")).build())
+                .build());
+        User lockedAdmin = user("admin-a");
+        when(lockedAdmin.getAccess()).thenReturn(AccessAssignment.builder().roleId("ADMIN")
+                .scope(ScopeAssignment.builder().type(ScopeType.ORGANIZATIONS).organizationIds(List.of("org-a")).build())
+                .build());
+        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, limited, lockedAdmin));
+
+        Recipients recipients = resolver.resolve(Audience.allActiveAdmins().andUsers(List.of("tech-a")));
+
+        assertThat(recipients.getUsers()).containsExactlyInAnyOrder("admin-1", "admin-a", "tech-a");
+        assertThat(resolver.resolve(Audience.allActiveAdmins()).getUsers()).containsExactlyInAnyOrder("admin-1", "admin-a");
     }
 
     private void stubActiveAdmins(String... ids) {
