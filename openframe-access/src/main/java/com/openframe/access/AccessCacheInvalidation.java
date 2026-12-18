@@ -12,7 +12,7 @@ public class AccessCacheInvalidation {
     private static final String TENANT = "tenant";
     private static final String SEPARATOR = ":";
 
-    private final AccessResolver resolver;
+    private final AccessCache resolver;
     private final AccessChangePublisher publisher;
 
     /** A person's role, customers or status changed. */

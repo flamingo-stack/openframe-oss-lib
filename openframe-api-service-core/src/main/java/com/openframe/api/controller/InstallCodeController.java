@@ -8,13 +8,14 @@ import com.openframe.api.dto.installer.RevokedInstallerFilesResponse;
 import com.openframe.api.service.installer.InstallerFilesService;
 import com.openframe.api.service.installer.InstallerLink;
 import com.openframe.api.service.installer.InstallerLinkService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/installer")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('ADMIN')")
+@RequiresPermission(Permissions.DEVICES_MANAGE)
 @ConditionalOnProperty(name = "openframe.installer.file.url-template")
 public class InstallCodeController {
 

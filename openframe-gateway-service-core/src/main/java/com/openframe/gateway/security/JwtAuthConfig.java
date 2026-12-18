@@ -13,7 +13,10 @@ import com.openframe.security.jwt.SharedKeyUse;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.unix.Errors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
@@ -27,7 +30,6 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerReactiveAuthenticationManagerResolver;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
-import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -92,7 +94,7 @@ public class JwtAuthConfig {
 
     @Bean
     public LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache(
-            ReactiveJwtAuthenticationConverter converter,
+            @Qualifier(GatewaySecurityConfig.JWT_CONVERTER) Converter<Jwt, Mono<AbstractAuthenticationToken>> converter,
             JwtConfig jwtConfig,
             IssuerUrlProvider issuerUrlProvider,
             RevokedKeyRegistry revokedKeyRegistry) {

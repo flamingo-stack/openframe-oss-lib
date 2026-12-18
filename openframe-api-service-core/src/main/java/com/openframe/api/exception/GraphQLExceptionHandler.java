@@ -26,6 +26,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -43,6 +45,16 @@ public class GraphQLExceptionHandler extends SimpleDataFetcherExceptionHandler {
 
         Throwable exception = handlerParameters.getException();
         ResultPath path = handlerParameters.getPath();
+        if (exception instanceof GrantNotAllowedException refused) {
+            log.warn("GraphQL grant refused ({}): {}", refused.getRefusal(), refused.getMessage());
+            return result(buildError(refused.getMessage(), ErrorCode.GRANT_NOT_ALLOWED,
+                    Map.of("reason", refused.getRefusal().name())), path);
+        }
+        if (exception instanceof LevelDependencyException unmet) {
+            log.warn("GraphQL role refused: {}", unmet.getMessage());
+            return result(buildError(unmet.getMessage(), ErrorCode.LEVEL_DEPENDENCY,
+                    Map.of("dependencies", dependencies(unmet))), path);
+        }
         if (exception instanceof AccessDeniedException) {
             ErrorCode code = AccessDeniedErrorCode.forCurrentCaller();
             log.warn("GraphQL access denied ({}): {}", code.getCode(), exception.getMessage());
@@ -130,13 +142,29 @@ public class GraphQLExceptionHandler extends SimpleDataFetcherExceptionHandler {
                 .collect(Collectors.joining("; "));
     }
 
+    /** The unmet dependencies as {@code {area, level, requiredArea, requiredLevel}} maps. */
+    private static List<Map<String, String>> dependencies(LevelDependencyException exception) {
+        return exception.getUnmet().stream()
+                .map(dependency -> Map.of(
+                        "area", dependency.area().name(),
+                        "level", dependency.level().name(),
+                        "requiredArea", dependency.requiredArea().name(),
+                        "requiredLevel", dependency.requiredLevel().name()))
+                .toList();
+    }
+
     private GraphQLError.Builder<?> buildError(String message, ApiErrorCode errorCode) {
-        return GraphQLError.newError()
-                .message(message)
-                .extensions(Map.of(
-                        "code", errorCode.getCode(),
-                        "httpStatus", errorCode.getHttpStatus(),
-                        "timestamp", System.currentTimeMillis()
-                ));
+        return buildError(message, errorCode, Map.of());
+    }
+
+    /** The error with the usual extensions and {@code extra} beside them, e.g. a refusal's reason. */
+    private static GraphQLError.Builder<?> buildError(String message, ApiErrorCode errorCode,
+                                                     Map<String, Object> extra) {
+        Map<String, Object> extensions = new LinkedHashMap<>();
+        extensions.put("code", errorCode.getCode());
+        extensions.put("httpStatus", errorCode.getHttpStatus());
+        extensions.put("timestamp", System.currentTimeMillis());
+        extensions.putAll(extra);
+        return GraphQLError.newError().message(message).extensions(extensions);
     }
 }

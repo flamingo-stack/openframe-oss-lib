@@ -30,6 +30,18 @@
             <groupId>com.openframe.oss</groupId>
             <artifactId>openframe-security-core</artifactId>
         </dependency>
+        <!-- The access mapping for openframe.access.mode, read here over the reactive repositories: the sync Mongo
+             stack (client, repositories, AccessResolver's auto-configuration) must never load in the gateway. -->
+        <dependency>
+            <groupId>com.openframe.oss</groupId>
+            <artifactId>openframe-access</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.openframe.oss</groupId>
+                    <artifactId>openframe-data-mongo-sync</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>

@@ -22,9 +22,9 @@ import com.openframe.data.document.notification.NotificationCategory;
 import com.openframe.data.document.notification.NotificationEntityType;
 import com.openframe.data.document.notification.RecipientType;
 import com.openframe.notification.readstate.NotificationReadStateService;
+import com.openframe.security.access.StaffOrDevice;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 import java.util.Map;
@@ -32,6 +32,7 @@ import java.util.Map;
 import static com.openframe.graphql.relay.NodeType.NOTIFICATION;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
+@StaffOrDevice
 @DgsComponent
 @RequiredArgsConstructor
 @Slf4j
@@ -45,7 +46,6 @@ public class NotificationDataFetcher {
     private final RelayIdCodec relayIdCodec;
     private final NotificationRecipientResolver recipientResolver;
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsQuery
     public CountedGenericConnection<GenericEdge<NotificationView>> notifications(
             @InputArgument NotificationFilterInput filter,
@@ -78,14 +78,12 @@ public class NotificationDataFetcher {
         return selectionSet == null || selectionSet.contains(FILTERED_COUNT_FIELD);
     }
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsQuery
     public boolean hasUnreadNotifications() {
         NotificationRecipient r = recipientResolver.current();
         return readStateService.hasUnread(r.id(), r.type());
     }
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsQuery
     public List<UnreadCategoryCount> unreadCountsByCategory() {
         NotificationRecipient r = recipientResolver.current();
@@ -95,7 +93,6 @@ public class NotificationDataFetcher {
         return notificationMapper.toCategoryCounts(counts);
     }
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsMutation
     public long markNotificationsReadForEntity(@InputArgument NotificationEntityType entityType,
                                                @InputArgument String entityId) {
@@ -103,7 +100,6 @@ public class NotificationDataFetcher {
         return readStateService.markEntityAsRead(r.id(), r.type(), entityType, entityId);
     }
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsMutation
     public boolean markNotificationAsRead(@InputArgument String notificationId) {
         NotificationRecipient r = recipientResolver.current();
@@ -113,14 +109,12 @@ public class NotificationDataFetcher {
         return readStateService.markRead(recipientId, recipientType, rawNotificationId);
     }
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsMutation
     public long markAllNotificationsAsRead() {
         NotificationRecipient r = recipientResolver.current();
         return readStateService.markAllAsRead(r.id(), r.type());
     }
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsMutation
     public boolean deleteNotification(@InputArgument String notificationId) {
         NotificationRecipient r = recipientResolver.current();
@@ -130,7 +124,6 @@ public class NotificationDataFetcher {
         return readStateService.deleteNotification(recipientId, recipientType, rawNotificationId);
     }
 
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'AGENT')")
     @DgsMutation
     public long deleteAllReadNotifications() {
         NotificationRecipient r = recipientResolver.current();

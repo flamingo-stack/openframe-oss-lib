@@ -1,11 +1,19 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.service.user.InvitationService;
+import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.service.access.RolesFeature;
+import com.openframe.api.service.access.RoleService;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.security.GrantRules;
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
 import com.openframe.api.datafetcher.mdm.LockScreenMessageDataFetcher;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
+import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
@@ -15,6 +23,8 @@ import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.api.service.mdm.LockScreenMessageService;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
+import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.AfterEach;
@@ -65,6 +75,13 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
     @MockitoBean private AuditRecorder auditRecorder;
     @MockitoBean private DeviceWipeService deviceWipeService;
+    @MockitoBean private ApiKeyRepository apiKeyRepository;
+    @MockitoBean private RoleService roleService;
+    @MockitoBean private InvitationService invitationService;
+    @MockitoBean private RolesFeature rolesFeature;
+    @MockitoBean private AccessSettingsService accessSettingsService;
+    @MockitoBean private UserAccessService userAccessService;
+    @MockitoBean private GraphQLAccessMapper accessMapper;
     @MockitoBean private LockScreenMessageService lockScreenMessageService;
 
     @Autowired private ApplicationContext context;
@@ -167,6 +184,7 @@ class AdminEndpointsSecurityTest {
     @SpringBootConfiguration
     @EnableMethodSecurity
     @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
+            ApiKeyAccess.class, AccessSecurityConfiguration.class, GrantRules.class,
             LockScreenMessageDataFetcher.class, ApiServiceAudit.class})
     static class AdminEndpointsApp {
     }

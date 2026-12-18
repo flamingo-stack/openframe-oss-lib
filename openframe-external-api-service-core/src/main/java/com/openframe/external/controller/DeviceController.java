@@ -23,6 +23,8 @@ import com.openframe.external.dto.device.UpdateDeviceNicknameRequest;
 import com.openframe.external.dto.device.UpdateDeviceStatusRequest;
 import com.openframe.external.mapper.DeviceMapper;
 import com.openframe.external.util.ExternalCursors;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -50,6 +52,7 @@ import java.util.stream.Collectors;
 import static org.springframework.http.HttpStatus.NO_CONTENT;
 import static org.springframework.http.HttpStatus.OK;
 
+@RequiresPermission(Permissions.DEVICES_VIEW)
 @RestController
 @RequestMapping("/api/v1/devices")
 @RequiredArgsConstructor
@@ -234,6 +237,7 @@ public class DeviceController {
             summary = "Update device status by machine ID",
             description = "Set device status to DELETED or ARCHIVED"
     )
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     @PatchMapping("/{machineId}")
     @ResponseStatus(NO_CONTENT)
     public void updateDeviceStatus(
@@ -250,6 +254,7 @@ public class DeviceController {
             summary = "Update device nickname by machine ID",
             description = "Set or clear the user-defined nickname for a device"
     )
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     @PatchMapping("/{machineId}/nickname")
     @ResponseStatus(NO_CONTENT)
     public void updateDeviceNickname(

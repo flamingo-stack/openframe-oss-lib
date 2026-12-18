@@ -26,6 +26,8 @@ import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareScriptCode;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
@@ -65,6 +67,7 @@ public class SoftwareInstallUpdateManagementService {
     private final PackageAdoptReach packageAdoptReach;
     private final SoftwareInventoryService softwareInventoryService;
     private final PackageManagerAvailability packageManagerAvailability;
+    private final MachineRepository machineRepository;
     private final ApiAudit apiAudit;
 
     public List<SoftwareDispatchResult> install(SoftwareManagementInput input, String initiatedBy, ExecutionSource source) {
@@ -122,7 +125,7 @@ public class SoftwareInstallUpdateManagementService {
         SoftwarePackageInput pkg = new SoftwarePackageInput();
         pkg.setPackageManager(packageManager);
         pkg.setPackageName(packageName);
-        recordAction(executionId, SoftwareAction.ADOPT, pkg, targets, initiatedBy);
+        recordAction(executionId, SoftwareAction.ADOPT, pkg, targets, initiatedBy, organizationsOf(targets));
 
         log.info("Software adopt order sent: requestId={} executionId={} softwareId={} package={}/{} machines={}/{}",
                 requestId, executionId, softwareId, packageManager, packageName, targets.size(), machineIds.size());
@@ -150,6 +153,8 @@ public class SoftwareInstallUpdateManagementService {
         Map<SoftwareScriptCode, ScriptResponse> scriptCache = new EnumMap<>(SoftwareScriptCode.class);
 
         List<SoftwareDispatchResult> results = new ArrayList<>(packages.size());
+        // one lookup for every package: each package's action row stamps the customers of its own targets
+        Map<String, String> organizationByMachine = organizationsOf(machineIds);
         for (SoftwarePackageInput pkg : packages) {
             PackageManagerHandler handler = packageManagerRegistry.handlerFor(pkg.getPackageManager());
             SoftwareScriptCode code = handler.scriptCode(action);
@@ -192,7 +197,7 @@ public class SoftwareInstallUpdateManagementService {
                         .build(), pkg.getBrewPackageType());
             }
 
-            recordAction(executionId, action, pkg, targets, initiatedBy);
+            recordAction(executionId, action, pkg, targets, initiatedBy, organizationByMachine);
 
             results.add(SoftwareDispatchResult.builder()
                     .packageManager(pkg.getPackageManager())
@@ -208,7 +213,7 @@ public class SoftwareInstallUpdateManagementService {
 
     // the Software Actions list reads its rows from here: no row, no line on the screen
     private void recordAction(String executionId, SoftwareAction action, SoftwarePackageInput pkg,
-                              List<String> targets, String initiatedBy) {
+                              List<String> targets, String initiatedBy, Map<String, String> organizationByMachine) {
         Instant now = Instant.now();
         String tenantId = tenantIdProvider.getTenantId();
         SoftwareActionResult row = SoftwareActionResult.builder()
@@ -224,10 +229,16 @@ public class SoftwareInstallUpdateManagementService {
                 .mode(SoftwareBundleMode.NOW)
                 .machineIds(targets)
                 .totalMachineCount(targets.size())
+                .organizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, targets))
                 .dispatchedAt(now)
                 .initiatedBy(initiatedBy)
                 .createdAt(now)
                 .build();
         softwareActionResultRepository.save(row);
+    }
+
+    /** The current customer of each machine, read once per request rather than once per package. */
+    private Map<String, String> organizationsOf(List<String> machineIds) {
+        return machineRepository.findCurrentOrganizationIds(tenantIdProvider.getTenantId(), machineIds);
     }
 }

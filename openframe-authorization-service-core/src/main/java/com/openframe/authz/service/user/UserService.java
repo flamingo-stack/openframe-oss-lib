@@ -107,6 +107,12 @@ public class UserService {
      */
     public AuthUser registerUser(String tenantId, String email, String firstName, String lastName, String password,
                                  List<UserRole> roles, String via) {
+        return registerMember(tenantId, email, firstName, lastName, password, MemberAccess.legacy(roles), via);
+    }
+
+    /** {@link #registerUser(String, String, String, String, String, List, String)} with a role and customers. */
+    public AuthUser registerMember(String tenantId, String email, String firstName, String lastName, String password,
+                                   MemberAccess access, String via) {
         String normalized = email.trim().toLowerCase(Locale.ROOT);
         var existing = userRepository.findByEmailAndTenantId(normalized, tenantId);
         return existing
@@ -114,9 +120,9 @@ public class UserService {
                     if (u.getStatus() == ACTIVE) {
                         throw new IllegalArgumentException("User with this email already exists in this tenant");
                     }
-                    return reactivateUser(u, firstName, lastName, password, roles, via);
+                    return reactivateMember(u, firstName, lastName, password, access, via);
                 })
-                .orElseGet(() -> createUser(tenantId, email, firstName, lastName, password, roles));
+                .orElseGet(() -> createUser(tenantId, email, firstName, lastName, password, access));
     }
 
     /**
@@ -130,7 +136,18 @@ public class UserService {
                                          String password,
                                          List<UserRole> roles,
                                          String via) {
-        AuthUser user = registerUser(tenantId, email, firstName, lastName, password, roles, via);
+        return registerVerifiedMember(tenantId, email, firstName, lastName, password, MemberAccess.legacy(roles), via);
+    }
+
+    /** {@link #registerVerifiedUser(String, String, String, String, String, List, String)} with a role and customers. */
+    public AuthUser registerVerifiedMember(String tenantId,
+                                           String email,
+                                           String firstName,
+                                           String lastName,
+                                           String password,
+                                           MemberAccess access,
+                                           String via) {
+        AuthUser user = registerMember(tenantId, email, firstName, lastName, password, access, via);
         boolean verifiedBefore = user.isEmailVerified();
         user.setEmailVerified(true);
         AuthUser saved = userRepository.save(user);
@@ -150,7 +167,18 @@ public class UserService {
                                               String lastName,
                                               String password,
                                               List<UserRole> roles) {
-        return registerVerifiedUser(tenantId, email, firstName, lastName, password, roles, AuditVia.INVITATION.getValue());
+        return registerMemberFromInvitation(tenantId, email, firstName, lastName, password, MemberAccess.legacy(roles));
+    }
+
+    /** Register a user via invitation, with the invitation's role and customers. */
+    public AuthUser registerMemberFromInvitation(String tenantId,
+                                                 String email,
+                                                 String firstName,
+                                                 String lastName,
+                                                 String password,
+                                                 MemberAccess access) {
+        return registerVerifiedMember(tenantId, email, firstName, lastName, password, access,
+                AuditVia.INVITATION.getValue());
     }
 
     /**
@@ -172,18 +200,32 @@ public class UserService {
                                    String rawPassword,
                                    List<UserRole> roles,
                                    String via) {
-        return authAudit.restoreUser(user, via, () -> restoreAccount(user, firstName, lastName, rawPassword, roles));
+        return reactivateMember(user, firstName, lastName, rawPassword, MemberAccess.legacy(roles), via);
+    }
+
+    /**
+     * Restores a deleted user with what they are given now: an assignment from the account's previous life never
+     * survives, so a restored person never keeps a role nobody gave them this time.
+     */
+    public AuthUser reactivateMember(AuthUser user,
+                                     String firstName,
+                                     String lastName,
+                                     String rawPassword,
+                                     MemberAccess access,
+                                     String via) {
+        return authAudit.restoreUser(user, via, () -> restoreAccount(user, firstName, lastName, rawPassword, access));
     }
 
     private AuthUser restoreAccount(AuthUser user,
                                     String firstName,
                                     String lastName,
                                     String rawPassword,
-                                    List<UserRole> roles) {
+                                    MemberAccess access) {
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
-        user.setRoles(roles);
+        user.setRoles(access.roles());
+        user.setAccess(access.access());
         user.setStatus(ACTIVE);
         revokeEarlierTokens(user);
         return userRepository.save(user);
@@ -194,7 +236,7 @@ public class UserService {
                                 String firstName,
                                 String lastName,
                                 String rawPassword,
-                                List<UserRole> roles) {
+                                MemberAccess access) {
         AuthUser user = AuthUser.builder()
                 .id(randomUUID().toString())
                 // Set explicitly: with a pre-assigned id Spring Data treats the user as existing, so auditing never fills @CreatedDate.
@@ -206,7 +248,8 @@ public class UserService {
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .status(ACTIVE)
                 .emailVerified(false)
-                .roles(roles)
+                .roles(access.roles())
+                .access(access.access())
                 .loginProvider("LOCAL")
                 .build();
         return userRepository.save(user);
@@ -245,6 +288,21 @@ public class UserService {
                                                 String lastName,
                                                 List<UserRole> roles,
                                                 String providerRegistrationId) {
+        return registerOrReactivateMemberFromSso(tenantId, email, firstName, lastName, MemberAccess.legacy(roles),
+                providerRegistrationId);
+    }
+
+    /**
+     * {@link #registerOrReactivateFromSso(String, String, String, String, List, String)} with a role and
+     * customers for a person it creates or restores; an active person keeps theirs.
+     */
+    @RetryOnOptimisticLockingFailure
+    public AuthUser registerOrReactivateMemberFromSso(String tenantId,
+                                                      String email,
+                                                      String firstName,
+                                                      String lastName,
+                                                      MemberAccess access,
+                                                      String providerRegistrationId) {
         String normalized = email.trim().toLowerCase(Locale.ROOT);
         var existing = userRepository.findByEmailAndTenantId(normalized, tenantId);
         return existing
@@ -260,9 +318,9 @@ public class UserService {
                         }
                         return saved;
                     }
-                    return reactivateUserFromSso(u, firstName, lastName, roles, providerRegistrationId);
+                    return reactivateUserFromSso(u, firstName, lastName, access, providerRegistrationId);
                 })
-                .orElseGet(() -> createUserFromSso(tenantId, email, firstName, lastName, roles, providerRegistrationId));
+                .orElseGet(() -> createUserFromSso(tenantId, email, firstName, lastName, access, providerRegistrationId));
     }
 
     /**
@@ -285,12 +343,12 @@ public class UserService {
     private AuthUser reactivateUserFromSso(AuthUser user,
                                            String firstName,
                                            String lastName,
-                                           List<UserRole> roles,
+                                           MemberAccess access,
                                            String providerRegistrationId) {
         String randomPassword = randomUUID().toString();
         boolean verifiedBefore = user.isEmailVerified();
         AuthUser restored = authAudit.restoreUser(user, providerRegistrationId,
-                () -> restoreSsoAccount(user, firstName, lastName, randomPassword, roles, providerRegistrationId));
+                () -> restoreSsoAccount(user, firstName, lastName, randomPassword, access, providerRegistrationId));
         if (!verifiedBefore) {
             recordEmailVerified(restored, providerRegistrationId);
         }
@@ -301,11 +359,11 @@ public class UserService {
                                        String firstName,
                                        String lastName,
                                        String rawPassword,
-                                       List<UserRole> roles,
+                                       MemberAccess access,
                                        String providerRegistrationId) {
         user.setEmailVerified(true);
         user.setLoginProvider(providerRegistrationId);
-        return restoreAccount(user, firstName, lastName, rawPassword, roles);
+        return restoreAccount(user, firstName, lastName, rawPassword, access);
     }
 
     private void recordEmailVerified(AuthUser user, String via) {
@@ -316,7 +374,7 @@ public class UserService {
                                        String email,
                                        String firstName,
                                        String lastName,
-                                       List<UserRole> roles,
+                                       MemberAccess access,
                                        String providerRegistrationId) {
         String randomPassword = randomUUID().toString();
         AuthUser user = AuthUser.builder()
@@ -330,7 +388,8 @@ public class UserService {
                 .passwordHash(passwordEncoder.encode(randomPassword))
                 .status(ACTIVE)
                 .emailVerified(true)
-                .roles(roles)
+                .roles(access.roles())
+                .access(access.access())
                 .loginProvider(providerRegistrationId)
                 .build();
         AuthUser created = userRepository.save(user);

@@ -239,13 +239,13 @@ class AccessModelTest {
     }
 
     @Test
-    void theHierarchyLeavesTodaysAuthoritiesAlone() {
+    void theHierarchyLeavesPrefixedRolesAndScopesAlone() {
         RoleHierarchy hierarchy = AccessRoleHierarchy.create();
 
         assertThat(hierarchy.getReachableGrantedAuthorities(
-                AuthorityUtils.createAuthorityList("ADMIN", "OWNER", "AGENT", "ROLE_ADMIN", "SCOPE_openid")))
+                AuthorityUtils.createAuthorityList("ROLE_ADMIN", "ROLE_OWNER", "SCOPE_openid")))
                 .extracting(GrantedAuthority::getAuthority)
-                .containsExactlyInAnyOrder("ADMIN", "OWNER", "AGENT", "ROLE_ADMIN", "SCOPE_openid");
+                .containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_OWNER", "SCOPE_openid");
     }
 
     @Test

@@ -12,8 +12,11 @@ import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.service.packagesearch.PackageSearchService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 
+@RequiresPermission(Permissions.SOFTWARE_VIEW)
 @DgsComponent
 @RequiredArgsConstructor
 public class PackageSearchDataFetcher {

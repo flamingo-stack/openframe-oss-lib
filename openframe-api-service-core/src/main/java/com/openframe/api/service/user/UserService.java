@@ -15,10 +15,13 @@ import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.mapper.UserMapper;
+import com.openframe.api.service.access.AccessChangeEffects;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
+import com.openframe.data.document.access.AccessAssignment;
+import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
@@ -30,6 +33,7 @@ import com.openframe.data.repository.user.UserPageCursor;
 import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.notification.mail.service.EmailService;
+import com.openframe.security.access.BuiltInRole;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,7 +44,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -52,7 +55,6 @@ import static com.openframe.data.document.audit.AuditAction.USER_OWNERSHIP_TRANS
 import static com.openframe.data.document.audit.AuditAction.USER_UPDATE;
 import static com.openframe.data.document.audit.AuditDetailKey.FIRST_NAME;
 import static com.openframe.data.document.audit.AuditDetailKey.LAST_NAME;
-import static com.openframe.data.document.user.UserRole.ADMIN;
 import static com.openframe.data.document.user.UserRole.OWNER;
 import static com.openframe.data.document.user.UserRole.grantedFor;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
@@ -72,6 +74,7 @@ public class UserService {
     private final EmailService emailService;
     private final ApiServiceAudit apiServiceAudit;
     private final TenantRepository tenantRepository;
+    private final AccessChangeEffects accessChangeEffects;
 
     public Optional<User> getUserByEmail(String email) {
         return userRepository.findByEmail(email);
@@ -291,15 +294,17 @@ public class UserService {
             throw new OperationNotAllowedException("Ownership can only be transferred to an active user");
         }
 
-        newOwner.setRoles(new ArrayList<>(List.of(OWNER)));
+        accessChangeEffects.assign(newOwner, ownerAssignment(BuiltInRole.OWNER));
         User savedNewOwner = userRepository.save(newOwner);
         userProcessor.postProcessUserUpdated(savedNewOwner);
+        accessChangeEffects.saved(savedNewOwner);
         pointTenantOwnerAt(requester.getTenantId(), savedNewOwner);
 
         List<String> requesterRoles = roleNames(requester.getRoles());
-        requester.setRoles(new ArrayList<>(List.of(ADMIN)));
+        accessChangeEffects.assign(requester, ownerAssignment(BuiltInRole.ADMIN));
         User savedRequester = userRepository.save(requester);
         userProcessor.postProcessUserUpdated(savedRequester);
+        accessChangeEffects.saved(savedRequester);
         apiServiceAudit.recordOwnerDemoted(savedRequester.getId(), requesterRoles,
                 roleNames(savedRequester.getRoles()));
 
@@ -309,6 +314,14 @@ public class UserService {
         } catch (Exception e) {
             log.error("Failed to send ownership transfer email to {}", savedNewOwner.getEmail(), e);
         }
+    }
+
+    /**
+     * Owner or Admin with every customer, stored with the role: a person's assignment wins over their legacy
+     * roles, so an assignment left from before the transfer must not outlive it.
+     */
+    private static AccessAssignment ownerAssignment(BuiltInRole role) {
+        return AccessAssignment.builder().roleId(role.getId()).scope(ScopeAssignment.allCustomers()).build();
     }
 
     /** Points the requester's tenant's ownerId at the new Owner. */
