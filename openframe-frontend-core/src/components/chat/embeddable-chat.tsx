@@ -2915,7 +2915,7 @@ function EmbeddableChatInner({
       inputRef={attachChatInput}
       onSend={handleSend}
       maxLength={composerMaxLength}
-      onStop={isFirstTurnPending ? undefined : stopMessage}
+      onStop={isFirstTurnPending && !chatLoading ? undefined : stopMessage}
       sending={chatLoading || isFirstTurnPending || hasInflightUploads}
       placeholder={
         hasInflightUploads

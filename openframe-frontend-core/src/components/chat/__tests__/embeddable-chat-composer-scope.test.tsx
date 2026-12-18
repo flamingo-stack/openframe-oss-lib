@@ -313,6 +313,14 @@ describe('EmbeddableChat — the composer belongs to the conversation on screen'
       expect(sendMessage).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps Stop for the open dialog still answering while another is created from it', () => {
+      const stopMessage = vi.fn();
+      const open = { activeDialogId: 'd-1', messages: [MESSAGE], isLoading: true, stopMessage };
+      renderPanel(createState({ ...open, isCreatingDialog: true, isFirstTurnPending: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Stop generation' }));
+      expect(stopMessage).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps the draft where it is when the create fails, and a switch after that still resets', () => {
       const { rerender } = renderPanel(createState({ activeDialogId: 'd-1', messages: [MESSAGE] }));
       rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE], isCreatingDialog: true }));
