@@ -10,6 +10,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use tracing::{error, info, warn};
 
 use crate::platform::DirectoryManager;
+use crate::services::agent_work::WindowsRestart;
 use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::utils::latch::Latch;
@@ -158,6 +159,7 @@ impl DeactivationService {
         tool_run_manager: ToolRunManager,
         os_update_installs: WindowsInstallsView,
         uninstall_wanted: Latch,
+        windows_restart: WindowsRestart,
         launch_uninstall: fn(&Path) -> anyhow::Result<()>,
     ) {
         let Some(mut commands) = self.commands_rx.lock().ok().and_then(|mut g| g.take()) else {
@@ -181,6 +183,12 @@ impl DeactivationService {
                         if os_update_installs.is_active() {
                             info!(target: "deactivation", "self-uninstall waits for the Windows update install to finish");
                             while os_update_installs.is_active() {
+                                tokio::time::sleep(OS_UPDATE_INSTALL_POLL).await;
+                            }
+                        }
+                        if windows_restart.is_pending() {
+                            info!(target: "deactivation", "self-uninstall waits for the Windows restart the agent asked for");
+                            while windows_restart.is_pending() {
                                 tokio::time::sleep(OS_UPDATE_INSTALL_POLL).await;
                             }
                         }

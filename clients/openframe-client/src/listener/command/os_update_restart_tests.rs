@@ -4,7 +4,9 @@ use crate::platform::os_updates::windows::{
 };
 use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World};
 use crate::services::os_updates::update::updater_over;
+use crate::utils::boot_clock;
 use crate::utils::in_progress::InProgress;
+use crate::utils::server_clock::ServerClock;
 use chrono::TimeDelta;
 
 fn machine(reboot_pending: RebootPending) -> Arc<FakeMachine> {
@@ -43,6 +45,7 @@ fn handler(machine: &Arc<FakeMachine>, upgrades: &InProgress) -> Handler {
         handler: OsUpdateRestartHandler::new(
             Arc::new(updater_over(machine.clone(), upgrades.view())),
             Arc::new(InstallQueue::load(dir.path().join("q.json"))),
+            ServerClock::default(),
         ),
         _dir: dir,
     }
@@ -237,6 +240,20 @@ async fn a_forced_restart_past_its_limit_is_not_made_now_or_later() {
         .queue
         .forced()
         .is_some_and(|forced| forced.valid_until.is_some()));
+
+    let behind = handler(&machine, &InProgress::default());
+    let clock = ServerClock::default();
+    clock.set(Utc::now() + TimeDelta::hours(1), boot_clock::now());
+    let behind = OsUpdateRestartHandler {
+        clock,
+        ..behind.handler.clone()
+    };
+    let outcome = behind.restart(&until(600)).await;
+    assert!(
+        matches!(outcome, Outcome::Failed(_)),
+        "past the backend's limit, with the device clock an hour behind"
+    );
+    assert!(restarts(&machine).is_empty());
 }
 
 #[tokio::test]
