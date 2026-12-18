@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { UnifiedSkeleton } from '../unified-skeleton';
+import { TextLinesByBreakpointSkeleton, UnifiedSkeleton } from '../unified-skeleton';
 
 describe('UnifiedSkeleton sizing', () => {
   it('applies the default height when nothing sizes the box', () => {
@@ -61,5 +61,43 @@ describe('UnifiedSkeleton as a span', () => {
     expect(className).toMatch(/\bmax-w-full\b/);
     expect(className).toMatch(/\balign-top\b/);
     expect(className).not.toMatch(/\balign-middle\b/);
+  });
+});
+
+/** The bars' line counts in document order: each bar draws one `h-[1lh]` row per line. */
+function barLines(container: HTMLElement): Array<{ lines: number; className: string; wrapped: boolean }> {
+  const bars: HTMLElement[] = [];
+  const walk = (el: Element) => {
+    for (const child of el.children) {
+      if (child.classList.contains('flex-col')) bars.push(child as HTMLElement);
+      else walk(child);
+    }
+  };
+  walk(container);
+  return bars.map(bar => ({
+    lines: bar.children.length,
+    className: bar.className,
+    wrapped: bar.parentElement?.classList.contains('md:hidden') ?? false,
+  }));
+}
+
+describe('TextLinesByBreakpointSkeleton', () => {
+  it('draws one bar per content step without a phone window count', () => {
+    const { container } = render(<TextLinesByBreakpointSkeleton lines={{ phone: 4, md: 2, lg: 1 }} />);
+    const bars = barLines(container);
+    expect(bars.map(bar => bar.lines)).toEqual([4, 2, 1]);
+    expect(bars[0].className).toMatch(/\bcontent-md:hidden\b/);
+  });
+
+  it('splits the phone step into the phone window and a narrow column in a wide window', () => {
+    // A title beside an action in a docked column takes four lines; on a phone it has the window and takes two.
+    const { container } = render(<TextLinesByBreakpointSkeleton lines={{ phoneWindow: 2, phone: 4, md: 2, lg: 1 }} />);
+    const bars = barLines(container);
+    expect(bars.map(bar => bar.lines)).toEqual([2, 4, 2, 1]);
+    expect(bars[0].wrapped).toBe(true);
+    expect(bars[0].className).toMatch(/\bcontent-md:hidden\b/);
+    expect(bars[1].wrapped).toBe(false);
+    expect(bars[1].className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(bars[1].className).toMatch(/md:content-max-md:flex/);
   });
 });
