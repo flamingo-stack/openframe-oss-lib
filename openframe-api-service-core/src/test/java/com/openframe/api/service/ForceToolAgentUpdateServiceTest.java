@@ -56,7 +56,7 @@ class ForceToolAgentUpdateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceToolAgentUpdateService(toolAgentRepository, machineRepository,
+        service = new ForceToolAgentUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), toolAgentRepository, machineRepository,
                 new DeviceCommandSender(deliveryRouter, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
         toolAgent = new IntegratedToolAgent();
         toolAgent.setKey(TOOL_AGENT_KEY);

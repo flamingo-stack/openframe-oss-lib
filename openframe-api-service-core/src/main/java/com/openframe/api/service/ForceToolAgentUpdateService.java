@@ -28,6 +28,7 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 @Slf4j
 public class ForceToolAgentUpdateService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final IntegratedToolAgentRepository toolAgentRepository;
     private final MachineRepository machineRepository;
     private final DeviceCommandSender deviceCommandSender;
@@ -37,6 +38,7 @@ public class ForceToolAgentUpdateService {
         List<String> machineIds = request.getMachineIds();
         validateToolAgentId(toolAgentId);
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force tool agent {} update request for machines {}", toolAgentId, machineIds);
 

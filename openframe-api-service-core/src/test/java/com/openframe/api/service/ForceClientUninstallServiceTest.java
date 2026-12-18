@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import static org.mockito.Mockito.mock;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.AuditedWork;
@@ -60,7 +61,7 @@ class ForceClientUninstallServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientUninstallService(machineRepository, machineWriter, deliveryRouter,
+        service = new ForceClientUninstallService(new MachineScopeGuard(mock(MachineRepository.class)), machineRepository, machineWriter, deliveryRouter,
                 auditedMethodRunner);
         machine = new Machine();
         machine.setMachineId(MACHINE_ID);

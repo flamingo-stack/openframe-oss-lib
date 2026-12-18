@@ -50,7 +50,7 @@ class ForceClientUpdateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientUpdateService(clientConfigurationRepository, machineRepository,
+        service = new ForceClientUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), clientConfigurationRepository, machineRepository,
                 new DeviceCommandSender(deliveryRouter, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
         configuration = OpenFrameClientConfiguration.builder().version("1.5.40").build();
         request = new ForceClientUpdateRequest();

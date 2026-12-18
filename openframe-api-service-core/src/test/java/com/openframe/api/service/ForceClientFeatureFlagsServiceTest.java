@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
@@ -54,7 +55,7 @@ class ForceClientFeatureFlagsServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientFeatureFlagsService(clientConfigurationService, deliveryProperties,
+        service = new ForceClientFeatureFlagsService(new MachineScopeGuard(mock(MachineRepository.class)), clientConfigurationService, deliveryProperties,
                 new DeviceCommandSender(deliveryRouter, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
         request = new ForceClientFeatureFlagsRequest();
         request.setMachineIds(List.of(MACHINE_ID, OTHER_MACHINE_ID));
