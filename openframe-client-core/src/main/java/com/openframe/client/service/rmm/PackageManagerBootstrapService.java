@@ -26,8 +26,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.openframe.core.crypto.service.SecretPurpose.SCRIPT_ENV_VAR;
@@ -38,12 +40,18 @@ import static com.openframe.core.crypto.service.SecretPurpose.SCRIPT_ENV_VAR;
 @Slf4j
 public class PackageManagerBootstrapService {
 
+    private static final Set<SystemScriptCode> CHOCOLATEY_SCRIPTS =
+            Set.of(SystemScriptCode.INSTALL_CHOCOLATEY, SystemScriptCode.UPGRADE_CHOCOLATEY);
+    private static final long NO_COOLDOWN = 0;
+    private static final long BLOCKED_UPGRADE_RETRY_SECONDS = Duration.ofDays(1).toSeconds();
+
     private final MachineRepository machineRepository;
     private final ScriptRepository scriptRepository;
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final ScriptBootstrapNatsPublisher scriptBootstrapNatsPublisher;
     private final EncryptionService encryptionService;
     private final TenantIdProvider tenantIdProvider;
+    private final ChocolateyFeedPin chocolateyFeedPin;
 
     @Value("${openframe.rmm.package-manager-bootstrap.cooldown-seconds}")
     private long cooldownSeconds;
@@ -55,6 +63,26 @@ public class PackageManagerBootstrapService {
 
     public BootstrapDispatch dispatchInstall(String machineId, PackageManagerType packageManager,
                                              SystemScriptCode bootstrapScript) {
+        return dispatchScript(machineId, packageManager, bootstrapScript, cooldownSeconds);
+    }
+
+    public void dispatchChocolateyUpgrade(String machineId) {
+        dispatchScript(machineId, PackageManagerType.CHOCO, SystemScriptCode.UPGRADE_CHOCOLATEY, cooldownSeconds);
+    }
+
+    public void retryBlockedChocolateyUpgrade(String machineId) {
+        dispatchScript(machineId, PackageManagerType.CHOCO, SystemScriptCode.UPGRADE_CHOCOLATEY,
+                BLOCKED_UPGRADE_RETRY_SECONDS);
+    }
+
+    public boolean resendChocolateyUpgrade(String machineId) {
+        BootstrapDispatch dispatch =
+                dispatchScript(machineId, PackageManagerType.CHOCO, SystemScriptCode.UPGRADE_CHOCOLATEY, NO_COOLDOWN);
+        return dispatch.isNewlyDispatched();
+    }
+
+    private BootstrapDispatch dispatchScript(String machineId, PackageManagerType packageManager,
+                                             SystemScriptCode bootstrapScript, long cooldown) {
         Optional<Machine> foundMachine = machineRepository.findByMachineId(machineId);
         if (foundMachine.isEmpty()) {
             log.warn("Package-manager report for unknown machine {}, ignoring", machineId);
@@ -88,15 +116,29 @@ public class PackageManagerBootstrapService {
                 String inFlightExecutionId = execution.getExecutionId();
                 return BootstrapDispatch.running(inFlightExecutionId);
             }
-            if (isWithinCooldown(execution)) {
+            if (isWithinCooldown(execution, cooldown)) {
                 log.debug("Bootstrap for machineId={} scriptId={} dispatched at {} is within the cooldown — skipping",
                         machineId, script.getId(), execution.getDispatchedAt());
                 return BootstrapDispatch.notRunning();
             }
         }
 
-        String executionId = dispatch(tenantId, machineId, packageManager, script);
-        return BootstrapDispatch.running(executionId);
+        if (CHOCOLATEY_SCRIPTS.contains(bootstrapScript) && !chocolateyFeedPin.isAvailable()) {
+            log.warn("No Chocolatey version from the feed catalog, not dispatching {} to machineId={}",
+                    bootstrapScript, machineId);
+            return BootstrapDispatch.notRunning();
+        }
+
+        List<String> args = scriptArgs(bootstrapScript, script);
+        String executionId = dispatch(tenantId, machineId, packageManager, script, args);
+        return BootstrapDispatch.dispatched(executionId);
+    }
+
+    private List<String> scriptArgs(SystemScriptCode bootstrapScript, Script script) {
+        if (CHOCOLATEY_SCRIPTS.contains(bootstrapScript)) {
+            return chocolateyFeedPin.scriptArgs();
+        }
+        return ScriptArgsTokenizer.tokenize(script.getDefaultArgs());
     }
 
     private static boolean isInFlight(ScriptExecution execution) {
@@ -104,13 +146,14 @@ public class PackageManagerBootstrapService {
         return status == ExecutionStatus.QUEUED || status == ExecutionStatus.RUNNING;
     }
 
-    private boolean isWithinCooldown(ScriptExecution execution) {
+    private static boolean isWithinCooldown(ScriptExecution execution, long cooldown) {
         Instant dispatchedAt = execution.getDispatchedAt();
-        Instant cooldownStart = Instant.now().minusSeconds(cooldownSeconds);
+        Instant cooldownStart = Instant.now().minusSeconds(cooldown);
         return dispatchedAt != null && dispatchedAt.isAfter(cooldownStart);
     }
 
-    private String dispatch(String tenantId, String machineId, PackageManagerType packageManager, Script script) {
+    private String dispatch(String tenantId, String machineId, PackageManagerType packageManager, Script script,
+                            List<String> args) {
         String executionId = UUID.randomUUID().toString();
         Instant now = Instant.now();
 
@@ -138,7 +181,7 @@ public class PackageManagerBootstrapService {
                 .code(script.getScriptBody())
                 .shell(script.getShell())
                 .privilegeLevel(script.getPrivilegeLevel())
-                .args(ScriptArgsTokenizer.tokenize(script.getDefaultArgs()))
+                .args(args)
                 .timeoutSeconds(script.getDefaultTimeoutSeconds())
                 .envVars(envVars)
                 .build());

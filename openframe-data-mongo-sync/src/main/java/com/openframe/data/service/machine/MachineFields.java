@@ -15,6 +15,8 @@ import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.MachinePackageManagerDetails;
 import com.openframe.data.document.device.TelemetryStatus;
+import com.openframe.data.document.device.chocolatey.ChocolateyDecision;
+import com.openframe.data.document.device.chocolatey.MachineChocolatey;
 import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.script.OsType;
@@ -57,6 +59,9 @@ public final class MachineFields {
     public static final MachineField<Instant> PENDING_SINCE = field("pendingSince", Machine::setPendingSince);
     public static final MachineField<Map<PackageManagerType, PackageManagerState>> PACKAGE_MANAGERS =
             field("packageManagers", Machine::setPackageManagers);
+    public static final MachineField<MachineChocolatey> CHOCOLATEY = field("chocolatey", Machine::setChocolatey);
+    public static final MachineField<ChocolateyDecision> CHOCOLATEY_DECISION =
+            field("chocolateyDecision", Machine::setChocolateyDecision);
     public static final MachineField<Map<PackageManagerType, MachinePackageManagerDetails>> PACKAGE_MANAGER_DETAILS =
             field("packageManagerDetails", Machine::setPackageManagerDetails);
 

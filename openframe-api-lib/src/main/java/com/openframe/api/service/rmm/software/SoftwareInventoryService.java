@@ -70,6 +70,8 @@ import com.openframe.sdk.fleetmdm.model.Vulnerability;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
+import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import lombok.RequiredArgsConstructor;
@@ -91,6 +93,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -136,6 +139,7 @@ public class SoftwareInventoryService {
     private final SoftwareAdoptionService softwareAdoptionService;
     private final PackageManagerAvailability packageManagerAvailability;
     private final PackageAdoptReach packageAdoptReach;
+    private final ChocoPackageOwnership chocoPackageOwnership;
 
     @Value("${TENANT_ID:}")
     private String tenantIdEnv;
@@ -261,14 +265,28 @@ public class SoftwareInventoryService {
                                                      PackageUpdateSettings settings, String actor) {
         SoftwareResponse software = getManagedSoftware(softwareId);
         PackageCatalogEntry managingPackage = software.getManagingPackage();
+        List<String> targets = autoUpdateTargets(software, machineIds);
         SoftwareAutoUpdateService.DevicesChanged devices =
-                autoUpdateService.turnOn(softwareId, managingPackage, machineIds, settings, actor);
+                autoUpdateService.turnOn(softwareId, managingPackage, targets, settings, actor);
         List<SoftwareResponse> rows = List.of(software);
         applyStatuses(rows);
         return new AutoUpdateDevicesChanged(software, devices.added(), devices.removed());
     }
 
     public record AutoUpdateDevicesChanged(SoftwareResponse software, List<String> added, List<String> removed) {
+    }
+
+    private List<String> autoUpdateTargets(SoftwareResponse software, List<String> machineIds) {
+        PackageCatalogEntry managingPackage = software.getManagingPackage();
+        if (managingPackage.getManager() != PackageManagerType.CHOCO) {
+            return machineIds;
+        }
+        List<String> owners = chocoPackageOwnership.owners(machineIds, managingPackage.getPackageId());
+        if (owners.isEmpty()) {
+            throw new BadRequestException("None of the given devices has " + software.getName()
+                    + " installed through Chocolatey by OpenFrame");
+        }
+        return owners;
     }
 
     // Fleet lists a title only after its periodic host count, so a title just seen on a device can be unknown there
@@ -704,7 +722,7 @@ public class SoftwareInventoryService {
         SoftwareSource installedBy = source == SoftwareSource.UNMANAGED ? null : source;
         List<SoftwareOnDeviceResponse> rows = tenantSoftwareReadModelQuery
                 .devicesForSoftwareRows(tenantId, softwareId, search, latestVersion);
-        rows.forEach(row -> row.setInstalledBy(managedByOn(row.getDevice(), installedBy)));
+        markManagedBy(rows, installedBy, titleRow.getManagingPackage());
         markInstalledCasks(titleRow, rows);
         markScheduledUpdates(softwareId, titleRow, rows);
         return rows;
@@ -1036,7 +1054,7 @@ public class SoftwareInventoryService {
 
         // one machine can carry several versions (e.g. a pip per Python install) and several Fleet hosts
         Map<String, List<SoftwareOnDeviceResponse>> rowsByMachine = hostVersions.stream()
-                .map(hv -> toDeviceResponse(hv, machinesByHostId, latestVersion, installedBy))
+                .map(hv -> toDeviceResponse(hv, machinesByHostId, latestVersion))
                 .filter(Objects::nonNull)
                 .collect(Collectors.groupingBy(row -> row.getDevice().getMachineId(),
                         java.util.LinkedHashMap::new, Collectors.toList()));
@@ -1044,6 +1062,7 @@ public class SoftwareInventoryService {
                 .map(SoftwareInventoryService::mergeDeviceRows)
                 .filter(row -> matchesDeviceSearch(row, search))
                 .toList();
+        markManagedBy(rows, installedBy, titleRow.getManagingPackage());
         markScheduledUpdates(softwareId, titleRow, rows);
         return rows;
     }
@@ -1054,7 +1073,6 @@ public class SoftwareInventoryService {
                 .device(rows.get(0).getDevice())
                 .softwareVersion(joinVersions(rows.stream().map(SoftwareOnDeviceResponse::getSoftwareVersion).toList()))
                 .status(upToDate ? SoftwareOnDeviceStatus.UP_TO_DATE : SoftwareOnDeviceStatus.OUTDATED)
-                .installedBy(rows.get(0).getInstalledBy())
                 .build();
     }
 
@@ -1070,11 +1088,32 @@ public class SoftwareInventoryService {
         return titleRow.getSource() == SoftwareSource.WINGET ? SoftwareSource.WINGET : installedBy(fleetSource);
     }
 
-    private static SoftwareSource managedByOn(Machine device, SoftwareSource managedBy) {
-        if (managedBy != SoftwareSource.WINGET) {
-            return managedBy;
+    private void markManagedBy(List<SoftwareOnDeviceResponse> rows, SoftwareSource managedBy,
+                               PackageCatalogEntry managingPackage) {
+        if (rows.isEmpty()) {
+            return;
         }
-        return PackageManagerAvailability.isPresentOn(device, PackageManagerType.WINGET) ? managedBy : null;
+        Predicate<Machine> manages = managesOn(managedBy, managingPackage);
+        rows.forEach(row -> row.setInstalledBy(manages.test(row.getDevice()) ? managedBy : null));
+    }
+
+    private Predicate<Machine> managesOn(SoftwareSource managedBy, PackageCatalogEntry managingPackage) {
+        if (managedBy == SoftwareSource.WINGET) {
+            return device -> PackageManagerAvailability.isPresentOn(device, PackageManagerType.WINGET);
+        }
+        if (managedBy == SoftwareSource.CHOCOLATEY && packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)) {
+            return ownsChocoPackage(managingPackage);
+        }
+        return device -> true;
+    }
+
+    private Predicate<Machine> ownsChocoPackage(PackageCatalogEntry managingPackage) {
+        if (managingPackage == null || managingPackage.getManager() != PackageManagerType.CHOCO) {
+            return device -> false;
+        }
+        ChocoOwnershipRule ownership = chocoPackageOwnership.forCurrentTenant();
+        String packageId = managingPackage.getPackageId();
+        return device -> ownership.owns(device, packageId);
     }
 
     private List<HostVersion> hostVersionsOf(SoftwareTitleVersion version) {
@@ -1087,7 +1126,7 @@ public class SoftwareInventoryService {
     }
 
     private static SoftwareOnDeviceResponse toDeviceResponse(HostVersion hv, Map<Long, Machine> machinesByHostId,
-                                                             String latestVersion, SoftwareSource installedBy) {
+                                                             String latestVersion) {
         Machine device = hv.host().getId() == null ? null : machinesByHostId.get(hv.host().getId());
         if (device == null) {
             return null;
@@ -1100,7 +1139,6 @@ public class SoftwareInventoryService {
                 .device(device)
                 .softwareVersion(hv.version())
                 .status(status)
-                .installedBy(managedByOn(device, installedBy))
                 .build();
     }
 

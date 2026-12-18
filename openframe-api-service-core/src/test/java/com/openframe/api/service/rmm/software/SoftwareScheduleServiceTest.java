@@ -11,6 +11,7 @@ import com.openframe.audit.AuditRecorder;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.BrewPackageType;
@@ -65,6 +66,7 @@ class SoftwareScheduleServiceTest {
     private static final String ACTOR = "andrii@flamingo.cx";
     private static final List<ScriptStatus> UNIQUE_STATUSES =
             List.of(ScriptStatus.ACTIVE, ScriptStatus.ARCHIVED);
+    private static final String CHOCO_DISABLED = "Package manager is disabled: CHOCO";
 
     private SoftwareScheduleRepository scheduleRepository;
     private SoftwareScheduleMachineAssignedRepository assignedRepository;
@@ -499,6 +501,185 @@ class SoftwareScheduleServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("No package manager manages Adobe Acrobat");
         verify(scheduleRepository, never()).save(any(SoftwareSchedule.class));
+    }
+
+    @Test
+    void create_chocoPackageWhileChocoIsDisabled_badRequestAndNothingSaved() {
+        // setup
+        SoftwareScheduleService chocoDisabled = serviceWithChoco(false);
+        createInput.setPackages(List.of(pkg(PackageManagerType.WINGET, "Google.Chrome", null),
+                pkg(PackageManagerType.CHOCO, "7zip", null)));
+
+        // execution
+        BadRequestException refused =
+                assertThrows(BadRequestException.class, () -> chocoDisabled.create(createInput, ACTOR));
+
+        // verifications
+        assertThat(refused.getMessage()).isEqualTo(CHOCO_DISABLED);
+        verify(scheduleRepository, never()).save(any(SoftwareSchedule.class));
+        verify(assignedRepository, never()).saveAll(any());
+        verify(transaction, never()).run(any());
+    }
+
+    @Test
+    void create_chocoPackageWhileChocoIsEnabled_scheduleSaved() {
+        // setup
+        SoftwareScheduleService chocoEnabled = serviceWithChoco(true);
+        createInput.setPackages(List.of(pkg(PackageManagerType.CHOCO, "7zip", null)));
+
+        // execution
+        SoftwareScheduleResponse response = chocoEnabled.create(createInput, ACTOR);
+
+        // verifications
+        verify(scheduleRepository).save(any(SoftwareSchedule.class));
+        assertThat(response.getPackages())
+                .extracting(SoftwareSchedulePackage::getPackageManager, SoftwareSchedulePackage::getPackageName)
+                .containsExactly(tuple(PackageManagerType.CHOCO, "7zip"));
+    }
+
+    @Test
+    void create_brewAndWingetPackagesWhileChocoIsDisabled_scheduleSaved() {
+        // setup
+        SoftwareScheduleService chocoDisabled = serviceWithChoco(false);
+        createInput.setPackages(List.of(pkg(PackageManagerType.BREW, "slack", BrewPackageType.CASK),
+                pkg(PackageManagerType.WINGET, "Google.Chrome", null)));
+
+        // execution
+        SoftwareScheduleResponse response = chocoDisabled.create(createInput, ACTOR);
+
+        // verifications
+        verify(scheduleRepository).save(any(SoftwareSchedule.class));
+        assertThat(response.getPackages())
+                .extracting(SoftwareSchedulePackage::getPackageManager, SoftwareSchedulePackage::getPackageName)
+                .containsExactly(tuple(PackageManagerType.BREW, "slack"),
+                        tuple(PackageManagerType.WINGET, "Google.Chrome"));
+    }
+
+    @Test
+    void update_chocoPackageWhileChocoIsDisabled_badRequestAndNothingSaved() {
+        // setup
+        SoftwareSchedule existing = existingWithChocoPackage();
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(existing));
+        SoftwareScheduleService chocoDisabled = serviceWithChoco(false);
+        UpdateSoftwareScheduleInput input = updateInput(pkg(PackageManagerType.CHOCO, "7zip", null));
+
+        // execution
+        BadRequestException refused = assertThrows(BadRequestException.class, () -> chocoDisabled.update(input, ACTOR));
+
+        // verifications
+        assertThat(refused.getMessage()).isEqualTo(CHOCO_DISABLED);
+        verify(scheduleRepository, never()).save(any(SoftwareSchedule.class));
+        assertThat(existing.getName()).isEqualTo("Nightly Slack");
+    }
+
+    @Test
+    void update_chocoPackageWhileChocoIsEnabled_scheduleSaved() {
+        // setup
+        SoftwareSchedule existing = existingActive();
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(existing));
+        SoftwareScheduleService chocoEnabled = serviceWithChoco(true);
+        UpdateSoftwareScheduleInput input = updateInput(pkg(PackageManagerType.CHOCO, "7zip", null));
+
+        // execution
+        chocoEnabled.update(input, ACTOR);
+
+        // verifications
+        verify(scheduleRepository).save(existing);
+        assertThat(existing.getPackages())
+                .extracting(SoftwareSchedulePackage::getPackageManager, SoftwareSchedulePackage::getPackageName)
+                .containsExactly(tuple(PackageManagerType.CHOCO, "7zip"));
+    }
+
+    @Test
+    void update_chocoPackageReplacedByWingetWhileChocoIsDisabled_scheduleSaved() {
+        // setup
+        SoftwareSchedule existing = existingWithChocoPackage();
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(existing));
+        SoftwareScheduleService chocoDisabled = serviceWithChoco(false);
+        UpdateSoftwareScheduleInput input = updateInput(pkg(PackageManagerType.BREW, "slack", BrewPackageType.CASK),
+                pkg(PackageManagerType.WINGET, "7zip.7zip", null));
+
+        // execution
+        chocoDisabled.update(input, ACTOR);
+
+        // verifications
+        verify(scheduleRepository).save(existing);
+        assertThat(existing.getPackages())
+                .extracting(SoftwareSchedulePackage::getPackageManager, SoftwareSchedulePackage::getPackageName)
+                .containsExactly(tuple(PackageManagerType.BREW, "slack"), tuple(PackageManagerType.WINGET, "7zip.7zip"));
+    }
+
+    @Test
+    void get_scheduleWithAChocoPackageWhileChocoIsDisabled_returned() {
+        // setup
+        SoftwareSchedule existing = existingWithChocoPackage();
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(existing));
+        SoftwareScheduleService chocoDisabled = serviceWithChoco(false);
+
+        // execution
+        SoftwareScheduleResponse response = chocoDisabled.get(SCHEDULE_ID);
+
+        // verifications
+        assertThat(response.getPackages())
+                .extracting(SoftwareSchedulePackage::getPackageManager, SoftwareSchedulePackage::getPackageName)
+                .containsExactly(tuple(PackageManagerType.CHOCO, "7zip"));
+    }
+
+    @Test
+    void archive_scheduleWithAChocoPackageWhileChocoIsDisabled_archived() {
+        // setup
+        SoftwareSchedule existing = existingWithChocoPackage();
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(existing));
+        SoftwareScheduleService chocoDisabled = serviceWithChoco(false);
+
+        // execution
+        SoftwareScheduleResponse response = chocoDisabled.archive(SCHEDULE_ID);
+
+        // verifications
+        assertThat(response.getStatus()).isEqualTo(ScriptStatus.ARCHIVED);
+        verify(scheduleRepository).save(existing);
+    }
+
+    @Test
+    void delete_scheduleWithAChocoPackageWhileChocoIsDisabled_softDeleted() {
+        // setup
+        SoftwareSchedule existing = existingWithChocoPackage();
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(existing));
+        SoftwareScheduleService chocoDisabled = serviceWithChoco(false);
+
+        // execution
+        chocoDisabled.delete(SCHEDULE_ID);
+
+        // verifications
+        assertThat(existing.getStatus()).isEqualTo(ScriptStatus.DELETED);
+        verify(scheduleRepository).save(existing);
+    }
+
+    private SoftwareScheduleService serviceWithChoco(boolean chocoEnabled) {
+        PackageManagerProperties properties = new PackageManagerProperties();
+        properties.setChocoEnabled(chocoEnabled);
+        PackageManagerAvailability availability =
+                new PackageManagerAvailability(properties, machineRepository, tenantIdProvider);
+        return new SoftwareScheduleService(scheduleRepository, assignedRepository, targetResolver, tenantIdProvider,
+                availability, new SoftwarePackageSelectionResolver(softwareInventoryService), machineRepository,
+                transaction, mock(AuditRecorder.class));
+    }
+
+    private static UpdateSoftwareScheduleInput updateInput(SoftwareSchedulePackageInput... packages) {
+        UpdateSoftwareScheduleInput input = new UpdateSoftwareScheduleInput();
+        input.setId(SCHEDULE_ID);
+        input.setName("Renamed");
+        input.setAction(SoftwareAction.INSTALL);
+        input.setPackages(List.of(packages));
+        input.setStartAt(Instant.parse("2026-09-16T03:30:00Z"));
+        return input;
+    }
+
+    private static SoftwareSchedule existingWithChocoPackage() {
+        SoftwareSchedule schedule = existingActive();
+        schedule.setPackages(List.of(SoftwareSchedulePackage.builder()
+                .packageManager(PackageManagerType.CHOCO).packageName("7zip").build()));
+        return schedule;
     }
 
     private void verifyPackageLookupPrecedesAssignmentTransaction() {

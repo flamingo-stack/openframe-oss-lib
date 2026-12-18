@@ -1,12 +1,14 @@
 package com.openframe.client.service.rmm;
 
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.script.DeliveryChannel;
 import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.document.rmm.script.RunningExecutionRows;
 import com.openframe.data.document.rmm.script.Script;
 import com.openframe.data.document.rmm.script.ScriptType;
+import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.document.rmm.software.SoftwareBundle;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
@@ -16,6 +18,8 @@ import com.openframe.data.nats.rmm.model.ScriptMessage;
 import com.openframe.data.nats.rmm.publisher.SoftwareNatsPublisher;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
+import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
 import com.openframe.data.service.rmm.software.PackageAutoUpdatePolicyService;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.PackageManagerHandler;
@@ -25,9 +29,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.util.function.SingletonSupplier;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
@@ -44,6 +50,7 @@ public class SoftwareBundleOnlineDispatcher {
     private final PackageUpdateEligibilityService packageUpdateEligibility;
     private final PackageUpdateDispatchService packageUpdateDispatchService;
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService;
+    private final ChocoPackageOwnership chocoPackageOwnership;
 
     public void dispatch(SoftwareBundle bundle, Machine machine) {
         if (bundle.getPackages() == null || bundle.getPackages().isEmpty()) {
@@ -55,13 +62,20 @@ public class SoftwareBundleOnlineDispatcher {
             return;
         }
         boolean viaOrder = packageUpdateEligibility.isEligible(bundle.getAction(), machine);
+        Supplier<ChocoOwnershipRule> chocoOwnership = SingletonSupplier.of(chocoPackageOwnership::forCurrentTenant);
         for (SoftwareBundlePackage pkg : bundle.getPackages()) {
-            dispatchPackage(bundle, pkg, machine, viaOrder);
+            dispatchPackage(bundle, pkg, machine, viaOrder, chocoOwnership);
         }
     }
 
-    private void dispatchPackage(SoftwareBundle bundle, SoftwareBundlePackage pkg, Machine machine, boolean viaOrder) {
+    private void dispatchPackage(SoftwareBundle bundle, SoftwareBundlePackage pkg, Machine machine, boolean viaOrder,
+                                 Supplier<ChocoOwnershipRule> chocoOwnership) {
         String machineId = machine.getMachineId();
+        if (packageManagerRegistry.isDisabled(pkg.getPackageManager())) {
+            log.info("Skipping package {}/{} of bundle {} for machine {} — package manager {} is disabled",
+                    pkg.getPackageManager(), pkg.getPackageName(), bundle.getId(), machineId, pkg.getPackageManager());
+            return;
+        }
         PackageManagerHandler handler = packageManagerRegistry.handlerFor(pkg.getPackageManager());
         SoftwareScriptCode code = handler.scriptCode(bundle.getAction());
 
@@ -85,6 +99,11 @@ public class SoftwareBundleOnlineDispatcher {
             log.debug("Skipping package {}/{} for machine {} — OS {} not supported by {} ({})",
                     pkg.getPackageManager(), pkg.getPackageName(), machineId, osType,
                     code.canonicalName(), script.getSupportedPlatforms());
+            return;
+        }
+        if (isChocoUpdate(bundle, pkg) && !chocoOwnership.get().owns(machine, pkg.getPackageName())) {
+            log.debug("Skipping package {}/{} for machine {} — the device does not own the package",
+                    pkg.getPackageManager(), pkg.getPackageName(), machineId);
             return;
         }
 
@@ -128,5 +147,9 @@ public class SoftwareBundleOnlineDispatcher {
 
         log.info("Dispatched software bundle fire bundleId={} executionId={} package={} manager={} action={} machine={}",
                 bundle.getId(), executionId, pkg.getPackageName(), pkg.getPackageManager(), bundle.getAction(), machineId);
+    }
+
+    private static boolean isChocoUpdate(SoftwareBundle bundle, SoftwareBundlePackage pkg) {
+        return pkg.getPackageManager() == PackageManagerType.CHOCO && bundle.getAction() == SoftwareAction.UPDATE;
     }
 }

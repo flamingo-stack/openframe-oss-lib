@@ -333,6 +333,7 @@ public class SoftwareBundleService {
     private Map<String, OsType> requireEligibleDeviceOsTypes(List<String> machineIds,
                                                            List<SoftwareBundlePackage> packages) {
         List<PackageManagerType> managers = managersOf(packages);
+        packageManagerAvailability.requireEnabled(managers);
         packageManagerAvailability.requireSoftwareManageable(machineIds, managers);
         Map<String, OsType> deviceOsTypes = machinePlatformResolver.osTypesByMachineId(machineIds);
         rejectDevicesWithoutCompatiblePackage(machineIds, packages, deviceOsTypes);
