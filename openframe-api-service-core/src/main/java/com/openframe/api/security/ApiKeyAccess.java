@@ -21,10 +21,15 @@ public class ApiKeyAccess {
 
     /** Whether the caller may read, edit, delete or rotate the key {@code keyId}: Manage, or View and owning it. */
     public boolean canUse(String keyId, Authentication authentication) {
-        if (accessCheck.has(authentication, Permissions.API_KEYS_MANAGE)) {
+        if (managesEveryKey(authentication)) {
             return true;
         }
         return accessCheck.has(authentication, Permissions.API_KEYS_VIEW) && isOwner(keyId, authentication);
+    }
+
+    /** Whether the caller works on every key of the tenant (API keys Manage), not only their own. */
+    public boolean managesEveryKey(Authentication authentication) {
+        return accessCheck.has(authentication, Permissions.API_KEYS_MANAGE);
     }
 
     /** Whether the caller owns the key {@code keyId}; false for an unknown key, a device or a missing id. */
