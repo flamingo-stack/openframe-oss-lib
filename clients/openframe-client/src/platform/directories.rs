@@ -452,13 +452,11 @@ impl DirectoryManager {
         // About a dozen services run this at every start, the first before logging is up. Log the first run after
         // that and any run with a directory to create; the others only re-apply the same permissions.
         static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        let first = tracing::dispatcher::has_been_set()
-            && !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed);
         let creates = [&self.logs_dir, &self.app_support_dir, &self.secured_dir]
             .into_iter()
             .chain(&self.user_logs_dir)
             .any(|dir| !dir.exists());
-        if first || creates {
+        if logs_this_run(tracing::dispatcher::has_been_set(), &LOGGED, creates) {
             self.apply_directories()
         } else {
             tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || {
@@ -952,6 +950,13 @@ pub async fn remove_app_bundle_path(executable_path: &Path) -> Result<()> {
 
     info!("Successfully removed app bundle: {}", app_bundle.display());
     Ok(())
+}
+
+/// Whether an `ensure_directories` run logs: the first run once logging is up (`logged` remembers it), and any
+/// run that has a directory to create.
+fn logs_this_run(logging_up: bool, logged: &std::sync::atomic::AtomicBool, creates: bool) -> bool {
+    let first = logging_up && !logged.swap(true, std::sync::atomic::Ordering::Relaxed);
+    first || creates
 }
 
 #[cfg(test)]

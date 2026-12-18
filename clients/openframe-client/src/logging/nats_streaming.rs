@@ -27,6 +27,9 @@ const MAX_LOGS_PER_BATCH: usize = 50;
 const MAX_BATCHES_PER_TICK: usize = 10;
 /// Next tick after one that hit MAX_BATCHES_PER_TICK: 3000 lines a minute per device while a backlog lasts.
 const BACKLOG_INTERVAL_SECS: u64 = 10;
+/// Fast ticks in a row (about 5 minutes, 15 000 lines) before a device that is still behind falls back to the
+/// regular pace, so a source that logs over 500 lines a minute all the time cannot keep the fast pace forever.
+const MAX_BACKLOG_TICKS: u32 = 30;
 const PUBLISH_TIMEOUT_SECS: u64 = 30;
 /// Failed publishes in a row after which the logs client is replaced instead of retried forever.
 const MAX_PUBLISH_FAILURES: u32 = 3;
@@ -435,6 +438,8 @@ async fn log_streaming_loop(
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut file_position: u64 = rotation_manager.load_offset();
     let mut failures: u32 = 0;
+    // Fast ticks since a tick last emptied every source.
+    let mut fast_ticks: u32 = 0;
 
     loop {
         ticker.tick().await;
@@ -448,11 +453,13 @@ async fn log_streaming_loop(
         }
 
         let mut sent = 0;
+        let mut drained = false;
         for _ in 0..MAX_BATCHES_PER_TICK {
             let logs = registry.read_all(MAX_LOGS_PER_BATCH);
 
             if logs.is_empty() {
                 rotation_manager.rotate_if_ready(&mut file_position);
+                drained = true;
                 break;
             }
 
@@ -492,7 +499,26 @@ async fn log_streaming_loop(
             file_position = rotation_manager.load_offset();
             rotation_manager.rotate_if_ready(&mut file_position);
         }
-        if sent == MAX_BATCHES_PER_TICK {
+        if drained {
+            if fast_ticks > 0 {
+                info!("NATS logs: backlog drained after {} fast runs", fast_ticks);
+            }
+            fast_ticks = 0;
+        } else if sent == MAX_BATCHES_PER_TICK && fast_ticks < MAX_BACKLOG_TICKS {
+            if fast_ticks == 0 {
+                info!(
+                    "NATS logs: backlog, sending every {}s",
+                    backlog_interval.as_secs()
+                );
+            }
+            fast_ticks += 1;
+            if fast_ticks == MAX_BACKLOG_TICKS {
+                info!(
+                    "NATS logs: still behind after {} fast runs, back to every {}s",
+                    fast_ticks,
+                    batch_interval.as_secs()
+                );
+            }
             ticker.reset_after(backlog_interval);
         }
     }
