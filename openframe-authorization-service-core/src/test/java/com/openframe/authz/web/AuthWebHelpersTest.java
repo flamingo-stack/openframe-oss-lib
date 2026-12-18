@@ -4,6 +4,7 @@ import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.service.auth.AuthErrorDetailStore;
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.ConflictException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -174,7 +175,7 @@ class AuthWebHelpersTest {
     void shouldClassifyFailuresForLogsOnly() {
         AuthErrorResponder responder = responder();
 
-        assertThat((String) ReflectionTestUtils.invokeMethod(responder, "classify", new IllegalStateException("x"))).isEqualTo("USER_INPUT");
+        assertThat((String) ReflectionTestUtils.invokeMethod(responder, "classify", new ConflictException("x"))).isEqualTo("USER_INPUT");
         assertThat((String) ReflectionTestUtils.invokeMethod(responder, "classify",
                 new OAuth2AuthenticationException(new OAuth2Error("access_denied")))).isEqualTo("PROVIDER_CANCELLED");
         assertThat((String) ReflectionTestUtils.invokeMethod(responder, "classify",

@@ -11,6 +11,7 @@ import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.sso.SSOConfig;
 import com.openframe.data.repository.sso.SSOConfigRepository;
 import jakarta.validation.Valid;
@@ -238,11 +239,11 @@ public class SSOConfigService {
         request.setAllowedDomains(normalized);
 
         if (wantsAutoProvision && normalized.isEmpty()) {
-            throw new IllegalArgumentException("allowedDomains must contain at least one domain when autoProvisionUsers is true.");
+            throw new BadRequestException("allowedDomains must contain at least one domain when autoProvisionUsers is true.");
         }
 
         if (isMicrosoft && wantsAutoProvision && !StringUtils.hasText(request.getMsTenantId())) {
-            throw new IllegalArgumentException("autoProvisionUsers can be true only for Microsoft single-tenant apps (msTenantId is required).");
+            throw new BadRequestException("autoProvisionUsers can be true only for Microsoft single-tenant apps (msTenantId is required).");
         }
     }
 

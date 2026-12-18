@@ -4,6 +4,8 @@ import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceToolAgentUpdateResponseItem;
 import com.openframe.api.dto.update.ForceToolAgentUpdateRequest;
 import com.openframe.api.dto.update.ForceToolAgentUpdateResponse;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.document.toolagent.ToolOsSupport;
@@ -82,13 +84,13 @@ public class ForceToolAgentUpdateService {
 
     private void validateToolAgentId(String toolAgentId) {
         if (isBlank(toolAgentId)) {
-            throw new IllegalArgumentException("No tool agent id provided");
+            throw new BadRequestException("No tool agent id provided");
         }
     }
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 
@@ -116,7 +118,7 @@ public class ForceToolAgentUpdateService {
 
     private IntegratedToolAgent loadToolAgent(String toolAgentId) {
         return toolAgentRepository.findByKey(toolAgentId)
-                .orElseThrow(() -> new IllegalStateException("Not found tool agent configuration for " + toolAgentId));
+                .orElseThrow(() -> new NotFoundException("Not found tool agent configuration for " + toolAgentId));
     }
 
     private static ForceAgentStatus outcomeOf(boolean carried) {

@@ -269,9 +269,7 @@ class GraphQLExceptionHandlerTest {
                 arguments(new InvalidCursorException(), "INVALID_CURSOR", 400),
                 arguments(new ValidationException("before is required with last on this list"),
                         "VALIDATION_ERROR", 400),
-                arguments(new InvalidRelayIdException(WRONG_TYPE_ID), "INVALID_ID", 400),
-                arguments(new IllegalArgumentException("page size too large"), "VALIDATION_ERROR", 400),
-                arguments(new IllegalStateException("range too wide"), "VALIDATION_ERROR", 400));
+                arguments(new InvalidRelayIdException(WRONG_TYPE_ID), "INVALID_ID", 400));
     }
 
     private static Stream<Arguments> failuresReportedWithAGenericMessage() {
@@ -288,6 +286,8 @@ class GraphQLExceptionHandlerTest {
                 arguments(new DataAccessResourceFailureException("mongo down"),
                         "Database operation failed. Please try again later.", "DATABASE_ERROR", 503),
                 arguments(new RuntimeException("boom"), UNEXPECTED, "INTERNAL_ERROR", 500),
+                arguments(new IllegalArgumentException("page size too large"), UNEXPECTED, "INTERNAL_ERROR", 500),
+                arguments(new IllegalStateException("range too wide"), UNEXPECTED, "INTERNAL_ERROR", 500),
                 arguments(new IOException("disk full"), UNEXPECTED, "INTERNAL_ERROR", 500));
     }
 

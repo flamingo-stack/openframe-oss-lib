@@ -8,6 +8,7 @@ import com.openframe.api.dto.packagesearch.PackageSearchResult;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,7 +137,7 @@ class PackageSearchServiceTest {
         CursorPaginationCriteria backward = backward(3, CursorCodec.encode(RAW_CURSOR));
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        BadRequestException ex = assertThrows(BadRequestException.class,
                 () -> service.search(PackageManagerType.BREW, "slack", backward));
 
         // verifications
@@ -152,7 +153,7 @@ class PackageSearchServiceTest {
         CursorPaginationCriteria firstPage = forward(null, null);
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        BadRequestException ex = assertThrows(BadRequestException.class,
                 () -> service.search(PackageManagerType.CHOCO, "slack", firstPage));
 
         // verifications
@@ -178,7 +179,7 @@ class PackageSearchServiceTest {
         PackageSearchService service = newService();
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        BadRequestException ex = assertThrows(BadRequestException.class,
                 () -> service.findPackage(PackageManagerType.BREW, "  ", null));
 
         // verifications

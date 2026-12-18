@@ -4,6 +4,7 @@ import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientUpdateResponse;
 import com.openframe.api.dto.force.response.ForceClientUpdateResponseItem;
 import com.openframe.api.dto.update.ForceClientUpdateRequest;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.clientconfiguration.OpenFrameClientConfiguration;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.nats.delivery.ClientUpdateDeliverySeed;
@@ -76,7 +77,7 @@ public class ForceClientUpdateService {
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 

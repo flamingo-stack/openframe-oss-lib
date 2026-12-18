@@ -192,7 +192,7 @@ public class PackageSearchTest extends BaseTest {
                 .as("packageType is honoured strictly: the cask of a formula-only name is NOT_FOUND, not the formula")
                 .containsExactly("NOT_FOUND");
         assertThat(codes(PackageSearchApi.attemptPackageDetailsErrors(BREW, "   ", null)))
-                .as("A blank packageId is a VALIDATION_ERROR").containsExactly("VALIDATION_ERROR");
+                .as("A blank packageId is a BAD_REQUEST").containsExactly("BAD_REQUEST");
     }
 
     // Chocolatey is off (openframe.package-managers.choco-enabled defaults to false and nothing sets it); when this fails, add the Chocolatey assertions.
@@ -201,14 +201,14 @@ public class PackageSearchTest extends BaseTest {
     @DisplayName("Chocolatey is refused while the deployment keeps it disabled")
     public void testChocolateyDisabled() {
         List<GraphqlError> searchErrors = PackageSearchApi.attemptSearchPackagesErrors(CHOCO, "firefox", PAGE);
-        assertThat(codes(searchErrors)).as("A CHOCO search is a VALIDATION_ERROR while Chocolatey is disabled")
-                .containsExactly("VALIDATION_ERROR");
+        assertThat(codes(searchErrors)).as("A CHOCO search is a BAD_REQUEST while Chocolatey is disabled")
+                .containsExactly("BAD_REQUEST");
         assertThat(searchErrors).extracting(GraphqlError::getMessage).as("The refusal names the disabled manager")
                 .contains("package manager CHOCO is currently disabled");
 
         List<GraphqlError> detailsErrors = PackageSearchApi.attemptPackageDetailsErrors(CHOCO, "firefox", null);
-        assertThat(codes(detailsErrors)).as("CHOCO details are a VALIDATION_ERROR while Chocolatey is disabled")
-                .containsExactly("VALIDATION_ERROR");
+        assertThat(codes(detailsErrors)).as("CHOCO details are a BAD_REQUEST while Chocolatey is disabled")
+                .containsExactly("BAD_REQUEST");
     }
 
     private static List<String> keys(PackageSearchConnection connection) {

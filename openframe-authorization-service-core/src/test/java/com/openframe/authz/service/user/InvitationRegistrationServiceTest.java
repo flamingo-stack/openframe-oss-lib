@@ -10,6 +10,7 @@ import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.service.sso.SsoIdentityService;
 import com.openframe.authz.service.validation.InvitationValidator;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.InvitationStatus;
@@ -208,11 +209,11 @@ class InvitationRegistrationServiceTest {
 
     @Test
     void registerByInvitationWithPassword_unknownInvitation_recordsNotFoundRefusalWithNoEmail() {
-        when(invitationValidator.load("missing")).thenThrow(new IllegalArgumentException("Invitation not found"));
+        when(invitationValidator.load("missing")).thenThrow(new NotFoundException("Invitation not found"));
         InvitationRegistrationRequest unknown = InvitationRegistrationRequest.builder().invitationId("missing").build();
 
         assertThatThrownBy(() -> service.registerByInvitationWithPassword(unknown))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(NotFoundException.class)
                 .hasMessage("Invitation not found");
         verify(authAudit).recordRefused(INVITATION_ACCEPT, null, "INVITATION_NOT_FOUND");
     }

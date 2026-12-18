@@ -4,6 +4,7 @@ import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.device.DeviceLogEntry;
 import com.openframe.api.mapper.GraphQLDeviceLogMapper;
 import com.openframe.api.service.device.DeviceLogService;
+import com.openframe.core.exception.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,7 @@ class DeviceLogDataFetcherTest {
     @DisplayName("a blank machineId is still rejected rather than silently widening to the whole tenant")
     void rejectsABlankLegacyArgument() {
         assertThatThrownBy(() -> fetcher.deviceLogs("  ", null, null, null, null, null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
 
         verifyNoInteractions(deviceLogService);
     }
