@@ -4,8 +4,10 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -140,6 +142,8 @@ public enum AuditAction {
     DEVICE_REGISTER_FAIL("device.register.fail", "Device registration failed", LOGIN, DEVICE),
     INSTALL_CODE_CREATE("install_code.create", "Installer file created", CHANGE, INSTALL_CODE),
     REGISTRATION_TICKET_ISSUE("registration_ticket.issue", "Registration ticket issued", CHANGE, INSTALL_CODE),
+    INSTALL_LINK_CREATE("install_link.create", "Installer link sent", CHANGE, INSTALL_CODE),
+    INSTALL_FILE_REVOKE_ALL("install_file.revoke_all", "Installer files revoked", CHANGE, ORGANIZATION),
     DEVICE_AUTH_FAIL("device.auth.fail", "Device authentication failed", LOGIN, DEVICE),
     DEVICE_FIRST_CONNECTION_START("device.first_connection.start", "Device connected for the first time",
             CHANGE, DEVICE),
@@ -149,7 +153,7 @@ public enum AuditAction {
     DEVICE_UNINSTALL("device.uninstall", "Device uninstalled", CHANGE, DEVICE),
     DEVICE_WIPE("device.wipe", "Device wiped", CHANGE, DEVICE),
     DEVICE_RECOVERY_KEY_VIEW("device.recovery_key.view", "Recovery key viewed", SENSITIVE_READ, DEVICE),
-    DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, TENANT),
+    DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, DISK_ENCRYPTION),
     DEVICE_LOCK("device.lock", "Device lock requested", CHANGE, DEVICE),
     ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE("organization.lock_screen_message.update", "Lock screen message changed",
             CHANGE, ORGANIZATION),
@@ -497,8 +501,6 @@ public enum AuditAction {
     CHAT_ATTACHMENT_DOWNLOAD_LINK_ISSUE("ai.chat_attachment.download_link.issue",
             "Chat attachment link issued", SENSITIVE_READ, CHAT_ATTACHMENT),
     CHAT_ATTACHMENT_DELETE("ai.chat_attachment.delete", "Chat attachment deleted", CHANGE, CHAT_ATTACHMENT),
-    AUDIT_LOG_VIEW("audit_log.view", "Audit log viewed", SENSITIVE_READ, AUDIT_LOG),
-    AUDIT_LOG_EVENT_VIEW("audit_log.event.view", "Audit event viewed", SENSITIVE_READ, AUDIT_LOG),
     LOG_EVENT_VIEW("log.event.view", "Log event viewed", SENSITIVE_READ, LOG),
     STAFF_TENANT_ACCESS_START("staff.tenant_access.start", "OpenFrame staff opened tenant", REMOTE_ACCESS, TENANT),
     BACKOFFICE_CUSTOMER_DATA_VIEW("backoffice.customer_data.view", "Tenant data viewed by OpenFrame staff",
@@ -548,6 +550,10 @@ public enum AuditAction {
             .map(AuditAction::getName)
             .toList();
 
+    private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW, FLEET_HOST_SECRET_VIEW,
+            BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
+            TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD, INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
+
     private static final Map<String, String> LABELS = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(AuditAction::getName, AuditAction::getLabel));
 
@@ -555,6 +561,16 @@ public enum AuditAction {
     private final String label;
     private final AuditKind kind;
     private final AuditTargetType targetType;
+
+    /**
+     * True for a sensitive read that only a person's click causes: every click is stored.
+     * Every other sensitive read is stored once per hour for the same person and record: our pages reload such data
+     * by themselves (some every 30 seconds), and storing each reload would flood the audit log.
+     * Other kinds of events are not affected.
+     */
+    public boolean isStoredOnEveryRead() {
+        return CLICKED_READS.contains(this);
+    }
 
     public static String labelOf(String name) {
         return LABELS.getOrDefault(name, name);

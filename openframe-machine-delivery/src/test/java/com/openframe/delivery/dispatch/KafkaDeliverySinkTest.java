@@ -1,6 +1,7 @@
 package com.openframe.delivery.dispatch;
 
 import tools.jackson.databind.json.JsonMapper;
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.delivery.metrics.DeliveryMetrics;
 import com.openframe.delivery.spec.DeliveryRef;
@@ -92,6 +93,24 @@ class KafkaDeliverySinkTest {
         // verifications
         verify(producer).sendAndAwaitMessage(eq(TOPIC), messageCaptor.capture(), eq(MACHINE_ID));
         assertThat(messageCaptor.getValue().getDueAt()).isEqualTo(dueAt);
+    }
+
+    @Test
+    void accept_requestWithItsOwnOfflineRule_ruleCarriedInTheHandOff() {
+        // setup
+        DeliveryRequest<TestPayload> skippedOffline = request.toBuilder()
+                .offlineBehavior(DeliveryOfflineBehavior.SKIP)
+                .reconnectWindowSeconds(600L)
+                .build();
+
+        // execution
+        sink.accept(skippedOffline);
+
+        // verifications
+        verify(producer).sendAndAwaitMessage(eq(TOPIC), messageCaptor.capture(), eq(MACHINE_ID));
+        DeliveryDispatchMessage message = messageCaptor.getValue();
+        assertThat(message.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.SKIP);
+        assertThat(message.getReconnectWindowSeconds()).isEqualTo(600L);
     }
 
     @Test

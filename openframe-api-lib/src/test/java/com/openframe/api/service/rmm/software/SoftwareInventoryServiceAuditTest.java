@@ -46,7 +46,7 @@ class SoftwareInventoryServiceAuditTest {
         AuditCall call = capturedCall();
 
         assertThat(call.storeIf().test(turnedOff)).isTrue();
-        assertThat(call.detailsFromResult().apply(turnedOff)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(call.detailsOf().apply(turnedOff)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "machineIds", List.of("m1", "m2"), "removed", List.of("m1", "m2")));
         assertThat(call.targetNameOf().apply(turnedOff)).isEqualTo("Google Chrome");
     }
@@ -60,7 +60,7 @@ class SoftwareInventoryServiceAuditTest {
     void turnOffAutoUpdate_unknownSoftware_failureEventListsNoDevices() {
         AuditCall call = capturedCall();
 
-        assertThat(call.detailsFromResult().apply(null)).isEmpty();
+        assertThat(call.detailsOf().apply(null)).isEmpty();
         assertThat(call.targetNameOf().apply(null)).isNull();
     }
 

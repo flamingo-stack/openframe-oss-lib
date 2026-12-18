@@ -11,6 +11,7 @@ use crate::models::{
 };
 use crate::services::os_updates::install::{ForcedRestart, InstallQueue, Prompt};
 use crate::services::os_updates::update::{OsUpdater, RestartAnswer, RestartError};
+use crate::utils::server_clock::ServerClock;
 
 /// The least warning before a restart: a user may have unsaved work, and the delivery's result
 /// has to leave first.
@@ -24,11 +25,16 @@ const MIN_COUNTDOWN: Duration = Duration::from_secs(60);
 pub struct OsUpdateRestartHandler {
     updater: Arc<OsUpdater>,
     queue: Arc<InstallQueue>,
+    clock: ServerClock,
 }
 
 impl OsUpdateRestartHandler {
-    pub fn new(updater: Arc<OsUpdater>, queue: Arc<InstallQueue>) -> Self {
-        Self { updater, queue }
+    pub fn new(updater: Arc<OsUpdater>, queue: Arc<InstallQueue>, clock: ServerClock) -> Self {
+        Self {
+            updater,
+            queue,
+            clock,
+        }
     }
 
     /// The backend asks no more after a restart order: the agent does, if Windows is not restarted.
@@ -39,7 +45,8 @@ impl OsUpdateRestartHandler {
     }
 
     async fn restart(&self, command: &OsUpdateRestartMessage) -> Outcome {
-        if let Some(until) = command.valid_until.filter(|until| Utc::now() >= *until) {
+        let backend_now = self.clock.read().map_or_else(Utc::now, |clock| clock.now);
+        if let Some(until) = command.valid_until.filter(|until| backend_now >= *until) {
             info!(request_id = %command.request_id, %until, "OS update restart came too late, not made");
             return Outcome::Failed(format!("expired at {until}"));
         }

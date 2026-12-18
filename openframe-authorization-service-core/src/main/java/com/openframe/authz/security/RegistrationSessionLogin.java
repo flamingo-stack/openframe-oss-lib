@@ -2,6 +2,7 @@ package com.openframe.authz.security;
 
 import com.openframe.authz.config.tenant.TenantContextFilter;
 import com.openframe.authz.util.AuthUserPrincipals;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.auth.AuthUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,6 +50,6 @@ public class RegistrationSessionLogin {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
-        authAudit.signIn(AuthAudit.SIGNUP).succeeded(owner);
+        authAudit.signIn(AuditVia.SIGNUP.getValue()).succeeded(owner);
     }
 }

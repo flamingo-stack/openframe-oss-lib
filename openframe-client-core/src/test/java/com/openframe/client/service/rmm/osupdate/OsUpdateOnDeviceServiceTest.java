@@ -17,6 +17,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
@@ -85,6 +86,7 @@ class OsUpdateOnDeviceServiceTest {
     private static final String DEVICE_NAME = "Reception PC";
     private static final String OS_UPDATE_ID = "os-update-1";
     private static final Long VERSION = 3L;
+    private static final String OS_PRODUCT_NAME = "Windows 11 Pro";
     private static final Duration INSTALL_ANSWER_TIMEOUT = Duration.ofMinutes(90);
     private static final long RECONNECT_WINDOW_SECONDS = 86_400L;
     private static final Instant INSTALLING_SINCE = Instant.parse("2026-11-20T08:00:00Z");
@@ -180,6 +182,29 @@ class OsUpdateOnDeviceServiceTest {
         // verifications
         verify(osUpdateOnDeviceRepository).deleteAll(NOTHING_REMOVED);
         verify(osUpdateOnDeviceRepository).saveAll(expectedSaved);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_storedRowWithoutTheEditionAndTheSameReport_savedAgainWithTheEditionOfTheDevice() {
+        // setup
+        OsUpdateOnDevice stored = row("id-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(stored);
+        stubStored(storedOsUpdateOnDevices);
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        manageableState.setOsProductName(OS_PRODUCT_NAME);
+        OsUpdateOnDevice expected = row("id-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        expected.setOsProductName(OS_PRODUCT_NAME);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateOnDevice> expectedSaved = List.of(expected);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).deleteAll(NOTHING_REMOVED);
+        verify(osUpdateOnDeviceRepository).saveAll(expectedSaved);
+        verifyNoInteractions(osUpdateInstallOutcomeService);
     }
 
     @Test
@@ -468,6 +493,23 @@ class OsUpdateOnDeviceServiceTest {
 
         // verifications
         verify(osUpdateOnDeviceRepository).deleteAll(expectedRemoved);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_unconfirmedListThatStillNamesAnUpdateWaitingForTheRestart_itsStatusKept() {
+        // setup
+        OsUpdateOnDevice restartPending =
+                row("id-1", OsUpdateOnDeviceStatus.RESTART_PENDING, DISCOVERED_AT, null, null, null);
+        stubStored(List.of(restartPending));
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        manageableState.setPendingUpdatesConfidence(OsUpdateListConfidence.UNCONFIRMED);
+        List<DeviceOsPendingUpdate> storedPendingUpdates = List.of(pending(null));
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, storedPendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(List.of());
     }
 
     @Test
@@ -1973,6 +2015,7 @@ class OsUpdateOnDeviceServiceTest {
         return DeviceOsState.builder()
                 .platform(OsPlatform.WINDOWS)
                 .manageability(manageability)
+                .pendingUpdatesConfidence(OsUpdateListConfidence.CONFIRMED)
                 .receivedAt(REPORT_RECEIVED_AT)
                 .build();
     }

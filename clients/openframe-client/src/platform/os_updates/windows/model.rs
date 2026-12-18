@@ -6,6 +6,8 @@ use std::str::FromStr;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
+pub use crate::platform::mdm_enrollment::MdmEnrollment;
+
 pub(super) const WINDOWS_11_FIRST_BUILD: u32 = 22000;
 pub(super) const DOMAIN_CONTROLLER: &str = "LanmanNT";
 pub(super) const WORKSTATION: &str = "WinNT";
@@ -674,16 +676,6 @@ pub struct ManagementSignals {
     pub config_mgr_client: Reading<bool>,
     pub service_start_types: Reading<BTreeMap<String, Option<u32>>>,
     pub update_services: Reading<Vec<UpdateService>>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MdmEnrollment {
-    pub provider_id: String,
-    /// The MDM server the device was enrolled at.
-    pub discovery_url: Option<String>,
-    pub enrollment_type: Option<u32>,
-    pub enrollment_state: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]

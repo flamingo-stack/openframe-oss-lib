@@ -113,7 +113,7 @@ async fn agent_id_command_timeout_kills_grandchildren() {
     );
     let args = vec!["-c".to_string(), script];
 
-    let result = run_agent_id_command("/bin/sh", &args, Duration::from_secs(2))
+    let result = run_agent_id_command("/bin/sh", &args, Duration::from_secs(1))
         .await
         .unwrap();
     assert!(result.is_none(), "command should time out");

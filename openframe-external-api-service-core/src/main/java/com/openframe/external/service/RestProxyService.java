@@ -1,7 +1,6 @@
 package com.openframe.external.service;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.InternalException;
 import com.openframe.core.service.ProxyUrlResolver;
@@ -40,7 +39,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.openframe.core.constants.HttpHeaders.*;
-import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 @Service
@@ -58,7 +56,7 @@ public class RestProxyService {
     private final ToolUrlService toolUrlService;
     private final ToolProxyPolicies toolProxyPolicies;
     private final CloseableHttpClient toolProxyHttpClient;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiAudit apiAudit;
 
     public ResponseEntity<String> proxyApiRequest(String toolId, HttpServletRequest request, String body) {
         log.info("Received proxy request for tool: {}, method: {}, path: {}", toolId, request.getMethod(), request.getRequestURI());
@@ -67,15 +65,15 @@ public class RestProxyService {
         Map<String, String> policyHeaders = toolProxyPolicies.forTool(toolId).admit(toolId, request.getMethod(), toolPath);
 
         Optional<IntegratedTool> toolOpt = toolRepository.findByKey(toolId);
-        
+
         if (toolOpt.isEmpty()) {
             log.warn("Tool not found: {}", toolId);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Tool not found: " + toolId);
         }
-        
+
         IntegratedTool tool = toolOpt.get();
         log.info("Found tool: {} (enabled: {})", tool.getName(), tool.isEnabled());
-        
+
         if (!tool.isEnabled()) {
             log.warn("Tool {} is not enabled", tool.getName());
             return ResponseEntity.badRequest().body("Tool " + tool.getName() + " is not enabled");
@@ -115,9 +113,7 @@ public class RestProxyService {
         if (READ_METHODS.contains(method.toUpperCase(Locale.ROOT))) {
             return proxy(tool, targetUri, method, headers, body);
         }
-        AuditCall auditCall = AuditCall.of(TOOL_PROXY_CALL_RUN, tool.getId(), Map.of("method", method, "path", toolPath))
-                .withCompare(false);
-        return auditedMethodRunner.run(auditCall, () -> proxy(tool, targetUri, method, headers, body));
+        return apiAudit.runToolProxyCall(tool.getId(), method, toolPath, () -> proxy(tool, targetUri, method, headers, body));
     }
 
     private static String toolPath(String toolId, String requestUri) {
@@ -141,11 +137,11 @@ public class RestProxyService {
         if (credential != null) {
             headers.put(credential.name(), credential.value());
         }
-        
+
         return headers;
     }
 
-    private ResponseEntity<String> proxy(IntegratedTool tool, URI targetUri, String method, 
+    private ResponseEntity<String> proxy(IntegratedTool tool, URI targetUri, String method,
                                        Map<String, String> proxyHeaders, String body) {
         log.info("Starting proxy request to {} - method: {}, URI: {}", tool.getName(), method, targetUri);
         String toolKey = tool.getKey();
@@ -164,14 +160,14 @@ public class RestProxyService {
                 StringEntity entity = new StringEntity(body, ContentType.APPLICATION_JSON);
                 httpRequest.setEntity(entity);
             }
-            
+
             log.info("Executing HTTP request to {}", targetUri);
 
             return toolProxyHttpClient.execute(httpRequest, response -> {
                 int statusCode = response.getCode();
                 HttpEntity entity = response.getEntity();
                 String responseBody = entity != null ? EntityUtils.toString(entity) : "";
-                
+
                 log.info("Successfully proxied request to {} - status: {}, response length: {}",
                         tool.getName(), statusCode, responseBody.length());
 
@@ -183,7 +179,7 @@ public class RestProxyService {
                 }
                 return builder.body(responseBody);
             });
-            
+
         } catch (ConnectTimeoutException e) {
             log.error("Timed out connecting to {} at {}: {}", tool.getName(), targetUri, e.getMessage(), e);
             throw ToolProxyException.unreachable(toolKey, e);
@@ -241,4 +237,4 @@ public class RestProxyService {
             throw new IllegalArgumentException("Unsupported HTTP method: " + method, e);
         }
     }
-} 
+}

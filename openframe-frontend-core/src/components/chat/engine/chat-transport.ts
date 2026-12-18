@@ -92,7 +92,8 @@ export interface ChatLiveTailTransport {
   stop?: (dialogId: string) => Promise<void>;
   /**
    * Answer an approval card, by the id the backend knows it by. Without them, a card's buttons are disabled. `options`
-   * carries a standing approval ("for this chat", "always") and the calls' own inputs, when the card had them.
+   * carries a standing approval ("for this chat", "always"), the calls' own inputs and the name typed on a card that asks
+   * for one (`confirmation`), when the card had them.
    */
   approve?: (requestId: string, options?: ChatApprovalOptions) => Promise<void>;
   reject?: (requestId: string, reason?: string) => Promise<void>;

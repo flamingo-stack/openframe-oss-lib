@@ -8,6 +8,7 @@ use crate::models::{
     DeliveryRef, FeatureFlagsMessage, OpenFrameClientUpdateMessage, ToolAgentUpdateMessage,
     ToolInstallationMessage, ToolUninstallMessage,
 };
+use crate::services::agent_work::WindowsRestart;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::feature_flags_service::{FeatureFlagsService, FlagsApplied};
 use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
@@ -22,6 +23,7 @@ use crate::services::tool_run_manager::{ClientUpdatePending, ToolRunManager};
 use crate::services::ToolUninstallService;
 
 const OS_UPDATE_INSTALLING: &str = "Windows update install in progress";
+const WINDOWS_RESTARTING: &str = "Windows restart in progress";
 
 #[derive(Clone)]
 pub struct FeatureFlagsHandler {
@@ -290,16 +292,19 @@ impl CommandHandler for ClientUpdateHandler {
 pub struct ClientUninstallHandler {
     deactivation_service: Arc<DeactivationService>,
     os_update_installs: WindowsInstallsView,
+    windows_restart: WindowsRestart,
 }
 
 impl ClientUninstallHandler {
     pub fn new(
         deactivation_service: Arc<DeactivationService>,
         os_update_installs: WindowsInstallsView,
+        windows_restart: WindowsRestart,
     ) -> Self {
         Self {
             deactivation_service,
             os_update_installs,
+            windows_restart,
         }
     }
 }
@@ -318,6 +323,9 @@ impl CommandHandler for ClientUninstallHandler {
     fn begin(&self, _command: &Self::Command) -> Begin<()> {
         if self.os_update_installs.is_active() {
             return Begin::Busy(OS_UPDATE_INSTALLING.to_string());
+        }
+        if self.windows_restart.is_pending() {
+            return Begin::Busy(WINDOWS_RESTARTING.to_string());
         }
         Begin::Accepted(())
     }

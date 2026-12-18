@@ -246,6 +246,7 @@ class OsUpdateSchemaContractTest {
         expected.put("pendingDeviceCount", "Int!");
         expected.put("installedDeviceCount", "Int!");
         expected.put("failedDeviceCount", "Int!");
+        expected.put("osProductNames", "[String!]!");
         expected.put("stability", "OsUpdateTenantStability!");
 
         // execution
@@ -539,7 +540,7 @@ class OsUpdateSchemaContractTest {
         expectedInput.put("installWindow", "OsUpdateInstallWindowInput");
         expectedInput.put("daysAfterRelease", "Int!");
         expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
-        expectedInput.put("machineIds", "[String!]!");
+        expectedInput.put("machineIds", "[String!]");
         expectedInput.put("organizationIds", "[String!]");
         expectedInput.put("osProductType", "OsProductType");
         Map<String, String> expectedWindow = Map.of(
@@ -663,7 +664,8 @@ class OsUpdateSchemaContractTest {
     void osUpdateSettings_rootQueryWithoutArguments_theSettingsOfTheTenantWithTheSwitchOfNewDevices() {
         // setup
         Map<String, String> noArguments = Map.of();
-        Map<String, String> expectedSettingsFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+        Map<String, String> expectedSettingsFields = Map.of("addNewDevicesAutomatically", "Boolean!",
+                "incidentDefaults", "OsUpdateIncidentSettings!");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdateSettings");
@@ -679,7 +681,8 @@ class OsUpdateSchemaContractTest {
     void updateOsUpdateSettings_takesTheSettingsInputWithARequiredSwitchAndReturnsTheSettings() {
         // setup
         Map<String, String> expectedArguments = Map.of("input", "OsUpdateSettingsInput!");
-        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!",
+                "incidentDefaults", "OsUpdateIncidentSettingsInput");
 
         // execution
         Optional<FieldDefinition> mutation = mutationField("updateOsUpdateSettings");
