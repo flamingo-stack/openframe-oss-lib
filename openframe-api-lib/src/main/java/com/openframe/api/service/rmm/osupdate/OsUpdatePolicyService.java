@@ -165,15 +165,18 @@ public class OsUpdatePolicyService {
         return save(osUpdatePolicy, osUpdatePolicyInput, allAssignableMachineIds, List.of(), now);
     }
 
-    // Replaces the policy as a whole. osUpdatePolicyAllAssignableDevicesCriteria: as in createPolicy.
+    // Replaces the policy as a whole; machineIds null = the devices stay as they are, one that joined the policy by
+    // itself meanwhile too. osUpdatePolicyAllAssignableDevicesCriteria: as in createPolicy.
     @Audited(action = OS_UPDATE_POLICY_UPDATE, targetId = "#id")
     public OsUpdatePolicyResponse updatePolicy(
             String id, OsUpdatePolicyInput osUpdatePolicyInput,
             OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         List<String> storedMachineIds = findMachineIds(id);
-        return update(osUpdatePolicy, osUpdatePolicyInput, storedMachineIds,
-                osUpdatePolicyAllAssignableDevicesCriteria);
+        OsUpdatePolicyInput withTheDevices = osUpdatePolicyInput.getMachineIds() != null
+                ? osUpdatePolicyInput
+                : osUpdatePolicyInput.toBuilder().machineIds(storedMachineIds).build();
+        return update(osUpdatePolicy, withTheDevices, storedMachineIds, osUpdatePolicyAllAssignableDevicesCriteria);
     }
 
     // Replaces the settings as a whole and changes the devices by osUpdatePolicyDeviceChange; the machineIds of

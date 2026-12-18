@@ -151,6 +151,13 @@ async fn a_403_pause_needs_five_410s_to_uninstall_past_the_gone_deadline() {
 
 static LAUNCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static FAILED_LAUNCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static LAUNCHES_AFTER_RESTART: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+fn launched_after_restart(_: &Path) -> anyhow::Result<()> {
+    LAUNCHES_AFTER_RESTART.fetch_add(1, Ordering::SeqCst);
+    Ok(())
+}
 
 fn launched(_: &Path) -> anyhow::Result<()> {
     LAUNCHES.fetch_add(1, Ordering::SeqCst);
@@ -192,6 +199,7 @@ async fn the_self_uninstall_stops_new_installs_waits_for_the_running_one_then_la
         tool_run_manager(&dm),
         installs.view(),
         uninstall_wanted.clone(),
+        WindowsRestart::default(),
         launched,
     );
 
@@ -216,6 +224,33 @@ async fn the_self_uninstall_stops_new_installs_waits_for_the_running_one_then_la
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_self_uninstall_waits_for_the_windows_restart_the_agent_asked_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let dm = directories(&dir);
+    let service = DeactivationService::new(&dm);
+    let restart = WindowsRestart::default();
+    restart.expect(Duration::from_secs(60));
+    service.start(
+        tool_run_manager(&dm),
+        WindowsInstalls::default().view(),
+        Latch::default(),
+        restart.clone(),
+        launched_after_restart,
+    );
+
+    service.request_uninstall().await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(
+        LAUNCHES_AFTER_RESTART.load(Ordering::SeqCst),
+        0,
+        "not while Windows is about to restart"
+    );
+
+    restart.set(None);
+    crate::test_support::wait_until(|| LAUNCHES_AFTER_RESTART.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_self_uninstall_that_cannot_launch_lets_updates_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let dm = directories(&dir);
@@ -225,6 +260,7 @@ async fn a_self_uninstall_that_cannot_launch_lets_updates_go_on() {
         tool_run_manager(&dm),
         WindowsInstalls::default().view(),
         uninstall_wanted.clone(),
+        WindowsRestart::default(),
         cannot_launch,
     );
 
