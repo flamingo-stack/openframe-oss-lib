@@ -5,10 +5,16 @@ import { useToast } from '../../../hooks/use-toast';
 import { cn } from '../../../utils/cn';
 import { errorMessage } from '../../../utils/common';
 import { ApprovalBatchMessage, ApprovalStatusTag } from '../../chat/approval-batch-message';
+import {
+  ApprovalConfirmationField,
+  confirmationNamesOf,
+  confirmationOption,
+  isNameConfirmed,
+} from '../../chat/approval-confirmation';
 import { ExpandChevron } from '../../chat/expand-chevron';
 import { useCollapsible } from '../../chat/hooks/use-collapsible';
 import { PolicyEscalationAlert, isPolicyEscalated } from '../../chat/policy-review';
-import type { ChatApprovalStatus } from '../../chat/types';
+import type { ChatApprovalOptions, ChatApprovalStatus } from '../../chat/types';
 import { AlertCircleIcon } from '../../icons-v2-generated';
 import { InteractiveSkeleton, TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
@@ -63,7 +69,8 @@ export type ApprovalRequestNotificationTileProps = ApprovalRequestNotificationTi
   (
     | {
         notification: Notification;
-        onApprove: (approvalRequestId: string) => void | Promise<void>;
+        /** `options.confirmation`: the name typed into the tile's field, when the approval asks for one (`confirmationNamesOf`). */
+        onApprove: (approvalRequestId: string, options?: ChatApprovalOptions) => void | Promise<void>;
         onReject: (approvalRequestId: string) => void | Promise<void>;
         loading?: boolean;
       }
@@ -72,7 +79,7 @@ export type ApprovalRequestNotificationTileProps = ApprovalRequestNotificationTi
 
 type LoadedApprovalRequestNotificationTileProps = ApprovalRequestNotificationTileOptions & {
   notification: Notification;
-  onApprove: (approvalRequestId: string) => void | Promise<void>;
+  onApprove: (approvalRequestId: string, options?: ChatApprovalOptions) => void | Promise<void>;
   onReject: (approvalRequestId: string) => void | Promise<void>;
 };
 
@@ -233,6 +240,8 @@ function LoadedApprovalRequestRow({
   });
   if (!approval) return null;
   const label = notification.type ?? 'Approval Required';
+  // No room for the name an approval may ask for: it is approved where its card draws the field, and only rejected here.
+  const asksName = confirmationNamesOf(approval.toolCalls).length > 0;
 
   return (
     <output className={cn(APPROVAL_ROW_CLASS, className)} aria-label={label}>
@@ -244,21 +253,23 @@ function LoadedApprovalRequestRow({
       ) : null}
       {status === 'pending' ? (
         <span className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)]">
-          <Button
-            variant="accent"
-            size="small"
-            onClick={() => resolve('approved', onApprove)}
-            disabled={processing}
-            data-pressed={approvePressed || undefined}
-            className={cn(
-              APPROVAL_ROW_BUTTON_CLASS,
-              // The press, by transform and opacity only (compositor properties; a filter repaints every frame).
-              'transition-[opacity,transform] duration-200 motion-reduce:transition-none',
-              approvePressed && 'scale-[0.98] opacity-75',
-            )}
-          >
-            Approve
-          </Button>
+          {!asksName && (
+            <Button
+              variant="accent"
+              size="small"
+              onClick={() => resolve('approved', onApprove)}
+              disabled={processing}
+              data-pressed={approvePressed || undefined}
+              className={cn(
+                APPROVAL_ROW_BUTTON_CLASS,
+                // The press, by transform and opacity only (compositor properties; a filter repaints every frame).
+                'transition-[opacity,transform] duration-200 motion-reduce:transition-none',
+                approvePressed && 'scale-[0.98] opacity-75',
+              )}
+            >
+              Approve
+            </Button>
+          )}
           <Button
             variant="outline"
             size="small"
@@ -313,6 +324,7 @@ function ApprovalRequestTile({
   // Toggling the command section pins the tile so a live pop-up doesn't
   // auto-dismiss out from under the user mid-read.
   const [pinned, setPinned] = useState(defaultExpanded);
+  const [typedName, setTypedName] = useState('');
   const approval = getApprovalMeta(notification);
   const {
     status,
@@ -342,6 +354,13 @@ function ApprovalRequestTile({
   const escalated = escalatedCalls.length > 0;
   const commandWord = batchData.toolCalls.length > 1 ? 'commands' : 'command';
   const toggleLabel = `${expanded ? 'Hide' : 'Show'} ${commandWord} section`;
+  // A Mingo wipe is approved only with the PC's name typed, as in the chat's card.
+  const confirmationNames = confirmationNamesOf(batchData.toolCalls);
+  const approve = () =>
+    resolve(
+      'approved',
+      confirmationNames.length > 0 ? id => onApprove(id, confirmationOption(typedName, confirmationNames)) : onApprove,
+    );
 
   return (
     <NotificationTile
@@ -366,14 +385,26 @@ function ApprovalRequestTile({
                 className="-mx-[var(--spacing-system-s)] w-auto border-y border-ods-border"
               />
             ))}
+          {status === 'pending' && confirmationNames.length > 0 && (
+            <ApprovalConfirmationField
+              names={confirmationNames}
+              value={typedName}
+              onChange={value => {
+                setTypedName(value);
+                // Typing holds a live pop-up open, as opening its commands does.
+                setPinned(true);
+              }}
+              disabled={processing}
+            />
+          )}
           <div className="flex w-full items-center gap-[var(--spacing-system-xs)]">
             {status === 'pending' ? (
               <>
                 <Button
                   variant={escalated ? 'warning' : 'accent'}
                   size="small"
-                  onClick={() => resolve('approved', onApprove)}
-                  disabled={processing}
+                  onClick={approve}
+                  disabled={processing || !isNameConfirmed(typedName, confirmationNames)}
                   data-pressed={approvePressed || undefined}
                   className={cn(
                     'transition-[filter,transform] duration-200 motion-reduce:transition-none',
