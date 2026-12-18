@@ -101,6 +101,11 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
               }
             }
             """;
+    private static final String OS_PRODUCT_NAMES = """
+            query($filter: OsUpdateFilterInput) {
+              osUpdates(filter: $filter) { edges { node { identifier osProductNames } } }
+            }
+            """;
     private static final String OS_UPDATE_FILTERS = """
             query($filter: OsUpdateFilterInput) {
               osUpdateFilters(filter: $filter) {
@@ -247,6 +252,32 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 .containsExactly(tuple(CUMULATIVE, 2, 2), tuple(DRIVER, 1, 0), tuple(SAFARI, 1, 0));
         assertThat(page.hasNextPage()).isFalse();
         verify(osUpdateService).countDevices(List.of(cumulativeId, driverId, safariId), OsUpdateDeviceScope.EVERY_DEVICE);
+    }
+
+    @Test
+    void osUpdates_devicesOfTwoEditions_eachUpdateNamesTheEditionsOfItsOwnTenantsDevices() {
+        // setup
+        stateCollection().updateOne(new Document("tenantId", TENANT_ID).append("machineId", WIN_1),
+                new Document("$set", new Document("osProductName", "Windows 11 Pro")));
+        stateCollection().insertOne(state(WIN_2, TENANT_ID, "MANAGEABLE").append("organizationId", ORG_B)
+                .append("osProductName", "Windows 11 Enterprise Evaluation"));
+        stateCollection().insertOne(state(WIN_4, OTHER_TENANT_ID, "MANAGEABLE")
+                .append("osProductName", "Windows 10 Home"));
+
+        // execution
+        List<Map<String, Object>> everyDevice = productNameNodes(null);
+        List<Map<String, Object>> orgA = productNameNodes(Map.of("organizationIds", List.of(ORG_A)));
+
+        // verifications
+        assertThat(everyDevice)
+                .extracting(node -> node.get("identifier"), node -> node.get("osProductNames"))
+                .containsExactly(
+                        tuple(CUMULATIVE, List.of("Windows 11 Enterprise Evaluation", "Windows 11 Pro")),
+                        tuple(DRIVER, List.of("Windows 11 Pro")),
+                        tuple(SAFARI, List.of()));
+        assertThat(orgA)
+                .extracting(node -> node.get("identifier"), node -> node.get("osProductNames"))
+                .containsExactly(tuple(CUMULATIVE, List.of("Windows 11 Pro")), tuple(DRIVER, List.of("Windows 11 Pro")));
     }
 
     @Test
@@ -846,6 +877,15 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         variables.put("first", first);
         variables.put("after", after);
         return page(data(OS_UPDATES, variables).get("osUpdates"));
+    }
+
+    private List<Map<String, Object>> productNameNodes(Map<String, Object> filter) {
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("filter", filter);
+        Map<String, Object> osUpdates = map(data(OS_PRODUCT_NAMES, variables).get("osUpdates"));
+        return list(osUpdates.get("edges")).stream()
+                .map(edge -> map(edge.get("node")))
+                .toList();
     }
 
     private Map<String, Object> osUpdateFilters(Map<String, Object> filter) {

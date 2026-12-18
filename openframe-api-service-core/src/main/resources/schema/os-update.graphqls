@@ -229,6 +229,9 @@ type OsUpdate {
     """The devices of `osUpdateDevices` in status FAILED; they are counted in `pendingDeviceCount` too. Windows
     only."""
     failedDeviceCount: Int!
+    """The product names the devices of the update reported, e.g. "Windows 11 Pro", sorted. Two updates can share a
+    KB and name: Microsoft ships one package per edition. A device that reported none adds nothing."""
+    osProductNames: [String!]!
     """How stable the devices of the tenant were after installing the update. Windows only."""
     stability: OsUpdateTenantStability!
 }

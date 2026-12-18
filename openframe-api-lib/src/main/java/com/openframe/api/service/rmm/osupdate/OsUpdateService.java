@@ -21,6 +21,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateProductNamesOfIdentifier;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
@@ -208,6 +209,21 @@ public class OsUpdateService {
         return deviceCountsByOsUpdateId;
     }
 
+    // The product names of the devices of each update, sorted: two updates of one KB are Microsoft's packages for
+    // two editions. An update none of whose devices reported a product name is absent.
+    public Map<String, List<String>> findOsProductNames(Collection<String> osUpdateIds,
+                                                        OsUpdateDeviceScope osUpdateDeviceScope) {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndIdIn(tenantId, osUpdateIds);
+        List<String> organizationIds = osUpdateDeviceScope.getOrganizationIds();
+        Map<OsPlatform, List<OsUpdate>> osUpdatesByPlatform = osUpdates.stream()
+                .collect(Collectors.groupingBy(OsUpdate::getPlatform));
+        Map<String, List<String>> osProductNamesByOsUpdateId = new HashMap<>();
+        osUpdatesByPlatform.forEach((platform, platformOsUpdates) -> osProductNamesByOsUpdateId.putAll(
+                findOsProductNamesOfPlatform(platform, platformOsUpdates, organizationIds, tenantId)));
+        return osProductNamesByOsUpdateId;
+    }
+
     // An identifier names one update within one platform. Organizations null or empty = every organization.
     // A status no device of an update has is absent.
     public List<OsUpdateOnDeviceStatusCount> countDevicesByStatus(OsPlatform platform, Collection<String> identifiers,
@@ -285,6 +301,30 @@ public class OsUpdateService {
             deviceCountsByOsUpdateId.put(osUpdateId, deviceCounts);
         }
         return deviceCountsByOsUpdateId;
+    }
+
+    private Map<String, List<String>> findOsProductNamesOfPlatform(OsPlatform platform, List<OsUpdate> osUpdates,
+                                                                   List<String> organizationIds, String tenantId) {
+        List<String> identifiers = osUpdates.stream()
+                .map(OsUpdate::getIdentifier)
+                .toList();
+        List<OsUpdateProductNamesOfIdentifier> productNamesOfIdentifiers = isEmpty(organizationIds)
+                ? osUpdateOnDeviceRepository.findProductNamesByIdentifier(platform, identifiers, tenantId)
+                : osUpdateOnDeviceRepository.findProductNamesByIdentifierInOrganizations(
+                        platform, identifiers, organizationIds, tenantId);
+        Map<String, List<String>> osProductNamesByIdentifier = productNamesOfIdentifiers.stream()
+                .collect(Collectors.toMap(OsUpdateProductNamesOfIdentifier::getIdentifier,
+                        productNamesOfIdentifier -> productNamesOfIdentifier.getOsProductNames().stream()
+                                .sorted()
+                                .toList()));
+        Map<String, List<String>> osProductNamesByOsUpdateId = new HashMap<>();
+        for (OsUpdate osUpdate : osUpdates) {
+            List<String> osProductNames = osProductNamesByIdentifier.get(osUpdate.getIdentifier());
+            if (osProductNames != null) {
+                osProductNamesByOsUpdateId.put(osUpdate.getId(), osProductNames);
+            }
+        }
+        return osProductNamesByOsUpdateId;
     }
 
     private OsUpdateResponse toResponse(OsUpdate osUpdate, OsUpdateSort osUpdateSort) {

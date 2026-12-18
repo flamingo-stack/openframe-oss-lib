@@ -246,6 +246,7 @@ class OsUpdateSchemaContractTest {
         expected.put("pendingDeviceCount", "Int!");
         expected.put("installedDeviceCount", "Int!");
         expected.put("failedDeviceCount", "Int!");
+        expected.put("osProductNames", "[String!]!");
         expected.put("stability", "OsUpdateTenantStability!");
 
         // execution
