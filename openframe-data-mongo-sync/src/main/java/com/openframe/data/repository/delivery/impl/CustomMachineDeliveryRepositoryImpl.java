@@ -20,6 +20,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -68,10 +69,36 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
         return findDue(due, limit);
     }
 
+    // candidates only, so a secondary is fine: the rows themselves are read from the primary by machine
     @Override
-    public List<MachineDelivery> findDueExcept(DeliveryStatus status, Set<DeliveryType> types, Instant before, int limit) {
-        Criteria due = Criteria.where(FIELD_STATUS).is(status).and(FIELD_TYPE).nin(types).and(FIELD_DUE_AT).lt(before);
+    public Set<String> findDueMachineIds(DeliveryStatus status, Instant before) {
+        Criteria due = Criteria.where(FIELD_STATUS).is(status).and(FIELD_DUE_AT).lt(before);
+        Query query = new Query(due);
+        List<String> machineIds = mongoTemplate.findDistinct(query, FIELD_MACHINE_ID, MachineDelivery.class, String.class);
+        return Set.copyOf(machineIds);
+    }
+
+    @Override
+    public List<MachineDelivery> findDueOfMachines(DeliveryStatus status, Set<DeliveryType> exceptTypes, Collection<String> machineIds,
+                                                   Instant before, int limit) {
+        Criteria due = dueOfMachines(status, exceptTypes, machineIds, before);
         return findDue(due, limit);
+    }
+
+    // no limit: the caller bounds the query by the machines it names, so no row hides behind older ones for ever
+    @Override
+    public List<MachineDelivery> findDueOfMachines(DeliveryStatus status, Set<DeliveryType> exceptTypes, Collection<String> machineIds,
+                                                   Instant before) {
+        Criteria due = dueOfMachines(status, exceptTypes, machineIds, before);
+        Query query = new Query(due).with(OLDEST_DUE_FIRST).withReadPreference(ReadPreference.primary());
+        return mongoTemplate.find(query, MachineDelivery.class);
+    }
+
+    private static Criteria dueOfMachines(DeliveryStatus status, Set<DeliveryType> exceptTypes, Collection<String> machineIds, Instant before) {
+        return Criteria.where(FIELD_STATUS).is(status)
+                .and(FIELD_TYPE).nin(exceptTypes)
+                .and(FIELD_MACHINE_ID).in(machineIds)
+                .and(FIELD_DUE_AT).lt(before);
     }
 
     // primary on purpose: a receiver that reports by key does so milliseconds after the row was written
