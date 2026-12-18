@@ -577,6 +577,22 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void incidentDefaultsSavedWithoutTheSwitch_switchTurnedOffMeanwhileKept() {
+        // setup
+        queryExecutor.execute(SAVE_SETTINGS, Map.of("input", Map.of("addNewDevicesAutomatically", false)));
+        Map<String, Object> settingsInput = Map.of("incidentDefaults", Map.of("createIncident", true, "severity", "HIGH"));
+
+        // execution
+        ExecutionResult saved = queryExecutor.execute(SAVE_SETTINGS, Map.of("input", settingsInput));
+
+        // verifications
+        assertThat(saved.getErrors()).isEmpty();
+        assertThat(policy(saved, "updateOsUpdateSettings"))
+                .containsEntry("addNewDevicesAutomatically", false)
+                .containsEntry("incidentDefaults", Map.of("createIncident", true, "severity", "HIGH", "createTicket", false));
+    }
+
+    @Test
     void incidentDefaultsWithATicketWithoutAnIncident_refusedNamingTheField() {
         // setup
         Map<String, Object> settingsInput = Map.of("addNewDevicesAutomatically", true,
