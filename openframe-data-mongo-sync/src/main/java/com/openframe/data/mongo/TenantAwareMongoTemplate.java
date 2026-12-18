@@ -9,6 +9,15 @@ import org.bson.Document;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.ExecutableAggregationOperation;
 import org.springframework.data.mongodb.core.ExecutableFindOperation;
+import org.springframework.data.mongodb.core.ExecutableRemoveOperation;
+import org.springframework.data.mongodb.core.ExecutableUpdateOperation;
+import org.springframework.data.mongodb.core.FindAndReplaceOptions;
+import org.springframework.data.mongodb.core.DocumentCallbackHandler;
+import org.springframework.data.mongodb.core.mapping.MongoPersistentEntity;
+import org.springframework.data.mongodb.core.query.NearQuery;
+import org.springframework.data.domain.Window;
+import org.springframework.data.geo.GeoResults;
+import org.springframework.data.mongodb.core.ReplaceOptions;
 import org.springframework.data.util.Pair;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
@@ -31,6 +40,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -42,6 +52,7 @@ import java.util.stream.Stream;
  * customer filter to every read, update, delete and aggregation of a {@link CustomerScoped} collection, and refuses a
  * write of a record outside those customers (design doc #55, section 5).
  */
+@CustomerScopeBypass("the template that applies the customer filter: its raw calls are the overrides that scope them")
 public class TenantAwareMongoTemplate extends MongoTemplate {
 
     private final TenantIdProvider tenantIdProvider;
@@ -116,7 +127,17 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         return interfaces.toArray(new Class[0]);
     }
 
+    /**
+     * Scopes a fluent find. {@code matching(Query)} gets the tenant and the customer filter, as before;
+     * {@code matching(Criteria)} (a default method that would otherwise call the unwrapped delegate) and a terminal
+     * call with no {@code matching} at all get the customer filter, and a geo {@code near} is refused, for a caller
+     * limited to some customers. With no restriction those two paths run exactly as before.
+     */
     private static class TenantScopedFindHandler<T> implements InvocationHandler {
+
+        /** The calls that build the find instead of running it. */
+        private static final Set<String> BUILDERS = Set.of("matching", "as", "inCollection", "distinct", "near");
+
         private final Object delegate;
         private final TenantAwareMongoTemplate template;
         private final Class<?> domainType;
@@ -130,18 +151,32 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         @Override
         @SuppressWarnings("unchecked")
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-            // Intercept matching(Query) to inject tenantId
-            if ("matching".equals(method.getName()) && args != null && args.length == 1
-                    && args[0] instanceof Query query) {
-                if (TenantScoped.class.isAssignableFrom(domainType)
-                        && !query.getQueryObject().containsKey("tenantId")) {
-                    query.addCriteria(Criteria.where("tenantId").is(template.tenantId()));
+            String name = method.getName();
+            if ("matching".equals(name) && args != null && args.length == 1) {
+                if (args[0] instanceof Query query) {
+                    if (TenantScoped.class.isAssignableFrom(domainType)
+                            && !query.getQueryObject().containsKey("tenantId")) {
+                        query.addCriteria(Criteria.where("tenantId").is(template.tenantId()));
+                    }
+                    return method.invoke(delegate, template.customerScope(query, domainType, null));
                 }
-                return method.invoke(delegate, template.customerScope(query, domainType, null));
+                if (args[0] instanceof CriteriaDefinition criteria && template.isLimited(domainType, null)) {
+                    Method byQuery = method.getDeclaringClass().getMethod("matching", Query.class);
+                    return byQuery.invoke(delegate, template.customerScope(Query.query(criteria), domainType, null));
+                }
+            }
+            if ("near".equals(name) && template.isLimited(domainType, null)) {
+                throw template.outsideScope(template.getCollectionName(domainType));
+            }
+            if (method.getDeclaringClass() != Object.class && !BUILDERS.contains(name)
+                    && template.isLimited(domainType, null)) {
+                Object scoped = ExecutableFindOperation.FindWithQuery.class.getMethod("matching", Query.class)
+                        .invoke(delegate, template.customerScope(new Query(), domainType, null));
+                return method.invoke(scoped, args);
             }
             Object result = method.invoke(delegate, args);
             // Wrap as() and inCollection() results so matching() on them is also intercepted
-            if (result != null && ("as".equals(method.getName()) || "inCollection".equals(method.getName()))) {
+            if (result != null && ("as".equals(name) || "inCollection".equals(name))) {
                 result = Proxy.newProxyInstance(
                         result.getClass().getClassLoader(),
                         getInterfaces(result.getClass()),
@@ -149,6 +184,48 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
                 );
             }
             return result;
+        }
+    }
+
+    /**
+     * Scopes a fluent remove for a caller limited to some customers: {@code matching} in either form and a terminal
+     * call with no {@code matching} get the write filter, since {@code findAndRemove} runs past every overridable
+     * method of the template.
+     */
+    private static final class ScopedRemoveHandler implements InvocationHandler {
+
+        private final Object delegate;
+        private final TenantAwareMongoTemplate template;
+        private final Class<?> domainType;
+        private final String collectionName;
+
+        ScopedRemoveHandler(Object delegate, TenantAwareMongoTemplate template, Class<?> domainType,
+                            String collectionName) {
+            this.delegate = delegate;
+            this.template = template;
+            this.domainType = domainType;
+            this.collectionName = collectionName;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            String name = method.getName();
+            if ("inCollection".equals(name) && args != null && args.length == 1) {
+                Object next = method.invoke(delegate, args);
+                return Proxy.newProxyInstance(method.getReturnType().getClassLoader(),
+                        new Class<?>[]{method.getReturnType()},
+                        new ScopedRemoveHandler(next, template, domainType, (String) args[0]));
+            }
+            if (method.getDeclaringClass() == Object.class || !template.isLimited(domainType, collectionName)) {
+                return method.invoke(delegate, args);
+            }
+            Method byQuery = ExecutableRemoveOperation.RemoveWithQuery.class.getMethod("matching", Query.class);
+            if ("matching".equals(name) && args != null && args.length == 1) {
+                Query query = args[0] instanceof Query given ? given : Query.query((CriteriaDefinition) args[0]);
+                return byQuery.invoke(delegate, template.writeScope(query, domainType, collectionName));
+            }
+            Object scoped = byQuery.invoke(delegate, template.writeScope(new Query(), domainType, collectionName));
+            return method.invoke(scoped, args);
         }
     }
 
@@ -180,8 +257,32 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         return customerFilter(entityClass, collectionName).map(filter -> filter.apply(query)).orElse(query);
     }
 
+    /**
+     * {@code query} with the pod's tenant and, for a caller limited to some customers, the records they may change
+     * or remove: a tenant default of an {@link CustomerScoped#unlinkedReadOnly()} collection is left out.
+     */
+    protected Query writeScope(Query query, Class<?> entityClass, String collectionName) {
+        Query tenant = tenantScope(query, entityClass);
+        return customerFilter(entityClass, collectionName).map(filter -> filter.applyForWrite(tenant)).orElse(tenant);
+    }
+
+    /** Whether the collection carries a customer and the current caller is limited to some customers. */
+    private boolean isLimited(Class<?> entityClass, String collectionName) {
+        return customerFilter(entityClass, collectionName).isPresent();
+    }
+
+    /** The provider's refusal for {@code collection}. */
+    private RuntimeException outsideScope(String collection) {
+        return customerScopeProvider.get().outsideScope(collection);
+    }
+
     /** The customer filter for this collection and caller, if both call for one. */
     private Optional<CustomerScopeFilter> customerFilter(Class<?> entityClass, String collectionName) {
+        CustomerScopeProvider provider = customerScopeProvider.get();
+        if (provider == null || provider == CustomerScopeProvider.UNRESTRICTED) {
+            // no customer filter in this service or mode: no rule lookup either, so nothing changes off enforce
+            return Optional.empty();
+        }
         Optional<CustomerScoped> rule = customerCollections.ruleFor(entityClass, collectionName);
         if (rule.isEmpty()) {
             return Optional.empty();
@@ -276,62 +377,211 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
 
     @Override
     public UpdateResult updateFirst(Query query, UpdateDefinition update, Class<?> entityClass) {
-        return super.updateFirst(scope(query, entityClass), update, entityClass);
+        return super.updateFirst(writeScope(query, entityClass, null), update, entityClass);
     }
 
     @Override
     public UpdateResult updateFirst(Query query, UpdateDefinition update, Class<?> entityClass, String collectionName) {
-        return super.updateFirst(scope(query, entityClass, collectionName), update, entityClass, collectionName);
+        return super.updateFirst(writeScope(query, entityClass, collectionName), update, entityClass, collectionName);
     }
 
     @Override
     public UpdateResult updateMulti(Query query, UpdateDefinition update, Class<?> entityClass) {
-        return super.updateMulti(scope(query, entityClass), update, entityClass);
+        return super.updateMulti(writeScope(query, entityClass, null), update, entityClass);
     }
 
     @Override
     public UpdateResult updateMulti(Query query, UpdateDefinition update, Class<?> entityClass, String collectionName) {
-        return super.updateMulti(scope(query, entityClass, collectionName), update, entityClass, collectionName);
+        return super.updateMulti(writeScope(query, entityClass, collectionName), update, entityClass, collectionName);
     }
 
     @Override
     public UpdateResult upsert(Query query, UpdateDefinition update, Class<?> entityClass) {
-        return super.upsert(scope(query, entityClass), update, entityClass);
+        return super.upsert(tenantScope(query, entityClass), update, entityClass);
     }
 
     @Override
     public UpdateResult upsert(Query query, UpdateDefinition update, Class<?> entityClass, String collectionName) {
-        return super.upsert(scope(query, entityClass, collectionName), update, entityClass, collectionName);
+        return super.upsert(tenantScope(query, entityClass), update, entityClass, collectionName);
     }
 
     @Override
     public DeleteResult remove(Query query, Class<?> entityClass) {
-        return super.remove(scope(query, entityClass), entityClass);
+        return super.remove(writeScope(query, entityClass, null), entityClass);
     }
 
     @Override
     public DeleteResult remove(Query query, Class<?> entityClass, String collectionName) {
-        return super.remove(scope(query, entityClass, collectionName), entityClass, collectionName);
+        return super.remove(writeScope(query, entityClass, collectionName), entityClass, collectionName);
     }
 
     @Override
     public <T> T findAndModify(Query query, UpdateDefinition update, FindAndModifyOptions options, Class<T> entityClass) {
-        return super.findAndModify(scope(query, entityClass), update, options, entityClass);
+        return findAndModify(query, update, options, entityClass, getCollectionName(entityClass));
     }
 
+    /** Every findAndModify overload ends here: the write filter, the update check and, for an upsert, the insert check. */
     @Override
     public <T> T findAndModify(Query query, UpdateDefinition update, FindAndModifyOptions options, Class<T> entityClass, String collectionName) {
-        return super.findAndModify(scope(query, entityClass, collectionName), update, options, entityClass, collectionName);
+        Query scoped = scopedUpdate(tenantScope(query, entityClass), update, options != null && options.isUpsert(),
+                entityClass, collectionName);
+        return super.findAndModify(scoped, update, options, entityClass, collectionName);
     }
 
     @Override
     public <T> T findAndRemove(Query query, Class<T> entityClass) {
-        return super.findAndRemove(scope(query, entityClass), entityClass);
+        return super.findAndRemove(writeScope(query, entityClass, null), entityClass);
     }
 
     @Override
     public <T> T findAndRemove(Query query, Class<T> entityClass, String collectionName) {
-        return super.findAndRemove(scope(query, entityClass, collectionName), entityClass, collectionName);
+        return super.findAndRemove(writeScope(query, entityClass, collectionName), entityClass, collectionName);
+    }
+
+    /** A replacement must stay inside the caller's customers and may only replace a record they may change. */
+    @Override
+    public <S, T> T findAndReplace(Query query, S replacement, FindAndReplaceOptions options, Class<S> entityType,
+                                   String collectionName, Class<T> resultType) {
+        requireWritable(replacement, collectionName);
+        return super.findAndReplace(writeScope(query, entityType, collectionName), replacement, options, entityType,
+                collectionName, resultType);
+    }
+
+    /** As {@link #findAndReplace}; the fluent {@code replaceWith(...).replaceFirst()} ends here too. */
+    @Override
+    protected <S, T> UpdateResult replace(Query query, Class<S> entityType, T replacement, ReplaceOptions options,
+                                          String collectionName) {
+        requireWritable(replacement, collectionName);
+        return super.replace(writeScope(query, entityType, collectionName), entityType, replacement, options,
+                collectionName);
+    }
+
+    /**
+     * Every update ends here (the template's overloads, the fluent update, a versioned save): for a caller limited
+     * to some customers, the query matches only records they may change, the update may not move a record to a
+     * customer outside their scope, and an upsert may not insert one there.
+     */
+    @Override
+    protected UpdateResult doUpdate(String collectionName, Query query, UpdateDefinition update, Class<?> entityClass,
+                                    boolean upsert, boolean multi) {
+        Query scoped = scopedUpdate(query, update, upsert, entityClass, collectionName);
+        return super.doUpdate(collectionName, scoped, update, entityClass, upsert, multi);
+    }
+
+    /**
+     * Every delete ends here, {@code remove(entity)} included (it builds its own by-id query): for a caller limited
+     * to some customers it removes only records they may change.
+     */
+    @Override
+    protected <T> DeleteResult doRemove(String collectionName, Query query, Class<T> entityClass, boolean multi) {
+        Optional<CustomerScopeFilter> filter = customerFilter(entityClass, collectionName);
+        Query scoped = filter.map(customer -> customer.applyForWrite(query)).orElse(query);
+        return super.doRemove(collectionName, scoped, entityClass, multi);
+    }
+
+    /** The fluent remove: its {@code findAndRemove} reaches the collection without passing any other override. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> ExecutableRemoveOperation.ExecutableRemove<T> remove(Class<T> domainType) {
+        ExecutableRemoveOperation.ExecutableRemove<T> delegate = super.remove(domainType);
+        if (domainType == null || customerCollections.ruleFor(domainType, null).isEmpty()) {
+            return delegate;
+        }
+        return (ExecutableRemoveOperation.ExecutableRemove<T>) Proxy.newProxyInstance(
+                ExecutableRemoveOperation.class.getClassLoader(),
+                new Class<?>[]{ExecutableRemoveOperation.ExecutableRemove.class},
+                new ScopedRemoveHandler(delegate, this, domainType, null));
+    }
+
+    /**
+     * The fluent update: its plain updates and replaces end in {@link #doUpdate} and {@link #replace}, which scope
+     * them; its find-and-modify and find-and-replace run past every overridable method, so a caller limited to some
+     * customers is refused them (no code uses them; the template's own {@code findAndModify} is scoped).
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> ExecutableUpdateOperation.ExecutableUpdate<T> update(Class<T> domainType) {
+        ExecutableUpdateOperation.ExecutableUpdate<T> delegate = super.update(domainType);
+        if (domainType == null || customerCollections.ruleFor(domainType, null).isEmpty()) {
+            return delegate;
+        }
+        return (ExecutableUpdateOperation.ExecutableUpdate<T>) Proxy.newProxyInstance(
+                ExecutableUpdateOperation.class.getClassLoader(),
+                new Class<?>[]{ExecutableUpdateOperation.ExecutableUpdate.class},
+                new ScopedUpdateHandler(delegate, this, domainType, null));
+    }
+
+    /**
+     * The query an update runs with, for a caller limited to some customers: it matches only records they may change.
+     * Refuses an update that would take a record out of their customers ({@code $set} of another customer, a list of
+     * customers grown outside the scope, the field removed or renamed) and an upsert that would insert a record
+     * outside them. An upsert whose query names the customer keeps that query as it is (the named customer already
+     * keeps the match inside the scope, and MongoDB cannot insert when the field is matched twice); one whose customer
+     * cannot be told from its query or update may only update a record already inside the scope. With no restriction
+     * the query comes back unchanged.
+     */
+    private Query scopedUpdate(Query query, UpdateDefinition update, boolean upsert, Class<?> entityClass,
+                               String collectionName) {
+        Optional<CustomerScopeFilter> found = customerFilter(entityClass, collectionName);
+        if (found.isEmpty()) {
+            return query;
+        }
+        CustomerScopeFilter filter = found.get();
+        Document changes = storedForm(update.getUpdateObject());
+        if (!filter.allowsUpdate(changes)) {
+            throw outsideScope(collectionName);
+        }
+        if (!upsert) {
+            return filter.applyForWrite(query);
+        }
+        Document queried = filter.queriedRecord(query.getQueryObject());
+        if (queried != null) {
+            if (!filter.allows(queried)) {
+                throw outsideScope(collectionName);
+            }
+            return query;
+        }
+        Query scoped = filter.applyForWrite(query);
+        Document inserted = filter.insertedRecord(query.getQueryObject(), changes);
+        boolean insertAllowed = inserted != null
+                ? filter.allows(inserted)
+                : existsUnscoped(scoped, entityClass, collectionName);
+        if (!insertAllowed) {
+            throw outsideScope(collectionName);
+        }
+        return scoped;
+    }
+
+    /**
+     * {@code update} with its values converted as they are stored (an embedded object becomes a document), so the
+     * customer field can be read from them.
+     */
+    private Document storedForm(Document update) {
+        Document stored = new Document();
+        update.forEach((operator, changes) -> {
+            if (changes instanceof Map<?, ?> fields) {
+                Document converted = new Document();
+                fields.forEach((field, value) -> converted.put(String.valueOf(field), toStored(value)));
+                stored.put(operator, converted);
+            } else {
+                stored.put(operator, toStored(changes));
+            }
+        });
+        return stored;
+    }
+
+    private Object toStored(Object value) {
+        try {
+            return value == null ? null : getConverter().convertToMongoType(value);
+        } catch (RuntimeException notConvertible) {
+            return value;
+        }
+    }
+
+    /** {@code exists} past the overrides, for a query that already carries the filter it needs. */
+    private boolean existsUnscoped(Query query, Class<?> entityClass, String collectionName) {
+        return entityClass == null ? super.exists(query, collectionName)
+                : super.exists(query, entityClass, collectionName);
     }
 
     /**
@@ -379,33 +629,98 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
 
     @Override
     public UpdateResult updateFirst(Query query, UpdateDefinition update, String collectionName) {
-        return super.updateFirst(customerScope(query, null, collectionName), update, collectionName);
+        return super.updateFirst(writeScope(query, null, collectionName), update, collectionName);
     }
 
     @Override
     public UpdateResult updateMulti(Query query, UpdateDefinition update, String collectionName) {
-        return super.updateMulti(customerScope(query, null, collectionName), update, collectionName);
+        return super.updateMulti(writeScope(query, null, collectionName), update, collectionName);
     }
 
     @Override
     public UpdateResult upsert(Query query, UpdateDefinition update, String collectionName) {
-        return super.upsert(customerScope(query, null, collectionName), update, collectionName);
+        return super.upsert(query, update, collectionName);
     }
 
     @Override
     public DeleteResult remove(Query query, String collectionName) {
-        return super.remove(customerScope(query, null, collectionName), collectionName);
+        return super.remove(writeScope(query, null, collectionName), collectionName);
     }
 
     @Override
     public <T> List<T> findAllAndRemove(Query query, Class<T> entityClass, String collectionName) {
-        return super.findAllAndRemove(scope(query, entityClass, collectionName), entityClass, collectionName);
+        return super.findAllAndRemove(writeScope(query, entityClass, collectionName), entityClass, collectionName);
+    }
+
+    /** Reads as a count of the caller's records when they are limited; the estimate would count every customer's. */
+    @Override
+    public long estimatedCount(String collectionName) {
+        if (isLimited(null, collectionName)) {
+            return count(new Query(), collectionName);
+        }
+        return super.estimatedCount(collectionName);
     }
 
     @Override
+    public long exactCount(Query query, Class<?> entityClass, String collectionName) {
+        return super.exactCount(scope(query, entityClass, collectionName), entityClass, collectionName);
+    }
+
+    @Override
+    public <T> Window<T> scroll(Query query, Class<T> entityType, String collectionName) {
+        return super.scroll(scope(query, entityType, collectionName), entityType, collectionName);
+    }
+
+    @Override
+    public void executeQuery(Query query, String collectionName, DocumentCallbackHandler handler) {
+        super.executeQuery(customerScope(query, null, collectionName), collectionName, handler);
+    }
+
+    /** A geo query keeps its own filter, out of the customer filter's reach: refused for a limited caller. */
+    @Override
+    public <T> GeoResults<T> geoNear(NearQuery near, Class<?> domainType, String collectionName, Class<T> returnType) {
+        if (isLimited(domainType, collectionName)) {
+            throw outsideScope(collectionName);
+        }
+        return super.geoNear(near, domainType, collectionName, returnType);
+    }
+
+    /**
+     * Besides checking the new state, a save by id of a caller limited to some customers may not replace a stored
+     * record they may not change (another customer's, or a tenant default): the replace would match by id alone.
+     */
+    @Override
     public <T> T save(T objectToSave, String collectionName) {
         requireWritable(objectToSave, collectionName);
+        requireNotTakingOver(objectToSave, collectionName);
         return super.save(objectToSave, collectionName);
+    }
+
+    /** Refuses a save whose id names a stored record outside the records the caller may change. */
+    private void requireNotTakingOver(Object entity, String collectionName) {
+        if (entity == null) {
+            return;
+        }
+        Optional<CustomerScopeFilter> filter = customerFilter(entity.getClass(), collectionName);
+        Object id = filter.isEmpty() ? null : idOf(entity);
+        if (id == null) {
+            return;
+        }
+        Class<?> type = entity.getClass();
+        boolean stored = existsUnscoped(Query.query(Criteria.where("_id").is(id)), type, collectionName);
+        if (stored && !existsUnscoped(filter.get().applyForWrite(Query.query(Criteria.where("_id").is(id))), type,
+                collectionName)) {
+            throw outsideScope(collectionName);
+        }
+    }
+
+    /** The id of an entity or raw document about to be saved; null for a new one without an id. */
+    private Object idOf(Object entity) {
+        if (entity instanceof Document document) {
+            return document.get("_id");
+        }
+        MongoPersistentEntity<?> persistent = getConverter().getMappingContext().getPersistentEntity(entity.getClass());
+        return persistent == null ? null : persistent.getIdentifierAccessor(entity).getIdentifier();
     }
 
     @Override
@@ -513,7 +828,8 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
             return delegate;
         }
         return (BulkOperations) Proxy.newProxyInstance(BulkOperations.class.getClassLoader(),
-                new Class<?>[]{BulkOperations.class}, new ScopedBulkHandler(delegate, filter.get(), this, collectionName));
+                new Class<?>[]{BulkOperations.class},
+                new ScopedBulkHandler(delegate, filter.get(), this, entityType, collectionName));
     }
 
     /** Puts the customer filter on every query of a bulk and checks every record it writes. */
@@ -521,13 +837,15 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         private final BulkOperations delegate;
         private final CustomerScopeFilter filter;
         private final TenantAwareMongoTemplate template;
+        private final Class<?> entityType;
         private final String collectionName;
 
         ScopedBulkHandler(BulkOperations delegate, CustomerScopeFilter filter, TenantAwareMongoTemplate template,
-                          String collectionName) {
+                          Class<?> entityType, String collectionName) {
             this.delegate = delegate;
             this.filter = filter;
             this.template = template;
+            this.entityType = entityType;
             this.collectionName = collectionName;
         }
 
@@ -541,6 +859,8 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
                 } else if ("replaceOne".equals(name)) {
                     scoped[0] = scopeQueries(scoped[0]);
                     requireWritable(scoped[1]);
+                } else if (isUpdate(scoped)) {
+                    scopeUpdates(scoped, "upsert".equals(name));
                 } else {
                     scoped[0] = scopeQueries(scoped[0]);
                 }
@@ -549,13 +869,39 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
             return result == delegate ? proxy : result;
         }
 
-        /** A query, a (query, update) pair or a list of either, with the customer filter on every query. */
+        /** Whether a bulk call's arguments are {@code (query, update)} or a list of such pairs. */
+        private static boolean isUpdate(Object[] args) {
+            if (args.length == 2 && args[0] instanceof Query && args[1] instanceof UpdateDefinition) {
+                return true;
+            }
+            return args[0] instanceof List<?> items && !items.isEmpty()
+                    && items.stream().allMatch(item -> item instanceof Pair<?, ?> pair
+                    && pair.getFirst() instanceof Query && pair.getSecond() instanceof UpdateDefinition);
+        }
+
+        /** Scopes and checks each update of a bulk call, as the template does for a single one. */
+        private void scopeUpdates(Object[] args, boolean upsert) {
+            if (args[0] instanceof Query query) {
+                args[0] = template.scopedUpdate(query, (UpdateDefinition) args[1], upsert, entityType, collectionName);
+                return;
+            }
+            List<Object> scoped = new ArrayList<>();
+            for (Object item : (List<?>) args[0]) {
+                Pair<?, ?> pair = (Pair<?, ?>) item;
+                UpdateDefinition update = (UpdateDefinition) pair.getSecond();
+                scoped.add(Pair.of(template.scopedUpdate((Query) pair.getFirst(), update, upsert, entityType,
+                        collectionName), update));
+            }
+            args[0] = scoped;
+        }
+
+        /** A query, a (query, update) pair or a list of either, with the write filter on every query. */
         private Object scopeQueries(Object arg) {
             if (arg instanceof Query query) {
-                return filter.apply(query);
+                return filter.applyForWrite(query);
             }
             if (arg instanceof Pair<?, ?> pair && pair.getFirst() instanceof Query query) {
-                return Pair.of(filter.apply(query), pair.getSecond());
+                return Pair.of(filter.applyForWrite(query), pair.getSecond());
             }
             if (arg instanceof List<?> items) {
                 List<Object> scoped = new ArrayList<>(items.size());
@@ -574,6 +920,45 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
                     throw template.customerScopeProvider.get().outsideScope(collectionName);
                 }
             }
+        }
+    }
+
+    /** Follows a fluent update through its steps and refuses its unscoped find-and-modify terminals to a limited caller. */
+    private static final class ScopedUpdateHandler implements InvocationHandler {
+
+        /** The terminals that reach the collection without passing {@code doUpdate} or {@code replace}. */
+        private static final Set<String> UNSCOPED_TERMINALS = Set.of("findAndModify", "findAndModifyValue",
+                "findAndReplace", "findAndReplaceValue");
+
+        private final Object delegate;
+        private final TenantAwareMongoTemplate template;
+        private final Class<?> domainType;
+        private final String collectionName;
+
+        ScopedUpdateHandler(Object delegate, TenantAwareMongoTemplate template, Class<?> domainType,
+                            String collectionName) {
+            this.delegate = delegate;
+            this.template = template;
+            this.domainType = domainType;
+            this.collectionName = collectionName;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            String name = method.getName();
+            if (UNSCOPED_TERMINALS.contains(name) && template.isLimited(domainType, collectionName)) {
+                throw template.outsideScope(collectionName != null ? collectionName
+                        : template.getCollectionName(domainType));
+            }
+            Object result = method.invoke(delegate, args);
+            Class<?> step = method.getReturnType();
+            if (result == null || !step.isInterface()
+                    || !step.getName().startsWith(ExecutableUpdateOperation.class.getName())) {
+                return result;
+            }
+            String collection = "inCollection".equals(name) ? (String) args[0] : collectionName;
+            return Proxy.newProxyInstance(step.getClassLoader(), new Class<?>[]{step},
+                    new ScopedUpdateHandler(result, template, domainType, collection));
         }
     }
 
