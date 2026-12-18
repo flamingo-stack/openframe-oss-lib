@@ -46,4 +46,25 @@ public @interface CustomerScoped {
      * Empty (the default) when no such exception applies. Only for single-customer collections.
      */
     String ownerField() default "";
+
+    /**
+     * With {@link #many()}: a record is inside the scope when it names at least one of the caller's customers, not
+     * all of them. For a person who belongs to several customers (a contact profile, a duplicate pair, a directory
+     * search row), where each customer must still find its own people. Writes follow the same rule.
+     */
+    boolean anyOf() default false;
+
+    /**
+     * A record without a customer is a tenant-wide default (remote access policy, client assistant view, incident
+     * settings): a person limited to some customers may read it, since their customers inherit it, but not change
+     * it. Off by default.
+     */
+    boolean unlinkedReadOnly() default false;
+
+    /**
+     * With {@link #many()}: a record saved by a person limited to some customers with no customer named ("all
+     * devices") is stored as their customers instead (decision 5), so it never reaches a customer outside their
+     * scope. Off by default.
+     */
+    boolean fillEmptyWithScope() default false;
 }

@@ -60,6 +60,9 @@ public final class CustomerScopeFilter {
     public Document criteria() {
         String field = rule.field();
         List<String> ids = List.copyOf(allowed);
+        if (rule.many() && rule.anyOf()) {
+            return new Document(field, new Document("$in", ids));
+        }
         if (rule.many()) {
             Document notOutside = new Document(field,
                     new Document("$not", new Document("$elemMatch", new Document("$nin", ids))));
@@ -67,7 +70,7 @@ public final class CustomerScopeFilter {
             return new Document(AND, List.of(namesOne, notOutside));
         }
         Document linked = new Document(field, new Document("$in", ids));
-        if (rule.unlinkedVisible()) {
+        if (rule.unlinkedVisible() || rule.unlinkedReadOnly()) {
             return new Document("$or", List.of(linked, new Document(field, null)));
         }
         if (hasOwnerException()) {
@@ -141,12 +144,35 @@ public final class CustomerScopeFilter {
     public boolean allows(Object entity) {
         Object value = read(entity, rule.field());
         if (rule.many()) {
-            return value instanceof Collection<?> ids && !ids.isEmpty() && allowed.containsAll(ids);
+            if (!(value instanceof Collection<?> ids) || ids.isEmpty()) {
+                return false;
+            }
+            return rule.anyOf() ? ids.stream().anyMatch(allowed::contains) : allowed.containsAll(ids);
         }
         if (value == null) {
             return rule.unlinkedVisible() || isOwnRecord(entity);
         }
         return allowed.contains(value.toString());
+    }
+
+    /**
+     * Stores the caller's customers on {@code entity} when the rule asks for it (decision 5) and the record names
+     * none; a record that names customers is left as it is.
+     *
+     * @return whether the entity was changed
+     */
+    public boolean fillEmptyWithScope(Object entity) {
+        if (!rule.many() || !rule.fillEmptyWithScope() || entity instanceof Document) {
+            return false;
+        }
+        Object value = read(entity, rule.field());
+        if (value instanceof Collection<?> ids && !ids.isEmpty()) {
+            return false;
+        }
+        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(entity);
+        wrapper.setAutoGrowNestedPaths(true);
+        wrapper.setPropertyValue(rule.field(), new ArrayList<>(allowed.stream().sorted().toList()));
+        return true;
     }
 
     /** Whether the rule names an owner field and the caller is known, so their own unlinked records count. */

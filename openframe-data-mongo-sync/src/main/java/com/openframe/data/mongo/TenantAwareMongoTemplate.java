@@ -200,11 +200,14 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         if (entity == null) {
             return;
         }
-        customerFilter(entity.getClass(), collectionName)
-                .filter(filter -> !filter.allows(entity))
-                .ifPresent(filter -> {
-                    throw customerScopeProvider.get().outsideScope(collectionName);
-                });
+        Optional<CustomerScopeFilter> filter = customerFilter(entity.getClass(), collectionName);
+        if (filter.isEmpty()) {
+            return;
+        }
+        filter.get().fillEmptyWithScope(entity);
+        if (!filter.get().allows(entity)) {
+            throw customerScopeProvider.get().outsideScope(collectionName);
+        }
     }
 
     private void requireWritable(Collection<?> entities, String collectionName) {

@@ -4,6 +4,7 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
+import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.mongo.CustomerScopeProvider;
@@ -53,6 +54,7 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
     private static final String TENANT = "tenant-1";
     private static final String A = "org-a";
     private static final String B = "org-b";
+    private static final String C = "org-c";
 
     /** The restriction the provider answers with; empty for a caller with every customer. */
     private static final AtomicReference<Optional<Set<String>>> RESTRICTION = new AtomicReference<>(Optional.empty());
@@ -96,7 +98,7 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         MongoMappingContext context = new MongoMappingContext();
         context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
         context.setInitialEntitySet(Set.of(Device.class, Schedule.class, Chat.class, TimeEntry.class, Approval.class,
-                Attachment.class));
+                Attachment.class, Person.class, Policy.class, Plan.class, Ticket.class));
         context.afterPropertiesSet();
         MappingMongoConverter converter = new MappingMongoConverter(new DefaultDbRefResolver(factory), context);
         converter.setCustomConversions(conversions);
@@ -120,6 +122,10 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         raw.remove(new Query(), TimeEntry.class);
         raw.remove(new Query(), Approval.class);
         raw.remove(new Query(), Attachment.class);
+        raw.remove(new Query(), Person.class);
+        raw.remove(new Query(), Policy.class);
+        raw.remove(new Query(), Plan.class);
+        raw.remove(new Query(), Ticket.class);
         CALLER.set(Optional.empty());
         raw.insert(new Device("d-a1", TENANT, A, "alpha"));
         raw.insert(new Device("d-a2", TENANT, A, "beta"));
@@ -330,6 +336,59 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         assertThat(ids(template.findAll(Attachment.class))).containsExactly("at-a");
     }
 
+    @Test
+    @DisplayName("Given people who belong to several customers, when a caller limited to A reads them, then everyone who belongs to A comes back, and nobody without A")
+    void anyOf_personBelongingToOneOfTheCallersCustomers() {
+        raw.insert(new Person("p-ab", TENANT, List.of(A, B)));
+        raw.insert(new Person("p-b", TENANT, List.of(B)));
+        raw.insert(new Person("p-none", TENANT, List.of()));
+        limitTo(A);
+
+        assertThat(ids(template.findAll(Person.class))).containsExactly("p-ab");
+        template.save(new Person("p-new", TENANT, List.of(A, C)));
+        assertThatThrownBy(() -> template.save(new Person("p-x", TENANT, List.of(C))))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("Given a tenant default and per-customer settings, when a caller limited to A reads them, then the default and A's come back, and the default cannot be changed")
+    void unlinkedReadOnly_tenantDefaultReadableNotWritable() {
+        raw.insert(new Policy("pol-default", TENANT, null));
+        raw.insert(new Policy("pol-a", TENANT, A));
+        raw.insert(new Policy("pol-b", TENANT, B));
+        limitTo(A);
+
+        assertThat(ids(template.findAll(Policy.class))).containsExactly("pol-a", "pol-default");
+        template.save(new Policy("pol-a", TENANT, A));
+        assertThatThrownBy(() -> template.save(new Policy("pol-default", TENANT, null)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A and B, when they save a plan for all devices, then it is stored as their customers (decision 5); a plan naming customers is kept")
+    void fillEmptyWithScope_allDevicesBecomesTheCallersCustomers() {
+        limitTo(A, B);
+
+        template.save(new Plan("plan-all", TENANT, null));
+        template.save(new Plan("plan-a", TENANT, new Target(List.of(A))));
+
+        RESTRICTION.set(Optional.empty());
+        assertThat(raw.findById("plan-all", Plan.class).getTarget().getOrganizationIds()).containsExactly(A, B);
+        assertThat(raw.findById("plan-a", Plan.class).getTarget().getOrganizationIds()).containsExactly(A);
+    }
+
+    @Test
+    @DisplayName("Given tickets without a customer, when a caller limited to A reads them, then only the one assigned to them comes back")
+    void ticketWithoutCustomer_visibleToItsAssigneeOnly() {
+        raw.insert(Ticket.builder().id("tk-mine").tenantId(TENANT).assignedTo("user-me").build());
+        raw.insert(Ticket.builder().id("tk-other").tenantId(TENANT).assignedTo("user-other").build());
+        raw.insert(Ticket.builder().id("tk-unassigned").tenantId(TENANT).build());
+        limitTo(A);
+        CALLER.set(Optional.of("user-me"));
+
+        assertThat(template.findAll(Ticket.class)).extracting(Ticket::getId).containsExactly("tk-mine");
+    }
+
     /** A record with an id, for the assertions. */
     interface HasId {
         String getId();
@@ -374,6 +433,53 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         Chat(String id, String tenantId, String organizationId) {
             this(id, tenantId, new Owner(organizationId));
         }
+    }
+
+    /** A person who may belong to several customers, as a contact profile is declared in saas-lib. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(field = "organizationIds", many = true, anyOf = true)
+    @org.springframework.data.mongodb.core.mapping.Document("scope_people")
+    static class Person implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private List<String> organizationIds;
+    }
+
+    /** A tenant default with per-customer overrides, as a remote access policy is declared in saas-lib. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(unlinkedReadOnly = true)
+    @org.springframework.data.mongodb.core.mapping.Document("scope_policies")
+    static class Policy implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private String organizationId;
+    }
+
+    /** A plan aimed at devices by customer, as a schedule's device criteria are declared. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(field = "target.organizationIds", many = true, fillEmptyWithScope = true)
+    @org.springframework.data.mongodb.core.mapping.Document("scope_plans")
+    static class Plan implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private Target target;
+    }
+
+    /** The customers a plan aims at; none means all devices. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    static class Target {
+        private List<String> organizationIds;
     }
 
     /** Mirrors ToolApprovalRequest's declaration in saas-lib: the requester is the owner of an unlinked approval. */
