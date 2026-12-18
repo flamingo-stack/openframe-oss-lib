@@ -284,6 +284,33 @@ class OsUpdateServiceTest {
     }
 
     @Test
+    void saveReported_sameKbUnderAnotherUpdateIdOfASkippedUpdate_savedSkippedByTheSameTechnicianAtTheSameMoment() {
+        // setup
+        Instant skippedAt = Instant.parse("2026-11-10T08:00:00Z");
+        OsUpdate skippedEdition = osUpdate("update-pro:1", "Cumulative Update");
+        skippedEdition.setKbArticleIds(List.of("5143579"));
+        skippedEdition.setSkippedAt(skippedAt);
+        skippedEdition.setSkippedBy("user-1");
+        OsUpdate otherEdition = osUpdate("update-enterprise:1", "Cumulative Update");
+        otherEdition.setKbArticleIds(List.of("5143579"));
+        OsUpdate otherKb = osUpdate("update-net:1", ".NET Update");
+        otherKb.setKbArticleIds(List.of("5137299"));
+        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                TENANT_ID, OsPlatform.WINDOWS, List.of("update-enterprise:1", "update-net:1"))).thenReturn(List.of());
+        when(osUpdateRepository.findByTenantIdAndPlatformAndSkippedAtNotNull(TENANT_ID, OsPlatform.WINDOWS))
+                .thenReturn(List.of(skippedEdition));
+
+        // execution
+        service.saveReported(List.of(otherEdition, otherKb));
+
+        // verifications
+        verify(osUpdateRepository, times(2)).save(osUpdateCaptor.capture());
+        assertThat(osUpdateCaptor.getAllValues())
+                .extracting(OsUpdate::getIdentifier, OsUpdate::getSkippedAt, OsUpdate::getSkippedBy)
+                .containsExactly(tuple("update-enterprise:1", skippedAt, "user-1"), tuple("update-net:1", null, null));
+    }
+
+    @Test
     void saveReported_everyUpdateAlreadyStored_skippedUpdatesNotRead() {
         // setup
         OsUpdate storedFirst = osUpdate("kb-1", "Described by an earlier report");

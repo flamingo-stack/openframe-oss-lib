@@ -51,9 +51,6 @@ public class OsUpdatePolicyValidator {
     public void validate(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
         OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
         Collection<OsUpdatePolicy> otherOsUpdatePolicies = osUpdatePolicyValidationContext.getOtherOsUpdatePolicies();
-        Collection<String> addedMachineIds = osUpdatePolicyValidationContext.getAddedMachineIds();
-        Collection<Machine> addedMachines = osUpdatePolicyValidationContext.getAddedMachines();
-        Collection<DeviceOsState> addedDeviceOsStates = osUpdatePolicyValidationContext.getAddedDeviceOsStates();
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         validateName(osUpdatePolicyInput, fieldErrors);
         validateRestart(osUpdatePolicyInput, fieldErrors);
@@ -64,6 +61,14 @@ public class OsUpdatePolicyValidator {
         throwIfNotValid(fieldErrors);
         validateTicket(osUpdatePolicyInput.getIncidentSettings());
         verifyNoPolicyOfTheSameDevices(osUpdatePolicyInput, otherOsUpdatePolicies);
+        verifyAddedDevices(osUpdatePolicyValidationContext);
+    }
+
+    public void verifyAddedDevices(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
+        Collection<OsUpdatePolicy> otherOsUpdatePolicies = osUpdatePolicyValidationContext.getOtherOsUpdatePolicies();
+        Collection<String> addedMachineIds = osUpdatePolicyValidationContext.getAddedMachineIds();
+        Collection<Machine> addedMachines = osUpdatePolicyValidationContext.getAddedMachines();
+        Collection<DeviceOsState> addedDeviceOsStates = osUpdatePolicyValidationContext.getAddedDeviceOsStates();
         verifyNoDeviceOfAnotherPolicy(addedDeviceOsStates, otherOsUpdatePolicies);
         validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates);
     }

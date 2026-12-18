@@ -21,6 +21,7 @@ import type { ChatApprovalPartStatus } from '../types/chat.types';
 import type {
   ApprovalBatchData,
   ApprovalBatchExecutionState,
+  ChatApprovalRuleScope,
   PendingToolCallData,
   ToolExecutionData,
 } from '../types/message.types';
@@ -153,6 +154,8 @@ export interface ApprovalBatchView {
   data: ApprovalBatchData;
   status: ChatApprovalPartStatus;
   resolvedByName?: string | null;
+  /** The standing approval the answer gave: for this chat, or always. Absent: approved this once, or not approved. */
+  approvedRuleScope?: ChatApprovalRuleScope;
   /** A row's answer was sent and the server has not said how it went. */
   answerPending: boolean;
 }
@@ -179,11 +182,14 @@ function batchRowOf(part: ChatToolPart): PendingToolCallData {
     toolCallArguments:
       fields.length > 0
         ? Object.fromEntries(fields.map(field => [field.label, field.value]))
-        : (argsOf(part.input) ?? null),
+        : (approval?.descriptor?.proposedArguments ?? argsOf(part.input) ?? null),
     ...(title !== undefined ? { toolTitle: title } : {}),
     ...(explanation !== undefined ? { toolExplanation: explanation } : {}),
     ...(part.toolMetadata?.integratedToolType !== undefined ? { toolType: part.toolMetadata.integratedToolType } : {}),
     ...(part.toolMetadata?.policyReview !== undefined ? { policyReview: part.toolMetadata.policyReview } : {}),
+    ...(part.toolMetadata?.allowedApprovalRuleScopes?.length
+      ? { allowedApprovalRuleScopes: part.toolMetadata.allowedApprovalRuleScopes }
+      : {}),
   };
 }
 
@@ -221,10 +227,12 @@ export function approvalBatchViewOf(parts: readonly ChatToolPart[]): ApprovalBat
     if (execution) executions[part.toolCallId] = execution;
   }
   const resolvedByName = parts.find(part => part.toolMetadata?.resolvedByName)?.toolMetadata?.resolvedByName;
+  const approvedRuleScope = parts.find(part => part.toolMetadata?.approvedRuleScope)?.toolMetadata?.approvedRuleScope;
   return {
     status: batchStatusOf(parts),
     answerPending: parts.some(approvalAnswerInFlight),
     ...(resolvedByName ? { resolvedByName } : {}),
+    ...(approvedRuleScope ? { approvedRuleScope } : {}),
     data: {
       approvalRequestId: approvalIdOfPart(parts[0]) ?? parts[0].toolCallId,
       approvalType: descriptor?.approvalType ?? '',
