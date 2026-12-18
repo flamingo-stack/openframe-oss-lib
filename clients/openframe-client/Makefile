@@ -30,7 +30,7 @@ build:
 build-bin:
 	OPENFRAME_VERSION=$(OPENFRAME_VERSION) $(CARGO) build --release --locked --features bin --bin openframe-client $(TARGET_FLAG)
 
-test: build
+test:
 	OPENFRAME_VERSION=$(OPENFRAME_VERSION) $(CARGO) test --release --locked
 
 clean:
