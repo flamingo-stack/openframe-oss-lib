@@ -1,5 +1,8 @@
 package com.openframe.data.service.rmm;
 
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.config.RetryConfiguration;
 import com.openframe.data.document.device.DeviceStatus;
@@ -50,7 +53,10 @@ import static org.mockito.Mockito.when;
         DeviceOsStateRepository.class,
         DeviceOsPendingUpdateRepository.class,
         DeviceOsUpdateHistoryRepository.class,
-        OsUpdateOnDeviceRepository.class
+        OsUpdateOnDeviceRepository.class,
+        MdmDeviceEventRepository.class,
+        WindowsProfileDeviceStatusRepository.class,
+        FleetHostDeletionRequests.class
 })
 class DeletedMachineCleanupRetryTest {
 

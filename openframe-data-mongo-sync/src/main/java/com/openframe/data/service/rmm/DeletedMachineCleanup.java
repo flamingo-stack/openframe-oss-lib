@@ -11,6 +11,8 @@ import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.document.rmm.software.DeviceSoftware;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleRepository;
@@ -24,6 +26,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.service.machine.MachineUpdate;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
@@ -39,12 +42,17 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION;
 import static com.openframe.data.service.machine.MachineFields.ENROLLMENT_ID;
+import static com.openframe.data.service.machine.MachineFields.LOCK;
+import static com.openframe.data.service.machine.MachineFields.MDM_ENROLLMENT;
 import static com.openframe.data.service.machine.MachineFields.STATUS;
+import static com.openframe.data.service.machine.MachineFields.WIPE;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static java.util.stream.Collectors.toSet;
 
-/** Removes a deleted or wiped device's schedule memberships, software inventory and OS update data. */
+/** Removes a deleted or wiped device's schedule memberships, software inventory and OS update data, and a deleted
+ * device's MDM data. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -64,6 +72,9 @@ public class DeletedMachineCleanup {
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
     private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
+    private final MdmDeviceEventRepository mdmDeviceEventRepository;
+    private final WindowsProfileDeviceStatusRepository windowsProfileDeviceStatusRepository;
+    private final FleetHostDeletionRequests fleetHostDeletionRequests;
 
     public record LifecycleChange(Machine machine, List<String> scriptScheduleIds,
                                   List<String> softwareScheduleIds) { }
@@ -119,9 +130,33 @@ public class DeletedMachineCleanup {
     }
 
     private LifecycleChange deleteDevice(Machine expected) {
-        LifecycleChange deleted = writeAndClearSchedules(expected, machineUpdate().set(STATUS, DeviceStatus.DELETED));
-        cleanUpInventory(deleted.machine().getTenantId(), deleted.machine().getMachineId());
+        MachineUpdate deletion = machineUpdate()
+                .set(STATUS, DeviceStatus.DELETED)
+                .set(MDM_ENROLLMENT, null)
+                .set(DISK_ENCRYPTION, null)
+                .set(LOCK, null)
+                .set(WIPE, null);
+        LifecycleChange deleted = writeAndClearSchedules(expected, deletion);
+        String tenantId = deleted.machine().getTenantId();
+        String machineId = deleted.machine().getMachineId();
+        cleanUpInventory(tenantId, machineId);
+        removeMdmData(tenantId, machineId);
+        if (expected.getStatus() == DeviceStatus.WIPED) {
+            fleetHostDeletionRequests.request(deleted.machine());
+        }
         return deleted;
+    }
+
+    private void removeMdmData(String tenantId, String machineId) {
+        if (tenantId == null || machineId == null) {
+            return;
+        }
+        long removedEvents = mdmDeviceEventRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        long removedProfiles = windowsProfileDeviceStatusRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        if (removedEvents > 0 || removedProfiles > 0) {
+            log.info("Removed {} MDM event(s) and {} Windows profile status row(s) of deleted machineId={} tenantId={}",
+                    removedEvents, removedProfiles, machineId, tenantId);
+        }
     }
 
     private LifecycleChange runLifecycleChange(Machine expected, Transaction<LifecycleChange> change) {

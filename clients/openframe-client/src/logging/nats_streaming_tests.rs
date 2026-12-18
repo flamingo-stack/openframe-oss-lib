@@ -118,8 +118,9 @@ fn the_offset_file_name_is_the_fnv1a_hash_of_the_log_path() {
     assert_eq!(path_hash(Path::new("a")), 0xaf63_dc4c_8601_ec8c);
 }
 
-/// A log connection to the NATS server at `url`, returned once its client is connected.
-async fn connected_log_connection(
+const RECONNECT_DELAY: Duration = Duration::from_millis(200);
+
+fn log_connection(
     tmp: &tempfile::TempDir,
     url: String,
     deactivation: &Arc<DeactivationService>,
@@ -134,14 +135,33 @@ async fn connected_log_connection(
         agent,
         deactivation.clone(),
     ));
-    let mut connection = NatsLogConnection::new(
+    NatsLogConnection::new(
         url,
         "tenant".into(),
         LogStreamKey::Log("key".into()),
         "machine".into(),
         log_key_service,
         deactivation.clone(),
-    );
+    )
+}
+
+#[test]
+fn the_logs_client_waits_five_seconds_between_connect_attempts() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
+    let connection = log_connection(&tmp, "nats://127.0.0.1:9".into(), &deactivation);
+    assert_eq!(connection.reconnect_delay, Duration::from_secs(5));
+}
+
+/// A log connection to the NATS server at `url`, returned once its client is connected.
+async fn connected_log_connection(
+    tmp: &tempfile::TempDir,
+    url: String,
+    deactivation: &Arc<DeactivationService>,
+    reconnect_delay: Duration,
+) -> NatsLogConnection {
+    let mut connection =
+        log_connection(tmp, url, deactivation).with_reconnect_delay(reconnect_delay);
     connection.connect().await.unwrap();
     let client = connection.jetstream.as_ref().unwrap().client();
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -172,7 +192,7 @@ async fn start_shipper(
         log_path.to_path_buf(),
         offset_path.clone(),
     )));
-    let connection = connected_log_connection(tmp, url, deactivation).await;
+    let connection = connected_log_connection(tmp, url, deactivation, RECONNECT_DELAY).await;
     let (_source_tx, source_rx) = mpsc::channel(1);
 
     tokio::spawn(log_streaming_loop(
@@ -583,16 +603,17 @@ async fn a_paused_client_that_loses_its_connection_waits_before_reconnecting() {
     let tmp = tempfile::TempDir::new().unwrap();
     let mut proxy = Proxy::start(server.url()).await;
     let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
-    let _connection = connected_log_connection(&tmp, proxy.url.clone(), &deactivation).await;
+    let _connection =
+        connected_log_connection(&tmp, proxy.url.clone(), &deactivation, RECONNECT_DELAY).await;
     proxy.accepted.recv().await.expect("the first connection");
     pause(&deactivation).await;
 
     proxy.cut();
 
     assert_eq!(
-        proxy.accepts_within(Duration::from_secs(7)).await,
+        proxy.accepts_within(RECONNECT_DELAY * 5).await,
         0,
-        "no reconnect within the 5 s delay used outside a pause"
+        "no reconnect within five times the delay used outside a pause"
     );
 }
 
@@ -605,7 +626,9 @@ async fn a_client_replaced_before_the_pause_keeps_retrying_until_it_runs_out() {
     let tmp = tempfile::TempDir::new().unwrap();
     let mut proxy = Proxy::start(server.url()).await;
     let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
-    let mut connection = connected_log_connection(&tmp, proxy.url.clone(), &deactivation).await;
+    let delay = Duration::from_millis(500);
+    let mut connection =
+        connected_log_connection(&tmp, proxy.url.clone(), &deactivation, delay).await;
     proxy.accepted.recv().await.expect("the first connection");
     // The old client is reconnecting when it is replaced, as after repeated publish failures.
     proxy.cut();
@@ -621,12 +644,14 @@ async fn a_client_replaced_before_the_pause_keeps_retrying_until_it_runs_out() {
     connection.connect().await.unwrap();
     pause(&deactivation).await;
     // Delays chosen before the pause still run out: the first attempts of both clients.
-    proxy.accepts_within(Duration::from_secs(6)).await;
+    proxy
+        .accepts_within(delay + Duration::from_millis(800))
+        .await;
 
-    assert!(
-        proxy.accepts_within(Duration::from_secs(7)).await >= 1,
-        "the replaced client keeps the 5 s delay, so it does not linger for hours"
-    );
+    tokio::time::timeout(Duration::from_secs(3), proxy.accepted.recv())
+        .await
+        .expect("the replaced client keeps the short delay, so it does not linger for hours")
+        .unwrap();
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -705,7 +730,7 @@ async fn ticks_missed_while_the_process_was_frozen_are_not_replayed() {
     let mut attempts = tester.subscribe(NATS_SUBJECT).await.unwrap();
     tester.flush().await.unwrap();
     let (log_path, _) = write_log(&tmp, 1);
-    let interval = Duration::from_secs(1);
+    let interval = Duration::from_millis(400);
     let shipper = start_shipper(
         &tmp,
         server.url(),

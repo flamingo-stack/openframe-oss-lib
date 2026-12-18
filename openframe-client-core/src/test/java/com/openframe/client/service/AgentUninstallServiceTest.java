@@ -1,5 +1,6 @@
 package com.openframe.client.service;
 
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.client.event.DeviceUninstalledEvent;
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.auth.AgentAudit;
@@ -57,6 +58,7 @@ class AgentUninstallServiceTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private AgentAudit agentAudit;
     @Mock private DeliveryTracker deliveryTracker;
+    @Mock private FleetHostDeletionRequests fleetHostDeletionRequests;
 
     @InjectMocks private AgentUninstallService service;
 
@@ -132,6 +134,7 @@ class AgentUninstallServiceTest {
         ArgumentCaptor<DeviceUninstalledEvent> event = ArgumentCaptor.forClass(DeviceUninstalledEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
         assertThat(event.getValue().getMachine()).isSameAs(deleted);
+        verify(fleetHostDeletionRequests).request(deleted);
     }
 
     @Test
@@ -143,6 +146,7 @@ class AgentUninstallServiceTest {
         service.uninstall(MACHINE, SECRET);
 
         verify(deletedMachineCleanup).markDeleted(machine);
+        verify(fleetHostDeletionRequests).request(machine);
         verifyNoInteractions(eventPublisher, agentAudit);
     }
 
@@ -167,7 +171,7 @@ class AgentUninstallServiceTest {
 
         service.uninstall(MACHINE, SECRET);
 
-        verifyNoInteractions(toolConnectionService, installedAgentService, eventPublisher);
+        verifyNoInteractions(toolConnectionService, installedAgentService, eventPublisher, fleetHostDeletionRequests);
     }
 
     @Test

@@ -1,6 +1,9 @@
 package com.openframe.client.integration;
 
 import com.openframe.audit.AuditOutcomeResolver;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.config.ClientVersionThreshold;
@@ -263,10 +266,13 @@ class MachineFieldLevelWritesIT {
                     mock(DeviceOsStateRepository.class),
                     mock(DeviceOsPendingUpdateRepository.class),
                     mock(DeviceOsUpdateHistoryRepository.class),
-                    mock(OsUpdateOnDeviceRepository.class));
+                    mock(OsUpdateOnDeviceRepository.class),
+                    mock(MdmDeviceEventRepository.class), mock(WindowsProfileDeviceStatusRepository.class),
+                    mock(FleetHostDeletionRequests.class));
             return new AgentUninstallService(knownClient(false), mock(ClientSecretValidator.class), machines,
                     mock(ToolConnectionService.class), mock(InstalledAgentService.class),
-                    cleanup, mock(ApplicationEventPublisher.class), agentAudit(), mock(DeliveryTracker.class));
+                    cleanup, mock(ApplicationEventPublisher.class), agentAudit(), mock(DeliveryTracker.class),
+                    mock(FleetHostDeletionRequests.class));
         }
 
         private static AgentRegistrationService registrationService(MachineRepository machines) {

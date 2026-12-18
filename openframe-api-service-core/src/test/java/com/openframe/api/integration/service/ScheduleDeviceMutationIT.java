@@ -1,5 +1,8 @@
 package com.openframe.api.integration.service;
 
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.api.service.rmm.schedule.ScheduleDeliveryRefresher;
@@ -246,7 +249,9 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository());
+                osUpdateOnDeviceRepository(),
+                mock(MdmDeviceEventRepository.class), mock(WindowsProfileDeviceStatusRepository.class),
+                mock(FleetHostDeletionRequests.class));
         DeviceService service = new DeviceService(machines, cleanup, mock(ApiAudit.class),
                 mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
@@ -292,7 +297,9 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository());
+                osUpdateOnDeviceRepository(),
+                mock(MdmDeviceEventRepository.class), mock(WindowsProfileDeviceStatusRepository.class),
+                mock(FleetHostDeletionRequests.class));
 
         // execution
         assertThatThrownBy(() -> cleanup.markDeleted(machine)).hasMessage("simulated inventory projection failure");
@@ -342,7 +349,9 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository());
+                osUpdateOnDeviceRepository(),
+                mock(MdmDeviceEventRepository.class), mock(WindowsProfileDeviceStatusRepository.class),
+                mock(FleetHostDeletionRequests.class));
         DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()),
                 new MdmDeviceEventRecorder(mongoTemplate), cleanup);
 
@@ -381,7 +390,9 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository());
+                osUpdateOnDeviceRepository(),
+                mock(MdmDeviceEventRepository.class), mock(WindowsProfileDeviceStatusRepository.class),
+                mock(FleetHostDeletionRequests.class));
         String deviceId = "restored-schedule-device";
         Machine machine = new Machine();
         machine.setTenantId(TENANT);
@@ -435,7 +446,9 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateOnDeviceRepository());
+                osUpdateOnDeviceRepository(),
+                mock(MdmDeviceEventRepository.class), mock(WindowsProfileDeviceStatusRepository.class),
+                mock(FleetHostDeletionRequests.class));
         SoftwareScheduleRepository schedules = repositoryFactory.getRepository(SoftwareScheduleRepository.class);
         SoftwareSchedule schedule = schedules.save(SoftwareSchedule.builder().tenantId(TENANT)
                 .selectionMode(ScheduleDeviceSelectionMode.SPECIFIC).status(ScriptStatus.ACTIVE).packages(List.of()).build());
