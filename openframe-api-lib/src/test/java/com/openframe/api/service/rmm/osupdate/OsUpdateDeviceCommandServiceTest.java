@@ -40,6 +40,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -206,6 +208,8 @@ class OsUpdateDeviceCommandServiceTest {
         when(deviceService.countOnlineDevices(MACHINE_IDS)).thenReturn(1);
         when(deliveryRouter.dispatch(any())).thenReturn(true);
 
+        Instant clickedAt = Instant.now();
+
         // execution
         boolean sent = osUpdateDeviceCommandService.restartDevice(MACHINE_ID);
 
@@ -221,6 +225,8 @@ class OsUpdateDeviceCommandServiceTest {
         assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
         assertThat(seed.getCountdownSeconds()).isNull();
         assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.SKIP);
+        Duration validFor = Duration.ofMinutes(15);
+        assertThat(seed.getValidUntil()).isBetween(clickedAt.plus(validFor), Instant.now().plus(validFor));
     }
 
     @Test

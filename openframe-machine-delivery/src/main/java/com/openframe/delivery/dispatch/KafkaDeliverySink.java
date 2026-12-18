@@ -122,7 +122,8 @@ public class KafkaDeliverySink implements DeliverySink {
         String machineId = request.getMachineId();
         DeliveryPayload payload = request.getPayload();
         JsonNode command = objectMapper.valueToTree(payload);
-        return new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt());
+        return new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt(),
+                request.getOfflineBehavior(), request.getReconnectWindowSeconds());
     }
 
     private void recordHandedOff(DeliveryRequest<? extends DeliveryPayload> request) {
