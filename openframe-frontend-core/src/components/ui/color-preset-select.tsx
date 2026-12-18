@@ -133,7 +133,7 @@ function HexInputs({ value, onChange }: { value: string; onChange: (hex: string)
 
   const commit = () => {
     const candidate = (draft.startsWith('#') ? draft : `#${draft}`).toLowerCase();
-    if (HEX_PATTERN.test(candidate)) onChange(candidate);
+    if (HEX_PATTERN.test(candidate) && candidate !== value.toLowerCase()) onChange(candidate);
     else setDraft(value);
   };
 
@@ -179,11 +179,11 @@ function ChannelInput({
 
   const commit = () => {
     const parsed = Number.parseInt(draft, 10);
-    if (!Number.isFinite(parsed)) {
-      setDraft(String(value));
-      return;
-    }
-    onCommit(Math.max(min, Math.min(max, parsed)));
+    const next = Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : value;
+    // Every blur lands here, typed or not. The channels are rounded, so a hex rebuilt from an unchanged one can be a
+    // different colour: only a new number is committed.
+    if (next === value) setDraft(String(value));
+    else onCommit(next);
   };
 
   return (
