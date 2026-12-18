@@ -257,12 +257,11 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     @Test
     void osUpdates_devicesOfTwoEditions_eachUpdateNamesTheEditionsOfItsOwnTenantsDevices() {
         // setup
-        stateCollection().updateOne(new Document("tenantId", TENANT_ID).append("machineId", WIN_1),
-                new Document("$set", new Document("osProductName", "Windows 11 Pro")));
-        stateCollection().insertOne(state(WIN_2, TENANT_ID, "MANAGEABLE").append("organizationId", ORG_B)
-                .append("osProductName", "Windows 11 Enterprise Evaluation"));
-        stateCollection().insertOne(state(WIN_4, OTHER_TENANT_ID, "MANAGEABLE")
-                .append("osProductName", "Windows 10 Home"));
+        setOsProductName(WIN_1, TENANT_ID, CUMULATIVE, "Windows 11 Pro");
+        setOsProductName(WIN_1, TENANT_ID, DRIVER, "Windows 11 Pro");
+        setOsProductName(WIN_2, TENANT_ID, CUMULATIVE, "Windows 11 Enterprise Evaluation");
+        setOsProductName(WIN_4, TENANT_ID, CUMULATIVE, "");
+        setOsProductName(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, CUMULATIVE, "Windows 10 Home");
 
         // execution
         List<Map<String, Object>> everyDevice = productNameNodes(null);
@@ -1114,6 +1113,12 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
 
     private MongoCollection<Document> historyCollection() {
         return mongoTemplate.getCollection("device_os_update_history");
+    }
+
+    private void setOsProductName(String machineId, String tenantId, String identifier, String osProductName) {
+        Document row = new Document("tenantId", tenantId).append("machineId", machineId).append("identifier", identifier);
+        Document osProductNameSet = new Document("$set", new Document("osProductName", osProductName));
+        osUpdateOnDeviceCollection().updateOne(row, osProductNameSet);
     }
 
     private MongoCollection<Document> osUpdateOnDeviceCollection() {

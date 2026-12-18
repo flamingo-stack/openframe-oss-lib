@@ -47,7 +47,6 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateWithDeviceCountsResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,6 +68,7 @@ class OsUpdateServiceTest {
     private static final Instant SKIPPED_EARLIER = Instant.parse("2026-11-22T10:30:00Z");
     private static final List<String> ORGANIZATIONS = List.of("org-1");
     private static final OsUpdateDeviceScope ORGANIZATION_DEVICES = new OsUpdateDeviceScope(ORGANIZATIONS);
+    private static final List<String> EVERY_DEVICE_ORGANIZATIONS = OsUpdateDeviceScope.EVERY_DEVICE.getOrganizationIds();
     private static final OsUpdateFilter FILTER = OsUpdateFilter.builder().platform(OsPlatform.WINDOWS).build();
     private static final SortInput NO_SORT = null;
     private static final OsUpdateSort NEWEST_SEEN_FIRST = new OsUpdateSort("firstSeenAt", false);
@@ -380,10 +380,12 @@ class OsUpdateServiceTest {
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds))
                 .thenReturn(List.of(windowsUpdate, otherWindowsUpdate, macUpdate));
         when(osUpdateOnDeviceRepository.findProductNamesByIdentifier(
-                OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER, OTHER_WINDOWS_IDENTIFIER), TENANT_ID))
+                OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER, OTHER_WINDOWS_IDENTIFIER), EVERY_DEVICE_ORGANIZATIONS,
+                TENANT_ID))
                 .thenReturn(List.of(new OsUpdateProductNamesOfIdentifier(WINDOWS_IDENTIFIER,
                         List.of("Windows 11 Pro", "Windows 11 Enterprise Evaluation"))));
-        when(osUpdateOnDeviceRepository.findProductNamesByIdentifier(OsPlatform.MACOS, List.of(MAC_IDENTIFIER), TENANT_ID))
+        when(osUpdateOnDeviceRepository.findProductNamesByIdentifier(
+                OsPlatform.MACOS, List.of(MAC_IDENTIFIER), EVERY_DEVICE_ORGANIZATIONS, TENANT_ID))
                 .thenReturn(List.of(new OsUpdateProductNamesOfIdentifier(MAC_IDENTIFIER, List.of("macOS"))));
 
         // execution
@@ -403,7 +405,7 @@ class OsUpdateServiceTest {
         List<String> osUpdateIds = List.of(WINDOWS_ID);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds)).thenReturn(List.of(windowsUpdate));
-        when(osUpdateOnDeviceRepository.findProductNamesByIdentifierInOrganizations(
+        when(osUpdateOnDeviceRepository.findProductNamesByIdentifier(
                 OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER), ORGANIZATIONS, TENANT_ID))
                 .thenReturn(List.of(new OsUpdateProductNamesOfIdentifier(WINDOWS_IDENTIFIER, List.of("Windows 11 Pro"))));
 
@@ -413,7 +415,6 @@ class OsUpdateServiceTest {
 
         // verifications
         assertThat(osProductNames).containsExactly(Map.entry(WINDOWS_ID, List.of("Windows 11 Pro")));
-        verify(osUpdateOnDeviceRepository, never()).findProductNamesByIdentifier(any(), any(), any());
     }
 
     @Test

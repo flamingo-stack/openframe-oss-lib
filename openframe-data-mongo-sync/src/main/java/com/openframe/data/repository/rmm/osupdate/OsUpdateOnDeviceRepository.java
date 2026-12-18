@@ -60,30 +60,6 @@ public interface OsUpdateOnDeviceRepository
     List<OsUpdateOnDeviceStatusCount> countDevicesByIdentifierAndStatusInOrganizations(
             OsPlatform platform, Collection<String> identifiers, Collection<String> organizationIds, String tenantId);
 
-    // The product names the devices of each identifier reported, e.g. "Windows 11 Pro". A device that reported none
-    // adds nothing; an identifier none of whose devices reported one is absent.
-    @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?2, 'platform': ?0, 'identifier': { '$in': ?1 } } }",
-            "{ '$lookup': { 'from': 'device_os_states', 'let': { 'machineId': '$machineId' }, 'pipeline': ["
-                    + " { '$match': { 'tenantId': ?2, '$expr': { '$eq': ['$machineId', '$$machineId'] } } },"
-                    + " { '$project': { '_id': 0, 'osProductName': 1 } } ], 'as': 'deviceOsStates' } }",
-            "{ '$unwind': '$deviceOsStates' }",
-            "{ '$match': { 'deviceOsStates.osProductName': { '$nin': [null, ''] } } }",
-            "{ '$group': { '_id': '$identifier', 'osProductNames': { '$addToSet': '$deviceOsStates.osProductName' } } }"})
-    List<OsUpdateProductNamesOfIdentifier> findProductNamesByIdentifier(OsPlatform platform,
-                                                                        Collection<String> identifiers, String tenantId);
-
-    @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?3, 'platform': ?0, 'identifier': { '$in': ?1 }, 'organizationId': { '$in': ?2 } } }",
-            "{ '$lookup': { 'from': 'device_os_states', 'let': { 'machineId': '$machineId' }, 'pipeline': ["
-                    + " { '$match': { 'tenantId': ?3, '$expr': { '$eq': ['$machineId', '$$machineId'] } } },"
-                    + " { '$project': { '_id': 0, 'osProductName': 1 } } ], 'as': 'deviceOsStates' } }",
-            "{ '$unwind': '$deviceOsStates' }",
-            "{ '$match': { 'deviceOsStates.osProductName': { '$nin': [null, ''] } } }",
-            "{ '$group': { '_id': '$identifier', 'osProductNames': { '$addToSet': '$deviceOsStates.osProductName' } } }"})
-    List<OsUpdateProductNamesOfIdentifier> findProductNamesByIdentifierInOrganizations(
-            OsPlatform platform, Collection<String> identifiers, Collection<String> organizationIds, String tenantId);
-
     @Aggregation(pipeline = {
             "{ '$match': { 'tenantId': ?1, 'organizationId': { '$in': ?0 } } }",
             "{ '$group': { '_id': '$platform', 'identifiers': { '$addToSet': '$identifier' } } }"})

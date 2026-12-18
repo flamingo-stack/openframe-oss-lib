@@ -308,10 +308,8 @@ public class OsUpdateService {
         List<String> identifiers = osUpdates.stream()
                 .map(OsUpdate::getIdentifier)
                 .toList();
-        List<OsUpdateProductNamesOfIdentifier> productNamesOfIdentifiers = isEmpty(organizationIds)
-                ? osUpdateOnDeviceRepository.findProductNamesByIdentifier(platform, identifiers, tenantId)
-                : osUpdateOnDeviceRepository.findProductNamesByIdentifierInOrganizations(
-                        platform, identifiers, organizationIds, tenantId);
+        List<OsUpdateProductNamesOfIdentifier> productNamesOfIdentifiers =
+                osUpdateOnDeviceRepository.findProductNamesByIdentifier(platform, identifiers, organizationIds, tenantId);
         Map<String, List<String>> osProductNamesByIdentifier = productNamesOfIdentifiers.stream()
                 .collect(Collectors.toMap(OsUpdateProductNamesOfIdentifier::getIdentifier,
                         productNamesOfIdentifier -> productNamesOfIdentifier.getOsProductNames().stream()
