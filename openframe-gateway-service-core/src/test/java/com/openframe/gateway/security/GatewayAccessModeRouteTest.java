@@ -49,7 +49,8 @@ import static org.mockito.Mockito.mock;
 /**
  * The gateway's path rules with each {@code openframe.access.mode}, through real token conversion: off and shadow
  * answer exactly as today; enforce answers Admin, Owner and devices as today, lets a Technician whose token still
- * says {@code ADMIN} through on the service paths (as every person) and refuses them the tools and NATS.
+ * says {@code ADMIN} through on the service paths and NATS (as every person, the subject filter on) and refuses them
+ * the tools.
  */
 class GatewayAccessModeRouteTest {
 
@@ -93,7 +94,7 @@ class GatewayAccessModeRouteTest {
             "ENFORCE, /ws/tools/meshcentral-server/control.ashx, 200, 200, 403, 403",
             "OFF, /ws/tools/meshcentral-server/control.ashx, 200, 200, 200, 403",
             "ENFORCE, /clients/api/agents/heartbeat, 403, 403, 403, 200",
-            "ENFORCE, /ws/nats, 200, 200, 403, 200",
+            "ENFORCE, /ws/nats, 200, 200, 200, 200",
             "ENFORCE, /chat/x, 200, 200, 200, 200"
     })
     void eachModeAnswersPerPath(AccessMode mode, String path, int admin, int owner, int technician, int agent) {
@@ -158,7 +159,7 @@ class GatewayAccessModeRouteTest {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(mode), new StaffRouteAccess(mode)));
+                new MeshCentralSessionAccess(mode), new StaffRouteAccess(mode, true)));
     }
 
     private static ObjectProvider<ReactiveTokenAccess> store() {

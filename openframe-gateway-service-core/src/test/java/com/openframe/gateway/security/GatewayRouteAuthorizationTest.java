@@ -59,7 +59,7 @@ class GatewayRouteAuthorizationTest {
         proxy = new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(
                 ServerHttpSecurity.http(), resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(AccessMode.OFF), new StaffRouteAccess(AccessMode.OFF)));
+                new MeshCentralSessionAccess(AccessMode.OFF), new StaffRouteAccess(AccessMode.OFF, true)));
     }
 
     private int status(MockServerHttpRequest.BaseBuilder<?> request) {

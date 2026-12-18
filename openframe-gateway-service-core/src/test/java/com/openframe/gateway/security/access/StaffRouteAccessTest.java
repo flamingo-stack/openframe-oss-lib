@@ -15,55 +15,63 @@ import reactor.core.publisher.Mono;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The two rules per mode, on bare authorities. */
+/** The three rules per mode and NATS subject filter state, on bare authorities. */
 class StaffRouteAccessTest {
 
     private static final AuthorizationContext CONTEXT =
             new AuthorizationContext(MockServerWebExchange.from(MockServerHttpRequest.get("/api/graphql")));
 
-    @ParameterizedTest(name = "{0} {1}: staff={2} staffOrDevice={3}")
+    @ParameterizedTest(name = "{0} filter={1} {2}: staff={3} staffOrDevice={4} nats={5}")
     @CsvSource({
-            "OFF, ROLE_ADMIN, true, true",
-            "OFF, ROLE_AGENT, false, true",
-            "OFF, STAFF, false, false",
-            "OFF, ROLE_STAFF, false, false",
-            "OFF, SCOPE_STAFF, false, false",
-            "OFF, DEVICES_VIEW, false, false",
-            "SHADOW, ROLE_ADMIN, true, true",
-            "SHADOW, ROLE_AGENT, false, true",
-            "SHADOW, STAFF, false, false",
-            "ENFORCE, STAFF, true, true",
-            "ENFORCE, ROLE_AGENT, false, true",
-            "ENFORCE, ROLE_ADMIN, false, false",
-            "ENFORCE, ROLE_STAFF, false, false",
-            "ENFORCE, DEVICE, false, false",
-            "ENFORCE, API_KEY, false, false",
-            "ENFORCE, DEVICES_MANAGE, false, false"
+            "OFF, true, ROLE_ADMIN, true, true, true",
+            "OFF, true, ROLE_AGENT, false, true, true",
+            "OFF, true, STAFF, false, false, false",
+            "OFF, true, ROLE_STAFF, false, false, false",
+            "OFF, true, SCOPE_STAFF, false, false, false",
+            "OFF, true, DEVICES_VIEW, false, false, false",
+            "OFF, false, ROLE_ADMIN, true, true, true",
+            "OFF, false, STAFF, false, false, false",
+            "SHADOW, true, ROLE_ADMIN, true, true, true",
+            "SHADOW, true, ROLE_AGENT, false, true, true",
+            "SHADOW, true, STAFF, false, false, false",
+            "ENFORCE, true, STAFF, true, true, true",
+            "ENFORCE, true, ROLE_AGENT, false, true, true",
+            "ENFORCE, true, ROLE_ADMIN, false, false, false",
+            "ENFORCE, true, ROLE_STAFF, false, false, false",
+            "ENFORCE, true, DEVICE, false, false, false",
+            "ENFORCE, true, API_KEY, false, false, false",
+            "ENFORCE, true, DEVICES_MANAGE, false, false, false",
+            "ENFORCE, false, STAFF, true, true, false",
+            "ENFORCE, false, ROLE_ADMIN, false, false, true",
+            "ENFORCE, false, ROLE_AGENT, false, true, true"
     })
-    void eachModeGrantsOn(AccessMode mode, String authority, boolean staff, boolean staffOrDevice) {
-        StaffRouteAccess access = new StaffRouteAccess(mode);
+    void eachModeGrantsOn(AccessMode mode, boolean natsFilter, String authority, boolean staff, boolean staffOrDevice,
+                          boolean nats) {
+        StaffRouteAccess access = new StaffRouteAccess(mode, natsFilter);
         Authentication caller = new TestingAuthenticationToken("caller", null, authority);
         caller.setAuthenticated(true);
 
         assertThat(granted(access.staff(), caller)).as("staff").isEqualTo(staff);
         assertThat(granted(access.staffOrDevice(), caller)).as("staffOrDevice").isEqualTo(staffOrDevice);
+        assertThat(granted(access.nats(), caller)).as("nats").isEqualTo(nats);
     }
 
     @Test
     void anUnauthenticatedCallerIsRefusedInEveryMode() {
         for (AccessMode mode : AccessMode.values()) {
-            StaffRouteAccess access = new StaffRouteAccess(mode);
+            StaffRouteAccess access = new StaffRouteAccess(mode, true);
             Authentication anonymous = new TestingAuthenticationToken("anonymous", null, "STAFF", "ROLE_ADMIN");
             anonymous.setAuthenticated(false);
 
             assertThat(granted(access.staff(), anonymous)).as("%s staff", mode).isFalse();
             assertThat(granted(access.staffOrDevice(), anonymous)).as("%s staffOrDevice", mode).isFalse();
+            assertThat(granted(access.nats(), anonymous)).as("%s nats", mode).isFalse();
         }
     }
 
     @Test
     void aModeIsRequired() {
-        assertThatThrownBy(() -> new StaffRouteAccess(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new StaffRouteAccess(null, true)).isInstanceOf(NullPointerException.class);
     }
 
     private static boolean granted(ReactiveAuthorizationManager<AuthorizationContext> manager, Authentication caller) {

@@ -1,5 +1,6 @@
 package com.openframe.gateway.security;
 
+import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
@@ -117,12 +118,16 @@ public class GatewaySecurityConfig {
     }
 
     /**
-     * {@code /api/**}, {@code /chat/**} and {@code /content/**}: Admin and Owner (and devices where they go today)
-     * with the mode off or shadow; in enforce every person, since the services check each operation's permission.
+     * {@code /api/**}, {@code /chat/**}, {@code /content/**} and NATS: Admin and Owner (and devices where they go
+     * today) with the mode off or shadow; in enforce every person, since the services check each operation's
+     * permission and the NATS subject filter scopes a person to their own subjects (NATS only while it is on; a
+     * gateway without the filter's properties counts as off).
      */
     @Bean
-    public StaffRouteAccess staffRouteAccess(@Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode) {
-        return new StaffRouteAccess(AccessMode.parse(mode));
+    public StaffRouteAccess staffRouteAccess(@Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+                                             ObjectProvider<NatsSubjectFilterProperties> natsSubjectFilterProperties) {
+        NatsSubjectFilterProperties natsFilter = natsSubjectFilterProperties.getIfAvailable();
+        return new StaffRouteAccess(AccessMode.parse(mode), natsFilter != null && natsFilter.isEnabled());
     }
 
     @Bean
@@ -143,6 +148,13 @@ public class GatewaySecurityConfig {
                 .build();
     }
 
+    /**
+     * The gateway's path rules. {@code /tools/**} (the integrated-tools proxy: Fleet, MeshCentral and the rest) stays
+     * Admin and Owner only in every mode: the proxy calls each tool with that tool's own admin credential, and nothing
+     * behind the gateway checks a catalogue permission for the call, so letting a role below Admin through would hand it
+     * the tool's full admin rights (design doc #55, section 6). It opens per permission only once the proxy maps each
+     * call to an authority.
+     */
     @Bean
     public SecurityWebFilterChain springSecurityFilterChain(
             ServerHttpSecurity http,
@@ -177,15 +189,12 @@ public class GatewaySecurityConfig {
                         .pathMatchers(API_PREFIX + "/**").access(staffRouteAccess.staff())
                         .pathMatchers(TOOLS_PREFIX + "/agent/**").hasRole(AGENT)
                         .pathMatchers(WS_TOOLS_PREFIX + "/agent/**").hasRole(AGENT)
-                        // NATS stays Admin and devices in every mode: the subject filter tells a person only by the
-                        // ADMIN claim and lets a user read every dialog's chat, whatever their role
-                        .pathMatchers(NATS_WS_ENDPOINT_PATH).hasAnyRole(AGENT, ADMIN)
-                        .pathMatchers(NATS_API_WS_ENDPOINT_PATH).hasAnyRole(AGENT, ADMIN)
+                        .pathMatchers(NATS_WS_ENDPOINT_PATH).access(staffRouteAccess.nats())
+                        .pathMatchers(NATS_API_WS_ENDPOINT_PATH).access(staffRouteAccess.nats())
                         .pathMatchers(CHAT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
                         .pathMatchers(CONTENT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
                         .pathMatchers(CLIENTS_PREFIX + "/**").hasRole(AGENT)
-                        // the tools proxy calls each tool with its own admin credential and checks no permission
-                        // behind the gateway, so it stays Admin only in every mode
+                        // Admin only in every mode: see the method's javadoc
                         .pathMatchers(TOOLS_PREFIX + "/**").hasRole(ADMIN)
                         .pathMatchers(WS_TOOLS_PREFIX + "/**").access(meshCentralSessionAccess)
                         .pathMatchers("/**").permitAll()
