@@ -1,6 +1,7 @@
 package com.openframe.access;
 
 import com.openframe.data.config.MongoSyncConfig;
+import com.openframe.data.mongo.CustomerScopeProvider;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
@@ -41,6 +42,17 @@ class AccessAutoConfigurationTest {
             assertThat(context).hasSingleBean(TokenAccessResolver.class);
             assertThat(context).doesNotHaveBean(RedisMessageListenerContainer.class);
         });
+    }
+
+    @Test
+    void inEnforceMode_theCustomerScopeProviderExists() {
+        withRepositories().run(context -> assertThat(context).hasSingleBean(CustomerScopeProvider.class));
+    }
+
+    @Test
+    void inShadowMode_noCustomerScopeProviderExists() {
+        withRepositories().withPropertyValues("openframe.access.mode=shadow")
+                .run(context -> assertThat(context).doesNotHaveBean(CustomerScopeProvider.class));
     }
 
     @Test

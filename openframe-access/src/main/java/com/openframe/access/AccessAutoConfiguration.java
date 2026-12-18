@@ -5,6 +5,8 @@ import com.openframe.data.config.TenantAwareSyncConfig;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
+import com.openframe.data.mongo.CustomerScopeProvider;
+import com.openframe.security.access.AccessModeEnforceCondition;
 import com.openframe.security.access.AccessModeOnCondition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,6 +50,16 @@ public class AccessAutoConfiguration {
     TokenAccess tokenAccessResolver(AccessResolver resolver,
                                             @Value("${openframe.security.jwt.super-tenant-id:}") String superTenantId) {
         return new TokenAccess(resolver, superTenantId);
+    }
+
+    /**
+     * The caller's customers for the Mongo customer filter. Enforce only: shadow answers with today's access, which
+     * is every customer.
+     */
+    @Bean
+    @Conditional(AccessModeEnforceCondition.class)
+    CustomerScopeProvider customerScopeProvider() {
+        return new SecurityContextCustomerScope();
     }
 
     /** Local eviction always; other pods are told only when Redis is on. */

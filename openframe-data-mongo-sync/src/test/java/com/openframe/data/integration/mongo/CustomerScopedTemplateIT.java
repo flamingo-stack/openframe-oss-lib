@@ -1,0 +1,306 @@
+package com.openframe.data.integration.mongo;
+
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.openframe.data.document.CustomerScoped;
+import com.openframe.data.document.TenantScoped;
+import com.openframe.data.integration.BaseMongoIntegrationTest;
+import com.openframe.data.mongo.CustomerScopeProvider;
+import com.openframe.data.mongo.TenantAwareMongoTemplate;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.bson.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.data.mongodb.core.convert.DefaultDbRefResolver;
+import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
+import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The customer filter of {@link TenantAwareMongoTemplate} against a real Mongo: reads, by-id reads, counts,
+ * aggregations, updates, deletes and writes of a {@link CustomerScoped} collection for a caller limited to customer
+ * A, and no change at all for a caller who is not limited.
+ */
+@Tag("integration")
+@EnabledIfSystemProperty(named = "integration.tests", matches = "true")
+class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
+
+    private static final String TENANT = "tenant-1";
+    private static final String A = "org-a";
+    private static final String B = "org-b";
+
+    /** The restriction the provider answers with; empty for a caller with every customer. */
+    private static final AtomicReference<Optional<Set<String>>> RESTRICTION = new AtomicReference<>(Optional.empty());
+
+    private static final CustomerScopeProvider PROVIDER = new CustomerScopeProvider() {
+        @Override
+        public Optional<Set<String>> restriction() {
+            return RESTRICTION.get();
+        }
+
+        @Override
+        public RuntimeException outsideScope(String collection) {
+            return new IllegalStateException("outside scope: " + collection);
+        }
+    };
+
+    private static MongoClient client;
+    private static MongoTemplate raw;
+    private static TenantAwareMongoTemplate template;
+
+    @BeforeAll
+    static void setUp() {
+        String uri = System.getProperty("mongo.external.uri");
+        if (uri == null) {
+            if (!MONGO.isRunning()) {
+                MONGO.start();
+            }
+            uri = MONGO.getConnectionString() + "/?directConnection=true";
+        }
+        client = MongoClients.create(uri);
+        MongoDatabaseFactory factory = new SimpleMongoClientDatabaseFactory(client, "customer-scope");
+        MongoMappingContext context = new MongoMappingContext();
+        context.setInitialEntitySet(Set.of(Device.class, Schedule.class, Chat.class));
+        context.afterPropertiesSet();
+        MappingMongoConverter converter = new MappingMongoConverter(new DefaultDbRefResolver(factory), context);
+        converter.afterPropertiesSet();
+        raw = new MongoTemplate(factory, converter);
+        template = new TenantAwareMongoTemplate(factory, converter, () -> TENANT);
+        template.setCustomerScopeProvider(() -> PROVIDER);
+    }
+
+    @AfterAll
+    static void tearDown() {
+        client.close();
+    }
+
+    @BeforeEach
+    void seed() {
+        RESTRICTION.set(Optional.empty());
+        raw.remove(new Query(), Device.class);
+        raw.remove(new Query(), Schedule.class);
+        raw.remove(new Query(), Chat.class);
+        raw.insert(new Device("d-a1", TENANT, A, "alpha"));
+        raw.insert(new Device("d-a2", TENANT, A, "beta"));
+        raw.insert(new Device("d-b1", TENANT, B, "alpha"));
+        raw.insert(new Device("d-none", TENANT, null, "alpha"));
+        raw.insert(new Schedule("s-a", TENANT, List.of(A)));
+        raw.insert(new Schedule("s-ab", TENANT, List.of(A, B)));
+        raw.insert(new Schedule("s-all", TENANT, List.of()));
+        raw.insert(new Chat("c-a", TENANT, A));
+        raw.insert(new Chat("c-b", TENANT, B));
+        raw.insert(new Chat("c-staff", TENANT, (Owner) null));
+    }
+
+    private static void limitTo(String... organizationIds) {
+        RESTRICTION.set(Optional.of(Set.of(organizationIds)));
+    }
+
+    private static List<String> ids(List<? extends HasId> records) {
+        return records.stream().map(HasId::getId).sorted().toList();
+    }
+
+    @Test
+    @DisplayName("Given a caller with every customer, when the collection is read, then every record comes back")
+    void unrestricted_readsEverything() {
+        assertThat(ids(template.find(new Query(), Device.class))).containsExactly("d-a1", "d-a2", "d-b1", "d-none");
+        assertThat(ids(template.findAll(Schedule.class))).containsExactly("s-a", "s-ab", "s-all");
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when devices are listed, counted or read by id, then only A's come back")
+    void restricted_readsOnlyOwnCustomers() {
+        limitTo(A);
+
+        assertThat(ids(template.find(new Query(), Device.class))).containsExactly("d-a1", "d-a2");
+        assertThat(ids(template.findAll(Device.class))).containsExactly("d-a1", "d-a2");
+        assertThat(template.count(new Query(), Device.class)).isEqualTo(2);
+        assertThat(template.count(new Query(), "scope_devices")).isEqualTo(2);
+        assertThat(template.findById("d-b1", Device.class)).isNull();
+        assertThat(template.findById("d-a1", Device.class)).isNotNull();
+        assertThat(template.exists(Query.query(Criteria.where("_id").is("d-b1")), Device.class)).isFalse();
+        assertThat(template.findDistinct(new Query(), "organizationId", Device.class, String.class))
+                .containsExactly(A);
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when the query names customer B or already has an $and, then B stays out")
+    void restricted_keepsExistingCriteria() {
+        limitTo(A);
+
+        Query askingForB = Query.query(Criteria.where("organizationId").is(B));
+        assertThat(template.find(askingForB, Device.class)).isEmpty();
+
+        Query withAnd = new Query(new Criteria().andOperator(Criteria.where("name").is("alpha")))
+                .with(Sort.by("_id")).limit(10);
+        assertThat(ids(template.find(withAnd, Device.class))).containsExactly("d-a1");
+
+        Query reused = Query.query(Criteria.where("name").is("alpha"));
+        assertThat(template.count(reused, Device.class)).isEqualTo(1);
+        assertThat(ids(template.find(reused, Device.class))).containsExactly("d-a1");
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when a derived (fluent) query runs, then only A's records come back")
+    void restricted_fluentQuery() {
+        limitTo(A);
+
+        List<Device> alpha = template.query(Device.class)
+                .matching(Query.query(Criteria.where("name").is("alpha")))
+                .all();
+
+        assertThat(ids(alpha)).containsExactly("d-a1");
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when an aggregation counts devices per customer, then only A is counted")
+    void restricted_aggregation() {
+        limitTo(A);
+
+        Aggregation perCustomer = Aggregation.newAggregation(Aggregation.group("organizationId").count().as("n"));
+        List<Document> rows = template.aggregate(perCustomer, "scope_devices", Document.class).getMappedResults();
+        List<Document> typed = template.aggregate(
+                Aggregation.newAggregation(Device.class, Aggregation.group("organizationId").count().as("n")),
+                Document.class).getMappedResults();
+
+        assertThat(rows).extracting(row -> row.get("_id")).containsExactly(A);
+        assertThat(typed).extracting(row -> row.get("_id")).containsExactly(A);
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when updating or deleting everything, then B's records are untouched")
+    void restricted_updatesAndDeletes() {
+        limitTo(A);
+
+        template.updateMulti(new Query(), Update.update("name", "renamed"), Device.class);
+        template.remove(Query.query(Criteria.where("_id").in("d-a2", "d-b1")), Device.class);
+
+        RESTRICTION.set(Optional.empty());
+        assertThat(raw.findById("d-b1", Device.class).getName()).isEqualTo("alpha");
+        assertThat(raw.findById("d-a1", Device.class).getName()).isEqualTo("renamed");
+        assertThat(raw.findById("d-a2", Device.class)).isNull();
+        assertThat(raw.findById("d-b1", Device.class)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when a record of B or with no customer is written, then the write is refused")
+    void restricted_refusesWritesOutsideScope() {
+        limitTo(A);
+
+        assertThatThrownBy(() -> template.save(new Device("d-new", TENANT, B, "x")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.insert(new Device("d-new", TENANT, null, "x")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.insert(List.of(new Device("d-new", TENANT, B, "x")), Device.class))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.save(new Schedule("s-new", TENANT, List.of(A, B))))
+                .isInstanceOf(IllegalStateException.class);
+
+        template.save(new Device("d-new", TENANT, A, "x"));
+        template.save(new Schedule("s-new", TENANT, List.of(A)));
+        assertThat(raw.findById("d-new", Device.class)).isNotNull();
+        assertThat(raw.findById("s-new", Schedule.class)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when records that name several customers are read, then only those wholly inside A come back")
+    void restricted_manyCustomers() {
+        limitTo(A);
+
+        assertThat(ids(template.findAll(Schedule.class))).containsExactly("s-a");
+        assertThat(template.findById("s-ab", Schedule.class)).isNull();
+    }
+
+    @Test
+    @DisplayName("Given a collection whose unlinked records are visible to all, when a caller limited to A reads it, then A's and the unlinked records come back")
+    void restricted_unlinkedVisible() {
+        limitTo(A);
+
+        assertThat(ids(template.findAll(Chat.class))).containsExactly("c-a", "c-staff");
+        template.save(new Chat("c-new", TENANT, (Owner) null));
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to no customer at all, when devices are listed, then nothing comes back")
+    void restrictedToNothing_readsNothing() {
+        RESTRICTION.set(Optional.of(Set.of()));
+
+        assertThat(template.find(new Query(), Device.class)).isEmpty();
+    }
+
+    /** A record with an id, for the assertions. */
+    interface HasId {
+        String getId();
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped
+    @org.springframework.data.mongodb.core.mapping.Document("scope_devices")
+    static class Device implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private String organizationId;
+        private String name;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(field = "organizationIds", many = true)
+    @org.springframework.data.mongodb.core.mapping.Document("scope_schedules")
+    static class Schedule implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private List<String> organizationIds;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(field = "owner.organizationId", unlinkedVisible = true)
+    @org.springframework.data.mongodb.core.mapping.Document("scope_chats")
+    static class Chat implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private Owner owner;
+
+        Chat(String id, String tenantId, String organizationId) {
+            this(id, tenantId, new Owner(organizationId));
+        }
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    static class Owner {
+        private String organizationId;
+    }
+}

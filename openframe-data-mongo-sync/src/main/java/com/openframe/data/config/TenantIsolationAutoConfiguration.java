@@ -1,7 +1,9 @@
 package com.openframe.data.config;
 
+import com.openframe.data.mongo.CustomerScopeProvider;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
 import com.openframe.data.service.TenantIdProvider;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -43,10 +45,19 @@ public class TenantIsolationAutoConfiguration {
     @Autowired
     private TenantIdProvider tenantIdProvider;
 
+    /**
+     * The template; when a {@link CustomerScopeProvider} bean exists (the access module defines one with
+     * {@code openframe.access.mode=enforce}), it is looked up at query time, so its own dependencies never have to
+     * exist before the template.
+     */
     @Bean
     @Primary
     public TenantAwareMongoTemplate mongoTemplate(MongoDatabaseFactory mongoDbFactory,
-                                                   MongoConverter mongoConverter) {
-        return new TenantAwareMongoTemplate(mongoDbFactory, mongoConverter, tenantIdProvider);
+                                                   MongoConverter mongoConverter,
+                                                   ObjectProvider<CustomerScopeProvider> customerScopeProvider) {
+        TenantAwareMongoTemplate template =
+                new TenantAwareMongoTemplate(mongoDbFactory, mongoConverter, tenantIdProvider);
+        template.setCustomerScopeProvider(customerScopeProvider::getIfAvailable);
+        return template;
     }
 }
