@@ -84,6 +84,9 @@ public class OsUpdateRestartPromptService {
     public void holdDeadlineRestartAgainIfOver(DeviceOsState deviceOsState) {
         OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
         Instant reportedAt = deviceOsState.getReceivedAt();
+        if (!isDeadlineDue(restartPrompt, reportedAt)) {
+            return;
+        }
         Optional<MachineDelivery> deadlineRestart = findDeadlineRestart(deviceOsState);
         boolean failedOnTheAgent = deadlineRestart.filter(OsUpdateRestartPromptService::isFailedOnTheAgent).isPresent();
         boolean taken = deadlineRestart.filter(OsUpdateRestartPromptService::isTaken).isPresent();
@@ -210,6 +213,12 @@ public class OsUpdateRestartPromptService {
         return restartPrompt.getAskAgainAt() == null
                 && lastPostponedAt != null
                 && lastPostponedAt.equals(restartPrompt.getLastStatusAt());
+    }
+
+    // A restart not due yet can neither have failed nor been taken: no delivery is read for it.
+    private static boolean isDeadlineDue(OsUpdateRestartPrompt restartPrompt, Instant at) {
+        Instant deadlineAt = restartPrompt.getDeadlineAt();
+        return deadlineAt != null && !deadlineAt.isAfter(at);
     }
 
     private boolean isDeadlineRestartOver(OsUpdateRestartPrompt restartPrompt, Instant at) {

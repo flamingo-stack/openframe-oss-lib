@@ -535,6 +535,22 @@ class OsUpdateRestartPromptServiceTest {
     }
 
     @Test
+    void holdDeadlineRestartAgainIfOver_deadlineNotDueYet_noDeliveryReadAndNothingHeld() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        deviceOsState.setReceivedAt(DEADLINE_AT.minusSeconds(1));
+
+        // execution
+        service.holdDeadlineRestartAgainIfOver(deviceOsState);
+
+        // verifications
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(DEADLINE_AT);
+        verifyNoInteractions(deliveryTracker, osUpdatePolicyRepository, deliveryDispatcher);
+    }
+
+    @Test
     void holdDeadlineRestartAgainIfOver_promptWithoutADeadline_nothingHeld() {
         // setup
         deviceOsState.setRestartPrompt(storedPrompt(null));
@@ -544,7 +560,7 @@ class OsUpdateRestartPromptServiceTest {
         service.holdDeadlineRestartAgainIfOver(deviceOsState);
 
         // verifications
-        verifyNoInteractions(osUpdatePolicyRepository, deliveryDispatcher);
+        verifyNoInteractions(deliveryTracker, osUpdatePolicyRepository, deliveryDispatcher);
     }
 
     @Test
