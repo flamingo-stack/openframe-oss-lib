@@ -33,6 +33,7 @@ pub trait ResultPublisher: Send + Sync {
     fn publish_acked(&self, subject: &str, bytes: &[u8])
         -> impl Future<Output = Result<()>> + Send;
     fn max_payload(&self) -> impl Future<Output = Option<usize>> + Send;
+    fn connected(&self) -> impl Future<Output = bool> + Send;
 }
 
 pub fn payload_limit(max_payload: Option<usize>) -> usize {

@@ -2856,14 +2856,15 @@ async fn the_restart_prompt_goes_round_the_agent_the_chat_and_the_backend() {
     });
     let updater = Arc::new(updater_over(machine.clone(), InProgress::default().view()));
     let queue = Arc::new(InstallQueue::load(agent.dir.path().join("q.json")));
+    let clock = ServerClock::default();
+    clock.set(chrono::Utc::now(), boot_clock::now());
     agent
         .launch_command(super::OsUpdateRestartHandler::new(
             updater.clone(),
             queue.clone(),
+            clock.clone(),
         ))
         .await;
-    let clock = ServerClock::default();
-    clock.set(chrono::Utc::now(), boot_clock::now());
     let chats = Arc::new(AtomicI64::new(0));
     let woken = chats.clone();
     InstallWorker::new(
