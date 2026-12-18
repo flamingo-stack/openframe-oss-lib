@@ -48,7 +48,6 @@ import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
 import { usePageTopic } from '../../contexts/page-topics-context';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { cn } from '../../utils/cn';
-import { getSourceIconName } from '../../utils/source-icons';
 import { AgentMark } from '../agent-mark';
 import { EntityIcon } from '../icon-display';
 import type { ActionsMenuItem } from '../ui/actions-menu';
@@ -109,7 +108,6 @@ import type { ChatContextItem, ChatContextPickerConfig, PickedRecord } from './t
 import type { ChatDialogCapabilities, UnifiedSendMessageOptions } from './types/unified-chat-state.types';
 import { ASK_AI_OPEN_EVENT, ASK_AI_OPEN_WITH_REF_EVENT, chatListensForAskAiOpens } from './utils/ask-ai-events';
 import { chatDayLabel } from './utils/chat-day-label';
-import { resolveIcon } from './utils/icon-library';
 import { formatSingularLookupInvocation } from './utils/slash-dispatch-utils';
 import { awaitsDecision, withEmbeddedChatAuthor } from './utils/thread-display';
 
@@ -952,11 +950,6 @@ function EmbeddableChatInner({
     () => ({
       fetchCommands: (prefix: string, signal?: AbortSignal) =>
         fetchSlashCommands(prefix, signal, commandsUrl, pageTopic),
-      resolveSourceIcon: (sourceId: string) => {
-        const iconName = getSourceIconName(sourceId);
-        if (!iconName) return undefined;
-        return { Icon: resolveIcon(iconName, { variant: 'brand' }), label: sourceId };
-      },
       onAction: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => {
         dispatchSlashCommandAction(actionId, cmd.id, chatInputRef);
       },
@@ -1408,12 +1401,13 @@ function EmbeddableChatInner({
     () =>
       rawMessages.map(message =>
         withEmbeddedChatAuthor(message, {
+          assistantName: assistant.name ?? undefined,
           name: headerUserName,
           avatar: viewerAvatar,
           everyUserRow: runsHubChat,
         }),
       ),
-    [rawMessages, headerUserName, viewerAvatar, runsHubChat],
+    [rawMessages, assistant.name, headerUserName, viewerAvatar, runsHubChat],
   );
 
   // "What to ask?" is the `/what-can-you-do` slash command: the server answers it as a turn. The entry is the

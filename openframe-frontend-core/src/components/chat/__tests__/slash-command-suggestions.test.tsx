@@ -33,6 +33,7 @@ afterEach(() => {
 function list(highlightedIdx: number, onHover = vi.fn()) {
   return (
     <SlashCommandSuggestions
+      id="slash-menu"
       rows={arrangeSlashCommands(commands, '')}
       highlightedIdx={highlightedIdx}
       onHover={onHover}
@@ -65,4 +66,11 @@ describe('SlashCommandSuggestions', () => {
     rerender(list(0, onHover)); // ArrowUp in the composer
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
+});
+
+it('names its rows, so the editor can point at the highlighted one', () => {
+  render(list(1));
+  const menu = screen.getByRole('menu');
+  expect(menu.id).toBe('slash-menu');
+  expect(screen.getAllByRole('menuitem')[1].id).toBe('slash-menu-row-1');
 });

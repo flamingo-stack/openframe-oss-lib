@@ -15,6 +15,7 @@ import {
   pendingOfferIdOf,
   threadForDisplay,
   withEmbeddedChatAuthor,
+  type EmbeddedChatViewer,
   withThreadAuthor,
 } from '../thread-display';
 
@@ -179,7 +180,7 @@ describe('who wrote a row', () => {
 describe('who wrote a row in the embeddable chat (an agent and the hub)', () => {
   const VIEWER = { name: 'Michael Doe', avatar: 'https://cdn.example.com/michael.png', everyUserRow: false };
   const ownSend: ChatMessage = { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'what can you do' }] };
-  const authorOf = (message: ChatMessage, viewer: Partial<typeof VIEWER>) =>
+  const authorOf = (message: ChatMessage, viewer: Partial<EmbeddedChatViewer>) =>
     withEmbeddedChatAuthor(message, { everyUserRow: false, ...viewer }).metadata?.author;
 
   it('Mingo: the viewer’s own just-sent row (no author at all) takes the viewer’s name and photo', () => {
@@ -208,12 +209,18 @@ describe('who wrote a row in the embeddable chat (an agent and the hub)', () => 
     expect(authorOf(authored, hub)).toEqual({ name: 'Michael Doe', authorType: 'user', avatar: 'hub.png' });
   });
 
-  it('the assistant is Mingo unless it names itself', () => {
-    expect(authorOf({ id: 'a', role: 'assistant', parts: [] }, VIEWER)).toEqual({
-      name: 'Mingo',
+  it('the assistant is the one the hub configures, unless the row names itself', () => {
+    expect(authorOf({ id: 'a', role: 'assistant', parts: [] }, { ...VIEWER, assistantName: 'Guide' })).toEqual({
+      name: 'Guide',
       avatar: null,
       assistantType: 'mingo',
     });
+    const named = { id: 'b', role: 'assistant' as const, parts: [], metadata: { author: { name: 'Fae' } } };
+    expect(authorOf(named, { ...VIEWER, assistantName: 'Guide' })?.name).toBe('Fae');
+  });
+
+  it('with no configured name the row names nobody, and the message draws its default', () => {
+    expect(authorOf({ id: 'a', role: 'assistant', parts: [] }, VIEWER)?.name).toBeUndefined();
   });
 });
 

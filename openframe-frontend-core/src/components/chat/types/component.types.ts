@@ -403,17 +403,10 @@ export interface SlashCommandSummary {
    *  e.g. `/podcasts [title or id]`. Per 2026 best practice (Codex CLI /
    *  Claude Code SDK argument-hint frontmatter). */
   argumentHint?: string;
-  /** Opaque source id (e.g. `'podcasts'`, `'clickup-roadmap'`) — resolved
-   *  by the consumer-provided `resolveSourceIcon` callback into an icon
-   *  so the autocomplete row carries the same visual identity as the
-   *  empty-state chip. When the resolver returns undefined OR this
-   *  field is missing, the row renders without an icon (fallback). */
+  /** The source the command reads (e.g. `'podcasts'`, `'clickup-roadmap'`). */
   primarySourceId?: string;
-  /** Human-readable command label (e.g. "My Tickets", "Product Releases").
-   *  When set, the dropdown row renders this as the bold heading instead
-   *  of the raw `primarySourceId` slug. Single source of truth: same
-   *  field that backs the empty-state chip's title. Falls back to the
-   *  `primarySourceId` slug when undefined. */
+  /** Human-readable command label (e.g. "My Tickets", "Product Releases"): the row's title and the empty-state chip's.
+   *  The command id when undefined. */
   label?: string;
   /** Action affordances declared by the server-side registry. The
    *  dropdown row renders one button per entry, in array order. Empty
@@ -421,9 +414,7 @@ export interface SlashCommandSummary {
    *  ≥1 action). Single source of truth — same array drives the
    *  empty-state chip on the host side via the synchronous registry. */
   actions: SlashCommandSummaryAction[];
-  /** Icon-registry key — drives both the empty-state chip glyph AND the
-   *  autocomplete dropdown row glyph. Optional; falls back to the
-   *  `primarySourceId`-based resolution when missing. */
+  /** Icon-registry key: the empty-state chip's glyph and the menu row's. The server names one for every command. */
   iconName?: string;
   /** The menu section the command is listed under (`SLASH_COMMAND_SECTIONS`). */
   section?: SlashCommandSection;
@@ -438,14 +429,6 @@ export interface SlashCommandSummary {
   recordSource?: string;
 }
 
-/** Icon + label pair returned by the consumer's `resolveSourceIcon`. The
- *  Icon is a React component (lucide-react or UI-Kit shape); the label
- *  is the human-readable source name (e.g. "Podcasts", "ClickUp Roadmap"). */
-export interface SlashCommandSourceMeta {
-  Icon: ComponentType<{ className?: string }>;
-  label: string;
-}
-
 export interface SlashCommandsProp {
   /** Server-side fetch — typically wraps `GET /api/docs/commands`. The hub
    *  provides this; the OSS-lib has no knowledge of hub route paths. The
@@ -453,12 +436,6 @@ export interface SlashCommandsProp {
    *  this callback does NOT take a `source` parameter — passing one would
    *  let a tampered client request a different platform's commands. */
   fetchCommands: (prefix: string, signal?: AbortSignal) => Promise<SlashCommandSummary[]>;
-  /** Optional: resolve a `primarySourceId` to an icon + label pair so the
-   *  autocomplete row carries the same visual identity as the empty-state
-   *  chip for that source. The host provides this by looking up the
-   *  table's icon name and resolving to a React component. Returns
-   *  undefined for unknown ids; the row falls back to no-icon rendering. */
-  resolveSourceIcon?: (sourceId: string) => SlashCommandSourceMeta | undefined;
   /** Generic action handler — fires when the user clicks any of the
    *  command's declared action buttons (Recent / Search / Find / …).
    *  The host owns the mapping from `actionId` to the chat-input-ref

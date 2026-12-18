@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   forwardRef,
   useCallback,
+  useId,
   useEffect,
   useMemo,
   type ReactNode,
@@ -32,7 +33,7 @@ import { OpenFrameAttachmentNotes } from './openframe-attachment-notes';
 import { OpenFrameAttachmentTray } from './openframe-attachment-tray';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
 import { RecordPicker } from './record-picker';
-import { SlashCommandSuggestions } from './slash-command-suggestions';
+import { SlashCommandSuggestions, slashRowId } from './slash-command-suggestions';
 import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } from './types';
 import { summarizeOpenFrameTray } from './utils/openframe-attachment-view';
 
@@ -512,6 +513,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   }, [onStop, isStopping]);
 
   const isStopMode = sending && !!onStop;
+  const slashMenuId = useId();
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
@@ -712,12 +714,12 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
           {attachments && openframeDropZone && <OpenFrameDropOverlay visible={dropZone.dragging} />}
           {filePicker.input}
           <SlashCommandSuggestions
+            id={slashMenuId}
             rows={slashOpen ? slashRows : []}
             query={slash.prefix ?? ''}
             highlightedIdx={highlightedIdx}
             onHover={setHighlightedIdx}
             onSelect={acceptSuggestion}
-            resolveSourceIcon={slashCommands?.resolveSourceIcon}
             onAction={slashCommands?.onAction}
           />
           {composerFocused && recordCommand?.command.recordSource && canPickRecord && (
@@ -817,6 +819,13 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   data-editor
                   role="textbox"
                   aria-multiline="true"
+                  // The `/` menu is the editor's popup: focus stays here, and a screen reader is told which menu it opens
+                  // and the row the arrow keys are on (a textbox owns `aria-activedescendant`; it has no `aria-expanded`).
+                  aria-haspopup="menu"
+                  aria-controls={slashOpen ? slashMenuId : undefined}
+                  aria-activedescendant={
+                    slashOpen && slashRows[highlightedIdx] ? slashRowId(slashMenuId, highlightedIdx) : undefined
+                  }
                   // Named by what it shows: locked, the lock's copy is the name.
                   aria-label={
                     disabled ? disabledPlaceholder : typeof placeholder === 'string' ? placeholder : 'Message'

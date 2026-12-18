@@ -293,6 +293,12 @@ function openCompactionIndex(parts: readonly ChatPart[]): number {
   return -1;
 }
 
+/** True when a data part with this id is already in the message, behind the text it ends with (the AI SDK replaces such a part where it stands). */
+function updatesAboveText(parts: readonly ChatPart[], chunk: UiDataPartChunk): boolean {
+  if (chunk.id === undefined || parts[parts.length - 1]?.type !== 'text') return false;
+  return parts.some(part => part.type === chunk.type && 'id' in part && part.id === chunk.id);
+}
+
 function applyData(parts: ChatPart[], received: UiDataPartChunk): ChatPart[] {
   const chunk =
     received.type === 'data-record-cards'
@@ -621,7 +627,8 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
         wire.onTransient?.(chunk);
         return parts;
       }
-      if (chunk.type === 'data-playbook-steps') wire.setStartsParagraph(true);
+      // A card updated where it stands, above the text being written: what follows it is a new paragraph.
+      if (updatesAboveText(parts, chunk)) wire.setStartsParagraph(true);
       return applyData(parts, chunk);
   }
 }

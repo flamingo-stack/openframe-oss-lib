@@ -12,7 +12,7 @@ import type { SecurityStoryMingoMcp } from './security-story-mingo-script';
 /** The call an agent makes to read the playbook over MCP, and what comes back, as one copyable block. */
 export function SecurityStoryMcpView({ script, mcp }: { script: SecurityStoryScript; mcp: SecurityStoryMingoMcp }) {
   const { copy } = useCopyToClipboard({ successDescription: 'The MCP call is on your clipboard' });
-  const call = securityStoryMcpCall({ storyId: mcp.storyId, script, mcpUrl: mcp.url });
+  const call = securityStoryMcpCall({ script, mcpUrl: mcp.url });
   const text = `${call.request}\n\n${call.playbook}`;
   // The whole call scrolls inside the window (its one height), with the way to add the server under it.
   return (

@@ -3,13 +3,7 @@
  * that reads a story. Its playbook opens in OpenFrame through `aiPlaybookLink`. The shape is `types/security-story`.
  */
 
-import { recordHref } from '../chat-protocol/record-link';
-import {
-  SECURITY_STORY_DOCUMENT_TYPE,
-  SECURITY_STORY_URGENCIES,
-  type SecurityStoryScript,
-  type SecurityStoryUrgency,
-} from '../types/security-story';
+import { SECURITY_STORY_URGENCIES, type SecurityStoryScript, type SecurityStoryUrgency } from '../types/security-story';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
@@ -59,29 +53,28 @@ export function nvdCveUrl(cveId: string): string {
 }
 
 /**
- * A story's AI playbook as an agent reads it over MCP, the way an API product shows the call behind each action:
- * the JSON-RPC request (`tools/call` `retrieve_docs` for the story's record) and the playbook it returns (the command,
- * the prompt and each step, with the one that waits for the person's OK). Every value is the story's own; the host names
- * its MCP server's address.
+ * A story's AI playbook as an agent reads it over MCP: a playbook is an MCP prompt, so the call is the standard
+ * `prompts/get`, named by the story's own command (`/opensec <slug>`: the prompt `opensec`, its `input` the story), and
+ * what comes back is the prompt's message, the playbook's request with its steps in order. The host names its MCP
+ * server's address.
  */
-export function securityStoryMcpCall(args: { storyId: string; script: SecurityStoryScript; mcpUrl: string }): {
+export function securityStoryMcpCall(args: { script: SecurityStoryScript; mcpUrl: string }): {
   request: string;
   playbook: string;
 } {
+  const [command, ...rest] = args.script.command.trim().split(/\s+/);
   const request = {
     jsonrpc: '2.0',
     id: 1,
-    method: 'tools/call',
-    params: { name: 'retrieve_docs', arguments: { sourceId: recordHref(SECURITY_STORY_DOCUMENT_TYPE, args.storyId) } },
+    method: 'prompts/get',
+    params: { name: command.replace(/^\//, ''), arguments: { input: rest.join(' ') } },
   };
-  const playbook = {
-    command: args.script.command,
-    prompt: args.script.prompt,
-    steps: args.script.steps.map(s => ({ text: s.text, waitsForOk: s.waitsForOk })),
-  };
+  const steps = args.script.steps.map((step, index) => `${index + 1}. ${step.text}`);
+  const text = [args.script.prompt, steps.length > 0 ? steps.join('\n') : null].filter(Boolean).join('\n\n');
+  const result = { messages: [{ role: 'user', content: { type: 'text', text } }] };
   return {
     request: `// POST ${args.mcpUrl}\n${JSON.stringify(request, null, 2)}`,
-    playbook: `// The story comes back with its AI playbook\n${JSON.stringify(playbook, null, 2)}`,
+    playbook: `// The playbook comes back as the prompt's message\n${JSON.stringify(result, null, 2)}`,
   };
 }
 

@@ -1,14 +1,22 @@
 'use client';
 
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useRef } from 'react';
+import { type KeyboardEvent, type MouseEvent, useEffect, useId, useRef } from 'react';
 import type { ArrangedSlashCommand } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { EscapeLayer } from '../ui/escape-layer';
-import type { SlashCommandActionId, SlashCommandSourceMeta, SlashCommandSummary } from './types';
+import { MatchHighlight } from '../ui/match-highlight';
+import type { SlashCommandActionId, SlashCommandSummary } from './types';
 import { resolveIcon } from './utils/icon-library';
 
+/** The id of a row of the menu `menuId` names: the editor points `aria-activedescendant` at the highlighted one. */
+export function slashRowId(menuId: string, index: number): string {
+  return `${menuId}-row-${index}`;
+}
+
 interface SlashCommandSuggestionsProps {
+  /** The menu's id: the editor that owns it names it in `aria-controls`. */
+  id: string;
   /** The rows, in the order drawn, as the host arranged them (`arrangeSlashCommands`): the host's keys walk the same
    *  rows, so the highlighted one is the one Enter takes. Empty list → component renders null. */
   rows: readonly ArrangedSlashCommand<SlashCommandSummary>[];
@@ -20,30 +28,10 @@ interface SlashCommandSuggestionsProps {
   onHover: (idx: number) => void;
   /** Click / Enter: the row's default action (the host writes `/<cmd> ` for the person to go on). */
   onSelect: (cmd: SlashCommandSummary) => void;
-  /** `primarySourceId` → icon, used only when `cmd.iconName` is missing. */
-  resolveSourceIcon?: (sourceId: string) => SlashCommandSourceMeta | undefined;
   /** The command's own actions (Recent, Search, Find…), shown on the highlighted row. None when undefined. */
   onAction?: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => void;
   /** Optional className override for positioning (e.g. `absolute bottom-full`). */
   className?: string;
-}
-
-/** The letters typed, bolded where the text starts with them or a word in it does; the rest as it is. */
-function withMatch(text: string, query: string): ReactNode {
-  const q = query.trim().toLowerCase();
-  if (!q) return text;
-  const lower = text.toLowerCase();
-  const at = lower.startsWith(q)
-    ? 0
-    : lower.search(new RegExp(`(?<=[\\s/-])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-  if (at < 0) return text;
-  return (
-    <>
-      {text.slice(0, at)}
-      <span className="font-bold text-ods-text-primary">{text.slice(at, at + q.length)}</span>
-      {text.slice(at + q.length)}
-    </>
-  );
 }
 
 /**
@@ -65,12 +53,12 @@ function withMatch(text: string, query: string): ReactNode {
  * section's heading. Not a listbox: ARIA 1.2 forbids interactive children inside an `option`, and a row hosts buttons.
  */
 export function SlashCommandSuggestions({
+  id,
   rows,
   query = '',
   highlightedIdx,
   onHover,
   onSelect,
-  resolveSourceIcon,
   onAction,
   className,
 }: SlashCommandSuggestionsProps) {
@@ -102,6 +90,7 @@ export function SlashCommandSuggestions({
   return (
     <EscapeLayer>
       <div
+        id={id}
         role="menu"
         aria-label="Slash command suggestions"
         // A click in the list keeps the focus (and the caret) in the input it completes; the click itself still fires.
@@ -116,10 +105,7 @@ export function SlashCommandSuggestions({
           {rows.map(({ command: cmd, heading }, idx) => {
             const sectionId = `${headingId}-${headingAt[idx]}`;
             const Icon = resolveIcon(cmd.iconName);
-            const fromSource =
-              !cmd.iconName && cmd.primarySourceId ? resolveSourceIcon?.(cmd.primarySourceId) : undefined;
-            const SourceIcon = fromSource?.Icon;
-            const title = cmd.label ?? fromSource?.label ?? cmd.id;
+            const title = cmd.label ?? cmd.id;
             const isHighlighted = idx === highlightedIdx;
             const showActions = isHighlighted && !!onAction && cmd.actions.length > 0;
             return (
@@ -138,6 +124,7 @@ export function SlashCommandSuggestions({
                   </div>
                 )}
                 <div
+                  id={slashRowId(id, idx)}
                   role="menuitem"
                   aria-current={isHighlighted ? 'true' : undefined}
                   aria-describedby={sectionId}
@@ -161,15 +148,15 @@ export function SlashCommandSuggestions({
                   )}
                 >
                   <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center text-ods-text-secondary">
-                    {SourceIcon ? <SourceIcon className="size-4" /> : <Icon size={16} />}
+                    <Icon size={16} />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex min-w-0 items-baseline gap-[var(--spacing-system-xsf)]">
                       <span className="max-w-[60%] shrink-0 truncate text-ods-text-primary text-h6">
-                        {withMatch(title, query)}
+                        <MatchHighlight text={title} query={query} />
                       </span>
                       <span className="ml-auto min-w-0 truncate text-ods-text-secondary text-code">
-                        {withMatch(`/${cmd.id}`, `/${query}`)}
+                        <MatchHighlight text={`/${cmd.id}`} query={`/${query}`} />
                         {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
                       </span>
                     </span>

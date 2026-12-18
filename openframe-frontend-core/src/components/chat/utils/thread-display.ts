@@ -164,8 +164,10 @@ export function isForeignReply(message: ChatMessage): boolean {
   return message.role === 'assistant' && message.parts.some(part => part.type !== 'data-error');
 }
 
-/** Who the viewer is, for the embeddable chat's user rows that do not name their author. */
+/** Who the viewer and the assistant are, for the embeddable chat's rows that do not name their author. */
 export interface EmbeddedChatViewer {
+  /** The assistant's name as the hub configures it (the agent's, else the site chat's); unset draws the default. */
+  assistantName?: string;
   name?: string;
   avatar?: string;
   /**
@@ -178,8 +180,9 @@ export interface EmbeddedChatViewer {
 }
 
 /**
- * The embeddable chat's row author: whatever the row says, then the role's default. The assistant is Mingo; a user row
- * is the viewer as `EmbeddedChatViewer` allows, else the generic 'You' and no photo.
+ * The embeddable chat's row author: whatever the row says, then the role's default. The assistant is the configured one
+ * (`assistantName`, else the message renders its default name); a user row is the viewer as `EmbeddedChatViewer` allows,
+ * else the generic 'You' and no photo.
  */
 export function withEmbeddedChatAuthor(message: ChatMessage, viewer: EmbeddedChatViewer): ChatMessage {
   const author = message.metadata?.author;
@@ -194,7 +197,7 @@ export function withEmbeddedChatAuthor(message: ChatMessage, viewer: EmbeddedCha
       ...message.metadata,
       author: {
         ...author,
-        name: author?.name ?? (isAssistant ? 'Mingo' : userName),
+        name: author?.name ?? (isAssistant ? viewer.assistantName : userName),
         avatar: author?.avatar ?? (isUser ? userAvatar : null),
         ...(isAssistant ? { assistantType: 'mingo' as const } : {}),
       },

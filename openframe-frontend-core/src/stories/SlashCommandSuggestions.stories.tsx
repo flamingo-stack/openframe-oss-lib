@@ -20,7 +20,6 @@ const meta: Meta<typeof SlashCommandSuggestions> = {
     onHover: { control: false },
     onSelect: { control: false },
     onAction: { control: false },
-    resolveSourceIcon: { control: false },
   },
   decorators: [
     Story => (
@@ -257,6 +256,7 @@ const SAMPLE_COMMANDS: SlashCommandSummary[] = [
 /** Static — first row highlighted, full command set visible. */
 export const Default: Story = {
   args: {
+    id: 'slash-menu',
     rows: arrangeSlashCommands(SAMPLE_COMMANDS, ''),
     highlightedIdx: 0,
     onHover: () => {},
@@ -295,6 +295,7 @@ export const Interactive: Story = {
 /** Single match — narrow result set, mimics typing `/road` to filter. */
 export const FilteredSingle: Story = {
   args: {
+    id: 'slash-menu',
     rows: arrangeSlashCommands(SAMPLE_COMMANDS.slice(0, 1), ''),
     highlightedIdx: 0,
     onHover: () => {},
@@ -307,6 +308,7 @@ export const FilteredSingle: Story = {
  *  and the row is click-only (default-select behavior). */
 export const NoActions: Story = {
   args: {
+    id: 'slash-menu',
     rows: arrangeSlashCommands(SAMPLE_COMMANDS, ''),
     highlightedIdx: 2,
     onHover: () => {},
