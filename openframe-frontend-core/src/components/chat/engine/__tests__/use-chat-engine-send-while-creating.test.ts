@@ -203,6 +203,27 @@ describe('useChatEngine: a send while a dialog is being created', () => {
     expect(published(publish)).toEqual([['for the second one', 'old2']]);
   });
 
+  it('one create ending does not end another begun from a new chat meanwhile', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result, createDialog, publish, open, succeed, fail } = setup();
+    await open('old1');
+    act(() => void result.current.startNewDialog({ intent: 'CREATE_POLICY' }));
+    act(() => result.current.selectDialog(null));
+    act(() => void result.current.sendMessage('one'));
+    await fail(0);
+
+    expect(result.current.isCreatingDialog).toBe(true);
+    expect(result.current.isFirstTurnPending).toBe(true);
+    await act(async () => {
+      await expect(result.current.sendMessage('two')).resolves.toBe(false);
+    });
+    await succeed(1, 'new1');
+    expect(result.current.isCreatingDialog).toBe(false);
+    expect(createDialog).toHaveBeenCalledTimes(2);
+    expect(published(publish)).toEqual([['one', 'new1']]);
+    consoleError.mockRestore();
+  });
+
   it('once it has opened, a send from the new-chat surface creates its own dialog again', async () => {
     const { result, publish, succeed } = setup();
     act(() => void result.current.startNewDialog({ intent: 'CREATE_POLICY' }));

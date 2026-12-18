@@ -87,6 +87,7 @@ import { useChatAttachments } from './hooks/use-chat-attachments';
 import { useChatDialogManager } from './hooks/use-chat-dialog-manager';
 import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
+import { useComposerScope } from './hooks/use-composer-scope';
 import { useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
 import {
@@ -656,14 +657,6 @@ const RAIL_COLLAPSED_STORAGE_KEY = 'mingo-chat-history-collapsed';
 
 /** One shared empty list, so "nothing staged" keeps a stable identity. */
 const NO_CONTEXT_ITEMS: ChatContextItem[] = [];
-
-/** The conversation the composer on screen belongs to. */
-interface ComposerScope {
-  dialogId: string | null;
-  mode: ChatMode;
-  /** A dialog being created: the one open when that began, and whether the composer goes along to the new one. */
-  creating: { from: string | null; keepsDraft: boolean } | null;
-}
 
 /** Exit-timer budget (ms) before the collapsed rail unmounts — must cover the
  *  longest leave (`RAIL_COLLAPSE_MS`) plus a little slack so the width/opacity
@@ -1394,80 +1387,37 @@ function EmbeddableChatInner({
   // Source of truth = the input text — deleting a token's chip drops its item.
   const mentionKeysRef = useRef<Set<string>>(new Set());
 
-  // The composer belongs to the conversation on screen. Leaving it — another
-  // dialog opened from the list, a notification or a link, back to the list, a
-  // new chat, the Mingo ⇄ Guide toggle — drops everything unsent: the draft
-  // text (and with it the slash-command menu that text keeps open), the staged
-  // context chips and the `@` / `+` picker, and the staged uploads. Nothing
-  // typed for one conversation may bleed into another — or into a Guide send,
-  // where the SSE transport silently drops `contextItems`. Mirrors the
-  // post-send reset in `handleSend`.
-  // The draft lives in an UNCONTROLLED contenteditable, so it is dropped the
-  // React way: `composerKey` remounts the composer subtree, in the same commit
-  // the new conversation renders in. An effect-time `clear()` painted one frame
-  // of the old draft — menu open — under the new conversation, and so did
-  // clearing the chips from an effect. So the STATE halves are adjusted while
-  // rendering (React's documented pattern for a reset the render already has
-  // the answer to); the ref and attachment bookkeeping stays in an effect: a ref
-  // must not be written during render, and aborting uploads is a side effect.
-  // Two id changes are NOT a switch. `null → id` while a send from the
-  // new-chat surface is naming it (`namingNewChat` above). And the dialog a
-  // launcher asked for opening over the surface it was asked from: what is
-  // typed between the click and the new dialog is for that dialog. From the
-  // new-chat surface the whole composer comes along; from an open dialog only
-  // if it was empty at the click, since a draft in it was for that dialog.
+  // What is unsent goes with the composer when the panel leaves its conversation (`useComposerScope`): the draft text,
+  // which `composerKey` drops, the staged context chips and the `@` / `+` picker, and the staged uploads. A Guide send
+  // would silently drop `contextItems`. Mirrors the post-send reset in `handleSend`. The STATE halves are adjusted
+  // while rendering, in the commit that shows the new conversation; the ref and attachment bookkeeping stays in an
+  // effect: a ref must not be written during render, and aborting uploads is a side effect.
   const scopeDialogId = activeDialogId ?? null;
-  const [composerScope, setComposerScope] = useState<ComposerScope>({
+  const {
+    composerKey,
+    composerKeyRef,
+    move: composerMove,
+    onDraftChange,
+  } = useComposerScope({
     dialogId: scopeDialogId,
     mode: activeMode,
-    creating: null,
+    isCreatingDialog,
+    isNaming: namingNewChat,
+    hasStaged: contextItems.length > 0 || stagedAttachments.length > 0 || (openframeAttachments?.items.length ?? 0) > 0,
+    onDialogCreated,
   });
-  const [draftEmpty, setDraftEmpty] = useState(true);
-  const composerEmpty =
-    draftEmpty &&
-    contextItems.length === 0 &&
-    stagedAttachments.length === 0 &&
-    (openframeAttachments?.items.length ?? 0) === 0;
-  const [composerKey, setComposerKey] = useState(0);
-  // The dialog a send of this panel created (`onDialogCreated`) — exactly the
-  // `named` transition below, kept for the effect that tells the host.
-  const [createdDialogId, setCreatedDialogId] = useState<string | null>(null);
   // A host prefill (`prefillDraft`, see the draft section below) and the draft
   // already seeded into the new chat. Declared here: a switch to another chat
   // while the draft still waits for the new one drops it.
   const [pendingDraft, setPendingDraft] = useState<Required<ChatPrefillDraft> | null>(null);
   const [seededDraft, setSeededDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  const scopeChanged = composerScope.dialogId !== scopeDialogId || composerScope.mode !== activeMode;
-  const wasCreating = composerScope.creating;
-  if (scopeChanged || (wasCreating !== null) !== isCreatingDialog) {
-    const creating = isCreatingDialog
-      ? (wasCreating ?? { from: scopeDialogId, keepsDraft: scopeChanged || scopeDialogId === null || composerEmpty })
-      : null;
-    setComposerScope({ dialogId: scopeDialogId, mode: activeMode, creating });
+  if (composerMove === 'left') {
+    setContextItems(NO_CONTEXT_ITEMS);
+    setContextPickerOpen(false);
+    setMentionQuery(null);
   }
-  if (scopeChanged) {
-    const opens = scopeDialogId !== null && composerScope.mode === activeMode;
-    const named = opens && namingNewChat && composerScope.dialogId === null;
-    // The render that opens a created dialog is the one its create ends in.
-    const created =
-      opens &&
-      wasCreating !== null &&
-      !isCreatingDialog &&
-      wasCreating.keepsDraft &&
-      wasCreating.from === composerScope.dialogId;
-    if (named) {
-      setCreatedDialogId(scopeDialogId);
-    } else if (created) {
-      if (pendingDraft !== null && seededDraft !== pendingDraft) setPendingDraft(null);
-    } else {
-      setDraftEmpty(true);
-      setComposerKey(k => k + 1);
-      setContextItems(NO_CONTEXT_ITEMS);
-      setContextPickerOpen(false);
-      setMentionQuery(null);
-      if (scopeDialogId !== null && pendingDraft !== null && seededDraft !== pendingDraft) setPendingDraft(null);
-    }
-  }
+  const opensAnother = scopeDialogId !== null && (composerMove === 'left' || composerMove === 'created');
+  if (opensAnother && seededDraft !== pendingDraft) setPendingDraft(null);
   useEffect(() => {
     mentionKeysRef.current.clear();
     clearAttachments();
@@ -1477,21 +1427,6 @@ function EmbeddableChatInner({
   useEffect(() => {
     if (composerKey !== 0) onComposerResetRef.current?.();
   }, [composerKey]);
-  // The composer on screen, for a failed send to give its context back only to the composer it left (`handleSend`).
-  const composerKeyRef = useRef(composerKey);
-  useEffect(() => {
-    composerKeyRef.current = composerKey;
-  }, [composerKey]);
-  // Told after the commit that shows the new dialog: the host typically
-  // navigates on it, which must not happen while this panel renders. Keyed on
-  // the id alone, so a host callback that changes identity is not re-told.
-  const onDialogCreatedRef = useRef(onDialogCreated);
-  useEffect(() => {
-    onDialogCreatedRef.current = onDialogCreated;
-  });
-  useEffect(() => {
-    if (createdDialogId != null) onDialogCreatedRef.current?.(createdDialogId);
-  }, [createdDialogId]);
 
   // Map each entity type to its backend marker (host-declared on the entity
   // type): the type of the committed record link; missing markers fall back to
@@ -1567,7 +1502,7 @@ function EmbeddableChatInner({
   // (multi-mention). `+`-added items have no token in the text and are untouched.
   const handleContextValueChange = useCallback(
     (value: string) => {
-      setDraftEmpty(value.trim() === '');
+      onDraftChange(value);
       for (const key of Array.from(mentionKeysRef.current)) {
         if (!value.includes(`(${mentionTokenOf(key, mentionMarkerByType)})`)) {
           mentionKeysRef.current.delete(key);
@@ -1575,7 +1510,7 @@ function EmbeddableChatInner({
         }
       }
     },
-    [mentionMarkerByType],
+    [mentionMarkerByType, onDraftChange],
   );
 
   const openContextPicker = useCallback(() => {
@@ -1814,6 +1749,7 @@ function EmbeddableChatInner({
     [
       composerLock,
       isFirstTurnPending,
+      composerKeyRef,
       sendMessage,
       readyAttachments,
       clearAttachments,
