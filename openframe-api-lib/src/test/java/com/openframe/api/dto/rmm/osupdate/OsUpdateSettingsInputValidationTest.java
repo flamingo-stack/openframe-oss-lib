@@ -14,8 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class OsUpdateSettingsInputValidationTest {
 
-    private static final String SWITCH_FIELD = "addNewDevicesAutomatically";
-
     private Validator validator;
 
     @BeforeEach
@@ -39,7 +37,7 @@ class OsUpdateSettingsInputValidationTest {
     }
 
     @Test
-    void validate_switchMissing_isRejected() {
+    void validate_switchMissing_isValid() {
         // setup
         OsUpdateSettingsInput input = new OsUpdateSettingsInput();
 
@@ -47,8 +45,6 @@ class OsUpdateSettingsInputValidationTest {
         Set<ConstraintViolation<OsUpdateSettingsInput>> violations = validator.validate(input);
 
         // verifications
-        assertThat(violations)
-                .extracting(violation -> violation.getPropertyPath().toString())
-                .containsExactly(SWITCH_FIELD);
+        assertThat(violations).isEmpty();
     }
 }
