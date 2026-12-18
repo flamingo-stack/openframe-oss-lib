@@ -1,5 +1,7 @@
 package com.openframe.api.controller;
 
+import org.springframework.security.core.context.SecurityContextHolder;
+import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.dto.ApiKeyResponse;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.CreateApiKeyResponse;
@@ -31,7 +33,10 @@ import static com.openframe.data.document.audit.AuditDetailKey.EXPIRES_AT;
 import static com.openframe.data.document.audit.AuditDetailKey.NAME;
 import static com.openframe.data.document.audit.AuditDetailKey.ROLE_ID;
 
-/** The caller's own API keys; Admin and Owner only until roles ship. */
+/**
+ * API keys: the list is the caller's own; one key is read, edited, deleted or rotated by its owner (View) or by
+ * anyone with API keys Manage, which covers every key of the tenant.
+ */
 @RequiresPermission(Permissions.API_KEYS_VIEW)
 @Slf4j
 @RestController
@@ -40,6 +45,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.ROLE_ID;
 public class ApiKeyController {
 
     private final ApiKeyService apiKeyService;
+    private final ApiKeyAccess apiKeyAccess;
 
     @GetMapping
     public List<ApiKeyResponse> getApiKeys(@AuthenticationPrincipal AuthPrincipal principal) {
@@ -71,7 +77,7 @@ public class ApiKeyController {
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
         log.debug("Fetching API key {} for user: {}", keyId, principal.getId());
-        return apiKeyService.getApiKeyById(keyId, principal.getId());
+        return apiKeyService.getApiKeyById(keyId, principal.getId(), everyKey());
     }
 
     @PutMapping("/{keyId}")
@@ -87,7 +93,8 @@ public class ApiKeyController {
             @Valid @RequestBody UpdateApiKeyRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
         log.debug("Updating API key {} for user: {}", keyId, principal.getId());
-        return apiKeyService.updateApiKey(keyId, principal.getId(), request);
+        return apiKeyService.updateApiKey(keyId, principal.getId(), request,
+                everyKey());
     }
 
     @DeleteMapping("/{keyId}")
@@ -98,7 +105,7 @@ public class ApiKeyController {
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
         log.debug("Deleting API key {} for user: {}", keyId, principal.getId());
-        apiKeyService.deleteApiKey(keyId, principal.getId());
+        apiKeyService.deleteApiKey(keyId, principal.getId(), everyKey());
     }
 
     @PostMapping("/{keyId}/regenerate")
@@ -111,6 +118,12 @@ public class ApiKeyController {
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {
         log.debug("Regenerating API key {} for user: {}", keyId, principal.getId());
-        return apiKeyService.regenerateApiKey(keyId, principal.getId());
+        return apiKeyService.regenerateApiKey(keyId, principal.getId(),
+                everyKey());
     }
-} 
+
+    /** Whether the caller works on every key of the tenant (API keys Manage), not only their own. */
+    private boolean everyKey() {
+        return apiKeyAccess.managesEveryKey(SecurityContextHolder.getContext().getAuthentication());
+    }
+}

@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpMethod;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -16,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.server.authorization.AuthorizationContext;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +43,22 @@ class MeshCentralSessionAccessTest {
         assertThat(granted(gate, path, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_VIEW)).isFalse();
         assertThat(granted(gate, path, "ROLE_ADMIN")).isFalse();
         assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
+    }
+
+    /**
+     * Encoded and dot-segment spellings the tool proxy decodes to the relay: the proxy reads {@code URI.getPath()},
+     * so the gate must too, or these would pass on {@code ROLE_ADMIN} alone.
+     */
+    @ParameterizedTest
+    @CsvSource({"/ws/tools/meshcentral-server/meshrelay%2Eashx", "/ws/tools/meshcentral-server/meshrelay%2eashx?p=2",
+            "/ws/tools/%6Deshcentral-server/meshrelay.ashx", "/ws/tools/meshcentral-server/x/../meshrelay.ashx",
+            "/ws/tools/meshcentral-server/./meshrelay.ashx", "/ws/tools/meshcentral-server/meshrelay.ashx%2F",
+            "/ws/tools/meshcentral-server%2Fmeshrelay.ashx"})
+    void enforce_encodedSpellingsOfARelay_needTheSessionPermission(String rawPath) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
+
+        assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
+        assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN")).isFalse();
     }
 
     @ParameterizedTest
@@ -107,6 +125,14 @@ class MeshCentralSessionAccessTest {
     private static boolean granted(MeshCentralSessionAccess gate, String path, String... authorities) {
         Authentication caller = new TestingAuthenticationToken("person-1", null, authorities);
         return gate.authorize(Mono.just(caller), context(path)).block().isGranted();
+    }
+
+    /** The path goes on the wire exactly as written: no template expansion, no second encoding. */
+    private static boolean grantedRaw(MeshCentralSessionAccess gate, String rawPath, String... authorities) {
+        Authentication caller = new TestingAuthenticationToken("person-1", null, authorities);
+        AuthorizationContext context = new AuthorizationContext(MockServerWebExchange.from(
+                MockServerHttpRequest.method(HttpMethod.GET, URI.create("http://gateway" + rawPath)).build()));
+        return gate.authorize(Mono.just(caller), context).block().isGranted();
     }
 
     private static AuthorizationContext context(String path) {

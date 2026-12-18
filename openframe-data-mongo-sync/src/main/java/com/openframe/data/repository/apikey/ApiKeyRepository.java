@@ -29,6 +29,12 @@ public interface ApiKeyRepository extends MongoRepository<ApiKey, String>, BaseA
     @Override
     List<ApiKey> findByUserId(String userId);
 
+    /**
+     * Any key of this tenant, whoever owns it, for a caller with API keys Manage. A derived query, so the
+     * tenant-aware template adds the tenant; {@code findById} would not.
+     */
+    Optional<ApiKey> findByKeyId(String keyId);
+
     @Override
     @Query("{ 'expiresAt': { $lt: ?0 }, 'enabled': true }")
     List<ApiKey> findExpiredKeys(Instant currentTime);

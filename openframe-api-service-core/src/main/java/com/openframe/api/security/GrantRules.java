@@ -1,5 +1,6 @@
 package com.openframe.api.security;
 
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.dto.ApiKeyCustomers;
 import com.openframe.api.dto.Role;
 import com.openframe.api.dto.access.AccessAssignmentInput;
@@ -52,6 +53,7 @@ public class GrantRules {
     private final UserAccessService userAccessService;
     private final GraphQLAccessMapper accessMapper;
     private final AccessCheck accessCheck;
+    private final InvitationService invitationService;
 
     /** A new role: every level at or below the caller's. */
     public boolean canDefineRole(AccessLevels levels, Authentication authentication) {
@@ -126,6 +128,25 @@ public class GrantRules {
         return allowed(withRole(authentication)
                 .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideAssignment(
                         BuiltInRole.ADMIN.getId(), CustomerScope.allCustomers(), caller)))
+                .orElseGet(GrantRules::noAccess));
+    }
+
+    /**
+     * Resending an expired invitation issues its stored access again, so it follows the invitation rules: the caller
+     * manages people and the stored role and customers are within theirs. An invitation from before roles names
+     * Admin, so resending it needs the right to grant Admin, as naming Admin over REST does. An invitation the tenant
+     * does not have is left to the operation, which reports it.
+     */
+    public boolean canResendInvitation(String invitationId, Authentication authentication) {
+        if (!managesPeople(authentication)) {
+            return false;
+        }
+        Optional<MemberAssignment> stored = invitationService.storedAccessOf(accessMapper.toInvitationId(invitationId));
+        return allowed(withRole(authentication)
+                .map(caller -> firstRefusal(decideManagesPeople(caller), () -> stored
+                        .filter(assignment -> !MemberAssignment.NO_ROLE.equals(assignment.roleId()))
+                        .map(assignment -> decideAssignment(assignment.roleId(), assignment.scope(), caller))
+                        .orElseGet(GrantDecision::allowed)))
                 .orElseGet(GrantRules::noAccess));
     }
 

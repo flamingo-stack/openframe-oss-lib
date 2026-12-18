@@ -1,5 +1,6 @@
 package com.openframe.api.config;
 
+import com.openframe.api.service.user.InvitationService;
 import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.BeforeEach;
 import com.openframe.api.service.access.UserAccessService;
@@ -89,6 +90,7 @@ class SecurityConfigTest {
     @MockitoBean private RolesFeature rolesFeature;
     @MockitoBean private AccessSettingsService accessSettingsService;
     @MockitoBean private UserAccessService userAccessService;
+    @MockitoBean private InvitationService invitationService;
     @MockitoBean private GraphQLAccessMapper accessMapper;
 
     @BeforeEach

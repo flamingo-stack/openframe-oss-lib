@@ -4,6 +4,7 @@ import com.openframe.api.dto.access.CustomerRef;
 import com.openframe.api.dto.access.CustomersInput;
 import com.openframe.api.dto.access.CustomersView;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.CustomerScope;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,11 @@ public class GraphQLAccessMapper {
     /** A person's global id as their raw user id. */
     public String toUserId(String globalId) {
         return relayIdCodec.decode(globalId, USER);
+    }
+
+    /** An invitation's global id, or its raw id, as its raw id. */
+    public String toInvitationId(String id) {
+        return relayIdCodec.decode(id, NodeType.INVITATION);
     }
 
     /** Global Organization ids as raw organization ids. */

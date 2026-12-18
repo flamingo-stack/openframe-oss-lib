@@ -24,6 +24,8 @@ import com.netflix.graphql.dgs.DgsQuery;
 import com.openframe.api.config.SecurityConfig;
 import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.security.NodeAccess;
+import com.openframe.api.security.StoredAssignableItems;
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.security.TagAccess;
 import com.openframe.api.security.TimeEntryAccess;
 import com.openframe.api.security.UserAccess;
@@ -145,7 +147,11 @@ class AccessMatrixTest {
             Map.entry("@grantRules.canInviteOverRest(#request.roles, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canGrantKey(#request.roleId(), #request.customers(), authentication)",
-                    caller -> caller.has(Area.API_KEYS, Level.VIEW)));
+                    caller -> caller.has(Area.API_KEYS, Level.VIEW)),
+            Map.entry("@grantRules.canResendInvitation(#id, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canResendInvitation(#input.id, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)));
 
     /**
      * Inputs a grant rule reads, filled in: another active Admin of the tenant (never the caller) is given Admin
@@ -210,6 +216,17 @@ class AccessMatrixTest {
         @Bean
         RolesFeature rolesFeature() {
             return mock(RolesFeature.class);
+        }
+
+        /** No stored invitation: the resend rule answers on the permission alone, as for the raw ids. */
+        @Bean
+        InvitationService invitationService() {
+            return mock(InvitationService.class);
+        }
+
+        @Bean
+        StoredAssignableItems storedAssignableItems() {
+            return mock(StoredAssignableItems.class);
         }
     }
 

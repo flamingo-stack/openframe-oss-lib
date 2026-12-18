@@ -44,8 +44,10 @@ public class InvitationController {
         invitationService.revokeInvitation(id);
     }
 
+    /** Same grant rules as inviting: the stored access is issued again, so it must be within the caller's. */
     @PostMapping("/{id}/resend")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@grantRules.canResendInvitation(#id, authentication)")
     public InvitationResponse resendInvitation(@PathVariable String id) {
         return invitationService.renewInvitation(id);
     }

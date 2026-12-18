@@ -100,8 +100,9 @@ public class InvitationDataFetcher {
         return new RevokeInvitationPayload(relayIdCodec.encode(INVITATION, id));
     }
 
+    /** Same grant rules as inviteUsers: the stored access is issued again, so it must be within the caller's. */
     @DgsMutation
-    @RequiresPermission(Permissions.USERS_AND_ROLES_MANAGE)
+    @PreAuthorize("@grantRules.canResendInvitation(#input.id, authentication)")
     public ResendInvitationPayload resendInvitation(@InputArgument @Valid InvitationIdInput input) {
         String id = relayIdCodec.decode(input.getId(), INVITATION);
         InvitationResponse created = invitationService.renewInvitation(id);

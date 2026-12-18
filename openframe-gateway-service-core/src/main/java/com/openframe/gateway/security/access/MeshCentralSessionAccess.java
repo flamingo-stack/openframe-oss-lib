@@ -4,6 +4,7 @@ import com.openframe.gateway.security.GatewaySecurityConfig;
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.access.Permissions;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.authorization.AuthorityReactiveAuthorizationManager;
 import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.authorization.ReactiveAuthorizationManager;
@@ -39,8 +40,9 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     @Override
     public Mono<AuthorizationResult> authorize(Mono<Authentication> authentication, AuthorizationContext context) {
         Mono<AuthorizationResult> admin = today.authorize(authentication, context);
-        String path = context.getExchange().getRequest().getPath().value();
-        if (!isGatedSession(path)) {
+        ServerHttpRequest request = context.getExchange().getRequest();
+        String path = request.getPath().value();
+        if (!isGatedSession(path, request.getURI().getPath())) {
             return admin;
         }
         if (mode == AccessMode.SHADOW) {
@@ -51,9 +53,20 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
                 : Mono.just(decision));
     }
 
-    /** A MeshCentral session with the mode on: the only requests this manager adds anything to. */
-    private boolean isGatedSession(String path) {
-        return mode != AccessMode.OFF && isMeshCentralSession(path);
+    /**
+     * A MeshCentral session with the mode on: the only requests this manager adds anything to. The raw path and the
+     * decoded one are both checked: the tool proxy picks the tool and the upstream path from the decoded path
+     * ({@code URI.getPath()}), so an encoded spelling such as {@code meshrelay%2Eashx} or {@code %6Deshcentral-server}
+     * reaches the relay and must not skip the gate. Dot segments are resolved before the decoded path is matched.
+     */
+    private boolean isGatedSession(String rawPath, String decodedPath) {
+        return mode != AccessMode.OFF
+                && (isMeshCentralSession(rawPath) || isMeshCentralSession(decodedOf(decodedPath)));
+    }
+
+    /** The decoded path with {@code .} and {@code ..} segments resolved; null stays null. */
+    static String decodedOf(String decodedPath) {
+        return decodedPath == null ? null : StringUtils.cleanPath(decodedPath);
     }
 
     /** Logs a caller today's rule admits that the session permission would refuse; never changes the answer. */

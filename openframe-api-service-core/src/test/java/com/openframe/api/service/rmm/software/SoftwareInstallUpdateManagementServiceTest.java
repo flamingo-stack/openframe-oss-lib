@@ -120,6 +120,8 @@ class SoftwareInstallUpdateManagementServiceTest {
 
         // System script resolved once for both brew packages (cached).
         verify(scriptService, times(1)).getSoftwareScript(SoftwareScriptCode.BREW_INSTALL);
+        // The machines' customers are read once for the request, not once per package.
+        verify(machineRepository, times(1)).findCurrentOrganizationIds(eq(TENANT), any());
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> argsCaptor = ArgumentCaptor.forClass(List.class);
