@@ -1,5 +1,7 @@
 package com.openframe.api.service.user;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import com.openframe.data.service.TenantIdProvider;
@@ -140,9 +142,12 @@ class InvitationAccessTest {
     void resend_invitationOfAnotherTenant_notFound_nothingSaved() {
         Invitation elsewhere = Invitation.builder().id("theirs").tenantId("tenant-2").email("a@acme.io")
                 .roles(List.of()).status(InvitationStatus.PENDING).expiresAt(Instant.now().minusSeconds(60)).build();
-        when(invitationRepository.findById("theirs")).thenReturn(Optional.of(elsewhere));
+        // The tenant-filtered lookup the service uses answers only for the invitation's own tenant.
+        when(invitationRepository.findByTenantIdAndId(anyString(), eq("theirs"))).thenAnswer(call ->
+                "tenant-2".equals(call.getArgument(0)) ? Optional.of(elsewhere) : Optional.empty());
 
         assertThat(catchThrowable(() -> service.renewInvitation("theirs"))).isInstanceOf(IllegalArgumentException.class);
+        verify(invitationRepository).findByTenantIdAndId("tenant-1", "theirs");
         verify(invitationRepository, never()).save(any());
     }
 
