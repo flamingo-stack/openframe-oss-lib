@@ -25,7 +25,8 @@ class InstallerTenantSlugTest {
             "acme-it.dev1.openframe.build, acme-it",
             "Acme.OpenFrame.ai, acme",
             "localhost, localhost",
-            "'', ''"
+            "'', ''",
+            "'.openframe.ai', ''"
     })
     void slug_tenantDomain_isItsFirstLabelInLowerCase(String tenantDomain, String expectedSlug) {
         // setup

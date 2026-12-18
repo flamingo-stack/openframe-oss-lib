@@ -195,6 +195,20 @@ class InstallerNamePolicyTest {
                 .containsExactly(InstallerNameRule.BRAND_IN_NAME, "Geek Squad");
     }
 
+    @Test
+    void verdict_brandSpelledOnlyWithCyrillicAndGreekLookAlikes_refusedNamingTheBrand() {
+        // setup
+        String name = "аνаѕт";
+
+        // execution
+        InstallerNameVerdict verdict = policy.verdict(TENANT_ID, name, SLUG);
+
+        // verifications
+        assertThat(verdict)
+                .extracting(InstallerNameVerdict::getRule, InstallerNameVerdict::getBrand)
+                .containsExactly(InstallerNameRule.BRAND_IN_NAME, "avast");
+    }
+
     private static Stream<Arguments> namesPosingAsBrands() {
         return Stream.of(
                 Arguments.of("Micr0soft Support", "microsoft"),
