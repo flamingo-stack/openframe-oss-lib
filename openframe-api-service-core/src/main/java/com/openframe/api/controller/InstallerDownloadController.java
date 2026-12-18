@@ -11,10 +11,6 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,12 +38,6 @@ public class InstallerDownloadController {
 
         InstallerDownload download = installerDownloadService.download(organizationId, installerPlatform, userId);
         log.info("Installer for {} downloaded for organization {} by user {}", platform, organizationId, userId);
-        String fileName = download.getFileName();
-        String contentDisposition = ContentDisposition.attachment().filename(fileName).build().toString();
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
-                .cacheControl(CacheControl.noStore())
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .body(download.getContent());
+        return InstallerFileResponses.attachment(download);
     }
 }

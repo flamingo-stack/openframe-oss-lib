@@ -176,7 +176,7 @@ public class AccessMapper {
      * below the tenant and its policies, queries and labels cover every device; a person limited to some customers
      * holds no Monitoring level, whatever the role sets.
      */
-    static AccessLevels withinScope(AccessLevels levels, CustomerScope scope) {
+    public static AccessLevels withinScope(AccessLevels levels, CustomerScope scope) {
         return scope.all() ? levels : levels.with(Area.MONITORING, Level.NONE);
     }
 

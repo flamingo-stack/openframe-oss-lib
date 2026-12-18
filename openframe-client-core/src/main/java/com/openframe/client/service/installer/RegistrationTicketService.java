@@ -32,6 +32,7 @@ public class RegistrationTicketService {
         return registrationTicketRepository.findByTicketHash(ticketHash)
                 .filter(ticket -> isUnusedAndValid(ticket, now))
                 .filter(this::hasLiveOrganization)
+                .filter(this::hasUnrevokedCode)
                 .map(RegistrationTicketService::toCredential)
                 .orElseThrow(refusal);
     }
@@ -66,6 +67,11 @@ public class RegistrationTicketService {
     private boolean hasLiveOrganization(RegistrationTicket ticket) {
         String organizationId = ticket.getOrganizationId();
         return organizationService.getOrganizationByOrganizationId(organizationId).isPresent();
+    }
+
+    private boolean hasUnrevokedCode(RegistrationTicket ticket) {
+        String codeId = ticket.getCodeId();
+        return installCodeRepository.existsByIdAndRevokedAtIsNull(codeId);
     }
 
     private static RegistrationCredential.Ticket toCredential(RegistrationTicket ticket) {

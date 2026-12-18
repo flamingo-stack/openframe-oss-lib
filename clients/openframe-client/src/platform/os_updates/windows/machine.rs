@@ -12,6 +12,8 @@ use winreg::enums::{
 use winreg::types::FromRegValue;
 use winreg::RegKey;
 
+use crate::platform::mdm_enrollment;
+
 use super::model::{
     Architecture, DefenderFacts, MdmEnrollment, ReadError, Reading, RegValue, RegValues,
     SystemFacts,
@@ -22,7 +24,6 @@ const PRODUCT_OPTIONS: &str = r"SYSTEM\CurrentControlSet\Control\ProductOptions"
 const SESSION_ENVIRONMENT: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
 const SESSION_MANAGER: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager";
 const CLUSTER: &str = "Cluster";
-const ENROLLMENTS: &str = r"SOFTWARE\Microsoft\Enrollments";
 const DEFENDER: &str = r"SOFTWARE\Microsoft\Windows Defender";
 const DEFENDER_SIGNATURES: &str = r"SOFTWARE\Microsoft\Windows Defender\Signature Updates";
 const DEFENDER_SERVICE: &str = r"SYSTEM\CurrentControlSet\Services\WinDefend";
@@ -164,37 +165,7 @@ pub(super) fn pending_file_rename_entries() -> Reading<usize> {
 }
 
 pub(super) fn mdm_enrollments() -> Reading<Vec<MdmEnrollment>> {
-    match open_if_present(ENROLLMENTS)? {
-        Some(root) => enrollments_under(&root),
-        None => Ok(Vec::new()),
-    }
-}
-
-fn enrollments_under(root: &RegKey) -> Reading<Vec<MdmEnrollment>> {
-    let mut enrollments = Vec::new();
-    for name in root.enum_keys() {
-        let name = name.map_err(|error| ReadError::io(ENROLLMENTS, error))?;
-        let key = match root.open_subkey(&name) {
-            Ok(key) => key,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(ReadError::io(ENROLLMENTS, error)),
-        };
-        let provider_id: String = match key.get_value("ProviderID") {
-            Ok(provider_id) => provider_id,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(ReadError::io(ENROLLMENTS, error)),
-        };
-        if provider_id.is_empty() {
-            continue;
-        }
-        enrollments.push(MdmEnrollment {
-            provider_id,
-            discovery_url: optional(&key, "DiscoveryServiceFullURL"),
-            enrollment_type: optional(&key, "EnrollmentType"),
-            enrollment_state: optional(&key, "EnrollmentState"),
-        });
-    }
-    Ok(enrollments)
+    mdm_enrollment::read().map_err(|error| ReadError::io(mdm_enrollment::ENROLLMENTS, error))
 }
 
 pub(super) fn domain_joined() -> Reading<bool> {

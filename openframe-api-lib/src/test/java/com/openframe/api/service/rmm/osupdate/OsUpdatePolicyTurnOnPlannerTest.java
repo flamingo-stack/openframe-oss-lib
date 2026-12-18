@@ -7,6 +7,8 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyChooser;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
     private static final OsProductType NOT_REPORTED = null;
     private static final OsProductType NO_PRODUCT_TYPE = null;
     private static final List<OsUpdatePolicy> NO_POLICY = List.of();
+    private static final OsUpdateIncidentSettings NO_INCIDENT_DEFAULTS = null;
 
     private final OsUpdateDefaultPolicyFactory osUpdateDefaultPolicyFactory = new OsUpdateDefaultPolicyFactory();
     private final OsUpdatePolicyTurnOnPlanner osUpdatePolicyTurnOnPlanner = new OsUpdatePolicyTurnOnPlanner(
@@ -71,10 +74,29 @@ class OsUpdatePolicyTurnOnPlannerTest {
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(expected);
+    }
+
+    @Test
+    void plan_noPolicyAndIncidentDefaultsOfTheTenant_newPolicyStartsWithThem() {
+        // setup
+        OsUpdateIncidentSettings incidentDefaults = OsUpdateIncidentSettings.builder()
+                .createIncident(true)
+                .severity(OsUpdateIncidentSeverity.HIGH)
+                .build();
+        DeviceOsState newLaptop = manageable("machine-1", ORGANIZATION_ID, OsProductType.WORKSTATION);
+
+        // execution
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
+                osUpdatePolicyTurnOnPlanner.plan(List.of(newLaptop), NO_POLICY, incidentDefaults);
+
+        // verifications
+        assertThat(osUpdatePolicyTurnOnPlan.getTargets())
+                .extracting(target -> target.getOsUpdatePolicy().getIncidentSettings())
+                .containsExactly(incidentDefaults);
     }
 
     @Test
@@ -87,11 +109,14 @@ class OsUpdatePolicyTurnOnPlannerTest {
         List<DeviceOsState> deviceOsStates = List.of(newServer, newLaptop, newLaptopOfAnotherOrganization);
         List<String> workstationMachineIds = List.of("machine-2", "machine-3");
         List<String> serverMachineIds = List.of("machine-1");
-        OsUpdatePolicy workstationsPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION);
-        OsUpdatePolicy newServersPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER);
+        OsUpdatePolicy workstationsPolicy = 
+                osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION, NO_INCIDENT_DEFAULTS);
+        OsUpdatePolicy newServersPolicy = 
+                osUpdateDefaultPolicyFactory.create(OsProductType.SERVER, NO_INCIDENT_DEFAULTS);
 
         // execution
-        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, NO_POLICY);
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, NO_POLICY,
+                NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan.getTargets()).containsExactly(
@@ -109,11 +134,12 @@ class OsUpdatePolicyTurnOnPlannerTest {
         List<DeviceOsState> deviceOsStates = List.of(laptop, newServer, newKiosk, newLaptop);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy, kiosksPolicy);
         List<String> serverMachineIds = List.of("machine-1");
-        OsUpdatePolicy newServersPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER);
+        OsUpdatePolicy newServersPolicy = 
+                osUpdateDefaultPolicyFactory.create(OsProductType.SERVER, NO_INCIDENT_DEFAULTS);
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan.getTargets()).containsExactly(
@@ -137,7 +163,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan.getTargets()).containsExactly(
@@ -154,11 +180,12 @@ class OsUpdatePolicyTurnOnPlannerTest {
         List<DeviceOsState> deviceOsStates = List.of(laptop, newLaptopOfAnotherOrganization, newLaptopInNoOrganization);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy);
         List<String> workstationMachineIds = List.of("machine-1", "machine-2");
-        OsUpdatePolicy workstationsPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION);
+        OsUpdatePolicy workstationsPolicy = 
+                osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION, NO_INCIDENT_DEFAULTS);
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan.getTargets())
@@ -175,11 +202,12 @@ class OsUpdatePolicyTurnOnPlannerTest {
         List<DeviceOsState> deviceOsStates = List.of(laptop, newLaptop);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(policyWithoutAProductType);
         List<String> workstationMachineIds = List.of("machine-1");
-        OsUpdatePolicy workstationsPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION);
+        OsUpdatePolicy workstationsPolicy = 
+                osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION, NO_INCIDENT_DEFAULTS);
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan.getTargets())
@@ -205,7 +233,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(nothingToDo);
@@ -229,7 +257,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(expected);
@@ -251,7 +279,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(expected);
@@ -267,7 +295,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(nothingToDo);
@@ -282,7 +310,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
-                osUpdatePolicyTurnOnPlanner.plan(noDeviceOsState, osUpdatePolicies);
+                osUpdatePolicyTurnOnPlanner.plan(noDeviceOsState, osUpdatePolicies, NO_INCIDENT_DEFAULTS);
 
         // verifications
         assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(nothingToDo);

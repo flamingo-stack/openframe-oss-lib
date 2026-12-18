@@ -30,6 +30,8 @@ import static com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMo
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.eq;
 
 @ExtendWith(MockitoExtension.class)
 class ScheduleScriptDeviceServiceDevicesTest {
@@ -97,6 +99,22 @@ class ScheduleScriptDeviceServiceDevicesTest {
         List<String> removed = deviceService.removeDevices(SCHEDULE_ID, List.of("m-1", "m-1"), "user-1");
 
         assertThat(removed).containsExactly("m-1");
+    }
+
+    @Test
+    void addDevices_deviceListSchedule_recordsTheCustomersOfItsDevices() {
+        // review: a device list made by an Admin for customer A's devices must be visible to people scoped to A
+        scheduleIn(SPECIFIC);
+        Machine a1 = onlineMachine("m-1");
+        a1.setOrganizationId("org-a");
+        Machine b1 = onlineMachine("m-2");
+        b1.setOrganizationId("org-b");
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT_ID), any())).thenReturn(List.of(a1, b1));
+        assigned("m-1", "m-2");
+
+        deviceService.addDevices(SCHEDULE_ID, List.of("m-1", "m-2"), "user-1");
+
+        verify(scheduleRepository).setDeviceListCustomers(TENANT_ID, SCHEDULE_ID, List.of("org-a", "org-b"), CRITERIA);
     }
 
     private void scheduleListsDevices() {

@@ -1,9 +1,5 @@
 package com.openframe.api.service;
 
-import static org.mockito.Mockito.mock;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
 import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponse;
@@ -32,10 +28,11 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,11 +46,10 @@ class ForceClientUninstallServiceTest {
     @Mock private MachineRepository machineRepository;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private MachineWriter machineWriter;
-    @Mock(answer = CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
+    @Mock private ApiServiceAudit apiServiceAudit;
     @Captor private ArgumentCaptor<MachineUpdate> updateCaptor;
     @Captor private ArgumentCaptor<ClientUninstallDeliverySeed> seedCaptor;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
-    @Captor private ArgumentCaptor<AuditedWork<Object, RuntimeException>> workCaptor;
+    @Captor private ArgumentCaptor<Runnable> workCaptor;
     private ForceClientUninstallService service;
 
     private Machine machine;
@@ -61,8 +57,7 @@ class ForceClientUninstallServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientUninstallService(new MachineScopeGuard(mock(MachineRepository.class)), machineRepository, machineWriter, deliveryRouter,
-                auditedMethodRunner);
+        service = new ForceClientUninstallService(new MachineScopeGuard(mock(MachineRepository.class)), machineRepository, machineWriter, deliveryRouter, apiServiceAudit);
         machine = new Machine();
         machine.setMachineId(MACHINE_ID);
         machine.setStatus(DeviceStatus.ONLINE);
@@ -74,6 +69,7 @@ class ForceClientUninstallServiceTest {
     @Test
     void process_routeCarriesIt_sentAndMarkedPendingDeletion() {
         // setup
+        runsTheUninstall();
         when(deliveryRouter.dispatch(any())).thenReturn(true);
 
         // execution
@@ -93,6 +89,7 @@ class ForceClientUninstallServiceTest {
     @Test
     void process_noRouteReachesTheMachine_failedAndStatusLeftAlone() {
         // setup
+        runsTheUninstall();
         when(deliveryRouter.dispatch(any())).thenReturn(false);
 
         // execution
@@ -106,6 +103,7 @@ class ForceClientUninstallServiceTest {
     @Test
     void process_machineAlreadyDeleted_skipped() {
         // setup
+        runsTheUninstall();
         machine.setStatus(DeviceStatus.DELETED);
 
         // execution
@@ -122,8 +120,8 @@ class ForceClientUninstallServiceTest {
 
         service.process(request);
 
-        verify(auditedMethodRunner).run(any(AuditCall.class), workCaptor.capture());
-        assertThatThrownBy(() -> workCaptor.getValue().run())
+        verify(apiServiceAudit).requestUninstall(eq(MACHINE_ID), workCaptor.capture());
+        assertThatThrownBy(workCaptor.getValue()::run)
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Unknown machine mach-42");
     }
@@ -134,8 +132,8 @@ class ForceClientUninstallServiceTest {
 
         service.process(request);
 
-        verify(auditedMethodRunner).run(any(AuditCall.class), workCaptor.capture());
-        assertThatThrownBy(() -> workCaptor.getValue().run())
+        verify(apiServiceAudit).requestUninstall(eq(MACHINE_ID), workCaptor.capture());
+        assertThatThrownBy(workCaptor.getValue()::run)
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Machine mach-42 is already deleted");
     }
@@ -146,14 +144,15 @@ class ForceClientUninstallServiceTest {
 
         service.process(request);
 
-        verify(auditedMethodRunner).run(any(AuditCall.class), workCaptor.capture());
-        assertThatThrownBy(() -> workCaptor.getValue().run())
+        verify(apiServiceAudit).requestUninstall(eq(MACHINE_ID), workCaptor.capture());
+        assertThatThrownBy(workCaptor.getValue()::run)
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("the device's agent cannot receive this command");
     }
 
     @Test
     void process_firstMachineFailsUnexpectedly_onlyThatMachineFailed() {
+        runsTheUninstall();
         requestTwoMachines();
         when(machineRepository.findByMachineId(MACHINE_ID))
                 .thenThrow(new DataAccessResourceFailureException("Mongo unreachable"));
@@ -167,18 +166,17 @@ class ForceClientUninstallServiceTest {
                         tuple(OTHER_MACHINE_ID, ForceAgentStatus.PROCESSED));
     }
 
-    @Test
-    void process_uninstallRequested_recordedEvenWhenMachineRecordUnchanged() {
-        service.process(request);
-
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        assertThat(callCaptor.getValue().storeIfUnchanged().test(null)).isTrue();
-    }
-
     private void requestTwoMachines() {
         Machine otherMachine = new Machine();
         otherMachine.setMachineId(OTHER_MACHINE_ID);
         when(machineRepository.findByMachineId(OTHER_MACHINE_ID)).thenReturn(Optional.of(otherMachine));
         request.setMachineIds(List.of(MACHINE_ID, OTHER_MACHINE_ID));
+    }
+
+    private void runsTheUninstall() {
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(apiServiceAudit).requestUninstall(any(), any());
     }
 }

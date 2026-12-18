@@ -29,6 +29,7 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.mapper.GraphQLScriptScheduleMapper;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -68,6 +69,9 @@ import java.util.stream.Collectors;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_ARCHIVE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_CRITERIA_SET;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_UNARCHIVE;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_TYPES;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.OS_TYPES;
 import static com.openframe.graphql.relay.NodeType.MACHINE;
 import static com.openframe.graphql.relay.NodeType.SCRIPT;
 import static com.openframe.graphql.relay.NodeType.SCRIPT_SCHEDULE;
@@ -266,8 +270,10 @@ public class ScriptScheduleDataFetcher {
      */
     @DgsMutation
     @Audited(action = SCRIPT_SCHEDULE_CRITERIA_SET, targetId = "rawId(#scheduleId)",
-            details = {"organizationIds=#criteria?.organizationIds", "deviceTypes=#criteria?.deviceTypes",
-                    "osTypes=#criteria?.osTypes"})
+            details = {
+                    @AuditDetail(key = ORGANIZATION_IDS, value = "#criteria?.organizationIds"),
+                    @AuditDetail(key = DEVICE_TYPES, value = "#criteria?.deviceTypes"),
+                    @AuditDetail(key = OS_TYPES, value = "#criteria?.osTypes")})
     @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse setScheduleDeviceCriteria(@InputArgument @NotBlank String scheduleId,
                                                             @InputArgument @Valid ScheduleDeviceCriteriaInput criteria,
@@ -290,7 +296,7 @@ public class ScriptScheduleDataFetcher {
     public DispatchResponse runScheduleJobNow(@InputArgument @NotBlank String scheduleId) {
         String rawScheduleId = relayIdCodec.decode(scheduleId, SCRIPT_SCHEDULE);
         String userId = getCurrentUserId();
-        return scriptDispatchService.runSchedule(rawScheduleId, userId);
+        return scriptDispatchService.runSchedule(rawScheduleId, userId).response();
     }
 
     /**

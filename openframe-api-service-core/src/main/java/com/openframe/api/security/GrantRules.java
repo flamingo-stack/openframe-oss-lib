@@ -1,6 +1,7 @@
 package com.openframe.api.security;
 
 import com.openframe.api.dto.ApiKeyCustomers;
+import com.openframe.api.dto.Role;
 import com.openframe.api.dto.access.AccessAssignmentInput;
 import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.dto.access.SetUserAccessInput;
@@ -106,6 +107,25 @@ public class GrantRules {
         }
         return allowed(withRole(authentication)
                 .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideInvitation(access, caller)))
+                .orElseGet(GrantRules::noAccess));
+    }
+
+    /**
+     * Inviting over REST ({@code POST /invitations}): a body that names roles invites an Admin (Admin is the only
+     * role it can name), so the caller must be allowed to grant Admin; a body without roles gets the tenant's
+     * default, as {@link #canInvite} with no access. Without this a custom role with Users Manage could mint Admins
+     * through REST while GraphQL refuses it.
+     */
+    public boolean canInviteOverRest(List<Role> roles, Authentication authentication) {
+        if (roles == null || roles.isEmpty()) {
+            return canInvite(null, authentication);
+        }
+        if (!managesPeople(authentication)) {
+            return false;
+        }
+        return allowed(withRole(authentication)
+                .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideAssignment(
+                        BuiltInRole.ADMIN.getId(), CustomerScope.allCustomers(), caller)))
                 .orElseGet(GrantRules::noAccess));
     }
 

@@ -8,6 +8,8 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.ForceClientUninstallService;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
@@ -127,7 +129,8 @@ class MachineFieldLevelWritesIT {
         when(deliveryRouter.dispatch(any())).thenReturn(true);
         ForceClientUninstallService service =
                 new ForceClientUninstallService(new MachineScopeGuard(mock(MachineRepository.class)), interleavingMachines, machineWriter, deliveryRouter,
-                        mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+                        new ApiServiceAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
+                                mock(AuditRecorder.class)));
         ForceClientUninstallRequest request = new ForceClientUninstallRequest();
         request.setMachineIds(List.of(MACHINE_ID));
 
@@ -142,7 +145,7 @@ class MachineFieldLevelWritesIT {
     void updateStatusByMachineId_concurrentDirectoryAndFleetSetAfterTheRead_survives() {
         // setup
         DeviceService service = new DeviceService(interleavingMachines, mock(DeletedMachineCleanup.class),
-                mock(AuditRecorder.class), mock(DeviceSoftwareConnectivitySync.class), machineWriter,
+                mock(ApiAudit.class), mock(DeviceSoftwareConnectivitySync.class), machineWriter,
                 mock(TagRepository.class),
                 mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class),

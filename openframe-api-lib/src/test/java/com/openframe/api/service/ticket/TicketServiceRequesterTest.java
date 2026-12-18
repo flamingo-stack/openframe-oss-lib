@@ -4,6 +4,7 @@ import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.exception.ticket.TicketRequesterRefusedException;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.audit.AuditRecorder;
@@ -85,8 +86,8 @@ class TicketServiceRequesterTest {
     void setUp() {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
-                ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), auditedMethodRunner,
-                auditRecorder, ticketRequesters);
+                ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(),
+                new ApiAudit(auditedMethodRunner, auditRecorder), ticketRequesters);
         ticket = Ticket.builder().id(TICKET_ID).organizationId(CUSTOMER).build();
     }
 

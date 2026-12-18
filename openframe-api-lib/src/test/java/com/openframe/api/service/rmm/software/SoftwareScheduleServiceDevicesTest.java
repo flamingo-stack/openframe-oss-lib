@@ -2,16 +2,16 @@ package com.openframe.api.service.rmm.software;
 
 import com.openframe.api.dto.rmm.software.SoftwareSchedulePackageInput;
 import com.openframe.api.dto.rmm.software.UpdateSoftwareScheduleInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.schedule.ScheduleDeviceChange;
-import com.openframe.audit.AuditRecorder;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceCriteria;
+import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedulePackage;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
@@ -31,12 +31,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_SET;
-import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.packagesearch.PackageManagerType.WINGET;
 import static com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode.CRITERIA;
 import static com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode.SPECIFIC;
@@ -67,11 +64,10 @@ class SoftwareScheduleServiceDevicesTest {
     @Mock private SoftwarePackageSelectionResolver softwarePackageSelectionResolver;
     @Mock private MachineRepository machineRepository;
     @Mock private ScheduleMutationTransaction scheduleTransaction;
-    @Mock private AuditRecorder auditRecorder;
-    @InjectMocks private SoftwareScheduleService service;
+    @Mock private ApiAudit apiAudit;
     @Captor private ArgumentCaptor<SoftwareSchedule> scheduleCaptor;
     @Captor private ArgumentCaptor<List<SoftwareScheduleMachineAssigned>> rowsCaptor;
-    @Captor private ArgumentCaptor<AuditEntry> entryCaptor;
+    @InjectMocks private SoftwareScheduleService service;
 
     @Test
     void setDevices_specificSchedule_reportsTheDevicesAddedAndRemovedAgainstTheAssignedOnes() {
@@ -135,6 +131,25 @@ class SoftwareScheduleServiceDevicesTest {
         verify(assignedRepository).saveAll(rowsCaptor.capture());
         assertThat(rowsCaptor.getValue()).extracting(SoftwareScheduleMachineAssigned::getMachineId)
                 .containsExactly("m2");
+    }
+
+    @Test
+    void addDevices_deviceListSchedule_recordsTheCustomersOfItsDevices() {
+        // review: a device list made by an Admin for customer A's devices must be visible to people scoped to A
+        storedSchedule();
+        devicesManaged("m1", "m2");
+        assigned("m1", "m2");
+        Machine a = managedMachine("m1");
+        a.setOrganizationId("org-a");
+        Machine b = managedMachine("m2");
+        b.setOrganizationId("org-b");
+        when(machineRepository.findByTenantIdAndMachineIdIn(org.mockito.ArgumentMatchers.eq(TENANT_ID), any()))
+                .thenReturn(List.of(a, b));
+
+        service.addDevices(SCHEDULE_ID, List.of("m1", "m2"), ACTOR);
+
+        verify(scheduleRepository).setDeviceListCustomers(TENANT_ID, SCHEDULE_ID, List.of("org-a", "org-b"),
+                ScheduleDeviceSelectionMode.CRITERIA);
     }
 
     @Test
@@ -202,12 +217,8 @@ class SoftwareScheduleServiceDevicesTest {
 
         service.update(updateInput(List.of("m2", "m3")), ACTOR);
 
-        verify(auditRecorder).record(entryCaptor.capture());
-        assertThat(entryCaptor.getValue())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId,
-                        AuditEntry::getDetails)
-                .containsExactly(SOFTWARE_SCHEDULE_DEVICES_SET, SUCCESS, SCHEDULE_ID,
-                        Map.of("added", List.of("m3"), "removed", List.of("m1")));
+        verify(apiAudit).recordSoftwareScheduleDevicesChanged(SCHEDULE_ID,
+                new ScheduleDeviceChange(List.of("m3"), List.of("m1"), false));
         assignedReadBeforeTheReplace();
     }
 
@@ -219,7 +230,8 @@ class SoftwareScheduleServiceDevicesTest {
 
         service.update(updateInput(List.of("m1", "m2")), ACTOR);
 
-        verifyNoInteractions(auditRecorder);
+        verify(apiAudit).recordSoftwareScheduleDevicesChanged(SCHEDULE_ID,
+                new ScheduleDeviceChange(List.of(), List.of(), false));
     }
 
     private SoftwareSchedule storedSchedule() {

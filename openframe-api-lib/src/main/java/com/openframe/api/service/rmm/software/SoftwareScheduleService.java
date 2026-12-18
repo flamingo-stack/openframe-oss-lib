@@ -4,14 +4,14 @@ import com.openframe.api.dto.rmm.software.CreateSoftwareScheduleInput;
 import com.openframe.api.dto.rmm.software.SoftwareSchedulePackageInput;
 import com.openframe.api.dto.rmm.software.SoftwareScheduleResponse;
 import com.openframe.api.dto.rmm.software.UpdateSoftwareScheduleInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.schedule.ScheduleDeviceChange;
 import com.openframe.api.service.rmm.schedule.ScheduleGrid;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -23,7 +23,6 @@ import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedulePackage;
 import com.openframe.data.document.rmm.script.ScriptStatus;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
@@ -40,7 +39,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +47,10 @@ import java.util.function.Supplier;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_ADD;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_SET;
+import static com.openframe.data.document.audit.AuditDetailKey.ADDED;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
+import static com.openframe.data.document.audit.AuditDetailKey.SWITCHED_FROM_CRITERIA;
 import static java.util.stream.Collectors.toSet;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
@@ -70,7 +72,7 @@ public class SoftwareScheduleService {
     private final SoftwarePackageSelectionResolver softwarePackageSelectionResolver;
     private final MachineRepository machineRepository;
     private final ScheduleMutationTransaction scheduleTransaction;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
 
     public SoftwareScheduleResponse create(CreateSoftwareScheduleInput input, String createdBy) {
         String tenantId = tenantIdProvider.getTenantId();
@@ -149,7 +151,8 @@ public class SoftwareScheduleService {
         if (input.getMachineIds() != null) {
             List<String> before = assignedMachineIds(tenantId, saved.getId());
             replaceDevices(tenantId, saved.getId(), input.getMachineIds(), updatedBy);
-            recordDeviceChange(saved.getId(), ScheduleDeviceChange.between(before, input.getMachineIds(), false));
+            ScheduleDeviceChange change = ScheduleDeviceChange.between(before, input.getMachineIds(), false);
+            apiAudit.recordSoftwareScheduleDevicesChanged(saved.getId(), change);
         }
         return toResponse(saved);
     }
@@ -202,10 +205,12 @@ public class SoftwareScheduleService {
     }
 
     @Audited(action = SOFTWARE_SCHEDULE_DEVICES_SET, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()",
-            details = {"added=#result.added()", "removed=#result.removed()",
-                    "switchedFromCriteria=#result.switchedFromCriteria() ? true : null",
-                    "machineIds=#result == null ? #machineIds : null"})
+            storeIf = "!#result.isEmpty()",
+            details = {
+                    @AuditDetail(key = ADDED, value = "#result.added()"),
+                    @AuditDetail(key = REMOVED, value = "#result.removed()"),
+                    @AuditDetail(key = SWITCHED_FROM_CRITERIA, value = "#result.switchedFromCriteria() ? true : null"),
+                    @AuditDetail(key = MACHINE_IDS, value = "#machineIds", onlyWhenNoResult = true)})
     public ScheduleDeviceChange setDevices(String scheduleId, List<String> machineIds, String actor) {
         return withDeviceAssignments(machineIds, () -> replaceAssignedDevices(scheduleId, machineIds, actor));
     }
@@ -223,9 +228,10 @@ public class SoftwareScheduleService {
     }
 
     @Audited(action = SOFTWARE_SCHEDULE_DEVICES_ADD, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()",
-            details = {"machineIds=#result == null ? #machineIds : #result.added()",
-                    "switchedFromCriteria=#result.switchedFromCriteria() ? true : null"})
+            storeIf = "!#result.isEmpty()",
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result.added()"),
+                    @AuditDetail(key = SWITCHED_FROM_CRITERIA, value = "#result.switchedFromCriteria() ? true : null")})
     public ScheduleDeviceChange addDevices(String scheduleId, List<String> machineIds, String actor) {
         if (isEmpty(machineIds)) {
             loadVisibleOrThrow(tenantIdProvider.getTenantId(), scheduleId);
@@ -251,12 +257,14 @@ public class SoftwareScheduleService {
                         .tenantId(tenantId).softwareScheduleId(scheduleId).machineId(machineId).createdBy(actor).build())
                 .toList();
         saveAssignments(rows);
+        stampDeviceCustomers(tenantId, scheduleId);
         List<String> added = rows.stream().map(SoftwareScheduleMachineAssigned::getMachineId).toList();
         return new ScheduleDeviceChange(added, List.of(), switchedFromCriteria);
     }
 
     @Audited(action = SOFTWARE_SCHEDULE_DEVICES_REMOVE, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()", details = "machineIds=#result == null ? #machineIds : #result")
+            storeIf = "!#result.isEmpty()",
+            details = @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result"))
     public List<String> removeDevices(String scheduleId, List<String> machineIds, String actor) {
         String tenantId = tenantIdProvider.getTenantId();
         loadVisibleOrThrow(tenantId, scheduleId);
@@ -266,6 +274,7 @@ public class SoftwareScheduleService {
         Set<String> assigned = new HashSet<>(assignedMachineIds(tenantId, scheduleId));
         List<String> removed = machineIds.stream().distinct().filter(assigned::contains).toList();
         assignedRepository.deleteByTenantIdAndSoftwareScheduleIdAndMachineIdIn(tenantId, scheduleId, machineIds);
+        stampDeviceCustomers(tenantId, scheduleId);
         return removed;
     }
 
@@ -288,16 +297,25 @@ public class SoftwareScheduleService {
         return getMachineIds(scheduleId).size();
     }
 
-    private void recordDeviceChange(String scheduleId, ScheduleDeviceChange change) {
-        if (change.isEmpty()) {
+    /**
+     * A device-list schedule belongs to the customers of its devices: without them it reads as "every device" and a
+     * person limited to some customers would not see a schedule made by an Admin for one of their customers. With no
+     * device left the stored customers stay, so the schedule stays visible to whoever could see it.
+     */
+    private void stampDeviceCustomers(String tenantId, String scheduleId) {
+        Set<String> machineIds = new HashSet<>(assignedMachineIds(tenantId, scheduleId));
+        if (machineIds.isEmpty()) {
             return;
         }
-        auditRecorder.record(AuditEntry.builder()
-                .action(SOFTWARE_SCHEDULE_DEVICES_SET)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(scheduleId)
-                .details(Map.of("added", change.added(), "removed", change.removed()))
-                .build());
+        List<String> customers = machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds).stream()
+                .map(Machine::getOrganizationId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .toList();
+        if (!customers.isEmpty()) {
+            scheduleRepository.setDeviceListCustomers(tenantId, scheduleId, customers, ScheduleDeviceSelectionMode.CRITERIA);
+        }
     }
 
     private List<String> assignedMachineIds(String tenantId, String scheduleId) {
@@ -332,6 +350,7 @@ public class SoftwareScheduleService {
                         .tenantId(tenantId).softwareScheduleId(scheduleId).machineId(machineId).createdBy(actor).build())
                 .toList();
         saveAssignments(rows);
+        stampDeviceCustomers(tenantId, scheduleId);
     }
 
     private void saveAssignments(List<SoftwareScheduleMachineAssigned> rows) {

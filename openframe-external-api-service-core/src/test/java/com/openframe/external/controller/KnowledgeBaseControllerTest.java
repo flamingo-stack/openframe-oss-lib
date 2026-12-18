@@ -10,6 +10,7 @@ import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
+import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService.DownloadUrl;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTagService;
 import com.openframe.core.exception.ErrorCode;
@@ -1316,10 +1317,8 @@ class KnowledgeBaseControllerTest {
         KnowledgeBaseItemAttachment attachment = attachment("att-1", "art-1");
         when(knowledgeBaseReadService.requireAttachment("att-1")).thenReturn(attachment);
         when(knowledgeBaseAttachmentService.generateDownloadUrl(eq("att-1"), any()))
-                .thenAnswer(invocation -> {
-                    invocation.<Supplier<KnowledgeBaseItemAttachment>>getArgument(1).get();
-                    return "https://storage.test/download/att-1";
-                });
+                .thenAnswer(invocation -> new DownloadUrl("https://storage.test/download/att-1",
+                        invocation.<Supplier<KnowledgeBaseItemAttachment>>getArgument(1).get()));
 
         mockMvc.perform(get(BASE + "/attachments/att-1/download-url"))
                 .andExpect(status().isOk())

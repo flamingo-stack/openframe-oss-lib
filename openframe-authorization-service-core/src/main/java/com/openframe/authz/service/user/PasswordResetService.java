@@ -1,7 +1,5 @@
 package com.openframe.authz.service.user;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.auth.MongoAuthorizationService;
 import com.openframe.authz.service.ratelimit.AuthRateLimiter;
@@ -21,7 +19,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 
 import static com.openframe.authz.service.ratelimit.AuthRateLimiter.hash;
 import static com.openframe.authz.util.ResetTokenUtil.generateResetToken;
@@ -50,7 +47,6 @@ public class PasswordResetService {
     private final SSOConfigService ssoConfigService;
     private final AuthRateLimiter rateLimiter;
     private final LoginAttemptLimiter loginAttemptLimiter;
-    private final AuditedMethodRunner auditedMethodRunner;
     private final AuthAudit authAudit;
 
     @Value("${openframe.password-reset.ttlMinutes:30}")
@@ -144,12 +140,7 @@ public class PasswordResetService {
             throw new IllegalArgumentException("User not found for reset token");
         }
 
-        AuditCall auditCall = AuditCall.of(AUTH_PASSWORD_CHANGE, user.getId())
-                .withRepeatedRefusalKey(ip + ":" + user.getId())
-                .withTenantIdOf(_ -> user.getTenantId())
-                .withActorOf(_ -> authAudit.actorOf(user))
-                .withDetailsFromResult(revoked -> revoked == null ? Map.of() : Map.of("revokedSessions", revoked));
-        auditedMethodRunner.run(auditCall, () -> changePassword(user, newPassword, key, email, ip));
+        authAudit.changePassword(user, () -> changePassword(user, newPassword, key, email, ip));
     }
 
     private int changePassword(AuthUser user, String newPassword, String key, String email, String ip) {

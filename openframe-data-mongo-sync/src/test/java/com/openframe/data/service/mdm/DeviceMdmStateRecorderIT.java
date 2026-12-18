@@ -20,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
 
@@ -87,6 +88,20 @@ class DeviceMdmStateRecorderIT extends BaseMongoIntegrationTest {
         assertThat(olderRecorded).isFalse();
         assertThat(replayed).isFalse();
         assertThat(stored().getMdmEnrollment().getState()).isEqualTo(DeviceMdmEnrollmentState.MANAGED);
+    }
+
+    @Test
+    void recordHostMdm_deletedMachine_changesNothing() {
+        // setup
+        mongoTemplate.updateFirst(Query.query(Criteria.where("machineId").is(MACHINE_ID)),
+                new Update().set("status", DeviceStatus.DELETED.name()), Machine.class);
+
+        // execution
+        boolean recorded = recorder.recordHostMdm(TENANT_ID, MACHINE_ID, enrolledAt(NOW));
+
+        // verifications
+        assertThat(recorded).isFalse();
+        assertThat(stored().getMdmEnrollment()).isNull();
     }
 
     @Test
