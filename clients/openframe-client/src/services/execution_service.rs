@@ -67,7 +67,7 @@ impl ExecutionService {
                 0 => 900,
                 t => t.min(u32::MAX as u64) as u32,
             };
-            let privilege = resolve_privilege(req);
+            let mut privilege = resolve_privilege(req);
 
             info!(
                 execution_id = req.execution_id,
@@ -75,15 +75,23 @@ impl ExecutionService {
                 "Executing script"
             );
 
-            let result = execute_script(ScriptParams {
+            let params = |privilege| ScriptParams {
                 code: req.code,
                 shell: req.shell.as_param(),
                 args: req.args,
                 timeout_secs,
                 privilege,
                 env_vars: &req.env_vars,
-            })
-            .await;
+            };
+            let mut result = execute_script(params(privilege)).await;
+            if let Some(fallback) = fallback_privilege(privilege, &result) {
+                info!(
+                    execution_id = req.execution_id,
+                    "winget refused the elevated run for a user-scope package, running the script again as the console user"
+                );
+                privilege = fallback;
+                result = execute_script(params(privilege)).await;
+            }
 
             let failure_reason = failure_reason(&result);
             if let Some(failure) = result.agent_failure {
@@ -176,6 +184,20 @@ fn resolve_privilege(req: &ExecutionRequest<'_>) -> Privilege {
 #[cfg(unix)]
 fn resolve_privilege(req: &ExecutionRequest<'_>) -> Privilege {
     base_privilege(req.privilege)
+}
+
+#[cfg(windows)]
+fn fallback_privilege(
+    privilege: Privilege,
+    result: &crate::executor::ExecResult,
+) -> Option<Privilege> {
+    (privilege == Privilege::ElevatedUser && crate::executor::refused_from_admin_context(result))
+        .then_some(Privilege::User)
+}
+
+#[cfg(unix)]
+fn fallback_privilege(_: Privilege, _: &crate::executor::ExecResult) -> Option<Privilege> {
+    None
 }
 
 #[cfg(all(test, unix))]

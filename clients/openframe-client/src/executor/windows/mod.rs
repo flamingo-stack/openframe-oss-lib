@@ -14,6 +14,12 @@ use crate::executor::{AgentFailure, ExecResult, ScriptParams};
 use crate::platform::directories::get_app_support_directory;
 use crate::platform::powershell::{get_powershell_path, resolve_system32_exe};
 
+const WINGET_ADMIN_CONTEXT_ACTION_PROHIBITED: u32 = 0x8A15_007D;
+
+pub(crate) fn refused_from_admin_context(result: &ExecResult) -> bool {
+    !result.timed_out && result.retcode as u32 == WINGET_ADMIN_CONTEXT_ACTION_PROHIBITED
+}
+
 pub(crate) struct Interpreter {
     pub exe: String,
     pub flags: &'static [&'static str],

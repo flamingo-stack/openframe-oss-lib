@@ -16,6 +16,31 @@ fn req(shell: ScriptShell, code: &str) -> ExecutionRequest<'_> {
     }
 }
 
+fn exited(retcode: u32) -> crate::executor::ExecResult {
+    crate::executor::ExecResult {
+        stdout: String::new(),
+        stderr: String::new(),
+        retcode: retcode as i32,
+        timed_out: false,
+        agent_failure: None,
+    }
+}
+
+#[test]
+fn only_an_elevated_run_refused_by_winget_falls_back_to_the_console_user() {
+    let refused = exited(0x8A15_007D);
+    assert_eq!(
+        fallback_privilege(Privilege::ElevatedUser, &refused),
+        Some(Privilege::User)
+    );
+    assert_eq!(fallback_privilege(Privilege::User, &refused), None);
+    assert_eq!(fallback_privilege(Privilege::Agent, &refused), None);
+    assert_eq!(
+        fallback_privilege(Privilege::ElevatedUser, &exited(0x8A15_0068)),
+        None
+    );
+}
+
 #[tokio::test]
 async fn maps_powershell_execution() {
     let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))

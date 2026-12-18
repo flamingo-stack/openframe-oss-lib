@@ -4,7 +4,9 @@ use tracing::info;
 use super::{
     Probe, ProbeState, QueryError, UpgradeOutcome, PROBE_TIMEOUT_SECS, UPGRADE_TIMEOUT_SECS,
 };
-use crate::executor::{execute_script, ExecResult, Privilege, ScriptParams};
+use crate::executor::{
+    execute_script, refused_from_admin_context, ExecResult, Privilege, ScriptParams,
+};
 use crate::models::PackageRef;
 use crate::services::package_manager::last_line;
 
@@ -40,7 +42,6 @@ const INSTALL_IN_PROGRESS: u32 = 0x8A15_0102;
 const FILE_IN_USE: u32 = 0x8A15_0103;
 const REBOOT_REQUIRED_TO_FINISH: u32 = 0x8A15_0109;
 const REBOOT_REQUIRED_FOR_INSTALL: u32 = 0x8A15_010A;
-const ADMIN_CONTEXT_ACTION_PROHIBITED: u32 = 0x8A15_007D;
 const MSI_INSTALL_ALREADY_RUNNING: u32 = 1618;
 const COULD_NOT_LAUNCH: u32 = 85;
 const MODULE_MISSING: i32 = 3;
@@ -101,10 +102,6 @@ async fn run_upgrade(args: &[String], privilege: Privilege) -> ExecResult {
         env_vars: &[],
     })
     .await
-}
-
-fn refused_from_admin_context(result: &ExecResult) -> bool {
-    !result.timed_out && result.retcode as u32 == ADMIN_CONTEXT_ACTION_PROHIBITED
 }
 
 /// Several rows (scopes, architectures) count as outdated when any row winget can upgrade has an update.
