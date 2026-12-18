@@ -23,7 +23,7 @@ async fn disconnected() -> (TempDir, OsUpdatesReportPublisher) {
     let directories = directories(&dir);
     let config = registered_agent(&directories).await;
     let manager = connection_manager("nats://127.0.0.1:9".into(), &directories, &config);
-    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config);
+    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config, true);
     (dir, publisher)
 }
 
