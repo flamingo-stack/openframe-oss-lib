@@ -92,7 +92,7 @@ public class AgentAudit {
                 .withDetailsOf(issued -> issued instanceof IssuedTicket ticket
                         ? Map.of(REGISTRATION_TICKET_ID.getKey(), ticket.ticketId(), PLATFORM.getKey(), platform)
                         : Map.of(PLATFORM.getKey(), platform))
-                .withRepeatedRefusalKey(clientIp)
+                .withRepeatKey(clientIp)
                 .withActorOf(_ -> AuditActor.system());
         return auditedMethodRunner.run(auditCall, issue::get);
     }

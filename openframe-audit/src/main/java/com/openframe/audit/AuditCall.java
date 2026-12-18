@@ -15,7 +15,8 @@ import java.util.function.Supplier;
  * @param changesOf returns the changed fields, read from the method's result. Use it when the audit cannot read the
  *                  changed record itself before and after the call. When it returns an empty map on success, nothing
  *                  changed, so the event is not stored, unless {@link #storeIfUnchanged()} says to store it.
- * @param repeatedRefusalKey when set, a refusal is stored only once per hour for each key and refusal reason.
+ * @param repeatKey when set, a refused call, or a call answered 429 "too many requests", is stored only once per
+ *                  hour for each key and reason.
  */
 @With
 public record AuditCall(AuditAction action,
@@ -34,7 +35,7 @@ public record AuditCall(AuditAction action,
                         Function<Object, String> organizationIdOf,
                         Function<Object, String> deviceIdOf,
                         Function<Object, AuditActor> actorOf,
-                        String repeatedRefusalKey) {
+                        String repeatKey) {
 
     public static AuditCall of(AuditAction action, String targetId) {
         return of(action, targetId, Map.of());

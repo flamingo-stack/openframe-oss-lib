@@ -290,6 +290,61 @@ class AuditOutcomeResolverTest {
                 .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
+    @Test
+    void ofFailure_handlerAnswers429_isFailureWithTheTooManyRequestsReason() {
+        // setup
+        RuntimeException failure = new RuntimeException("Rate limit of 10 per minute reached for 203.0.113.1");
+        handledAsThrown(failure);
+        when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.TOO_MANY_REQUESTS));
+
+        // execution
+        ActionOutcome outcome = resolver.ofFailure(failure);
+
+        // verifications
+        assertThat(outcome).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "Too many requests"));
+    }
+
+    @Test
+    void isThrottled_handlerAnswers429_isTrue() {
+        // setup
+        RuntimeException failure = new RuntimeException("Too many requests");
+        handledAsThrown(failure);
+        when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.TOO_MANY_REQUESTS));
+
+        // execution
+        boolean throttled = resolver.isThrottled(failure);
+
+        // verifications
+        assertThat(throttled).isTrue();
+    }
+
+    @Test
+    void isThrottled_handlerAnswersAnotherClientError_isFalse() {
+        // setup
+        RuntimeException failure = new RuntimeException("This domain is already in use");
+        handledAsThrown(failure);
+        when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.CONFLICT));
+
+        // execution
+        boolean throttled = resolver.isThrottled(failure);
+
+        // verifications
+        assertThat(throttled).isFalse();
+    }
+
+    @Test
+    void isThrottled_statusUnknown_isFalse() {
+        // setup
+        RuntimeException failure = new RuntimeException("Mongo timed out");
+        noHandlerAnswers(failure);
+
+        // execution
+        boolean throttled = resolver.isThrottled(failure);
+
+        // verifications
+        assertThat(throttled).isFalse();
+    }
+
     @ParameterizedTest
     @MethodSource("exceptionsWithoutAStatus")
     void ofFailure_statusUnknown_isFailureWithTheFixedReason(RuntimeException failure) {

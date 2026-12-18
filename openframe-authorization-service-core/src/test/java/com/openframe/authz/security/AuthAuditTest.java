@@ -733,14 +733,14 @@ class AuthAuditTest {
 
     @Test
     void acceptInvitation_refused_refusalIsCountedPerClientAddressAndInvitation() {
-        assertThat(refusedAccept().repeatedRefusalKey()).isEqualTo("203.0.113.7:inv-1");
+        assertThat(refusedAccept().repeatKey()).isEqualTo("203.0.113.7:inv-1");
     }
 
     @Test
     void restoreUser_refusedRestore_keysByTheAddressAndTheAccount() {
         authAudit.restoreUser(ada(), "google", () -> null);
 
-        assertThat(auditedCall().repeatedRefusalKey()).isEqualTo("203.0.113.7:user-1");
+        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7:user-1");
     }
 
     @Test
@@ -764,7 +764,7 @@ class AuthAuditTest {
 
     @Test
     void registerTenant_refused_repeatsAreCountedPerClientAddress() {
-        assertThat(registration().repeatedRefusalKey()).isEqualTo("203.0.113.7");
+        assertThat(registration().repeatKey()).isEqualTo("203.0.113.7");
     }
 
     @Test
@@ -779,7 +779,7 @@ class AuthAuditTest {
     void changePassword_passwordLoginTurnedOffAfterTheMail_refusalCountedPerClientAddressAndAccount() {
         authAudit.changePassword(ada(), () -> null);
 
-        assertThat(auditedCall().repeatedRefusalKey()).isEqualTo("203.0.113.7:user-1");
+        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7:user-1");
     }
 
     @Test

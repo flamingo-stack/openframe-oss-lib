@@ -30,14 +30,17 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
+import static com.openframe.core.exception.AuthErrorCode.INVITATION_USED;
 import static com.openframe.core.exception.AuthErrorCode.PASSWORD_LOGIN_DISABLED;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_ACCEPT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -241,6 +244,61 @@ class InvitationRegistrationServiceTest {
         service.isNewMemberJoin("inv-1", "b@other.com");
 
         verify(authAudit).checkInvitation(eq(invitation), eq("b@other.com"), any());
+    }
+
+    @Test
+    void registerByInvitation_invitationNotAcceptable_refusesAndAddsNoUser() {
+        // setup
+        auditRunsTheAccept();
+        invitationIsUsed();
+
+        // execution
+        assertThatThrownBy(() -> service.registerByInvitation(request(null)))
+                .isInstanceOf(AuthFlowException.class)
+                .hasMessage("Invitation already used or revoked");
+
+        // verifications
+        verify(userService, never()).registerUserFromInvitation(any(), any(), any(), any(), any(), any());
+        verify(invitationRepository, never()).save(any());
+    }
+
+    @Test
+    void registerByInvitationWithPassword_invitationNotAcceptable_refusesAndAddsNoUser() {
+        // setup
+        auditRunsTheAccept();
+        invitationIsUsed();
+
+        // execution
+        assertThatThrownBy(() -> service.registerByInvitationWithPassword(request(null)))
+                .isInstanceOf(AuthFlowException.class)
+                .hasMessage("Invitation already used or revoked");
+
+        // verifications
+        verify(userService, never()).registerUserFromInvitation(any(), any(), any(), any(), any(), any());
+        verify(invitationRepository, never()).save(any());
+    }
+
+    @Test
+    void requireAcceptable_invitationNotAcceptable_refuses() {
+        // setup
+        doAnswer(call -> {
+            call.<Runnable>getArgument(2).run();
+            return null;
+        }).when(authAudit).checkInvitation(eq(invitation), isNull(), any());
+        invitationIsUsed();
+
+        // execution
+        Throwable refusal = catchThrowable(() -> service.requireAcceptable("inv-1"));
+
+        // verifications
+        assertThat(refusal)
+                .isInstanceOf(AuthFlowException.class)
+                .hasMessage("Invitation already used or revoked");
+    }
+
+    private void invitationIsUsed() {
+        doThrow(new AuthFlowException(INVITATION_USED, "Invitation already used or revoked"))
+                .when(invitationValidator).ensureAcceptable(invitation);
     }
 
     private void auditRunsTheAccept() {

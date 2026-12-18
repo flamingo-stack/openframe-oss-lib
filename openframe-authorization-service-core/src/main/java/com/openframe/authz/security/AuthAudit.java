@@ -207,7 +207,7 @@ public class AuthAudit {
 
     public AuthUser restoreUser(AuthUser user, String via, Supplier<AuthUser> work) {
         AuditCall auditCall = AuditCall.of(USER_RESTORE, user.getId(), Map.of(VIA.getKey(), via))
-                .withRepeatedRefusalKey(ClientIp.current() + ":" + user.getId())
+                .withRepeatKey(ClientIp.current() + ":" + user.getId())
                 .withTenantIdOf(_ -> user.getTenantId())
                 .withActorOf(_ -> actorOf(user));
         return auditedMethodRunner.run(auditCall, work::get);
@@ -252,7 +252,7 @@ public class AuthAudit {
         }
         return AuditCall.of(INVITATION_ACCEPT, invitation.getId(), details)
                 .withTenantIdOf(_ -> invitation.getTenantId())
-                .withRepeatedRefusalKey(ClientIp.current() + ":" + invitation.getId())
+                .withRepeatKey(ClientIp.current() + ":" + invitation.getId())
                 .withActorOf(joined -> joined == null
                         ? unprovenActor(invitation.getEmail())
                         : actorOf((AuthUser) joined));
@@ -326,7 +326,7 @@ public class AuthAudit {
                 .withTargetIdInResult(true)
                 .withTargetIdOf(registered -> ((Registered) registered).tenant().getId())
                 .withTargetNameOf(_ -> request.getTenantName())
-                .withRepeatedRefusalKey(ClientIp.current())
+                .withRepeatKey(ClientIp.current())
                 .withTenantIdOf(registered -> registered == null ? null : ((Registered) registered).tenant().getId())
                 .withActorOf(registered -> registered == null
                         ? unprovenActor(request.getEmail())
@@ -380,7 +380,7 @@ public class AuthAudit {
 
     public void changePassword(AuthUser user, Supplier<Integer> work) {
         AuditCall auditCall = AuditCall.of(AUTH_PASSWORD_CHANGE, user.getId())
-                .withRepeatedRefusalKey(ClientIp.current() + ":" + user.getId())
+                .withRepeatKey(ClientIp.current() + ":" + user.getId())
                 .withTenantIdOf(_ -> user.getTenantId())
                 .withActorOf(_ -> actorOf(user))
                 .withDetailsOf(revoked -> revoked == null

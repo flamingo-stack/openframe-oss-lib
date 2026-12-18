@@ -414,7 +414,7 @@ class AuditedMethodRunnerTest {
         runsTheWork();
         ForbiddenException refusal = refusedByTheResolver();
 
-        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+        assertThatThrownBy(() -> runner.run(repeatsOncePerClient(), () -> {
             throw refusal;
         })).isSameAs(refusal);
 
@@ -428,7 +428,7 @@ class AuditedMethodRunnerTest {
         ForbiddenException refusal = refusedByTheResolver();
         when(recorder.recordAuditedOnce(any(), any(), any())).thenReturn(stored);
 
-        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+        assertThatThrownBy(() -> runner.run(repeatsOncePerClient(), () -> {
             throw refusal;
         })).isSameAs(refusal);
 
@@ -441,7 +441,7 @@ class AuditedMethodRunnerTest {
         AuditReasonException refusal = new AuditReasonException("User is active in another tenant: ann@acme.test");
         when(outcomeResolver.ofFailure(refusal)).thenReturn(new ActionOutcome(AuditOutcome.REFUSED, "CANNOT_JOIN"));
 
-        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+        assertThatThrownBy(() -> runner.run(repeatsOncePerClient(), () -> {
             throw refusal;
         })).isSameAs(refusal);
 
@@ -454,12 +454,31 @@ class AuditedMethodRunnerTest {
         RuntimeException failure = new RuntimeException("Mongo primary unavailable");
         when(outcomeResolver.ofFailure(failure))
                 .thenReturn(new ActionOutcome(AuditOutcome.FAILURE, "RuntimeException"));
+        when(outcomeResolver.isThrottled(failure)).thenReturn(false);
 
-        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+        assertThatThrownBy(() -> runner.run(repeatsOncePerClient(), () -> {
             throw failure;
         })).isSameAs(failure);
 
         assertThat(recordedEntry().getOutcome()).isEqualTo(AuditOutcome.FAILURE);
+    }
+
+    @Test
+    void run_throttledWithAnOnceKey_recordsItOncePerKey() {
+        // setup
+        runsTheWork();
+        RuntimeException throttled = new RuntimeException("Too many requests");
+        when(outcomeResolver.ofFailure(throttled))
+                .thenReturn(new ActionOutcome(AuditOutcome.FAILURE, "Too many requests"));
+        when(outcomeResolver.isThrottled(throttled)).thenReturn(true);
+
+        // execution
+        assertThatThrownBy(() -> runner.run(repeatsOncePerClient(), () -> {
+            throw throttled;
+        })).isSameAs(throttled);
+
+        // verifications
+        verify(recorder).recordAuditedOnce(any(), eq("203.0.113.1:RuntimeException"), any());
     }
 
     @Test
@@ -1483,8 +1502,8 @@ class AuditedMethodRunnerTest {
                 .withCompare(false);
     }
 
-    private static AuditCall refusedOncePerClient() {
-        return taggedTicket().withRepeatedRefusalKey("203.0.113.1");
+    private static AuditCall repeatsOncePerClient() {
+        return taggedTicket().withRepeatKey("203.0.113.1");
     }
 
     private static AuditCall namedByTheCall(AuditCall call) {

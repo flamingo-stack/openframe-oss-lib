@@ -375,8 +375,9 @@ public class AuditedMethodRunner {
 
     private boolean storeFailure(AuditCall auditCall, ActionOutcome failed, Throwable failure, String systemJobKey,
                                  AuditContext context, Supplier<AuditEntry> entry) {
-        boolean repeatedRefusal = failed.outcome() == AuditOutcome.REFUSED && auditCall.repeatedRefusalKey() != null;
-        BooleanSupplier store = repeatedRefusal
+        boolean oncePerKey = auditCall.repeatKey() != null
+                && (failed.outcome() == AuditOutcome.REFUSED || outcomeResolver.isThrottled(failure));
+        BooleanSupplier store = oncePerKey
                 ? () -> recordOnce(auditCall, context, entry, failure)
                 : () -> record(auditCall, context, entry);
         return systemJobKey == null
@@ -389,7 +390,7 @@ public class AuditedMethodRunner {
         try {
             String kind = refusal instanceof HasAuditReason named
                     ? named.auditReason() : ClassUtils.getShortName(refusal.getClass());
-            String key = auditCall.repeatedRefusalKey() + ":" + kind;
+            String key = auditCall.repeatKey() + ":" + kind;
             return recorder.recordAuditedOnce(entry.get(), key, context);
         } catch (RuntimeException e) {
             log.error("Audit event of {} not recorded", auditCall.action().getName(), e);
