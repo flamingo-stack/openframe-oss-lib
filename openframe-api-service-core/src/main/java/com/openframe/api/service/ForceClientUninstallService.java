@@ -31,6 +31,7 @@ import static org.apache.commons.lang3.ObjectUtils.isEmpty;
 @Slf4j
 public class ForceClientUninstallService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final MachineRepository machineRepository;
     private final MachineWriter machineWriter;
     private final DeliveryRouter deliveryRouter;
@@ -39,6 +40,7 @@ public class ForceClientUninstallService {
     public ForceClientUninstallResponse process(ForceClientUninstallRequest request) {
         List<String> machineIds = request.getMachineIds();
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force client uninstall request for machines {}", machineIds);
 

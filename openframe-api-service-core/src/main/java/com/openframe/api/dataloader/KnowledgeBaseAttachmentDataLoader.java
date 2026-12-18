@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
@@ -21,6 +22,6 @@ public class KnowledgeBaseAttachmentDataLoader implements BatchLoader<String, Li
     @Override
     public CompletionStage<List<List<KnowledgeBaseItemAttachment>>> load(List<String> itemIds) {
         log.debug("Batch loading attachments for {} Knowledge Base items", itemIds.size());
-        return CompletableFuture.supplyAsync(() -> knowledgeBaseAttachmentService.getAttachmentsByArticleIds(itemIds));
+        return CompletableFuture.supplyAsync(() -> knowledgeBaseAttachmentService.getAttachmentsByArticleIds(itemIds), SecurityContextExecutors.commonPool());
     }
 }

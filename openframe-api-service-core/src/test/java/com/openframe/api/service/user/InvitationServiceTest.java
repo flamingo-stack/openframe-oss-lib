@@ -1,5 +1,8 @@
 package com.openframe.api.service.user;
 
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.api.dto.shared.MutationError;
@@ -42,6 +45,9 @@ class InvitationServiceTest {
     @Mock private UserService userService;
     @Mock private InvitationProcessor invitationProcessor;
     @Mock private EmailDomainPolicy emailDomainPolicy;
+    @Mock private UserAccessService userAccessService;
+    @Mock private AccessSettingsService accessSettingsService;
+    @Mock private TenantIdProvider tenantIdProvider;
     @Mock private ApiServiceAudit apiServiceAudit;
     @InjectMocks private InvitationService invitationService;
 

@@ -1,5 +1,17 @@
 package com.openframe.api.controller;
 
+import java.util.Set;
+import java.util.Optional;
+import java.util.List;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.Access;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.service.OrganizationService;
 import com.openframe.api.exception.InstallerLinkEmailLimitedException;
 import com.openframe.api.exception.InstallerLinkEmailUnavailableException;
 import com.openframe.api.service.installer.InstallerFilesService;
@@ -19,7 +31,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.prepost.PreAuthorize;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.support.WebDataBinderFactory;
@@ -55,6 +68,8 @@ class InstallCodeControllerTest {
     private InstallerLinkService installerLinkService;
     @Mock
     private InstallerFilesService installerFilesService;
+    @Mock
+    private OrganizationService organizationService;
 
     @InjectMocks
     private InstallCodeController controller;
@@ -268,15 +283,15 @@ class InstallCodeControllerTest {
     }
 
     @Test
-    void controller_callerRule_adminsOnly() {
+    void controller_callerRule_devicesManage() {
         // setup
 
         // execution
-        PreAuthorize rule = InstallCodeController.class.getAnnotation(PreAuthorize.class);
+        RequiresPermission rule = InstallCodeController.class.getAnnotation(RequiresPermission.class);
 
         // verifications
         assertThat(rule).isNotNull();
-        assertThat(rule.value()).isEqualTo("hasAuthority('ADMIN')");
+        assertThat(rule.value()).isEqualTo(Permissions.DEVICES_MANAGE);
     }
 
     private static class AdminPrincipalResolver implements HandlerMethodArgumentResolver {
@@ -291,5 +306,62 @@ class InstallCodeControllerTest {
                                       NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
             return AuthPrincipal.builder().id(USER_ID).build();
         }
+    }
+
+    @Test
+    void personLimitedToA_customerB_notFoundAndNothingRuns() throws Exception {
+        // setup
+        signInScopedTo("org-a");
+        when(organizationService.getOrganizationByOrganizationId("org-b")).thenReturn(Optional.empty());
+
+        // execution
+        // verifications
+        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"organizationId\":\"org-b\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post(REVOKE_ALL_PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"organizationId\":\"org-b\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get(ACTIVE_FILES_PATH).param("organizationId", "org-b"))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(installerLinkService, installerFilesService);
+    }
+
+    @Test
+    void personLimitedToA_customerA_linkCreated() throws Exception {
+        // setup
+        signInScopedTo("org-a");
+        when(organizationService.getOrganizationByOrganizationId("org-a")).thenReturn(Optional.of(new Organization()));
+        when(installerLinkService.create("org-a", null, USER_ID)).thenReturn(new InstallerLink(LINK, false));
+
+        // execution
+        // verifications
+        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"organizationId\":\"org-a\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void callerNotLimited_customerNotLookedUp() throws Exception {
+        // setup
+        when(installerFilesService.countActive(ORGANIZATION_ID)).thenReturn(2L);
+
+        // execution
+        // verifications
+        mockMvc.perform(get(ACTIVE_FILES_PATH).param("organizationId", ORGANIZATION_ID))
+                .andExpect(status().isOk());
+        verifyNoInteractions(organizationService);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void signInScopedTo(String... organizationIds) {
+        AuthPrincipal principal = AuthPrincipal.builder().id(USER_ID).roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationIds)));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
     }
 }

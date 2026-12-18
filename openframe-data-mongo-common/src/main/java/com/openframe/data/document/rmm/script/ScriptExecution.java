@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.script;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.software.SoftwareAction;
@@ -18,6 +19,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "script_executions")
 @CompoundIndex(
         name = "tenant_executionId_machineId_scriptId_unique",
@@ -53,6 +55,12 @@ public class ScriptExecution implements TenantScoped {
 
     @Indexed
     private String machineId;
+
+    /**
+     * The customer the device belonged to when this row was written. Kept when the device later moves, so the history
+     * stays with the customer it ran for (RBAC decision 4). Null on rows written before the stamp until the backfill.
+     */
+    private String organizationId;
 
     private PrivilegeLevel privilegeLevel;
 

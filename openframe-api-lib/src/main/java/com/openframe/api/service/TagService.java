@@ -7,12 +7,15 @@ import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,6 +44,7 @@ public class TagService {
     private final TagAssignmentRepository tagAssignmentRepository;
     private final ApiAudit apiAudit;
     private final KnowledgeBaseItemRepository knowledgeBaseItemRepository;
+    private final MachineRepository machineRepository;
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
 
@@ -95,13 +99,14 @@ public class TagService {
         if (tag == null || tag.getValues() == null || tag.getValues().isEmpty()) {
             return List.of();
         }
+        List<String> values = CallerCustomers.restriction().isEmpty() ? tag.getValues() : valuesOnVisibleDevices(tag);
 
         List<String> allMatches;
         if (search == null || search.isBlank()) {
-            allMatches = tag.getValues();
+            allMatches = values;
         } else {
             String lowerSearch = search.toLowerCase();
-            allMatches = tag.getValues().stream()
+            allMatches = values.stream()
                     .filter(v -> v.toLowerCase().contains(lowerSearch))
                     .toList();
         }
@@ -135,8 +140,8 @@ public class TagService {
 
         List<String> tagIds = tags.stream().map(Tag::getId).toList();
 
-        List<TagAssignment> tagAssignments = tagAssignmentRepository
-                .findByTagIdInAndEntityType(tagIds, TagEntityType.DEVICE);
+        List<TagAssignment> tagAssignments = onVisibleDevices(tagAssignmentRepository
+                .findByTagIdInAndEntityType(tagIds, TagEntityType.DEVICE));
 
         Map<String, Integer> valueCounts = new LinkedHashMap<>();
         for (TagAssignment assignment : tagAssignments) {
@@ -175,8 +180,8 @@ public class TagService {
 
     public List<MachineTag> getMachineTagsByIds(List<String> assignmentIds) {
         log.debug("Getting {} device tag assignments by id", assignmentIds.size());
-        List<TagAssignment> assignments = tagAssignmentRepository
-                .findByIdInAndEntityType(assignmentIds, TagEntityType.DEVICE);
+        List<TagAssignment> assignments = onVisibleDevices(tagAssignmentRepository
+                .findByIdInAndEntityType(assignmentIds, TagEntityType.DEVICE));
         if (assignments.isEmpty()) {
             return List.of();
         }
@@ -232,8 +237,8 @@ public class TagService {
     public List<Tag> getTagsForMachine(String machineId) {
         log.debug("Getting tags for machine: {}", machineId);
 
-        List<TagAssignment> assignments = tagAssignmentRepository
-                .findByEntityIdAndEntityType(machineId, TagEntityType.DEVICE);
+        List<TagAssignment> assignments = onVisibleDevices(tagAssignmentRepository
+                .findByEntityIdAndEntityType(machineId, TagEntityType.DEVICE));
         if (assignments.isEmpty()) {
             return new ArrayList<>();
         }
@@ -328,6 +333,33 @@ public class TagService {
     }
 
     public record DeletedTag(TagEntityType entityType, int removedAssignments) {
+    }
+
+    /**
+     * The device tag assignments a person limited to some customers may see: those of the devices the customer filter
+     * lets them read. Assignments carry no customer of their own; a caller who is not limited gets them all.
+     */
+    private List<TagAssignment> onVisibleDevices(List<TagAssignment> assignments) {
+        if (CallerCustomers.restriction().isEmpty() || assignments.isEmpty()) {
+            return assignments;
+        }
+        Set<String> machineIds = assignments.stream().map(TagAssignment::getEntityId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<String> visible = machineRepository.findByMachineIdIn(machineIds).stream()
+                .map(Machine::getMachineId)
+                .collect(Collectors.toSet());
+        return assignments.stream().filter(assignment -> visible.contains(assignment.getEntityId())).toList();
+    }
+
+    /** The values of a device tag key on the devices a person limited to some customers can see, in stored order. */
+    private List<String> valuesOnVisibleDevices(Tag tag) {
+        Set<String> used = onVisibleDevices(tagAssignmentRepository
+                .findByTagIdInAndEntityType(List.of(tag.getId()), TagEntityType.DEVICE)).stream()
+                .map(TagAssignment::getValues)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .collect(Collectors.toSet());
+        return tag.getValues().stream().filter(used::contains).toList();
     }
 
     private MachineTag buildMachineTag(TagAssignment assignment, Tag tag) {

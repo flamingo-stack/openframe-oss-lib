@@ -8,6 +8,7 @@ import com.openframe.data.document.rmm.software.DeviceSoftware;
 import com.openframe.data.document.rmm.software.FleetSource;
 import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.kafka.model.debezium.DebeziumMessage;
@@ -69,6 +70,7 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
     private final MachineFleetMembership machineFleetMembership;
     private final FleetHostSoftwareCache fleetHostSoftwareCache;
     private final DeviceSoftwareRepository deviceSoftwareRepository;
+    private final MachineRepository machineRepository;
     private final SoftwareProjectionTrigger projectionTrigger;
     @Value("${openframe.fleet.software-cdc.skipped-hosts}")
     private final Set<Long> skippedHosts;
@@ -178,6 +180,10 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         String machineId = host.machineId();
         List<HostSoftwareTitle> titles = fleetHostSoftwareCache.hostSoftware(tenantId, hostId, commit);
         List<DeviceSoftware> existingRows = deviceSoftwareRepository.findByTenantIdAndMachineId(tenantId, machineId);
+        // the inventory follows the device: a row of another customer is rewritten with the current one. Null when the
+        // device has no customer: a new row is written without one, a stored row keeps its own
+        String currentOrganizationId =
+                machineRepository.findCurrentOrganizationIds(tenantId, List.of(machineId)).get(machineId);
         Map<Long, DeviceSoftware> existingByTitle = new HashMap<>();
         for (DeviceSoftware existing : existingRows) {
             existingByTitle.put(existing.getSoftwareTitleId(), existing);
@@ -193,8 +199,9 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
                 continue;
             }
             DeviceSoftware existing = existingByTitle.remove(titleId);
-            DeviceSoftware reported = reportedRow(host, titleId, title);
+            DeviceSoftware reported = reportedRow(host, organizationOf(existing, currentOrganizationId), titleId, title);
             if (existing != null && sameContent(existing, reported)) {
+                restampIfMoved(existing, currentOrganizationId, changed);
                 continue;
             }
             if (existing != null) {
@@ -228,7 +235,8 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         projectionTrigger.cvesChanged(tenantId, affectedCves);
     }
 
-    private static DeviceSoftware reportedRow(FleetHostRef host, Long titleId, HostSoftwareTitle title) {
+    private static DeviceSoftware reportedRow(FleetHostRef host, String organizationId, Long titleId,
+                                              HostSoftwareTitle title) {
         String tenantId = host.tenantId();
         String machineId = host.machineId();
         String reportedName = title.getName();
@@ -253,6 +261,7 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         DeviceSoftware row = new DeviceSoftware();
         row.setTenantId(tenantId);
         row.setMachineId(machineId);
+        row.setOrganizationId(organizationId);
         row.setSoftwareTitleId(titleId);
         row.setName(name);
         row.setSource(source);
@@ -271,6 +280,23 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         row.setVulnerabilities(vulnerabilities);
         row.setMachineConnected(true);
         return row;
+    }
+
+    /** The customer a written row carries: the device's current one, else the one the stored row already has. */
+    private static String organizationOf(DeviceSoftware existing, String currentOrganizationId) {
+        boolean keepStored = currentOrganizationId == null && existing != null;
+        return keepStored ? existing.getOrganizationId() : currentOrganizationId;
+    }
+
+    // same software, other customer: a new stamp only, so no projection of the title or its CVEs is rerun. A device
+    // without a customer never clears a stored one, so a row does not flip between a customer and none
+    private static void restampIfMoved(DeviceSoftware existing, String currentOrganizationId,
+                                       List<DeviceSoftware> changed) {
+        boolean moved = currentOrganizationId != null && !currentOrganizationId.equals(existing.getOrganizationId());
+        if (moved) {
+            existing.setOrganizationId(currentOrganizationId);
+            changed.add(existing);
+        }
     }
 
     private static boolean sameContent(DeviceSoftware existing, DeviceSoftware reported) {

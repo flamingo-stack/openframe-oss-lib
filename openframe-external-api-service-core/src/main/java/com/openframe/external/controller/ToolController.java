@@ -8,6 +8,8 @@ import com.openframe.external.dto.tool.ToolFilterResponse;
 import com.openframe.external.dto.tool.ToolsResponse;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.external.mapper.ToolMapper;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import static org.springframework.http.HttpStatus.*;
 
+@RequiresPermission(Permissions.SETTINGS_VIEW)
 @RestController
 @RequestMapping("/api/v1/tools")
 @RequiredArgsConstructor

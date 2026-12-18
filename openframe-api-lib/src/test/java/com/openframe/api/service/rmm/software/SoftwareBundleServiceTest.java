@@ -29,6 +29,16 @@ import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.rmm.software.SoftwareBundleStatus;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.document.device.Machine;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleRepository;
@@ -50,6 +60,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -89,6 +100,7 @@ class SoftwareBundleServiceTest {
     @Mock private PackageManagerAvailability packageManagerAvailability;
     @Mock private SoftwareInventoryService softwareInventoryService;
     @Mock private PackageCatalogVersions packageCatalogVersions;
+    @Mock private MachineRepository machineRepository;
     @Mock private ApiAudit apiAudit;
     @Mock private BundleSubmit submitted;
     @Mock private AutoUpdateTurnOn turnedOn;
@@ -104,7 +116,7 @@ class SoftwareBundleServiceTest {
         service = new SoftwareBundleService(bundleRepository, onlineDispatchRepository, softwareScheduleService,
                 softwareActionResultRepository, machinePlatformResolver, tenantIdProvider, packageManagerAvailability,
                 new SoftwarePackageSelectionResolver(softwareInventoryService), softwareInventoryService,
-                packageCatalogVersions, apiAudit);
+                packageCatalogVersions, machineRepository, apiAudit);
         ReflectionTestUtils.setField(service, "pendingTtl", Duration.ofHours(1));
         ReflectionTestUtils.setField(service, "scheduleReconnectWindowSeconds", RECONNECT_WINDOW);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -454,6 +466,24 @@ class SoftwareBundleServiceTest {
     }
 
     @Test
+    void submit_nowBundle_actionResultCarriesTheCustomerOfItsDevice() {
+        // setup
+        stubPendingBundleOnOneMac();
+        stubNoSentinelYet();
+        when(machineRepository.findCurrentOrganizationIds(TENANT, List.of("m1"))).thenReturn(Map.of("m1", "org-a"));
+        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
+
+        // execution
+        service.submit(input, USER);
+
+        // verifications
+        verify(softwareActionResultRepository).saveAll(softwareActionResultsCaptor.capture());
+        assertThat(softwareActionResultsCaptor.getValue())
+                .extracting(SoftwareActionResult::getOrganizationIds)
+                .containsExactly(List.of("org-a"));
+    }
+
+    @Test
     void submit_nowPackageWithAVersion_versionKeptAndTheCatalogNotAsked() {
         // setup
         stubPendingBundleOnOneMac();
@@ -699,6 +729,103 @@ class SoftwareBundleServiceTest {
     private void stubNoSentinelYet() {
         when(onlineDispatchRepository.findByTenantIdAndMachineIdAndBundleId(TENANT, "m1", BUNDLE_ID))
                 .thenReturn(Optional.empty());
+    }
+
+    @Test
+    @DisplayName("addDevices: a person limited to A adding B's device (raw id the filter hides) is refused and nothing is saved")
+    void addDevices_limitedCaller_otherCustomersDevice_refused() {
+        signInScopedTo("org-a");
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID))
+                .thenReturn(Optional.of(pending(SoftwareBundleMode.NOW, null, List.of())));
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any())).thenReturn(List.of(machine("m-a", "org-a")));
+
+        assertThatThrownBy(() -> service.addDevices(BUNDLE_ID, List.of("m-a", "m-b"), USER))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("m-b");
+        verify(bundleRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("addDevices: a person limited to A adding A's devices stores them with their customer")
+    void addDevices_limitedCaller_ownDevices_storedWithTheirCustomer() {
+        signInScopedTo("org-a");
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID))
+                .thenReturn(Optional.of(pending(SoftwareBundleMode.NOW, null, List.of())));
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any())).thenReturn(List.of(machine("m-a", "org-a")));
+        when(machineRepository.findCurrentOrganizationIds(TENANT, List.of("m-a"))).thenReturn(Map.of("m-a", "org-a"));
+        when(bundleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.addDevices(BUNDLE_ID, List.of("m-a"), USER);
+
+        verify(bundleRepository).save(softwareBundleCaptor.capture());
+        assertThat(softwareBundleCaptor.getValue().getMachineIds()).containsExactly("m-a");
+        assertThat(softwareBundleCaptor.getValue().getOrganizationIds()).containsExactly("org-a");
+    }
+
+    @Test
+    @DisplayName("addDevices: a caller who is not limited adds any id as before, with no device check")
+    void addDevices_notLimited_unchecked() {
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID))
+                .thenReturn(Optional.of(pending(SoftwareBundleMode.NOW, null, List.of())));
+        when(bundleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.addDevices(BUNDLE_ID, List.of("m-any"), USER);
+
+        verify(machineRepository, never()).findByTenantIdAndMachineIdIn(any(), any(java.util.Collection.class));
+        verify(bundleRepository).save(softwareBundleCaptor.capture());
+        assertThat(softwareBundleCaptor.getValue().getMachineIds()).containsExactly("m-any");
+    }
+
+    @Test
+    @DisplayName("submit: a person limited to A submitting a bundle that names B's device is refused before anything is armed or sent")
+    void submit_limitedCaller_otherCustomersDevice_refusedNothingSent() {
+        signInScopedTo("org-a");
+        SoftwareBundle draft = pending(SoftwareBundleMode.NOW, null, List.of("m-a", "m-b"),
+                SoftwareBundlePackage.builder().packageManager(PackageManagerType.BREW).packageName("x").build());
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any())).thenReturn(List.of(machine("m-a", "org-a")));
+        auditRunsTheSubmit();
+
+        assertThatThrownBy(() -> service.submit(submitInput(brewPkg("slack")), USER))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("m-b");
+        verifyNoInteractions(onlineDispatchRepository, softwareActionResultRepository, softwareScheduleService);
+        verify(bundleRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("turnOnAutoUpdate: a person limited to A turning it on for a bundle that names B's device is refused")
+    void turnOnAutoUpdate_limitedCaller_otherCustomersDevice_refused() {
+        signInScopedTo("org-a");
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID))
+                .thenReturn(Optional.of(pending(SoftwareBundleMode.NOW, null, List.of("m-b"))));
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any())).thenReturn(List.of());
+        auditRunsTheTurnOn();
+        TurnOnSoftwareAutoUpdateInput input = new TurnOnSoftwareAutoUpdateInput();
+        input.setBundleId(BUNDLE_ID);
+        input.setSoftwareId("sw-1");
+
+        assertThatThrownBy(() -> service.turnOnAutoUpdate(input, USER)).isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(softwareInventoryService);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void signInScopedTo(String... organizationIds) {
+        AuthPrincipal principal = AuthPrincipal.builder().id(USER).roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationIds)));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
+    }
+
+    private static Machine machine(String machineId, String organizationId) {
+        Machine machine = new Machine();
+        machine.setMachineId(machineId);
+        machine.setOrganizationId(organizationId);
+        return machine;
     }
 
     private static SoftwareBundle pending(SoftwareBundleMode mode, Instant startAt, List<String> machineIds,

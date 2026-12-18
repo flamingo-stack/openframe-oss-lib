@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -48,6 +49,6 @@ public class OrganizationDataLoader implements BatchLoader<String, Organization>
             return organizationIds.stream()
                     .map(orgId -> orgId == null ? null : orgMap.get(orgId))
                     .collect(Collectors.toList());
-        });
+        }, SecurityContextExecutors.commonPool());
     }
 }

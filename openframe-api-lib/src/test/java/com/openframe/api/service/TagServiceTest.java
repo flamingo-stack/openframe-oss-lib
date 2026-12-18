@@ -1,5 +1,10 @@
 package com.openframe.api.service;
 
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import com.openframe.api.dto.device.DeviceFilterOption;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditExpressions;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
@@ -33,6 +38,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import static com.openframe.api.service.ScopedTestCallers.signInScopedTo;
 import static com.openframe.data.document.audit.AuditAction.TAG_DELETE;
 import static com.openframe.data.document.tag.TagEntityType.DEVICE;
 import static com.openframe.data.document.tag.TagEntityType.KNOWLEDGE_ARTICLE;
@@ -54,6 +60,7 @@ class TagServiceTest {
     @Mock private TagAssignmentRepository tagAssignmentRepository;
     @Mock private ApiAudit apiAudit;
     @Mock private KnowledgeBaseItemRepository knowledgeBaseItemRepository;
+    @Mock private MachineRepository machineRepository;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
     private TagService tagService;
@@ -66,7 +73,8 @@ class TagServiceTest {
 
     @BeforeEach
     void setUp() {
-        tagService = new TagService(tagRepository, tagAssignmentRepository, apiAudit, knowledgeBaseItemRepository);
+        tagService = new TagService(tagRepository, tagAssignmentRepository, apiAudit, knowledgeBaseItemRepository,
+                machineRepository);
     }
 
     @Test
@@ -437,6 +445,65 @@ class TagServiceTest {
 
         // verifications
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void getMachineTagsByIds_personLimitedToA_assignmentOnADeviceOfB_isNotFound() {
+        signInScopedTo("org-a");
+        when(tagAssignmentRepository.findByIdInAndEntityType(List.of("as-b"), DEVICE))
+                .thenReturn(List.of(deviceAssignment("as-b", "m-b", "tag-env", List.of("prod"), FIRST_TAGGED_AT, "alice")));
+        sees();
+
+        assertThat(tagService.getMachineTagsByIds(List.of("as-b"))).isEmpty();
+        assertThat(tagService.getTagsForMachine("m-b")).isEmpty();
+    }
+
+    @Test
+    void getMachineTagsByIds_personLimitedToA_assignmentOnTheirDevice_isFound() {
+        signInScopedTo("org-a");
+        when(tagAssignmentRepository.findByIdInAndEntityType(List.of("as-a"), DEVICE))
+                .thenReturn(List.of(deviceAssignment("as-a", "m-a", "tag-env", List.of("prod"), FIRST_TAGGED_AT, "alice")));
+        when(tagRepository.findAllById(List.of("tag-env"))).thenReturn(List.of(envTag));
+        sees("m-a");
+
+        assertThat(tagService.getMachineTagsByIds(List.of("as-a"))).extracting(MachineTag::getId).containsExactly("as-a");
+    }
+
+    @Test
+    void tagValues_personLimitedToA_onlyTheValuesAndCountsOfTheirDevices() {
+        signInScopedTo("org-a");
+        Tag site = Tag.builder().id("tag-site").key("site").entityType(DEVICE).values(List.of("hq", "branch")).build();
+        when(tagRepository.findByKeyInAndEntityType(List.of("site"), DEVICE)).thenReturn(List.of(site));
+        when(tagRepository.findValuesByKeyAndEntityType("site", DEVICE)).thenReturn(site);
+        when(tagAssignmentRepository.findByTagIdInAndEntityType(List.of("tag-site"), DEVICE)).thenReturn(List.of(
+                deviceAssignment("as-a", "m-a", "tag-site", List.of("hq"), FIRST_TAGGED_AT, "alice"),
+                deviceAssignment("as-b", "m-b", "tag-site", List.of("branch"), FIRST_TAGGED_AT, "bob")));
+        sees("m-a");
+
+        assertThat(tagService.getTagValueOptions("site")).extracting(DeviceFilterOption::getValue).containsExactly("hq");
+        assertThat(tagService.searchTagValues("site", null, null)).containsExactly("hq");
+    }
+
+    @Test
+    void tagValues_callerNotLimited_everyDeviceWithoutADeviceLookup() {
+        Tag site = Tag.builder().id("tag-site").key("site").entityType(DEVICE).values(List.of("hq", "branch")).build();
+        when(tagRepository.findValuesByKeyAndEntityType("site", DEVICE)).thenReturn(site);
+
+        assertThat(tagService.searchTagValues("site", null, null)).containsExactly("hq", "branch");
+        verifyNoInteractions(machineRepository);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void sees(String... machineIds) {
+        when(machineRepository.findByMachineIdIn(any())).thenReturn(java.util.Arrays.stream(machineIds).map(id -> {
+            Machine machine = new Machine();
+            machine.setMachineId(id);
+            return machine;
+        }).toList());
     }
 
     private static TagAssignment deviceAssignment(String id, String machineId, String tagId, List<String> values,

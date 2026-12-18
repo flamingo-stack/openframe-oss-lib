@@ -1,5 +1,6 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.dto.ApiKeyResponse;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
@@ -20,6 +21,7 @@ import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.time.Instant;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,10 +45,19 @@ class ApiKeyControllerAuditTest {
     }
 
     @Test
-    void createApiKey_refused_keepsTheAskedExpiryInTheDetails() {
+    void createApiKey_refused_keepsTheAskedExpiryAndRoleInTheDetails() {
         audited().createApiKey(createRequest(), PRINCIPAL);
 
-        assertThat(capturedCall().detailsOf().apply(null)).containsOnly(entry("expiresAt", EXPIRES_AT));
+        assertThat(capturedCall().detailsOf().apply(null))
+                .containsOnly(entry("expiresAt", EXPIRES_AT), entry("roleId", null));
+    }
+
+    @Test
+    void createApiKey_withItsOwnRole_namesTheRoleInTheDetails() {
+        audited().createApiKey(CreateApiKeyRequest.builder().name("CI pipeline").expiresAt(EXPIRES_AT)
+                .roleId("READ_ONLY").build(), PRINCIPAL);
+
+        assertThat(capturedCall().detailsOf().apply(null)).containsEntry("roleId", "READ_ONLY");
     }
 
     @Test
@@ -72,7 +83,7 @@ class ApiKeyControllerAuditTest {
     }
 
     private ApiKeyController audited() {
-        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(new ApiKeyController(apiKeyService));
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(new ApiKeyController(apiKeyService, mock(ApiKeyAccess.class)));
         proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
         return proxyFactory.getProxy();
     }

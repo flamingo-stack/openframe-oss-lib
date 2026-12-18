@@ -225,6 +225,7 @@ public enum AuditDetailKey {
     RISK_LEVEL("riskLevel"),
     ROLE("role"),
     ROLES("roles"),
+    ROLE_ID("roleId"),
     RULES("rules"),
     RULES_BEFORE("rulesBefore"),
     RULE_CHANGES("ruleChanges"),

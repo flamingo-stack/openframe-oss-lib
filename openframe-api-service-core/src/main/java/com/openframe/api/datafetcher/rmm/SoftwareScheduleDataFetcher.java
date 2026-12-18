@@ -32,6 +32,8 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceCriteria;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -79,12 +81,14 @@ public class SoftwareScheduleDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareScheduleResponse softwareSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SOFTWARE_SCHEDULE);
         return scheduleService.get(scheduleId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<SoftwareScheduleResponse> softwareSchedules() {
         return scheduleService.list();
     }
@@ -101,6 +105,7 @@ public class SoftwareScheduleDataFetcher {
                     @AuditDetail(key = DEADLINE_SECONDS, value = "(#result ?: #input).updateSettings?.deadlineSeconds"),
                     @AuditDetail(key = COUNTDOWN_SECONDS, value = "(#result ?: #input).updateSettings?.countdownSeconds"),
                     @AuditDetail(key = AUTO_UPDATE, value = "(#result ?: #input).autoUpdate?.enabled == true ? true : null")})
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse createSoftwareSchedule(@InputArgument @Valid CreateSoftwareScheduleInput input,
                                                            @AuthenticationPrincipal AuthPrincipal principal) {
         List<String> machineGlobalIds = input.getMachineIds();
@@ -127,6 +132,7 @@ public class SoftwareScheduleDataFetcher {
                             value = "#input.updateSettings?.countdownSeconds", onlyWhenNoResult = true),
                     @AuditDetail(key = AUTO_UPDATE,
                             value = "#input.autoUpdate?.enabled == true ? true : null", onlyWhenNoResult = true)})
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse updateSoftwareSchedule(@InputArgument @Valid UpdateSoftwareScheduleInput input,
                                                            @AuthenticationPrincipal AuthPrincipal principal) {
         String scheduleGlobalId = input.getId();
@@ -141,6 +147,7 @@ public class SoftwareScheduleDataFetcher {
 
     @DgsMutation
     @Audited(action = SOFTWARE_SCHEDULE_DELETE, targetId = "rawId(#id)")
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public String deleteSoftwareSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SOFTWARE_SCHEDULE);
         return scheduleService.delete(scheduleId);
@@ -148,6 +155,7 @@ public class SoftwareScheduleDataFetcher {
 
     @DgsMutation
     @Audited(action = SOFTWARE_SCHEDULE_ARCHIVE, targetId = "rawId(#id)")
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse archiveSoftwareSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SOFTWARE_SCHEDULE);
         return scheduleService.archive(scheduleId);
@@ -155,12 +163,14 @@ public class SoftwareScheduleDataFetcher {
 
     @DgsMutation
     @Audited(action = SOFTWARE_SCHEDULE_UNARCHIVE, targetId = "rawId(#id)")
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse unarchiveSoftwareSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SOFTWARE_SCHEDULE);
         return scheduleService.unarchive(scheduleId);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse setSoftwareScheduleDevices(@InputArgument @NotBlank String scheduleId,
                                                               @InputArgument List<String> machineIds,
                                                               @AuthenticationPrincipal AuthPrincipal principal) {
@@ -172,6 +182,7 @@ public class SoftwareScheduleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse addDevicesToSoftwareSchedule(@InputArgument @NotBlank String scheduleId,
                                                                 @InputArgument List<String> machineIds,
                                                                 @AuthenticationPrincipal AuthPrincipal principal) {
@@ -183,6 +194,7 @@ public class SoftwareScheduleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse removeDevicesFromSoftwareSchedule(@InputArgument @NotBlank String scheduleId,
                                                                      @InputArgument List<String> machineIds,
                                                                      @AuthenticationPrincipal AuthPrincipal principal) {
@@ -195,6 +207,7 @@ public class SoftwareScheduleDataFetcher {
 
     @DgsMutation
     @Audited(action = SOFTWARE_SCHEDULE_CRITERIA_SET, targetId = "rawId(#scheduleId)")
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareScheduleResponse setSoftwareScheduleDeviceCriteria(@InputArgument @NotBlank String scheduleId,
                                                                      @InputArgument @Valid ScheduleDeviceCriteriaInput criteria,
                                                                      @AuthenticationPrincipal AuthPrincipal principal) {

@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.osupdate;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,6 +16,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "device_os_pending_updates")
 @CompoundIndex(
         name = "tenant_machine_identifier",

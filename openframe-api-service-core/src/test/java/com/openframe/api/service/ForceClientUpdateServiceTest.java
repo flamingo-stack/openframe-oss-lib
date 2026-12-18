@@ -27,6 +27,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,7 +50,7 @@ class ForceClientUpdateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientUpdateService(clientConfigurationRepository, machineRepository,
+        service = new ForceClientUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), clientConfigurationRepository, machineRepository,
                 new DeviceCommandSender(deliveryRouter, natsAudit));
         configuration = OpenFrameClientConfiguration.builder().version("1.5.40").build();
         request = new ForceClientUpdateRequest();

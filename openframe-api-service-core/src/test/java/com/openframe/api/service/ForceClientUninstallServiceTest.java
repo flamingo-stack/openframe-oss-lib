@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,7 +57,7 @@ class ForceClientUninstallServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientUninstallService(machineRepository, machineWriter, deliveryRouter, apiServiceAudit);
+        service = new ForceClientUninstallService(new MachineScopeGuard(mock(MachineRepository.class)), machineRepository, machineWriter, deliveryRouter, apiServiceAudit);
         machine = new Machine();
         machine.setMachineId(MACHINE_ID);
         machine.setStatus(DeviceStatus.ONLINE);

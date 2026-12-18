@@ -3,6 +3,8 @@ package com.openframe.api.service;
 import com.openframe.data.document.tool.ConnectionStatus;
 import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.security.access.CallerCustomers;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -11,6 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * A device's tool connections. They carry no customer of their own: the lists are keyed by devices already read
+ * through the customer filter, and a lookup by the connection's own id (the Relay node) or by a device id finds
+ * nothing for a person limited to some customers when the device is not one they can see.
+ */
 @Service
 @Slf4j
 @Transactional(readOnly = true)
@@ -18,10 +25,17 @@ import java.util.stream.Collectors;
 public class ToolConnectionService {
 
     private final ToolConnectionRepository toolConnectionRepository;
+    private final MachineRepository machineRepository;
 
     public Optional<ToolConnection> findById(String id) {
         return toolConnectionRepository.findById(id)
-                .filter(this::isNotDisconnected);
+                .filter(this::isNotDisconnected)
+                .filter(connection -> onVisibleMachine(connection.getMachineId()));
+    }
+
+    /** For a person limited to some customers, whether they can see the device; anyone else sees every device. */
+    private boolean onVisibleMachine(String machineId) {
+        return CallerCustomers.restriction().isEmpty() || machineRepository.existsByMachineId(machineId);
     }
 
     /**
@@ -45,6 +59,9 @@ public class ToolConnectionService {
 
     public List<ToolConnection> getToolConnectionsForMachine(String machineId) {
         log.debug("Getting tool connections for machine: {}", machineId);
+        if (!onVisibleMachine(machineId)) {
+            return List.of();
+        }
         return excludeDisconnected(toolConnectionRepository.findByMachineId(machineId));
     }
 
