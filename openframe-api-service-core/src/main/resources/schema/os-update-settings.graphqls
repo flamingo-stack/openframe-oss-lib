@@ -18,7 +18,8 @@ type OsUpdateSettings {
 }
 
 input OsUpdateSettingsInput {
-    addNewDevicesAutomatically: Boolean!
+    "Null keeps the stored value."
+    addNewDevicesAutomatically: Boolean
     """Refused like the incident settings of a policy. Null keeps the stored ones."""
     incidentDefaults: OsUpdateIncidentSettingsInput
 }

@@ -679,10 +679,10 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
-    void updateOsUpdateSettings_takesTheSettingsInputWithARequiredSwitchAndReturnsTheSettings() {
+    void updateOsUpdateSettings_takesTheSettingsInputWithAnOptionalSwitchAndReturnsTheSettings() {
         // setup
         Map<String, String> expectedArguments = Map.of("input", "OsUpdateSettingsInput!");
-        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!",
+        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean",
                 "incidentDefaults", "OsUpdateIncidentSettingsInput");
 
         // execution
