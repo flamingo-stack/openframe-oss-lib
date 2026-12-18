@@ -11,8 +11,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type ChatPlaybookOption, PLAYBOOK_GROUP_SOURCE, readPlaybookCommand } from '../../../chat-protocol/playbook';
 import { extractRecordLinks } from '../../../chat-protocol/record-link';
 import { useChatRuntime } from '../../../contexts/chat-runtime-context';
+import { RECORD_SEARCH_DEBOUNCE_MS } from '../context-items-search';
 import type { SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
-import { SEARCH_DEBOUNCE_MS, searchPlaybookRecords } from './use-playbook-records';
+import { searchPlaybookRecords } from './use-playbook-records';
 
 export interface RecordCommand {
   command: SlashCommandSummary;
@@ -83,7 +84,8 @@ export function useRecordCommand(
 }
 
 /** What a group's playbook takes next (`device`), from the group's own list; null while unknown or when it takes none.
- *  Asked once per name, after typing rests (the record searches' own wait): each answer is kept for the composer's life. */
+ *  Asked once per name, after typing rests (the record searches' own wait): each answer is kept for the composer's life,
+ *  a failed lookup is not, so the name is asked again. */
 function useMemberTakes(group: string | null, member: string | null): ChatPlaybookOption['takes'] | null {
   const runtime = useChatRuntime();
   const [answers, setAnswers] = useState<ReadonlyMap<string, ChatPlaybookOption['takes'] | null>>(() => new Map());
@@ -100,14 +102,14 @@ function useMemberTakes(group: string | null, member: string | null): ChatPlaybo
         signal: ctrl.signal,
       })
         .then(options => {
-          if (ctrl.signal.aborted) return;
+          if (ctrl.signal.aborted || options === null) return;
           const takes = options.find(option => option.value === member)?.takes ?? null;
           setAnswers(held => new Map(held).set(key, takes));
         })
         .catch((err: unknown) => {
           if ((err as Error)?.name !== 'AbortError') console.warn('[chat] playbook lookup failed:', err);
         });
-    }, SEARCH_DEBOUNCE_MS);
+    }, RECORD_SEARCH_DEBOUNCE_MS);
     return () => {
       clearTimeout(wait);
       ctrl.abort();

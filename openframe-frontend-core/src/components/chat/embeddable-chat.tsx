@@ -41,7 +41,7 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
-import type { PlaybookRequest } from '../../chat-protocol/playbook';
+import { type PlaybookRequest, playbookStartedByChip } from '../../chat-protocol/playbook';
 import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
 import { WHAT_CAN_YOU_DO_MESSAGE } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
@@ -70,7 +70,7 @@ import { useChatAttachments } from './hooks/use-chat-attachments';
 import { useChatDialogManager } from './hooks/use-chat-dialog-manager';
 import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
-import { type EmptyStateIcon, useEmptyStateConfig } from './hooks/use-empty-state-config';
+import { type EmptyStateIcon, type EmptyStateQuickAction, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
 import {
   fetchSlashCommands,
@@ -297,9 +297,9 @@ export interface EmbeddableChatProps {
   historyPageSize?: number;
 
   /**
-   * The icon tint of the quick actions, for a host whose design fixes it. `'currentColor'` draws them in the tag's own text colour, as
-   * the row's "All" glyph is. Default: the colour set on the assistant's identity, else the built-in agent's
-   * (fae pink, mingo cyan). An action's own `iconProps.color` still wins.
+   * The icon tint of the quick actions, for a host whose design fixes it. `'currentColor'` draws them in the tag's own
+   * text colour, as the row's "All" glyph is. Default: the colour set on the assistant's identity, else the built-in
+   * agent's (fae pink, mingo cyan). An action's own `iconProps.color` still wins.
    */
   quickActionAccent?: QuickActionAccent;
 
@@ -340,7 +340,7 @@ export interface EmbeddableChatProps {
    *
    * Host-owned data (it lives in the host's navigation store); the lib only
    * places and styles it, resolving lead glyphs from `contextPicker.entityTypes`.
-   * Shown only alongside an active `contextPicker` (i.e. Mingo mode); an empty
+   * Shown only alongside an active `contextPicker`; an empty
    * `items` array renders nothing. Keep the object identity stable (`useMemo`).
    */
   contextMemory?: {
@@ -373,7 +373,7 @@ export interface EmbeddableChatProps {
    */
   chatMenuExtraItems?: ActionsMenuItem[];
   /**
-   * v2: the host's items about the open chat, in its own ⋯ group before "Archive Chat" (e.g. the memory it loads).
+   * The host's items about the open chat, in its own ⋯ group before "Archive Chat" (e.g. the memory it loads).
    * Shown only while a chat is open and not archived, as the chat's own items are.
    */
   chatMenuItems?: ActionsMenuItem[];
@@ -509,8 +509,9 @@ export interface EmbeddableChatProps {
    */
   onDialogCreated?: (dialogId: string) => void;
   /**
-   * Called as a send from this panel goes out (the composer, a quick-action chip, a clarification card), with the dialog it goes into, or null when it will create one. What a host does around a send
-   * (raise the conversation over the page, follow the chat it creates) is here; the send itself is the engine's.
+   * Called as a send from this panel goes out (the composer, a quick-action chip, a clarification card), with the dialog
+   * it goes into, or null when it will create one. What a host does around a send (raise the conversation over the page,
+   * follow the chat it creates) is here; the send itself is the engine's.
    */
   onMessageSent?: (send: { dialogId: string | null }) => void;
   /**
@@ -557,13 +558,13 @@ const RAIL_ANIM_MS = 320;
 
 /**
  * Presence + width-transition state for the history rail. The rail animates its
- * WIDTH (320 ⇄ 0) + opacity so the chat block grows/shrinks smoothly alongside
+ * WIDTH (`MINGO_V2_RAIL_WIDTH` ⇄ 0) + opacity so the chat block grows/shrinks smoothly alongside
  * it — no hard reflow "jump" when it appears/disappears.
  *
  * - `mounted` — whether to render the rail at all (stays true through the leave
  *   so the collapse can play out before unmount).
  * - `active`: drives the expanded (full width) vs collapsed
- *   (`w-0 opacity-0`) classes. On a fresh mount it flips true on the next frame
+ *   (width 0, `opacity-0`) states. On a fresh mount it flips true on the next frame
  *   so the open transitions from collapsed → expanded (an intro slide).
  */
 function useRailPresence(open: boolean): { mounted: boolean; active: boolean } {
@@ -616,9 +617,10 @@ function RailSlot({ active, className, children }: { active: boolean; className?
         // Border on the OUTER so the rail/chat divider tracks the animating
         // boundary (and fades out with the panel) instead of vanishing early.
         'shrink-0 overflow-hidden border-r border-ods-border transition-[width,opacity] ease-out',
-        active ? 'opacity-100' : 'w-0 opacity-0',
+        active ? 'opacity-100' : 'opacity-0',
         className,
       )}
+      style={{ width: active ? MINGO_V2_RAIL_WIDTH : 0 }}
     >
       <div className="flex h-full min-h-0 flex-col" style={{ width: MINGO_V2_RAIL_WIDTH }}>
         {children}
@@ -633,9 +635,22 @@ function AssistantMark({ agentSlug, icon, px }: { agentSlug?: string; icon: Empt
   return <AgentMark agent={agentSlug ?? 'mingo'} className={px === 24 ? 'h-6 w-6' : 'h-12 w-12'} />;
 }
 
-/** What a chip's send says about the playbook it starts, with what the page answers for it; nothing for a plain quick action. */
-const startedByChip = (chip: { playbook?: string; answers?: Record<string, string> }): PlaybookRequest | undefined =>
-  chip.playbook ? { ref: chip.playbook, start: 'chip', ...(chip.answers ? { inputs: chip.answers } : {}) } : undefined;
+/** The assistant's quick action or card as the welcome draws it: an outline chip, its icon in the chat's accent. */
+function welcomeActionOf(
+  { iconName, iconUrl, iconProps, ...action }: EmptyStateQuickAction,
+  accent: QuickActionAccent | undefined,
+): MingoQuickAction {
+  return {
+    ...action,
+    variant: 'outline',
+    icon: renderQuickActionIcon({
+      name: iconName ?? undefined,
+      url: iconUrl ?? undefined,
+      props: iconProps ?? undefined,
+      accent,
+    }),
+  };
+}
 
 /**
  * Built-in default route for an OpenFrame AI agent's display config — the
@@ -736,7 +751,7 @@ export interface EmbeddableChatHandle {
   /**
    * Opens the composer's context picker, as its `+` does, for a host that draws its
    * own entry ("+ Add context" in the composer's context strip). Nothing without a
-   * `contextPicker`.
+   * `contextPicker`, nor on the hub's chat, which sends no context items.
    */
   openContextPicker: () => void;
   /**
@@ -1001,7 +1016,7 @@ function EmbeddableChatInner({
     currentUsageBreakdown,
     usagePanel,
     displayRef,
-    // ─── Dialog management (Mingo-mode inline history) ───
+    // ─── Dialog management (the chat list) ───
     dialogs,
     activeDialogId,
     activeDialog: hostActiveDialog,
@@ -1205,6 +1220,21 @@ function EmbeddableChatInner({
     return (item: ChatContextItem) => byType.get(item.type);
   }, [contextEntityTypes]);
 
+  // A record attached as a mention: its chip in the draft, the item attached once, its key remembered so deleting the
+  // chip detaches it. The caller decides whether there is room.
+  const attachMention = useCallback(
+    (item: ChatContextItem) => {
+      const key = `${item.type}:${item.id}`;
+      chatInputRef.current?.commitMention(mentionTokenOf(key, mentionMarkerByType), {
+        label: item.label,
+        icon: resolveContextIcon(item),
+      });
+      setContextItems(prev => (prev.some(p => `${p.type}:${p.id}` === key) ? prev : [...prev, item]));
+      mentionKeysRef.current.add(key);
+    },
+    [mentionMarkerByType, resolveContextIcon],
+  );
+
   const toggleContextItem = useCallback(
     (item: ChatContextItem) => {
       const key = `${item.type}:${item.id}`;
@@ -1217,12 +1247,7 @@ function EmbeddableChatInner({
         // chip already lives in the draft). Honour `maxItems` on growth.
         if (contextItems.some(p => `${p.type}:${p.id}` === key)) return;
         if (contextItems.length >= contextMaxItems) return;
-        chatInputRef.current?.commitMention(mentionTokenOf(key, mentionMarkerByType), {
-          label: item.label,
-          icon: resolveContextIcon(item),
-        });
-        setContextItems(prev => [...prev, item]);
-        mentionKeysRef.current.add(key);
+        attachMention(item);
         return;
       }
       setContextItems(prev => {
@@ -1232,25 +1257,25 @@ function EmbeddableChatInner({
         return [...prev, item];
       });
     },
-    [contextMaxItems, contextItems, mentionMarkerByType, resolveContextIcon],
+    [contextMaxItems, contextItems, attachMention],
   );
 
+  // The hub's chat sends no context items (`useSseChatAdapter`), so its composer has no picker to attach them with.
+  const composerContextPicker = runsHubChat ? undefined : contextPicker;
   // A record picked for a command (`/disk-cleanup` …) is attached as an `@` mention is, so the agent gets the record
   // itself and not only its name. The hub's chat and its own records have nothing to attach: the composer writes them.
   const pickCommandRecord = useCallback(
     (cmd: SlashCommandSummary, { item }: PickedRecord): boolean => {
-      if (!item || !contextPicker || contextItems.length >= contextMaxItems) return false;
+      if (!item || !composerContextPicker) return false;
       const key = `${item.type}:${item.id}`;
+      // One already attached takes no room: only a new one can be over the limit.
+      const attached = contextItems.some(p => `${p.type}:${p.id}` === key);
+      if (!attached && contextItems.length >= contextMaxItems) return false;
       chatInputRef.current?.setValue(`/${cmd.id} `);
-      chatInputRef.current?.commitMention(mentionTokenOf(key, mentionMarkerByType), {
-        label: item.label,
-        icon: resolveContextIcon(item),
-      });
-      setContextItems(prev => (prev.some(p => `${p.type}:${p.id}` === key) ? prev : [...prev, item]));
-      mentionKeysRef.current.add(key);
+      attachMention(item);
       return true;
     },
-    [contextPicker, contextItems.length, contextMaxItems, mentionMarkerByType, resolveContextIcon],
+    [composerContextPicker, contextItems, contextMaxItems, attachMention],
   );
   const composerSlashCommands = useMemo(
     () => ({ ...slashCommandsProp, onPickRecord: pickCommandRecord }),
@@ -1553,18 +1578,7 @@ function EmbeddableChatInner({
   const quickActionsLoading = hostStillChoosing || (!hostQuickActions && assistantLoading);
   const quickActions = useMemo<ReadonlyArray<MingoQuickAction>>(() => {
     if (quickActionsLoading) return [];
-    const offered =
-      hostQuickActions ??
-      assistant.quickActions.map(({ iconName, iconUrl, iconProps, ...action }) => ({
-        ...action,
-        variant: 'outline' as const,
-        icon: renderQuickActionIcon({
-          name: iconName ?? undefined,
-          url: iconUrl ?? undefined,
-          props: iconProps ?? undefined,
-          accent: actionAccent,
-        }),
-      }));
+    const offered = hostQuickActions ?? assistant.quickActions.map(action => welcomeActionOf(action, actionAccent));
     return pageQuickActions ? [...pageQuickActions, ...offered] : offered;
   }, [quickActionsLoading, hostQuickActions, assistant.quickActions, actionAccent, pageQuickActions]);
   // What the chat can do, as cards: the assistant's commands. A host that brings its own quick actions brings no cards.
@@ -1572,16 +1586,7 @@ function EmbeddableChatInner({
     () =>
       quickActionsLoading || hostQuickActions
         ? []
-        : assistant.cards.map(({ iconName, iconUrl, iconProps, ...action }) => ({
-            ...action,
-            variant: 'outline' as const,
-            icon: renderQuickActionIcon({
-              name: iconName ?? undefined,
-              url: iconUrl ?? undefined,
-              props: iconProps ?? undefined,
-              accent: actionAccent,
-            }),
-          })),
+        : assistant.cards.map(action => welcomeActionOf(action, actionAccent)),
     [quickActionsLoading, hostQuickActions, assistant.cards, actionAccent],
   );
 
@@ -1705,13 +1710,13 @@ function EmbeddableChatInner({
   useEffect(() => chatListensForAskAiOpens(), []);
 
   const hasMessages = messages.length > 0;
-  // First dialog page in flight and nothing cached yet — we don't yet know if
-  // the user is new or returning, so the Mingo empty state shows a skeleton
-  // rather than flashing the new-user greeting+grid before the list lands.
+  // First dialog page in flight and nothing cached yet: the chat list draws its
+  // loading rows, and an empty list is not skipped to the composer
+  // (`emptyListSkipped`) before the first page has settled.
   const dialogsInitialLoading = isDialogsLoading && dialogs.length === 0;
   // Dialog list failed to load (e.g. backend down) and we have nothing cached.
-  // Distinct from "no chats" so the Mingo empty state can offer a retry instead
-  // of the new-user greeting (which would read as "no chats").
+  // Distinct from "no chats" so the chat list offers a retry instead of reading
+  // as empty.
   const dialogsLoadError = dialogsError && dialogs.length === 0;
   // A conversation is "open" the instant a chat is selected (`isOpeningDialog` /
   // `isViewingArchived` are set synchronously on click) — not only once its
@@ -1801,12 +1806,12 @@ function EmbeddableChatInner({
   const [threadBoundary, setThreadBoundary] = useState<HTMLDivElement | null>(null);
 
   // ── Split (wide) Mingo layout ─────────────────────────────────────────────
-  // The panel measures its own width and, in Mingo mode, promotes the inline
-  // dialog history to a fixed 320px "Current Chats" rail once there's room for
-  // both it and a 400px chat block. Narrower than that (or collapsed, or the
-  // mode / archive page) it stays the stacked single-column layout with the
-  // history inline in the empty state. Fully self-contained — the host opts
-  // into nothing; the switch is width-driven inside this component.
+  // The panel measures its own width and promotes the chat list to a fixed
+  // `MINGO_V2_RAIL_WIDTH` "Current Chats" rail once there's room for both it
+  // and the chat block (`MINGO_V2_SPLIT_WIDTH`). Narrower than that (or
+  // collapsed, or on the archive page) it stays the single-column layout.
+  // Fully self-contained — the host opts into nothing; the switch is
+  // width-driven inside this component.
   //
   // Measured off the panel NODE (state), not a ref read once on mount. In the
   // `drawer` shell the panel body does not exist until the drawer opens, so a
@@ -1936,11 +1941,7 @@ function EmbeddableChatInner({
     !hostOwnsList;
 
   // A conversation with nothing in it yet is a new chat.
-  const headerTitle = archiveOpen
-    ? 'Chat Archive'
-    : hasConversation
-      ? activeDialog?.title || FRESH_CHAT_TITLE
-      : FRESH_CHAT_TITLE;
+  const headerTitle = archiveOpen ? 'Chat Archive' : (hasConversation && activeDialog?.title) || FRESH_CHAT_TITLE;
   const headerOnRestore =
     isViewingArchived && unarchiveDialog && activeDialog ? () => setRestoreTarget(activeDialog) : undefined;
   const headerOnRename =
@@ -2127,11 +2128,11 @@ function EmbeddableChatInner({
       },
       showWhatToAsk: () => whatToAskEntryRef.current(),
       openContextPicker: () => {
-        if (contextPicker) openContextPicker();
+        if (composerContextPicker) openContextPicker();
       },
       focusComposer,
     }),
-    [resetToNewChat, contextMaxItems, contextPicker, openContextPicker, focusComposer],
+    [resetToNewChat, contextMaxItems, composerContextPicker, openContextPicker, focusComposer],
   );
 
   // Inline rename (`renameMode="inline"`) in the header: the
@@ -2276,6 +2277,10 @@ function EmbeddableChatInner({
     />
   );
 
+  // A chip's send, as the chat makes it: its prompt (else its label), with the playbook it starts.
+  const sendChip = (action: MingoQuickAction) =>
+    void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: playbookStartedByChip(action) });
+
   // The thread — or a new chat's welcome — scrolling above the composer.
   const threadArea = (
     <div
@@ -2382,7 +2387,7 @@ function EmbeddableChatInner({
             quickActions={quickActions.map(action => ({
               ...action,
               onClick: () => {
-                void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: startedByChip(action) });
+                sendChip(action);
                 action.onClick?.();
                 focusComposer();
               },
@@ -2392,7 +2397,7 @@ function EmbeddableChatInner({
             cards={cards.map(action => ({
               ...action,
               onClick: () => {
-                void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: startedByChip(action) });
+                sendChip(action);
                 focusComposer();
               },
             }))}
@@ -2405,11 +2410,9 @@ function EmbeddableChatInner({
 
   // The quick actions over a composer that stands alone (split layout, the host's `composerQuickActions`): the new
   // chat's own, in the one row (`MingoQuickActionWall`, which keeps the topic stamp on a page with none).
-  const sendQuickAction = (action: { label: string; prompt?: string; playbook?: string }) => {
-    const prompt = action.prompt ?? action.label;
-    const playbook = startedByChip(action);
-    if (onQuickActionSend) onQuickActionSend(prompt, playbook);
-    else void handleSend(prompt, { takesTray: false, playbook });
+  const sendQuickAction = (action: MingoQuickAction) => {
+    if (onQuickActionSend) onQuickActionSend(action.prompt ?? action.label, playbookStartedByChip(action));
+    else sendChip(action);
     focusComposer();
   };
   const composerQuickActions: MingoQuickAction[] = quickActions.map(action => ({
@@ -2479,7 +2482,7 @@ function EmbeddableChatInner({
       attachmentsCount={stagedAttachments.length}
       onAddFiles={addAttachmentFiles}
       attachmentsDisabled={chatLoading}
-      contextPicker={contextPicker}
+      contextPicker={composerContextPicker}
       selectedContextItems={contextItems}
       onToggleContextItem={toggleContextItem}
       onRemoveContextItem={removeContextItem}

@@ -22,6 +22,12 @@ it('attaches the record a command names, once', () => {
   expect(withCommandRecords('/disk-cleanup record://device/d1', undefined)).toEqual([{ ...item, label: 'd1' }]);
 });
 
+it("puts the command's record before the ones picked, so a host's limit never drops it", () => {
+  const picked = { type: 'TICKET', id: 't1', label: 'T-1' };
+  expect(withCommandRecords(named, [picked])).toEqual([item, picked]);
+  expect(withCommandRecords(named, [picked, item])).toEqual([item, picked]);
+});
+
 it('attaches nothing for a plain message or a record of the hub', () => {
   expect(withCommandRecords('Look at [ACME](record://device/d1)', undefined)).toBeUndefined();
   expect(withCommandRecords('/release-email [1.9](record://product_release/v1.9.0)', undefined)).toBeUndefined();

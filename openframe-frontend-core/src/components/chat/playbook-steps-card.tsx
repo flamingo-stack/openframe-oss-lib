@@ -4,8 +4,8 @@
  * A playbook run's progress (`data-playbook-steps`): its steps in order, each with where it is, and "2 of 5" for the
  * whole. The model reports a step and the server replaces this one part, so the card moves in place.
  *
- * A step that waits for an answer says so; an action that needs an OK asks with its own approval card. A step this chat has no tool for is EXPLAINED,
- * never shown as done, and the card offers the same command in OpenFrame.
+ * A step that waits for an answer says so; an action that needs an OK asks with its own approval card. A step this chat
+ * has no tool for is EXPLAINED, never shown as done, and the card offers the same command in OpenFrame.
  */
 
 import {
@@ -44,10 +44,12 @@ function openLabelOf(openUrl: string): string {
 }
 
 const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
+const isActive = (step: ChatPlaybookStep) => step.state === 'doing' || step.state === 'waiting';
 
-/** The step the run is on: the one working or waiting, else where it was stopped, else the first still to come, else the last. */
+/** The step the run is on: the one working or waiting, else where it was stopped, else the first still to come, else the
+ *  last. */
 function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
-  const active = steps.findIndex(step => step.state === 'doing' || step.state === 'waiting');
+  const active = steps.findIndex(isActive);
   if (active !== -1) return active + 1;
   const stopped = steps.findIndex(step => step.state === 'stopped');
   if (stopped !== -1) return stopped + 1;
@@ -92,7 +94,7 @@ export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
 function PlaybookStepRow({ number, step }: { number: number; step: ChatPlaybookStep }) {
   return (
     <li
-      aria-current={step.state === 'doing' || step.state === 'waiting' ? 'step' : undefined}
+      aria-current={isActive(step) ? 'step' : undefined}
       className="flex min-w-0 items-start gap-[var(--spacing-system-xsf)]"
     >
       <span aria-hidden="true" className="shrink-0 tabular-nums text-ods-text-secondary text-h6">

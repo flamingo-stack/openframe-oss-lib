@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { PLAYBOOK_TOLD_CHIPS_LIMIT } from '../../chat-protocol/playbook';
+import { PLAYBOOK_TOLD_CHIPS_LIMIT, type PlaybookChip } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
@@ -13,7 +13,7 @@ import { MingoSuggestions } from './mingo-suggestions';
 import type { QuickActionAccent } from './quick-action-chip';
 
 /** A quick action of the chat's row. */
-export interface MingoQuickAction {
+export interface MingoQuickAction extends PlaybookChip {
   /** Stable React key. */
   id: string;
   label: string;
@@ -24,8 +24,7 @@ export interface MingoQuickAction {
   /** The full prompt the action asks: in `EmbeddableChat` a click sends it. The
    *  chip `label` is short. Omitted → falls back to `label`. */
   prompt?: string;
-  /** The playbook the chip starts (its address), and the line shown with it in the list of all. */
-  playbook?: string;
+  /** What the action does, in one line: under its name in a suggestion card (its `prompt` when absent). */
   description?: string;
 }
 

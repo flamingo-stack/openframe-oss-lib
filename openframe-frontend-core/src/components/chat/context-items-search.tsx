@@ -16,8 +16,9 @@ import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
 import { ContextErrorBoundary, ContextItemsList } from './context-items-list';
 import type { ChatContextEntityType, ChatContextItem, ChatContextPickerConfig } from './types/context-item.types';
 
-/** Debounce (ms) before the typed query is handed to `renderItems`. */
-const SEARCH_DEBOUNCE_MS = 300;
+/** How long typing rests before a record search is sent: the `@` picker, a form's record field and a group's member
+ *  lookup each wait this, once. */
+export const RECORD_SEARCH_DEBOUNCE_MS = 300;
 
 /** The items list the Suspense fallback draws in a loading scope: no items yet, nothing selectable. */
 const NO_SELECTED_KEYS: Set<string> = new Set();
@@ -42,7 +43,7 @@ export function useItemsSearch(initial = ''): ItemsSearch {
     queryRef.current = query;
   });
   useEffect(() => {
-    const handle = setTimeout(() => setDebounced(query.trim()), SEARCH_DEBOUNCE_MS);
+    const handle = setTimeout(() => setDebounced(query.trim()), RECORD_SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(handle);
   }, [query]);
   const clear = useCallback(() => {
@@ -107,7 +108,7 @@ export function ContextItemsSearch({
           <ContextErrorBoundary
             resetKey={`${type.type}:${search.debounced}`}
             fallback={retry => (
-              <div className="flex items-center justify-between gap-[var(--spacing-system-xsf)] bg-ods-bg px-[var(--spacing-system-mf)] py-[var(--spacing-system-sf)] text-ods-attention-red-error text-h4">
+              <div className="flex items-center justify-between gap-[var(--spacing-system-xsf)] bg-ods-bg px-[var(--spacing-system-mf)] py-[var(--spacing-system-sf)] text-ods-error text-h4">
                 <span>Failed to load</span>
                 <Button
                   variant="link"

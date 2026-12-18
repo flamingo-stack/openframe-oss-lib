@@ -62,6 +62,21 @@ export interface PlaybookRequest {
   inputs?: Record<string, string>;
 }
 
+/** What a chip carries about the playbook it starts. */
+export interface PlaybookChip {
+  /** The playbook the chip starts, by its address (`/disk-cleanup`). Absent on a plain chip. */
+  playbook?: string;
+  /** What the page answers for it, by input name: sent with a tap as the request's `inputs`. */
+  answers?: Record<string, string>;
+}
+
+/** What a chip's send says about the playbook it starts, with what the page answers for it; nothing for a plain chip. */
+export function playbookStartedByChip(chip: PlaybookChip): PlaybookRequest | undefined {
+  return chip.playbook
+    ? { ref: chip.playbook, start: 'chip', ...(chip.answers ? { inputs: chip.answers } : {}) }
+    : undefined;
+}
+
 /** A playbook as a list shows it: the same row for a chip, the `/` menu, `find_playbooks` and the follow-ups. */
 export interface PlaybookSummary {
   /** Its address: `/name`, `/name <record>`. */
@@ -98,6 +113,7 @@ export const PLAYBOOK_RECORD_FIELD = '$record';
 
 /** Where a known answer came from: what was asked with, or what the playbook uses when nothing is given. */
 export const PLAYBOOK_ANSWER_ORIGINS = ['command', 'default'] as const;
+export type PlaybookAnswerOrigin = (typeof PLAYBOOK_ANSWER_ORIGINS)[number];
 
 /** What a form field is answered with: words, one of its choices, or a record. */
 export const PLAYBOOK_FIELD_KINDS = ['text', 'choice', 'record'] as const;
@@ -116,7 +132,7 @@ export interface ChatPlaybookField {
   required: boolean;
   /** Already known, with where it came from ("from the command"). It can still be changed. */
   value?: ChatPlaybookOption;
-  from?: (typeof PLAYBOOK_ANSWER_ORIGINS)[number];
+  from?: PlaybookAnswerOrigin;
 }
 
 /** The form card: everything the command and the page did not fill, asked once. Start sends the same command. */
@@ -134,8 +150,9 @@ export interface ChatPlaybookInputsPart {
 
 /**
  * Where a step is. `waiting`: the assistant asked the person something and goes on with the answer. Who may allow an
- * action is never a step's to say: the approval card of the action itself asks, by the host's own rules. `explained`: this chat has no tool for it, so it was described and not done. `stopped`: the person
- * ended the run before it, which is not a failure.
+ * action is never a step's to say: the approval card of the action itself asks, by the host's own rules. `explained`:
+ * this chat has no tool for it, so it was described and not done. `stopped`: the person ended the run before it, which
+ * is not a failure.
  */
 export const PLAYBOOK_STEP_STATES = ['todo', 'doing', 'waiting', 'done', 'explained', 'stopped', 'failed'] as const;
 export type PlaybookStepState = (typeof PLAYBOOK_STEP_STATES)[number];

@@ -12,7 +12,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import type { PlaybookSummary } from '../../../chat-protocol/playbook';
+import type { PlaybookChip, PlaybookSummary } from '../../../chat-protocol/playbook';
 import { usePageRecord } from '../../../contexts/page-record';
 import { usePageTopic } from '../../../contexts/page-topics-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
@@ -20,30 +20,21 @@ import { nameAnswerRecords, nameCommandRecord } from '../utils/command-record';
 
 /** A structured empty-state quick-action chip — `{ id, label, prompt }` plus an
  *  optional icon (library-glyph name, uploaded URL, or icon props). Mirrors the
- *  hub's `AiAgentQuickActionChip` / the SSR `guideWelcome.quickActions` shape so
- *  the fetched (embed) and prop-injected (host) paths render identically. */
-export interface EmptyStateQuickAction {
+ *  hub's `AiAgentQuickActionChip`, which a hub without playbooks still sends as `quickActions`. */
+export interface EmptyStateQuickAction extends PlaybookChip {
   id: string;
   label: string;
   prompt: string;
   iconName?: string | null;
   iconUrl?: string | null;
   iconProps?: Record<string, unknown> | null;
-  /** The playbook the chip starts, by its address (`/disk-cleanup`). Absent on a chat that has no playbooks yet. */
-  playbook?: string;
   /** The playbook's own line, filled from the page ("This device, 2% free"). */
   description?: string;
-  /** What the page answers for it, by input name: sent with a tap as the request's `inputs`. */
-  answers?: Record<string, string>;
 }
 
 /** A playbook as the host sends it: its chip's icon beside what every list shows of it (`PlaybookSummary`). */
-interface EmptyStatePlaybook extends PlaybookSummary {
-  id: string;
-  iconName?: string | null;
-  iconUrl?: string | null;
-  iconProps?: Record<string, unknown> | null;
-}
+interface EmptyStatePlaybook
+  extends PlaybookSummary, Pick<EmptyStateQuickAction, 'id' | 'iconName' | 'iconUrl' | 'iconProps'> {}
 
 /** An identity icon (agent mode) — library-glyph name, uploaded URL, or icon
  *  props. Resolved via `<EntityIcon>` as the empty-state glyph. */
@@ -53,8 +44,8 @@ export interface EmptyStateIcon {
   props?: Record<string, unknown> | null;
 }
 
-/** Wire shape of `GET /api/docs/empty-state` (and the FLAT agent config from
- *  `GET /api/ai-agents/[slug]`, a superset). */
+/** What the chat reads from `GET /api/docs/empty-state` (and the FLAT agent config from
+ *  `GET /api/ai-agents/[slug]`): the wire's `playbooks` and `cards` are made chips (`chipsOf`). */
 export interface EmptyStateConfig {
   /** The assistant's display name, in the greeting. Null: Mingo's. */
   name: string | null;
@@ -111,13 +102,15 @@ export async function fetchEmptyStateConfig(
       | (Partial<Omit<EmptyStateConfig, 'quickActions' | 'cards'>> & {
           playbooks?: EmptyStatePlaybook[];
           cards?: EmptyStatePlaybook[];
+          /** A hub without playbooks sends its chips as they are drawn. */
+          quickActions?: EmptyStateQuickAction[];
         })
       | null;
     return {
       name: data?.name ?? null,
       icon: data?.icon ?? null,
       greeting: data?.greeting ?? null,
-      quickActions: chipsOf(data?.playbooks ?? []),
+      quickActions: data?.playbooks ? chipsOf(data.playbooks) : (data?.quickActions ?? []),
       cards: chipsOf(data?.cards ?? []),
     };
   } catch (err) {

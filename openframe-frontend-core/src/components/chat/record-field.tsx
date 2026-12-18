@@ -15,13 +15,12 @@ import { Autocomplete, type AutocompleteOption } from '../ui/autocomplete';
 import { LOADING_NOOP } from '../ui/loading-scope';
 import { TruncateText } from '../ui/truncate-text';
 import { ContextErrorBoundary, ContextItemsPresenterContext } from './context-items-list';
-import { ContextItems } from './context-items-search';
+import { ContextItems, RECORD_SEARCH_DEBOUNCE_MS } from './context-items-search';
 import type { RecordItemsOf } from './hub-record-items';
 import { type ItemsPage, presentToField, TakeItemsContext } from './record-field-presenter';
 import { RecordListFailed } from './record-list-failed';
 import { RecordPickerHostContext, useRecordItems } from './record-picker';
 
-const SEARCH_DEBOUNCE_MS = 300;
 /** Records read per search, as the dashboard's own customer and device fields read them. */
 const FIELD_PAGE_SIZE = 50;
 const NONE_SELECTED: Set<string> = new Set();
@@ -51,7 +50,7 @@ export function RecordField({ label, value, many = false, disabled, onChange, ..
   const host = useContext(RecordPickerHostContext);
   const { type, renderItems, pickedOf } = useRecordItems(asked);
   const [typed, setTyped] = useState('');
-  const query = useDebounce(typed.trim(), SEARCH_DEBOUNCE_MS);
+  const query = useDebounce(typed.trim(), RECORD_SEARCH_DEBOUNCE_MS);
   const [answer, setAnswer] = useState<Answer | null>(null);
 
   const take = useCallback(

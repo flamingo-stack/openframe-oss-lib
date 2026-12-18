@@ -17,6 +17,8 @@ export const SLASH_COMMAND_BEST_MATCH_LABEL = 'Best match';
 export interface ArrangedSlashCommand<T> {
   command: T;
   heading: string | null;
+  /** The row whose heading it is listed under (the best match is alone under its own); null for a row of no section. */
+  under: number | null;
 }
 
 /**
@@ -33,11 +35,16 @@ export function arrangeSlashCommands<T extends { id: string; section?: SlashComm
     ? (commands.find(c => c.id.toLowerCase() === query) ?? commands.find(c => c.id.toLowerCase().startsWith(query)))
     : undefined;
   const rest = commands.filter(c => c !== best);
-  const rows: ArrangedSlashCommand<T>[] = best ? [{ command: best, heading: SLASH_COMMAND_BEST_MATCH_LABEL }] : [];
+  const rows: ArrangedSlashCommand<T>[] = best
+    ? [{ command: best, heading: SLASH_COMMAND_BEST_MATCH_LABEL, under: 0 }]
+    : [];
+  let under: number | null = null;
   rest.forEach((command, at) => {
     const section = command.section;
     const opens = section && section.key !== rest[at - 1]?.section?.key;
-    rows.push({ command, heading: opens ? section.label : null });
+    if (opens) under = rows.length;
+    else if (!section) under = null;
+    rows.push({ command, heading: opens ? section.label : null, under });
   });
   return rows;
 }

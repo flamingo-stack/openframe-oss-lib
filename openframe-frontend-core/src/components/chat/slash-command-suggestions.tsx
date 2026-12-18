@@ -50,9 +50,9 @@ interface SlashCommandSuggestionsProps {
  * - **Best match first**: the command whose name is typed (whole, else by its start) leads under "Best match", so
  *   sections never bury what Enter takes; then the sections the server names, in its order, each with its heading and
  *   count. A section with no match is not drawn.
- * - **The lib's menu row** (`ContextMenuActiveRow`, over the `@` picker's row content): icon, title, one line of description, the command to
- *   type at its trailing edge. The typed letters are bold (`MatchHighlight`). Headings are `ContextMenuHeading` and
- *   the footer `KeyHints`.
+ * - **The lib's menu row** (`ContextMenuActiveRow`, over the `@` picker's row content): icon, title, one line of
+ *   description, the command to type at its trailing edge. The typed letters are bold (`MatchHighlight`). Headings are
+ *   `ContextMenuHeading` and the footer `KeyHints`.
  * - **Actions on the highlighted row only** (Recent, Search, Find), so the list scans as a list. They take the place of
  *   the command at the row's trailing edge, beside its two lines, so a row never changes height: a row that grew under
  *   the pointer pushed the next row under it, which then took the highlight, and the list jumped.
@@ -87,17 +87,8 @@ export function SlashCommandSuggestions({
     if (typeof row?.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
   }, [highlightedIdx, rows]);
   if (rows.length === 0) return null;
-  // Each heading's count: the rows from it to the next heading.
-  const counts = rows.map((row, at) => {
-    if (!row.heading) return 0;
-    const next = rows.findIndex((later, after) => after > at && later.heading !== null);
-    return (next < 0 ? rows.length : next) - at;
-  });
-  // Each row's heading: the nearest one at or above it.
-  const headingAt = rows.reduce<number[]>(
-    (at, row, idx) => [...at, row.heading !== null ? idx : (at[idx - 1] ?? 0)],
-    [],
-  );
+  // Each heading's count: the rows listed under it.
+  const counts = rows.map((row, at) => (row.heading ? rows.filter(other => other.under === at).length : 0));
   return (
     <EscapeLayer>
       <div
@@ -113,7 +104,7 @@ export function SlashCommandSuggestions({
         )}
       >
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-[var(--spacing-system-xxs)]">
-          {rows.map(({ command: cmd, heading }, idx) => {
+          {rows.map(({ command: cmd, heading, under }, idx) => {
             const Icon = resolveIcon(cmd.iconName);
             const isHighlighted = idx === highlightedIdx;
             const showActions = isHighlighted && !!onAction && cmd.actions.length > 0;
@@ -130,13 +121,13 @@ export function SlashCommandSuggestions({
                 <ContextMenuActiveRow
                   id={slashRowId(id, idx)}
                   active={isHighlighted}
-                  groupId={`${headingId}-${headingAt[idx]}`}
+                  groupId={under === null ? undefined : `${headingId}-${under}`}
                   icon={<Icon size={16} />}
                   label={<MatchHighlight text={cmd.label ?? cmd.id} query={query} />}
                   description={cmd.description}
                   trailing={
                     <span className="min-w-0 max-w-[40%] shrink truncate text-ods-text-secondary text-code">
-                      <MatchHighlight text={`/${cmd.id}`} query={`/${query}`} />
+                      <MatchHighlight text={`/${cmd.id}`} query={query ? `/${query}` : ''} />
                       {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
                     </span>
                   }

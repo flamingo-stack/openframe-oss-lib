@@ -12,13 +12,10 @@ import { isRecord, unwrapEnvelope } from '../../../chat-protocol/wire-narrow';
 import { type ChatRuntime, useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 
-/** How long typing rests before a record search is sent: every search over typed words waits this long. */
-export const SEARCH_DEBOUNCE_MS = 200;
-
 export interface PlaybookRecordSearch {
   /** The command's name, without its slash. */
   command: string;
-  /** The hub source the record comes from. */
+  /** Where the record comes from: a hub source id, or an OpenFrame record type. */
   source: string;
   /** An input of the playbook that picks a record of its own; absent for the record after the command. */
   input?: string;
@@ -27,33 +24,37 @@ export interface PlaybookRecordSearch {
   signal?: AbortSignal;
 }
 
-async function searchHubRecords(commandsUrl: string, search: PlaybookRecordSearch): Promise<ChatPlaybookOption[]> {
+async function searchHubRecords(
+  commandsUrl: string,
+  search: PlaybookRecordSearch,
+): Promise<ChatPlaybookOption[] | null> {
   const url = new URL(`${commandsUrl.replace(/\/+$/, '')}/records`, window.location.origin);
   url.searchParams.set('name', search.command);
   if (search.input) url.searchParams.set('input', search.input);
   if (search.query) url.searchParams.set('q', search.query);
   const response = await embedAuthedFetch(url.toString(), { signal: search.signal, headers: {} });
-  if (!response.ok) return [];
+  if (!response.ok) return null;
   const body = unwrapEnvelope(await response.json().catch(() => null));
-  return isRecord(body) ? parsePlaybookOptions(body.records) : [];
+  return isRecord(body) ? parsePlaybookOptions(body.records) : null;
 }
 
+/** The records a search finds; null when it failed, so an answer that is kept is never a failure. Only an abort rejects. */
 export async function searchPlaybookRecords(
   runtime: ChatRuntime | null,
   search: PlaybookRecordSearch,
-): Promise<ChatPlaybookOption[]> {
+): Promise<ChatPlaybookOption[] | null> {
   try {
     return runtime ? await searchHubRecords(runtime.endpoints.commandsUrl, search) : [];
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
     console.warn('[chat] playbook record search failed, offering none:', err);
-    return [];
+    return null;
   }
 }
 
 const NO_OPTIONS: ChatPlaybookOption[] = [];
 
-/** The records for one list, for what is typed in its search. */
+/** The records for one list, for what is typed in its search (its caller waits for the typing to rest). */
 export function usePlaybookRecords(search: Omit<PlaybookRecordSearch, 'signal'>): {
   options: ChatPlaybookOption[];
   loading: boolean;
@@ -71,19 +72,14 @@ export function usePlaybookRecords(search: Omit<PlaybookRecordSearch, 'signal'>)
 
   useEffect(() => {
     const ctrl = new AbortController();
-    const handle = setTimeout(() => {
-      run(key, ctrl.signal).then(
-        options => {
-          if (!ctrl.signal.aborted) setAnswered({ key, options });
-        },
-        // Only an abort rejects: the next keystroke's search answers instead.
-        () => {},
-      );
-    }, SEARCH_DEBOUNCE_MS);
-    return () => {
-      clearTimeout(handle);
-      ctrl.abort();
-    };
+    run(key, ctrl.signal).then(
+      options => {
+        if (!ctrl.signal.aborted) setAnswered({ key, options: options ?? NO_OPTIONS });
+      },
+      // Only an abort rejects: the next keystroke's search answers instead.
+      () => {},
+    );
+    return () => ctrl.abort();
   }, [key, run]);
 
   return {

@@ -40,8 +40,9 @@ export function playbookStartOf(
   answers: Answers,
 ): { text: string; request: PlaybookRequest } {
   const command = readPlaybookCommand(data.ref);
-  const picked = answers[PLAYBOOK_RECORD_FIELD]?.[0]?.value;
-  const record = picked ?? command?.typed?.trim();
+  // A form that asks for the record says it: cleared there, the command goes without the one it came with.
+  const asksRecord = data.fields.some(field => field.name === PLAYBOOK_RECORD_FIELD);
+  const record = asksRecord ? answers[PLAYBOOK_RECORD_FIELD]?.[0]?.value : command?.typed?.trim();
   const ref = playbookCommand({ name: command?.name ?? null }, record ? { id: record } : null);
   const inputs: Record<string, string> = {};
   const lines: string[] = [];
@@ -77,6 +78,7 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
   const answerOf = (field: ChatPlaybookField) => answers[field.name] ?? [];
   const missing = data.fields.filter(field => field.required && answerOf(field).length === 0);
   const locked = !onStart;
+  const commandName = readPlaybookCommand(data.ref)?.name ?? '';
 
   const start = (event: FormEvent) => {
     event.preventDefault();
@@ -93,7 +95,7 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
       {data.fields.map(field => (
         <PlaybookField
           key={field.name}
-          command={readPlaybookCommand(data.ref)?.name ?? ''}
+          command={commandName}
           field={field}
           value={answerOf(field)}
           disabled={locked}

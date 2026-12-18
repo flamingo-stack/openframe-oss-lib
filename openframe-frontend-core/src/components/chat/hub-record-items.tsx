@@ -4,17 +4,11 @@ import { useContext, useMemo } from 'react';
 import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { LoadingWhen } from '../ui/loading-scope';
 import { ContextItemsList, ContextItemsPresenterContext } from './context-items-list';
-import { usePlaybookRecords } from './hooks/use-playbook-records';
+import { type PlaybookRecordSearch, usePlaybookRecords } from './hooks/use-playbook-records';
 import type { ContextItemsRenderArgs } from './types/context-item.types';
 
 /** Which records are asked for, and for what. */
-export interface RecordItemsOf {
-  /** The command's name, without its slash. */
-  command: string;
-  /** Where the record comes from: a hub source id, or an OpenFrame record type. */
-  source: string;
-  /** The form's input that picks it; absent for the record after the command. */
-  input?: string;
+export interface RecordItemsOf extends Pick<PlaybookRecordSearch, 'command' | 'source' | 'input'> {
   /** What the server offered with its question: listed before a word is typed. */
   offered?: readonly ChatPlaybookOption[];
 }

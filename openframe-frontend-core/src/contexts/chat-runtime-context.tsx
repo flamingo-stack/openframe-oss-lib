@@ -77,14 +77,14 @@ export interface ChatRuntime {
      *  elsewhere. */
     chatHistoryUrl?: string;
     /**
-     * Conversation-list surface for the SSE/Guide chat — the server-side
+     * Conversation-list surface for the hub's chat (SSE) — the server-side
      * transcript store exposed as a dialog list:
      *   GET  `<url>?status=active|archived&cursor=&limit=&search=` → `{ dialogs, nextCursor }`
      *   PATCH `<url>/<id>` with `{ title }` (rename) or `{ archived }` (archive / restore)
      * Hub: '/api/docs/chat/conversations'. OPTIONAL and NEVER derived: unset =
-     * the Guide adapter has no dialog list and the panel keeps its single-thread
-     * UI. Set it to enable the "Current Chats" rail / archive / rename in Guide
-     * mode (the same UX OpenFrame gets). Selecting a row hydrates
+     * the hub's chat has no dialog list and the panel keeps its single-thread
+     * UI. Set it to enable the "Current Chats" rail / archive / rename on the
+     * hub's chat (the same UX OpenFrame gets). Selecting a row hydrates
      * through `chatHistoryUrl`.
      */
     chatConversationsUrl?: string;
@@ -103,7 +103,7 @@ export interface ChatRuntime {
      *  fall-back chain as `docsSearchUrl`: prop override → runtime → default. */
     docsResolveLinkUrl?: string;
     /** GET per-platform empty-state config (admin-edited in
-     *  `/admin/chat-config`): `{ name, icon, greeting, quickActions }`.
+     *  `/admin/chat-config`): `{ name, icon, greeting, playbooks, cards }` (a hub without playbooks: `quickActions`).
      *  Hub: '/api/docs/empty-state' (an embedder: its proxied path). Read by `<EmbeddableChat>`; unset, it keeps its
      *  own words and shows no quick actions. */
     emptyStateUrl?: string;

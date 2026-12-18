@@ -82,8 +82,12 @@ describe('the chips', () => {
     expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toMatchObject([
       { id: 'p', label: 'Disk cleanup', playbook: '/disk-cleanup', description: 'This device' },
     ]);
-    answers({ quickActions: [{ id: 'q', label: 'Quick', prompt: 'Quick?' }] });
+    const quick = { id: 'q', label: 'Quick', prompt: 'Quick?' };
+    answers({ playbooks: [], quickActions: [quick] });
     expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toEqual([]);
+    // A hub without playbooks yet still sends its chips as they are drawn.
+    answers({ quickActions: [quick] });
+    expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toEqual([quick]);
   });
 
   it("call the page's record by the name the page gave, which is never sent", async () => {

@@ -34,6 +34,17 @@ describe('arrangeSlashCommands', () => {
     expect(arrangeSlashCommands(rows, 'zzz')[0].heading).toBe('Playbooks');
   });
 
+  it('lists a row of no section under no heading, and the best match alone under its own', () => {
+    const plain = [{ id: 'disk' }, { id: 'dist' }, { id: 'devices', section: PLAYBOOKS }, { id: 'diff' }];
+    expect(arrangeSlashCommands(plain, 'di').map(r => [r.command.id, r.heading, r.under])).toEqual([
+      ['disk', 'Best match', 0],
+      ['dist', null, null],
+      ['devices', 'Playbooks', 2],
+      ['diff', null, null],
+    ]);
+    expect(arrangeSlashCommands(rows, '').map(r => r.under)).toEqual([0, 1, 2, 2]);
+  });
+
   it('draws any section the server names, by its own heading', () => {
     const custom = [{ id: 'a', section: { key: 'mine', label: 'My shortcuts' } }, { id: 'b' }];
     expect(arrangeSlashCommands(custom, '').map(r => r.heading)).toEqual(['My shortcuts', null]);

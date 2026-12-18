@@ -4,8 +4,11 @@ import type { SlashCommandSummary } from '../../types/component.types';
 
 const search = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 vi.mock('../use-playbook-records', () => ({
-  SEARCH_DEBOUNCE_MS: 0,
   searchPlaybookRecords: (...args: unknown[]) => search(...args),
+}));
+vi.mock('../../context-items-search', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  RECORD_SEARCH_DEBOUNCE_MS: 0,
 }));
 
 import { useRecordCommand } from '../use-record-command';
@@ -57,5 +60,17 @@ describe('useRecordCommand on a group', () => {
     rerender({ text: '/devices disk-scan ' });
     expect(search).toHaveBeenCalledTimes(1);
     expect(result.current.open?.command.recordSource).toBe('device');
+  });
+
+  it('asks again for a name whose lookup failed', async () => {
+    search.mockResolvedValueOnce(null);
+    const { result, rerender } = renderHook(({ text }) => useRecordCommand(text, slashCommands), {
+      initialProps: { text: '/devices disk-scan ' },
+    });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    expect(result.current.open).toBeNull();
+    rerender({ text: '/devices disk-sca' });
+    rerender({ text: '/devices disk-scan ' });
+    await waitFor(() => expect(result.current.open?.command.recordSource).toBe('device'));
   });
 });

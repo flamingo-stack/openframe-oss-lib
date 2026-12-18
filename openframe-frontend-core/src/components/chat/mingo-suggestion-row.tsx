@@ -13,7 +13,6 @@ export interface MingoSuggestionRowProps {
   plain?: boolean;
 }
 
-/** One suggestion under a new chat's greeting: the action's name and, under it, what it does. */
 // CSS needs spaces around `+` and `-` in `calc()`: without them the whole height is dropped.
 /** Its two lines (the name and what it does), drawn as tall loading as loaded. */
 const SUGGESTION_TEXT_HEIGHT = 'var(--font-line-space-h4-body) + var(--font-line-space-h6-caption)';
@@ -21,6 +20,7 @@ const SUGGESTION_TEXT_HEIGHT = 'var(--font-line-space-h4-body) + var(--font-line
  *  A box that holds a number of rows (the marquee) is sized from it. */
 export const MINGO_SUGGESTION_ROW_HEIGHT = `(2 * var(--spacing-system-s) + ${SUGGESTION_TEXT_HEIGHT})`;
 
+/** One suggestion under a new chat's greeting: the action's name and, under it, what it does. */
 export function MingoSuggestionRow({ action, loading: loadingProp = false, plain = false }: MingoSuggestionRowProps) {
   const loading = useLoadingScope() || loadingProp;
   const id = useId();

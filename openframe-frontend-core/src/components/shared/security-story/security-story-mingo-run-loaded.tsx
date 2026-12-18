@@ -32,16 +32,16 @@ export function LoadedMingoRunBody({
   mcp?: SecurityStoryMingoMcp;
 }) {
   const [showMcp, setShowMcp] = useState(false);
-  const command = readPlaybookCommand(script.command);
+  const command = readPlaybookCommand(script.command.trim());
   const record = command?.typed?.trim() ?? '';
   // Mingo's name is its identity's, read from the server like its avatar; until it is read, its line's skeleton.
   const mingoName = useAgentIdentityName(MINGO);
   return (
     <>
       {/*
-        The header: Mingo and the command word on the first line, the record after it (the story's slug) on ONE small line under it (cut with
-        an ellipsis, whole in its tooltip), so the header is one height on every story. The avatar and the MCP toggle
-        sit on the first line.
+        The header: Mingo and the command word on the first line, the record after it (the story's slug) on ONE small
+        line under it (cut with an ellipsis, whole in its tooltip), so the header is one height on every story. The
+        avatar and the MCP toggle sit on the first line.
       */}
       <div className={HEADER_CLASS}>
         <span className={FIRST_LINE_CLASS}>

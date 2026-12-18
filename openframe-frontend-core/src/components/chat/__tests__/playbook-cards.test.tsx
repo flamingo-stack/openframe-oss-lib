@@ -69,6 +69,12 @@ describe('PlaybookInputsCard', () => {
     expect(playbookStartOf({ ...data, fields: [note] }, { note: [] }).request).toEqual({ ref: '/x', start: 'chip' });
   });
 
+  it("sends no record once the form's record was cleared", () => {
+    const record = { ...FORM.fields[0], required: false };
+    const data = { ...FORM, ref: '/release-email v1.9.0', fields: [record] };
+    expect(playbookStartOf(data, { $record: [] }).request).toEqual({ ref: '/release-email', start: 'command' });
+  });
+
   it('keeps the record typed after the command, and joins several picks', () => {
     expect(
       playbookStartOf(
