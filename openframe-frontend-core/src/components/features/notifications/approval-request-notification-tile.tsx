@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useToast } from '../../../hooks/use-toast';
 import { cn } from '../../../utils/cn';
 import { errorMessage } from '../../../utils/common';
@@ -14,7 +14,7 @@ import {
 import { ExpandChevron } from '../../chat/expand-chevron';
 import { useCollapsible } from '../../chat/hooks/use-collapsible';
 import { PolicyEscalationAlert, isPolicyEscalated } from '../../chat/policy-review';
-import type { ChatApprovalOptions, ChatApprovalStatus } from '../../chat/types';
+import type { ApprovalBatchData, ChatApprovalOptions, ChatApprovalStatus } from '../../chat/types';
 import { AlertCircleIcon } from '../../icons-v2-generated';
 import { InteractiveSkeleton, TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
@@ -301,6 +301,71 @@ export function ApprovalRequestRowSkeleton({ className }: { className?: string }
   );
 }
 
+/**
+ * A pending approval's Approve and Reject on the tile, then what follows them on their row (`trailing`), under the name
+ * a Mingo wipe asks for: as in the chat's card, Approve stays off until one of the PC's names is typed.
+ */
+function ApprovalTileDecision({
+  toolCalls,
+  typedName,
+  onTypedNameChange,
+  processing,
+  escalated,
+  buttonClassName,
+  approvePressed,
+  onApprove,
+  onReject,
+  trailing,
+}: {
+  toolCalls: ApprovalBatchData['toolCalls'];
+  typedName: string;
+  onTypedNameChange: (value: string) => void;
+  processing: boolean;
+  escalated: boolean;
+  buttonClassName: string;
+  approvePressed: boolean;
+  /** `options` only when the approval asks for a name: a plain approval stays the one-argument call it was. */
+  onApprove: (options?: ChatApprovalOptions) => void;
+  onReject: () => void;
+  trailing: ReactNode;
+}) {
+  const confirmationNames = confirmationNamesOf(toolCalls);
+  return (
+    <>
+      {confirmationNames.length > 0 && (
+        <ApprovalConfirmationField
+          names={confirmationNames}
+          value={typedName}
+          onChange={onTypedNameChange}
+          disabled={processing}
+        />
+      )}
+      <div className="flex w-full items-center gap-[var(--spacing-system-xs)]">
+        <Button
+          variant={escalated ? 'warning' : 'accent'}
+          size="small"
+          onClick={() =>
+            onApprove(confirmationNames.length > 0 ? confirmationOption(typedName, confirmationNames) : undefined)
+          }
+          disabled={processing || !isNameConfirmed(typedName, confirmationNames)}
+          data-pressed={approvePressed || undefined}
+          className={cn(
+            'transition-[filter,transform] duration-200 motion-reduce:transition-none',
+            buttonClassName,
+            approvePressed && 'scale-[0.98] brightness-75',
+          )}
+        >
+          Approve
+        </Button>
+        <Button variant="outline" size="small" onClick={onReject} disabled={processing} className={buttonClassName}>
+          Reject
+        </Button>
+        {trailing}
+      </div>
+    </>
+  );
+}
+
 type ApprovalTileProps = Omit<LoadedApprovalRequestNotificationTileProps, 'presentation'> & {
   presentation: 'card' | 'lockscreen';
 };
@@ -354,13 +419,27 @@ function ApprovalRequestTile({
   const escalated = escalatedCalls.length > 0;
   const commandWord = batchData.toolCalls.length > 1 ? 'commands' : 'command';
   const toggleLabel = `${expanded ? 'Hide' : 'Show'} ${commandWord} section`;
-  // A Mingo wipe is approved only with the PC's name typed, as in the chat's card.
-  const confirmationNames = confirmationNamesOf(batchData.toolCalls);
-  const approve = () =>
-    resolve(
-      'approved',
-      confirmationNames.length > 0 ? id => onApprove(id, confirmationOption(typedName, confirmationNames)) : onApprove,
-    );
+  const sectionToggle = !lockscreen && (
+    <span className="ml-auto flex shrink-0 items-center gap-[var(--spacing-system-xs)]">
+      {escalated && !expanded && (
+        // Decorative: the band above says it in words. Open, each command row draws its own.
+        <AlertCircleIcon className="size-4 text-ods-warning" aria-hidden data-escalation-mark />
+      )}
+      <Button
+        variant="outline"
+        size="small"
+        onClick={() => {
+          setExpanded(prev => !prev);
+          setPinned(true);
+        }}
+        aria-expanded={expanded}
+        aria-label={toggleLabel}
+        className={APPROVAL_TOGGLE_BUTTON_CLASS}
+      >
+        <ExpandChevron expanded={expanded} />
+      </Button>
+    </span>
+  );
 
   return (
     <NotificationTile
@@ -385,75 +464,34 @@ function ApprovalRequestTile({
                 className="-mx-[var(--spacing-system-s)] w-auto border-y border-ods-border"
               />
             ))}
-          {status === 'pending' && confirmationNames.length > 0 && (
-            <ApprovalConfirmationField
-              names={confirmationNames}
-              value={typedName}
-              onChange={value => {
+          {status === 'pending' ? (
+            <ApprovalTileDecision
+              toolCalls={batchData.toolCalls}
+              typedName={typedName}
+              onTypedNameChange={value => {
                 setTypedName(value);
                 // Typing holds a live pop-up open, as opening its commands does.
                 setPinned(true);
               }}
-              disabled={processing}
+              processing={processing}
+              escalated={escalated}
+              buttonClassName={lockscreen ? LOCKSCREEN_APPROVAL_BUTTON_CLASS : APPROVAL_BUTTON_CLASS}
+              approvePressed={approvePressed}
+              onApprove={options => resolve('approved', options ? id => onApprove(id, options) : onApprove)}
+              onReject={() => resolve('rejected', onReject)}
+              trailing={sectionToggle}
             />
-          )}
-          <div className="flex w-full items-center gap-[var(--spacing-system-xs)]">
-            {status === 'pending' ? (
-              <>
-                <Button
-                  variant={escalated ? 'warning' : 'accent'}
-                  size="small"
-                  onClick={approve}
-                  disabled={processing || !isNameConfirmed(typedName, confirmationNames)}
-                  data-pressed={approvePressed || undefined}
-                  className={cn(
-                    'transition-[filter,transform] duration-200 motion-reduce:transition-none',
-                    lockscreen ? LOCKSCREEN_APPROVAL_BUTTON_CLASS : APPROVAL_BUTTON_CLASS,
-                    approvePressed && 'scale-[0.98] brightness-75',
-                  )}
-                >
-                  Approve
-                </Button>
-                <Button
-                  variant="outline"
-                  size="small"
-                  onClick={() => resolve('rejected', onReject)}
-                  disabled={processing}
-                  className={lockscreen ? LOCKSCREEN_APPROVAL_BUTTON_CLASS : APPROVAL_BUTTON_CLASS}
-                >
-                  Reject
-                </Button>
-              </>
-            ) : (
+          ) : (
+            <div className="flex w-full items-center gap-[var(--spacing-system-xs)]">
               <span className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
                 <ApprovalStatusTag status={status} />
                 {approval.resolvedByName ? (
                   <span className="truncate text-ods-text-secondary text-h6">by {approval.resolvedByName}</span>
                 ) : null}
               </span>
-            )}
-            {!lockscreen && (
-              <span className="ml-auto flex shrink-0 items-center gap-[var(--spacing-system-xs)]">
-                {escalated && !expanded && (
-                  // Decorative: the band above says it in words. Open, each command row draws its own.
-                  <AlertCircleIcon className="size-4 text-ods-warning" aria-hidden data-escalation-mark />
-                )}
-                <Button
-                  variant="outline"
-                  size="small"
-                  onClick={() => {
-                    setExpanded(prev => !prev);
-                    setPinned(true);
-                  }}
-                  aria-expanded={expanded}
-                  aria-label={toggleLabel}
-                  className={APPROVAL_TOGGLE_BUTTON_CLASS}
-                >
-                  <ExpandChevron expanded={expanded} />
-                </Button>
-              </span>
-            )}
-          </div>
+              {sectionToggle}
+            </div>
+          )}
         </>
       }
     >
