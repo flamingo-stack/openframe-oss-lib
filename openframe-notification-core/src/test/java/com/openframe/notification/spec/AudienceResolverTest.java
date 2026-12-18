@@ -136,6 +136,41 @@ class AudienceResolverTest {
         assertThat(resolver.resolve(Audience.allActiveAdmins()).getUsers()).containsExactlyInAnyOrder("admin-1", "admin-a");
     }
 
+    @Test
+    @DisplayName("A broadcast about customer A reaches A's technician and every-customer people, not B's technician")
+    void customerBroadcast_reachesPeopleWhoseScopeHoldsThatCustomer() {
+        User everyCustomer = user("admin-1");
+        User techA = limitedTo("tech-a", "org-a");
+        User techB = limitedTo("tech-b", "org-b");
+        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, techA, techB));
+
+        assertThat(resolver.resolve(Audience.allActiveAdmins().forCustomer("org-a")).getUsers())
+                .containsExactlyInAnyOrder("admin-1", "tech-a");
+        assertThat(resolver.resolve(Audience.allActiveAdmins().forCustomers(List.of("org-a", "org-b")).except("admin-1"))
+                .getUsers()).containsExactlyInAnyOrder("tech-a", "tech-b");
+        // no customer found: only people with every customer
+        assertThat(resolver.resolve(Audience.allActiveAdmins().forCustomer(null)).getUsers()).containsExactly("admin-1");
+    }
+
+    @Test
+    @DisplayName("A broadcast that ignores customers reaches every active admin, limited or not")
+    void customerFreeBroadcast_reachesEveryone() {
+        User everyCustomer = user("admin-1");
+        User techA = limitedTo("tech-a", "org-a");
+        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, techA));
+
+        assertThat(resolver.resolve(Audience.allActiveAdminsWhateverTheirCustomers()).getUsers())
+                .containsExactlyInAnyOrder("admin-1", "tech-a");
+    }
+
+    private static User limitedTo(String id, String... organizationIds) {
+        User user = user(id);
+        when(user.getAccess()).thenReturn(AccessAssignment.builder().roleId("TECHNICIAN")
+                .scope(ScopeAssignment.builder().type(ScopeType.ORGANIZATIONS).organizationIds(List.of(organizationIds)).build())
+                .build());
+        return user;
+    }
+
     private void stubActiveAdmins(String... ids) {
         List<User> admins = java.util.Arrays.stream(ids).map(AudienceResolverTest::user).toList();
         when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(admins);
