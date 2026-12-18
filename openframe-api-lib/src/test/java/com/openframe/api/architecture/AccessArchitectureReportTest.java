@@ -50,4 +50,9 @@ class AccessArchitectureReportTest {
         AccessArchitectureRules.ONLY_CATALOGUE_AUTHORITIES.check(classes);
         AccessArchitectureRules.NO_PERMISSION_LITERALS_IN_EXPRESSIONS.check(classes);
     }
+
+    @Test
+    void rawMongoPathsNeedANamedExemption() {
+        AccessArchitectureRules.RAW_MONGO_NEEDS_A_NAMED_EXEMPTION.check(classes);
+    }
 }

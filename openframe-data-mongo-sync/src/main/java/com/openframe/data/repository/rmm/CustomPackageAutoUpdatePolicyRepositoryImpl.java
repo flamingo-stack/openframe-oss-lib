@@ -1,5 +1,6 @@
 package com.openframe.data.repository.rmm;
 
+import com.openframe.data.mongo.CustomerScopeBypass;
 import com.openframe.data.document.rmm.software.PackageAutoUpdatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.mongodb.core.BulkOperations;
@@ -15,6 +16,7 @@ import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
+@CustomerScopeBypass("per-device auto-update policies written for devices the caller already passed the device checks for; the collection carries no customer")
 public class CustomPackageAutoUpdatePolicyRepositoryImpl implements CustomPackageAutoUpdatePolicyRepository {
 
     private final MongoTemplate mongoTemplate;
