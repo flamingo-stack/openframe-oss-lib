@@ -13,6 +13,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
@@ -67,6 +68,7 @@ class OsUpdateDataFetcherTest {
     @Mock private DgsDataFetchingEnvironment dfe;
     @Mock private DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader;
     @Mock private DataLoader<String, Machine> machineDataLoader;
+    @Mock private DataLoader<String, OsUpdateTenantStability> tenantStabilityDataLoader;
 
     @InjectMocks private OsUpdateDataFetcher dataFetcher;
 
@@ -323,6 +325,22 @@ class OsUpdateDataFetcherTest {
 
         // verifications
         assertThat(found).isCompletedWithValue(machine);
+    }
+
+    @Test
+    void stability_update_tenantStabilityOfTheLoaderByItsIdentifier() {
+        // setup
+        OsUpdateResponse osUpdate = OsUpdateResponse.builder().identifier("kb-1").build();
+        OsUpdateTenantStability tenantStability = OsUpdateTenantStability.builder().ratedDeviceCount(4).build();
+        doReturn(osUpdate).when(dfe).getSource();
+        doReturn(tenantStabilityDataLoader).when(dfe).getDataLoader("osUpdateTenantStabilityDataLoader");
+        when(tenantStabilityDataLoader.load("kb-1")).thenReturn(CompletableFuture.completedFuture(tenantStability));
+
+        // execution
+        CompletableFuture<OsUpdateTenantStability> found = dataFetcher.stability(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(tenantStability);
     }
 
     private void stubDeviceCounts() {

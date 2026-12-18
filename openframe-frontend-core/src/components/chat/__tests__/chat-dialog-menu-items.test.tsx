@@ -28,6 +28,16 @@ describe('chatDialogMenuItems', () => {
     expect(items.every(item => item.icon !== undefined)).toBe(true);
   });
 
+  it("puts the host's items about the chat before Archive Chat", () => {
+    const items = chatDialogMenuItems({
+      onArchive: vi.fn(),
+      onRename: vi.fn(),
+      hostItems: [{ id: 'manage-memory', label: 'Manage Memory', onClick: vi.fn() }],
+    });
+
+    expect(items.map(item => item.label)).toEqual(['Rename Chat', 'Manage Memory', 'Archive Chat']);
+  });
+
   it('omits actions without a handler', () => {
     const onCompact = vi.fn();
     const items = chatDialogMenuItems({ onCompact });

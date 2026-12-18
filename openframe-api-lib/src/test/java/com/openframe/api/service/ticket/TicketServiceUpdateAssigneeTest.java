@@ -53,6 +53,7 @@ class TicketServiceUpdateAssigneeTest {
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private AuditRecorder auditRecorder;
+    @Mock private TicketRequesters ticketRequesters;
 
     private TicketService service;
 
@@ -61,7 +62,8 @@ class TicketServiceUpdateAssigneeTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), auditedMethodRunner,
-                auditRecorder);
+                auditRecorder,
+                ticketRequesters);
     }
 
     @Test

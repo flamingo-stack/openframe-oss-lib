@@ -1,5 +1,8 @@
 // Download settings
-pub const DOWNLOAD_RETRY_BUDGET_SECS: u64 = 240; // all attempts of one download, below CLIENT_UPDATE_PENDING_TTL_SECS
+pub const DOWNLOAD_RETRY_BUDGET_SECS: u64 = 240; // no new attempt after this; an attempt still receiving data is not cut
+pub const DOWNLOAD_STALL_TIMEOUT_SECS: u64 = 60; // an attempt with no data for this long is dropped and retried
+pub const DOWNLOAD_ATTEMPT_MAX_SECS: u64 = 3600; // replaces the download client's total timeout for one attempt
+pub const DOWNLOAD_PROGRESS_LOG_SECS: u64 = 60;
 pub const DOWNLOAD_RETRY_INITIAL_DELAY_SECS: u64 = 5;
 pub const DOWNLOAD_RETRY_MAX_DELAY_SECS: u64 = 60;
 pub const MIN_BINARY_SIZE_BYTES: u64 = 1024 * 100; // 100 KB
@@ -53,9 +56,11 @@ pub const STAGED_VERSION_PROBE_TIMEOUT_SECS: u64 = 30;
 #[cfg(windows)]
 pub const UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS: u64 = 120;
 /// How long the updater, a cold PowerShell start included, may run without beginning to stop this service before it counts as hung, time asleep not counted.
-/// Download (240 s) + the staged exe's unlock wait (30 s) + version probe (30 s) + this stay below the backend's 600 s result timeout.
+/// Unlock wait (30 s) + version probe (30 s) + this leave the download most of the backend's 600 s result timeout; a later result is still taken as done.
 #[cfg(windows)]
 pub const UPDATER_SERVICE_STOP_TIMEOUT_SECS: u64 = 240;
 
 // Client-before-tool update ordering
 pub const CLIENT_UPDATE_PENDING_TTL_SECS: u64 = 300;
+/// How often a running client download renews the pending mark, well inside its TTL.
+pub const CLIENT_UPDATE_PENDING_RENEW_SECS: u64 = 60;

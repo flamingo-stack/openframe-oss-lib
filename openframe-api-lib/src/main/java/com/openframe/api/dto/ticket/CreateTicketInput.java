@@ -28,6 +28,7 @@ public class CreateTicketInput {
     private String deviceId;
     private String organizationId;
     private String assigneeId;
+    private String requesterId;
     // TODO: insight is a SaaS concept and should not be named here.
     /** Raw insight id when the ticket is filed from an insight; links the two on create. */
     private String insightId;
@@ -35,6 +36,8 @@ public class CreateTicketInput {
     private String insightGroupId;
     // Set by the caller that knows where the request came from (the external API); null keeps the default.
     private TicketCreationSource creationSource;
+    // External API only: an alert's dedup key; null on every other create.
+    private String dedupKey;
     @Size(max = 20)
     private List<String> tagIds;
     //TODO Backward compatibility alias. Remove after FE alignment

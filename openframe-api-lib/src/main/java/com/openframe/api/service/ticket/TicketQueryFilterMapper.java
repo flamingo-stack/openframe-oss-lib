@@ -7,11 +7,14 @@ import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 @RequiredArgsConstructor
 public class TicketQueryFilterMapper {
 
     private final TicketStalenessResolver ticketStalenessResolver;
+    private final TicketRequesterReader ticketRequesterReader;
 
     public TicketQueryFilter toQueryFilter(TicketFilterInput filter) {
         if (filter == null) {
@@ -20,6 +23,7 @@ public class TicketQueryFilterMapper {
         TicketActivityCriteria activity = ticketStalenessResolver.resolve(filter.getActivity());
         String externalSystem = TicketExternalRef.normalizeSystem(filter.getExternalSystem());
         String externalId = TicketExternalRef.normalizeId(filter.getExternalId());
+        List<String> requesterIds = ticketRequesterReader.idsOnTickets(filter.getRequesterIds());
         return TicketQueryFilter.builder()
                 .statusIds(filter.getStatusIds())
                 .organizationIds(filter.getOrganizationIds())
@@ -33,6 +37,8 @@ public class TicketQueryFilterMapper {
                 .externalSystem(externalSystem)
                 .externalId(externalId)
                 .updatedFrom(filter.getUpdatedFrom())
+                .requesterIds(requesterIds)
+                .dedupKey(TicketDedupKeys.normalize(filter.getDedupKey()))
                 .build();
     }
 }

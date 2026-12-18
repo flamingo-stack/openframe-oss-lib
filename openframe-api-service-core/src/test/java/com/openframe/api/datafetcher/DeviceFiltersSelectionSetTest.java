@@ -15,6 +15,7 @@ import com.openframe.api.service.TagService;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.ToolOsSupportService;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.schema.GraphQLSchema;
@@ -30,6 +31,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -40,7 +42,9 @@ import static com.openframe.api.dto.device.DeviceFilterFacet.CLIENT_OUTDATED;
 import static com.openframe.api.dto.device.DeviceFilterFacet.CONNECTIVITY;
 import static com.openframe.api.dto.device.DeviceFilterFacet.DEVICE_TYPES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.DIRECTORY_SOURCES;
+import static com.openframe.api.dto.device.DeviceFilterFacet.DISK_ENCRYPTION_STATES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.FILTERED_COUNT;
+import static com.openframe.api.dto.device.DeviceFilterFacet.MDM_STATUSES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.ORGANIZATION_IDS;
 import static com.openframe.api.dto.device.DeviceFilterFacet.OS_TYPES;
 import static com.openframe.api.dto.device.DeviceFilterFacet.STATUSES;
@@ -77,6 +81,8 @@ class DeviceFiltersSelectionSetTest {
                 tagKeys: [TagFilterOption]
                 directorySources: [DeviceFilterOption]
                 userLinks: [DeviceFilterOption]
+                mdmStatuses: [DeviceFilterOption]
+                diskEncryptionStates: [DeviceFilterOption]
                 filteredCount: Int
             }
             type DeviceFilterOption { value: String label: String count: Int }
@@ -98,11 +104,16 @@ class DeviceFiltersSelectionSetTest {
 
     @BeforeEach
     void setUp() {
+        graphQL = graphQL(new MockEnvironment());
+    }
+
+    private GraphQL graphQL(MockEnvironment environment) {
+        WindowsMdmProfilesFlag windowsMdm = new WindowsMdmProfilesFlag(environment);
         DeviceDataFetcher dataFetcher = new DeviceDataFetcher(deviceService, deviceFilterService, tagService,
                 fleetVulnerabilityStatusService, mapper, packageManagerAvailability, machinePackageManagerService,
                 new RelayIdCodec(),
                 new NotificationRecipientResolver(), new ClientVersionThreshold("1.6.0"),
-                toolOsSupportService);
+                toolOsSupportService, windowsMdm);
 
         TypeDefinitionRegistry registry = new SchemaParser().parse(SDL);
         RuntimeWiring wiring = RuntimeWiring.newRuntimeWiring()
@@ -110,7 +121,7 @@ class DeviceFiltersSelectionSetTest {
                         env -> dataFetcher.deviceFilters(null, new DgsDataFetchingEnvironment(env, new GenericApplicationContext()))))
                 .build();
         GraphQLSchema schema = new SchemaGenerator().makeExecutableSchema(registry, wiring);
-        graphQL = GraphQL.newGraphQL(schema).build();
+        return GraphQL.newGraphQL(schema).build();
     }
 
     /**
@@ -175,6 +186,26 @@ class DeviceFiltersSelectionSetTest {
         // The SOURCES and USER filters of the devices list ask for these two alone
         assertThat(facetsFor("{ deviceFilters { directorySources { value count } userLinks { value count } } }"))
                 .containsExactlyInAnyOrder(DIRECTORY_SOURCES, USER_LINKS);
+    }
+
+    @Test
+    void windowsMdmColumnsSelection_withWindowsMdmOff_queriesNoMdmFacet() {
+        assertThat(facetsFor("{ deviceFilters { mdmStatuses { value } diskEncryptionStates { value } filteredCount } }"))
+                .containsExactly(FILTERED_COUNT);
+    }
+
+    @Test
+    void windowsMdmColumnsSelection_withWindowsMdmOn_queriesBothMdmFacets() {
+        // setup
+        MockEnvironment windowsMdmOn = new MockEnvironment()
+                .withProperty(WindowsMdmProfilesFlag.PREFIX + "." + WindowsMdmProfilesFlag.KEY, "true");
+        graphQL = graphQL(windowsMdmOn);
+
+        // execution
+        Set<DeviceFilterFacet> facets = facetsFor("{ deviceFilters { mdmStatuses { value } diskEncryptionStates { value } } }");
+
+        // verifications
+        assertThat(facets).containsExactlyInAnyOrder(MDM_STATUSES, DISK_ENCRYPTION_STATES);
     }
 
     @Test

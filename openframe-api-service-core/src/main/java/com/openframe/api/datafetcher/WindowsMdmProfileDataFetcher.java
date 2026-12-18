@@ -20,17 +20,20 @@ import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.device.mdm.WindowsProfileStatus;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.security.authentication.AuthPrincipal;
 import graphql.execution.DataFetcherResult;
 import graphql.relay.Connection;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /** Exposes Windows configuration profiles and their device results to the dashboard. */
+@ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsComponent
 @RequiredArgsConstructor
 public class WindowsMdmProfileDataFetcher {

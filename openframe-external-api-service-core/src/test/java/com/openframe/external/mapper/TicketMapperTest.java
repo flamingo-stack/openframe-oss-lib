@@ -2,6 +2,7 @@ package com.openframe.external.mapper;
 
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.dto.ticket.ShownRequester;
 import com.openframe.api.dto.ticket.TicketFilterOption;
 import com.openframe.api.dto.ticket.TicketFilters;
 import com.openframe.api.dto.ticket.TicketStatistics;
@@ -10,6 +11,8 @@ import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.EmailTicketOwner;
+import com.openframe.data.document.ticket.RequesterPerson;
+import com.openframe.data.document.ticket.RequesterSource;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketAttachment;
 import com.openframe.data.document.ticket.TicketCreationSource;
@@ -38,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -119,7 +123,8 @@ class TicketMapperTest {
                 List.of(note("n-1", "t-1")),
                 List.of(attachment("a-1", "t-1")),
                 status("st-custom", TicketStatusKind.CUSTOM, "In progress"),
-                List.of(status("st-resolved", TicketStatusKind.RESOLVED, "Resolved")));
+                List.of(status("st-resolved", TicketStatusKind.RESOLVED, "Resolved")),
+                null);
 
         TicketResponse response = mapper.toTicketResponse(ticket, relations);
 
@@ -130,6 +135,58 @@ class TicketMapperTest {
         assertEquals("In progress", response.getStatusDefinition().getName());
         assertEquals(List.of("st-resolved"),
                 response.getAvailableTransitions().stream().map(TicketStatusResponse::getId).toList());
+    }
+
+    @Test
+    void toTicketResponse_requesterShown_idNameAndSourceBesideTheReporter() {
+        // setup
+        Ticket ticket = Ticket.builder().id("t-1").reporterId("rep-1").reporterName("Rita Reporter").build();
+        ShownRequester requester = ShownRequester.builder().profileId("profile-1").displayName("Annie Lee")
+                .source(RequesterSource.EMAIL_SENDER).build();
+        TicketRelations relations = new TicketRelations(List.of(), List.of(), List.of(), null, null, requester);
+
+        // execution
+        TicketResponse response = mapper.toTicketResponse(ticket, relations);
+
+        // verifications
+        assertThat(response)
+                .extracting(TicketResponse::getRequesterId, TicketResponse::getRequesterName,
+                        TicketResponse::getRequesterSource, TicketResponse::getReporterId, TicketResponse::getReporterName)
+                .containsExactly("profile-1", "Annie Lee", RequesterSource.EMAIL_SENDER, "rep-1", "Rita Reporter");
+    }
+
+    @Test
+    void toTicketResponse_removedContact_nameWithoutAnId() {
+        // setup
+        Ticket ticket = Ticket.builder().id("t-1").build();
+        ShownRequester requester = ShownRequester.builder().displayName("Bob Ray")
+                .source(RequesterSource.TECHNICIAN_PICK).build();
+        TicketRelations relations = new TicketRelations(List.of(), List.of(), List.of(), null, null, requester);
+
+        // execution
+        TicketResponse response = mapper.toTicketResponse(ticket, relations);
+
+        // verifications
+        assertThat(response)
+                .extracting(TicketResponse::getRequesterId, TicketResponse::getRequesterName,
+                        TicketResponse::getRequesterSource)
+                .containsExactly(null, "Bob Ray", RequesterSource.TECHNICIAN_PICK);
+    }
+
+    @Test
+    void toTicketResponse_noRequesterShown_threeNullsWhateverIsStored() {
+        // setup
+        Ticket ticket = Ticket.builder().id("t-1")
+                .requesterPerson(RequesterPerson.of("profile-1", RequesterSource.TECHNICIAN_PICK)).build();
+
+        // execution
+        TicketResponse response = mapper.toTicketResponse(ticket, TicketRelations.empty());
+
+        // verifications
+        assertThat(response)
+                .extracting(TicketResponse::getRequesterId, TicketResponse::getRequesterName,
+                        TicketResponse::getRequesterSource)
+                .containsExactly(null, null, null);
     }
 
     @Test
@@ -149,9 +206,9 @@ class TicketMapperTest {
         Ticket ticket = Ticket.builder().id("t-1").build();
 
         TicketResponse skipped = mapper.toTicketResponse(ticket,
-                new TicketRelations(List.of(), List.of(), List.of(), null, null));
+                new TicketRelations(List.of(), List.of(), List.of(), null, null, null));
         TicketResponse terminal = mapper.toTicketResponse(ticket,
-                new TicketRelations(List.of(), List.of(), List.of(), null, List.of()));
+                new TicketRelations(List.of(), List.of(), List.of(), null, List.of(), null));
 
         assertNull(skipped.getAvailableTransitions());
         assertEquals(List.of(), terminal.getAvailableTransitions());
@@ -160,7 +217,7 @@ class TicketMapperTest {
     @Test
     void nullTagsInRelationsBecomeAnEmptyList() {
         TicketResponse response = mapper.toTicketResponse(Ticket.builder().id("t-1").build(),
-                new TicketRelations(null, List.of(), List.of(), null, null));
+                new TicketRelations(null, List.of(), List.of(), null, null, null));
 
         assertEquals(List.of(), response.getTags());
     }
@@ -174,6 +231,7 @@ class TicketMapperTest {
         assertEquals(List.of(), empty.attachments());
         assertNull(empty.statusDefinition());
         assertNull(empty.availableTransitions());
+        assertNull(empty.requester());
     }
 
     @Test
@@ -503,5 +561,27 @@ class TicketMapperTest {
         assertEquals(new TicketExternalRef("halo", "48213", null),
                 mapper.toExternalRef(new TicketExternalRefRequest("halo", "48213", null)));
         assertNull(mapper.toExternalRef(null));
+    }
+
+    @Test
+    void dedupKeyRepeatCountAndLastRepeatAreMapped() {
+        Instant lastRepeat = Instant.parse("2026-12-17T09:15:00Z");
+        Ticket ticket = Ticket.builder().id("t-1").dedupKey("s1:alert-7").dedupKeyActive(false)
+                .repeatCount(3).lastRepeatAt(lastRepeat).build();
+
+        TicketResponse response = mapper.toTicketResponse(ticket, null);
+
+        assertEquals("s1:alert-7", response.getDedupKey());
+        assertEquals(3, response.getRepeatCount());
+        assertEquals(lastRepeat, response.getLastRepeatAt());
+    }
+
+    @Test
+    void ticketWithoutDedupKeyHasZeroRepeats() {
+        TicketResponse response = mapper.toTicketResponse(Ticket.builder().id("t-1").build(), null);
+
+        assertNull(response.getDedupKey());
+        assertEquals(0, response.getRepeatCount());
+        assertNull(response.getLastRepeatAt());
     }
 }

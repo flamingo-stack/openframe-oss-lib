@@ -2,7 +2,7 @@ extend type Query {
     """The OS update policies of the tenant, the earliest created first."""
     osUpdatePolicies: [OsUpdatePolicy!]!
 
-    """Fails with OS_UPDATE_POLICY_NOT_FOUND when the tenant has no such policy."""
+    """Null = the tenant has no such policy."""
     osUpdatePolicy(id: ID!): OsUpdatePolicy
 
     """The policy that names the device. Null = no policy names it."""
@@ -69,6 +69,15 @@ extend type Mutation {
         input: OsUpdatePolicyInput!
         allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
     ): OsUpdatePolicy!
+
+    """Adds the devices to the policy; its settings and other devices are left as they are, a device it names
+    already too. Refused like updateOsUpdatePolicy when another policy names a device or a device is not one of
+    osUpdatePolicyAssignableDevices."""
+    addDevicesToOsUpdatePolicy(id: ID!, machineIds: [String!]!): OsUpdatePolicy!
+
+    """Removes the devices from the policy; its settings and other devices are left as they are. A device it does
+    not name is left as it is."""
+    removeDevicesFromOsUpdatePolicy(id: ID!, machineIds: [String!]!): OsUpdatePolicy!
 
     """Fails with OS_UPDATE_POLICY_CONFLICT when a device of the policy changed meanwhile: the policy stays with a
     part of its devices, deleting it again finishes it."""
@@ -143,6 +152,12 @@ type OsUpdateIncidentSettings {
     """Read only while createIncident is true."""
     severity: OsUpdateIncidentSeverity
     createTicket: Boolean!
+    """The TicketStatusDefinition.id of a status of the workspace whose kind is TECH_REQUIRED or CUSTOM. Null uses the
+    workspace's Tech Required status."""
+    ticketStatusId: ID
+    """The raw User.id of an active technician (admin or owner) of the workspace. Null leaves the new ticket
+    unassigned."""
+    ticketAssigneeId: ID
 }
 
 enum OsUpdateIncidentSeverity {
@@ -206,17 +221,33 @@ input OsUpdateIncidentSettingsInput {
     severity: OsUpdateIncidentSeverity
     """true only with createIncident true."""
     createTicket: Boolean! = false
+    """A status of the workspace whose kind is TECH_REQUIRED or CUSTOM."""
+    ticketStatusId: ID
+    """An active technician (admin or owner) of the workspace."""
+    ticketAssigneeId: ID
 }
 
-"""Numbers only: the devices themselves are those of `osUpdatePolicyAssignableDevices`."""
+"""The devices that would join a policy are those of `osUpdatePolicyAssignableDevices`."""
 type OsUpdatePolicyTurnOnPreview {
     """The stored policies first, as they were created, then the new ones. Empty = no device to place."""
     targets: [OsUpdatePolicyTurnOnTarget!]!
     """Devices no policy names that stay without one: we cannot manage their updates."""
     notManageableDeviceCount: Int!
+    """The devices of `notManageableDeviceCount`, each with why."""
+    notManageableDevices: [OsUpdateNotManageableDevice!]!
     """Devices no policy names that stay without one: their agent does not report whether they are workstations
     or servers."""
     productTypeNotReportedDeviceCount: Int!
+}
+
+"""A device we cannot manage the updates of."""
+type OsUpdateNotManageableDevice {
+    machineId: String!
+    """As the agent names them (WSUS, GROUP_POLICY, MDM, BITLOCKER_PRE_BOOT_INPUT, ...). The list is open: show an
+    unknown reason as it is. Empty = the agent named none."""
+    reasons: [String!]!
+    """Null = the device is no longer in the tenant."""
+    machine: Machine
 }
 
 """The devices added to one policy. One of `osUpdatePolicy` and `newPolicy` is set."""

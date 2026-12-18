@@ -2,10 +2,12 @@ package com.openframe.api.dataloader;
 
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.service.mdm.WindowsMdmProfileService;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.dataloader.BatchLoader;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.util.Collections;
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /** Counts eligible Windows PCs for all customers requested by the profile picker. */
+@ConditionalOnProperty(prefix = WindowsMdmProfilesFlag.PREFIX, name = WindowsMdmProfilesFlag.KEY, havingValue = "true")
 @DgsDataLoader(name = WindowsMdmEnrollmentCountDataLoader.NAME)
 @RequiredArgsConstructor
 @Slf4j

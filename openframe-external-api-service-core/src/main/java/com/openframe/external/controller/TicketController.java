@@ -4,6 +4,7 @@ import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.ticket.CreateTicketInput;
+import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
@@ -34,6 +35,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -65,6 +68,7 @@ public class TicketController {
     private final TicketReadService ticketReadService;
     private final TicketMapper ticketMapper;
     private final ApiKeyPrincipalResolver principalResolver;
+    private final TicketDedupService ticketDedupService;
 
     @Operation(summary = "Get list of tickets",
             description = "Retrieve a cursor-paginated list of tickets with optional filtering, search and sorting. " +
@@ -96,6 +100,8 @@ public class TicketController {
             @RequestParam(required = false) @Size(max = 100) String externalId,
             @Parameter(description = "Only tickets changed at or after this time (ISO-8601): edited, moved or with a new message")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant updatedFrom,
+            @Parameter(description = "Alert dedup key the ticket was created with")
+            @RequestParam(required = false) @Size(max = 200) String dedupKey,
             @Parameter(hidden = true) ApiCaller caller) {
         if (hasText(externalSystem) != hasText(externalId)) {
             throw new ValidationException("externalSystem and externalId must be given together");
@@ -111,6 +117,7 @@ public class TicketController {
             filter.setExternalId(externalId);
         }
         filter.setUpdatedFrom(updatedFrom);
+        filter.setDedupKey(dedupKey);
         CountedGenericQueryResult<Ticket> result = ticketService.getTickets(
                 principal,
                 filter,
@@ -193,14 +200,15 @@ public class TicketController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Ticket created",
                     content = @Content(schema = @Schema(implementation = TicketResponse.class))),
-            @ApiResponse(responseCode = "404", description = "An assignee, device, customer, status or tag in the request does not exist",
+            @ApiResponse(responseCode = "200", description = "Alert repeat added to the open ticket with the same dedupKey",
+                    content = @Content(schema = @Schema(implementation = TicketResponse.class))),
+            @ApiResponse(responseCode = "404", description = "An assignee, requester, device, customer, status or tag in the request does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "The device does not belong to the selected customer",
+            @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping
-    @ResponseStatus(CREATED)
-    public TicketResponse createTicket(
+    public ResponseEntity<TicketResponse> createTicket(
             @Valid @RequestBody CreateTicketRequest request,
             @Parameter(hidden = true) ApiCaller caller) {
 
@@ -213,20 +221,25 @@ public class TicketController {
                 .deviceId(request.deviceId())
                 .organizationId(request.customerId())
                 .assigneeId(request.assigneeId())
+                .requesterId(request.requesterId())
                 .tagIds(request.tagIds())
                 .creationSource(TicketCreationSource.API)
                 .externalRef(ticketMapper.toExternalRef(request.externalRef()))
+                .dedupKey(request.dedupKey())
                 .build();
-        return ticketReadService.toResponse(principal, ticketService.createTicket(principal, input));
+        TicketCreation creation = ticketDedupService.createOrRepeat(principal, input);
+        TicketResponse body = ticketReadService.toResponse(principal, creation.ticket());
+        HttpStatus status = creation.created() ? CREATED : OK;
+        return ResponseEntity.status(status).body(body);
     }
 
     @Operation(summary = "Update a ticket",
             description = "Partially update title, description, linked device/customer, assignee and tags. " +
                     "Use the transition endpoint to change the status.")
     @ApiResponses({
-            @ApiResponse(responseCode = "404", description = "Ticket not found, or an assignee, device, customer or tag in the request does not exist",
+            @ApiResponse(responseCode = "404", description = "Ticket not found, or an assignee, requester, device, customer or tag in the request does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "The device does not belong to the selected customer",
+            @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PatchMapping("/{id}")
@@ -245,6 +258,7 @@ public class TicketController {
                 .deviceId(request.deviceId())
                 .organizationId(request.customerId())
                 .assigneeId(request.assigneeId())
+                .requesterId(request.requesterId())
                 .tagIds(request.tagIds())
                 .build();
         return ticketReadService.toResponse(principal, ticketService.updateTicket(principal, id, input));
@@ -361,6 +375,25 @@ public class TicketController {
         log.info("Unlinking device from ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
         return ticketReadService.toResponse(principal, ticketService.unlinkDeviceFromTicket(principal, id));
+    }
+
+    @Operation(summary = "Unlink the requester", description = "Remove the person who raised the ticket from the ticket")
+    @ApiResponses({
+            @ApiResponse(responseCode = "404", description = "Ticket not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "Requesters are not turned on",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @DeleteMapping("/{id}/requester")
+    @ResponseStatus(OK)
+    public TicketResponse unlinkRequester(
+            @Parameter(description = "Ticket ID") @PathVariable String id,
+            @Parameter(hidden = true) ApiCaller caller) {
+
+        log.info("Unlinking requester from ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
+        AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        Ticket unlinked = ticketService.unlinkRequesterFromTicket(principal, id);
+        return ticketReadService.toResponse(principal, unlinked);
     }
 
     @Operation(summary = "Unlink the customer",

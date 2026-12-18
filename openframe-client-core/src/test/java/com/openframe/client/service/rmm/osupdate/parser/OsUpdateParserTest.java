@@ -70,6 +70,7 @@ class OsUpdateParserTest {
         windowsUpdate.setRebootBehavior("ALWAYS");
         windowsUpdate.setBrowseOnly(false);
         windowsUpdate.setCanRequestUserInput(true);
+        windowsUpdate.setEulaAccepted(false);
         OsUpdate expected = OsUpdate.builder()
                 .tenantId(TENANT_ID)
                 .platform(OsPlatform.WINDOWS)
@@ -86,6 +87,7 @@ class OsUpdateParserTest {
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
                 .canRequestUserInput(true)
+                .eulaAccepted(false)
                 .firstSeenAt(RECEIVED_AT)
                 .build();
 

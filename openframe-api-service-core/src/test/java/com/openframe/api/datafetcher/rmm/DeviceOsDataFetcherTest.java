@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher.rmm;
 
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
+import com.openframe.api.dataloader.DeviceOsUpdateStabilityKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
@@ -8,6 +9,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
@@ -15,6 +17,9 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
+import org.dataloader.DataLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -23,9 +28,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +48,8 @@ class DeviceOsDataFetcherTest {
     @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private DeviceOsGraphQLMapper deviceOsGraphQLMapper;
     @Mock private DgsDataFetchingEnvironment dfe;
+    @Mock private DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader;
+    @Mock private DataLoader<String, OsProductType> deviceOsProductTypeDataLoader;
 
     @InjectMocks private DeviceOsDataFetcher dataFetcher;
 
@@ -109,6 +118,23 @@ class DeviceOsDataFetcherTest {
 
         // verifications
         assertThat(supportEnded).isTrue();
+    }
+
+    @Test
+    void osProductType_machine_typeOfTheLoaderByItsMachineId() {
+        // setup
+        Machine machine = new Machine();
+        machine.setMachineId(MACHINE_ID);
+        doReturn(machine).when(dfe).getSource();
+        doReturn(deviceOsProductTypeDataLoader).when(dfe).getDataLoader("deviceOsProductTypeDataLoader");
+        when(deviceOsProductTypeDataLoader.load(MACHINE_ID))
+                .thenReturn(CompletableFuture.completedFuture(OsProductType.SERVER));
+
+        // execution
+        CompletableFuture<OsProductType> found = dataFetcher.osProductType(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(OsProductType.SERVER);
     }
 
     @Test
@@ -201,5 +227,24 @@ class DeviceOsDataFetcherTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);
+    }
+
+    @Test
+    void stability_updateOfADevice_stabilityOfTheLoaderByTheMachineAndTheUpdate() {
+        // setup
+        DeviceOsUpdateResponse deviceOsUpdate =
+                DeviceOsUpdateResponse.builder().machineId("machine-1").identifier("kb-1").build();
+        DeviceOsUpdateStabilityKey key =
+                DeviceOsUpdateStabilityKey.builder().machineId("machine-1").identifier("kb-1").build();
+        OsUpdateStabilityResponse stability = OsUpdateStabilityResponse.builder().score(9.5).build();
+        doReturn(deviceOsUpdate).when(dfe).getSource();
+        doReturn(deviceStabilityDataLoader).when(dfe).getDataLoader("deviceOsUpdateStabilityDataLoader");
+        when(deviceStabilityDataLoader.load(key)).thenReturn(CompletableFuture.completedFuture(stability));
+
+        // execution
+        CompletableFuture<OsUpdateStabilityResponse> found = dataFetcher.stability(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(stability);
     }
 }

@@ -476,6 +476,11 @@ export interface EmbeddableChatProps {
    * every chat that is not archived, a new one included.
    */
   chatMenuExtraItems?: ActionsMenuItem[];
+  /**
+   * v2: the host's items about the open chat, in its own ⋯ group before "Archive Chat" (e.g. the memory it loads).
+   * Shown only while a chat is open and not archived, as the chat's own items are.
+   */
+  chatMenuItems?: ActionsMenuItem[];
 
   /**
    * Who draws the chat list. `'auto'` (default): the panel does, from its own
@@ -562,6 +567,9 @@ export interface EmbeddableChatProps {
   modelTooltip?: string;
   /** The model is picked from the composer: its model name opens this menu. */
   composerModelMenu?: ModelDisplayProps['modelMenu'];
+  /** The chat's model is not known yet (e.g. the host still reads it): the model row draws its skeleton, at the
+   *  height it will have, instead of a fallback name. */
+  modelLoading?: boolean;
   /** The composer's own ⋯ menu, at the end of its input row (e.g. "Compact
    *  Chat Memory", disabled when there is nothing to compact). */
   composerMenuItems?: ActionsMenuItem[];
@@ -902,6 +910,7 @@ function EmbeddableChatInner({
   composerQuickActions: showComposerQuickActions = false,
   onWhatToAsk,
   chatMenuExtraItems,
+  chatMenuItems,
   rail = 'auto',
   threadContainer,
   threadHeaderActions,
@@ -914,6 +923,7 @@ function EmbeddableChatInner({
   onModelClick,
   modelTooltip,
   composerModelMenu,
+  modelLoading = false,
   composerMenuItems,
   composerFooterActions,
   composerContextLeading,
@@ -2460,6 +2470,7 @@ function EmbeddableChatInner({
     onRename: headerOnRename,
     onCompact: headerOnCompact,
     onArchive: headerOnArchive,
+    hostItems: chatMenuItems,
   });
 
   // Inline rename (`renameMode="inline"`) in the Mingo v2 / page header: the
@@ -2489,6 +2500,7 @@ function EmbeddableChatInner({
     onRename: mingoHeaderOnRename,
     onCompact: headerOnCompact,
     onArchive: headerOnArchive,
+    hostItems: chatMenuItems,
   });
 
   // Narrow (single-column) header. The Mingo empty state splits into a "Current
@@ -2972,6 +2984,7 @@ function EmbeddableChatInner({
               onModelClick,
               modelTooltip,
               modelMenu: composerModelMenu,
+              loading: modelLoading,
             }
           : undefined
       }
