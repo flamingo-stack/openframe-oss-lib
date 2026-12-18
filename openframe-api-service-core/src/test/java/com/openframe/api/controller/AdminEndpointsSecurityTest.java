@@ -7,10 +7,13 @@ import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
 import com.openframe.api.service.ApiKeyService;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
+import com.openframe.api.service.SSOConfigService.SavedConfig;
 import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.api.service.mdm.LockScreenMessageService;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -37,7 +40,10 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(
         classes = AdminEndpointsSecurityTest.AdminEndpointsApp.class,
@@ -47,6 +53,7 @@ class AdminEndpointsSecurityTest {
 
     private static final String KEY_ID = "key-1";
     private static final String PROVIDER = "google";
+    private static final SavedConfig SAVED_CONFIG = new SavedConfig(null, false);
     private static final AuthPrincipal PRINCIPAL = AuthPrincipal.builder()
             .id("caller-1")
             .actorType(ActorType.ADMIN)
@@ -56,6 +63,7 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private SSOConfigService ssoConfigService;
     @MockitoBean private SSODomainVerificationService ssoDomainVerificationService;
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
+    @MockitoBean private AuditRecorder auditRecorder;
     @MockitoBean private DeviceWipeService deviceWipeService;
     @MockitoBean private LockScreenMessageService lockScreenMessageService;
 
@@ -71,6 +79,7 @@ class AdminEndpointsSecurityTest {
     void adminEndpoint_adminCaller_isAllowed(Consumer<ApplicationContext> endpoint) {
         // setup
         signIn(List.of("ADMIN"));
+        when(ssoConfigService.upsertConfig(eq(PROVIDER), any())).thenReturn(SAVED_CONFIG);
 
         // execution
         Throwable thrown = catchThrowable(() -> endpoint.accept(context));
@@ -84,6 +93,7 @@ class AdminEndpointsSecurityTest {
     void adminEndpoint_ownerCaller_isAllowed(Consumer<ApplicationContext> endpoint) {
         // setup
         signIn(List.of("OWNER"));
+        when(ssoConfigService.upsertConfig(eq(PROVIDER), any())).thenReturn(SAVED_CONFIG);
 
         // execution
         Throwable thrown = catchThrowable(() -> endpoint.accept(context));
@@ -157,7 +167,7 @@ class AdminEndpointsSecurityTest {
     @SpringBootConfiguration
     @EnableMethodSecurity
     @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
-            LockScreenMessageDataFetcher.class})
+            LockScreenMessageDataFetcher.class, ApiServiceAudit.class})
     static class AdminEndpointsApp {
     }
 }

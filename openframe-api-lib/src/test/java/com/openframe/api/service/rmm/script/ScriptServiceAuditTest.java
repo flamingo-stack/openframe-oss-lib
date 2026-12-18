@@ -56,7 +56,7 @@ class ScriptServiceAuditTest {
     void create_refused_keepsTheAskedSettingsInTheDetails() {
         audited().create(createInput(), "user-1", AI_ASSISTANT);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "creationSource", AI_ASSISTANT, "shell", BASH, "privilegeLevel", ELEVATED_USER,
                 "supportedPlatforms", List.of(MAC_OS), "defaultTimeoutSeconds", 300));
     }
@@ -65,7 +65,7 @@ class ScriptServiceAuditTest {
     void update_refused_keepsTheAskedNameAndSettingsInTheDetails() {
         audited().update(updateInput());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "name", "Clear Temp Files", "shell", BASH, "privilegeLevel", ELEVATED_USER,
                 "supportedPlatforms", List.of(MAC_OS), "defaultTimeoutSeconds", 900));
     }

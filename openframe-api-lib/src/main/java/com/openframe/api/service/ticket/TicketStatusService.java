@@ -12,15 +12,12 @@ import com.openframe.api.exception.ticket.SystemTicketStatusModificationExceptio
 import com.openframe.api.exception.ticket.TicketStatusInUseException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusOperation;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
-import com.openframe.audit.targets.OssAuditTargets;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -31,18 +28,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static com.openframe.api.exception.ticket.TicketStatusOperation.*;
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
-import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_DELETE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_MOVE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.AFTER_STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.BEFORE_STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.COLOR;
+import static com.openframe.data.document.audit.AuditDetailKey.NAME;
+import static com.openframe.data.document.audit.AuditDetailKey.REPLACEMENT_STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.STALE_AFTER_MINUTES;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKETS_MOVED;
 import static com.openframe.data.document.ticket.TicketStatusKind.*;
 
 /**
@@ -56,7 +57,7 @@ import static com.openframe.data.document.ticket.TicketStatusKind.*;
 public class TicketStatusService {
 
     private final TicketStatusDefinitionRepository statusRepository;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
     private final TicketRepository ticketRepository;
     private final TicketTransitionPolicyValidator transitionPolicy;
 
@@ -66,7 +67,9 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_CREATE, targetId = "#result.id", targetName = "#input.name",
-            details = {"color=#input.color", "staleAfterMinutes=#input.staleAfterMinutes"})
+            details = {
+                    @AuditDetail(key = COLOR, value = "#input.color"),
+                    @AuditDetail(key = STALE_AFTER_MINUTES, value = "#input.staleAfterMinutes")})
     public TicketStatusDefinition create(AuthPrincipal principal, @Valid CreateTicketStatusInput input) {
         validateAdminAccess(principal);
         ensureUniqueName(input.getName());
@@ -86,8 +89,11 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_UPDATE, targetId = "#input.id",
-            details = {"name=#result == null ? #input.name : null", "color=#result == null ? #input.color : null",
-                    "staleAfterMinutes=#result == null ? #input.staleAfterMinutes : null"})
+            details = {
+                    @AuditDetail(key = NAME, value = "#input.name", onlyWhenNoResult = true),
+                    @AuditDetail(key = COLOR, value = "#input.color", onlyWhenNoResult = true),
+                    @AuditDetail(key = STALE_AFTER_MINUTES,
+                            value = "#input.staleAfterMinutes", onlyWhenNoResult = true)})
     public TicketStatusDefinition update(AuthPrincipal principal, @Valid UpdateTicketStatusInput input) {
         validateAdminAccess(principal);
         TicketStatusDefinition status = requireStatus(input.getId());
@@ -101,8 +107,10 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_DELETE, targetId = "#input.id",
-            details = {"ticketsMoved=#result",
-                    "replacementStatusId=#result == null || #result > 0 ? #input.replacementStatusId : null"})
+            details = {
+                    @AuditDetail(key = TICKETS_MOVED, value = "#result"),
+                    @AuditDetail(key = REPLACEMENT_STATUS_ID,
+                            value = "#result == null || #result > 0 ? #input.replacementStatusId : null")})
     public long delete(AuthPrincipal principal, @Valid DeleteTicketStatusInput input) {
         validateAdminAccess(principal);
         TicketStatusDefinition status = requireStatus(input.getId());
@@ -121,7 +129,9 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_MOVE, targetId = "#input.id",
-            details = {"afterStatusId=#input.afterStatusId", "beforeStatusId=#input.beforeStatusId"})
+            details = {
+                    @AuditDetail(key = AFTER_STATUS_ID, value = "#input.afterStatusId"),
+                    @AuditDetail(key = BEFORE_STATUS_ID, value = "#input.beforeStatusId")})
     public TicketStatusDefinition reorder(AuthPrincipal principal, @Valid ReorderTicketStatusInput input) {
         validateAdminAccess(principal);
         TicketStatusDefinition status = requireStatus(input.getId());
@@ -280,33 +290,9 @@ public class TicketStatusService {
         int reassigned = ticketRepository.reassignTicketsToStatus(
                 status.getId(), replacement.getId(), replacement.getKind());
         statusRepository.delete(status);
-        auditRecorder.recordAllWithoutLoadingTargets(moved.stream()
-                .map(ticket -> statusChangeEventOf(ticket, replacement))
-                .toList());
+        apiAudit.recordTicketsMovedToStatus(moved, replacement);
         log.info("Deleted custom status {} with {} tickets reassigned to {}",
                 status.getId(), reassigned, replacement.getId());
-    }
-
-    private static AuditEntry statusChangeEventOf(Ticket ticket, TicketStatusDefinition replacement) {
-        Map<String, AuditChange> changes = new HashMap<>();
-        changes.put("statusId", new AuditChange(ticket.getStatusId(), replacement.getId()));
-        if (ticket.getStatusKind() != replacement.getKind()) {
-            changes.put("statusKind",
-                    new AuditChange(kindName(ticket.getStatusKind()), kindName(replacement.getKind())));
-        }
-        return AuditEntry.builder()
-                .action(TICKET_STATUS_CHANGE)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticket.getId())
-                .targetName(OssAuditTargets.ticketName(ticket))
-                .organizationId(ticket.getOrganizationId())
-                .deviceId(ticket.getDeviceId())
-                .changes(changes)
-                .build();
-    }
-
-    private static String kindName(TicketStatusKind kind) {
-        return kind == null ? null : kind.name();
     }
 
     private TicketStatusDefinition requireStatus(String id) {

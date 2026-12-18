@@ -48,7 +48,7 @@ public class OsUpdateDeviceCommandService {
     private final DeliveryRouter deliveryRouter;
     private final TenantIdProvider tenantIdProvider;
 
-    @Audited(action = OS_UPDATE_SCAN, targetId = "#machineId", storeIfUnchanged = true)
+    @Audited(action = OS_UPDATE_SCAN, targetId = "#machineId", compare = false)
     public boolean scanOsUpdates(String machineId) {
         findWindowsDeviceOsState(machineId);
         String requestId = UUID.randomUUID().toString();
@@ -58,7 +58,7 @@ public class OsUpdateDeviceCommandService {
         return true;
     }
 
-    @Audited(action = OS_UPDATE_RESTART, targetId = "#machineId", storeIfUnchanged = true)
+    @Audited(action = OS_UPDATE_RESTART, targetId = "#machineId", compare = false)
     public boolean restartDevice(String machineId) {
         verifyRestartPending(machineId);
         List<String> machineIds = List.of(machineId);

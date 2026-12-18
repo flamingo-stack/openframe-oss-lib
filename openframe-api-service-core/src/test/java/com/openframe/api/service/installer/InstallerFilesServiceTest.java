@@ -1,6 +1,7 @@
 package com.openframe.api.service.installer;
 
 import com.openframe.audit.Audited;
+import com.openframe.audit.DetailExpression;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.audit.AuditAction;
@@ -122,6 +123,7 @@ class InstallerFilesServiceTest {
                 .extracting(Audited::action, Audited::targetId, Audited::organizationId, Audited::compare,
                         Audited::storeIfUnchanged)
                 .containsExactly(AuditAction.INSTALL_FILE_REVOKE_ALL, "#organizationId", "#organizationId", false, true);
-        assertThat(audited.details()).containsExactly("revoked=#result");
+        assertThat(DetailExpression.allOf(audited))
+                .containsExactly(new DetailExpression("revoked", "#result", false));
     }
 }

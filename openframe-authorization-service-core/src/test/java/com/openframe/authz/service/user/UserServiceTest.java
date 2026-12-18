@@ -1,8 +1,8 @@
 package com.openframe.authz.service.user;
 
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.processor.UserEmailVerifiedProcessor;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
@@ -11,7 +11,6 @@ import com.openframe.data.repository.auth.AuthUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -20,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
 import static com.openframe.data.document.audit.AuditAction.AUTH_EMAIL_VERIFICATION_ACCEPT;
@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -46,15 +47,13 @@ class UserServiceTest {
     private UserEmailVerifiedProcessor verifiedProcessor;
     @Mock
     private AuthAudit authAudit;
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
-    private AuditedMethodRunner auditedMethodRunner;
 
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private UserService service;
 
     @BeforeEach
     void setUp() {
-        service = new UserService(repository, apiKeyRepository, encoder, verifiedProcessor, authAudit, auditedMethodRunner);
+        service = new UserService(repository, apiKeyRepository, encoder, verifiedProcessor, authAudit);
         lenient().when(repository.save(any(AuthUser.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -84,7 +83,7 @@ class UserServiceTest {
 
     private void restoresAs(AuthUser deletedAccount, AuthUser restored) {
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.of(deletedAccount));
-        doReturn(restored).when(auditedMethodRunner).run(any(), any());
+        doReturn(restored).when(authAudit).restoreUser(eq(deletedAccount), anyString(), any());
     }
 
     @Test
@@ -119,7 +118,7 @@ class UserServiceTest {
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.empty());
 
         AuthUser user = service.registerUser("t", "ada@acme.com", "Ada", "L", "Str0ng-password!", List.of(UserRole.ADMIN),
-                AuthAudit.SIGNUP);
+                AuditVia.SIGNUP.getValue());
 
         assertThat(user.getPasswordHash()).isNotEqualTo("Str0ng-password!");
         assertThat(encoder.matches("Str0ng-password!", user.getPasswordHash())).isTrue();
@@ -133,7 +132,7 @@ class UserServiceTest {
     void shouldRejectRegistrationOfActiveEmailInSameTenant() {
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.of(activeUser("u", "t", "ada@acme.com")));
 
-        assertThatThrownBy(() -> service.registerUser("t", " Ada@Acme.com ", "A", "L", "p", List.of(), AuthAudit.SIGNUP))
+        assertThatThrownBy(() -> service.registerUser("t", " Ada@Acme.com ", "A", "L", "p", List.of(), AuditVia.SIGNUP.getValue()))
                 .hasMessageContaining("already exists in this tenant");
     }
 
@@ -143,7 +142,7 @@ class UserServiceTest {
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.of(old));
 
         AuthUser user = service.registerUser("t", "ada@acme.com", "New", "Name", "N3w-password!", List.of(UserRole.OWNER),
-                AuthAudit.SIGNUP);
+                AuditVia.SIGNUP.getValue());
 
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(user.getRoles()).containsExactly(UserRole.OWNER);
@@ -258,9 +257,9 @@ class UserServiceTest {
         when(repository.findById("u")).thenReturn(Optional.of(unverified));
         when(repository.findById("v")).thenReturn(Optional.of(verified));
 
-        service.markEmailVerified("u", AuthAudit.LINK);
-        service.markEmailVerified("v", AuthAudit.LINK);
-        service.markEmailVerified(" ", AuthAudit.LINK);
+        service.markEmailVerified("u", AuditVia.LINK.getValue());
+        service.markEmailVerified("v", AuditVia.LINK.getValue());
+        service.markEmailVerified(" ", AuditVia.LINK.getValue());
 
         verify(verifiedProcessor).postProcessEmailVerified(unverified);
         verify(verifiedProcessor, never()).postProcessEmailVerified(verified);
@@ -298,10 +297,12 @@ class UserServiceTest {
         // setup
         AuthUser user = deleted("a@acme.com");
         Instant before = Instant.now().minusSeconds(1);
+        when(authAudit.restoreUser(eq(user), eq(AuditVia.SIGNUP.getValue()), any()))
+                .thenAnswer(call -> call.<Supplier<AuthUser>>getArgument(2).get());
 
         // execution
         AuthUser reactivated = service.reactivateUser(user, "Ada", "Lovelace", "secret", List.of(UserRole.ADMIN),
-                AuthAudit.SIGNUP);
+                AuditVia.SIGNUP.getValue());
 
         // verifications
         assertThat(reactivated.getStatus()).isEqualTo(UserStatus.ACTIVE);

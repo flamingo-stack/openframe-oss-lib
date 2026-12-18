@@ -45,7 +45,7 @@ class OrganizationCommandServiceAuditTest {
 
         audited().updateOrganization("org-1", request);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "contractStartDate", CONTRACT_START, "contractEndDate", CONTRACT_END_BEFORE_START));
     }
 
