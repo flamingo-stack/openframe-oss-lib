@@ -1,5 +1,6 @@
 package com.openframe.client.service;
 
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.audit.AuditContext;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
@@ -66,6 +67,7 @@ class AgentUninstallServiceTest {
     @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
     @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditRecorder auditRecorder;
     @Mock private DeliveryTracker deliveryTracker;
+    @Mock private FleetHostDeletionRequests fleetHostDeletionRequests;
 
     @InjectMocks private AgentUninstallService service;
 
@@ -150,6 +152,7 @@ class AgentUninstallServiceTest {
         ArgumentCaptor<DeviceUninstalledEvent> event = ArgumentCaptor.forClass(DeviceUninstalledEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
         assertThat(event.getValue().getMachine()).isSameAs(deleted);
+        verify(fleetHostDeletionRequests).request(deleted);
     }
 
     @Test
@@ -161,6 +164,7 @@ class AgentUninstallServiceTest {
         service.uninstall(MACHINE, SECRET);
 
         verify(deletedMachineCleanup).markDeleted(machine);
+        verify(fleetHostDeletionRequests).request(machine);
         verifyNoInteractions(eventPublisher, auditedMethodRunner);
     }
 
@@ -184,7 +188,7 @@ class AgentUninstallServiceTest {
 
         service.uninstall(MACHINE, SECRET);
 
-        verifyNoInteractions(toolConnectionService, installedAgentService, eventPublisher);
+        verifyNoInteractions(toolConnectionService, installedAgentService, eventPublisher, fleetHostDeletionRequests);
     }
 
     @Test

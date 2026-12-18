@@ -1,5 +1,9 @@
 package com.openframe.data.service.rmm;
 
+import org.mockito.ArgumentCaptor;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
@@ -72,6 +76,9 @@ class DeletedMachineCleanupTest {
     @Mock private DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     @Mock private DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
     @Mock private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
+    @Mock private MdmDeviceEventRepository mdmDeviceEventRepository;
+    @Mock private WindowsProfileDeviceStatusRepository windowsProfileDeviceStatusRepository;
+    @Mock private FleetHostDeletionRequests fleetHostDeletionRequests;
 
     @InjectMocks private DeletedMachineCleanup cleanup;
 
@@ -93,6 +100,51 @@ class DeletedMachineCleanupTest {
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(osUpdateOnDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+    }
+
+    @Test
+    void markDeleted_removesTheDevicesMdmEventsAndProfileStatusesAndClearsItsMdmState() {
+        // setup
+        Machine machine = machineBeingDeleted();
+
+        // execution
+        cleanup.markDeleted(machine);
+
+        // verifications
+        verify(mdmDeviceEventRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(windowsProfileDeviceStatusRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        ArgumentCaptor<MachineUpdate> update = ArgumentCaptor.forClass(MachineUpdate.class);
+        verify(machineWriter).update(eq("m-1"), any(Criteria.class), update.capture());
+        assertThat(update.getValue().paths()).contains("status", "mdmEnrollment", "diskEncryption", "lock", "wipe");
+        verifyNoInteractions(fleetHostDeletionRequests);
+    }
+
+    @Test
+    void markDeleted_wipedDevice_queuesItsFleetHostForDeletion() {
+        // setup
+        Machine machine = machineBeingDeleted();
+        machine.setStatus(DeviceStatus.WIPED);
+
+        // execution
+        cleanup.markDeleted(machine);
+
+        // verifications
+        verify(fleetHostDeletionRequests).request(machine);
+    }
+
+    @Test
+    void cleanUpWipedMachine_keepsTheDevicesMdmData() {
+        // setup
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(scheduleTransaction).runWithoutResult(any());
+
+        // execution
+        cleanup.cleanUpWipedMachine("t-1", "m-1");
+
+        // verifications
+        verifyNoInteractions(mdmDeviceEventRepository, windowsProfileDeviceStatusRepository, fleetHostDeletionRequests);
     }
 
     @Test

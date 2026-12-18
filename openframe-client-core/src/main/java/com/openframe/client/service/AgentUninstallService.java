@@ -12,6 +12,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -45,6 +46,7 @@ public class AgentUninstallService {
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
     private final DeliveryTracker deliveryTracker;
+    private final FleetHostDeletionRequests fleetHostDeletionRequests;
 
     public void uninstall(String machineId, String clientSecret) {
         Optional<OAuthClient> client = oauthClientRepository.findByMachineId(machineId);
@@ -63,6 +65,7 @@ public class AgentUninstallService {
         Machine preUninstall = foundMachine.orElseThrow();
         if (preUninstall.getStatus() == DeviceStatus.DELETED) {
             markDeleted(preUninstall);
+            fleetHostDeletionRequests.request(preUninstall);
             log.info("Machine {} is already deleted, schedule cleanup repeated", machineId);
             return;
         }
@@ -95,6 +98,7 @@ public class AgentUninstallService {
         installedAgentService.disconnectAll(machineId);
         deliveryTracker.cancelAllOf(machineId, DEVICE_GONE);
         auditRecorder.recordAll(deleted.scheduleRemovals());
+        fleetHostDeletionRequests.request(machine);
 
         eventPublisher.publishEvent(new DeviceUninstalledEvent(this, machine));
 
