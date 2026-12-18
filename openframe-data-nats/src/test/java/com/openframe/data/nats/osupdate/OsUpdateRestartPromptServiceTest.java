@@ -377,6 +377,83 @@ class OsUpdateRestartPromptServiceTest {
     }
 
     @Test
+    void applyRestartStatus_deadlineRestartDroppedByTheAgent_heldAgainAtOnce() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        givenStoredState();
+        givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
+        when(deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, MACHINE_ID)).thenReturn(true);
+        Instant droppedAt = DEADLINE_AT.plus(Duration.ofHours(2));
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, dropped(DEADLINE_REQUEST_ID), droppedAt);
+
+        // verifications
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(droppedAt);
+        assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
+        assertThat(restartPrompt.getLastStatusAt()).isEqualTo(droppedAt);
+        assertThat(restartPrompt.getPostponeCount()).isZero();
+        verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
+        OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
+        assertThat(seed.getRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
+        assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
+        assertThat(seed.getCountdownSeconds()).isEqualTo(COUNTDOWN_SECONDS);
+        assertThat(heldUntilCaptor.getValue()).isEqualTo(droppedAt);
+        verify(deviceOsStateRepository).save(deviceOsState);
+    }
+
+    @Test
+    void applyRestartStatus_droppedDeliveredAgain_nothingHeldAgain() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        Instant droppedAt = DEADLINE_AT.plus(Duration.ofHours(2));
+        restartPrompt.setLastStatusAt(droppedAt);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        givenStoredState();
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, dropped(DEADLINE_REQUEST_ID), droppedAt.plusNanos(500));
+
+        // verifications
+        verify(deviceOsStateRepository, never()).save(any());
+        verifyNoInteractions(deliveryDispatcher, osUpdatePolicyRepository);
+    }
+
+    @Test
+    void applyRestartStatus_droppedRestartIsNotTheDeadlineRestart_nothingHeldAndNoPromptOpened() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        givenStoredState();
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, dropped(RESTART_NOW_REQUEST_ID), DEADLINE_AT.plusSeconds(60));
+
+        // verifications
+        assertThat(restartPrompt.getLastStatusAt()).isEqualTo(FIRST_ASKED_AT);
+        verify(deviceOsStateRepository, never()).save(any());
+        verifyNoInteractions(deliveryDispatcher);
+    }
+
+    @Test
+    void applyRestartStatus_droppedOnADeviceWithNoPrompt_noPromptOpened() {
+        // setup
+        givenStoredState();
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, dropped("technician-restart-1"), FIRST_ASKED_AT);
+
+        // verifications
+        assertThat(deviceOsState.getRestartPrompt()).isNull();
+        verify(deviceOsStateRepository, never()).save(any());
+        verifyNoInteractions(deliveryDispatcher);
+    }
+
+    @Test
     void endPrompt_restartDone_heldPromptAndHeldRestartWithdrawn() {
         // setup
         OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
@@ -717,6 +794,13 @@ class OsUpdateRestartPromptServiceTest {
                 .firstAskedAt(FIRST_ASKED_AT)
                 .deadlineAt(deadlineAt)
                 .lastStatusAt(FIRST_ASKED_AT)
+                .build();
+    }
+
+    private static OsUpdateRestartStatusMessage dropped(String requestId) {
+        return OsUpdateRestartStatusMessage.builder()
+                .requestId(requestId)
+                .state(OsUpdateRestartStatusMessage.State.DROPPED)
                 .build();
     }
 
