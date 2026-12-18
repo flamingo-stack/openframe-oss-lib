@@ -1,5 +1,6 @@
 package com.openframe.security.access;
 
+import com.openframe.core.access.SystemJob;
 import lombok.experimental.UtilityClass;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.springframework.security.core.Authentication;
@@ -29,14 +30,37 @@ public class CallerCustomers {
     /** Customers this thread's caller is allowed for the rest of one operation, on top of their scope (decision 7). */
     private static final ThreadLocal<Set<String>> GRANTED_FOR_THIS_CALL = ThreadLocal.withInitial(Set::of);
 
-    /** The organization ids the current request is limited to; empty when it is not limited. */
+    /** The organization ids the current request is limited to; empty when it is not limited or in a system job. */
     public static Optional<Set<String>> restriction() {
+        if (SystemJob.isRunning()) {
+            return Optional.empty();
+        }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof HasAccess hasAccess)) {
             return Optional.empty();
         }
         Set<String> granted = GRANTED_FOR_THIS_CALL.get();
         return restrictionOf(hasAccess.getAccess()).map(scope -> granted.isEmpty() ? scope : union(scope, granted));
+    }
+
+    /**
+     * Runs {@code action} as a system job ({@link SystemJob}): without a customer limit, and allowed to touch
+     * customer-scoped collections with no caller on the thread in {@code enforce}. For work no caller started, or a
+     * step that must see every customer by design (a cache shared by every caller, a list replaced as a whole in
+     * another system) and hands nothing back to a limited caller unfiltered.
+     */
+    public static <T> T asSystem(Supplier<T> action) {
+        return SystemJob.call(action);
+    }
+
+    /** {@link #asSystem(Supplier)} for work without a result. */
+    public static void asSystem(Runnable action) {
+        SystemJob.run(action);
+    }
+
+    /** Whether the current thread has a caller whose access was resolved (a person, Mingo, an API key, a device). */
+    public static boolean hasCaller() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof HasAccess;
     }
 
     /**

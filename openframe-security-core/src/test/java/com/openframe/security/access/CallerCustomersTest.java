@@ -94,4 +94,15 @@ class CallerCustomersTest {
         assertThat(during).containsExactlyInAnyOrder("org-a", "org-c");
         assertThat(CallerCustomers.restriction()).contains(Set.of("org-a"));
     }
+
+    @Test
+    @DisplayName("Given a person limited to A, when work runs as a system job, then it is not limited inside and limited again after")
+    void asSystem_liftsTheLimitOnlyInside() {
+        signInScopedTo("org-a");
+
+        assertThat(CallerCustomers.asSystem(CallerCustomers::restriction)).isEmpty();
+        assertThat(CallerCustomers.asSystem(() -> CallerCustomers.narrow(List.of("org-b")))).containsExactly("org-b");
+        assertThat(CallerCustomers.restriction()).contains(java.util.Set.of("org-a"));
+        assertThat(CallerCustomers.hasCaller()).isTrue();
+    }
 }

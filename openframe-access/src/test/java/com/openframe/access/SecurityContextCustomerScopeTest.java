@@ -1,6 +1,8 @@
 package com.openframe.access;
 
+import com.openframe.core.access.SystemJob;
 import com.openframe.security.access.Access;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.access.AccessAuthentication;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SecurityContextCustomerScopeTest {
 
@@ -71,6 +74,51 @@ class SecurityContextCustomerScopeTest {
         signIn(technician(PrincipalType.STAFF, CustomerScope.of(Set.of())));
 
         assertThat(provider.restriction()).contains(Set.of());
+    }
+
+    @Test
+    @DisplayName("Given a ready application, when a thread with no caller and no system-job mark touches a scoped collection, then it fails closed")
+    void ready_missingCaller_failsClosed() {
+        SecurityContextCustomerScope ready = new SecurityContextCustomerScope();
+        ready.markReady();
+
+        assertThatThrownBy(ready::restriction).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no caller");
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("x", "y"));
+        assertThatThrownBy(ready::restriction).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("Given a ready application, when a declared system job with no caller touches a scoped collection, then it runs unfiltered")
+    void ready_systemJob_runsUnfiltered() {
+        SecurityContextCustomerScope ready = new SecurityContextCustomerScope();
+        ready.markReady();
+
+        assertThat(SystemJob.call(ready::restriction)).isEmpty();
+        assertThat(CallerCustomers.asSystem(ready::restriction)).isEmpty();
+        assertThat(SystemJob.isRunning()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Given a ready application, when a person limited to A calls, then the backstop does not fire and A is the scope; inside a system job it is lifted")
+    void ready_withCaller_isRestricted() {
+        SecurityContextCustomerScope ready = new SecurityContextCustomerScope();
+        ready.markReady();
+        signIn(technician(PrincipalType.STAFF, CustomerScope.of(Set.of("org-a"))));
+
+        assertThat(ready.restriction()).contains(Set.of("org-a"));
+        assertThat(CallerCustomers.asSystem(ready::restriction)).isEmpty();
+        assertThat(ready.restriction()).contains(Set.of("org-a"));
+    }
+
+    @Test
+    @DisplayName("Given the log setting, when a thread with no caller touches a scoped collection, then it runs unfiltered as before")
+    void ready_missingCaller_logOnly() {
+        SecurityContextCustomerScope logging =
+                new SecurityContextCustomerScope(SecurityContextCustomerScope.MissingCaller.LOG);
+        logging.markReady();
+
+        assertThat(logging.restriction()).isEmpty();
     }
 
     @Test

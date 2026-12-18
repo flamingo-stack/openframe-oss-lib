@@ -22,6 +22,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
+import java.util.Locale;
+
 /**
  * The resolver, its cache invalidation and the token access, only when {@code openframe.access.mode} is
  * {@code shadow} or {@code enforce} (blank is off, as {@code AccessMode} reads it), so a service with it off has
@@ -54,12 +56,36 @@ public class AccessAutoConfiguration {
 
     /**
      * The caller's customers for the Mongo customer filter. Enforce only: shadow answers with today's access, which
-     * is every customer.
+     * is every customer. A thread with no caller that touches a customer-scoped collection fails unless it is a
+     * declared system job; {@code openframe.access.customer-scope.missing-caller=log} only logs it.
      */
     @Bean
     @Conditional(AccessModeEnforceCondition.class)
-    CustomerScopeProvider customerScopeProvider() {
-        return new SecurityContextCustomerScope();
+    CustomerScopeProvider customerScopeProvider(
+            @Value("${openframe.access.customer-scope.missing-caller:fail}") String missingCaller) {
+        return new SecurityContextCustomerScope(
+                SecurityContextCustomerScope.MissingCaller.valueOf(missingCaller.trim().toUpperCase(Locale.ROOT)));
+    }
+
+    /** Schedulers and {@code @RunsAsSystem} methods run as system jobs, which the backstop lets through. Enforce only. */
+    @Bean
+    @Conditional(AccessModeEnforceCondition.class)
+    @ConditionalOnClass(name = "org.aspectj.lang.annotation.Aspect")
+    SystemEntryPoints systemEntryPoints() {
+        return new SystemEntryPoints();
+    }
+
+    /** Kafka and Debezium consumers run as system jobs. Enforce only, and only where spring-kafka is present. */
+    @Configuration(proxyBeanMethods = false)
+    @Conditional(AccessModeEnforceCondition.class)
+    @ConditionalOnClass(name = {"org.aspectj.lang.annotation.Aspect",
+            "org.springframework.kafka.annotation.KafkaListener"})
+    static class KafkaSystemEntryPoints {
+
+        @Bean
+        SystemEntryPoints.Kafka kafkaSystemEntryPoints() {
+            return new SystemEntryPoints.Kafka();
+        }
     }
 
     /** Decision 7: a customer a limited person creates joins their scope. Enforce only, like the filter. */

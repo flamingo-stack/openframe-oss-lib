@@ -2,6 +2,11 @@ package com.openframe.access;
 
 import com.openframe.data.config.MongoSyncConfig;
 import com.openframe.data.mongo.CustomerScopeProvider;
+import com.openframe.core.access.RunsAsSystem;
+import com.openframe.core.access.SystemJob;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.EnableAspectJAutoProxy;
+import org.springframework.scheduling.annotation.Scheduled;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
@@ -19,6 +24,7 @@ import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,6 +53,65 @@ class AccessAutoConfigurationTest {
     @Test
     void inEnforceMode_theCustomerScopeProviderExists() {
         withRepositories().run(context -> assertThat(context).hasSingleBean(CustomerScopeProvider.class));
+    }
+
+    @Test
+    void inEnforceMode_scheduledAndMarkedMethodsRunAsSystemJobs() {
+        withRepositories().withUserConfiguration(AspectProxies.class).withBean(BackgroundJob.class).run(context -> {
+            BackgroundJob job = context.getBean(BackgroundJob.class);
+            assertThat(context).hasSingleBean(SystemEntryPoints.class);
+            assertThat(job.scheduled()).isTrue();
+            assertThat(job.marked()).isTrue();
+            assertThat(job.plain()).isFalse();
+        });
+    }
+
+    @Test
+    void inShadowMode_noSystemEntryPointsExist() {
+        withRepositories().withPropertyValues("openframe.access.mode=shadow")
+                .run(context -> assertThat(context).doesNotHaveBean(SystemEntryPoints.class));
+    }
+
+    @Test
+    void missingCallerSetToLog_onlyLogs() {
+        withRepositories().withPropertyValues("openframe.access.customer-scope.missing-caller=log").run(context -> {
+            SecurityContextCustomerScope provider = (SecurityContextCustomerScope) context.getBean(CustomerScopeProvider.class);
+            provider.markReady();
+            assertThat(provider.restriction()).isEmpty();
+        });
+    }
+
+    @Test
+    void missingCallerByDefault_fails() {
+        withRepositories().run(context -> {
+            SecurityContextCustomerScope provider = (SecurityContextCustomerScope) context.getBean(CustomerScopeProvider.class);
+            provider.markReady();
+            assertThatThrownBy(provider::restriction).isInstanceOf(IllegalStateException.class);
+        });
+    }
+
+    /** Turns on the aspect proxies, as Spring Boot does in a service with AspectJ on the classpath. */
+    @Configuration(proxyBeanMethods = false)
+    @EnableAspectJAutoProxy(proxyTargetClass = true)
+    static class AspectProxies {
+    }
+
+    /** Answers whether each kind of entry point runs as a system job. */
+    static class BackgroundJob {
+
+        @Scheduled(fixedDelay = 3_600_000)
+        public boolean scheduled() {
+            return SystemJob.isRunning();
+        }
+
+        @RunsAsSystem("test job")
+        public boolean marked() {
+            return SystemJob.isRunning();
+        }
+
+        public boolean plain() {
+            return SystemJob.isRunning();
+        }
     }
 
     @Test
