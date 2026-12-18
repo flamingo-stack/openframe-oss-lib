@@ -87,6 +87,7 @@ import {
   type ChatDirectMessageRules,
 } from './use-chat-chunk-processor';
 import { useChatThread } from './use-chat-thread';
+import { useDialogCreate } from './use-dialog-create';
 import { useStreamTurns } from './use-stream-turns';
 
 export interface UseChatEngineConfig {
@@ -651,7 +652,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   }, []);
 
   // ─── Dialog list (managed mode) ───────────────────────────────────────────
-  const [isCreatingDialog, setIsCreatingDialog] = useState<boolean>(false);
+  const { creating, dialogCreateRef, trackCreate } = useDialogCreate();
+  const isCreatingDialog = creating !== null;
   // The list's server-side search and owner scope: a change of either reloads its first page.
   const [searchQuery, setSearchQuery] = useState('');
   const [dialogScope, setDialogScope] = useState<'my' | 'all'>('my');
@@ -1065,13 +1067,18 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     if (prevDialogIdRef.current !== dialogId) {
       prevDialogIdRef.current = dialogId;
       requestedForRef.current = null;
+      // From here a send belongs to the dialog on screen. One already waiting keeps the create it waits for.
+      dialogCreateRef.current = null;
       // Invalidates an in-flight page of the previous dialog, the clear path too.
       historyLoadSeqRef.current += 1;
       firstPageSeqRef.current += 1;
       // Sends held for a dialog that is no longer open will not see its page: they fail where they were typed.
       for (const id of [...firstPageWaitersRef.current.keys()])
         if (id !== dialogId) settleFirstPageWaiters(id, 'unread');
+      // A send made while this dialog was being created is in its thread before this commit, held for its first page.
+      const holdsSend = dialogId !== null && heldSendsRef.current.has(dialogId);
       heldSendsRef.current.clear();
+      if (holdsSend) heldSendsRef.current.add(dialogId);
       if (firstPageForRef.current !== dialogId) firstPageForRef.current = null;
       if (serverTurnForRef.current !== dialogId) serverTurnForRef.current = null;
       if (dialogId && createdDialogsRef.current.delete(dialogId)) {
@@ -1082,8 +1089,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         return;
       }
       // A clean slate for the (re)entered dialog; the statuses survive, topped up with the global map (the reducer's
-      // precedence: what the stream learned wins).
-      store.restart(dialogKey);
+      // precedence: what the stream learned wins). Only such a send is in a created dialog's thread: it stays.
+      if (!holdsSend) store.restart(dialogKey);
       store.mergeApprovalStatuses(dialogKey, globalApprovalStatuses);
     }
     if (!active || !dialogId || requestedForRef.current === dialogId) return;
@@ -1091,6 +1098,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     void loadDialogHistory(dialogId);
   }, [
     active,
+    dialogCreateRef,
     dialogId,
     dialogKey,
     store,
@@ -1328,49 +1336,47 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   /** Create a dialog and open it; the list shows it at once. Null when it could not be created. */
   const createAndOpenDialog = useCallback(
-    async (create: ChatNewDialogOptions & { sendOptions?: UnifiedSendMessageOptions }): Promise<string | null> => {
+    (create: ChatNewDialogOptions & { sendOptions?: UnifiedSendMessageOptions }): Promise<string | null> => {
       const { createDialog } = portsRef.current.history;
-      if (!createDialog) return null;
-      setIsCreatingDialog(true);
+      if (!createDialog) return Promise.resolve(null);
       // A first message of files alone is a send too, though its text is empty.
       const sends = !!create.prompt || (create.sendOptions?.openframeAttachments?.length ?? 0) > 0;
-      try {
-        const { dialogId: newId } = await createDialog({
-          ...(create.title ? { title: create.title } : {}),
-          ...(create.intent ? { intent: create.intent } : {}),
-          ...(create.prompt ? { firstMessage: create.prompt } : {}),
-          ...(create.sendOptions ? { sendOptions: create.sendOptions } : {}),
-        });
-        // The list shows the new conversation at once, under its name; the next refresh replaces it with the real entry.
-        upsertDialogTop({ id: newId, title: create.title || NEW_DIALOG_TITLE, timestamp: new Date() });
-        // An intent dialog's greeting is the server's, written as the dialog is created: it is read from history like
-        // any opened dialog. A dialog this chat starts with a send skips that read, an intent one included: its thread
-        // already holds the send, which entering through the history would clear before the server has it.
-        if (create.intent && !sends) freshIntentDialogsRef.current.add(newId);
-        else {
-          createdDialogsRef.current.add(newId);
-          // No history to read: a send into it goes out at once.
-          firstPageForRef.current = newId;
-        }
-        openDialog(newId);
-        currentDialogIdRef.current = newId;
-        if (sends && newDialogGreeting) {
-          store.upsertMessage(keyOfDialogRef.current(newId), {
-            id: `welcome-${newId}`,
-            role: 'assistant',
-            metadata: { createdAt: new Date().toISOString(), author: { name: assistantName, assistantType } },
-            parts: [{ type: 'text', text: newDialogGreeting }],
-          });
-        }
-        return newId;
-      } catch (err) {
-        console.error('[useChatEngine] createDialog failed:', err);
-        return null;
-      } finally {
-        setIsCreatingDialog(false);
-      }
+      const greets = !!create.intent && !sends;
+      return trackCreate(
+        { from: currentDialogIdRef.current, greets },
+        () =>
+          createDialog({
+            ...(create.title ? { title: create.title } : {}),
+            ...(create.intent ? { intent: create.intent } : {}),
+            ...(create.prompt ? { firstMessage: create.prompt } : {}),
+            ...(create.sendOptions ? { sendOptions: create.sendOptions } : {}),
+          }),
+        newId => {
+          // The list shows the new conversation at once, under its name; the next refresh replaces it with the real entry.
+          upsertDialogTop({ id: newId, title: create.title || NEW_DIALOG_TITLE, timestamp: new Date() });
+          // An intent dialog's greeting is the server's, written as the dialog is created: it is read from history like
+          // any opened dialog. A dialog this chat starts with a send skips that read, an intent one included: its thread
+          // already holds the send, which entering through the history would clear before the server has it.
+          if (greets) freshIntentDialogsRef.current.add(newId);
+          else {
+            createdDialogsRef.current.add(newId);
+            // No history to read: a send into it goes out at once.
+            firstPageForRef.current = newId;
+          }
+          openDialog(newId);
+          currentDialogIdRef.current = newId;
+          if (sends && newDialogGreeting) {
+            store.upsertMessage(keyOfDialogRef.current(newId), {
+              id: `welcome-${newId}`,
+              role: 'assistant',
+              metadata: { createdAt: new Date().toISOString(), author: { name: assistantName, assistantType } },
+              parts: [{ type: 'text', text: newDialogGreeting }],
+            });
+          }
+        },
+      );
     },
-    [store, openDialog, upsertDialogTop, newDialogGreeting, assistantName, assistantType],
+    [store, trackCreate, openDialog, upsertDialogTop, newDialogGreeting, assistantName, assistantType],
   );
 
   /**
@@ -1486,7 +1492,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
             return false;
           }
         }
-        const { onSendFailed: _onSendFailed, ...publishOptions } = sendOptions;
+        const { onSendFailed: _onSendFailed, inOpenDialog: _inOpenDialog, ...publishOptions } = sendOptions;
         const sent = await port.publish(text, { ...publishOptions, dialogId: targetDialogId });
         return sent !== false;
       } catch (err) {
@@ -1518,9 +1524,14 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         openframeAttachments: sendOptions?.openframeAttachments,
         email: portsRef.current.emailOfSend?.(),
       };
-      // A send with no dialog open creates one first, when the backend can: the message goes into it.
-      if (!dialogId && !isControlled && portsRef.current.history.createDialog) {
-        const newId = await createAndOpenDialog({ prompt: text, sendOptions: send });
+      // A send made while a dialog is being created goes into that one (a launcher's click, then a message sent before
+      // its dialog opened), unless that dialog starts with a message of its own: the server takes no other until it is
+      // answered, so the send is refused. Any other send with no dialog open creates one first, when the backend can.
+      // A send refused here, or whose create failed, sends nothing: the composer gets its text back.
+      const running = isControlled || sendOptions?.inOpenDialog ? null : dialogCreateRef.current;
+      if (running && !running.greets) return false;
+      if (running || (!dialogId && !isControlled && portsRef.current.history.createDialog)) {
+        const newId = await (running?.opened ?? createAndOpenDialog({ prompt: text, sendOptions: send }));
         if (!newId) return false;
         const newKey = keyOfDialogRef.current(newId);
         const userRowId = store.pushOptimisticSend(newKey, text, optimistic);
@@ -1532,7 +1543,18 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       const userRowId = store.pushOptimisticSend(dialogKey, text, optimistic);
       return publishInto(dialogKey, dialogId, text, send, userRowId);
     },
-    [store, dialogKey, dialogId, isControlled, createAndOpenDialog, publishInto, supersedePending, isStream, sendTurn],
+    [
+      store,
+      dialogKey,
+      dialogId,
+      isControlled,
+      dialogCreateRef,
+      createAndOpenDialog,
+      publishInto,
+      supersedePending,
+      isStream,
+      sendTurn,
+    ],
   );
 
   /** Cancels the dialog's sends still waiting to be published (`awaitPublishable`); whether there were any. */
@@ -1637,7 +1659,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   // so the gate is the stream's and not the panel's).
   const asks = useMemo<ChatMessageActions>(
     () => ({
-      selectAsk: label => void sendMessage(label).catch(logSendFailure),
+      selectAsk: label => void sendMessage(label, { inOpenDialog: true }).catch(logSendFailure),
       pickSuggestion: prompt => void sendMessage(prompt).catch(logSendFailure),
     }),
     [sendMessage, logSendFailure],
@@ -1747,6 +1769,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   // has stopped, and until it has a send would be refused, so the composer offers none.
   const isCompacting = isCompactingTail(state.messages);
   const isLoading = streamingPhase !== 'idle' || isCompacting || streamOpen;
+  const isFirstTurnPending = !isControlled && creating !== null && !creating.greets && creating.from === dialogId;
   const hasMoreMessages = messagesNextCursor != null && olderFailedFor !== dialogId;
   // The open dialog's record: what the list may not hold.
   const activeDialog: DialogItem | null = openRecord?.record?.dialog ?? null;
@@ -1917,6 +1940,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       renameDialog,
       archiveDialog,
       isDialogsLoading: isDialogsLoading || isCreatingDialog,
+      isCreatingDialog,
+      isFirstTurnPending,
       dialogsError,
       reloadDialogs,
       isMessagesLoading: showsDialogs && isMessagesLoading,
@@ -1962,6 +1987,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       dialogsError,
       reloadDialogs,
       isCreatingDialog,
+      isFirstTurnPending,
       isMessagesLoading,
       isStream,
       hasMoreDialogs,

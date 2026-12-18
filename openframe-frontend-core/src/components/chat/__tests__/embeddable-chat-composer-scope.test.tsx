@@ -10,10 +10,11 @@
  * the new thread. The composer is now keyed on the conversation: leaving one
  * remounts it fresh in the same commit.
  *
- * The one id change that must NOT reset it: a send from the new-chat surface
- * creates the dialog, and the id the panel then lands on is this conversation
- * being named. The editor stays typable while that first turn streams, so a
- * follow-up already being typed has to survive.
+ * Two id changes must NOT reset it. A send from the new-chat surface creates
+ * the dialog, and the id the panel then lands on is this conversation being
+ * named: the editor stays typable while that first turn streams, so a follow-up
+ * already being typed has to survive. And a dialog a launcher creates opens a
+ * round trip after the click: what is typed meanwhile is for it.
  */
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -119,13 +120,20 @@ function createState(overrides: Partial<UnifiedChatState>): UnifiedChatState {
   };
 }
 
-function Harness({ state, handleRef }: { state: UnifiedChatState; handleRef?: React.Ref<EmbeddableChatHandle> }) {
+interface HarnessProps {
+  state: UnifiedChatState;
+  handleRef?: React.Ref<EmbeddableChatHandle>;
+  onDialogCreated?: (dialogId: string) => void;
+}
+
+function Harness({ state, handleRef, onDialogCreated }: HarnessProps) {
   return (
     <ChatRuntimeContext.Provider value={runtime}>
       <DialogPrimitive.Root open>
         <ChatEngineProvider engine={state}>
           <EmbeddableChat
             ref={handleRef}
+            onDialogCreated={onDialogCreated}
             shell="none"
             defaultOpen
             defaultActiveMode="mingo"
@@ -137,11 +145,15 @@ function Harness({ state, handleRef }: { state: UnifiedChatState; handleRef?: Re
   );
 }
 
-function renderPanel(state: UnifiedChatState, handleRef?: React.Ref<EmbeddableChatHandle>) {
+function renderPanel(
+  state: UnifiedChatState,
+  handleRef?: React.Ref<EmbeddableChatHandle>,
+  onDialogCreated?: (dialogId: string) => void,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
-      <Harness state={state} handleRef={handleRef} />
+      <Harness state={state} handleRef={handleRef} onDialogCreated={onDialogCreated} />
     </QueryClientProvider>,
   );
   return {
@@ -149,7 +161,7 @@ function renderPanel(state: UnifiedChatState, handleRef?: React.Ref<EmbeddableCh
     rerender: (next: UnifiedChatState) =>
       view.rerender(
         <QueryClientProvider client={client}>
-          <Harness state={next} handleRef={handleRef} />
+          <Harness state={next} handleRef={handleRef} onDialogCreated={onDialogCreated} />
         </QueryClientProvider>,
       ),
   };
@@ -231,5 +243,92 @@ describe('EmbeddableChat — the composer belongs to the conversation on screen'
     // A real switch afterwards still resets.
     rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE], sendMessage }));
     expect(editor()).toHaveTextContent('');
+  });
+
+  describe('a dialog a launcher creates (CU-17tkuw69k15)', () => {
+    it('keeps what was typed on the new-chat surface, before the click and after it', () => {
+      const onDialogCreated = vi.fn();
+      const handle = createRef<EmbeddableChatHandle>();
+      const { rerender } = renderPanel(createState({ activeDialogId: null }), handle, onDialogCreated);
+      act(() => handle.current?.startNewChat());
+
+      type('alert when ');
+      rerender(createState({ activeDialogId: null, isCreatingDialog: true }));
+      type('disk drops');
+      const typedInto = editor();
+      rerender(createState({ activeDialogId: 'd-new', messages: [MESSAGE] }));
+
+      expect(editor()).toHaveTextContent('alert when disk drops');
+      // The same box: the caret and the focus are the user's.
+      expect(editor()).toBe(typedInto);
+      // No send of this panel created it.
+      expect(onDialogCreated).not.toHaveBeenCalled();
+
+      rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE] }));
+      expect(editor()).toHaveTextContent('');
+    });
+
+    it('keeps what was typed after the click over an open dialog', () => {
+      const { rerender } = renderPanel(createState({ activeDialogId: 'd-1', messages: [MESSAGE] }));
+      rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE], isCreatingDialog: true }));
+      type('disk drops');
+      rerender(createState({ activeDialogId: 'd-new', messages: [MESSAGE] }));
+      expect(editor()).toHaveTextContent('disk drops');
+    });
+
+    it('drops a draft the open dialog already held at the click', () => {
+      const { rerender } = renderPanel(createState({ activeDialogId: 'd-1', messages: [MESSAGE] }));
+      type('for the first');
+      rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE], isCreatingDialog: true }));
+      type(' dialog');
+      rerender(createState({ activeDialogId: 'd-new', messages: [MESSAGE] }));
+      expect(editor()).toHaveTextContent('');
+    });
+
+    it('drops what was typed for another dialog opened meanwhile', () => {
+      const { rerender } = renderPanel(createState({ activeDialogId: 'd-1', messages: [MESSAGE] }));
+      rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE], isCreatingDialog: true }));
+      rerender(createState({ activeDialogId: 'd-2', messages: [MESSAGE], isCreatingDialog: true }));
+      type('for the second');
+      rerender(createState({ activeDialogId: 'd-new', messages: [MESSAGE] }));
+      expect(editor()).toHaveTextContent('');
+    });
+
+    it('holds a second message in the box while the first one creates the dialog, and takes it along', () => {
+      const sendMessage = vi.fn(() => Promise.resolve(true));
+      const handle = createRef<EmbeddableChatHandle>();
+      const { rerender } = renderPanel(createState({ activeDialogId: null, sendMessage }), handle);
+      act(() => handle.current?.startNewChat());
+      rerender(createState({ activeDialogId: null, isCreatingDialog: true, isFirstTurnPending: true, sendMessage }));
+      type('and scripts?');
+      fireEvent.keyDown(editor(), { key: 'Enter' });
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(editor()).toHaveTextContent('and scripts?');
+      // Send is held, and nothing is being answered yet, so it is not Stop either.
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+
+      rerender(createState({ activeDialogId: 'd-new', messages: [MESSAGE], sendMessage }));
+      expect(editor()).toHaveTextContent('and scripts?');
+      fireEvent.keyDown(editor(), { key: 'Enter' });
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps Stop for the open dialog still answering while another is created from it', () => {
+      const stopMessage = vi.fn();
+      const open = { activeDialogId: 'd-1', messages: [MESSAGE], isLoading: true, stopMessage };
+      renderPanel(createState({ ...open, isCreatingDialog: true, isFirstTurnPending: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Stop generation' }));
+      expect(stopMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the draft where it is when the create fails, and a switch after that still resets', () => {
+      const { rerender } = renderPanel(createState({ activeDialogId: 'd-1', messages: [MESSAGE] }));
+      rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE], isCreatingDialog: true }));
+      type('disk drops');
+      rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE] }));
+      expect(editor()).toHaveTextContent('disk drops');
+      rerender(createState({ activeDialogId: 'd-2', messages: [MESSAGE] }));
+      expect(editor()).toHaveTextContent('');
+    });
   });
 });

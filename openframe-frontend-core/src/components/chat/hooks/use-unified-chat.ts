@@ -199,6 +199,8 @@ export function useUnifiedChat(options: UseUnifiedChatOptions): UnifiedChatState
       renameDialog,
       archiveDialog,
       isDialogsLoading: activeState.isDialogsLoading,
+      isCreatingDialog: activeState.isCreatingDialog,
+      isFirstTurnPending: activeState.isFirstTurnPending,
       dialogsError: activeState.dialogsError,
       reloadDialogs,
       isMessagesLoading: activeState.isMessagesLoading,
