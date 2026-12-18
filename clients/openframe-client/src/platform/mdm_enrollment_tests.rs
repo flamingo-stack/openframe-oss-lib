@@ -1,4 +1,4 @@
-use super::{built_in, describe, ours, standing, MdmEnrollment, MdmStanding};
+use super::{built_in, describe, has_fleet, ours, standing, MdmEnrollment, MdmStanding};
 
 const OURS: &str = "https://acme.openframe.test/mdm/api/mdm/microsoft/discovery";
 const CUSTOMERS_FLEET: &str = "https://fleet.customer.test/api/mdm/microsoft/discovery";
@@ -139,4 +139,16 @@ fn the_enrollments_found_are_named_by_provider_and_server() {
             "MS DM Server at enrollment.manage.microsoft.com",
         ]
     );
+}
+
+#[test]
+fn a_fleet_enrollment_is_found_whatever_its_server() {
+    assert!(has_fleet(&[fleet_at(None)]));
+    assert!(has_fleet(&with_built_in(vec![
+        intune(),
+        fleet_at(Some(CUSTOMERS_FLEET))
+    ])));
+    assert!(!has_fleet(&with_built_in(vec![intune()])));
+    assert!(!has_fleet(&windows_11_built_in()));
+    assert!(!has_fleet(&[]));
 }

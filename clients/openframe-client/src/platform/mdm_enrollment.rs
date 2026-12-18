@@ -19,7 +19,7 @@ pub(crate) use read::{read, ENROLLMENTS};
 #[cfg(target_os = "windows")]
 pub(crate) use owner::server_host;
 #[cfg(any(target_os = "windows", test))]
-pub(crate) use owner::{built_in, describe, ours, standing, MdmStanding};
+pub(crate) use owner::{built_in, describe, has_fleet, ours, standing, MdmStanding};
 
 #[cfg(any(target_os = "windows", test))]
 mod owner {
@@ -53,6 +53,12 @@ mod owner {
             (false, true) => MdmStanding::OnlyOurs,
             (false, false) => MdmStanding::OursAndAnother,
         }
+    }
+
+    pub(crate) fn has_fleet(enrollments: &[MdmEnrollment]) -> bool {
+        enrollments
+            .iter()
+            .any(|enrollment| enrollment.provider_id == FLEET)
     }
 
     pub(crate) fn built_in(enrollment: &MdmEnrollment) -> bool {

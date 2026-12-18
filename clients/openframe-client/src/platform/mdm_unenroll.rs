@@ -24,7 +24,7 @@ pub fn leave_our_mdm(our_server: Option<&str>) {
             ?found,
             "The device is in OpenFrame's MDM and in another MDM; it stays in both"
         ),
-        MdmStanding::NotOurs if server.is_none() => warn!(
+        MdmStanding::NotOurs if server.is_none() && mdm_enrollment::has_fleet(&enrollments) => warn!(
             ?found,
             "OpenFrame's server address is unknown, so its MDM enrollment cannot be told apart; the device stays in MDM"
         ),
