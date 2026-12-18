@@ -2,20 +2,16 @@ package com.openframe.api.service.installer;
 
 import com.openframe.api.exception.InstallerFileUnavailableException;
 import com.openframe.api.exception.InstallerNotAvailableException;
-import com.openframe.api.service.tenant.TenantDomainService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.InstallerPlatform;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -31,7 +27,7 @@ class InstallerDownloadServiceTest {
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "admin-1";
     private static final String MSP_NAME = "Acme IT";
-    private static final String TENANT_DOMAIN = "acme.openframe.ai";
+    private static final String SLUG = "acme";
     private static final byte[] FILE = {77, 90, 1, 2, 3};
 
     @Mock
@@ -41,7 +37,7 @@ class InstallerDownloadServiceTest {
     @Mock
     private InstallerFileSource installerFileSource;
     @Mock
-    private TenantDomainService tenantDomainService;
+    private InstallerTenantSlug installerTenantSlug;
     @Mock
     private InstallCodeService installCodeService;
 
@@ -75,26 +71,6 @@ class InstallerDownloadServiceTest {
         assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg");
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "acme-it.dev1.openframe.build, acme-it",
-            "Acme.OpenFrame.ai, acme",
-            "localhost, localhost"
-    })
-    void download_tenantDomain_slugIsItsFirstLabelInLowerCase(String tenantDomain, String slug) {
-        // setup
-        when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
-        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
-        when(tenantDomainService.getTenantDomain()).thenReturn(tenantDomain);
-        stubCodeIssued(InstallerPlatform.WINDOWS);
-
-        // execution
-        InstallerDownload download = service.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID);
-
-        // verifications
-        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_" + slug + "_" + CODE + ".exe");
-    }
-
     @Test
     void download_validRequest_codeIssuedOnlyAfterEveryCheckPassed() {
         // setup
@@ -105,11 +81,11 @@ class InstallerDownloadServiceTest {
         service.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID);
 
         // verifications
-        InOrder order = inOrder(installerOrganizations, installerMspName, installerFileSource, tenantDomainService, installCodeService);
+        InOrder order = inOrder(installerOrganizations, installerMspName, installerFileSource, installerTenantSlug, installCodeService);
         order.verify(installerOrganizations).requireExisting(ORGANIZATION_ID);
         order.verify(installerMspName).requireAllowed();
         order.verify(installerFileSource).file(InstallerPlatform.WINDOWS);
-        order.verify(tenantDomainService).getTenantDomain();
+        order.verify(installerTenantSlug).slug();
         order.verify(installCodeService).issue(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID, MSP_NAME);
     }
 
@@ -164,7 +140,7 @@ class InstallerDownloadServiceTest {
     void fileFor_windows_returnsTheExeNamedAfterTheSlugAndTheGivenCode() {
         // setup
         when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
-        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
 
         // execution
         InstallerDownload download = service.fileFor(CODE, InstallerPlatform.WINDOWS);
@@ -178,7 +154,7 @@ class InstallerDownloadServiceTest {
     void fileFor_macos_returnsThePkgNamedAfterTheSlugAndTheGivenCode() {
         // setup
         when(installerFileSource.file(InstallerPlatform.MACOS)).thenReturn(FILE);
-        when(tenantDomainService.getTenantDomain()).thenReturn("Acme.OpenFrame.ai");
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
 
         // execution
         InstallerDownload download = service.fileFor(CODE, InstallerPlatform.MACOS);
@@ -191,7 +167,7 @@ class InstallerDownloadServiceTest {
     void fileFor_code_issuesNoCodeAndChecksNothingElse() {
         // setup
         when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
-        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
 
         // execution
         service.fileFor(CODE, InstallerPlatform.WINDOWS);
@@ -216,7 +192,7 @@ class InstallerDownloadServiceTest {
     private void stubChecksPassed(InstallerPlatform platform) {
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(installerFileSource.file(platform)).thenReturn(FILE);
-        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
     }
 
     private void stubCodeIssued(InstallerPlatform platform) {
