@@ -23,8 +23,9 @@ import static com.openframe.security.access.Area.TICKETS;
 import static com.openframe.security.access.Area.TIME_ENTRIES;
 
 /**
- * The catalogue area each Relay node type belongs to. A type without an area (a user, a tag, a notification, an
- * assignment, a log event: Dashboard and Logs have no level) is open to any staff member.
+ * The catalogue area each Relay node type belongs to. A type without an area (a tag, a notification, an assignment,
+ * a log event: Dashboard and Logs have no level) is open to any staff member. A user needs Users and roles View, as
+ * every other read of a person does.
  */
 @UtilityClass
 class NodeAreas {
@@ -51,7 +52,7 @@ class NodeAreas {
         put(areas, TICKETS, NodeType.TICKET, NodeType.TICKET_NOTE, NodeType.TICKET_ATTACHMENT,
                 NodeType.TICKET_STATUS_DEFINITION, NodeType.MAILBOX, NodeType.HELD_EMAIL,
                 NodeType.EMAIL_BLOCK_LIST_ENTRY);
-        put(areas, Area.USERS_AND_ROLES, NodeType.INVITATION);
+        put(areas, Area.USERS_AND_ROLES, NodeType.USER, NodeType.INVITATION);
         put(areas, KNOWLEDGE_BASE, NodeType.KNOWLEDGE_BASE_ITEM);
         put(areas, INCIDENTS, NodeType.INSIGHT, NodeType.INSIGHT_GROUP);
         put(areas, TIME_ENTRIES, NodeType.TIME_ENTRY);
