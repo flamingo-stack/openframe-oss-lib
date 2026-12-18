@@ -24,7 +24,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@CustomerScoped(field = "deviceCriteria.organizationIds", many = true)
+@CustomerScoped(field = "deviceCriteria.organizationIds", many = true, fillEmptyWithScope = true)
 @Document(collection = "software_schedules")
 @CompoundIndex(def = "{'tenantId': 1, 'name': 1}")
 @CompoundIndex(name = "status_nextRunAt", def = "{'status': 1, 'nextRunAt': 1}")
