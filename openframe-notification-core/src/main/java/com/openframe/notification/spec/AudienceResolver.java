@@ -5,7 +5,8 @@ import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.repository.user.UserRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashSet;
@@ -20,10 +21,23 @@ import java.util.Set;
  * explicitly (an assignee, a requester) are kept.
  */
 @Component
-@RequiredArgsConstructor
 public class AudienceResolver {
 
     private final UserRepository userRepository;
+    private final boolean customerScopeEnforced;
+
+    /** Applies customer scope, as in {@code openframe.access.mode=enforce}. */
+    public AudienceResolver(UserRepository userRepository) {
+        this(userRepository, "enforce");
+    }
+
+    /** Customer scope only narrows recipients in enforce, like the Mongo filter; off and shadow keep today's set. */
+    @Autowired
+    public AudienceResolver(UserRepository userRepository,
+                            @Value("${openframe.access.mode:off}") String accessMode) {
+        this.userRepository = userRepository;
+        this.customerScopeEnforced = "enforce".equalsIgnoreCase(accessMode == null ? "" : accessMode.trim());
+    }
 
     public Recipients resolve(Audience declared) {
         Set<String> users = new LinkedHashSet<>(declared.userIds);
@@ -38,9 +52,18 @@ public class AudienceResolver {
         return Recipients.of(users, declared.machineIds);
     }
 
+    /**
+     * The active people a role marker names. The Owner marker is the legacy OWNER holders: the Owner keeps that role.
+     * The Admin marker is every staff member: the legacy ADMIN/OWNER holders and, since roles (design doc #55,
+     * section 3), everyone with a role assignment, whose legacy roles are empty below Admin (a Technician, a
+     * Read-only person, a custom role).
+     */
     private Set<String> resolveActive(List<UserRole> roles, Audience declared) {
+        List<User> people = roles.contains(UserRole.ADMIN)
+                ? userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(roles, UserStatus.ACTIVE)
+                : userRepository.findByRolesInAndStatus(roles, UserStatus.ACTIVE);
         Set<String> ids = new LinkedHashSet<>();
-        for (User user : userRepository.findByRolesInAndStatus(roles, UserStatus.ACTIVE)) {
+        for (User user : people) {
             String id = user.getId();
             if (id != null && reaches(user, declared)) {
                 ids.add(id);
@@ -53,8 +76,8 @@ public class AudienceResolver {
      * People with every customer always; a person limited to some customers when the broadcast ignores customers
      * or is about one of theirs.
      */
-    private static boolean reaches(User user, Audience declared) {
-        if (declared.ignoresCustomerScope || user.getAccess() == null || !user.getAccess().isLimitedToCustomers()) {
+    private boolean reaches(User user, Audience declared) {
+        if (!customerScopeEnforced || declared.ignoresCustomerScope || user.getAccess() == null || !user.getAccess().isLimitedToCustomers()) {
             return true;
         }
         ScopeAssignment scope = user.getAccess().getScope();

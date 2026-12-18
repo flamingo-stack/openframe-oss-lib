@@ -71,13 +71,14 @@ class AudienceResolverTest {
     }
 
     @Test
-    @DisplayName("allActiveAdmins is effective ADMIN: the store is asked for ADMIN and OWNER, as before")
+    @DisplayName("allActiveAdmins is every staff member: ADMIN and OWNER holders and everyone with a role assignment")
     void admins_marker_asks_for_admins_and_owners() {
         stubActiveAdmins("admin-1");
 
         resolver.resolve(Audience.allActiveAdmins());
 
-        verify(userRepository).findByRolesInAndStatus(List.of(UserRole.ADMIN, UserRole.OWNER), UserStatus.ACTIVE);
+        verify(userRepository).findStaffByLegacyRolesInOrAssignedAndStatus(List.of(UserRole.ADMIN, UserRole.OWNER),
+                UserStatus.ACTIVE);
     }
 
     /** A role added to UserRole without a resolvable audience fails here, not in production. */
@@ -88,6 +89,7 @@ class AudienceResolverTest {
         List<UserRole> granted = List.copyOf(UserRole.grantedFor(Set.of(role)));
         List<User> holders = List.of(user("u-" + role));
         when(userRepository.findByRolesInAndStatus(granted, UserStatus.ACTIVE)).thenReturn(holders);
+        when(userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(granted, UserStatus.ACTIVE)).thenReturn(holders);
 
         Recipients recipients = resolver.resolve(Audience.allActive(role));
 
@@ -128,7 +130,7 @@ class AudienceResolverTest {
         when(lockedAdmin.getAccess()).thenReturn(AccessAssignment.builder().roleId("ADMIN")
                 .scope(ScopeAssignment.builder().type(ScopeType.ORGANIZATIONS).organizationIds(List.of("org-a")).build())
                 .build());
-        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, limited, lockedAdmin));
+        when(userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, limited, lockedAdmin));
 
         Recipients recipients = resolver.resolve(Audience.allActiveAdmins().andUsers(List.of("tech-a")));
 
@@ -142,7 +144,7 @@ class AudienceResolverTest {
         User everyCustomer = user("admin-1");
         User techA = limitedTo("tech-a", "org-a");
         User techB = limitedTo("tech-b", "org-b");
-        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, techA, techB));
+        when(userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, techA, techB));
 
         assertThat(resolver.resolve(Audience.allActiveAdmins().forCustomer("org-a")).getUsers())
                 .containsExactlyInAnyOrder("admin-1", "tech-a");
@@ -157,23 +159,36 @@ class AudienceResolverTest {
     void customerFreeBroadcast_reachesEveryone() {
         User everyCustomer = user("admin-1");
         User techA = limitedTo("tech-a", "org-a");
-        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, techA));
+        when(userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(anyList(), any())).thenReturn(List.of(everyCustomer, techA));
 
         assertThat(resolver.resolve(Audience.allActiveAdminsWhateverTheirCustomers()).getUsers())
                 .containsExactlyInAnyOrder("admin-1", "tech-a");
     }
 
+    /** A Technician as the roles phase stores them: no legacy roles, a TECHNICIAN assignment with named customers. */
     private static User limitedTo(String id, String... organizationIds) {
         User user = user(id);
+        when(user.getRoles()).thenReturn(List.of());
         when(user.getAccess()).thenReturn(AccessAssignment.builder().roleId("TECHNICIAN")
                 .scope(ScopeAssignment.builder().type(ScopeType.ORGANIZATIONS).organizationIds(List.of(organizationIds)).build())
                 .build());
         return user;
     }
 
+    @Test
+    @DisplayName("Off and shadow keep today's recipients: a limited Technician still gets a customer-less broadcast")
+    void customerScope_onlyInEnforce() {
+        AudienceResolver offMode = new AudienceResolver(userRepository, "off");
+        User techA = limitedTo("tech-a", "org-a");
+        when(userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(anyList(), any())).thenReturn(List.of(techA));
+
+        assertThat(offMode.resolve(Audience.allActiveAdmins()).getUsers()).containsExactly("tech-a");
+        assertThat(resolver.resolve(Audience.allActiveAdmins()).getUsers()).isEmpty();
+    }
+
     private void stubActiveAdmins(String... ids) {
         List<User> admins = java.util.Arrays.stream(ids).map(AudienceResolverTest::user).toList();
-        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(admins);
+        when(userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(anyList(), any())).thenReturn(admins);
     }
 
     private static User user(String id) {
