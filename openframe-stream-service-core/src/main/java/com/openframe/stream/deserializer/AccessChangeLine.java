@@ -69,11 +69,11 @@ enum AccessChangeLine {
     DEVICE_SPARE_SET(UnifiedEventType.IDENTITY_DEVICE_SPARE_SET,
             change -> "Marked %s as spare",
             List.of(AccessChangeRow::device),
-            AccessChangeRow.DEVICE_DETAILS),
-    DEVICE_SPARE_CLEARED(UnifiedEventType.IDENTITY_DEVICE_SPARE_CLEARED,
-            change -> "Marked %s as not spare",
+            AccessChangeRow.DEVICE_USE_DETAILS),
+    DEVICE_SHARED_SET(UnifiedEventType.IDENTITY_DEVICE_SHARED_SET,
+            change -> "Marked %s as shared",
             List.of(AccessChangeRow::device),
-            AccessChangeRow.DEVICE_DETAILS);
+            AccessChangeRow.DEVICE_USE_DETAILS);
 
     private static final Map<String, AccessChangeLine> BY_ACTION = Arrays.stream(values())
             .collect(Collectors.toMap(Enum::name, Function.identity()));

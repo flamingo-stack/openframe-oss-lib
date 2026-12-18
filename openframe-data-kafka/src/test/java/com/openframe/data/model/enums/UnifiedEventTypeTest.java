@@ -52,7 +52,7 @@ class UnifiedEventTypeTest {
             "IDENTITY_DEVICE_PRIMARY_USER_SET, Primary user of a device set",
             "IDENTITY_DEVICE_PRIMARY_USER_CLEARED, Primary user of a device cleared",
             "IDENTITY_DEVICE_SPARE_SET, Device marked as spare",
-            "IDENTITY_DEVICE_SPARE_CLEARED, Device marked as not spare"
+            "IDENTITY_DEVICE_SHARED_SET, Device marked as shared"
     })
     void identityEventTypes_allInfoSeverityWithTheirSummaries(String name, String expectedSummary) {
         // setup

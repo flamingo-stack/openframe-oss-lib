@@ -573,7 +573,7 @@ class AccessChangeEventDeserializerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"DEVICE_SPARE_SET", "DEVICE_SPARE_CLEARED"})
+    @ValueSource(strings = {"DEVICE_SPARE_SET", "DEVICE_SHARED_SET"})
     void deserialize_spareActionWithoutPerson_processedAndNothingReadsNull(String action) {
         // setup
         ObjectNode changed = deviceChange(action);
@@ -604,6 +604,21 @@ class AccessChangeEventDeserializerTest {
         assertThat(details.path("machineId").asString()).isEqualTo(MACHINE_ID);
         assertThat(details.path("deviceName").asString()).isEqualTo(DEVICE_NAME);
         assertThat(details.path("targetPersonId").asString()).isEqualTo(PERSON_ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DEVICE_SPARE_SET", "DEVICE_SHARED_SET"})
+    void deserialize_deviceUseAction_detailsCarryThePreviousUse(String action) {
+        // setup
+        ObjectNode changed = deviceChange(action).put("previousUse", "UNASSIGNED");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("previousUse").asString()).isEqualTo("UNASSIGNED");
     }
 
     @ParameterizedTest
@@ -648,8 +663,7 @@ class AccessChangeEventDeserializerTest {
                 Arguments.of("DEVICE_PRIMARY_USER_CLEARED", "IDENTITY_DEVICE_PRIMARY_USER_CLEARED",
                         "Removed Rhea Patel as the primary user of LT-0455"),
                 Arguments.of("DEVICE_SPARE_SET", "IDENTITY_DEVICE_SPARE_SET", "Marked LT-0455 as spare"),
-                Arguments.of("DEVICE_SPARE_CLEARED", "IDENTITY_DEVICE_SPARE_CLEARED",
-                        "Marked LT-0455 as not spare"));
+                Arguments.of("DEVICE_SHARED_SET", "IDENTITY_DEVICE_SHARED_SET", "Marked LT-0455 as shared"));
     }
 
     private static Stream<Arguments> linesWithoutNames() {
@@ -657,7 +671,7 @@ class AccessChangeEventDeserializerTest {
                 Arguments.of("DEVICE_PRIMARY_USER_SET", "Made a person the primary user of a device"),
                 Arguments.of("DEVICE_PRIMARY_USER_CLEARED", "Removed a person as the primary user of a device"),
                 Arguments.of("DEVICE_SPARE_SET", "Marked a device as spare"),
-                Arguments.of("DEVICE_SPARE_CLEARED", "Marked a device as not spare"));
+                Arguments.of("DEVICE_SHARED_SET", "Marked a device as shared"));
     }
 
     private ObjectNode technicianChange(String action) {
