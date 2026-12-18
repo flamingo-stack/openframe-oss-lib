@@ -494,6 +494,43 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void policyWhoseLastDeviceWasRemoved_turnedOffWithNoDevice() {
+        // setup
+        Map<String, Object> serversPolicy = create(input("Servers", FIRST_MACHINE_ID));
+        Object id = serversPolicy.get("id");
+        queryExecutor.execute(REMOVE_DEVICES, Map.of("id", id, "machineIds", List.of(FIRST_MACHINE_ID)));
+        Map<String, Object> input = Map.of("name", "Servers", "enabled", false, "machineIds", List.of());
+
+        // execution
+        ExecutionResult updated = queryExecutor.execute(UPDATE, Map.of("id", id, "input", input));
+
+        // verifications
+        assertThat(updated.getErrors()).isEmpty();
+        assertThat(policy(updated, "updateOsUpdatePolicy"))
+                .containsEntry("enabled", false)
+                .containsEntry("machineIds", List.of())
+                .containsEntry("deviceCount", 0);
+    }
+
+    @Test
+    void policyUpdatedWithoutMachineIds_keepsItsDevicesAndTheOneThatJoinedItMeanwhile() {
+        // setup
+        Map<String, Object> serversPolicy = create(input("Servers", FIRST_MACHINE_ID));
+        Object id = serversPolicy.get("id");
+        queryExecutor.execute(ADD_DEVICES, Map.of("id", id, "machineIds", List.of(SECOND_MACHINE_ID)));
+        Map<String, Object> input = Map.of("name", "Servers renamed");
+
+        // execution
+        ExecutionResult updated = queryExecutor.execute(UPDATE, Map.of("id", id, "input", input));
+
+        // verifications
+        assertThat(updated.getErrors()).isEmpty();
+        assertThat(policy(updated, "updateOsUpdatePolicy"))
+                .containsEntry("name", "Servers renamed")
+                .containsEntry("machineIds", List.of(FIRST_MACHINE_ID, SECOND_MACHINE_ID));
+    }
+
+    @Test
     void assignableDevices_filterOfAnOrganization_itsAssignableDevicesOnly() {
         // setup
         moveToOrganization("org-1", SECOND_MACHINE_ID, MAC_MACHINE_ID);
