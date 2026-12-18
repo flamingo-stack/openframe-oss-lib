@@ -388,7 +388,7 @@ async fn a_busy_device_is_tried_again_until_the_window_ends() {
     };
     busy.gate.reboot_pending = RebootPending::Unknown;
     let device = Device::new(world(busy));
-    let bound = soon();
+    let bound = Utc::now() + TimeDelta::minutes(10);
     device.accept("r-1", &[LCU], Some(bound));
 
     assert_eq!(
@@ -399,7 +399,10 @@ async fn a_busy_device_is_tried_again_until_the_window_ends() {
     assert_eq!(device.step().await, Then::Wait(RETRY), "busy for longer");
     assert!(device.results().is_empty());
 
-    sleep(past(bound)).await;
+    device
+        .worker
+        .clock
+        .set(bound + TimeDelta::seconds(1), boot_clock::now());
     assert_eq!(device.step().await, Then::Next);
     assert_eq!(device.results(), [not_started(LCU, "WINDOW_PASSED")]);
 }

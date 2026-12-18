@@ -74,9 +74,15 @@ async fn a_script_counts_as_running_until_it_finishes() {
     let running = service.running_scripts();
     assert!(!running.any());
 
+    let dir = tempfile::tempdir().unwrap();
+    let go = dir.path().join("go");
+    let code = format!(
+        "#!/bin/sh\nuntil [ -e '{}' ]; do sleep 0.01; done\n",
+        go.display()
+    );
     let script = tokio::spawn({
         let service = service.clone();
-        async move { service.execute(&req("#!/bin/sh\nsleep 1\n"), "m").await }
+        async move { service.execute(&req(&code), "m").await }
     });
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         while !running.any() {
@@ -85,7 +91,10 @@ async fn a_script_counts_as_running_until_it_finishes() {
     })
     .await
     .expect("the script never started");
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(!script.is_finished() && running.any());
 
+    std::fs::write(&go, "").unwrap();
     let result = script.await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert!(!running.any());

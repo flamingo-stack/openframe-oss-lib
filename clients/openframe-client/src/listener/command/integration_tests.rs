@@ -410,6 +410,7 @@ impl Agent {
             self.installed_agent_publisher(),
             connections,
         )
+        .without_settle_for_tests()
     }
 
     fn tool_uninstall_handler(&self) -> ToolUninstallHandler {
