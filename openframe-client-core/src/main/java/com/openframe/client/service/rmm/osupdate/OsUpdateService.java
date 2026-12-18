@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,19 +36,19 @@ public class OsUpdateService {
             return;
         }
         Map<String, OsUpdate> storedOsUpdates = findStoredByIdentifier(reportedOsUpdates);
-        Map<String, OsUpdate> skippedByUpdateId = findSkippedByUpdateId(reportedOsUpdates, storedOsUpdates);
+        List<OsUpdate> skippedOsUpdates = findSkipped(reportedOsUpdates, storedOsUpdates);
         List<OsUpdate> refreshedOsUpdates = new ArrayList<>();
         for (OsUpdate reportedOsUpdate : reportedOsUpdates) {
-            applyReported(reportedOsUpdate, storedOsUpdates, skippedByUpdateId, refreshedOsUpdates);
+            applyReported(reportedOsUpdate, storedOsUpdates, skippedOsUpdates, refreshedOsUpdates);
         }
         saveRefreshed(refreshedOsUpdates);
     }
 
     private void applyReported(OsUpdate reportedOsUpdate, Map<String, OsUpdate> storedOsUpdates,
-                               Map<String, OsUpdate> skippedByUpdateId, List<OsUpdate> refreshedOsUpdates) {
+                               List<OsUpdate> skippedOsUpdates, List<OsUpdate> refreshedOsUpdates) {
         OsUpdate storedOsUpdate = storedOsUpdates.get(reportedOsUpdate.getIdentifier());
         if (storedOsUpdate == null) {
-            carrySkipOver(reportedOsUpdate, skippedByUpdateId);
+            carrySkipOver(reportedOsUpdate, skippedOsUpdates);
             saveUnlessStoredMeanwhile(reportedOsUpdate);
         } else if (!refreshedOsUpdates.contains(storedOsUpdate)
                 && storedOsUpdateRefresher.refresh(storedOsUpdate, reportedOsUpdate)) {
@@ -67,29 +68,35 @@ public class OsUpdateService {
                 .collect(Collectors.toMap(OsUpdate::getIdentifier, Function.identity()));
     }
 
-    // WARNING: Windows names each revision of an update UpdateID:RevisionNumber, and a skip holds for every revision:
-    // a new revision that came in without the skip would be installed by the policy.
-    private Map<String, OsUpdate> findSkippedByUpdateId(List<OsUpdate> reportedOsUpdates,
-                                                        Map<String, OsUpdate> storedOsUpdates) {
+    private List<OsUpdate> findSkipped(List<OsUpdate> reportedOsUpdates, Map<String, OsUpdate> storedOsUpdates) {
         boolean newOsUpdateReported = reportedOsUpdates.stream()
                 .anyMatch(reportedOsUpdate -> !storedOsUpdates.containsKey(reportedOsUpdate.getIdentifier()));
         if (!newOsUpdateReported) {
-            return Map.of();
+            return List.of();
         }
         OsUpdate anyReportedOsUpdate = reportedOsUpdates.getFirst();
-        List<OsUpdate> skippedOsUpdates = osUpdateRepository.findByTenantIdAndPlatformAndSkippedAtNotNull(
+        return osUpdateRepository.findByTenantIdAndPlatformAndSkippedAtNotNull(
                 anyReportedOsUpdate.getTenantId(), anyReportedOsUpdate.getPlatform());
-        return skippedOsUpdates.stream()
-                .collect(Collectors.toMap(skippedOsUpdate -> toUpdateId(skippedOsUpdate.getIdentifier()),
-                        Function.identity(), (firstSkipped, otherSkipped) -> firstSkipped));
     }
 
-    private static void carrySkipOver(OsUpdate newOsUpdate, Map<String, OsUpdate> skippedByUpdateId) {
-        OsUpdate skippedOsUpdate = skippedByUpdateId.get(toUpdateId(newOsUpdate.getIdentifier()));
-        if (skippedOsUpdate != null) {
-            newOsUpdate.setSkippedAt(skippedOsUpdate.getSkippedAt());
-            newOsUpdate.setSkippedBy(skippedOsUpdate.getSkippedBy());
-        }
+    // WARNING: a skip holds for every revision of the update (Windows names them UpdateID:RevisionNumber) and for every
+    // update of the same KB (Windows publishes one KB under several UpdateIDs, one per edition): a new one that came in
+    // without the skip would be installed by the policy.
+    private static void carrySkipOver(OsUpdate newOsUpdate, List<OsUpdate> skippedOsUpdates) {
+        skippedOsUpdates.stream()
+                .filter(skippedOsUpdate -> isSameUpdate(skippedOsUpdate, newOsUpdate))
+                .findFirst()
+                .ifPresent(skippedOsUpdate -> copySkip(skippedOsUpdate, newOsUpdate));
+    }
+
+    private static void copySkip(OsUpdate skippedOsUpdate, OsUpdate newOsUpdate) {
+        newOsUpdate.setSkippedAt(skippedOsUpdate.getSkippedAt());
+        newOsUpdate.setSkippedBy(skippedOsUpdate.getSkippedBy());
+    }
+
+    private static boolean isSameUpdate(OsUpdate skippedOsUpdate, OsUpdate newOsUpdate) {
+        return toUpdateId(skippedOsUpdate.getIdentifier()).equals(toUpdateId(newOsUpdate.getIdentifier()))
+                || CollectionUtils.containsAny(skippedOsUpdate.getKbArticleIds(), newOsUpdate.getKbArticleIds());
     }
 
     private static String toUpdateId(String identifier) {

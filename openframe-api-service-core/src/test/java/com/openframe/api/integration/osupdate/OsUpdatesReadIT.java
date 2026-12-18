@@ -10,6 +10,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -901,6 +902,22 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         filter.put("statuses", statuses);
         filter.put("organizationIds", organizationIds);
         return filter;
+    }
+
+    @Test
+    void skipOsUpdate_kbPublishedUnderAnotherUpdateIdToo_bothRowsOfTheTenantSkipped() {
+        // setup
+        String otherEditionId = saveOsUpdate(osUpdate(TENANT_ID, "WINDOWS", "f7671e21-0000-4444-8888-99aabbccddee:1",
+                CUMULATIVE_NAME, MIDDLE_SEEN).append("kbArticleIds", List.of("5051987")));
+
+        // execution
+        osUpdateService.skipOsUpdate(cumulativeId, "user-1");
+
+        // verifications
+        assertThat(Stream.of(cumulativeId, otherEditionId, driverId, otherTenantCumulativeId)
+                .map(id -> osUpdateCollection().find(new Document("_id", new ObjectId(id))).first())
+                .map(osUpdate -> osUpdate.getString("skippedBy")))
+                .containsExactly("user-1", "user-1", null, null);
     }
 
     private Map<String, Object> data(String query, Map<String, Object> variables) {
