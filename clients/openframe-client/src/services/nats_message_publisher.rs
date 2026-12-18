@@ -91,6 +91,10 @@ impl crate::services::result_store::ResultPublisher for NatsMessagePublisher {
     fn max_payload(&self) -> impl std::future::Future<Output = Option<usize>> + Send {
         NatsMessagePublisher::max_payload(self)
     }
+
+    fn connected(&self) -> impl std::future::Future<Output = bool> + Send {
+        NatsMessagePublisher::connected(self)
+    }
 }
 
 #[cfg(test)]
