@@ -43,7 +43,7 @@ public class PackageManagerBootstrapService {
     private static final Set<SystemScriptCode> CHOCOLATEY_SCRIPTS =
             Set.of(SystemScriptCode.INSTALL_CHOCOLATEY, SystemScriptCode.UPGRADE_CHOCOLATEY);
     private static final long NO_COOLDOWN = 0;
-    private static final long BLOCKED_UPGRADE_RETRY_SECONDS = Duration.ofDays(7).toSeconds();
+    private static final long BLOCKED_UPGRADE_RETRY_SECONDS = Duration.ofDays(1).toSeconds();
 
     private final MachineRepository machineRepository;
     private final ScriptRepository scriptRepository;

@@ -543,11 +543,11 @@ class PackageManagerBootstrapServiceTest {
     }
 
     @Test
-    void retryBlockedChocolateyUpgrade_lastRunOverAWeekAgo_upgradeScriptPublished() {
+    void retryBlockedChocolateyUpgrade_lastRunOverADayAgo_upgradeScriptPublished() {
         // setup
         givenMachine(DeviceStatus.ONLINE);
         givenSeededScript(SystemScriptCode.UPGRADE_CHOCOLATEY, PrivilegeLevel.ADMIN);
-        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(7).plusMinutes(1));
+        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(1).plusMinutes(1));
         givenLastExecution(ExecutionStatus.SCRIPT_ERROR, dispatchedAt);
 
         // execution
@@ -558,11 +558,11 @@ class PackageManagerBootstrapServiceTest {
     }
 
     @Test
-    void retryBlockedChocolateyUpgrade_lastRunWithinAWeek_suppressed() {
+    void retryBlockedChocolateyUpgrade_lastRunWithinADay_suppressed() {
         // setup
         givenMachine(DeviceStatus.ONLINE);
         givenSeededScript(SystemScriptCode.UPGRADE_CHOCOLATEY, PrivilegeLevel.ADMIN);
-        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(7).minusMinutes(1));
+        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(1).minusMinutes(1));
         givenLastExecution(ExecutionStatus.SCRIPT_ERROR, dispatchedAt);
 
         // execution
@@ -577,7 +577,7 @@ class PackageManagerBootstrapServiceTest {
         // setup
         givenMachine(DeviceStatus.ONLINE);
         givenSeededScript(SystemScriptCode.UPGRADE_CHOCOLATEY, PrivilegeLevel.ADMIN);
-        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(8));
+        Instant dispatchedAt = Instant.now().minus(Duration.ofDays(2));
         givenLastExecution(ExecutionStatus.RUNNING, dispatchedAt);
 
         // execution
