@@ -394,6 +394,44 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    @DisplayName("Given tech-a limited to A owns a ticket with no customer, when they reassign or unassign it, then it is saved; moving it into B, taking someone else's, or unlinking an A ticket is refused")
+    void ownUnlinkedTicket_canBeHandedOnButNotMovedOut() {
+        raw.insert(Ticket.builder().id("tk-mine").tenantId(TENANT).assignedTo("user-me").build());
+        raw.insert(Ticket.builder().id("tk-mine-2").tenantId(TENANT).assignedTo("user-me").build());
+        raw.insert(Ticket.builder().id("tk-other").tenantId(TENANT).assignedTo("user-other").build());
+        raw.insert(Ticket.builder().id("tk-a").tenantId(TENANT).organizationId(A).assignedTo("user-me").build());
+        Ticket reassigned = raw.findById("tk-mine", Ticket.class);
+        reassigned.setAssignedTo("user-b");
+        Ticket unassigned = raw.findById("tk-mine-2", Ticket.class);
+        unassigned.setAssignedTo(null);
+        Ticket movedToB = raw.findById("tk-mine", Ticket.class);
+        movedToB.setOrganizationId(B);
+        Ticket someoneElses = raw.findById("tk-other", Ticket.class);
+        someoneElses.setAssignedTo("user-b");
+        Ticket unlinkedFromA = raw.findById("tk-a", Ticket.class);
+        unlinkedFromA.setOrganizationId(null);
+        unlinkedFromA.setAssignedTo("user-b");
+        limitTo(A);
+        CALLER.set(Optional.of("user-me"));
+
+        template.save(reassigned);
+        template.save(unassigned);
+        assertThatThrownBy(() -> template.save(movedToB)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.save(someoneElses)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.save(unlinkedFromA)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.save(Ticket.builder().id("tk-new").tenantId(TENANT).assignedTo("user-b").build()))
+                .isInstanceOf(IllegalStateException.class);
+
+        RESTRICTION.set(Optional.empty());
+        assertThat(raw.findById("tk-mine", Ticket.class).getAssignedTo()).isEqualTo("user-b");
+        assertThat(raw.findById("tk-mine", Ticket.class).getOrganizationId()).isNull();
+        assertThat(raw.findById("tk-mine-2", Ticket.class).getAssignedTo()).isNull();
+        assertThat(raw.findById("tk-other", Ticket.class).getAssignedTo()).isEqualTo("user-other");
+        assertThat(raw.findById("tk-a", Ticket.class).getOrganizationId()).isEqualTo(A);
+        assertThat(raw.findById("tk-new", Ticket.class)).isNull();
+    }
+
+    @Test
     @DisplayName("Given a caller limited to A, when a bulk updates and removes everything, then only A's records change, and a bulk insert of B is refused")
     void bulkOps_carryTheCustomerFilter() {
         limitTo(A);

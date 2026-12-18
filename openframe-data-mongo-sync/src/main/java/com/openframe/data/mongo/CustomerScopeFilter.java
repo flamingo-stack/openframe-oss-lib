@@ -9,6 +9,7 @@ import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.data.mongodb.core.aggregation.TypedAggregation;
 import org.springframework.data.mongodb.core.query.BasicQuery;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.CriteriaDefinition;
 import org.springframework.data.mongodb.core.query.Query;
 
@@ -419,6 +420,24 @@ public final class CustomerScopeFilter {
         wrapper.setAutoGrowNestedPaths(true);
         wrapper.setPropertyValue(rule.field(), new ArrayList<>(allowed.stream().sorted().toList()));
         return true;
+    }
+
+    /**
+     * Whether {@code entity} is a record without a customer of a collection that names an owner: such a record may be
+     * handed on by its owner (reassigned or unassigned) while it stays without a customer.
+     */
+    public boolean isUnlinkedOwned(Object entity) {
+        return hasOwnerException() && read(entity, rule.field()) == null;
+    }
+
+    /** Whether an update document replaces the record's fields (a versioned save) rather than naming operators. */
+    public boolean isReplacement(Document update) {
+        return !update.isEmpty() && update.keySet().stream().noneMatch(key -> key.startsWith("$"));
+    }
+
+    /** The criteria of a record without a customer. */
+    public CriteriaDefinition unlinkedCriteria() {
+        return Criteria.where(rule.field()).is(null);
     }
 
     /** Whether the rule names an owner field and the caller is known, so their own unlinked records count. */

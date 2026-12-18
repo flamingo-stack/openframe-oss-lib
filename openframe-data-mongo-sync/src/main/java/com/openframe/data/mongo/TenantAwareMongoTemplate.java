@@ -537,7 +537,11 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         CustomerScopeFilter filter = found.get();
         Document changes = storedForm(update.getUpdateObject());
         if (!filter.allowsUpdate(changes)) {
-            throw outsideScope(collectionName);
+            if (upsert || !filter.isReplacement(changes) || !filter.isUnlinkedOwned(changes)) {
+                throw outsideScope(collectionName);
+            }
+            // a versioned save handing on an owner's record without a customer: only such a stored record matches
+            return filter.applyForWrite(query).addCriteria(filter.unlinkedCriteria());
         }
         if (!upsert) {
             return filter.applyForWrite(query);
@@ -696,30 +700,44 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
     /**
      * Besides checking the new state, a save by id of a caller limited to some customers may not replace a stored
      * record they may not change (another customer's, or a tenant default): the replace would match by id alone.
+     * One exception to the new-state check: where the collection names an owner ({@link CustomerScoped#ownerField()}),
+     * the owner of a stored record without a customer may hand it on (a ticket reassigned or unassigned, say) as long
+     * as it stays without a customer.
      */
     @Override
     public <T> T save(T objectToSave, String collectionName) {
-        requireWritable(objectToSave, collectionName);
-        requireNotTakingOver(objectToSave, collectionName);
+        requireSavable(objectToSave, collectionName);
         return super.save(objectToSave, collectionName);
     }
 
-    /** Refuses a save whose id names a stored record outside the records the caller may change. */
-    private void requireNotTakingOver(Object entity, String collectionName) {
-        if (entity == null) {
+    /** Refuses a save that writes outside the caller's customers or replaces a record they may not change. */
+    private void requireSavable(Object entity, String collectionName) {
+        Optional<CustomerScopeFilter> found = entity == null ? Optional.empty()
+                : customerFilter(entity.getClass(), collectionName);
+        if (found.isEmpty()) {
             return;
         }
-        Optional<CustomerScopeFilter> filter = customerFilter(entity.getClass(), collectionName);
-        Object id = filter.isEmpty() ? null : idOf(entity);
-        if (id == null) {
-            return;
-        }
+        CustomerScopeFilter filter = found.get();
+        filter.fillEmptyWithScope(entity);
+        Object id = idOf(entity);
         Class<?> type = entity.getClass();
-        boolean stored = existsUnscoped(Query.query(Criteria.where("_id").is(id)), type, collectionName);
-        if (stored && !existsUnscoped(filter.get().applyForWrite(Query.query(Criteria.where("_id").is(id))), type,
-                collectionName)) {
+        boolean stored = id != null && existsUnscoped(byId(id), type, collectionName);
+        if (stored && !existsUnscoped(filter.applyForWrite(byId(id)), type, collectionName)) {
             throw outsideScope(collectionName);
         }
+        if (filter.allows(entity)) {
+            return;
+        }
+        boolean ownUnlinkedHandedOn = stored && filter.isUnlinkedOwned(entity)
+                && existsUnscoped(filter.applyForWrite(byId(id)).addCriteria(filter.unlinkedCriteria()), type,
+                collectionName);
+        if (!ownUnlinkedHandedOn) {
+            throw outsideScope(collectionName);
+        }
+    }
+
+    private static Query byId(Object id) {
+        return Query.query(Criteria.where("_id").is(id));
     }
 
     /** The id of an entity or raw document about to be saved; null for a new one without an id. */
