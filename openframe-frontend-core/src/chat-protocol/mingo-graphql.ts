@@ -607,6 +607,8 @@ export interface MingoResolveApprovalRequestInput {
   toolCallInputs?: ChatApprovalToolCallInput[];
   /** Approve the same call from now on: for this chat, or always. Only for a backend with Mingo Memory. */
   ruleScope?: ChatApprovalRuleScope;
+  /** The name the technician typed, on an approval that asks for one (`confirmationNames`: a wipe). Ignored on a rejection. */
+  confirmation?: string;
 }
 
 export interface MingoUpdateDialogModeInput {

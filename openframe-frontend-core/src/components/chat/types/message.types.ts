@@ -233,6 +233,8 @@ export interface ChatApprovalOptions {
   ruleScope?: ChatApprovalRuleScope;
   /** The calls' own inputs, from the editors the host draws in the card (`ChatHostExtensions.approvalInput`). */
   toolCallInputs?: ChatApprovalToolCallInput[];
+  /** The name the technician typed, on a batch that asks for one (`confirmationNamesOf`: a Mingo wipe). */
+  confirmation?: string;
 }
 
 /**
