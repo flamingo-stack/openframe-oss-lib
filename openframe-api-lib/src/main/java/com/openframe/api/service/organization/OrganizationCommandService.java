@@ -55,14 +55,15 @@ public class OrganizationCommandService {
         log.debug("Creating organization from request: {}", request.name());
         
         Organization organization = organizationMapper.toEntity(request);
-        Optional<String> limitedCreator = CallerCustomers.restriction().flatMap(scope -> CallerCustomers.personId());
-        if (limitedCreator.isEmpty()) {
+        if (CallerCustomers.restriction().isEmpty()) {
             return organizationService.createOrganization(organization);
         }
+        Optional<String> limitedCreator = CallerCustomers.limitedPersonId();
         // decision 7: the new customer is allowed for this write and then joins the creator's scope
         Organization created = CallerCustomers.allowing(organization.getOrganizationId(),
                 () -> organizationService.createOrganization(organization));
-        eventPublisher.publishEvent(new CustomerCreatedInScope(limitedCreator.get(), created.getOrganizationId()));
+        limitedCreator.ifPresent(person ->
+                eventPublisher.publishEvent(new CustomerCreatedInScope(person, created.getOrganizationId())));
         return created;
     }
 

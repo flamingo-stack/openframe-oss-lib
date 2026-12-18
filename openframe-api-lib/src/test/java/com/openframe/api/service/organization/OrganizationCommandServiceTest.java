@@ -192,4 +192,24 @@ class OrganizationCommandServiceTest {
         // verifications
         verify(eventPublisher).publishEvent(new CustomerCreatedInScope("user-1", "org-new"));
     }
+
+    @Test
+    void createOrganization_byAnApiKeyLimitedToA_isAllowedButWidensNobodysScope() {
+        AuthPrincipal principal = AuthPrincipal.builder().id("key-owner").roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.API_KEY, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of("org-a")));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
+        CreateOrganizationRequest create = org.mockito.Mockito.mock(CreateOrganizationRequest.class);
+        Organization fresh = Organization.builder().organizationId("org-new").name("New").build();
+        when(organizationMapper.toEntity(create)).thenReturn(fresh);
+        when(organizationService.createOrganization(fresh)).thenReturn(fresh);
+
+        try {
+            service.createOrganization(create);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        verify(eventPublisher, never()).publishEvent(org.mockito.ArgumentMatchers.any(Object.class));
+    }
 }

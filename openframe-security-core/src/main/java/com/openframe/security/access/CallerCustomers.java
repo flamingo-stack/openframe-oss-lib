@@ -79,6 +79,18 @@ public class CallerCustomers {
         return Optional.empty();
     }
 
+    /**
+     * As {@link #personId()}, but only for a person acting themselves or through Mingo: an API key limited to some
+     * customers is the key's own scope, never its owner's (decision 7 widens a person's scope, not a key's).
+     */
+    public static Optional<String> limitedPersonId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof HasAccess hasAccess) || hasAccess.getAccess().type() == PrincipalType.API_KEY) {
+            return Optional.empty();
+        }
+        return personId();
+    }
+
     /** The customers {@code access} is limited to; empty for every customer or a principal without a role. */
     public static Optional<Set<String>> restrictionOf(Access access) {
         if (!(access instanceof Access.WithRole withRole) || withRole.scope().all()) {

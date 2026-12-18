@@ -41,11 +41,12 @@ class CreatorJoinsCustomerScopeTest {
     void limitedCreator_joinsTheNewCustomer() {
         User technician = person("TECHNICIAN", ScopeType.ORGANIZATIONS, "org-a");
         when(users.findById("user-1")).thenReturn(Optional.of(technician));
+        when(users.addCustomerToScope("user-1", "org-c")).thenReturn(true);
 
         listener.onCustomerCreated(new CustomerCreatedInScope("user-1", "org-c"));
 
-        assertThat(technician.getAccess().getScope().getOrganizationIds()).containsExactly("org-a", "org-c");
-        verify(users).save(technician);
+        verify(users).addCustomerToScope("user-1", "org-c");
+        verify(users, never()).save(any());
         verify(invalidation).userChanged("tenant-1", "user-1");
     }
 
@@ -58,6 +59,6 @@ class CreatorJoinsCustomerScopeTest {
         when(users.findById("user-1")).thenReturn(Optional.of(person("ADMIN", ScopeType.ORGANIZATIONS, "org-a")));
         listener.onCustomerCreated(new CustomerCreatedInScope("user-1", "org-c"));
 
-        verify(users, never()).save(any());
+        verify(users, never()).addCustomerToScope(any(), any());
     }
 }
