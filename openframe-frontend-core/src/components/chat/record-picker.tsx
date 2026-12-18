@@ -19,7 +19,8 @@ import {
 import { recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
 import { usePickerKeyboard } from './chat-context-picker-keyboard';
-import { ContextItemsSearch, ContextPickerPopover, useItemsSearch } from './context-picker-parts';
+import { ContextItemsSearch, useItemsSearch } from './context-items-search';
+import { ContextPickerPopover } from './context-picker-popover';
 import { HubRecordItems, type RecordItemsOf } from './hub-record-items';
 import type { ChatContextItem, ChatContextPickerConfig, PickedRecord } from './types/context-item.types';
 

@@ -332,6 +332,9 @@ const PARSED_PAYLOADS: Partial<Record<string, (data: Record<string, unknown>) =>
   'data-playbook-steps': parsePlaybookSteps,
 };
 
+/** Data parts a later chunk replaces in place, found by their `id`: one without an id cannot be read. */
+const DATA_PARTS_KEYED_BY_ID: ReadonlySet<string> = new Set(['data-playbook-steps']);
+
 /** Is this a data chunk's payload this build can draw? The check is the whole of what its part needs. */
 function isDataPayload(type: string, data: Record<string, unknown>): boolean {
   switch (type) {
@@ -377,6 +380,7 @@ function parseUiChunk(value: unknown): UiChunk | null {
   const { type } = value;
   if (type.startsWith('data-')) {
     if (!isRecord(value.data)) return null;
+    if (DATA_PARTS_KEYED_BY_ID.has(type) && typeof value.id !== 'string') return null;
     const parse = PARSED_PAYLOADS[type];
     if (parse) {
       const data = parse(value.data);

@@ -7,8 +7,8 @@ import { Button } from '../ui/button';
 import { EscapeLayer } from '../ui/escape-layer';
 import { KeyHints } from '../ui/key-hints';
 import { MatchHighlight } from '../ui/match-highlight';
-import { ContextMenuHeading } from './context-items-list';
 import { ContextMenuActiveRow } from './context-menu-active-row';
+import { ContextMenuHeading } from './context-menu-heading';
 import type { SlashCommandActionId, SlashCommandSummary } from './types';
 import { resolveIcon } from './utils/icon-library';
 

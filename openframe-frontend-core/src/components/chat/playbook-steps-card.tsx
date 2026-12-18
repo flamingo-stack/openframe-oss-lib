@@ -14,7 +14,9 @@ import {
   PLAYBOOK_SETTLED_STATES,
   type PlaybookStepState,
 } from '../../chat-protocol/playbook';
+import { platformOfUrl } from '../../platform-domains';
 import { cn } from '../../utils/cn';
+import { OPENFRAME_APP_SCHEME } from '../../utils/openframe-app-link';
 import { platformDisplayNames } from '../../utils/platform-identity';
 import { Button } from '../ui/button';
 import { StatusLine, type StatusLineTone } from '../ui/status-line';
@@ -30,9 +32,16 @@ const STEP_STATUS: Record<Exclude<PlaybookStepState, 'todo'>, { tone: StatusLine
   failed: { tone: 'error', label: 'Failed' },
 };
 
-/** The open link's words. The link opens the same command in OpenFrame, where its tools are (`openUrl`), so the product
- *  it names is that one, by the name the lib keeps for it. */
-const OPEN_LABEL = `Open it in ${platformDisplayNames.openframe}`;
+/** The addresses that open OpenFrame: its site and its product app (the app's own scheme is checked apart). */
+const OPENFRAME_ADDRESSES: ReadonlySet<string> = new Set(['openframe', 'openframe-dashboard']);
+
+/** The open link's words, from where it goes: OpenFrame (the app's own link, or one of its addresses) by the name the
+ *  registry keeps for it; any other address names no product. */
+function openLabelOf(openUrl: string): string {
+  const opensOpenFrame =
+    openUrl.startsWith(`${OPENFRAME_APP_SCHEME}:`) || OPENFRAME_ADDRESSES.has(platformOfUrl(openUrl) ?? '');
+  return opensOpenFrame ? `Open it in ${platformDisplayNames.openframe}` : 'Open it';
+}
 
 const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
 
@@ -72,7 +81,7 @@ export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
       {openUrl && (
         <div>
           <Button variant="outline" size="small" href={openUrl}>
-            {OPEN_LABEL}
+            {openLabelOf(openUrl)}
           </Button>
         </div>
       )}

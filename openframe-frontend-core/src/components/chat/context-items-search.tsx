@@ -1,28 +1,17 @@
 'use client';
 
 /**
- * What both record pickers are built from: the popover over the composer (`ContextPickerPopover`), the items level, a
- * search over the host's list (`ContextItemsSearch`), and that search's state (`useItemsSearch`). The `@` picker
- * (`ChatContextPicker`) puts its levels in the popover; the record a playbook asks for (`RecordPicker`) puts the items
- * level alone.
+ * The items level of a record picker: a search over the host's list of one type (`ContextItemsSearch`), its search
+ * state (`useItemsSearch`), and the list's loading chain (`ContextItems`). The `@` picker (`ChatContextPicker`) shows
+ * it behind its levels; the record a playbook asks for (`RecordPicker`) shows it alone; a playbook form's field reads
+ * the same list (`RecordField`).
  */
 
 import { QueryErrorResetBoundary } from '@tanstack/react-query';
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import { cn } from '../../utils/cn';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SearchIcon } from '../icons-v2-generated/interface/search-icon';
 import { LoadingSuspense } from '../loading/loading-fallback';
 import { Button } from '../ui/button';
-import { EscapeLayer } from '../ui/escape-layer';
 import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
 import { ContextErrorBoundary, ContextItemsList } from './context-items-list';
 import type { ChatContextEntityType, ChatContextItem, ChatContextPickerConfig } from './types/context-item.types';
@@ -64,99 +53,6 @@ export function useItemsSearch(initial = ''): ItemsSearch {
   return { query, setQuery, debounced, clear, current };
 }
 
-export interface ContextPickerPopoverProps {
-  /** The dialog's name. */
-  label: string;
-  rootRef: RefObject<HTMLDivElement | null>;
-  /** A click outside it, other than on the `+` that toggles it. */
-  onClose: () => void;
-  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
-  /** What its height is measured again for (the level on screen). */
-  measureKey?: string;
-  className?: string;
-  children: ReactNode;
-}
-
-/** The popover above the composer's `+`, as tall as the space above it allows. Mounted only while it is open. */
-export function ContextPickerPopover({
-  label,
-  rootRef,
-  onClose,
-  onKeyDown,
-  measureKey,
-  className,
-  children,
-}: ContextPickerPopoverProps) {
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
-
-  useEffect(() => {
-    const onDocDown = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      // A click on the `+` trigger is its own: it toggles the popover.
-      if (rootRef.current?.contains(target) || target?.closest?.('[data-context-trigger]')) return;
-      closeRef.current();
-    };
-    document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
-  }, [rootRef]);
-
-  // Capped to the space ACTUALLY visible above the `+`. The popover is `bottom-full`-anchored, so its bottom is the
-  // button's top, and the usable top is the nearest clipping ancestor's (the chat sits in a panel whose body clips
-  // below its header), not the window's. Measured on mount, per level, on resize, and once after a drawer's open
-  // animation settles, so a mid-animation value is not kept.
-  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = rootRef.current;
-      if (!el) return;
-      const bottom = el.getBoundingClientRect().bottom;
-      let clipTop = 0;
-      for (let p = el.parentElement; p; p = p.parentElement) {
-        const oy = getComputedStyle(p).overflowY;
-        if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') {
-          clipTop = p.getBoundingClientRect().top;
-          break;
-        }
-      }
-      setMaxHeight(Math.max(180, Math.floor(bottom - clipTop - 12)));
-    };
-    measure();
-    const raf = requestAnimationFrame(measure);
-    const settle = setTimeout(measure, 320);
-    window.addEventListener('resize', measure);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(settle);
-      window.removeEventListener('resize', measure);
-    };
-  }, [rootRef, measureKey]);
-
-  return (
-    <EscapeLayer>
-      <div
-        ref={rootRef}
-        role="dialog"
-        aria-label={label}
-        // `max-h-[70vh]` is the fallback before the first measurement; the popover scrolls within its height.
-        style={{ maxHeight }}
-        className={cn(
-          'flex flex-col overflow-x-hidden',
-          'rounded-md border border-ods-border bg-ods-card text-ods-text-primary',
-          // Anchored to the `+` (its `relative` parent): its left edge, 4px above it.
-          'absolute bottom-full left-0 z-50 mb-1 max-h-[70vh] w-[320px] max-w-[90vw] overflow-y-auto overscroll-contain shadow-md',
-          className,
-        )}
-        onKeyDown={onKeyDown}
-      >
-        {children}
-      </div>
-    </EscapeLayer>
-  );
-}
-
 export interface ContextItemsSearchProps {
   type: ChatContextEntityType;
   search: ItemsSearch;
@@ -185,11 +81,12 @@ export function ContextItemsSearch({
   }, []);
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2 border-b border-ods-border bg-ods-card p-3">
+      <div className="flex shrink-0 items-center gap-[var(--spacing-system-xsf)] border-b border-ods-border bg-ods-card p-[var(--spacing-system-sf)]">
         <SearchIcon className="size-4 shrink-0 text-ods-text-secondary md:size-6" />
         <input
           ref={searchRef}
           data-context-row="search"
+          aria-label={`Search for ${type.label}`}
           value={search.query}
           onChange={e => search.setQuery(e.target.value)}
           onKeyDown={event => {
@@ -210,7 +107,7 @@ export function ContextItemsSearch({
           <ContextErrorBoundary
             resetKey={`${type.type}:${search.debounced}`}
             fallback={retry => (
-              <div className="flex items-center justify-between gap-2 bg-ods-bg px-4 py-3 text-ods-attention-red-error text-h4">
+              <div className="flex items-center justify-between gap-[var(--spacing-system-xsf)] bg-ods-bg px-[var(--spacing-system-mf)] py-[var(--spacing-system-sf)] text-ods-attention-red-error text-h4">
                 <span>Failed to load</span>
                 <Button
                   variant="link"

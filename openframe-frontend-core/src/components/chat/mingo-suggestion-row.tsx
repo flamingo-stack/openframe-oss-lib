@@ -14,6 +14,13 @@ export interface MingoSuggestionRowProps {
 }
 
 /** One suggestion under a new chat's greeting: the action's name and, under it, what it does. */
+// CSS needs spaces around `+` and `-` in `calc()`: without them the whole height is dropped.
+/** Its two lines (the name and what it does), drawn as tall loading as loaded. */
+const SUGGESTION_TEXT_HEIGHT = 'var(--font-line-space-h4-body) + var(--font-line-space-h6-caption)';
+/** A plain row's height: its two lines and the `row` button's padding (`py-[var(--spacing-system-s)]`) around them.
+ *  A box that holds a number of rows (the marquee) is sized from it. */
+export const MINGO_SUGGESTION_ROW_HEIGHT = `(2 * var(--spacing-system-s) + ${SUGGESTION_TEXT_HEIGHT})`;
+
 export function MingoSuggestionRow({ action, loading: loadingProp = false, plain = false }: MingoSuggestionRowProps) {
   const loading = useLoadingScope() || loadingProp;
   const id = useId();
@@ -43,7 +50,10 @@ export function MingoSuggestionRow({ action, loading: loadingProp = false, plain
         )
       )}
       {/* Two lines high whatever there is to tell, so every row, and its loading form, is the same height. */}
-      <span className="flex min-h-[calc(var(--font-line-space-h4-body)+var(--font-line-space-h6-caption))] min-w-0 flex-1 flex-col justify-center">
+      <span
+        className="flex min-w-0 flex-1 flex-col justify-center"
+        style={{ minHeight: `calc(${SUGGESTION_TEXT_HEIGHT})` }}
+      >
         {loading ? (
           <TextLineSkeleton as="span" type="h4" className="w-2/5" />
         ) : (

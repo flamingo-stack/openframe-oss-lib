@@ -3,7 +3,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { cn } from '../../utils/cn';
 import { BUTTON_KIND_CLASS } from '../ui/button';
-import { ContextRowContent } from './context-items-list';
+import { ContextRowContent } from './context-row-content';
 
 /** The rows a field owns while the focus stays in it (a combobox): where it moves (`active`) and what each row does. */
 export interface ContextMenuActiveRowProps {

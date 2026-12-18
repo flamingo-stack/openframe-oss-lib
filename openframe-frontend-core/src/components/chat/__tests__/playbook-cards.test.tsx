@@ -163,4 +163,14 @@ describe('PlaybookStepsCard', () => {
       'openframe-console://ai/playbook?name=%2Fopensec%20a',
     );
   });
+
+  it('names no product for a link that does not open OpenFrame', () => {
+    render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], 'https://example.com/run/1')} />);
+    expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', 'https://example.com/run/1');
+  });
+
+  it('names OpenFrame for its own site', () => {
+    render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], 'https://openframe.ai/ai')} />);
+    expect(screen.getByRole('link', { name: 'Open it in OpenFrame' })).toBeInTheDocument();
+  });
 });

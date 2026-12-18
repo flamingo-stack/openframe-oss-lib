@@ -3,6 +3,7 @@
  * that reads a story. Its playbook opens in OpenFrame through `aiPlaybookLink`. The shape is `types/security-story`.
  */
 
+import { readPlaybookCommand } from '../chat-protocol/playbook';
 import { SECURITY_STORY_URGENCIES, type SecurityStoryScript, type SecurityStoryUrgency } from '../types/security-story';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
@@ -62,12 +63,13 @@ export function securityStoryMcpCall(args: { script: SecurityStoryScript; mcpUrl
   request: string;
   playbook: string;
 } {
-  const [command, ...rest] = args.script.command.trim().split(/\s+/);
+  // The one reading of a typed command: its name, and what follows it as typed.
+  const command = readPlaybookCommand(args.script.command.trim());
   const request = {
     jsonrpc: '2.0',
     id: 1,
     method: 'prompts/get',
-    params: { name: command.replace(/^\//, ''), arguments: { input: rest.join(' ') } },
+    params: { name: command?.name ?? '', arguments: { input: command?.typed ?? '' } },
   };
   const steps = args.script.steps.map((step, index) => `${index + 1}. ${step.text}`);
   const text = [args.script.prompt, steps.length > 0 ? steps.join('\n') : null].filter(Boolean).join('\n\n');

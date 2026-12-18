@@ -30,7 +30,8 @@ import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-c
 import { Button } from '../ui/button';
 import { PlusMenuFocusContext, usePickerKeyboard, usePlusMenuTrigger } from './chat-context-picker-keyboard';
 import { CONTEXT_BACK_BAR_CLASS, CONTEXT_STATE_CLASS, ContextMenuRow } from './context-items-list';
-import { ContextItemsSearch, ContextPickerPopover, useItemsSearch } from './context-picker-parts';
+import { ContextItemsSearch, useItemsSearch } from './context-items-search';
+import { ContextPickerPopover } from './context-picker-popover';
 import type { ChatContextEntityType, ChatContextItem, ChatContextPickerConfig } from './types/context-item.types';
 
 /** Default ceiling on selected context items (Figma spec). */

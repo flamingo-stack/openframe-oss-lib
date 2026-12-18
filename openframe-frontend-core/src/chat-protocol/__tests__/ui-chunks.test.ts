@@ -515,9 +515,10 @@ describe('finishReasonOfStop', () => {
 });
 
 describe('a run of steps off the stream', () => {
-  const steps = (openUrl: string): UiChunk =>
+  const steps = (openUrl: string, id: string | null = 'run-1'): UiChunk =>
     ({
       type: 'data-playbook-steps',
+      ...(id === null ? {} : { id }),
       data: {
         ref: '/fix',
         title: 'Fix it',
@@ -538,6 +539,10 @@ describe('a run of steps off the stream', () => {
     const read = decoded(steps('javascript:alert(1)'));
     expect(read).toBeDefined();
     expect(read?.data.openUrl).toBeUndefined();
+  });
+
+  it('drops a run that names no id: it could not be replaced in place', () => {
+    expect(decoded(steps('https://openframe.ai/ai', null))).toBeUndefined();
   });
 
   it('keeps a link to the OpenFrame app or the web', () => {

@@ -57,6 +57,8 @@ export * from './chat-context-picker';
 export * from './chat-context-memory-bar';
 export * from './context-items-list';
 export * from './context-menu-active-row';
+export * from './context-menu-heading';
+export * from './context-row-content';
 export * from './chat-archive-page';
 export { ChatListLoadError, type MingoDialogStatus, type MingoHistoryScope } from './mingo-chat-list-shared';
 export * from './model-display';

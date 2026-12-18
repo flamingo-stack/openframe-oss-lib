@@ -15,9 +15,9 @@ import { Component, createContext, type ReactNode, type UIEvent, useCallback, us
 import { cn } from '../../utils/cn';
 import { CheckFillIcon } from '../icons-v2-generated/signs-and-symbols/check-fill-icon';
 import { LoadingRegion } from '../loading/loading-region';
-import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from '../ui/button';
 import { LoadingItems, loadingItemProps, useLoadingScope } from '../ui/loading-scope';
+import { ContextRowContent } from './context-row-content';
 import type { ChatContextItem } from './types/context-item.types';
 
 const itemKey = (i: { type: string; id: string }) => `${i.type}:${i.id}`;
@@ -26,11 +26,6 @@ const itemKey = (i: { type: string; id: string }) => `${i.type}:${i.id}`;
 // every level is visually identical and there's one source of truth.
 export const CONTEXT_ROW_CLASS =
   'flex w-full items-center gap-2 border-b border-ods-border bg-ods-bg py-3 pl-4 pr-2 text-left outline-none transition-colors last:border-b-0 hover:bg-ods-bg-hover focus-visible:bg-ods-bg-hover [&_svg]:size-4 md:[&_svg]:size-6';
-export const CONTEXT_ICON_CLASS =
-  'flex size-4 shrink-0 items-center justify-center text-ods-text-secondary md:size-6 [&_svg]:size-4 md:[&_svg]:size-6';
-export const CONTEXT_LABEL_CLASS = 'flex-1 truncate text-h4 font-medium leading-6 text-ods-text-primary';
-/** A row's second line: what it is, under its name. */
-export const CONTEXT_DESCRIPTION_CLASS = 'truncate text-h6 text-ods-text-secondary';
 /** The bar that pins a level's Back row while the list under it scrolls: its surface keeps rows from showing through. */
 export const CONTEXT_BACK_BAR_CLASS = 'sticky top-0 z-10 shrink-0 bg-ods-bg';
 export const CONTEXT_STATE_CLASS = 'bg-ods-bg px-4 py-3 text-h4 text-ods-text-secondary';
@@ -44,42 +39,6 @@ const CONTEXT_ITEMS_PAGE_SIZE = 10;
 // ===========================================================================
 // ROW — one menu row (icon + label + optional trailing). Shared primitive.
 // ===========================================================================
-
-/** What every row of a menu draws: its glyph, its name (a bar while its item is read), what it is, and its trailing edge. */
-export function ContextRowContent({
-  icon,
-  label,
-  description,
-  trailing,
-  loading,
-}: {
-  icon?: ReactNode;
-  label: ReactNode;
-  description?: ReactNode;
-  trailing?: ReactNode;
-  loading: boolean;
-}) {
-  const labelLine = (
-    <span className={CONTEXT_LABEL_CLASS} title={typeof label === 'string' ? label : undefined}>
-      {/* loading-standard-ok(PROP_ONLY_SWITCH): the row decides (`ContextMenuRow` reads the scope; a row with a label of its own stays real in one), this draws what it decided */}
-      {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : label}
-    </span>
-  );
-  return (
-    <>
-      {icon != null && <span className={CONTEXT_ICON_CLASS}>{icon}</span>}
-      {description != null && !loading ? (
-        <span className="flex min-w-0 flex-1 flex-col">
-          {labelLine}
-          <span className={CONTEXT_DESCRIPTION_CLASS}>{description}</span>
-        </span>
-      ) : (
-        labelLine
-      )}
-      {!loading && trailing}
-    </>
-  );
-}
 
 export interface ContextMenuRowProps {
   /** Lead glyph (entity-type icon). Omit for item rows (label only). */
@@ -143,37 +102,6 @@ export function ContextMenuRow({
     </Button>
   );
 }
-
-/** The heading over a group of rows, with how many rows it holds. `id` names the group for its rows. */
-export function ContextMenuHeading({
-  id,
-  label,
-  count,
-  first = false,
-}: {
-  id: string;
-  label: ReactNode;
-  count?: number;
-  first?: boolean;
-}) {
-  return (
-    <div
-      id={id}
-      role="presentation"
-      className={cn(
-        'flex items-center justify-between px-[var(--spacing-system-m)] pb-[var(--spacing-system-xxs)] pt-[var(--spacing-system-sf)] text-ods-text-secondary text-h5',
-        !first && 'border-t border-ods-border',
-      )}
-    >
-      <span>{label}</span>
-      {count !== undefined && <span className="text-ods-text-tertiary">{count}</span>}
-    </div>
-  );
-}
-
-// ===========================================================================
-// SKELETON — Suspense fallback (initial load) + inline load-more rows.
-// ===========================================================================
 
 /** Item rows while they are read: `count` loading item rows (`ContextMenuRow loading`), each one item of the list. */
 function ContextItemsSkeleton({ count }: { count: number }) {
