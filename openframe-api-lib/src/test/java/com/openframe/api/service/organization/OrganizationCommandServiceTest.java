@@ -1,6 +1,17 @@
 package com.openframe.api.service.organization;
 
+import com.openframe.api.dto.organization.CreateOrganizationRequest;
 import com.openframe.api.dto.organization.UpdateOrganizationRequest;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CallerCustomers;
+import com.openframe.security.access.CustomerCreatedInScope;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.openframe.api.mapper.OrganizationMapper;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.organization.Organization;
@@ -13,7 +24,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -32,6 +45,7 @@ class OrganizationCommandServiceTest {
 
     @Mock private OrganizationService organizationService;
     @Mock private OrganizationMapper organizationMapper;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks private OrganizationCommandService service;
 
@@ -151,5 +165,31 @@ class OrganizationCommandServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Organization not found with id: missing");
         verify(organizationService, never()).updateOrganization(merged);
+    }
+
+    @Test
+    void createOrganization_byATechnicianLimitedToA_isAllowedForTheWriteAndJoinsTheirScope() {
+        // setup
+        AuthPrincipal principal = AuthPrincipal.builder().id("user-1").roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of("org-a")));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
+        CreateOrganizationRequest create = org.mockito.Mockito.mock(CreateOrganizationRequest.class);
+        Organization fresh = Organization.builder().organizationId("org-new").name("New").build();
+        when(organizationMapper.toEntity(create)).thenReturn(fresh);
+        when(organizationService.createOrganization(fresh)).thenAnswer(call -> {
+            assertThat(CallerCustomers.restriction()).contains(Set.of("org-a", "org-new"));
+            return fresh;
+        });
+
+        // execution
+        try {
+            service.createOrganization(create);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        // verifications
+        verify(eventPublisher).publishEvent(new CustomerCreatedInScope("user-1", "org-new"));
     }
 }

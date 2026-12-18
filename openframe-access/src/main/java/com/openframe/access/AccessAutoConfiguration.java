@@ -62,6 +62,13 @@ public class AccessAutoConfiguration {
         return new SecurityContextCustomerScope();
     }
 
+    /** Decision 7: a customer a limited person creates joins their scope. Enforce only, like the filter. */
+    @Bean
+    @Conditional(AccessModeEnforceCondition.class)
+    CreatorJoinsCustomerScope creatorJoinsCustomerScope(UserRepository users, AccessCacheInvalidation invalidation) {
+        return new CreatorJoinsCustomerScope(users, invalidation);
+    }
+
     /** Local eviction always; other pods are told only when Redis is on. */
     @Bean
     AccessCacheInvalidation accessCacheInvalidation(AccessResolver resolver,

@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The customers the current request may touch, read from its resolved access (design doc #55, section 5). Only a
@@ -25,13 +26,38 @@ public class CallerCustomers {
      */
     public static final String NO_CUSTOMER = "__no_customer__";
 
+    /** Customers this thread's caller is allowed for the rest of one operation, on top of their scope (decision 7). */
+    private static final ThreadLocal<Set<String>> GRANTED_FOR_THIS_CALL = ThreadLocal.withInitial(Set::of);
+
     /** The organization ids the current request is limited to; empty when it is not limited. */
     public static Optional<Set<String>> restriction() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof HasAccess hasAccess)) {
             return Optional.empty();
         }
-        return restrictionOf(hasAccess.getAccess());
+        Set<String> granted = GRANTED_FOR_THIS_CALL.get();
+        return restrictionOf(hasAccess.getAccess()).map(scope -> granted.isEmpty() ? scope : union(scope, granted));
+    }
+
+    /**
+     * Runs {@code action} with {@code organizationId} added to the current caller's customers, for the one write
+     * that creates that customer (decision 7: a customer a person limited to some customers creates joins their
+     * scope, so they can open what they made).
+     */
+    public static <T> T allowing(String organizationId, Supplier<T> action) {
+        Set<String> before = GRANTED_FOR_THIS_CALL.get();
+        GRANTED_FOR_THIS_CALL.set(union(before, Set.of(organizationId)));
+        try {
+            return action.get();
+        } finally {
+            GRANTED_FOR_THIS_CALL.set(before);
+        }
+    }
+
+    private static Set<String> union(Set<String> first, Set<String> second) {
+        Set<String> all = new java.util.LinkedHashSet<>(first);
+        all.addAll(second);
+        return Set.copyOf(all);
     }
 
     /**

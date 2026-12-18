@@ -83,4 +83,15 @@ class CallerCustomersTest {
         SecurityContextHolder.clearContext();
         assertThat(CallerCustomers.personId()).isEmpty();
     }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when a new customer C is allowed for one write, then C is inside only during it (decision 7)")
+    void allowing_addsTheNewCustomerForOneWriteOnly() {
+        signInScopedTo("org-a");
+
+        Set<String> during = CallerCustomers.allowing("org-c", () -> CallerCustomers.restriction().orElseThrow());
+
+        assertThat(during).containsExactlyInAnyOrder("org-a", "org-c");
+        assertThat(CallerCustomers.restriction()).contains(Set.of("org-a"));
+    }
 }
