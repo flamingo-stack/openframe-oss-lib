@@ -171,7 +171,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
 
         let result_subject = format!("machine.{}.{}.result", machine_id, M::RESULT_KIND);
 
-        if M::DURABLE && self.result_store.enabled() {
+        if self.result_store.enabled() {
             self.handle_durable(
                 requests,
                 machine_id,
@@ -181,14 +181,14 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             )
             .await;
         } else {
-            for request in requests {
-                let script_id = request.script_id.unwrap_or("-").to_string();
-                let result = self.execution_service.execute(&request, machine_id).await;
-                log_finished(&execution_id, &schedule_id, &script_id, &result);
-                let key = entry_key(request.execution_id, request.script_id);
-                let bytes = self.encode_for_publish(&result).await;
-                self.deliver(key, &result_subject, bytes).await;
-            }
+            self.publish_directly(
+                requests,
+                machine_id,
+                &result_subject,
+                &execution_id,
+                &schedule_id,
+            )
+            .await;
         }
 
         if let Some(notify) = &self.message_handled {
@@ -291,7 +291,8 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
         let now = now_secs();
         let records: Vec<(String, JournalRecord)> = requests
             .iter()
-            .map(|req| {
+            .enumerate()
+            .map(|(index, req)| {
                 let key = entry_key(req.execution_id, req.script_id);
                 let record = JournalRecord {
                     subject: result_subject.to_string(),
@@ -299,7 +300,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
                     schedule_id: req.schedule_id.map(str::to_string),
                     machine_id: machine_id.to_string(),
                     script_id: req.script_id.map(str::to_string),
-                    started: false,
+                    started: index == 0,
                     created_at_secs: now,
                 };
                 (key, record)
@@ -348,19 +349,15 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             {
                 error!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %e, "Failed to persist result, publishing best-effort");
                 let bytes = self.encode_for_publish(&result).await;
-                match self
+                if let Err(pe) = self
                     .nats_message_publisher
                     .publish_raw(result_subject, &bytes)
                     .await
                 {
-                    Ok(()) => {
-                        if let Err(re) = self.result_store.journal_remove(key).await {
-                            warn!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %re, "Delivered best-effort but failed to clear journal entry");
-                        }
-                    }
-                    Err(pe) => {
-                        error!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %pe, "Best-effort publish also failed");
-                    }
+                    error!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %pe, "Best-effort publish also failed");
+                }
+                if let Err(re) = self.result_store.journal_remove(key).await {
+                    warn!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %re, "Failed to clear journal entry");
                 }
             } else {
                 self.flush_notify.notify_one();

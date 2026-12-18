@@ -30,7 +30,9 @@ const SERVER_BUILDS: [u32; 3] = [14393, 17763, 20348];
 const WINDOWS_24H2_BUILD: u32 = 26100;
 const ENGINE_SERVICES: [&str; 2] = ["wuauserv", "TrustedInstaller"];
 const DISABLED_START: u32 = 4;
-const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [2, 4, 5, 6];
+const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [4, 5, 6, 8];
+const TPM_PROTECTOR: u32 = 1;
+const EXTERNAL_KEY_PROTECTOR: u32 = 2;
 
 #[derive(Clone, Copy)]
 enum Channel {
@@ -122,10 +124,11 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     if let Some(Some(bitlocker)) = known(&inventory.bitlocker, &mut reasons) {
-        if bitlocker
-            .protector_types
+        let kinds = &bitlocker.protector_types;
+        if kinds
             .iter()
             .any(|kind| PRE_BOOT_INPUT_PROTECTORS.contains(kind))
+            || kinds.contains(&EXTERNAL_KEY_PROTECTOR) && !kinds.contains(&TPM_PROTECTOR)
         {
             reasons.insert(BitLockerPreBootInput);
         }

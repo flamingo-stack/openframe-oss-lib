@@ -187,7 +187,7 @@ pub async fn run_migration(
     }
 }
 
-/// Delete a leftover `.old` rename-aside; returns false when it is locked, i.e. a process from a previous update still executes it.
+/// Delete a leftover `.old` rename-aside; returns false when it is locked.
 pub(crate) async fn clear_aside_binary(exec_path: &Path, tool_agent_id: &str) -> bool {
     let aside = binary_writer::aside_path(exec_path);
     if !aside.exists() {
@@ -200,12 +200,27 @@ pub(crate) async fn clear_aside_binary(exec_path: &Path, tool_agent_id: &str) ->
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
         Err(e) => {
-            error!(tool_id = %tool_agent_id,
-                   "Cannot remove {} — a process from a previous update is likely still running it: {e}",
-                   aside.display());
+            warn!(tool_id = %tool_agent_id, "Cannot remove {}: {e}", aside.display());
             false
         }
     }
+}
+
+/// Whether a pre-update process still runs from the `.old` rename-aside. Any other holder (e.g. an AV scan) only leaves the file for the next update to delete.
+#[cfg_attr(not(windows), allow(unused_variables))]
+pub(crate) async fn old_binary_running(
+    tool_kill_service: &ToolKillService,
+    exec_path: &Path,
+    tool_agent_id: &str,
+) -> bool {
+    let cleared = clear_aside_binary(exec_path, tool_agent_id).await;
+    #[cfg(windows)]
+    if !cleared && !tool_kill_service.is_aside_running(exec_path).await {
+        warn!(tool_id = %tool_agent_id,
+              "The old binary is held, but no process runs from it; the next update deletes it");
+        return false;
+    }
+    !cleared
 }
 
 /// Post-kill visibility check: a surviving process keeps running the old version until it exits.
