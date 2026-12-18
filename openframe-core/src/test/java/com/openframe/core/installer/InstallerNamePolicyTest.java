@@ -87,6 +87,32 @@ class InstallerNamePolicyTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"Window Solutions", "Java Studio", "Office Essentials IT"})
+    void verdict_brandOnlyAcrossPartsOfNeighbouringWords_allowed(String name) {
+        // setup
+        String slug = SLUG;
+
+        // execution
+        InstallerNameVerdict verdict = policy.verdict(TENANT_ID, name, slug);
+
+        // verifications
+        assertThat(verdict.isAllowed()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"window-solutions", "java-studio"})
+    void verdict_slugWithBrandOnlyAcrossPartsOfNeighbouringWords_allowed(String slug) {
+        // setup
+        String name = INNOCENT_NAME;
+
+        // execution
+        InstallerNameVerdict verdict = policy.verdict(TENANT_ID, name, slug);
+
+        // verifications
+        assertThat(verdict.isAllowed()).isTrue();
+    }
+
+    @ParameterizedTest
     @MethodSource("slugsPosingAsBrands")
     void verdict_slugWithBrand_refusedDespiteAnInnocentName(String slug, String brand) {
         // setup
@@ -298,7 +324,11 @@ class InstallerNamePolicyTest {
                 Arguments.of("Ｍｉｃｒｏｓｏｆｔ IT", "microsoft"),
                 Arguments.of("FBI Partners", "fbi"),
                 Arguments.of("IRS Help Desk", "irs"),
-                Arguments.of("Pineapple IT", "apple"));
+                Arguments.of("Pineapple IT", "apple"),
+                Arguments.of("Micro Soft Support", "microsoft"),
+                Arguments.of("Pay Pal Help", "paypal"),
+                Arguments.of("Windows Defender Pro", "windows"),
+                Arguments.of("Acme Microsoft", "microsoft"));
     }
 
     private static Stream<Arguments> slugsPosingAsBrands() {
@@ -306,7 +336,8 @@ class InstallerNamePolicyTest {
                 Arguments.of("micr0soft-help", "microsoft"),
                 Arguments.of("fbi-help", "fbi"),
                 Arguments.of("paypal", "paypal"),
-                Arguments.of("geek-squad-it", "geek squad"));
+                Arguments.of("geek-squad-it", "geek squad"),
+                Arguments.of("acme-pay-pal", "paypal"));
     }
 
     private static Stream<Arguments> namesAndSlugsThatHit() {
