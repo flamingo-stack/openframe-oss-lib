@@ -1,4 +1,5 @@
 package com.openframe.data.document.ticket;
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,6 +27,7 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldNameConstants
+@CustomerScoped
 @Document(collection = "tickets")
 @CompoundIndexes({
         @CompoundIndex(name = "tenant_ticketNumber_idx", def = "{'tenantId':1,'ticketNumber':1}", unique = true),
