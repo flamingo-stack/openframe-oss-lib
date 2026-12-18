@@ -16,9 +16,9 @@ import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.GraphQLLogMapper;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.LogDetailsService;
 import com.openframe.api.service.LogService;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.loki.client.LokiQueryException;
 import com.openframe.data.repository.cursor.KeysetCursor;
@@ -34,12 +34,13 @@ import org.springframework.data.domain.Sort;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -54,17 +55,20 @@ class LogDataFetcherTest {
     @Mock
     private LogDetailsService logDetailsService;
 
+    @Mock
+    private ApiServiceAudit apiServiceAudit;
+
     private LogDataFetcher fetcher;
 
     @BeforeEach
     void setUp() {
-        fetcher = new LogDataFetcher(logService, logDetailsService, new GraphQLLogMapper(),
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+        fetcher = new LogDataFetcher(logService, logDetailsService, new GraphQLLogMapper(), apiServiceAudit);
     }
 
     @Test
     void logDetails_eventFound_returnsItsDetails() {
         LogDetails stored = LogDetails.builder().id("1790848800123_evt-1").toolEventId("evt-1").build();
+        runsTheLogView();
         when(logDetailsService.findLogDetails("2026-10-01", "FLEET", "LOGIN", TIMESTAMP, "evt-1"))
                 .thenReturn(Optional.of(stored));
 
@@ -75,6 +79,7 @@ class LogDataFetcherTest {
 
     @Test
     void logDetails_nothingFound_returnsNull() {
+        runsTheLogView();
         when(logDetailsService.findLogDetails("2026-10-01", "FLEET", "LOGIN", TIMESTAMP, "evt-1"))
                 .thenReturn(Optional.empty());
 
@@ -85,6 +90,7 @@ class LogDataFetcherTest {
 
     @Test
     void logDetails_lookupFails_passesTheFailureOn() {
+        runsTheLogView();
         when(logDetailsService.findLogDetails("2026-10-01", "FLEET", "LOGIN", TIMESTAMP, "evt-1"))
                 .thenThrow(new LokiQueryException("Loki did not answer"));
 
@@ -253,5 +259,10 @@ class LogDataFetcherTest {
 
         // verifications
         assertThat(thrown).isInstanceOf(InvalidCursorException.class).hasMessage("Invalid cursor");
+    }
+
+    private void runsTheLogView() {
+        when(apiServiceAudit.viewLogDetails(eq("evt-1"), eq("FLEET"), eq("LOGIN"), eq("2026-10-01"), any()))
+                .thenAnswer(call -> call.<Supplier<LogDetails>>getArgument(4).get());
     }
 }

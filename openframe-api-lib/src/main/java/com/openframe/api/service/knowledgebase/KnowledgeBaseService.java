@@ -11,10 +11,9 @@ import com.openframe.api.dto.knowledgebase.UpdateArticleCommand;
 import com.openframe.api.dto.shared.CursorPage;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -23,11 +22,6 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.document.audit.AuditOutcome;
-import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
@@ -59,15 +53,20 @@ import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_ARCHIVE;
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_CREATE;
-import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_PUBLISH;
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UNARCHIVE;
-import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UNPUBLISH;
-import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UPDATE;
-import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_DELETE;
 import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_CREATE;
 import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_DELETE;
-import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_RENAME;
-import static com.openframe.data.document.audit.AuditAction.KB_ITEM_MOVE;
+import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ATTACHMENT_TEMP_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.CHILDREN_ACTION;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MOVE_TARGET_FOLDER_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.PARENT_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
+import static com.openframe.data.document.audit.AuditDetailKey.SUMMARY;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
 
 @Service
 @Slf4j
@@ -80,8 +79,7 @@ public class KnowledgeBaseService {
     private final AssignmentService assignmentService;
     private final KnowledgeBaseTempAttachmentService knowledgeBaseTempAttachmentService;
     private final KnowledgeBaseAttachmentService knowledgeBaseAttachmentService;
-    private final AuditedMethodRunner auditedMethodRunner;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
 
     /**
      * One page of a listing: folders first (by name), then articles (most recently updated first),
@@ -300,7 +298,8 @@ public class KnowledgeBaseService {
     }
 
     @Transactional
-    @Audited(action = KB_FOLDER_CREATE, targetId = "#result.id", targetName = "#name", details = "parentId=#parentId")
+    @Audited(action = KB_FOLDER_CREATE, targetId = "#result.id", targetName = "#name",
+            details = @AuditDetail(key = PARENT_ID, value = "#parentId"))
     public KnowledgeBaseItem createFolder(String name, String parentId) {
         log.info("Creating folder: {} under parent: {}", name, parentId);
         validateParentIsFolder(parentId);
@@ -316,11 +315,12 @@ public class KnowledgeBaseService {
     public KnowledgeBaseItem renameFolder(String id, String name) {
         log.info("Renaming knowledge base item {} to {}", id, name);
         KnowledgeBaseItem item = getById(id);
-        AuditAction action = item.getType() == KnowledgeBaseItemType.FOLDER ? KB_FOLDER_RENAME : KB_ARTICLE_UPDATE;
-        return auditedMethodRunner.run(action, id, () -> {
-            item.setName(name);
-            return repository.save(item);
-        });
+        return apiAudit.renameKbItem(id, item.getType(), () -> rename(item, name));
+    }
+
+    private KnowledgeBaseItem rename(KnowledgeBaseItem item, String name) {
+        item.setName(name);
+        return repository.save(item);
     }
 
     /**
@@ -331,7 +331,9 @@ public class KnowledgeBaseService {
      */
     @Transactional
     @Audited(action = KB_FOLDER_DELETE, targetId = "#id",
-            details = {"childrenAction=#action", "moveTargetFolderId=#moveTargetFolderId"})
+            details = {
+                    @AuditDetail(key = CHILDREN_ACTION, value = "#action"),
+                    @AuditDetail(key = MOVE_TARGET_FOLDER_ID, value = "#moveTargetFolderId")})
     public void deleteFolder(String id, FolderChildrenAction action, String moveTargetFolderId) {
         log.info("Deleting folder {} (childrenAction={}, moveTarget={})", id, action, moveTargetFolderId);
         KnowledgeBaseItem folder = getById(id);
@@ -354,12 +356,16 @@ public class KnowledgeBaseService {
 
     @Transactional
     @Audited(action = KB_ARTICLE_CREATE, targetId = "#result.id", targetName = "#cmd.name",
-            details = {"parentId=#cmd.parentId", "status=#result == null ? #cmd.status : #result.status",
-                    "tagIds=#cmd.tagIds",
-                    "organizationIds=#cmd.assignedOrganizationIds", "deviceIds=#cmd.assignedDeviceIds",
-                    "ticketIds=#cmd.assignedTicketIds", "articleIds=#cmd.assignedKnowledgeArticleIds",
-                    "summary=#result == null ? #cmd.summary : null",
-                    "attachmentTempIds=#result == null ? #cmd.attachmentTempIds : null"})
+            details = {
+                    @AuditDetail(key = PARENT_ID, value = "#cmd.parentId"),
+                    @AuditDetail(key = STATUS, value = "#result == null ? #cmd.status : #result.status"),
+                    @AuditDetail(key = TAG_IDS, value = "#cmd.tagIds"),
+                    @AuditDetail(key = ORGANIZATION_IDS, value = "#cmd.assignedOrganizationIds"),
+                    @AuditDetail(key = DEVICE_IDS, value = "#cmd.assignedDeviceIds"),
+                    @AuditDetail(key = TICKET_IDS, value = "#cmd.assignedTicketIds"),
+                    @AuditDetail(key = ARTICLE_IDS, value = "#cmd.assignedKnowledgeArticleIds"),
+                    @AuditDetail(key = SUMMARY, value = "#cmd.summary", onlyWhenNoResult = true),
+                    @AuditDetail(key = ATTACHMENT_TEMP_IDS, value = "#cmd.attachmentTempIds", onlyWhenNoResult = true)})
     public KnowledgeBaseItem createArticle(String currentUserId, CreateArticleCommand cmd) {
         log.info("Creating article: {} by user: {} under parent: {}", cmd.getName(), currentUserId, cmd.getParentId());
         validateParentIsFolder(cmd.getParentId());
@@ -405,28 +411,7 @@ public class KnowledgeBaseService {
     public KnowledgeBaseItem updateArticle(String currentUserId, UpdateArticleCommand cmd) {
         log.info("Updating article {} by user {}", cmd.getId(), currentUserId);
         KnowledgeBaseItem article = getById(cmd.getId());
-        AuditAction action = article.getType() == KnowledgeBaseItemType.FOLDER ? KB_FOLDER_RENAME : KB_ARTICLE_UPDATE;
-        Map<String, Object> requested = requestedDetails(cmd);
-        AuditCall auditCall = AuditCall.of(action, cmd.getId(), requested)
-                .withDetailsFromResult(saved -> saved == null ? requested : Map.of());
-        return auditedMethodRunner.run(auditCall, () -> applyArticleUpdate(currentUserId, cmd, article));
-    }
-
-    private static Map<String, Object> requestedDetails(UpdateArticleCommand cmd) {
-        Map<String, Object> details = new HashMap<>();
-        details.put("name", cmd.getName());
-        details.put("summary", cmd.getSummary());
-        details.put("parentId", cmd.getParentId());
-        details.put("moveToRoot", cmd.isMoveToRoot() ? Boolean.TRUE : null);
-        details.put("status", cmd.getStatus());
-        details.put("tagIds", cmd.getTagIds());
-        details.put("organizationIds", cmd.getAssignedOrganizationIds());
-        details.put("deviceIds", cmd.getAssignedDeviceIds());
-        details.put("ticketIds", cmd.getAssignedTicketIds());
-        details.put("articleIds", cmd.getAssignedKnowledgeArticleIds());
-        details.put("attachmentTempIds", cmd.getAttachmentTempIds());
-        details.put("deleteAttachmentIds", cmd.getDeleteAttachmentIds());
-        return details;
+        return apiAudit.updateKbArticle(cmd, article.getType(), () -> applyArticleUpdate(currentUserId, cmd, article));
     }
 
     private KnowledgeBaseItem applyArticleUpdate(String currentUserId, UpdateArticleCommand cmd,
@@ -477,7 +462,7 @@ public class KnowledgeBaseService {
         }
         article.setLastModifiedBy(currentUserId);
         KnowledgeBaseItem saved = repository.save(article);
-        recordStatusAndMove(saved, statusBefore, parentBefore);
+        apiAudit.recordKbStatusAndMove(saved, statusBefore, parentBefore);
 
         // An attachment replaced by a file of the same name was just overwritten by the link
         // above: its path now holds the new file and must survive the deletion of the old record.
@@ -485,53 +470,8 @@ public class KnowledgeBaseService {
                 .map(KnowledgeBaseItemAttachment::getStoragePath)
                 .collect(Collectors.toSet());
         knowledgeBaseAttachmentService.deleteAttachments(attachmentsToDelete, pathsStillInUse);
-        recordDeletedAttachments(saved.getId(), attachmentsToDelete);
+        apiAudit.recordKbAttachmentsDeleted(saved.getId(), attachmentsToDelete);
         return saved;
-    }
-
-    private void recordDeletedAttachments(String articleId, List<KnowledgeBaseItemAttachment> attachments) {
-        if (attachments.isEmpty()) {
-            return;
-        }
-        List<String> ids = attachments.stream().map(KnowledgeBaseItemAttachment::getId).toList();
-        List<String> fileNames = attachments.stream().map(KnowledgeBaseItemAttachment::getFileName).toList();
-        auditRecorder.record(childEvent(KB_ATTACHMENT_DELETE, articleId)
-                .details(Map.of("attachmentIds", ids, "fileNames", fileNames))
-                .build());
-    }
-
-    private void recordStatusAndMove(KnowledgeBaseItem saved, KnowledgeBaseArticleStatus statusBefore,
-                                     String parentBefore) {
-        String id = saved.getId();
-        KnowledgeBaseArticleStatus status = saved.getStatus();
-        if (statusBefore != status) {
-            auditRecorder.record(childEvent(statusAction(statusBefore, status), id)
-                    .changes(Map.of("status", new AuditChange(statusBefore, status)))
-                    .build());
-        }
-        if (!Objects.equals(parentBefore, saved.getParentId())) {
-            auditRecorder.record(childEvent(KB_ITEM_MOVE, id)
-                    .targetType(targetTypeOf(saved))
-                    .changes(Map.of("parentId", new AuditChange(parentBefore, saved.getParentId())))
-                    .build());
-        }
-    }
-
-    private static AuditAction statusAction(KnowledgeBaseArticleStatus before, KnowledgeBaseArticleStatus after) {
-        if (after == KnowledgeBaseArticleStatus.ARCHIVED) {
-            return KB_ARTICLE_ARCHIVE;
-        }
-        if (before == KnowledgeBaseArticleStatus.ARCHIVED) {
-            return KB_ARTICLE_UNARCHIVE;
-        }
-        return after == KnowledgeBaseArticleStatus.PUBLISHED ? KB_ARTICLE_PUBLISH : KB_ARTICLE_UNPUBLISH;
-    }
-
-    private static AuditEntry.AuditEntryBuilder childEvent(AuditAction action, String itemId) {
-        return AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(itemId);
     }
 
     /** The fields of a save that only make sense on an article; the older ones a folder has always accepted. */
@@ -558,14 +498,17 @@ public class KnowledgeBaseService {
 
     private KnowledgeBaseItem changeStatus(String id, KnowledgeBaseArticleStatus status, String folderRefusal) {
         KnowledgeBaseItem article = getById(id);
-        AuditAction action = statusAction(article.getStatus(), status);
-        return auditedMethodRunner.run(action, id, () -> {
-            if (article.getType() != KnowledgeBaseItemType.ARTICLE) {
-                throw new ConflictException(ErrorCode.CONFLICT, folderRefusal);
-            }
-            article.setStatus(status);
-            return repository.save(article);
-        });
+        return apiAudit.changeKbArticleStatus(id, article.getStatus(), status,
+                () -> saveStatus(article, status, folderRefusal));
+    }
+
+    private KnowledgeBaseItem saveStatus(KnowledgeBaseItem article, KnowledgeBaseArticleStatus status,
+                                         String folderRefusal) {
+        if (article.getType() != KnowledgeBaseItemType.ARTICLE) {
+            throw new ConflictException(ErrorCode.CONFLICT, folderRefusal);
+        }
+        article.setStatus(status);
+        return repository.save(article);
     }
 
     @Transactional
@@ -581,7 +524,8 @@ public class KnowledgeBaseService {
     }
 
     @Transactional
-    @Audited(action = KB_ARTICLE_UNARCHIVE, targetId = "#id", details = "parentId=#parentId")
+    @Audited(action = KB_ARTICLE_UNARCHIVE, targetId = "#id",
+            details = @AuditDetail(key = PARENT_ID, value = "#parentId"))
     public KnowledgeBaseItem unarchiveArticle(String id, String parentId) {
         log.info("Unarchiving article {} into folder {}", id, parentId);
         KnowledgeBaseItem item = getById(id);
@@ -599,14 +543,7 @@ public class KnowledgeBaseService {
     public KnowledgeBaseItem moveToFolder(String id, String parentId) {
         log.info("Moving item {} to folder {}", id, parentId);
         KnowledgeBaseItem item = getById(id);
-        Map<String, Object> details = new HashMap<>();
-        details.put("parentId", parentId);
-        return auditedMethodRunner.run(KB_ITEM_MOVE, targetTypeOf(item), id, details, () -> move(item, parentId));
-    }
-
-    public static AuditTargetType targetTypeOf(KnowledgeBaseItem item) {
-        boolean folder = item != null && item.getType() == KnowledgeBaseItemType.FOLDER;
-        return folder ? AuditTargetType.KB_FOLDER : AuditTargetType.KB_ARTICLE;
+        return apiAudit.moveKbItem(id, item, parentId, () -> move(item, parentId));
     }
 
     private KnowledgeBaseItem move(KnowledgeBaseItem item, String parentId) {
@@ -754,13 +691,7 @@ public class KnowledgeBaseService {
         }
         children.forEach(c -> c.setParentId(targetFolderId));
         repository.saveAll(children);
-        auditRecorder.recordAllWithoutLoadingTargets(children.stream()
-                .map(child -> childEvent(KB_ITEM_MOVE, child.getId())
-                        .targetType(targetTypeOf(child))
-                        .targetName(child.getName())
-                        .changes(Map.of("parentId", new AuditChange(currentFolderId, targetFolderId)))
-                        .build())
-                .toList());
+        apiAudit.recordKbChildrenMoved(children, currentFolderId, targetFolderId);
     }
 
     /**
@@ -770,41 +701,26 @@ public class KnowledgeBaseService {
     private void archiveSubtree(String folderId) {
         List<KnowledgeBaseItem> children = repository.findByParentId(folderId);
         List<KnowledgeBaseItem> toArchive = new ArrayList<>();
-
-        List<AuditEntry> archived = new ArrayList<>();
         for (KnowledgeBaseItem child : children) {
             if (child.getType() == KnowledgeBaseItemType.ARTICLE) {
-                archived.add(archiveEventOf(child, folderId));
-                child.setStatus(KnowledgeBaseArticleStatus.ARCHIVED);
-                child.setParentId(null);
                 toArchive.add(child);
             } else {
                 archiveSubtree(child.getId());
                 repository.deleteById(child.getId());
-                auditRecorder.record(childEvent(KB_FOLDER_DELETE, child.getId()).targetName(child.getName()).build());
+                apiAudit.recordKbFolderDeleted(child);
             }
         }
         if (!toArchive.isEmpty()) {
-            repository.saveAll(toArchive);
-            auditRecorder.recordAllWithoutLoadingTargets(archived);
+            apiAudit.archiveKbArticles(toArchive, folderId, () -> archive(toArchive));
         }
     }
 
-    private static AuditEntry archiveEventOf(KnowledgeBaseItem article, String folderId) {
-        AuditChange parentChange = new AuditChange(folderId, null);
-        KnowledgeBaseArticleStatus status = article.getStatus();
-        if (status == KnowledgeBaseArticleStatus.ARCHIVED) {
-            return childEvent(KB_ITEM_MOVE, article.getId())
-                    .targetType(AuditTargetType.KB_ARTICLE)
-                    .targetName(article.getName())
-                    .changes(Map.of("parentId", parentChange))
-                    .build();
-        }
-        return childEvent(KB_ARTICLE_ARCHIVE, article.getId())
-                .targetName(article.getName())
-                .changes(Map.of("status", new AuditChange(status, KnowledgeBaseArticleStatus.ARCHIVED),
-                        "parentId", parentChange))
-                .build();
+    private void archive(List<KnowledgeBaseItem> articles) {
+        articles.forEach(article -> {
+            article.setStatus(KnowledgeBaseArticleStatus.ARCHIVED);
+            article.setParentId(null);
+        });
+        repository.saveAll(articles);
     }
 
     private boolean isDescendantOf(String candidateId, String ancestorId) {

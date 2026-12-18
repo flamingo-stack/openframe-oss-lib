@@ -11,6 +11,8 @@ import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.dto.user.DeleteUserInput;
+import com.openframe.api.dto.Role;
+import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.dto.access.SetUserAccessInput;
 import com.openframe.api.dto.access.SetDefaultAccessInput;
 import com.openframe.api.dto.access.RoleView;
@@ -140,6 +142,8 @@ class AccessMatrixTest {
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canRemoveUserById(#id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canInviteOverRest(#request.roles, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canGrantKey(#request.roleId(), #request.customers(), authentication)",
                     caller -> caller.has(Area.API_KEYS, Level.VIEW)));
 
@@ -151,7 +155,9 @@ class AccessMatrixTest {
             SetUserAccessInput.class, SetUserAccessInput.builder()
                     .userId(new RelayIdCodec().encode(NodeType.USER, ID)).roleId(BuiltInRole.ADMIN.getId()).build(),
             SetDefaultAccessInput.class, new SetDefaultAccessInput(AccessPreset.ADMIN_ALL_CUSTOMERS),
-            DeleteUserInput.class, new DeleteUserInput(new RelayIdCodec().encode(NodeType.USER, ID)));
+            DeleteUserInput.class, new DeleteUserInput(new RelayIdCodec().encode(NodeType.USER, ID)),
+            CreateInvitationRequest.class, CreateInvitationRequest.builder().email("new@example.com")
+                    .roles(List.of(Role.ADMIN)).build());
 
     @Configuration
     @EnableMethodSecurity

@@ -49,21 +49,12 @@ extend type Query {
         after: String
     ): MdmProfileDeviceConnection!
 
-    """What happened to one device in MDM, newest first: enrollment, removal, encryption, recovery key views, lock,
+    """What happened to one device in MDM, newest first: enrollment, encryption, recovery key views, lock,
     unlock, wipe, and profiles taken off or brought back."""
     mdmDeviceEvents(machineId: String!, first: Int, after: String): MdmDeviceEventConnection!
 }
 
 extend type Mutation {
-    """Takes OpenFrame's profiles off the PC and stops managing it. The PC turns LEAVING, unenrolls at its next
-    check-in and then stays REMOVED until addDeviceToMdm; the agent keeps working, BitLocker stays on and the recovery
-    key stays in OpenFrame."""
-    removeDeviceFromMdm(machineId: String!): Machine!
-
-    """Brings back a PC that removeDeviceFromMdm took out. It turns PENDING and enrolls once it is online
-    and someone signs in to Windows."""
-    addDeviceToMdm(machineId: String!): Machine!
-
     """Sets which organizations' PCs in MDM must encrypt. An organization taken out decrypts nothing: BitLocker stays on
     at its PCs and their recovery keys stay in OpenFrame; OpenFrame stops checking them."""
     updateWindowsDiskEncryption(input: UpdateWindowsDiskEncryptionInput!): WindowsDiskEncryption!
@@ -166,15 +157,10 @@ type MdmPlatformStatus {
 
 enum MdmEnrollmentState {
     MANAGED
-    """Left MDM without removeDeviceFromMdm, e.g. unenrolled on the PC itself."""
+    """Left MDM, e.g. unenrolled on the PC itself."""
     UNENROLLED
     """The agent enrolls the PC once it is online and someone signs in to Windows."""
     PENDING
-    """A technician took it out with removeDeviceFromMdm. Unenrolls at its next check-in; nothing new is
-    sent until then."""
-    LEAVING
-    """Unenrolled after removeDeviceFromMdm. It stays out until addDeviceToMdm brings it back."""
-    REMOVED
     """This PC can never enroll; notSupportedReason says why."""
     NOT_SUPPORTED
     """The PC reports that another MDM manages it (otherMdmName); OpenFrame does not try to enroll it."""
@@ -204,11 +190,6 @@ type DeviceMdm {
     notSupportedReason: MdmNotSupportedReason
     """The other MDM's name as the PC reports it, e.g. Microsoft Intune; set when state is OTHER_MDM."""
     otherMdmName: String
-    """When and by whom removeDeviceFromMdm took the PC out. removedBy is the raw User.id."""
-    removedAt: Instant
-    removedBy: String
-    """The user removedBy names; null once that user is gone."""
-    removedByUser: User
     """The PC's reason when state is ENROLLMENT_FAILED, as Windows reports it: free text, not a code."""
     enrollmentError: String
     """Every action of the device menu, in menu order, each with whether it can run now and why not. Show the
@@ -234,8 +215,6 @@ type DeviceMdm {
 enum MdmStatus {
     ENROLLED
     PENDING
-    LEAVING
-    REMOVED
     NOT_SUPPORTED
     OTHER_MDM
     LOCK_PENDING
@@ -379,8 +358,6 @@ enum MdmDeviceAction {
     """No command reaches a locked PC: it opens the recovery key (revealRecoveryKey) to read to the person at the PC."""
     UNLOCK
     WIPE
-    REMOVE_FROM_MDM
-    ADD_TO_MDM
     """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not, and never on a
     wiped PC."""
     VIEW_RECOVERY_KEY
@@ -659,8 +636,6 @@ type MdmProfileDeviceEdge {
 enum MdmDeviceEventType {
     ENROLLED
     UNENROLLED
-    REMOVED_FROM_MDM
-    ADDED_TO_MDM
     RECOVERY_KEY_STORED
     RECOVERY_KEY_VIEWED
     ENCRYPTION_FAILED

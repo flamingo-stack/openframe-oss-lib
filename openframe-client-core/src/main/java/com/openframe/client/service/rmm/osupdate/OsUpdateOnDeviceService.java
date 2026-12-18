@@ -15,6 +15,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
+import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
@@ -687,7 +688,8 @@ public class OsUpdateOnDeviceService {
         Instant pendingSince = pendingUpdate == null ? null : pendingUpdate.getDiscoveredAt();
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
         OsUpdateOnDeviceStatus reportedStatus = toStatus(pendingUpdate);
-        boolean statusKept = isStatusKept(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
+        boolean statusKept = isFromTheStoredList(deviceOsState, storedOsUpdateOnDevice)
+                || isStatusKept(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
         OsUpdateOnDeviceStatus status = statusKept ? storedOsUpdateOnDevice.getStatus() : reportedStatus;
         String lastInstallErrorCode = statusKept
                 ? storedOsUpdateOnDevice.getLastInstallErrorCode()
@@ -705,6 +707,7 @@ public class OsUpdateOnDeviceService {
                 .machineId(machine.getMachineId())
                 .organizationId(machine.getOrganizationId())
                 .platform(deviceOsState.getPlatform())
+                .osProductName(deviceOsState.getOsProductName())
                 .identifier(identifier)
                 .status(status)
                 .pendingSince(pendingSince)
@@ -721,6 +724,14 @@ public class OsUpdateOnDeviceService {
     // the outcome of the command, FAILED (by an install result or DEVICE_CLOCK_WRONG) until Windows installs the
     // update or fails it later. Windows may know nothing of a failure the agent reported: back to NOT_INSTALLED,
     // the update would never be told as recovered.
+    // WARNING: a report whose pending updates are not CONFIRMED brings back the stored list, not what the device
+    // has now: a status read from it would put an installed update back to NOT_INSTALLED and the policy would
+    // send its install again. The stored status stays until a confirmed list.
+    private static boolean isFromTheStoredList(DeviceOsState deviceOsState, OsUpdateOnDevice storedOsUpdateOnDevice) {
+        return storedOsUpdateOnDevice != null
+                && deviceOsState.getPendingUpdatesConfidence() != OsUpdateListConfidence.CONFIRMED;
+    }
+
     private static boolean isStatusKept(OsUpdateOnDevice storedOsUpdateOnDevice,
                                         OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
         boolean setByTheBackend = storedOsUpdateOnDevice != null

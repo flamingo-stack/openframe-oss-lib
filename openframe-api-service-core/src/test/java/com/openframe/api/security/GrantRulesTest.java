@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.dto.ApiKeyCustomers;
+import com.openframe.api.dto.Role;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import com.openframe.graphql.relay.NodeType;
@@ -308,6 +309,36 @@ class GrantRulesTest {
         when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
 
         assertThat(rules.canInvite(AccessAssignmentInput.builder().roleId("helpdesk").build(), manager())).isTrue();
+    }
+
+    @Test
+    void inviteOverRest_managerNamingAdmin_refused() {
+        assertRefused(() -> rules.canInviteOverRest(List.of(Role.ADMIN), manager()), GrantRefusal.ROLE_ABOVE_YOURS);
+    }
+
+    @Test
+    void inviteOverRest_adminAndTodaysLegacyAdmin_mayNameAdmin() {
+        when(rolesFeature.isEnabled()).thenReturn(false);
+
+        assertThat(rules.canInviteOverRest(List.of(Role.ADMIN), enforce("u1", BuiltInRole.ADMIN))).isTrue();
+        assertThat(rules.canInviteOverRest(List.of(Role.ADMIN), modeOff("u1", "ADMIN"))).isTrue();
+    }
+
+    @Test
+    void inviteOverRest_noRoles_followsTheTenantDefault() {
+        when(accessSettingsService.appliesDefault()).thenReturn(true);
+        when(accessSettingsService.defaultAssignment())
+                .thenReturn(MemberAssignment.of("TECHNICIAN", CustomerScope.allCustomers()));
+
+        assertRefused(() -> rules.canInviteOverRest(null, manager()), GrantRefusal.ROLE_ABOVE_YOURS);
+        assertRefused(() -> rules.canInviteOverRest(List.of(), manager()), GrantRefusal.ROLE_ABOVE_YOURS);
+        assertThat(rules.canInviteOverRest(null, enforce("u1", BuiltInRole.ADMIN))).isTrue();
+    }
+
+    @Test
+    void inviteOverRest_withoutPeopleManage_refused() {
+        assertThat(rules.canInviteOverRest(List.of(Role.ADMIN), enforce("u1", BuiltInRole.TECHNICIAN))).isFalse();
+        assertThat(rules.canInviteOverRest(List.of(Role.ADMIN), modeOff("u1"))).isFalse();
     }
 
     @Test

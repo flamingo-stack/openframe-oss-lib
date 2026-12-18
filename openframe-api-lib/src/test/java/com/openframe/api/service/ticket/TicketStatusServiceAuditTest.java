@@ -46,7 +46,7 @@ class TicketStatusServiceAuditTest {
     void create_refused_keepsTheAskedColorAndStaleTimeInTheDetails() {
         audited().create(ADMIN, askedCreate());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "color", "#ff0000", "staleAfterMinutes", 240));
     }
 
@@ -55,7 +55,7 @@ class TicketStatusServiceAuditTest {
         audited().update(ADMIN, UpdateTicketStatusInput.builder().id("st-wait").name("On Hold").color("#00ff00")
                 .staleAfterMinutes(60).build());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "name", "On Hold", "color", "#00ff00", "staleAfterMinutes", 60));
     }
 
@@ -63,7 +63,7 @@ class TicketStatusServiceAuditTest {
     void delete_refused_keepsTheAskedReplacement() {
         deleteThroughTheAudit();
 
-        assertThat(capturedCall().detailsFromResult().apply(null))
+        assertThat(capturedCall().detailsOf().apply(null))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("replacementStatusId", "st-tech"));
     }
 
@@ -71,7 +71,7 @@ class TicketStatusServiceAuditTest {
     void delete_anEmptyStatusWithAReplacementPicked_storesNoReplacement() {
         deleteThroughTheAudit();
 
-        assertThat(capturedCall().detailsFromResult().apply(0L))
+        assertThat(capturedCall().detailsOf().apply(0L))
                 .containsEntry("ticketsMoved", 0L)
                 .containsEntry("replacementStatusId", null);
     }
@@ -80,7 +80,7 @@ class TicketStatusServiceAuditTest {
     void delete_aPopulatedStatus_storesTheMovedCountAndTheReplacement() {
         deleteThroughTheAudit();
 
-        assertThat(capturedCall().detailsFromResult().apply(7L))
+        assertThat(capturedCall().detailsOf().apply(7L))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("ticketsMoved", 7L, "replacementStatusId", "st-tech"));
     }
 

@@ -9,6 +9,7 @@ import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RequiresPermission(Permissions.USERS_AND_ROLES_MANAGE)
@@ -19,8 +20,10 @@ public class InvitationController {
 
     private final InvitationService invitationService;
 
+    /** Same grant rules as GraphQL {@code inviteUsers}: naming Admin needs the right to grant Admin. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@grantRules.canInviteOverRest(#request.roles, authentication)")
     public InvitationResponse createInvitation(@Valid @RequestBody CreateInvitationRequest request) {
         return invitationService.createInvitation(request);
     }

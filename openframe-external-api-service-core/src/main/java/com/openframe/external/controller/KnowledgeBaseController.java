@@ -479,7 +479,7 @@ public class KnowledgeBaseController {
 
         log.debug("Generating KB attachment download URL for {} - userId: {}, apiKeyId: {}", attachmentId, caller.userId(), caller.apiKeyId());
         String downloadUrl = knowledgeBaseAttachmentService.generateDownloadUrl(attachmentId,
-                () -> knowledgeBaseReadService.requireAttachment(attachmentId));
+                () -> knowledgeBaseReadService.requireAttachment(attachmentId)).url();
         return new KnowledgeBaseAttachmentDownloadResponse(downloadUrl);
     }
 

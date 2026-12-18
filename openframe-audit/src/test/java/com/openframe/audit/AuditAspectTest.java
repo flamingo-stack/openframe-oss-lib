@@ -81,7 +81,7 @@ class AuditAspectTest {
         assertThat(capturedCall())
                 .returns(false, AuditCall::targetIdInResult)
                 .returns("ticket-1", call -> call.targetIdBeforeCall().get())
-                .returns("ticket-1", call -> call.targetIdFromResult().apply("archived ticket-1"));
+                .returns("ticket-1", call -> call.targetIdOf().apply("archived ticket-1"));
     }
 
     @Test
@@ -95,7 +95,7 @@ class AuditAspectTest {
         proxied(TicketEndpoints.class).file(new TicketDraft());
 
         assertThat(idsBeforeTheCall).containsExactly((String) null);
-        assertThat(capturedCall().targetIdFromResult().apply(null)).isEqualTo("ticket-7");
+        assertThat(capturedCall().targetIdOf().apply(null)).isEqualTo("ticket-7");
     }
 
     @Test
@@ -116,7 +116,7 @@ class AuditAspectTest {
         assertThat(capturedCall())
                 .returns(true, AuditCall::targetIdInResult)
                 .returns(null, call -> call.targetIdBeforeCall().get())
-                .returns("ticket-9", call -> call.targetIdFromResult().apply(ticket));
+                .returns("ticket-9", call -> call.targetIdOf().apply(ticket));
     }
 
     @Test
@@ -131,20 +131,6 @@ class AuditAspectTest {
         proxied(TicketEndpoints.class).archive("ticket-1");
 
         assertThat(capturedCall().storeIf().test("archived ticket-1")).isTrue();
-    }
-
-    @Test
-    void capture_everyReadNotNamed_letsTheRunnerCoalesceReads() {
-        proxied(TicketEndpoints.class).archive("ticket-1");
-
-        assertThat(capturedCall().recordsEveryRead()).isFalse();
-    }
-
-    @Test
-    void capture_everyRead_recordsEveryRead() {
-        proxied(TicketEndpoints.class).downloadAttachment("ticket-1");
-
-        assertThat(capturedCall().recordsEveryRead()).isTrue();
     }
 
     private <T> T proxied(Class<T> type) {
@@ -208,11 +194,6 @@ class AuditAspectTest {
         @PreAuthorize("denyAll()")
         public String archiveAsAdmin(String id) {
             return "archived " + id;
-        }
-
-        @Audited(action = AuditAction.TICKET_ATTACHMENT_DOWNLOAD, targetId = "#id", everyRead = true)
-        public String downloadAttachment(String id) {
-            return "signed-url " + id;
         }
 
         @Audited(action = AuditAction.TICKET_CREATE, targetId = "#result.id")

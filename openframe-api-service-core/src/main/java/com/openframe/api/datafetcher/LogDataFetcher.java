@@ -8,10 +8,9 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.GraphQLLogMapper;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.LogDetailsService;
 import com.openframe.api.service.LogService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.security.access.StaffOnly;
@@ -23,9 +22,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
-import java.util.Map;
-
-import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
 
 @StaffOnly
 @DgsComponent
@@ -38,7 +34,7 @@ public class LogDataFetcher {
     private final LogService logService;
     private final LogDetailsService logDetailsService;
     private final GraphQLLogMapper logMapper;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiServiceAudit apiServiceAudit;
 
     @DgsQuery
     public LogFilters logFilters(@InputArgument @Valid LogFilterInput filter) {
@@ -85,12 +81,9 @@ public class LogDataFetcher {
         log.debug("Fetching audit details for ingestDay: {}, toolType: {}, eventType: {}, timestamp: {}, toolEventId: {}",
                 ingestDay, toolType, eventType, timestamp, toolEventId);
 
-        AuditCall auditCall = AuditCall.of(LOG_EVENT_VIEW, toolEventId,
-                        Map.of("toolType", toolType, "eventType", eventType, "ingestDay", ingestDay))
-                .withOrganizationIdOf(result -> result instanceof LogDetails found ? found.getOrganizationId() : null)
-                .withDeviceIdOf(result -> result instanceof LogDetails found ? found.getDeviceId() : null);
         try {
-            return auditedMethodRunner.run(auditCall, () -> requireLogDetails(ingestDay, toolType, eventType, timestamp, toolEventId));
+            return apiServiceAudit.viewLogDetails(toolEventId, toolType, eventType, ingestDay,
+                    () -> requireLogDetails(ingestDay, toolType, eventType, timestamp, toolEventId));
         } catch (NotFoundException e) {
             log.debug("No audit details found for toolEventId: {}", toolEventId);
             return null;

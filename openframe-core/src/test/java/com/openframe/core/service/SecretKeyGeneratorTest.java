@@ -2,6 +2,7 @@ package com.openframe.core.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -58,5 +59,55 @@ class SecretKeyGeneratorTest {
 
         // verifications
         assertThat(shaped).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "seed-1, O0m1dinAyTfQYgxFQusiniG2E4tkhv5D",
+            "seed-2, Vrg0QecH0JaznRNYAq40zHmsCWCa3Jkp"
+    })
+    void derive_knownSeed_returnsTheSameKeyForever(String seed, String expectedKey) {
+        // setup
+
+        // execution
+        String key = SecretKeyGenerator.derive(seed);
+
+        // verifications
+        assertThat(key).isEqualTo(expectedKey);
+    }
+
+    @Test
+    void derive_anySeed_returnsAKeyOfTheGeneratedShape() {
+        // setup
+
+        // execution
+        String key = SecretKeyGenerator.derive("any seed at all");
+
+        // verifications
+        assertThat(SecretKeyGenerator.hasKeyShape(key)).isTrue();
+    }
+
+    @Test
+    void derive_sameSeedTwice_returnsTheSameKey() {
+        // setup
+        String first = SecretKeyGenerator.derive("seed-1");
+
+        // execution
+        String second = SecretKeyGenerator.derive("seed-1");
+
+        // verifications
+        assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void derive_seedThatDiffersInOneCharacter_returnsAnotherKey() {
+        // setup
+        String first = SecretKeyGenerator.derive("seed-1");
+
+        // execution
+        String second = SecretKeyGenerator.derive("seed-2");
+
+        // verifications
+        assertThat(second).isNotEqualTo(first);
     }
 }

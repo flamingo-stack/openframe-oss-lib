@@ -1,7 +1,7 @@
 package com.openframe.authz.service.user;
 
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.security.AuthAudit;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserStatus;
@@ -43,7 +43,6 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserEmailVerifiedProcessor userEmailVerifiedProcessor;
     private final AuthAudit authAudit;
-    private final AuditedMethodRunner auditedMethodRunner;
 
     public Optional<AuthUser> findById(String userId) {
         return userRepository.findById(userId);
@@ -178,7 +177,8 @@ public class UserService {
                                                  String lastName,
                                                  String password,
                                                  MemberAccess access) {
-        return registerVerifiedMember(tenantId, email, firstName, lastName, password, access, AuthAudit.INVITATION);
+        return registerVerifiedMember(tenantId, email, firstName, lastName, password, access,
+                AuditVia.INVITATION.getValue());
     }
 
     /**
@@ -213,16 +213,22 @@ public class UserService {
                                      String rawPassword,
                                      MemberAccess access,
                                      String via) {
-        return auditedMethodRunner.run(authAudit.restoreAuditCall(user, via), () -> {
-            user.setFirstName(firstName);
-            user.setLastName(lastName);
-            user.setPasswordHash(passwordEncoder.encode(rawPassword));
-            user.setRoles(access.roles());
-            user.setAccess(access.access());
-            user.setStatus(ACTIVE);
-            revokeEarlierTokens(user);
-            return userRepository.save(user);
-        });
+        return authAudit.restoreUser(user, via, () -> restoreAccount(user, firstName, lastName, rawPassword, access));
+    }
+
+    private AuthUser restoreAccount(AuthUser user,
+                                    String firstName,
+                                    String lastName,
+                                    String rawPassword,
+                                    MemberAccess access) {
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setPasswordHash(passwordEncoder.encode(rawPassword));
+        user.setRoles(access.roles());
+        user.setAccess(access.access());
+        user.setStatus(ACTIVE);
+        revokeEarlierTokens(user);
+        return userRepository.save(user);
     }
 
     private AuthUser createUser(String tenantId,
@@ -341,22 +347,23 @@ public class UserService {
                                            String providerRegistrationId) {
         String randomPassword = randomUUID().toString();
         boolean verifiedBefore = user.isEmailVerified();
-        AuthUser restored = auditedMethodRunner.run(authAudit.restoreAuditCall(user, providerRegistrationId), () -> {
-            user.setFirstName(firstName);
-            user.setLastName(lastName);
-            user.setPasswordHash(passwordEncoder.encode(randomPassword));
-            user.setRoles(access.roles());
-            user.setAccess(access.access());
-            user.setStatus(ACTIVE);
-            revokeEarlierTokens(user);
-            user.setEmailVerified(true);
-            user.setLoginProvider(providerRegistrationId);
-            return userRepository.save(user);
-        });
+        AuthUser restored = authAudit.restoreUser(user, providerRegistrationId,
+                () -> restoreSsoAccount(user, firstName, lastName, randomPassword, access, providerRegistrationId));
         if (!verifiedBefore) {
             recordEmailVerified(restored, providerRegistrationId);
         }
         return restored;
+    }
+
+    private AuthUser restoreSsoAccount(AuthUser user,
+                                       String firstName,
+                                       String lastName,
+                                       String rawPassword,
+                                       MemberAccess access,
+                                       String providerRegistrationId) {
+        user.setEmailVerified(true);
+        user.setLoginProvider(providerRegistrationId);
+        return restoreAccount(user, firstName, lastName, rawPassword, access);
     }
 
     private void recordEmailVerified(AuthUser user, String via) {

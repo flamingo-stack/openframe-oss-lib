@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpCookie;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
@@ -103,7 +104,8 @@ class GatewayRouteAuthorizationTest {
     @ParameterizedTest
     @CsvSource({"/clients/api/agents/register", "/clients/api/agents/reinstall", "/clients/api/agents/uninstall",
             "/clients/api/release-version", "/clients/oauth/token", "/clients/metrics/x", "/public/x",
-            "/clients/api/installer/ticket"})
+            "/clients/api/installer/ticket", "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})
     void shouldKeepPublicPathsOpen(String path) {
         assertThat(call(path, null)).isEqualTo(200);
     }
@@ -116,7 +118,8 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/api/../api/graphql"})
+    @CsvSource({"/api/../api/graphql", "/api/installer/file/..", "/api/installer/file/../download",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/../../links"})
     void shouldNotOpenAdminApiThroughPathTricks(String path) {
         assertThat(call(path, "agent-token")).isNotEqualTo(200);
     }
@@ -134,8 +137,30 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/clients/api/agents/register", "/clients/api/installer/ticket"})
+    @CsvSource({"/clients/api/agents/register", "/clients/api/installer/ticket",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})
     void shouldNotInjectCookieTokenOnPublicClientPaths(String path) {
         assertThat(status(MockServerHttpRequest.get(path).cookie(new HttpCookie("access_token", "forged-token")))).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aE", "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEuX",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/other", "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/",
+            "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info/x", "/api/installer/file",
+            "/api/installer/download", "/api/installer/links", "/api/installer/revoke-all", "/api/installer/active-files"})
+    void shouldKeepOtherInstallerPathsForAdminsOnly(String path) {
+        assertThat(call(path, null)).as("no token").isEqualTo(401);
+        assertThat(call(path, "agent-token")).as("agent").isEqualTo(403);
+        assertThat(call(path, "admin-token")).as("admin").isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST", "PUT", "PATCH", "DELETE"})
+    void shouldKeepInstallerFileOpenForGetOnly(String method) {
+        MockServerHttpRequest.BaseBuilder<?> request = MockServerHttpRequest
+                .method(HttpMethod.valueOf(method), "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu");
+
+        assertThat(status(request)).isEqualTo(401);
     }
 }

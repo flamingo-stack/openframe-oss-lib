@@ -2,6 +2,7 @@ package com.openframe.api.service.rmm.command;
 
 import com.openframe.api.dto.command.BatchRunCommandInput;
 import com.openframe.api.dto.command.CancelExecutionInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditExpressions;
@@ -21,9 +22,11 @@ import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,8 +39,10 @@ class CommandDispatchServiceAuditTest {
     @Mock private ScriptExecutionRepository scriptExecutionRepository;
     @Mock private CommandExecutionRepository commandExecutionRepository;
     @Mock private AuditedMethodRunner auditedMethodRunner;
-    @InjectMocks private CommandDispatchService commandDispatchService;
+    @Mock private ApiAudit apiAudit;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
+    @Captor private ArgumentCaptor<Supplier<String>> executionRowIdCaptor;
+    @InjectMocks private CommandDispatchService commandDispatchService;
 
     @Test
     void cancelExecution_severalScriptRuns_targetsTheRunId() {
@@ -47,7 +52,7 @@ class CommandDispatchServiceAuditTest {
 
         commandDispatchService.cancelExecution(cancelInput());
 
-        assertThat(capturedCall().targetIdBeforeCall().get()).isEqualTo(EXECUTION_ID);
+        assertThat(executionRowId()).isEqualTo(EXECUTION_ID);
     }
 
     @Test
@@ -58,7 +63,7 @@ class CommandDispatchServiceAuditTest {
 
         commandDispatchService.cancelExecution(cancelInput());
 
-        assertThat(capturedCall().targetIdBeforeCall().get()).isEqualTo(EXECUTION_ID);
+        assertThat(executionRowId()).isEqualTo(EXECUTION_ID);
     }
 
     @Test
@@ -79,6 +84,11 @@ class CommandDispatchServiceAuditTest {
         AspectJProxyFactory proxyFactory = new AspectJProxyFactory(commandDispatchService);
         proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
         return proxyFactory.getProxy();
+    }
+
+    private String executionRowId() {
+        verify(apiAudit).cancelExecution(eq(MACHINE_ID), eq(EXECUTION_ID), executionRowIdCaptor.capture(), any());
+        return executionRowIdCaptor.getValue().get();
     }
 
     private AuditCall capturedCall() {

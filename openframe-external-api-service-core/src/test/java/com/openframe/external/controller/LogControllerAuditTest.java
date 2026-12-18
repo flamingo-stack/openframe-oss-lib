@@ -47,7 +47,7 @@ class LogControllerAuditTest {
     void getLogDetails_eventGone_keepsTheAskedKeysInTheDetails() {
         audited().getLogDetails("2024-01-15", "MESHCENTRAL", "LOGIN", TIMESTAMP, "evt-1", null);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "ingestDay", "2024-01-15", "toolType", "MESHCENTRAL", "eventType", "LOGIN"));
     }
 

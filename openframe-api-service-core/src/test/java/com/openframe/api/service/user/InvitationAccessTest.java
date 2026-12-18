@@ -6,6 +6,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.dto.Role;
 import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.mapper.InvitationMapper;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.access.UserAccessService;
@@ -63,9 +64,9 @@ class InvitationAccessTest {
         when(invitationRepository.save(any(Invitation.class))).thenAnswer(call -> call.getArgument(0));
         when(invitationRepository.findAllByEmailAndStatus(any(), any())).thenReturn(List.of());
         service = new InvitationService(invitationRepository, mapper, mock(EmailService.class), userService,
-                mock(InvitationProcessor.class), mock(EmailDomainPolicy.class),
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class), userAccessService,
-                accessSettingsService, tenantIdProvider);
+                mock(InvitationProcessor.class), mock(EmailDomainPolicy.class), userAccessService,
+                accessSettingsService, tenantIdProvider,
+                new ApiServiceAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
         when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
     }
 
