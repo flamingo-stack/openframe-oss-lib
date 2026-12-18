@@ -325,6 +325,13 @@ const REQUIRED_STRINGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['tool-output-denied', ['toolCallId']],
 ]);
 
+/** The payloads read by a parser of their own: the part keeps what the parser returns, never the chunk as sent (a run's
+ *  link is model output that becomes an href, and its parser drops an unsafe one). The stored-message reader does the same. */
+const PARSED_PAYLOADS: Partial<Record<string, (data: Record<string, unknown>) => object | null>> = {
+  'data-playbook-inputs': parsePlaybookInputs,
+  'data-playbook-steps': parsePlaybookSteps,
+};
+
 /** Is this a data chunk's payload this build can draw? The check is the whole of what its part needs. */
 function isDataPayload(type: string, data: Record<string, unknown>): boolean {
   switch (type) {
@@ -344,10 +351,6 @@ function isDataPayload(type: string, data: Record<string, unknown>): boolean {
       return data.status === 'started' || data.status === 'completed';
     case 'data-suggestions':
       return Array.isArray(data.groups);
-    case 'data-playbook-inputs':
-      return parsePlaybookInputs(data) !== null;
-    case 'data-playbook-steps':
-      return parsePlaybookSteps(data) !== null;
     case 'data-applied-rules':
       return typeof data.messageId === 'string' && (data.rules === undefined || Array.isArray(data.rules));
     case 'data-chat-progress':
@@ -373,7 +376,13 @@ function parseUiChunk(value: unknown): UiChunk | null {
   if (!isRecord(value) || typeof value.type !== 'string') return null;
   const { type } = value;
   if (type.startsWith('data-')) {
-    return isRecord(value.data) && isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
+    if (!isRecord(value.data)) return null;
+    const parse = PARSED_PAYLOADS[type];
+    if (parse) {
+      const data = parse(value.data);
+      return data ? ({ ...value, data } as unknown as UiChunk) : null;
+    }
+    return isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
   }
   const required = REQUIRED_STRINGS.get(type);
   if (!required || required.some(key => typeof value[key] !== 'string')) return null;

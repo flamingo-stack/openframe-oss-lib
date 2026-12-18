@@ -513,3 +513,34 @@ describe('finishReasonOfStop', () => {
     expect(finishReasonOfStop('timeout')).toBeNull();
   });
 });
+
+describe('a run of steps off the stream', () => {
+  const steps = (openUrl: string): UiChunk =>
+    ({
+      type: 'data-playbook-steps',
+      data: {
+        ref: '/fix',
+        title: 'Fix it',
+        playbookId: 'p1',
+        version: 1,
+        steps: [{ text: 'Look', status: 'done' }],
+        openUrl,
+      },
+    }) as unknown as UiChunk;
+  const decoded = (chunk: UiChunk) => {
+    const decoder = createUiChunkDecoder();
+    return [...decoder.push(encodeUiChunk(chunk)), ...decoder.end()].find(
+      read => read.type === 'data-playbook-steps',
+    ) as { data: { openUrl?: string } } | undefined;
+  };
+
+  it('keeps the parsed part, so a link that would run script never reaches the card', () => {
+    const read = decoded(steps('javascript:alert(1)'));
+    expect(read).toBeDefined();
+    expect(read?.data.openUrl).toBeUndefined();
+  });
+
+  it('keeps a link to the OpenFrame app or the web', () => {
+    expect(decoded(steps('https://openframe.ai/ai'))?.data.openUrl).toBe('https://openframe.ai/ai');
+  });
+});
