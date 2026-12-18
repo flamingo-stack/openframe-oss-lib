@@ -11,6 +11,12 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+/**
+ * @param changesOf returns the changed fields, read from the method's result. Use it when the audit cannot read the
+ *                  changed record itself before and after the call. When it returns an empty map on success, nothing
+ *                  changed, so the event is not stored, unless {@link #storeIfUnchanged()} says to store it.
+ * @param repeatedRefusalKey when set, a refusal is stored only once per hour for each key and refusal reason.
+ */
 @With
 public record AuditCall(AuditAction action,
                         AuditTargetType targetType,

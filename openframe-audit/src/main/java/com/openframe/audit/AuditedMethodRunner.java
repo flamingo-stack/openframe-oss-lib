@@ -62,32 +62,55 @@ public class AuditedMethodRunner {
     @Value("${openframe.audit.enabled}")
     private final boolean enabled;
 
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)}, with no details.
+     */
     public <R> R run(AuditAction action, String targetId, Supplier<R> work) {
         return run(action, targetId, Map.of(), work);
     }
 
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)}, for the target type the action names.
+     */
     public <R> R run(AuditAction action, String targetId, Map<String, Object> details, Supplier<R> work) {
         return run(action, action.getTargetType(), targetId, details, work);
     }
 
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)}, with these details added to the event.
+     */
     public <R> R run(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                      Supplier<R> work) {
         return run(AuditCall.of(action, targetType, targetId, details), work::get);
     }
 
+    /**
+     * Like {@link #run(AuditAction, String, Supplier)} for work with no result.
+     */
     public void run(AuditAction action, String targetId, Runnable work) {
         run(action, targetId, Map.of(), work);
     }
 
+    /**
+     * Like {@link #run(AuditAction, String, Map, Supplier)} for work with no result.
+     */
     public void run(AuditAction action, String targetId, Map<String, Object> details, Runnable work) {
         run(action, action.getTargetType(), targetId, details, work);
     }
 
+    /**
+     * Like {@link #run(AuditAction, AuditTargetType, String, Map, Supplier)} for work with no result.
+     */
     public void run(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                     Runnable work) {
         runWithoutResult(AuditCall.of(action, targetType, targetId, details), work);
     }
 
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)} for work with no result. The work returns null, because
+     * {@link #run(AuditCall, AuditedWork)} takes work that returns a value, and a second copy of that method for work
+     * with no result would repeat all of its logic.
+     */
     public void runWithoutResult(AuditCall auditCall, Runnable work) {
         run(auditCall, () -> {
             work.run();
@@ -95,6 +118,11 @@ public class AuditedMethodRunner {
         });
     }
 
+    /**
+     * Runs the work and stores its event. A success is stored only when the work returns true. A refusal or a failure
+     * is always stored. The target is not read before the call, so the event has no changed fields, and the target's
+     * name is the one it has after the call.
+     */
     public boolean runWhenChanged(AuditAction action, AuditTargetType targetType, String targetId,
                                   Map<String, Object> details, BooleanSupplier work) {
         AuditCall auditCall = AuditCall.of(action, targetType, targetId, details)
@@ -104,8 +132,19 @@ public class AuditedMethodRunner {
     }
 
     /**
-     * A child event must have its parent, so an event with children is always stored, even when it would otherwise be
-     * skipped.
+     * Runs the work and stores one event of the action, with the actor, tenant and parent event from the current
+     * context.
+     * <ul>
+     *     <li>A change action reads the target before and after the call, and the event holds the fields that
+     *     changed. A success that changed nothing is not stored.</li>
+     *     <li>When the work throws, the outcome and reason come from the exception, the event is stored, and the
+     *     exception is thrown on.</li>
+     *     <li>A sensitive read of the same target by the same actor with the same details is stored once per hour,
+     *     unless the action stores every read.</li>
+     *     <li>Events recorded inside the work are stored under this event, and this event is then always stored,
+     *     even when it would otherwise be skipped.</li>
+     * </ul>
+     * The {@code AuditCall}'s {@code with…} methods change each of these steps.
      */
     public <R, E extends Throwable> R run(AuditCall auditCall, AuditedWork<R, E> work) throws E {
         if (!enabled) {
@@ -192,10 +231,16 @@ public class AuditedMethodRunner {
         return actor == null || context == null ? context : context.withActor(actor);
     }
 
+    /**
+     * Whether audit is on. When it is off, the work runs and no event is stored.
+     */
     public boolean isEnabled() {
         return enabled;
     }
 
+    /**
+     * Whether an event of this exception is already stored, so the code that catches it does not store a second one.
+     */
     public boolean alreadyRecorded(Throwable failure) {
         return RecordedFailures.contains(failure);
     }

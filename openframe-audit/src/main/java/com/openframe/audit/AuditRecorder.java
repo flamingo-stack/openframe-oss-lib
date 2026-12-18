@@ -74,26 +74,46 @@ public class AuditRecorder {
         return TimeUnit.MILLISECONDS.toNanos(auditClock.now().toEpochMilli());
     }
 
+    /**
+     * The context set by {@link #runInContext(AuditContext, AuditedWork)}. Outside it, a context built from the
+     * request: the actor is the one the request names, or the token's owner, or the API key. When the request has
+     * none of them, or audit is off, the actor is the system.
+     */
     public AuditContext context() {
         return Objects.requireNonNullElseGet(DECLARED_CONTEXT.get(),
                 () -> context(actorOf(currentJwt(), currentRequest())));
     }
 
+    /**
+     * The current context with this actor in place of its own actor. The parent event stays the same.
+     */
     public AuditContext context(AuditActor actor) {
         AuditContext declared = DECLARED_CONTEXT.get();
         return declared == null ? new AuditContext(actor, requestInfo(), null) : declared.withActor(actor);
     }
 
+    /**
+     * The id of the event of the audited call running now. Store it in a record whose work finishes later, so the
+     * later events are stored under this event. Null outside an audited call.
+     */
     public String parentEventId() {
         AuditContext declared = DECLARED_CONTEXT.get();
         return declared == null ? null : declared.parentEventId();
     }
 
+    /**
+     * The id of the first event in the chain of parent events above the audited call running now. Null outside an
+     * audited call.
+     */
     public String rootEventId() {
         AuditContext declared = DECLARED_CONTEXT.get();
         return declared == null ? null : declared.rootEventId();
     }
 
+    /**
+     * The current request's IP, user agent and request id from its headers, and its session; all null outside a
+     * request.
+     */
     public AuditRequestInfo requestInfo() {
         HttpServletRequest request = currentRequest();
         Jwt jwt = currentJwt();
@@ -150,6 +170,10 @@ public class AuditRecorder {
         return session == null ? null : Sha256.hex(session.getId());
     }
 
+    /**
+     * Runs the work so that every event recorded inside it gets this context's actor and parent event. After the
+     * work, the previous context is back. With a null context, the work runs with the current context.
+     */
     public <R, E extends Throwable> R runInContext(AuditContext context, AuditedWork<R, E> work) throws E {
         if (context == null) {
             return work.run();
@@ -159,6 +183,9 @@ public class AuditRecorder {
         }
     }
 
+    /**
+     * Like {@link #runInContext(AuditContext, AuditedWork)} for work with no result.
+     */
     public void runInContext(AuditContext context, Runnable work) {
         if (context == null) {
             work.run();
@@ -181,6 +208,11 @@ public class AuditRecorder {
         };
     }
 
+    /**
+     * Sets this context until the returned scope is closed. While it is open, when an event is stored under the
+     * context's parent event, that parent event is stored too. Use it where the work cannot be passed to
+     * {@link #runInContext(AuditContext, AuditedWork)}.
+     */
     public AuditScope declareParent(AuditContext context) {
         String parentEventId = context.parentEventId();
         writer.trackChildrenOf(parentEventId);
@@ -192,7 +224,9 @@ public class AuditRecorder {
     }
 
     /**
-     * Do not call it inside itself.
+     * Runs a job's work. When an audited action inside it fails on every run, its failure is stored only the first
+     * time, for each action and key. It is stored again only after the action succeeds once. Do not call it inside
+     * itself.
      */
     public <R, E extends Throwable> R runAsSystemJob(String key, AuditedWork<R, E> work) throws E {
         SYSTEM_JOB_KEY.set(key);
@@ -203,6 +237,9 @@ public class AuditRecorder {
         }
     }
 
+    /**
+     * Like {@link #runAsSystemJob(String, AuditedWork)} for work with no result.
+     */
     public void runAsSystemJob(String key, Runnable work) {
         runAsSystemJob(key, (AuditedWork<Void, RuntimeException>) () -> {
             work.run();
@@ -210,6 +247,9 @@ public class AuditRecorder {
         });
     }
 
+    /**
+     * Whether the code runs inside {@link #runAsSystemJob(String, AuditedWork)}.
+     */
     public boolean inSystemJob() {
         return systemJobKey() != null;
     }
@@ -218,28 +258,48 @@ public class AuditRecorder {
         return SYSTEM_JOB_KEY.get();
     }
 
+    /**
+     * Returns the work bound to the current context. Use it for work that runs on another thread, so its events keep
+     * the actor and parent event.
+     */
     public <T> Supplier<T> wrapInCurrentContext(Supplier<T> work) {
         AuditContext context = context();
         return () -> runInContext(context, work::get);
     }
 
+    /**
+     * Like {@link #wrapInCurrentContext(Supplier)} for work with no result.
+     */
     public Runnable wrapInCurrentContext(Runnable work) {
         AuditContext context = context();
         return () -> runInContext(context, work);
     }
 
+    /**
+     * Stores the event. The actor, tenant and parent event come from the current context. The target's name,
+     * organization and device come from the target's record, found by the entry's targetId.
+     */
     public boolean record(AuditEntry entry) {
         return write(List.of(entry), this::context, true);
     }
 
+    /**
+     * Like {@link #record(AuditEntry)}, with this actor in place of the current context's actor.
+     */
     public boolean record(AuditEntry entry, AuditActor actor) {
         return write(List.of(entry), () -> context(actor), true);
     }
 
+    /**
+     * Like {@link #record(AuditEntry)}, with this context in place of the current context.
+     */
     public boolean record(AuditEntry entry, AuditContext context) {
         return write(List.of(entry), () -> context, true);
     }
 
+    /**
+     * Like {@link #recordOnce(AuditEntry, String)}, with the outcome and reason filled from the exception.
+     */
     public void recordOnce(AuditEntry.AuditEntryBuilder entry, Throwable failure, String key) {
         try {
             if (recordOnce(failed(entry, failure), key)) {
@@ -250,10 +310,17 @@ public class AuditRecorder {
         }
     }
 
+    /**
+     * Stores the event once: another event with the same action, outcome, key, tenant and actor within an hour is not
+     * stored. An event that other stored events sit under is always stored.
+     */
     public boolean recordOnce(AuditEntry entry, String key) {
         return recordOnce(entry, key, this::context, true, ONCE_WINDOW);
     }
 
+    /**
+     * Like {@link #recordOnce(AuditEntry, String)}, in the given context and for the given window instead of an hour.
+     */
     public boolean recordOnce(AuditEntry entry, String key, AuditContext context, Duration window) {
         return recordOnce(entry, key, () -> context, true, window);
     }
@@ -298,10 +365,17 @@ public class AuditRecorder {
         }
     }
 
+    /**
+     * Like {@link #record(AuditEntry)}, for several entries.
+     */
     public void recordAll(List<AuditEntry> entries) {
         write(entries, this::context, true);
     }
 
+    /**
+     * Like {@link #recordAll(List)}, without reading the targets' records: the target's name, organization and
+     * device come only from the entries.
+     */
     public void recordAllWithoutLoadingTargets(List<AuditEntry> entries) {
         write(entries, this::context, false);
     }
@@ -323,6 +397,9 @@ public class AuditRecorder {
         }
     }
 
+    /**
+     * Stores the failure. The outcome and reason come from the exception, so the entry is passed without them.
+     */
     public void recordFailure(AuditEntry.AuditEntryBuilder entry, Throwable failure) {
         try {
             if (record(failed(entry, failure))) {
@@ -333,6 +410,11 @@ public class AuditRecorder {
         }
     }
 
+    /**
+     * Stores a job's failure only the first time, for each action and key. It is stored again only after the action
+     * succeeds inside {@link #runAsSystemJob(String, AuditedWork)} with the same key, or after
+     * {@link #failureResolved(AuditAction, String)}.
+     */
     public void recordUnresolvedFailure(AuditEntry entry, String key) {
         entry.requireOutcome();
         storeUnresolvedFailureOnce(entry.getAction(), entry.getOutcome(), key, () -> record(entry));
@@ -355,6 +437,9 @@ public class AuditRecorder {
         return stored;
     }
 
+    /**
+     * Like {@link #recordUnresolvedFailure(AuditEntry, String)}, with the outcome and reason filled from the exception.
+     */
     public void recordUnresolvedFailure(AuditEntry.AuditEntryBuilder entry, Throwable failure, String key) {
         try {
             recordUnresolvedFailure(failed(entry, failure), key);
@@ -363,6 +448,10 @@ public class AuditRecorder {
         }
     }
 
+    /**
+     * Marks the job's failure for this action and key as over, so the next failure is stored again by
+     * {@link #recordUnresolvedFailure(AuditEntry, String)}.
+     */
     public void failureResolved(AuditAction action, String key) {
         unresolvedFailures.invalidate(failureKey(action, key));
     }
