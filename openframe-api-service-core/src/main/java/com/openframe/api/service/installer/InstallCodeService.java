@@ -1,5 +1,6 @@
 package com.openframe.api.service.installer;
 
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.service.SecretKeyGenerator;
 import com.openframe.core.util.Sha256;
@@ -12,8 +13,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 
-import static com.openframe.data.document.audit.AuditAction.INSTALL_CODE_CREATE;
 import static com.openframe.data.document.audit.AuditAction.INSTALL_LINK_CREATE;
+import static com.openframe.data.document.audit.AuditDetailKey.EMAILED;
+import static com.openframe.data.document.audit.AuditDetailKey.RECIPIENT;
 
 @Service
 @RequiredArgsConstructor
@@ -23,7 +25,6 @@ public class InstallCodeService {
     private final InstallCodeRepository installCodeRepository;
     private final SecretKeyGenerator secretKeyGenerator;
 
-    @Audited(action = INSTALL_CODE_CREATE, targetId = "#result.installCode.id")
     public IssuedInstallCode issue(String organizationId, InstallerPlatform platform, String userId, String mspName) {
         String code = secretKeyGenerator.generate();
         String codeHash = Sha256.hex(code);
@@ -43,8 +44,9 @@ public class InstallCodeService {
                 .build();
     }
 
-    @Audited(action = INSTALL_LINK_CREATE, targetId = "#result.id",
-            details = {"emailed=#link.emailed", "recipient=#link.recipient"})
+    @Audited(action = INSTALL_LINK_CREATE, targetId = "#result.id", details = {
+            @AuditDetail(key = EMAILED, value = "#link.emailed"),
+            @AuditDetail(key = RECIPIENT, value = "#link.recipient")})
     public InstallCode issueForLink(NewInstallerLink link) {
         String token = link.getToken();
         String code = InstallerLinkCode.of(token);

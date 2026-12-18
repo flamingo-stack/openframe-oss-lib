@@ -707,6 +707,7 @@ public class OsUpdateOnDeviceService {
                 .machineId(machine.getMachineId())
                 .organizationId(machine.getOrganizationId())
                 .platform(deviceOsState.getPlatform())
+                .osProductName(deviceOsState.getOsProductName())
                 .identifier(identifier)
                 .status(status)
                 .pendingSince(pendingSince)

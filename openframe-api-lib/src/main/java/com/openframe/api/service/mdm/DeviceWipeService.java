@@ -27,7 +27,7 @@ public class DeviceWipeService {
     private final FleetDeviceRequests fleetDeviceRequests;
     private final DeviceWipeRecorder deviceWipeRecorder;
 
-    @Audited(action = DEVICE_WIPE, targetId = "#machineId", storeIfUnchanged = true)
+    @Audited(action = DEVICE_WIPE, targetId = "#machineId")
     public Machine wipeWindowsDevice(@NotBlank String machineId, @NotBlank String confirmation, @NotBlank String requestedBy) {
         Machine machine = fleetDeviceRequests.requireManagedWindowsDevice(machineId, "Only a managed Windows device can be wiped");
         String typedName = confirmation.strip();

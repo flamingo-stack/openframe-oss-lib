@@ -4,8 +4,6 @@ import org.mockito.ArgumentCaptor;
 import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
 import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
@@ -16,7 +14,6 @@ import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.document.rmm.software.DeviceSoftware;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleRepository;
@@ -34,7 +31,6 @@ import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.publishing.transaction.MongoTransactionRunner;
-import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,14 +40,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.query.Criteria;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE;
-import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_REMOVE;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -240,10 +232,7 @@ class DeletedMachineCleanupTest {
         LifecycleChange deleted = cleanup.markDeleted(machine);
 
         assertThat(deleted.machine()).isSameAs(machine);
-        assertThat(deleted.scheduleRemovals())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId,
-                        AuditEntry::getDetails)
-                .containsExactly(removalOf(SCRIPT_SCHEDULE_DEVICES_REMOVE, "sch-1"));
+        assertThat(deleted.scriptScheduleIds()).containsExactly("sch-1");
     }
 
     @Test
@@ -251,7 +240,7 @@ class DeletedMachineCleanupTest {
         Machine machine = machineBeingDeleted();
         deviceIsOn(schedule(ScriptStatus.DELETED, ScheduleDeviceSelectionMode.SPECIFIC));
 
-        assertThat(cleanup.markDeleted(machine).scheduleRemovals()).isEmpty();
+        assertThat(cleanup.markDeleted(machine).scriptScheduleIds()).isEmpty();
     }
 
     @Test
@@ -259,18 +248,7 @@ class DeletedMachineCleanupTest {
         Machine machine = machineBeingDeleted();
         deviceIsOn(schedule(ScriptStatus.ACTIVE, ScheduleDeviceSelectionMode.CRITERIA));
 
-        assertThat(cleanup.markDeleted(machine).scheduleRemovals()).isEmpty();
-    }
-
-    @Test
-    void markDeleted_deviceOnASoftwareScheduleThatListsDevices_reportsItsRemovalFromThatSchedule() {
-        Machine machine = machineBeingDeleted();
-        deviceIsOn(softwareSchedule(ScriptStatus.ACTIVE, ScheduleDeviceSelectionMode.SPECIFIC));
-
-        assertThat(cleanup.markDeleted(machine).scheduleRemovals())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId,
-                        AuditEntry::getDetails)
-                .containsExactly(removalOf(SOFTWARE_SCHEDULE_DEVICES_REMOVE, "soft-1"));
+        assertThat(cleanup.markDeleted(machine).scriptScheduleIds()).isEmpty();
     }
 
     @Test
@@ -278,7 +256,7 @@ class DeletedMachineCleanupTest {
         Machine machine = machineBeingDeleted();
         deviceIsOn(softwareSchedule(ScriptStatus.DELETED, ScheduleDeviceSelectionMode.SPECIFIC));
 
-        assertThat(cleanup.markDeleted(machine).scheduleRemovals()).isEmpty();
+        assertThat(cleanup.markDeleted(machine).softwareScheduleIds()).isEmpty();
     }
 
     @Test
@@ -286,7 +264,7 @@ class DeletedMachineCleanupTest {
         Machine machine = machineBeingDeleted();
         deviceIsOn(softwareSchedule(ScriptStatus.ACTIVE, ScheduleDeviceSelectionMode.CRITERIA));
 
-        assertThat(cleanup.markDeleted(machine).scheduleRemovals()).isEmpty();
+        assertThat(cleanup.markDeleted(machine).softwareScheduleIds()).isEmpty();
     }
 
     @Test
@@ -295,11 +273,10 @@ class DeletedMachineCleanupTest {
         deviceIsOn(schedule(ScriptStatus.ACTIVE, ScheduleDeviceSelectionMode.SPECIFIC));
         deviceIsOn(softwareSchedule(ScriptStatus.ARCHIVED, ScheduleDeviceSelectionMode.SPECIFIC));
 
-        assertThat(cleanup.markDeleted(machine).scheduleRemovals())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId,
-                        AuditEntry::getDetails)
-                .containsExactly(removalOf(SCRIPT_SCHEDULE_DEVICES_REMOVE, "sch-1"),
-                        removalOf(SOFTWARE_SCHEDULE_DEVICES_REMOVE, "soft-1"));
+        LifecycleChange deleted = cleanup.markDeleted(machine);
+
+        assertThat(deleted.scriptScheduleIds()).containsExactly("sch-1");
+        assertThat(deleted.softwareScheduleIds()).containsExactly("soft-1");
     }
 
     private Machine machineBeingDeleted() {
@@ -334,10 +311,6 @@ class DeletedMachineCleanupTest {
 
     private static SoftwareSchedule softwareSchedule(ScriptStatus status, ScheduleDeviceSelectionMode selectionMode) {
         return SoftwareSchedule.builder().id("soft-1").status(status).selectionMode(selectionMode).build();
-    }
-
-    private static Tuple removalOf(AuditAction action, String scheduleId) {
-        return tuple(action, AuditOutcome.SUCCESS, scheduleId, Map.of("machineIds", List.of("m-1")));
     }
 
     @Test

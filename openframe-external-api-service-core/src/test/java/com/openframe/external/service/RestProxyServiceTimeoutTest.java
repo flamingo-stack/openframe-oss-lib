@@ -120,7 +120,7 @@ class RestProxyServiceTimeoutTest {
         environment.setActiveProfiles("test");
         ProxyUrlResolver resolver = new ProxyUrlResolver(environment);
         CloseableHttpClient httpClient = ToolProxyHttpClientConfig.create(connectTimeout, responseTimeout);
-        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), toolProxyPolicies, httpClient, PassThroughAudit.runner());
+        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), toolProxyPolicies, httpClient, PassThroughAudit.apiAudit());
     }
 
     private void stubTool(String url, String port) {

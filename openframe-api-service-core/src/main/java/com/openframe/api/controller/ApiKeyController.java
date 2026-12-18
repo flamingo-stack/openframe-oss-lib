@@ -5,6 +5,7 @@ import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.CreateApiKeyResponse;
 import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.service.ApiKeyService;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
@@ -21,6 +22,11 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_CREATE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_DELETE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_ROTATE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.API_KEY_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.DESCRIPTION;
+import static com.openframe.data.document.audit.AuditDetailKey.ENABLED;
+import static com.openframe.data.document.audit.AuditDetailKey.EXPIRES_AT;
+import static com.openframe.data.document.audit.AuditDetailKey.NAME;
 
 /** The caller's own API keys; Admin and Owner only until roles ship. */
 @Slf4j
@@ -41,7 +47,7 @@ public class ApiKeyController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Audited(action = API_KEY_CREATE, targetId = "#result.apiKey.id", targetName = "#request.name()",
-            details = "expiresAt=#request.expiresAt()")
+            details = @AuditDetail(key = EXPIRES_AT, value = "#request.expiresAt()"))
     public CreateApiKeyResponse createApiKey(
             @Valid @RequestBody CreateApiKeyRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -59,10 +65,11 @@ public class ApiKeyController {
 
     @PutMapping("/{keyId}")
     @Audited(action = API_KEY_UPDATE, targetId = "#keyId",
-            details = {"name=#result == null ? #request.name() : null",
-                    "description=#result == null ? #request.description() : null",
-                    "enabled=#result == null ? #request.enabled() : null",
-                    "expiresAt=#result == null ? #request.expiresAt() : null"})
+            details = {
+                    @AuditDetail(key = NAME, value = "#request.name()", onlyWhenNoResult = true),
+                    @AuditDetail(key = DESCRIPTION, value = "#request.description()", onlyWhenNoResult = true),
+                    @AuditDetail(key = ENABLED, value = "#request.enabled()", onlyWhenNoResult = true),
+                    @AuditDetail(key = EXPIRES_AT, value = "#request.expiresAt()", onlyWhenNoResult = true)})
     public ApiKeyResponse updateApiKey(
             @PathVariable String keyId,
             @Valid @RequestBody UpdateApiKeyRequest request,
@@ -83,7 +90,9 @@ public class ApiKeyController {
 
     @PostMapping("/{keyId}/regenerate")
     @Audited(action = API_KEY_ROTATE, targetId = "#keyId",
-            details = {"apiKeyIds={#result.apiKey.id}", "enabled=#result.apiKey.enabled"})
+            details = {
+                    @AuditDetail(key = API_KEY_IDS, value = "{#result.apiKey.id}"),
+                    @AuditDetail(key = ENABLED, value = "#result.apiKey.enabled")})
     public CreateApiKeyResponse regenerateApiKey(
             @PathVariable String keyId,
             @AuthenticationPrincipal AuthPrincipal principal) {

@@ -17,10 +17,12 @@ import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.mapper.OsUpdatePolicyTurnOnResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -48,6 +50,7 @@ import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEL
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_ADD;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -64,6 +67,7 @@ public class OsUpdatePolicyService {
     private final OsUpdatePolicyTurnOnPlanner osUpdatePolicyTurnOnPlanner;
     private final OsUpdatePolicyTurnOnResponseMapper osUpdatePolicyTurnOnResponseMapper;
     private final OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
+    private final OsUpdateSettingsService osUpdateSettingsService;
 
     public List<OsUpdatePolicyResponse> listPolicies() {
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
@@ -202,7 +206,7 @@ public class OsUpdatePolicyService {
     // WARNING: the policy itself is not saved: saving it would put back the settings read here over a concurrent
     // updatePolicy.
     @Audited(action = OS_UPDATE_POLICY_DEVICES_ADD, targetId = "#id", compare = false,
-            details = "machineIds=#machineIds")
+            details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
     public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         List<String> storedMachineIds = findMachineIds(id);
@@ -217,7 +221,7 @@ public class OsUpdatePolicyService {
     }
 
     @Audited(action = OS_UPDATE_POLICY_DEVICES_REMOVE, targetId = "#id", compare = false,
-            details = "machineIds=#machineIds")
+            details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
     public OsUpdatePolicyResponse removeDevices(String id, List<String> machineIds) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         osUpdatePolicyDeviceAssigner.releaseDevices(id, machineIds);
@@ -262,7 +266,8 @@ public class OsUpdatePolicyService {
     private OsUpdatePolicyTurnOnPlan planTurnOnForAll(List<String> organizationIds) {
         List<DeviceOsState> askedDeviceOsStates = findWindowsDeviceOsStates(organizationIds);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
-        return osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies);
+        OsUpdateIncidentSettings incidentDefaults = osUpdateSettingsService.findIncidentDefaults();
+        return osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies, incidentDefaults);
     }
 
     // A policy without an id is new: made with the defaults, it is saved before the added devices get its id.

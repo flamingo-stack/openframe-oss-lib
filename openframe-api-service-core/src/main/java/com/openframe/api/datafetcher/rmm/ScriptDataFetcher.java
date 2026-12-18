@@ -151,7 +151,7 @@ public class ScriptDataFetcher {
         String scriptId = relayIdCodec.decode(scriptGlobalId, SCRIPT);
         input.setScriptId(scriptId);
         String userId = getCurrentUserId();
-        return scriptDispatchService.runScript(input, userId, ExecutionSource.MANUAL);
+        return scriptDispatchService.runScript(input, userId, ExecutionSource.MANUAL).response();
     }
 
     @DgsMutation
@@ -160,7 +160,7 @@ public class ScriptDataFetcher {
         String scriptId = relayIdCodec.decode(scriptGlobalId, SCRIPT);
         input.setScriptId(scriptId);
         String userId = getCurrentUserId();
-        return scriptDispatchService.batchRunScript(input, userId, ExecutionSource.MANUAL);
+        return scriptDispatchService.batchRunScript(input, userId, ExecutionSource.MANUAL).response();
     }
 
     // tagIds / authorIds arrive as Relay global ids (Tag / User) — decode to raw before filtering.
@@ -197,7 +197,7 @@ public class ScriptDataFetcher {
 
     @DgsData(parentType = "Script", field = "scriptBody")
     @Audited(action = SCRIPT_OUTPUT_VIEW, targetType = AuditTargetType.SCRIPT, targetId = "#dfe.source.id",
-            condition = "#result != null && #dfe.operationDefinition.operation.name() != 'MUTATION'")
+            storeIf = "#result != null && #dfe.operationDefinition.operation.name() != 'MUTATION'")
     public String scriptBody(DgsDataFetchingEnvironment dfe) {
         ScriptResponse script = dfe.getSource();
         return script.getScriptBody();

@@ -1,6 +1,7 @@
 package com.openframe.data.model.audit;
 
 import com.openframe.data.document.audit.AuditActorType;
+import com.openframe.data.document.audit.AuditSystemActor;
 import lombok.With;
 import org.springframework.util.StringUtils;
 
@@ -32,6 +33,14 @@ public record AuditActor(AuditActorType type, String id, @With String name, @Wit
 
     public static AuditActor system(String name, String onBehalfOfId) {
         return new AuditActor(SYSTEM, name, name, null, List.of(), null, onBehalfOfId, null);
+    }
+
+    public static AuditActor system(AuditSystemActor actor) {
+        return system(actor.getActorName());
+    }
+
+    public static AuditActor system(AuditSystemActor actor, String onBehalfOfId) {
+        return system(actor.getActorName(), onBehalfOfId);
     }
 
     public static AuditActor staff(String id) {
