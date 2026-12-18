@@ -101,7 +101,12 @@ impl Agent {
         let tool_ops = ToolOps::default();
         let tool_run_manager = ToolRunManager::new(
             InstalledToolsService::new(directories.clone()).unwrap(),
-            ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+            ToolCommandParamsResolver::new(
+                directories.clone(),
+                initial.clone(),
+                config.clone(),
+                false,
+            ),
             ToolKillService::new(),
             tool_ops.clone(),
         );
@@ -373,7 +378,12 @@ impl Agent {
             self.directories.clone(),
             self.config.clone(),
             self.installed_agent_publisher(),
-            ToolCommandParamsResolver::new(self.directories.clone(), initial, self.config.clone()),
+            ToolCommandParamsResolver::new(
+                self.directories.clone(),
+                initial,
+                self.config.clone(),
+                false,
+            ),
         )
     }
 
@@ -383,6 +393,7 @@ impl Agent {
             self.directories.clone(),
             initial.clone(),
             self.config.clone(),
+            false,
         );
         let installed_tools = InstalledToolsService::new(self.directories.clone()).unwrap();
         let connections = ToolConnectionService::new(self.directories.clone()).unwrap();
@@ -422,6 +433,7 @@ impl Agent {
                     self.directories.clone(),
                     initial,
                     self.config.clone(),
+                    false,
                 ),
                 ToolKillService::new(),
                 self.directories.clone(),

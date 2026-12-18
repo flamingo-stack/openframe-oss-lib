@@ -1,21 +1,28 @@
 use anyhow::{Context, Result};
 use tokio::time::{sleep, Duration};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::services::agent_configuration_service::AgentConfigurationService;
+use crate::services::shared_token_service::SharedTokenService;
 use crate::services::AgentAuthService;
 
 #[derive(Clone)]
 pub struct InitialAuthenticationProcessor {
     auth_service: AgentAuthService,
     config_service: AgentConfigurationService,
+    shared_token_service: SharedTokenService,
 }
 
 impl InitialAuthenticationProcessor {
-    pub fn new(auth_service: AgentAuthService, config_service: AgentConfigurationService) -> Self {
+    pub fn new(
+        auth_service: AgentAuthService,
+        config_service: AgentConfigurationService,
+        shared_token_service: SharedTokenService,
+    ) -> Self {
         Self {
             auth_service,
             config_service,
+            shared_token_service,
         }
     }
 
@@ -27,7 +34,10 @@ impl InitialAuthenticationProcessor {
             .context("Failed to read existing access token")?;
         if !access_token.is_empty() {
             info!("Existing access_token detected. Skipping initial authentication.");
-
+            // The token-key-free flag may have changed the shared token's format since it was written.
+            if let Err(e) = self.shared_token_service.update(access_token) {
+                error!("Failed to rewrite the shared token: {:#}", e);
+            }
             return Ok(());
         }
 

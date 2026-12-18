@@ -5,7 +5,7 @@ use tempfile::TempDir;
 
 const FLEET: &str = "fleetmdm-agent";
 
-fn resolver(dir: &TempDir) -> ToolCommandParamsResolver {
+fn resolver(dir: &TempDir, token_key_free: bool) -> ToolCommandParamsResolver {
     let root = dir.path();
     let directories = DirectoryManager::with_custom_dirs(
         root.join("logs"),
@@ -16,6 +16,7 @@ fn resolver(dir: &TempDir) -> ToolCommandParamsResolver {
         directories.clone(),
         InitialConfigurationService::new(directories.clone()).unwrap(),
         AgentConfigurationService::new(directories).unwrap(),
+        token_key_free,
     )
 }
 
@@ -26,7 +27,7 @@ fn args(list: &[&str]) -> Vec<String> {
 #[test]
 fn the_enroll_secret_goes_to_a_file_and_off_the_command_line() {
     let dir = TempDir::new().unwrap();
-    let resolver = resolver(&dir);
+    let resolver = resolver(&dir, false);
     let secret_file = resolver.enroll_secret_path(FLEET);
 
     let resolved = resolver
@@ -59,7 +60,7 @@ fn the_enroll_secret_goes_to_a_file_and_off_the_command_line() {
 #[test]
 fn a_changed_enroll_secret_replaces_the_file() {
     let dir = TempDir::new().unwrap();
-    let resolver = resolver(&dir);
+    let resolver = resolver(&dir, false);
 
     for secret in ["old", "old", "new"] {
         resolver
@@ -75,7 +76,7 @@ fn a_changed_enroll_secret_replaces_the_file() {
 #[test]
 fn args_without_an_enroll_secret_write_no_file() {
     let dir = TempDir::new().unwrap();
-    let resolver = resolver(&dir);
+    let resolver = resolver(&dir, false);
 
     let resolved = resolver
         .process(FLEET, args(&["uuid", "--openframe-mode"]))
@@ -83,4 +84,33 @@ fn args_without_an_enroll_secret_write_no_file() {
 
     assert_eq!(resolved, args(&["uuid", "--openframe-mode"]));
     assert!(!resolver.enroll_secret_path(FLEET).exists());
+}
+
+#[test]
+fn token_key_free_drops_the_token_key_and_keeps_the_rest() {
+    let dir = TempDir::new().unwrap();
+    let chat_args = args(&[
+        "--openframe-secret",
+        "${client.openframeSecret}",
+        "--openframe-token-path",
+        "${client.openframeTokenPath}",
+    ]);
+    let token_path = dir.path().join("secured").join("shared_token.enc");
+
+    let with_key = resolver(&dir, false).process("openframe-chat", chat_args.clone());
+    let without_key = resolver(&dir, true).process("openframe-chat", chat_args);
+
+    assert_eq!(
+        with_key.unwrap(),
+        args(&[
+            "--openframe-secret",
+            openframe_common::auth::shared_token::KEY,
+            "--openframe-token-path",
+            &token_path.to_string_lossy(),
+        ])
+    );
+    assert_eq!(
+        without_key.unwrap(),
+        args(&["--openframe-token-path", &token_path.to_string_lossy()])
+    );
 }

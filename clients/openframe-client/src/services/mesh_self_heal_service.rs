@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Result};
 use futures::FutureExt;
+use openframe_common::auth::shared_token;
 use tokio::time::sleep;
 use tracing::{debug, error, info, warn};
 
@@ -16,6 +17,7 @@ use crate::services::tool_ops::ToolOps;
 use crate::services::tool_restart_service::{RestartOutcome, ToolRestartService};
 use crate::services::{
     AgentConfigurationService, InitialConfigurationService, InstalledToolsService,
+    ToolCommandParamsResolver,
 };
 
 const MESH_TOOL_ID: &str = "meshcentral-agent";
@@ -66,6 +68,7 @@ pub struct MeshSelfHealService {
     tool_ops: ToolOps,
     deactivation: Arc<DeactivationService>,
     http: reqwest::Client,
+    token_key_free: bool,
     /// When the last reinstall was queued and how many were: a healthy agent does not reset it, so a quarantining antivirus cannot loop reinstalls.
     reinstalls: Arc<std::sync::Mutex<(Option<Instant>, u32)>>,
 }
@@ -82,6 +85,7 @@ impl MeshSelfHealService {
         tool_ops: ToolOps,
         deactivation: Arc<DeactivationService>,
         http: reqwest::Client,
+        token_key_free: bool,
     ) -> Self {
         Self {
             directory_manager,
@@ -93,6 +97,7 @@ impl MeshSelfHealService {
             tool_ops,
             deactivation,
             http,
+            token_key_free,
             reinstalls: Arc::default(),
         }
     }
@@ -100,6 +105,7 @@ impl MeshSelfHealService {
     pub async fn run(&self) -> Result<()> {
         let this = self.clone();
         tokio::spawn(async move {
+            this.align_token_key().await;
             // Un-caught, a panic dies silently (spawn swallows it, stderr isn't shipped) — capture it into tracing and respawn.
             loop {
                 match AssertUnwindSafe(this.clone().watch()).catch_unwind().await {
@@ -322,6 +328,42 @@ impl MeshSelfHealService {
             }
         }
         Ok(())
+    }
+
+    /// The mesh service registration carries the token key unless token-key-free is on; a change restarts mesh.
+    async fn align_token_key(&self) {
+        let Some(tool) = self.mesh_record(ToolRecordState::Installed).await else {
+            return;
+        };
+        let Installation::Service { service_name, .. } = &tool.installation else {
+            return;
+        };
+        let changed = {
+            let Ok(_lock) = self.tool_ops.try_lock(MESH_TOOL_ID) else {
+                info!("meshcentral-agent busy, its service registration is left as is");
+                return;
+            };
+            system_service::set_service_arg(
+                service_name,
+                &self.directory_manager.get_tool_folder(MESH_TOOL_ID),
+                ToolCommandParamsResolver::OPENFRAME_SECRET_FLAG,
+                shared_token::KEY,
+                !self.token_key_free,
+            )
+        };
+        match changed {
+            Ok(true) => {
+                info!(
+                    "mesh service registration updated for token-key-free={}, restarting the agent",
+                    self.token_key_free
+                );
+                if let Err(e) = self.restart_agent().await {
+                    error!("mesh: restart after the registration change failed: {e:#}");
+                }
+            }
+            Ok(false) => {}
+            Err(e) => error!("mesh: cannot update the service registration: {e:#}"),
+        }
     }
 
     /// A broken install a restart cannot fix (binary gone, service running another copy) or that no log line reports (service stopped).

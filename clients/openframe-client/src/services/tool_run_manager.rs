@@ -377,6 +377,52 @@ impl ToolRunManager {
         }
     }
 
+    /// Under token-key-free: the chat's stored launch copies lose the token key its resolved args no longer carry.
+    pub async fn drop_chat_token_key(&self) -> Result<()> {
+        let chat = self
+            .installed_tools_service
+            .get_by_tool_agent_id(crate::models::CHAT_TOOL_AGENT_ID)
+            .await?;
+        let Some(chat) = launchable_gui_app(chat) else {
+            return Ok(());
+        };
+        #[cfg(windows)]
+        {
+            let mut args = self
+                .params_processor
+                .process(&chat.tool_agent_id, chat.run_command_args.clone())?;
+            args.extend(gui_launch_flag(&chat.tool_agent_id).map(String::from));
+            let command_path = self
+                .params_processor
+                .directory_manager
+                .get_tool_executable_path(&chat.tool_agent_id, chat.installation.executable_path());
+            crate::utils::windows_helpers::register_autorun(
+                &chat.tool_agent_id,
+                &command_path.to_string_lossy(),
+                &args,
+            )?;
+            crate::utils::windows_helpers::delete_app_config_value(
+                &chat.tool_agent_id,
+                "openframe-secret",
+            )?;
+        }
+        #[cfg(target_os = "macos")]
+        if let Installation::GuiApp {
+            bundle_id: Some(bundle_id),
+            ..
+        } = chat.installation
+        {
+            tokio::task::spawn_blocking(move || {
+                crate::platform::preferences_writer::delete_for_all_users(
+                    &bundle_id,
+                    "openframe-secret",
+                )
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
     async fn try_mark_running(&self, tool_id: &str) -> bool {
         let mut set = self.running_tools.write().await;
         if set.contains(tool_id) {

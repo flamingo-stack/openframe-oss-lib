@@ -60,6 +60,37 @@ pub fn write<'a>(
     Ok(())
 }
 
+/// Deletes `key` from `bundle_id` in every user's defaults, the way `write` reaches the console user.
+#[cfg(target_os = "macos")]
+pub fn delete_for_all_users(bundle_id: &str, key: &str) {
+    use std::os::unix::fs::MetadataExt;
+
+    for home in crate::platform::user_session::user_homes() {
+        let (Some(user), Ok(meta)) = (
+            home.file_name().and_then(|name| name.to_str()),
+            std::fs::metadata(&home),
+        ) else {
+            continue;
+        };
+        let defaults = ["-u", user, "defaults", "delete", bundle_id, key];
+        // `defaults` also exits 1 for a key that is not there, so only a failure to run is reported.
+        let deleted = Command::new("launchctl")
+            .args(["asuser", &meta.uid().to_string(), "sudo"])
+            .args(defaults)
+            .status()
+            .and_then(|status| {
+                if status.success() {
+                    Ok(status)
+                } else {
+                    Command::new("sudo").args(defaults).status()
+                }
+            });
+        if let Err(e) = deleted {
+            tracing::warn!("Cannot delete preference '{}' for {}: {}", key, user, e);
+        }
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 pub fn write<'a>(
     _bundle_id: &str,

@@ -12,7 +12,7 @@ fn service(dir: &std::path::Path) -> ToolInstallationService {
     let config = AgentConfigurationService::new(directories.clone()).unwrap();
     let initial = InitialConfigurationService::new(directories.clone()).unwrap();
     let resolver =
-        ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone());
+        ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone(), false);
     let installed_tools = InstalledToolsService::new(directories.clone()).unwrap();
     let connections = ToolConnectionService::new(directories.clone()).unwrap();
     let tool_ops = ToolOps::default();

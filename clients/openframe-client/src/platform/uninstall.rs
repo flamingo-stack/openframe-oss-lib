@@ -385,10 +385,12 @@ pub async fn uninstall_integrated_tools(
     let agent_config_service = AgentConfigurationService::new(dir_manager.clone())
         .context("Failed to initialize AgentConfigurationService")?;
 
+    // Uninstall args never carry the token key, so the token-key-free flag changes nothing here.
     let command_params_resolver = ToolCommandParamsResolver::new(
         dir_manager.clone(),
         initial_config_service,
         agent_config_service,
+        false,
     );
 
     let tool_kill_service = ToolKillService::new();

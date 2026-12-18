@@ -181,6 +181,7 @@ fn repair_fixture() -> RepairFixture {
             directory_manager.clone(),
             InitialConfigurationService::new(directory_manager.clone()).unwrap(),
             AgentConfigurationService::new(directory_manager.clone()).unwrap(),
+            false,
         ),
         ToolKillService::new(),
         ToolOps::default(),

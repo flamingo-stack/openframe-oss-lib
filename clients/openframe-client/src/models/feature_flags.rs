@@ -17,10 +17,11 @@ pub enum Feature {
     OsUpdateReport,
     OsUpdateInstall,
     ScriptFailureReason,
+    TokenKeyFree,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 7] = [
+    pub const ALL: [Feature; 8] = [
         Feature::DeliveryToolInstallation,
         Feature::DeliveryClientUninstall,
         Feature::DeliveryClientUpdate,
@@ -28,6 +29,7 @@ impl Feature {
         Feature::OsUpdateReport,
         Feature::OsUpdateInstall,
         Feature::ScriptFailureReason,
+        Feature::TokenKeyFree,
     ];
 
     pub fn name(self) -> &'static str {
@@ -39,6 +41,7 @@ impl Feature {
             Feature::OsUpdateReport => "os-update-report",
             Feature::OsUpdateInstall => "os-update-install",
             Feature::ScriptFailureReason => "script-failure-reason",
+            Feature::TokenKeyFree => "token-key-free",
         }
     }
 
@@ -49,7 +52,8 @@ impl Feature {
             | Feature::DeliveryClientUpdate
             | Feature::PackageAutoUpdate
             | Feature::OsUpdateInstall
-            | Feature::ScriptFailureReason => false,
+            | Feature::ScriptFailureReason
+            | Feature::TokenKeyFree => false,
             Feature::OsUpdateReport => true,
         }
     }

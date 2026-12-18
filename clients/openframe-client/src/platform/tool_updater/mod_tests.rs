@@ -219,6 +219,7 @@ async fn updating_a_tool_gives_its_binary_a_new_inode() {
             directories.clone(),
             InitialConfigurationService::new(directories.clone()).unwrap(),
             AgentConfigurationService::new(directories.clone()).unwrap(),
+            false,
         ),
     };
     for (tool_agent_id, installation) in [

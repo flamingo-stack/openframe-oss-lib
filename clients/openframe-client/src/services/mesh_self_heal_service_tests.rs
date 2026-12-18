@@ -143,7 +143,12 @@ mod broken_install {
         let tool_ops = ToolOps::default();
         let run_manager = ToolRunManager::new(
             installed.clone(),
-            ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+            ToolCommandParamsResolver::new(
+                directories.clone(),
+                initial.clone(),
+                config.clone(),
+                false,
+            ),
             ToolKillService::new(),
             tool_ops.clone(),
         );
@@ -162,6 +167,7 @@ mod broken_install {
             tool_ops,
             DeactivationService::new(&directories),
             reqwest::Client::new(),
+            false,
         )
     }
 

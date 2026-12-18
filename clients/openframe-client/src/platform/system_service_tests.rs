@@ -177,3 +177,72 @@ fn a_launchd_job_is_disabled_only_by_its_own_override() {
         "meshagent"
     ));
 }
+
+#[test]
+fn the_token_key_pair_in_an_image_path_follows_present() {
+    let with_key = r#""C:\ProgramData\OpenFrame\meshcentral-agent\agent.exe" --openframe-mode --openframe-token-path "C:\ProgramData\OpenFrame\secured\shared_token.enc" --openframe-secret "K""#;
+    let without_key = r#""C:\ProgramData\OpenFrame\meshcentral-agent\agent.exe" --openframe-mode --openframe-token-path "C:\ProgramData\OpenFrame\secured\shared_token.enc""#;
+
+    assert_eq!(
+        image_path_with_arg(with_key, "--openframe-secret", "K", false).as_deref(),
+        Some(without_key)
+    );
+    assert_eq!(
+        image_path_with_arg(without_key, "--openframe-secret", "K", true).as_deref(),
+        Some(with_key)
+    );
+    assert_eq!(
+        image_path_with_arg(with_key, "--openframe-secret", "K", true),
+        None
+    );
+    assert_eq!(
+        image_path_with_arg(without_key, "--openframe-secret", "K", false),
+        None
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_token_key_pair_in_a_plist_follows_present_for_our_program_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let tool_dir = dir.path().join("meshcentral-agent");
+    let plist = dir.path().join("meshagent.plist");
+    let program_arguments = |program: &std::path::Path, args: &[&str]| {
+        let mut dict = plist::Dictionary::new();
+        dict.insert("Label".into(), "meshagent".into());
+        dict.insert(
+            "ProgramArguments".into(),
+            std::iter::once(program.to_string_lossy().into_owned())
+                .chain(args.iter().map(|a| a.to_string()))
+                .map(plist::Value::from)
+                .collect::<Vec<_>>()
+                .into(),
+        );
+        plist::Value::from(dict)
+    };
+    let program = tool_dir.join("MeshAgent.app/Contents/MacOS/meshagent");
+    let with_key = program_arguments(&program, &["--openframe-mode", "--openframe-secret", "K"]);
+    let without_key = program_arguments(&program, &["--openframe-mode"]);
+    with_key.to_file_xml(&plist).unwrap();
+
+    for (present, expected, changed) in [
+        (false, &without_key, true),
+        (false, &without_key, false),
+        (true, &with_key, true),
+        (true, &with_key, false),
+    ] {
+        assert_eq!(
+            set_plist_arg(&plist, &tool_dir, "--openframe-secret", "K", present).unwrap(),
+            changed
+        );
+        assert_eq!(&plist::Value::from_file(&plist).unwrap(), expected);
+    }
+
+    let foreign = program_arguments(
+        std::path::Path::new("/usr/local/mesh_services/meshagent"),
+        &[],
+    );
+    foreign.to_file_xml(&plist).unwrap();
+    assert!(!set_plist_arg(&plist, &tool_dir, "--openframe-secret", "K", true).unwrap());
+    assert_eq!(plist::Value::from_file(&plist).unwrap(), foreign);
+}

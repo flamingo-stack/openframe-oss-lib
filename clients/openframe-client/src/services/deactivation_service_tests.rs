@@ -181,7 +181,7 @@ fn tool_run_manager(dm: &DirectoryManager) -> ToolRunManager {
     let initial = InitialConfigurationService::new(dm.clone()).unwrap();
     ToolRunManager::new(
         InstalledToolsService::new(dm.clone()).unwrap(),
-        ToolCommandParamsResolver::new(dm.clone(), initial, config),
+        ToolCommandParamsResolver::new(dm.clone(), initial, config, false),
         ToolKillService::new(),
         ToolOps::default(),
     )
