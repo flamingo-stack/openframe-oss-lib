@@ -75,6 +75,16 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
               updateOsUpdatePolicy(id: $id, input: $input, allAssignableDevices: $allAssignableDevices) { %s }
             }
             """.formatted(POLICY_FIELDS);
+    private static final String ADD_DEVICES = """
+            mutation($id: ID!, $machineIds: [String!]!) {
+              addDevicesToOsUpdatePolicy(id: $id, machineIds: $machineIds) { %s }
+            }
+            """.formatted(POLICY_FIELDS);
+    private static final String REMOVE_DEVICES = """
+            mutation($id: ID!, $machineIds: [String!]!) {
+              removeDevicesFromOsUpdatePolicy(id: $id, machineIds: $machineIds) { %s }
+            }
+            """.formatted(POLICY_FIELDS);
     private static final String READ = """
             query($id: ID!) {
               osUpdatePolicy(id: $id) { %s }
@@ -297,6 +307,75 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         // verifications
         assertError(updated, "OS_UPDATE_POLICY_CONFLICT",
                 "The policy 'Servers' already names the devices " + FIRST_MACHINE_ID);
+    }
+
+    @Test
+    void devicesAddedToAPolicy_theNewOneJoinsTheDevicesItNamesAndItsSettingsStay() {
+        // setup
+        Map<String, Object> input = new HashMap<>(input("Servers", FIRST_MACHINE_ID));
+        input.put("enabled", true);
+        input.put("daysAfterRelease", 7);
+        Map<String, Object> createdPolicy = create(input);
+
+        // execution
+        ExecutionResult added = queryExecutor.execute(ADD_DEVICES,
+                Map.of("id", createdPolicy.get("id"), "machineIds", List.of(FIRST_MACHINE_ID, SECOND_MACHINE_ID)));
+
+        // verifications
+        assertThat(added.getErrors()).isEmpty();
+        Map<String, Object> expectedPolicy = new HashMap<>(createdPolicy);
+        expectedPolicy.put("machineIds", List.of(FIRST_MACHINE_ID, SECOND_MACHINE_ID));
+        expectedPolicy.put("deviceCount", 2);
+        assertThat(policy(added, "addDevicesToOsUpdatePolicy")).isEqualTo(expectedPolicy);
+        ExecutionResult read = queryExecutor.execute(READ, Map.of("id", createdPolicy.get("id")));
+        assertThat(policy(read, "osUpdatePolicy")).isEqualTo(expectedPolicy);
+    }
+
+    @Test
+    void devicesRemovedFromAPolicy_onlyTheOneItNamesLeavesAndItsSettingsStay() {
+        // setup
+        Map<String, Object> createdPolicy = create(input("Servers", FIRST_MACHINE_ID, SECOND_MACHINE_ID));
+
+        // execution
+        ExecutionResult removed = queryExecutor.execute(REMOVE_DEVICES,
+                Map.of("id", createdPolicy.get("id"), "machineIds", List.of(SECOND_MACHINE_ID, THIRD_MACHINE_ID)));
+
+        // verifications
+        assertThat(removed.getErrors()).isEmpty();
+        Map<String, Object> expectedPolicy = new HashMap<>(createdPolicy);
+        expectedPolicy.put("machineIds", List.of(FIRST_MACHINE_ID));
+        expectedPolicy.put("deviceCount", 1);
+        assertThat(policy(removed, "removeDevicesFromOsUpdatePolicy")).isEqualTo(expectedPolicy);
+        Document secondOsState = mongoTemplate.getCollection(OS_STATES)
+                .find(Filters.eq("machineId", SECOND_MACHINE_ID)).first();
+        assertThat(secondOsState.get("osUpdatePolicyId")).isNull();
+    }
+
+    @Test
+    void deviceOfAnotherPolicyAddedToAPolicy_refusedNamingTheDeviceAndThatPolicy() {
+        // setup
+        create(input("Servers", FIRST_MACHINE_ID));
+        Map<String, Object> kiosksPolicy = create(input("Kiosks", SECOND_MACHINE_ID));
+
+        // execution
+        ExecutionResult added = queryExecutor.execute(ADD_DEVICES,
+                Map.of("id", kiosksPolicy.get("id"), "machineIds", List.of(THIRD_MACHINE_ID, FIRST_MACHINE_ID)));
+
+        // verifications
+        assertError(added, "OS_UPDATE_POLICY_CONFLICT",
+                "The policy 'Servers' already names the devices " + FIRST_MACHINE_ID);
+        ExecutionResult read = queryExecutor.execute(READ, Map.of("id", kiosksPolicy.get("id")));
+        assertThat(policy(read, "osUpdatePolicy")).containsEntry("machineIds", List.of(SECOND_MACHINE_ID));
+    }
+
+    @Test
+    void policyReadByAnIdTheTenantHasNoPolicyOf_nullWithoutAnError() {
+        // execution
+        ExecutionResult read = queryExecutor.execute(READ, Map.of("id", "999999"));
+
+        // verifications
+        assertThat(read.getErrors()).isEmpty();
+        assertThat(read.<Map<String, Object>>getData()).containsEntry("osUpdatePolicy", null);
     }
 
     @Test

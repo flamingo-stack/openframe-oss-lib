@@ -2,7 +2,7 @@ extend type Query {
     """The OS update policies of the tenant, the earliest created first."""
     osUpdatePolicies: [OsUpdatePolicy!]!
 
-    """Fails with OS_UPDATE_POLICY_NOT_FOUND when the tenant has no such policy."""
+    """Null = the tenant has no such policy."""
     osUpdatePolicy(id: ID!): OsUpdatePolicy
 
     """The policy that names the device. Null = no policy names it."""
@@ -69,6 +69,15 @@ extend type Mutation {
         input: OsUpdatePolicyInput!
         allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
     ): OsUpdatePolicy!
+
+    """Adds the devices to the policy; its settings and other devices are left as they are, a device it names
+    already too. Refused like updateOsUpdatePolicy when another policy names a device or a device is not one of
+    osUpdatePolicyAssignableDevices."""
+    addDevicesToOsUpdatePolicy(id: ID!, machineIds: [String!]!): OsUpdatePolicy!
+
+    """Removes the devices from the policy; its settings and other devices are left as they are. A device it does
+    not name is left as it is."""
+    removeDevicesFromOsUpdatePolicy(id: ID!, machineIds: [String!]!): OsUpdatePolicy!
 
     """Fails with OS_UPDATE_POLICY_CONFLICT when a device of the policy changed meanwhile: the policy stays with a
     part of its devices, deleting it again finishes it."""

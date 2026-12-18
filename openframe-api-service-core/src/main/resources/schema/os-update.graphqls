@@ -411,6 +411,11 @@ type OsUpdateRestartPrompt {
     askAgainAt: Instant
 }
 
+extend type Machine {
+    """Workstation or server, as the device's agent reports it. Null = not reported yet."""
+    osProductType: OsProductType
+}
+
 type DeviceOsState {
     platform: OsPlatform
     osVersion: String
