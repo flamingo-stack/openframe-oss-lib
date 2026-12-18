@@ -12,6 +12,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -99,6 +100,19 @@ public class AccessArchitectureRules {
     /** A quoted literal inside an authority call. */
     private static final Pattern QUOTED = Pattern.compile("'([^']*)'");
 
+    /** The Mongo operations types whose raw paths the customer filter cannot see through. */
+    private static final Set<String> MONGO_OPERATIONS = Set.of(
+            "org.springframework.data.mongodb.core.MongoOperations",
+            "org.springframework.data.mongodb.core.MongoTemplate",
+            "com.openframe.data.mongo.TenantAwareMongoTemplate");
+
+    /** The raw paths: the driver collection, collection callbacks, bulks and fluent aggregations. */
+    private static final Set<String> RAW_MONGO_METHODS = Set.of("getCollection", "execute", "bulkOps",
+            "aggregateAndReturn");
+
+    /** The named exemption a class carries to use a raw path ({@code com.openframe.data.mongo}). */
+    private static final String CUSTOMER_SCOPE_BYPASS = "com.openframe.data.mongo.CustomerScopeBypass";
+
     /** Role checks: no expression compares role names (decision 15). */
     private static final Pattern ROLE_CHECK = Pattern.compile("hasRole\\(|hasAnyRole\\(|'(ADMIN|OWNER|AGENT)'");
 
@@ -161,6 +175,26 @@ public class AccessArchitectureRules {
             .should().callConstructorWhere(constructorOf(FORBIDDEN_EXCEPTION))
             .because("an access decision is declared on the operation, not thrown from service code (decision 15)")
             .allowEmptyShould(true);
+
+    /**
+     * No class reaches Mongo through a raw path (the driver collection, a collection callback, a bulk, a fluent
+     * aggregation) without a named {@code @CustomerScopeBypass}: the customer filter of a caller limited to some
+     * customers cannot see through the first two, and every such path stays a reviewed decision (design doc #55,
+     * section 5).
+     */
+    public static final ArchRule RAW_MONGO_NEEDS_A_NAMED_EXEMPTION = noClasses()
+            .that().areNotAnnotatedWith(CUSTOMER_SCOPE_BYPASS)
+            .should().callMethodWhere(rawMongoCall())
+            .because("the customer filter cannot see through a raw Mongo path; name why it is safe with "
+                    + "@CustomerScopeBypass")
+            .allowEmptyShould(true);
+
+    /** A call to one of the raw Mongo paths on a Mongo operations type. */
+    private static DescribedPredicate<JavaMethodCall> rawMongoCall() {
+        return DescribedPredicate.describe("a raw Mongo path (" + String.join(", ", RAW_MONGO_METHODS) + ")",
+                call -> RAW_MONGO_METHODS.contains(call.getName())
+                        && MONGO_OPERATIONS.contains(call.getTargetOwner().getName()));
+    }
 
     /**
      * The production classes of the module that holds {@code anchor}, in {@code packages}: only that module's own

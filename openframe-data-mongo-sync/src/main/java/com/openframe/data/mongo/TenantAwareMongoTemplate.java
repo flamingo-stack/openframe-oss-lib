@@ -4,7 +4,12 @@ import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.service.TenantIdProvider;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
+import com.mongodb.client.MongoCollection;
+import org.bson.Document;
+import org.springframework.data.mongodb.core.BulkOperations;
+import org.springframework.data.mongodb.core.ExecutableAggregationOperation;
 import org.springframework.data.mongodb.core.ExecutableFindOperation;
+import org.springframework.data.util.Pair;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -23,6 +28,7 @@ import org.springframework.data.mongodb.core.aggregation.TypedAggregation;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -454,6 +460,166 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
     protected <O> Stream<O> aggregateStream(Aggregation aggregation, String collectionName, Class<O> outputType,
                                             AggregationOperationContext context) {
         return super.aggregateStream(customerScope(aggregation, collectionName), collectionName, outputType, context);
+    }
+
+    /**
+     * A bulk on a customer-linked collection, for a caller limited to some customers: every query in it carries the
+     * customer filter and every record it inserts or replaces must be inside the caller's customers.
+     */
+    @Override
+    public BulkOperations bulkOps(BulkOperations.BulkMode mode, String collectionName) {
+        return scopedBulk(super.bulkOps(mode, collectionName), null, collectionName);
+    }
+
+    @Override
+    public BulkOperations bulkOps(BulkOperations.BulkMode mode, Class<?> entityType) {
+        return scopedBulk(super.bulkOps(mode, entityType), entityType, getCollectionName(entityType));
+    }
+
+    @Override
+    public BulkOperations bulkOps(BulkOperations.BulkMode mode, Class<?> entityType, String collectionName) {
+        return scopedBulk(super.bulkOps(mode, entityType, collectionName), entityType, collectionName);
+    }
+
+    /**
+     * The raw driver collection cannot carry the customer filter, so a caller limited to some customers is refused
+     * it on a customer-linked collection; system work and callers with every customer get it as before.
+     */
+    @Override
+    public MongoCollection<Document> getCollection(String collectionName) {
+        if (customerFilter(null, collectionName).isPresent()) {
+            throw customerScopeProvider.get().outsideScope(collectionName);
+        }
+        return super.getCollection(collectionName);
+    }
+
+    /** The fluent aggregation: its pipeline gets the customer filter as its first stage, as {@code aggregate} does. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> ExecutableAggregationOperation.ExecutableAggregation<T> aggregateAndReturn(Class<T> domainType) {
+        ExecutableAggregationOperation.ExecutableAggregation<T> delegate = super.aggregateAndReturn(domainType);
+        return (ExecutableAggregationOperation.ExecutableAggregation<T>) Proxy.newProxyInstance(
+                delegate.getClass().getClassLoader(), getInterfaces(delegate.getClass()),
+                new ScopedAggregationHandler(delegate, this, domainType, null));
+    }
+
+    private BulkOperations scopedBulk(BulkOperations delegate, Class<?> entityType, String collectionName) {
+        if (Proxy.isProxyClass(delegate.getClass())
+                && Proxy.getInvocationHandler(delegate) instanceof ScopedBulkHandler) {
+            return delegate;
+        }
+        Optional<CustomerScopeFilter> filter = customerFilter(entityType, collectionName);
+        if (filter.isEmpty()) {
+            return delegate;
+        }
+        return (BulkOperations) Proxy.newProxyInstance(BulkOperations.class.getClassLoader(),
+                new Class<?>[]{BulkOperations.class}, new ScopedBulkHandler(delegate, filter.get(), this, collectionName));
+    }
+
+    /** Puts the customer filter on every query of a bulk and checks every record it writes. */
+    private static final class ScopedBulkHandler implements InvocationHandler {
+        private final BulkOperations delegate;
+        private final CustomerScopeFilter filter;
+        private final TenantAwareMongoTemplate template;
+        private final String collectionName;
+
+        ScopedBulkHandler(BulkOperations delegate, CustomerScopeFilter filter, TenantAwareMongoTemplate template,
+                          String collectionName) {
+            this.delegate = delegate;
+            this.filter = filter;
+            this.template = template;
+            this.collectionName = collectionName;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            Object[] scoped = args == null ? null : args.clone();
+            String name = method.getName();
+            if (scoped != null && scoped.length > 0) {
+                if ("insert".equals(name)) {
+                    requireWritable(scoped[0]);
+                } else if ("replaceOne".equals(name)) {
+                    scoped[0] = scopeQueries(scoped[0]);
+                    requireWritable(scoped[1]);
+                } else {
+                    scoped[0] = scopeQueries(scoped[0]);
+                }
+            }
+            Object result = method.invoke(delegate, scoped);
+            return result == delegate ? proxy : result;
+        }
+
+        /** A query, a (query, update) pair or a list of either, with the customer filter on every query. */
+        private Object scopeQueries(Object arg) {
+            if (arg instanceof Query query) {
+                return filter.apply(query);
+            }
+            if (arg instanceof Pair<?, ?> pair && pair.getFirst() instanceof Query query) {
+                return Pair.of(filter.apply(query), pair.getSecond());
+            }
+            if (arg instanceof List<?> items) {
+                List<Object> scoped = new ArrayList<>(items.size());
+                items.forEach(item -> scoped.add(scopeQueries(item)));
+                return scoped;
+            }
+            return arg;
+        }
+
+        /** Refuses a record, or any record of a list, outside the caller's customers. */
+        private void requireWritable(Object records) {
+            List<?> items = records instanceof List<?> list ? list : List.of(records);
+            for (Object item : items) {
+                filter.fillEmptyWithScope(item);
+                if (!filter.allows(item)) {
+                    throw template.customerScopeProvider.get().outsideScope(collectionName);
+                }
+            }
+        }
+    }
+
+    /** Remembers the collection of a fluent aggregation and scopes its pipeline when it is set. */
+    private static final class ScopedAggregationHandler implements InvocationHandler {
+        private final Object delegate;
+        private final TenantAwareMongoTemplate template;
+        private final Class<?> domainType;
+        private final String collectionName;
+
+        ScopedAggregationHandler(Object delegate, TenantAwareMongoTemplate template, Class<?> domainType,
+                                 String collectionName) {
+            this.delegate = delegate;
+            this.template = template;
+            this.domainType = domainType;
+            this.collectionName = collectionName;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            if ("inCollection".equals(method.getName()) && args != null && args.length == 1) {
+                Object next = method.invoke(delegate, args);
+                return Proxy.newProxyInstance(next.getClass().getClassLoader(), getInterfaces(next.getClass()),
+                        new ScopedAggregationHandler(next, template, domainType, (String) args[0]));
+            }
+            if ("by".equals(method.getName()) && args != null && args.length == 1
+                    && args[0] instanceof Aggregation aggregation) {
+                return method.invoke(delegate, template.customerScope(aggregation, collectionOf(aggregation)));
+            }
+            return method.invoke(delegate, args);
+        }
+
+        /** The collection the aggregation reads: the one named, the typed input's, or the result type's if mapped. */
+        private String collectionOf(Aggregation aggregation) {
+            if (collectionName != null) {
+                return collectionName;
+            }
+            if (aggregation instanceof TypedAggregation<?> typed) {
+                return template.getCollectionName(typed.getInputType());
+            }
+            try {
+                return template.getCollectionName(domainType);
+            } catch (RuntimeException notAnEntity) {
+                return null;
+            }
+        }
     }
 
     // aggregate() adds no tenantId — callers must add the tenantId $match explicitly

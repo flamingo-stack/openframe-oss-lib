@@ -23,6 +23,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
@@ -387,6 +388,52 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         CALLER.set(Optional.of("user-me"));
 
         assertThat(template.findAll(Ticket.class)).extracting(Ticket::getId).containsExactly("tk-mine");
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when a bulk updates and removes everything, then only A's records change, and a bulk insert of B is refused")
+    void bulkOps_carryTheCustomerFilter() {
+        limitTo(A);
+
+        template.bulkOps(BulkOperations.BulkMode.UNORDERED, Device.class)
+                .updateMulti(new Query(), Update.update("name", "bulk"))
+                .remove(Query.query(Criteria.where("_id").is("d-b1")))
+                .execute();
+        assertThatThrownBy(() -> template.bulkOps(BulkOperations.BulkMode.UNORDERED, "scope_devices")
+                .insert(new Device("d-new", TENANT, B, "x")))
+                .isInstanceOf(IllegalStateException.class);
+
+        RESTRICTION.set(Optional.empty());
+        assertThat(raw.findById("d-a1", Device.class).getName()).isEqualTo("bulk");
+        assertThat(raw.findById("d-b1", Device.class)).isNotNull();
+        assertThat(raw.findById("d-b1", Device.class).getName()).isEqualTo("alpha");
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when the raw collection of a customer-linked collection is asked for, then it is refused; a caller with every customer gets it")
+    void getCollection_refusedForALimitedCaller() {
+        limitTo(A);
+        assertThatThrownBy(() -> template.getCollection("scope_devices")).isInstanceOf(IllegalStateException.class);
+
+        RESTRICTION.set(Optional.empty());
+        assertThat(template.getCollection("scope_devices").countDocuments()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when the fluent aggregation counts devices per customer, then only A is counted")
+    void aggregateAndReturn_carriesTheCustomerFilter() {
+        limitTo(A);
+
+        List<Document> rows = template.aggregateAndReturn(Document.class)
+                .inCollection("scope_devices")
+                .by(Aggregation.newAggregation(Aggregation.group("organizationId").count().as("n")))
+                .all().getMappedResults();
+        List<Document> typed = template.aggregateAndReturn(Document.class)
+                .by(Aggregation.newAggregation(Device.class, Aggregation.group("organizationId").count().as("n")))
+                .all().getMappedResults();
+
+        assertThat(rows).extracting(row -> row.get("_id")).containsExactly(A);
+        assertThat(typed).extracting(row -> row.get("_id")).containsExactly(A);
     }
 
     /** A record with an id, for the assertions. */
