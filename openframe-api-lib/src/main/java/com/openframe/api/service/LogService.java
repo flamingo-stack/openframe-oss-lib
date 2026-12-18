@@ -129,7 +129,10 @@ public class LogService {
                 startDate, endDate,
                 toolTypes, eventTypes, severities);
 
+        // the customer options leave their own filter out, so the caller's customers are applied here
+        java.util.Optional<java.util.Set<String>> callersCustomers = CallerCustomers.restriction();
         List<OrganizationFilterOption> organizationOptions = dataOptions.stream()
+                .filter(opt -> callersCustomers.map(allowed -> allowed.contains(opt.getId())).orElse(true))
                 .map(opt -> OrganizationFilterOption.builder()
                         .id(opt.getId())
                         .name(opt.getName())

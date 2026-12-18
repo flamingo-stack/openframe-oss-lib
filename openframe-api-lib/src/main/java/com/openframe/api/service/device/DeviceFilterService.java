@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -102,6 +103,7 @@ public class DeviceFilterService {
         List<String> osTypes = filters != null && filters.getOsTypes() != null ?
                 filters.getOsTypes().stream().map(Enum::name).toList() : emptyList();
         List<String> organizationIds = CallerCustomers.narrow(filters != null ? filters.getOrganizationIds() : emptyList());
+        Optional<Set<String>> callersCustomers = CallerCustomers.restriction();
         List<String> tagKeys = filters != null ? filters.getTagKeys() : emptyList();
         List<String> tagKeyValues = buildTagKeyValuesFilter(filters);
         List<String> directorySources = filters != null && filters.getDirectorySources() != null ?
@@ -149,7 +151,8 @@ public class DeviceFilterService {
                         .clientOutdated(optionMapper.selfLabeled(clientOutdatedFuture.join()))
                         .deviceTypes(optionMapper.selfLabeled(deviceTypesFuture.join()))
                         .osTypes(optionMapper.selfLabeled(osTypesFuture.join()))
-                        .organizationIds(optionMapper.organizationLabeled(organizationsFuture.join()))
+                        .organizationIds(optionMapper.organizationLabeled(
+                                onlyCallersCustomers(organizationsFuture.join(), callersCustomers)))
                         .tagKeys(optionMapper.tagLabeled(tagKeysFuture.join()))
                         .directorySources(optionMapper.selfLabeled(directorySourcesFuture.join()))
                         .userLinks(optionMapper.selfLabeled(userLinksFuture.join()))
@@ -227,4 +230,18 @@ public class DeviceFilterService {
         return emptyList();
     }
 
+
+    /**
+     * The customer facet leaves its own filter out so every option keeps its count, which also drops the narrowing
+     * to the caller's customers: a person limited to some customers sees only theirs among the options.
+     */
+    public static Map<String, Integer> onlyCallersCustomers(Map<String, Integer> options, Optional<Set<String>> callersCustomers) {
+        return callersCustomers
+                .map(allowed -> options.entrySet().stream()
+                        .filter(option -> allowed.contains(option.getKey()))
+                        .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue,
+                                (first, second) -> first, java.util.LinkedHashMap::new)))
+                .<Map<String, Integer>>map(kept -> kept)
+                .orElse(options);
+    }
 }
