@@ -219,7 +219,7 @@ class OsUpdateSettingsServiceTest {
     }
 
     @Test
-    void findIncidentDefaults_tenantWithoutSettings_none() {
+    void findIncidentDefaults_tenantWithoutSettings_noIncident() {
         // setup
         stubNoStoredSettings();
 
@@ -227,7 +227,21 @@ class OsUpdateSettingsServiceTest {
         OsUpdateIncidentSettings incidentDefaults = osUpdateSettingsService.findIncidentDefaults();
 
         // verifications
-        assertThat(incidentDefaults).isNull();
+        assertThat(incidentDefaults).isEqualTo(NO_INCIDENT);
+    }
+
+    @Test
+    void findIncidentDefaults_storedDefaults_theStoredOnes() {
+        // setup
+        OsUpdateSettings storedSettings = storedSettings(true);
+        storedSettings.setIncidentDefaults(highIncident);
+        stubStoredSettings(storedSettings);
+
+        // execution
+        OsUpdateIncidentSettings incidentDefaults = osUpdateSettingsService.findIncidentDefaults();
+
+        // verifications
+        assertThat(incidentDefaults).isEqualTo(highIncident);
     }
 
     @Test

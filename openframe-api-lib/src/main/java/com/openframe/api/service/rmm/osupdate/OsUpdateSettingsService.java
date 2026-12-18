@@ -47,9 +47,10 @@ public class OsUpdateSettingsService {
         return osUpdateSettingsResponseMapper.toResponse(savedOsUpdateSettings);
     }
 
-    // Null = no incident.
+    // A tenant that saved none gets no incident.
     public OsUpdateIncidentSettings findIncidentDefaults() {
-        return findOrDefault().getIncidentDefaults();
+        OsUpdateIncidentSettings incidentDefaults = findOrDefault().getIncidentDefaults();
+        return incidentDefaults == null ? new OsUpdateIncidentSettings() : incidentDefaults;
     }
 
     // A tenant that saved no settings has no document: it gets the defaults, stored at its first update.

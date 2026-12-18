@@ -30,7 +30,7 @@ public class OsUpdatePolicyTurnOnPlanner {
 
     // askedDeviceOsStates: the Windows devices to place. Each device no policy names joins the policy
     // OsUpdatePolicyChooser chooses; a device no policy fits joins a new policy made with the defaults of its
-    // product type and the tenant's incident defaults (null = no incident).
+    // product type and the tenant's incident defaults.
     public OsUpdatePolicyTurnOnPlan plan(List<DeviceOsState> askedDeviceOsStates,
                                          List<OsUpdatePolicy> osUpdatePolicies,
                                          OsUpdateIncidentSettings incidentDefaults) {
