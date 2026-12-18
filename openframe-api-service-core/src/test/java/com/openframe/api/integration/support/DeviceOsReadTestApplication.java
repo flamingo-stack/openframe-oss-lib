@@ -29,6 +29,8 @@ import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.ToolOsSupportService;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.repository.device.mdm.FleetHostDeletionRepository;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
@@ -79,6 +81,9 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
                 ".*\\.SoftwareScheduleOnlineDispatchRepository",
                 ".*\\.DeviceOnlineDispatchRepository",
                 ".*\\.DeviceSoftwareRepository",
+                ".*\\.MdmDeviceEventRepository",
+                ".*\\.WindowsProfileDeviceStatusRepository",
+                ".*\\.ToolConnectionRepository",
                 ".*\\.osupdate\\..*"
         }))
 @ComponentScan(
@@ -100,6 +105,8 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         CustomMachineRepositoryImpl.class,
         MachineWriter.class,
         DeletedMachineCleanup.class,
+        FleetHostDeletionRequests.class,
+        FleetHostDeletionRepository.class,
         TenantIsolationAutoConfiguration.class
 })
 public class DeviceOsReadTestApplication {
