@@ -109,8 +109,8 @@ fn a_blocked_upgrade_holds_until_the_version_changes() {
 }
 
 #[test]
-fn a_licensed_choco_is_left_to_the_admin_at_any_version() {
-    for version in ["1.4.0", "2.3.0", "2.7.5"] {
+fn a_licensed_choco_below_the_floor_is_left_alone() {
+    for version in ["1.4.0", "2.3.0", "2.4.0"] {
         let facts = Facts {
             licensed: true,
             ..customer(version)
@@ -121,6 +121,19 @@ fn a_licensed_choco_is_left_to_the_admin_at_any_version() {
             (report.status, report.reason),
             (Status::ActionRequired, Some(Reason::Licensed))
         );
+    }
+}
+
+#[test]
+fn a_licensed_choco_from_the_floor_is_managed() {
+    for version in ["2.4.1", "2.7.5"] {
+        let facts = Facts {
+            licensed: true,
+            ..customer(version)
+        };
+        let report = assess(&facts);
+        assert_eq!(report.edition, Edition::Licensed);
+        assert_eq!((report.status, report.reason), (Status::Managed, None));
     }
 }
 

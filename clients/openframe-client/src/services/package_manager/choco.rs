@@ -299,10 +299,10 @@ fn verdict(facts: &Facts, version: Option<&Version>) -> Verdict {
         _ if facts.weak_acl => Reason::WeakAcl,
         _ if !facts.signed => Reason::Unsigned,
         None => Reason::Broken,
-        Some(_) if facts.licensed => Reason::Licensed,
         Some(version) if precedence(version, &MANAGED_FROM) != Ordering::Less => {
             return Verdict::Managed
         }
+        Some(_) if facts.licensed => Reason::Licensed,
         Some(_) if facts.pinned => Reason::Pinned,
         Some(version)
             if parse_version(&facts.upgrade_blocked)
