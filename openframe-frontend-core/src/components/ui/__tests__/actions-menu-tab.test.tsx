@@ -487,6 +487,35 @@ describe('ActionsMenu Tab, a second key right after it', () => {
     expect(screen.getByRole('button', { name: 'Second after' })).toHaveFocus();
   });
 
+  it('moves the focus when the host closes the menu only after the key press', async () => {
+    function LateHost() {
+      const [open, setOpen] = useState(false);
+      return (
+        <ActionsMenuDropdown
+          triggerAriaLabel="More actions"
+          open={open}
+          onOpenChange={next => {
+            queueMicrotask(() => {
+              setOpen(next);
+            });
+          }}
+          groups={[{ items: ITEMS }]}
+        />
+      );
+    }
+    render(
+      <Page after={TWO_AFTER}>
+        <LateHost />
+      </Page>,
+    );
+    const row = await openMenu();
+    press('Tab');
+    expect(row).toBeInTheDocument();
+    // Without its fade, so nothing has to end it here.
+    await waitFor(() => expect(row).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+  });
+
   it('keeps the fade when Escape closes the menu, with the focus back on the button', async () => {
     render(
       <Page>
