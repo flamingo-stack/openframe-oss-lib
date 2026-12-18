@@ -1,5 +1,7 @@
 package com.openframe.security.access;
 
+import com.openframe.graphql.relay.NodeType;
+import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,5 +54,42 @@ class CustomerArgumentsTest {
     @DisplayName("Given a caller who is not limited, when arguments name any customer, then nothing is outside")
     void unrestricted_nothingOutside() {
         assertThat(CustomerArguments.outsideScope(Map.of("organizationId", "org-b"))).isEmpty();
+    }
+
+    private static final RelayIdCodec RELAY = new RelayIdCodec();
+
+    @Test
+    @DisplayName("Given a caller limited to A, when A is sent as an Organization global id, then it is their own customer, not outside")
+    void restricted_relayFormOfOwnCustomer_isInside() {
+        signInScopedTo("org-a");
+        String relayA = RELAY.encode(NodeType.ORGANIZATION, "org-a");
+
+        assertThat(CustomerArguments.outsideScope(Map.of("organizationId", relayA))).isEmpty();
+        assertThat(CustomerArguments.outsideScope(Map.of("filter", Map.of("organizationIds", List.of(relayA, "org-a")))))
+                .isEmpty();
+        assertThat(CustomerArguments.customersIn(Map.of("organizationId", relayA))).containsExactly("org-a");
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when B is sent raw or as a global id, or an id of another type is sent, then it is outside")
+    void restricted_otherCustomerInEitherForm_isOutside() {
+        signInScopedTo("org-a");
+        String relayB = RELAY.encode(NodeType.ORGANIZATION, "org-b");
+        String machineA = RELAY.encode(NodeType.MACHINE, "org-a");
+
+        assertThat(CustomerArguments.outsideScope(Map.of("organizationIds", List.of(relayB, "org-b"))))
+                .containsExactly("org-b");
+        assertThat(CustomerArguments.outsideScope(Map.of("organizationId", machineA))).containsExactly(machineA);
+    }
+
+    @Test
+    @DisplayName("Given a caller limited to A, when a mailbox names B as its default customer, raw or as a global id, then B is outside")
+    void restricted_mailboxDefaultCustomer_isChecked() {
+        signInScopedTo("org-a");
+
+        assertThat(CustomerArguments.outsideScope(Map.of("input", Map.of("defaultOrganizationId", "org-b"))))
+                .containsExactly("org-b");
+        assertThat(CustomerArguments.outsideScope(Map.of("input",
+                Map.of("defaultOrganizationId", RELAY.encode(NodeType.ORGANIZATION, "org-b"))))).containsExactly("org-b");
     }
 }

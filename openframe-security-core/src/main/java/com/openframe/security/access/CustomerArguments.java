@@ -1,5 +1,8 @@
 package com.openframe.security.access;
 
+import com.openframe.graphql.relay.NodeType;
+import com.openframe.graphql.relay.ParsedRelayId;
+import com.openframe.graphql.relay.RelayIdCodec;
 import lombok.experimental.UtilityClass;
 
 import java.util.Collection;
@@ -18,9 +21,16 @@ public class CustomerArguments {
 
     /** The argument and input field names that hold a customer's organization id or ids. */
     private static final Set<String> CUSTOMER_KEYS =
-            Set.of("organizationId", "organizationIds", "customerId", "customerIds");
+            Set.of("organizationId", "organizationIds", "customerId", "customerIds", "defaultOrganizationId");
 
-    /** Every customer id {@code arguments} name, at any depth of its input objects and lists. */
+    /** Reads a customer sent as a Relay global id. */
+    private static final RelayIdCodec RELAY_IDS = new RelayIdCodec();
+
+    /**
+     * Every customer id {@code arguments} name, at any depth of its input objects and lists, as raw organization ids:
+     * one sent as an {@code Organization} Relay global id is decoded, as the operation itself decodes it. A global id
+     * of another type is kept as sent, so it never matches a customer.
+     */
     public static Set<String> customersIn(Map<String, ?> arguments) {
         Set<String> found = new LinkedHashSet<>();
         collect(arguments, found);
@@ -54,9 +64,18 @@ public class CustomerArguments {
 
     private static void addIds(Object value, Set<String> found) {
         if (value instanceof Collection<?> ids) {
-            ids.stream().filter(id -> id != null && !id.toString().isBlank()).forEach(id -> found.add(id.toString()));
+            ids.stream().filter(id -> id != null && !id.toString().isBlank()).forEach(id -> found.add(rawId(id.toString())));
         } else if (value != null && !value.toString().isBlank()) {
-            found.add(value.toString());
+            found.add(rawId(value.toString()));
         }
+    }
+
+    /** The raw organization id of {@code id}: decoded when it is an {@code Organization} global id, else as sent. */
+    private static String rawId(String id) {
+        return RELAY_IDS.parse(id)
+                .filter(globalId -> globalId.isOfType(NodeType.ORGANIZATION))
+                .map(ParsedRelayId::getRawId)
+                .filter(raw -> !raw.isBlank())
+                .orElse(id);
     }
 }
