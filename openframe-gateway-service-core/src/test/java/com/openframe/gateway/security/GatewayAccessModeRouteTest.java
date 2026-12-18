@@ -4,6 +4,7 @@ import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
+import com.openframe.gateway.security.access.StaffRouteAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessMode;
@@ -47,8 +48,8 @@ import static org.mockito.Mockito.mock;
 
 /**
  * The gateway's path rules with each {@code openframe.access.mode}, through real token conversion: off and shadow
- * answer exactly as today; enforce answers Admin, Owner and devices as today and refuses a Technician whose token
- * still says {@code ADMIN}.
+ * answer exactly as today; enforce answers Admin, Owner and devices as today, lets a Technician whose token still
+ * says {@code ADMIN} through on the service paths (as every person) and refuses them the tools and NATS.
  */
 class GatewayAccessModeRouteTest {
 
@@ -84,7 +85,7 @@ class GatewayAccessModeRouteTest {
             "SHADOW, /clients/api/agents/heartbeat, 403, 403, 403, 200",
             "SHADOW, /ws/nats, 200, 200, 200, 200",
             "SHADOW, /chat/x, 200, 200, 200, 200",
-            "ENFORCE, /api/graphql, 200, 200, 403, 403",
+            "ENFORCE, /api/graphql, 200, 200, 200, 403",
             "ENFORCE, /tools/fleet/api/x, 200, 200, 403, 403",
             "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx, 200, 200, 403, 403",
             "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx?p=1, 200, 200, 403, 403",
@@ -93,7 +94,7 @@ class GatewayAccessModeRouteTest {
             "OFF, /ws/tools/meshcentral-server/control.ashx, 200, 200, 200, 403",
             "ENFORCE, /clients/api/agents/heartbeat, 403, 403, 403, 200",
             "ENFORCE, /ws/nats, 200, 200, 403, 200",
-            "ENFORCE, /chat/x, 200, 200, 403, 200"
+            "ENFORCE, /chat/x, 200, 200, 200, 200"
     })
     void eachModeAnswersPerPath(AccessMode mode, String path, int admin, int owner, int technician, int agent) {
         WebFilterChainProxy proxy = proxy(mode);
@@ -157,7 +158,7 @@ class GatewayAccessModeRouteTest {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(mode)));
+                new MeshCentralSessionAccess(mode), new StaffRouteAccess(mode)));
     }
 
     private static ObjectProvider<ReactiveTokenAccess> store() {

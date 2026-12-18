@@ -3,6 +3,7 @@ package com.openframe.gateway.security;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
+import com.openframe.gateway.security.access.StaffRouteAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.access.AccessModeOnCondition;
@@ -59,7 +60,8 @@ public class GatewaySecurityConfig {
 
     /** The role the console's paths need today ({@code hasRole}, so {@code ROLE_ADMIN}). */
     public static final String ADMIN = "ADMIN";
-    private static final String AGENT = "AGENT";
+    /** The role a device's paths need ({@code hasRole}, so {@code ROLE_AGENT}). */
+    public static final String AGENT = "AGENT";
 
     @Bean
     public ReactiveJwtAuthenticationConverter reactiveJwtAuthenticationConverter() {
@@ -114,6 +116,15 @@ public class GatewaySecurityConfig {
         return new MeshCentralSessionAccess(AccessMode.parse(mode));
     }
 
+    /**
+     * {@code /api/**}, {@code /chat/**} and {@code /content/**}: Admin and Owner (and devices where they go today)
+     * with the mode off or shadow; in enforce every person, since the services check each operation's permission.
+     */
+    @Bean
+    public StaffRouteAccess staffRouteAccess(@Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode) {
+        return new StaffRouteAccess(AccessMode.parse(mode));
+    }
+
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @ConditionalOnProperty(name = "openframe.gateway.security.auth-skip-paths")
@@ -138,7 +149,8 @@ public class GatewaySecurityConfig {
             ReactiveAuthenticationManagerResolver<ServerWebExchange> issuerResolver,
             AddAuthorizationHeaderFilter addAuthorizationHeaderFilter,
             WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint,
-            MeshCentralSessionAccess meshCentralSessionAccess
+            MeshCentralSessionAccess meshCentralSessionAccess,
+            StaffRouteAccess staffRouteAccess
     ) {
         return http
                 .csrf(CsrfSpec::disable)
@@ -162,14 +174,18 @@ public class GatewaySecurityConfig {
                                 CLIENTS_PREFIX + "/api/release-version",
                                 CLIENTS_PREFIX + "/oauth/token"
                         ).permitAll()
-                        .pathMatchers(API_PREFIX + "/**").hasRole(ADMIN)
+                        .pathMatchers(API_PREFIX + "/**").access(staffRouteAccess.staff())
                         .pathMatchers(TOOLS_PREFIX + "/agent/**").hasRole(AGENT)
                         .pathMatchers(WS_TOOLS_PREFIX + "/agent/**").hasRole(AGENT)
+                        // NATS stays Admin and devices in every mode: the subject filter tells a person only by the
+                        // ADMIN claim and lets a user read every dialog's chat, whatever their role
                         .pathMatchers(NATS_WS_ENDPOINT_PATH).hasAnyRole(AGENT, ADMIN)
                         .pathMatchers(NATS_API_WS_ENDPOINT_PATH).hasAnyRole(AGENT, ADMIN)
-                        .pathMatchers(CHAT_PREFIX + "/**").hasAnyRole(AGENT, ADMIN)
-                        .pathMatchers(CONTENT_PREFIX + "/**").hasAnyRole(AGENT, ADMIN)
+                        .pathMatchers(CHAT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
+                        .pathMatchers(CONTENT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
                         .pathMatchers(CLIENTS_PREFIX + "/**").hasRole(AGENT)
+                        // the tools proxy calls each tool with its own admin credential and checks no permission
+                        // behind the gateway, so it stays Admin only in every mode
                         .pathMatchers(TOOLS_PREFIX + "/**").hasRole(ADMIN)
                         .pathMatchers(WS_TOOLS_PREFIX + "/**").access(meshCentralSessionAccess)
                         .pathMatchers("/**").permitAll()

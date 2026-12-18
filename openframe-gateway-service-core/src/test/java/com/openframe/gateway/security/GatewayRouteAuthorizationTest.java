@@ -2,6 +2,7 @@ package com.openframe.gateway.security;
 
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.StaffRouteAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.cookie.CookieService;
@@ -58,7 +59,7 @@ class GatewayRouteAuthorizationTest {
         proxy = new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(
                 ServerHttpSecurity.http(), resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(AccessMode.OFF)));
+                new MeshCentralSessionAccess(AccessMode.OFF), new StaffRouteAccess(AccessMode.OFF)));
     }
 
     private int status(MockServerHttpRequest.BaseBuilder<?> request) {
