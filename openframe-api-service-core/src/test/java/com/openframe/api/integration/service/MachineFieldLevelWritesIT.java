@@ -8,6 +8,8 @@ import com.mongodb.client.MongoClients;
 import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.service.ForceClientUninstallService;
+import com.openframe.api.service.InstalledAgentService;
+import com.openframe.api.service.ToolConnectionService;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
 import com.openframe.data.document.device.DeviceStatus;
@@ -126,7 +128,8 @@ class MachineFieldLevelWritesIT {
         when(deliveryRouter.dispatch(any())).thenReturn(true);
         ForceClientUninstallService service =
                 new ForceClientUninstallService(interleavingMachines, machineWriter, deliveryRouter,
-                        mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+                        mock(DeviceService.class), mock(ToolConnectionService.class),
+                        mock(InstalledAgentService.class), mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
         ForceClientUninstallRequest request = new ForceClientUninstallRequest();
         request.setMachineIds(List.of(MACHINE_ID));
 
