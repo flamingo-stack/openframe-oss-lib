@@ -1,5 +1,15 @@
 package com.openframe.api.security;
 
+import java.util.Set;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.Authentication;
+import org.junit.jupiter.api.AfterEach;
+import com.openframe.security.authentication.AuthPrincipal;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.Access;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.Permissions;
@@ -95,5 +105,31 @@ class NodeAccessTest {
         assertThat(access.canView(user, person("STAFF"))).isFalse();
         assertThat(access.canViewAll(List.of(user), person("STAFF", Permissions.TICKETS_VIEW))).isFalse();
         assertThat(access.canView(user, person("STAFF", Permissions.USERS_AND_ROLES_VIEW))).isTrue();
+    }
+
+    @Test
+    void items_personLimitedToA_ticketOfB_refused_theirOwnTicket_allowed() {
+        when(storedItems.typeOf("t-b")).thenReturn(Optional.of(NodeType.TICKET));
+        when(storedItems.typeOf("t-a")).thenReturn(Optional.of(NodeType.TICKET));
+        when(storedItems.isVisible("t-a")).thenReturn(true);
+        Authentication limited = limitedTo("org-a");
+
+        assertThat(access.canManageItem(codec.encode(NodeType.TICKET, "t-b"), limited)).isFalse();
+        assertThat(access.canManageItem(codec.encode(NodeType.TICKET, "t-a"), limited)).isTrue();
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    /** A technician (Tickets Manage) limited to {@code organizationId}, signed in. */
+    private static Authentication limitedTo(String organizationId) {
+        AuthPrincipal principal = AuthPrincipal.builder().id("tech-a").roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationId)));
+        Authentication authentication = new AccessAuthentication(principal, null, access);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        return authentication;
     }
 }

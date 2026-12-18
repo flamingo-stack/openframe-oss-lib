@@ -4,6 +4,7 @@ import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.ParsedRelayId;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.AccessCheck;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.access.Area;
 import com.openframe.security.access.Level;
 import com.openframe.security.access.PrincipalType;
@@ -69,7 +70,8 @@ public class NodeAccess {
     /**
      * The level on the item type's area; a raw id, or a Relay id of a type no assignment hangs on, needs it on every
      * assignable area (the operation then reports the bad id). Assignments are keyed by the raw id, so a Relay id
-     * whose type is not the one its raw id is stored as (a knowledge base article labelled as a ticket) is refused.
+     * whose type is not the one its raw id is stored as (a knowledge base article labelled as a ticket) is refused,
+     * and so is an item a person limited to some customers cannot see.
      */
     private boolean holdsForItem(String itemId, Authentication authentication, Level level) {
         Optional<ParsedRelayId> parsed = relayIdCodec.parse(itemId);
@@ -79,6 +81,11 @@ public class NodeAccess {
         }
         Optional<NodeType> stored = storedItems.typeOf(parsed.get().getRawId());
         if (stored.isPresent() && stored.get() != claimed.get()) {
+            return false;
+        }
+        // assignments carry no customer: a person limited to some customers reaches only an item they can see
+        if (stored.isPresent() && CallerCustomers.restriction().isPresent()
+                && !storedItems.isVisible(parsed.get().getRawId())) {
             return false;
         }
         return NodeAreas.of(claimed.get()).map(area -> holds(authentication, area, level)).orElse(false);
