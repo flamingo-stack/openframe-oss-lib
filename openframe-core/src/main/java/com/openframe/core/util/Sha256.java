@@ -13,9 +13,13 @@ public class Sha256 {
     private static final String ALGORITHM = "SHA-256";
 
     public static String hex(String value) {
+        byte[] digest = bytes(value);
+        return HexFormat.of().formatHex(digest);
+    }
+
+    public static byte[] bytes(String value) {
         try {
-            byte[] digest = MessageDigest.getInstance(ALGORITHM).digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
+            return MessageDigest.getInstance(ALGORITHM).digest(value.getBytes(StandardCharsets.UTF_8));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(ALGORITHM + " is not available", e);
         }
