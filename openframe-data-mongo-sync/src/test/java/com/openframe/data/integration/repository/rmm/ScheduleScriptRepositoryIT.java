@@ -48,6 +48,9 @@ class ScheduleScriptRepositoryIT extends BaseMongoIntegrationTest {
     @Autowired
     private MongoTemplate mongoTemplate;
 
+    @Autowired
+    private com.openframe.data.repository.rmm.SoftwareScheduleRepository softwareScheduleRepository;
+
     @BeforeEach
     void resetCollection() {
         // Clear documents but keep indexes (dropCollection would drop them and
@@ -86,6 +89,24 @@ class ScheduleScriptRepositoryIT extends BaseMongoIntegrationTest {
 
         assertThat(scheduleRepository.findByTenantIdAndId(TENANT_A, list.getId()).orElseThrow()
                 .getDeviceCriteria().getOrganizationIds()).containsExactly("org-a");
+    }
+
+    @Test
+    @DisplayName("setDeviceListCustomers on a software schedule stamps a device list and leaves a criteria schedule alone")
+    void softwareSetDeviceListCustomers_onlyForDeviceLists() {
+        var criteriaMode = com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode.CRITERIA;
+        var list = softwareScheduleRepository.save(com.openframe.data.document.rmm.schedule.SoftwareSchedule.builder()
+                .tenantId(TENANT_A).name("list").build());
+        var criteria = softwareScheduleRepository.save(com.openframe.data.document.rmm.schedule.SoftwareSchedule.builder()
+                .tenantId(TENANT_A).name("criteria").selectionMode(criteriaMode).build());
+
+        assertThat(softwareScheduleRepository.setDeviceListCustomers(TENANT_A, list.getId(), List.of("org-a"), criteriaMode))
+                .isEqualTo(1);
+        assertThat(softwareScheduleRepository.setDeviceListCustomers(TENANT_A, criteria.getId(), List.of("org-a"), criteriaMode))
+                .isZero();
+        assertThat(softwareScheduleRepository.findById(list.getId()).orElseThrow().getDeviceCriteria().getOrganizationIds())
+                .containsExactly("org-a");
+        mongoTemplate.remove(new Query(), com.openframe.data.document.rmm.schedule.SoftwareSchedule.class);
     }
 
     @Test
