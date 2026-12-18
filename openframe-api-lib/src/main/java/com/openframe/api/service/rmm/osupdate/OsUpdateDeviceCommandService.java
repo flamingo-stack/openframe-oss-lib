@@ -79,11 +79,16 @@ public class OsUpdateDeviceCommandService {
         return true;
     }
 
-    // Restart Now only finishes the updates Windows waits on: a device that waits for no restart is refused.
+    // Restart Now only finishes the updates Windows waits on: a device that waits for no restart is refused, and so
+    // is one whose agent cannot install OS updates.
     // WARNING: rebootPending changes only with the hourly OS report: right after an install only the restart prompt
     // or an update waiting for the restart tells it.
     public void verifyRestartPending(String machineId) {
         DeviceOsState deviceOsState = findWindowsDeviceOsState(machineId);
+        if (!deviceOsState.isOsUpdateInstallable()) {
+            throw new BadRequestException("The agent of the device cannot install OS updates, update the agent: "
+                    + machineId);
+        }
         boolean restartPending = deviceOsState.getRebootPending() == OsRebootPending.YES
                 || deviceOsState.getRestartPrompt() != null
                 || hasUpdateWaitingForRestart(machineId);

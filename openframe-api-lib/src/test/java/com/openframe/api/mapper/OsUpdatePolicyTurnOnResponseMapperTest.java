@@ -110,9 +110,10 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
                 .state(OsUpdateManageabilityState.NOT_MANAGEABLE)
                 .reasons(List.of("WSUS", "GROUP_POLICY"))
                 .build();
-        DeviceOsState notManageableDevice =
-                DeviceOsState.builder().machineId("machine-1").manageability(managedByWsus).build();
-        DeviceOsState otherNotManageableDevice = DeviceOsState.builder().machineId("machine-2").build();
+        DeviceOsState notManageableDevice = DeviceOsState.builder()
+                .machineId("machine-1").manageability(managedByWsus).osUpdateInstall(true).build();
+        DeviceOsState otherNotManageableDevice =
+                DeviceOsState.builder().machineId("machine-2").osUpdateInstall(true).build();
         DeviceOsState deviceOfAnOldAgent = DeviceOsState.builder().machineId("machine-3").build();
         List<DeviceOsState> notManageableDeviceOsStates = List.of(notManageableDevice, otherNotManageableDevice);
         List<DeviceOsState> productTypeNotReportedDeviceOsStates = List.of(deviceOfAnOldAgent);
@@ -135,6 +136,31 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
 
         // verifications
         assertThat(preview).isEqualTo(expected);
+    }
+
+    @Test
+    void toPreviewResponse_deviceWhoseAgentCannotInstallOsUpdates_itsReasonsAndAgentCannotInstall() {
+        // setup
+        OsUpdateManageability managedByWsus = OsUpdateManageability.builder()
+                .state(OsUpdateManageabilityState.NOT_MANAGEABLE)
+                .reasons(List.of("WSUS"))
+                .build();
+        DeviceOsState notManageableOfAnOldAgent =
+                DeviceOsState.builder().machineId("machine-1").manageability(managedByWsus).build();
+        DeviceOsState manageableOfAnOldAgent = DeviceOsState.builder().machineId("machine-2").build();
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
+                plan(NO_TARGET, List.of(notManageableOfAnOldAgent, manageableOfAnOldAgent), List.of());
+
+        // execution
+        OsUpdatePolicyTurnOnPreviewResponse preview =
+                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan, NO_STORED_POLICY);
+
+        // verifications
+        assertThat(preview.getNotManageableDevices()).containsExactly(
+                OsUpdateNotManageableDeviceResponse.builder()
+                        .machineId("machine-1").reasons(List.of("WSUS", "AGENT_CANNOT_INSTALL")).build(),
+                OsUpdateNotManageableDeviceResponse.builder()
+                        .machineId("machine-2").reasons(List.of("AGENT_CANNOT_INSTALL")).build());
     }
 
     private static OsUpdatePolicyTurnOnPlan plan(List<OsUpdatePolicyTurnOnTarget> targets,

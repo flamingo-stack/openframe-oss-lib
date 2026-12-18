@@ -405,6 +405,7 @@ class OsUpdateSchemaContractTest {
         expected.put("manageability", "OsUpdateManageability");
         expected.put("osUpdateAuthorization", "OsUpdateAuthorization");
         expected.put("lastOsInstall", "LastOsInstall");
+        expected.put("osUpdateInstall", "Boolean");
         expected.put("endOfSupportAt", "Date");
         expected.put("supportEnded", "Boolean");
         expected.put("reportedAt", "Instant");

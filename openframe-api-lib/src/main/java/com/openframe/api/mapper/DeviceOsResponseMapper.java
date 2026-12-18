@@ -35,6 +35,7 @@ public class DeviceOsResponseMapper {
                 .manageability(deviceOsState.getManageability())
                 .osUpdateAuthorization(deviceOsState.getOsUpdateAuthorization())
                 .lastOsInstall(deviceOsState.getLastOsInstall())
+                .osUpdateInstall(deviceOsState.getOsUpdateInstall())
                 .reportedAt(deviceOsState.getReportedAt())
                 .receivedAt(deviceOsState.getReceivedAt())
                 .build();
