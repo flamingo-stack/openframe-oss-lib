@@ -14,6 +14,7 @@ class AccessChangeRow {
     static final String FIELD_ORGANIZATION_NAME = "organizationName";
     static final String FIELD_ACTION = "action";
     static final String FIELD_OCCURRED_AT = "occurredAt";
+    static final String FIELD_MACHINE_ID = "machineId";
 
     private static final String FIELD_TARGET_PERSON_NAME = "targetPersonName";
     private static final String FIELD_SYSTEM = "system";
@@ -34,7 +35,7 @@ class AccessChangeRow {
             "customersRemoved");
     static final List<String> DISMISSAL_DETAILS = List.of("otherProfileId", FIELD_OTHER_PROFILE_NAME, "reasons");
     static final List<String> JOIN_DETAILS = List.of("foldedProfileId", FIELD_FOLDED_NAME, "reasons");
-    static final List<String> DEVICE_DETAILS = List.of("machineId", FIELD_DEVICE_NAME);
+    static final List<String> DEVICE_DETAILS = List.of(FIELD_MACHINE_ID, FIELD_DEVICE_NAME);
     static final List<String> NO_DETAILS = List.of();
 
     private final JsonNode after;

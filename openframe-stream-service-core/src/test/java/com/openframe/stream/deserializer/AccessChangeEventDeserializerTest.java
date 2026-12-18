@@ -622,6 +622,19 @@ class AccessChangeEventDeserializerTest {
         assertThat(result.getMessage()).isEqualTo(line);
     }
 
+    @Test
+    void deserialize_deviceChange_machineIdCarriedForTheDeviceLog() {
+        // setup
+        ObjectNode changed = deviceChange("DEVICE_PRIMARY_USER_SET");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMachineId()).isEqualTo(MACHINE_ID);
+    }
+
     private ObjectNode deviceChange(String action) {
         return technicianChange(action)
                 .put("machineId", MACHINE_ID)
