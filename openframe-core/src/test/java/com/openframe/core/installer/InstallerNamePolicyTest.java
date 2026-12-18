@@ -310,7 +310,8 @@ class InstallerNamePolicyTest {
                 Arguments.of("F.B.I. Partners", "fbi"),
                 Arguments.of("F B I Help", "fbi"),
                 Arguments.of("I.R.S. Consulting", "irs"),
-                Arguments.of("A Plus F.B.I. Partners", "fbi"));
+                Arguments.of("A Plus F.B.I. Partners", "fbi"),
+                Arguments.of("Partners Of The F.B.I.", "fbi"));
     }
 
     private static Stream<Arguments> namesPosingAsBrands() {
