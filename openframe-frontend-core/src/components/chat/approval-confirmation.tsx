@@ -1,7 +1,6 @@
 'use client';
 
 import { useId } from 'react';
-import { cn } from '../../utils/cn';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import type { PendingToolCallData } from './types';
@@ -43,20 +42,13 @@ export interface ApprovalConfirmationFieldProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
-  className?: string;
 }
 
 /** "Type NW-LT-012 to approve", above a card's Approve: the same check as the device's own Wipe dialog. */
-export function ApprovalConfirmationField({
-  names,
-  value,
-  onChange,
-  disabled,
-  className,
-}: ApprovalConfirmationFieldProps) {
+export function ApprovalConfirmationField({ names, value, onChange, disabled }: ApprovalConfirmationFieldProps) {
   const id = useId();
   return (
-    <div className={cn('flex w-full flex-col gap-[var(--spacing-system-xxs)]', className)}>
+    <div className="flex w-full flex-col gap-[var(--spacing-system-xxs)]">
       <Label htmlFor={id}>Type {names[0]} to approve</Label>
       <Input
         id={id}
