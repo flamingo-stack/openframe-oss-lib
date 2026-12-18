@@ -784,6 +784,7 @@ class SoftwareBundleServiceTest {
                 SoftwareBundlePackage.builder().packageManager(PackageManagerType.BREW).packageName("x").build());
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
         when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any())).thenReturn(List.of(machine("m-a", "org-a")));
+        auditRunsTheSubmit();
 
         assertThatThrownBy(() -> service.submit(submitInput(brewPkg("slack")), USER))
                 .isInstanceOf(BadRequestException.class)
@@ -799,6 +800,7 @@ class SoftwareBundleServiceTest {
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID))
                 .thenReturn(Optional.of(pending(SoftwareBundleMode.NOW, null, List.of("m-b"))));
         when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any())).thenReturn(List.of());
+        auditRunsTheTurnOn();
         TurnOnSoftwareAutoUpdateInput input = new TurnOnSoftwareAutoUpdateInput();
         input.setBundleId(BUNDLE_ID);
         input.setSoftwareId("sw-1");
