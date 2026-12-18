@@ -18,14 +18,18 @@ export const FOCUSABLE_SELECTOR = [
 
 const TRAP = '[aria-modal="true"], [role="dialog"], [role="alertdialog"]';
 
-/** A popper's wrapper: the popup's rows (and any other open layer's) are not part of the page's tab order. */
+/**
+ * A popper's wrapper. A popup has a tab order of its own: from a button on the page its controls are not part of it, and
+ * from a button inside it (the colour picker's format menu) they are all there is.
+ */
 const POPUP_LAYER = '[data-radix-popper-content-wrapper]';
 
-function isTabbable(element: HTMLElement): boolean {
+/** Whether Tab stops at `element` from a button in `layer` (its popup, or null on the page). */
+function isTabbable(element: HTMLElement, layer: Element | null): boolean {
   if (element.tabIndex < 0) return false;
   if ((element as HTMLButtonElement).disabled) return false;
   if (element.closest('[inert], [aria-hidden="true"], fieldset:disabled, [hidden]')) return false;
-  if (element.closest(POPUP_LAYER)) return false;
+  if (element.closest(POPUP_LAYER) !== layer) return false;
   // `checkVisibility` sees `display: none` up the tree (a `max-md:hidden` control) and fixed elements alike; where it
   // is missing (jsdom), the checks above are what we have.
   if (typeof element.checkVisibility === 'function' && !element.checkVisibility({ visibilityProperty: true })) {
@@ -38,8 +42,9 @@ function isTabbable(element: HTMLElement): boolean {
 export function tabOutTarget(trigger: HTMLElement, backward: boolean): HTMLElement | null {
   const trap = trigger.closest<HTMLElement>(TRAP);
   const scope: ParentNode = trap ?? trigger.ownerDocument;
+  const layer = trigger.closest(POPUP_LAYER);
   const candidates = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    element => element === trigger || isTabbable(element),
+    element => element === trigger || isTabbable(element, layer),
   );
   const index = candidates.indexOf(trigger);
   if (index === -1) return null;
