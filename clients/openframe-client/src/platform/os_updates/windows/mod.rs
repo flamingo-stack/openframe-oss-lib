@@ -30,12 +30,8 @@ mod wua_session;
 pub(super) use auto_update::{give_back, take_over, taken_over};
 #[cfg(target_os = "windows")]
 pub(super) use defender::refresh_definitions;
-#[cfg(target_os = "windows")]
-pub(crate) use gate::enrolled_only_in_our_mdm;
 #[cfg(any(target_os = "windows", test))]
 pub(crate) use gate::manageability;
-#[cfg(target_os = "windows")]
-pub(crate) use machine::mdm_enrollments;
 pub use model::*;
 #[cfg(target_os = "windows")]
 pub(super) use pause::take_over_and_resume;

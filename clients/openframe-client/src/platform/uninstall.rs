@@ -9,7 +9,7 @@ use crate::services::tool_connection_service::ToolConnectionService;
 use crate::services::{
     AgentConfigurationService, DeregistrationService, InitialConfigurationService,
     InstalledToolsService, ToolCommandParamsResolver, ToolKillService, ToolUninstallService,
-    UpdateCleanupService,
+    ToolsUninstalled, UpdateCleanupService,
 };
 
 #[cfg(target_os = "macos")]
@@ -372,7 +372,9 @@ async fn force_remove_directory(path: &Path) -> Result<()> {
 }
 
 /// Uninstall all integrated tools
-pub async fn uninstall_integrated_tools(dir_manager: &DirectoryManager) -> Result<()> {
+pub async fn uninstall_integrated_tools(
+    dir_manager: &DirectoryManager,
+) -> Result<ToolsUninstalled> {
     // Initialize services needed for tool uninstallation
     let installed_tools_service = InstalledToolsService::new(dir_manager.clone())
         .context("Failed to initialize InstalledToolsService")?;
@@ -402,13 +404,24 @@ pub async fn uninstall_integrated_tools(dir_manager: &DirectoryManager) -> Resul
         tool_connection_service,
     );
 
-    // Run tool uninstallation
     tool_uninstall_service
         .uninstall_all()
         .await
-        .context("Failed to uninstall integrated tools")?;
+        .context("Failed to uninstall integrated tools")
+}
 
-    Ok(())
+#[cfg(any(target_os = "windows", all(test, target_os = "macos")))]
+fn mdm_kept_because(leave_mdm: bool, tools: &Result<ToolsUninstalled>) -> Option<&'static str> {
+    if !leave_mdm {
+        return Some("a reinstall keeps the device in MDM");
+    }
+    match tools {
+        Err(_) => Some("the tools uninstall failed, so fleetd may still be installed"),
+        Ok(tools) if tools.fleet_left_installed() => {
+            Some("fleetd could not be uninstalled and would enroll the device again")
+        }
+        Ok(_) => None,
+    }
 }
 
 /// Windows-specific uninstall implementation
@@ -417,6 +430,7 @@ pub async fn uninstall_windows(
     dir_manager: &DirectoryManager,
     install_path: &Path,
     deregistration_service: Option<DeregistrationService>,
+    leave_mdm: bool,
 ) -> Result<()> {
     info!("========================================");
     info!("OpenFrame Uninstallation");
@@ -456,13 +470,16 @@ pub async fn uninstall_windows(
     }
 
     info!("Step 2: Gracefully uninstalling integrated tools...");
-    match uninstall_integrated_tools(dir_manager).await {
-        Ok(_) => info!("Tools uninstalled successfully"),
+    let tools = uninstall_integrated_tools(dir_manager).await;
+    match &tools {
+        Ok(_) => info!("Tools uninstalled"),
         Err(e) => warn!("Tools uninstall warning: {} (continuing with cleanup)", e),
     }
 
-    // After fleetd is gone, so it cannot enroll the device again.
-    crate::platform::mdm_unenroll::leave_our_mdm(our_server.as_deref());
+    match mdm_kept_because(leave_mdm, &tools) {
+        Some(reason) => info!("The device stays in MDM: {}", reason),
+        None => crate::platform::mdm_unenroll::leave_our_mdm(our_server.as_deref()),
+    }
 
     info!("Step 3: Cleaning up directories and files...");
 

@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    ours_au, stock_server_au, Manageability, MdmEnrollment, NotManageableReason, Reading, RegValue,
-    SystemFacts, WindowsInventory, DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
+    ours_au, stock_server_au, Manageability, NotManageableReason, Reading, RegValue, SystemFacts,
+    WindowsInventory, DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
+use crate::platform::mdm_enrollment::{built_in, ours};
 
 const GENERAL_EDITIONS: [&str; 13] = [
     "Professional",
@@ -27,14 +28,6 @@ const WINDOWS_10_22H2_BUILD: u32 = 19045;
 const LTSC_BUILDS: [u32; 2] = [17763, 19044];
 const SERVER_BUILDS: [u32; 3] = [14393, 17763, 20348];
 const WINDOWS_24H2_BUILD: u32 = 26100;
-const BUILT_IN_ENROLLMENTS: [(&str, u32); 4] = [
-    ("WMI_Bridge_SCCM_Server", 12),
-    ("Local Authority", 28),
-    ("Deploy Authority", 30),
-    ("Cloud Authority", 31),
-];
-/// What OpenFrame's own Fleet enrolls a device as; so does anyone else's.
-const FLEET: &str = "Fleet";
 const ENGINE_SERVICES: [&str; 2] = ["wuauserv", "TrustedInstaller"];
 const DISABLED_START: u32 = 4;
 const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [2, 4, 5, 6];
@@ -108,7 +101,7 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
     if let Some(enrollments) = known(&management.mdm_enrollments, &mut reasons) {
         let managed = enrollments.iter().any(|enrollment| {
-            !built_in(enrollment) && !our_fleet(enrollment, management.our_server.as_deref())
+            !built_in(enrollment) && !ours(enrollment, management.our_server.as_deref())
         });
         if managed {
             reasons.insert(Mdm);
@@ -145,39 +138,6 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
             reasons: reasons.into_iter().collect(),
         }
     }
-}
-
-/// True when our own Fleet is the device's only MDM, so leaving MDM takes it out of no one else's.
-pub(crate) fn enrolled_only_in_our_mdm(
-    enrollments: &[MdmEnrollment],
-    our_server: Option<&str>,
-) -> bool {
-    enrollments
-        .iter()
-        .any(|enrollment| our_fleet(enrollment, our_server))
-        && enrollments
-            .iter()
-            .all(|enrollment| built_in(enrollment) || our_fleet(enrollment, our_server))
-}
-
-fn built_in(enrollment: &MdmEnrollment) -> bool {
-    BUILT_IN_ENROLLMENTS.iter().any(|(provider_id, kind)| {
-        enrollment.provider_id == *provider_id && enrollment.enrollment_type == Some(*kind)
-    })
-}
-
-/// Our Fleet enrolls the device when the agent is installed and leaves its updates alone; update
-/// policies from any MDM close the gate on their own.
-fn our_fleet(enrollment: &MdmEnrollment, our_server: Option<&str>) -> bool {
-    let host = |url: &str| {
-        reqwest::Url::parse(url)
-            .ok()?
-            .host_str()
-            .map(str::to_string)
-    };
-    let enrolled_at = enrollment.discovery_url.as_deref().and_then(host);
-    let ours = our_server.and_then(|server| host(&format!("https://{server}")));
-    enrollment.provider_id == FLEET && enrolled_at.is_some() && enrolled_at == ours
 }
 
 fn known<'a, T>(

@@ -11,6 +11,7 @@ pub mod file_lock;
 pub mod installation_detector;
 pub mod lock_recovery;
 pub mod machine_info_persistence;
+pub mod mdm_enrollment;
 #[cfg(target_os = "windows")]
 pub mod mdm_unenroll;
 pub mod orphan_reaper;
