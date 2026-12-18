@@ -236,10 +236,10 @@ pub fn set_directory_permissions(path: &Path) -> io::Result<()> {
 
         // These commands will fail gracefully if not run as root
         let _ = Command::new("chown")
-            .args(["-R", "root:admin", path.to_str().unwrap()])
+            .args(["root:admin", path.to_str().unwrap()])
             .status();
         let _ = Command::new("chmod")
-            .args(["-R", "755", path.to_str().unwrap()])
+            .args(["755", path.to_str().unwrap()])
             .status();
     }
 
@@ -268,15 +268,13 @@ pub fn set_directory_permissions(path: &Path) -> io::Result<()> {
 
 /// Sets admin-only permissions on a secured directory
 pub fn set_secured_directory_permissions(path: &Path) -> io::Result<()> {
+    // Windows and macOS: locked at startup by platform::secured_lock.
     #[cfg(target_os = "windows")]
     {
-        // On Windows, we rely on default permissions from the system
-        // When running as Administrator, secured directories inherit proper admin-only permissions
         info!(
             "Windows secured directory created, using default system permissions: {}",
             path.display()
         );
-        // No explicit permission setting needed
     }
 
     #[cfg(target_os = "macos")]
@@ -285,7 +283,6 @@ pub fn set_secured_directory_permissions(path: &Path) -> io::Result<()> {
             "macOS secured directory created with default permissions: {}",
             path.display()
         );
-        // No explicit permission setting - files will be readable by user processes
     }
 
     #[cfg(target_os = "linux")]
@@ -380,7 +377,7 @@ impl DirectoryManager {
     }
 
     /// Checks if this DirectoryManager is configured for development mode
-    fn is_development_mode(&self) -> bool {
+    pub(crate) fn is_development_mode(&self) -> bool {
         // Development mode is detected when user_logs_dir is set and
         // the logs_dir points to a user directory (not system directory)
         if let Some(user_logs) = &self.user_logs_dir {
@@ -688,7 +685,6 @@ impl DirectoryManager {
         #[cfg(target_os = "macos")]
         {
             // On macOS, we only check that the directory is owned by root
-            // We use default permissions to allow user processes to read files
             if let Ok(metadata) = fs::metadata(path) {
                 use std::os::unix::fs::MetadataExt;
                 metadata.uid() == 0

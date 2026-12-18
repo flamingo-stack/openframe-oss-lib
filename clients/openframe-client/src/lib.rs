@@ -998,6 +998,10 @@ impl Client {
         self.registration_processor.process().await?;
         self.auth_processor.process().await?;
 
+        if let Err(e) = platform::secured_lock::apply(&self.directory_manager).await {
+            error!("Failed to lock the secured directory: {:#}", e);
+        }
+
         // Needs the agent token, so only after authentication.
         self.log_key_service
             .clone()
