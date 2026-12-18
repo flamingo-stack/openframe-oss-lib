@@ -16,10 +16,10 @@ pub struct MdmEnrollment {
 #[cfg(target_os = "windows")]
 pub(crate) use read::{read, ENROLLMENTS};
 
-#[cfg(any(target_os = "windows", test))]
-pub(crate) use owner::{built_in, describe, ours, standing, MdmStanding};
 #[cfg(target_os = "windows")]
 pub(crate) use owner::server_host;
+#[cfg(any(target_os = "windows", test))]
+pub(crate) use owner::{built_in, describe, ours, standing, MdmStanding};
 
 #[cfg(any(target_os = "windows", test))]
 mod owner {
