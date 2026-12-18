@@ -141,6 +141,19 @@ describe('ColorPickerInput fields, a new value typed', () => {
     expect(onChange.mock.calls).toEqual([[expected]]);
   });
 
+  it('HSL: a hue typed on a grey, which has none, does not wait in the field for the next Tab', async () => {
+    await openPicker('#888888', 'HSL');
+    type('Hue', '200');
+    leave('Hue');
+    expect(field('Hue')).toHaveValue('0');
+    type('Saturation', '50');
+    leave('Saturation');
+    expect(onChange).toHaveBeenLastCalledWith('#c34b4b');
+    onChange.mockClear();
+    tabThrough(FIELDS.HSL);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it.each<[Format, string, string, string]>([
     ['HSL', 'Hue', '', '40'],
     ['RGB', 'Red', '', '240'],

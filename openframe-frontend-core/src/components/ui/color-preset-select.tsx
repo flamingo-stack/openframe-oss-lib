@@ -181,9 +181,10 @@ function ChannelInput({
     const parsed = Number.parseInt(draft, 10);
     const next = Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : value;
     // Every blur lands here, typed or not. The channels are rounded, so a hex rebuilt from an unchanged one can be a
-    // different colour: only a new number is committed.
-    if (next === value) setDraft(String(value));
-    else onCommit(next);
+    // different colour: only a new number is committed. The draft always goes back to the colour's own number, and the
+    // prop-sync brings in the new one: a grey keeps hue 0, so a hue typed on it would wait here for the next blur.
+    setDraft(String(value));
+    if (next !== value) onCommit(next);
   };
 
   return (
