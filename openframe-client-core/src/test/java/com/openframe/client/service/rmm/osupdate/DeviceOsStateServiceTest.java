@@ -4,6 +4,8 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
@@ -22,6 +24,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -368,7 +371,86 @@ class DeviceOsStateServiceTest {
         assertThat(reportedState.getRestartPrompt()).isNull();
         InOrder inOrder = inOrder(deviceOsStateRepository, osUpdateRestartPromptService);
         inOrder.verify(deviceOsStateRepository).save(reportedState);
-        inOrder.verify(osUpdateRestartPromptService).endPrompt(MACHINE_ID, restartPrompt);
+        inOrder.verify(osUpdateRestartPromptService).endPrompt(MACHINE_ID, restartPrompt, "the device restarted");
+    }
+
+    @Test
+    void saveIfNotOlder_deviceLeftOsUpdateManagement_promptEndedAfterTheStateIsSaved() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(null);
+        reportedState.setManageability(notManageable("WSUS", "GROUP_POLICY"));
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isNull();
+        InOrder inOrder = inOrder(deviceOsStateRepository, osUpdateRestartPromptService);
+        inOrder.verify(deviceOsStateRepository).save(reportedState);
+        inOrder.verify(osUpdateRestartPromptService)
+                .endPrompt(MACHINE_ID, restartPrompt, "the device left OS update management");
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
+    void saveIfNotOlder_windowsUpdateDidNotAnswer_promptKept() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(null);
+        reportedState.setManageability(notManageable("UNREADABLE"));
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isSameAs(restartPrompt);
+        verify(osUpdateRestartPromptService).holdDeadlineRestartAgainIfOver(reportedState);
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
+    void saveIfNotOlder_unreadableAmongOtherReasons_promptEnded() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(null);
+        reportedState.setManageability(notManageable("UNREADABLE", "NO_SERVICE_ACCOUNT"));
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isNull();
+        verify(osUpdateRestartPromptService)
+                .endPrompt(MACHINE_ID, restartPrompt, "the device left OS update management");
+    }
+
+    @Test
+    void saveIfNotOlder_manageableAndRestartStillPending_promptKept() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setManageability(OsUpdateManageability.builder()
+                .state(OsUpdateManageabilityState.MANAGEABLE).reasons(List.of()).build());
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isSameAs(restartPrompt);
+        verify(osUpdateRestartPromptService).holdDeadlineRestartAgainIfOver(reportedState);
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
     }
 
     @Test
@@ -432,5 +514,12 @@ class DeviceOsStateServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("tenant_machine");
+    }
+
+    private static OsUpdateManageability notManageable(String... reasons) {
+        return OsUpdateManageability.builder()
+                .state(OsUpdateManageabilityState.NOT_MANAGEABLE)
+                .reasons(List.of(reasons))
+                .build();
     }
 }

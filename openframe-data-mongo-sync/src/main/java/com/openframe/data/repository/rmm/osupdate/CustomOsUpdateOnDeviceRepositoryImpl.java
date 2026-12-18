@@ -9,12 +9,15 @@ import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -33,6 +36,8 @@ public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDev
     private static final String FIELD_ORGANIZATION_ID = "organizationId";
     private static final String FIELD_PENDING_SINCE = "pendingSince";
     private static final String FIELD_INSTALLED_AT = "installedAt";
+    private static final String FIELD_OS_PRODUCT_NAME = "osProductName";
+    private static final String OS_PRODUCT_NAMES = "osProductNames";
 
     private static final Set<String> SORTABLE_FIELDS = Set.of(FIELD_PENDING_SINCE, FIELD_INSTALLED_AT);
     private static final OsUpdateSort NEWEST_PENDING_FIRST = new OsUpdateSort(FIELD_PENDING_SINCE, false);
@@ -59,6 +64,27 @@ public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDev
             page.addAll(rowsWithoutValue);
         }
         return page;
+    }
+
+    // WARNING: every field the match and the group read is in the index tenant_platform_identifier_product: one more
+    // field read here makes the query fetch each row of the page's updates.
+    @Override
+    public List<OsUpdateProductNamesOfIdentifier> findProductNamesByIdentifier(OsPlatform platform,
+                                                                               Collection<String> identifiers,
+                                                                               Collection<String> organizationIds,
+                                                                               String tenantId) {
+        Criteria criteria = Criteria.where(FIELD_TENANT_ID).is(tenantId)
+                .and(FIELD_PLATFORM).is(platform)
+                .and(FIELD_IDENTIFIER).in(identifiers)
+                .and(FIELD_OS_PRODUCT_NAME).nin(Arrays.asList(null, ""));
+        if (!isEmpty(organizationIds)) {
+            criteria.and(FIELD_ORGANIZATION_ID).in(organizationIds);
+        }
+        Aggregation aggregation = Aggregation.newAggregation(
+                Aggregation.match(criteria),
+                Aggregation.group(FIELD_IDENTIFIER).addToSet(FIELD_OS_PRODUCT_NAME).as(OS_PRODUCT_NAMES));
+        return mongoTemplate.aggregate(aggregation, OsUpdateOnDevice.class, OsUpdateProductNamesOfIdentifier.class)
+                .getMappedResults();
     }
 
     @Override

@@ -25,7 +25,7 @@ public class RefreshTokenHandler {
     private final OAuthClientRepository clientRepository;
     private final AccessTokenGenerator accessTokenGenerator;
     private final RefreshTokenGenerator refreshTokenGenerator;
-    private final AgentAuthAudit agentAuthAudit;
+    private final AgentAudit agentAudit;
     private final MachineTokenGuard machineTokenGuard;
 
     public AgentTokenResponse handle(String refreshToken) {
@@ -35,7 +35,7 @@ public class RefreshTokenHandler {
             return refresh(jwt);
         } catch (RuntimeException e) {
             String clientId = jwt == null ? clientIdOfRefused(refreshToken, e) : jwt.getSubject();
-            agentAuthAudit.failed(clientId, REFRESH_TOKEN_GRANT_TYPE, e);
+            agentAudit.recordTokenFailure(clientId, REFRESH_TOKEN_GRANT_TYPE, e);
             throw e;
         }
     }

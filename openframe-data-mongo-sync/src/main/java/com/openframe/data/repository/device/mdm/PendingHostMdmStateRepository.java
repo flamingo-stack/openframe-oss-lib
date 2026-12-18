@@ -58,6 +58,12 @@ public class PendingHostMdmStateRepository {
         mongoTemplate.remove(query, PendingHostMdmState.class);
     }
 
+    public void removeHost(String tenantId, long fleetHostId) {
+        Query query = Query.query(Criteria.where(ID).is(PendingHostMdmState.idOf(tenantId, fleetHostId))
+                .and(TENANT_ID).is(tenantId));
+        mongoTemplate.remove(query, PendingHostMdmState.class);
+    }
+
     private void keepLatest(String tenantId, long fleetHostId, String field, String updatedAtField, Object facts,
                             Instant updatedAt) {
         String id = PendingHostMdmState.idOf(tenantId, fleetHostId);

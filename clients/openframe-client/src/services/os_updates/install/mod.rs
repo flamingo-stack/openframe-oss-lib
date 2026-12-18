@@ -275,7 +275,7 @@ impl InstallWorker {
     async fn forced_restart(&self) -> Option<Duration> {
         let forced = self.queue.forced()?;
         let request_id = &forced.request_id;
-        if forced.holds(Utc::now(), System::uptime()) {
+        if forced.holds(Utc::now(), self.clock.read(), System::uptime()) {
             let countdown = Duration::from_secs(forced.countdown_seconds);
             let mut answer = self.updater.restart_if_needed(countdown).await;
             if matches!(answer, Err(RestartError::Busy)) && self.queue.next().is_some() {

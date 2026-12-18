@@ -80,7 +80,7 @@ echo "openframe-client v1.5.107+build.9""#,
 
         let started = Instant::now();
         assert_eq!(
-            reported_version(&binary, Duration::from_secs(2)).await,
+            reported_version(&binary, Duration::from_millis(500)).await,
             None
         );
 

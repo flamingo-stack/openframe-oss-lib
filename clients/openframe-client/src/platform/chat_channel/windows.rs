@@ -1,28 +1,20 @@
-use std::ffi::OsString;
 use std::fmt;
 use std::future::Future;
-use std::os::windows::ffi::OsStringExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
 use tokio::io::AsyncWriteExt;
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
-use windows::core::PWSTR;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Security::SECURITY_ATTRIBUTES;
 use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, GetNamedPipeClientSessionId};
-use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-};
 
+use crate::platform::process_image::image_path;
 use crate::utils::windows_helpers::SecurityDescriptor;
 
 /// Owned by SYSTEM, which alone may create instances; an interactive user may only read.
 const PIPE_SDDL: &str = "O:SYG:SYD:P(A;;GA;;;SY)(A;;GR;;;IU)";
-
-/// The longest path Windows can return, in UTF-16 units.
-const MAX_IMAGE_PATH: usize = 32768;
 
 pub struct Listener {
     name: String,
@@ -88,13 +80,7 @@ impl Connection {
             // From the pipe itself, so a reused pid cannot lend another session.
             GetNamedPipeClientSessionId(pipe, &mut session).context("cannot read its session")?;
         }
-        let process = unsafe {
-            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-                .with_context(|| format!("cannot open its process {pid}"))?;
-            OwnedHandle::from_raw_handle(handle.0 as RawHandle)
-        };
-        let image =
-            image_of(&process).with_context(|| format!("cannot read the image of {pid}"))?;
+        let image = image_path(pid)?.with_context(|| format!("process {pid} is gone"))?;
         Ok(Caller {
             pid,
             image,
@@ -109,20 +95,6 @@ impl Connection {
             .await
             .context("cannot write the answer")
     }
-}
-
-fn image_of(process: &OwnedHandle) -> Result<PathBuf> {
-    let mut buffer = vec![0u16; MAX_IMAGE_PATH];
-    let mut len = buffer.len() as u32;
-    unsafe {
-        QueryFullProcessImageNameW(
-            HANDLE(process.as_raw_handle() as isize),
-            PROCESS_NAME_WIN32,
-            PWSTR(buffer.as_mut_ptr()),
-            &mut len,
-        )?;
-    }
-    Ok(OsString::from_wide(&buffer[..len as usize]).into())
 }
 
 pub struct Caller {

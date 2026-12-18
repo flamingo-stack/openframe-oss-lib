@@ -1,14 +1,9 @@
 package com.openframe.client.service;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditContext;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.core.agentkey.AgentKeyResponse;
 import com.openframe.core.agentkey.AgentLogKeyService;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -22,8 +17,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.query.Criteria;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
+import java.util.function.BiPredicate;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,29 +37,25 @@ class AgentLogKeyFetchServiceTest {
 
     @Mock private AgentLogKeyService logKeyService;
     @Mock private MachineWriter machineWriter;
-    @Mock private AuditedMethodRunner auditedMethodRunner;
-    @Mock private AuditRecorder auditRecorder;
+    @Mock private AgentAudit agentAudit;
     @InjectMocks private AgentLogKeyFetchService service;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<MachineUpdate> updateCaptor;
 
-    private Object fetched;
+    private boolean firstFetch;
 
     @Test
     void fetch_keyTheDeviceHasNotFetched_storesTheView() {
         deviceAsks();
-        when(auditedMethodRunner.isEnabled()).thenReturn(true);
         deviceHasNotFetchedTheKey();
 
         service.fetch();
 
-        assertThat(capturedCall().storeIf().test(fetched)).isTrue();
+        assertThat(firstFetch).isTrue();
     }
 
     @Test
     void fetch_keyTheDeviceHasNotFetched_marksTheDeviceWithTheKeysCreationTime() {
         deviceAsks();
-        when(auditedMethodRunner.isEnabled()).thenReturn(true);
         deviceHasNotFetchedTheKey();
 
         service.fetch();
@@ -77,22 +69,19 @@ class AgentLogKeyFetchServiceTest {
     @Test
     void fetch_keyTheDeviceAlreadyFetched_storesNoView() {
         deviceAsks();
-        when(auditedMethodRunner.isEnabled()).thenReturn(true);
         deviceAlreadyFetchedTheKey();
 
         service.fetch();
 
-        assertThat(capturedCall().storeIf().test(fetched)).isFalse();
+        assertThat(firstFetch).isFalse();
     }
 
     private void deviceAsks() {
-        AuditActor device = AuditActor.fromAgent(MACHINE_ID, List.of("AGENT"), "tenant-1");
-        when(auditRecorder.context()).thenReturn(new AuditContext(device, null, null));
         when(logKeyService.current()).thenReturn(KEY);
-        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenAnswer(invocation -> {
-            AuditedWork<?, ?> work = invocation.getArgument(1);
-            fetched = work.run();
-            return fetched;
+        when(agentAudit.viewLogKey(any(), any())).thenAnswer(call -> {
+            AgentKeyResponse key = call.<Supplier<AgentKeyResponse>>getArgument(0).get();
+            firstFetch = call.<BiPredicate<String, AgentKeyResponse>>getArgument(1).test(MACHINE_ID, key);
+            return key;
         });
     }
 
@@ -104,10 +93,5 @@ class AgentLogKeyFetchServiceTest {
     private void deviceAlreadyFetchedTheKey() {
         when(machineWriter.update(eq(MACHINE_ID), eq(FETCHED_ANOTHER_KEY), any(MachineUpdate.class)))
                 .thenReturn(Optional.empty());
-    }
-
-    private AuditCall capturedCall() {
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        return callCaptor.getValue();
     }
 }

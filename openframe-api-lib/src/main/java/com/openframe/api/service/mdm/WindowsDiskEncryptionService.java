@@ -2,6 +2,7 @@ package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static com.openframe.data.document.audit.AuditAction.DISK_ENCRYPTION_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
 
 @Slf4j
 @Service
@@ -41,6 +43,8 @@ public class WindowsDiskEncryptionService {
 
     static final String CHANGED_MEANWHILE = "The disk encryption settings changed while you were saving. Reload them and try again.";
     static final String FLEET_AHEAD = "Fleet holds newer disk encryption settings than OpenFrame saved. Contact support.";
+    private static final String ORGANIZATION_IDS_NOT_IN_CHANGES = "(#result == null ? #organizationIds : null)"
+            + " ?: (#result?.generation == 1 ? #result.organizationIds : null)";
 
     private final WindowsDiskEncryptionSettingsRepository settingsRepository;
     private final DiskEncryptionOrganizations diskEncryptionOrganizations;
@@ -56,14 +60,16 @@ public class WindowsDiskEncryptionService {
         return view(settings, organizationIds);
     }
 
-    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true, details = "organizationIds=#organizationIds")
+    @Audited(action = DISK_ENCRYPTION_UPDATE, storeIfUnchanged = true,
+            details = @AuditDetail(key = ORGANIZATION_IDS, value = ORGANIZATION_IDS_NOT_IN_CHANGES))
     public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds, @NotBlank String updatedBy) {
         refuseBlank(organizationIds);
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
         return update(settings, organizationIds, updatedBy);
     }
 
-    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true, details = "organizationIds=#organizationIds")
+    @Audited(action = DISK_ENCRYPTION_UPDATE, storeIfUnchanged = true,
+            details = @AuditDetail(key = ORGANIZATION_IDS, value = ORGANIZATION_IDS_NOT_IN_CHANGES))
     public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds, @NotBlank String updatedBy,
                                                              long expectedGeneration) {
         refuseBlank(organizationIds);

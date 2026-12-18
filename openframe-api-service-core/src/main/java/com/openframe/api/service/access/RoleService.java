@@ -242,7 +242,7 @@ public class RoleService {
         AuditCall auditCall = AuditCall.of(ROLE_UPDATE, command.id())
                 .withCompare(false)
                 .withTargetNameOf(_ -> before.name())
-                .withChangesFromResult(after -> changes(before, (RoleView) after));
+                .withChangesOf(after -> changes(before, (RoleView) after));
         RoleView updated = auditedMethodRunner.run(auditCall, () -> applyUpdate(before, command));
         roleChanged(updated.id());
         return updated;

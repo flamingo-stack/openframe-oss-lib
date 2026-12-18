@@ -76,6 +76,16 @@ fn one_healthy_sample_does_not_earn_the_window_back() {
 }
 
 #[tokio::test]
+async fn the_agent_waits_five_seconds_between_connect_attempts() {
+    let dir = tempfile::tempdir().unwrap();
+    let directories = crate::test_support::directories(&dir);
+    let config = crate::test_support::registered_agent(&directories).await;
+    let manager =
+        crate::test_support::connection_manager("wss://127.0.0.1:9".into(), &directories, &config);
+    assert_eq!(manager.reconnect_delay, Duration::from_secs(5));
+}
+
+#[tokio::test]
 async fn the_agent_offers_the_nats_server_post_quantum_key_exchange_first() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("wss://{}", listener.local_addr().unwrap());
@@ -87,7 +97,8 @@ async fn the_agent_offers_the_nats_server_post_quantum_key_exchange_first() {
         r#"{"server_host": "", "initial_key": "", "local_mode": false}"#,
     )
     .unwrap();
-    let manager = crate::test_support::connection_manager(url, &directories, &config);
+    let manager = crate::test_support::connection_manager(url, &directories, &config)
+        .with_reconnect_delay(Duration::from_millis(50));
 
     let offered = timeout(Duration::from_secs(30), async {
         manager.connect().await.unwrap();

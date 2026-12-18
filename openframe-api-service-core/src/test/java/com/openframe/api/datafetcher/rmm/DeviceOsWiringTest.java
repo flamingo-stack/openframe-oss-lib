@@ -2,6 +2,7 @@ package com.openframe.api.datafetcher.rmm;
 
 import com.openframe.api.dataloader.DeviceOsProductTypeDataLoader;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsDataLoader;
+import com.openframe.api.dataloader.OsUpdateOsProductNamesDataLoader;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
@@ -76,6 +77,7 @@ class DeviceOsWiringTest {
                     DeviceOsResponseMapper.class, DeviceOsGraphQLMapper.class,
                     OsUpdateDataFetcher.class, OsUpdateService.class, OsUpdateOnDeviceService.class, OsUpdateResponseMapper.class,
                     OsUpdateGraphQLMapper.class, OsUpdateDeviceCountsDataLoader.class,
+                    OsUpdateOsProductNamesDataLoader.class,
                     DeviceOsProductTypeDataLoader.class,
                     OsUpdatePolicyDataFetcher.class, OsUpdatePolicyService.class,
                     OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class,
@@ -103,6 +105,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateResponseMapper.class)
                 .doesNotHaveBean(OsUpdateGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
+                .doesNotHaveBean(OsUpdateOsProductNamesDataLoader.class)
                 .doesNotHaveBean(DeviceOsProductTypeDataLoader.class)
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
@@ -136,6 +139,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateResponseMapper.class)
                 .doesNotHaveBean(OsUpdateGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
+                .doesNotHaveBean(OsUpdateOsProductNamesDataLoader.class)
                 .doesNotHaveBean(DeviceOsProductTypeDataLoader.class)
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
@@ -169,6 +173,7 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdateResponseMapper.class)
                 .hasSingleBean(OsUpdateGraphQLMapper.class)
                 .hasSingleBean(OsUpdateDeviceCountsDataLoader.class)
+                .hasSingleBean(OsUpdateOsProductNamesDataLoader.class)
                 .hasSingleBean(DeviceOsProductTypeDataLoader.class)
                 .hasSingleBean(OsUpdatePolicyDataFetcher.class)
                 .hasSingleBean(OsUpdatePolicyService.class)

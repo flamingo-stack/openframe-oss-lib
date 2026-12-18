@@ -46,7 +46,7 @@ class ApiKeyControllerAuditTest {
     void createApiKey_refused_keepsTheAskedExpiryAndRoleInTheDetails() {
         audited().createApiKey(createRequest(), PRINCIPAL);
 
-        assertThat(capturedCall().detailsFromResult().apply(null))
+        assertThat(capturedCall().detailsOf().apply(null))
                 .containsOnly(entry("expiresAt", EXPIRES_AT), entry("roleId", null));
     }
 
@@ -55,14 +55,14 @@ class ApiKeyControllerAuditTest {
         audited().createApiKey(CreateApiKeyRequest.builder().name("CI pipeline").expiresAt(EXPIRES_AT)
                 .roleId("READ_ONLY").build(), PRINCIPAL);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsEntry("roleId", "READ_ONLY");
+        assertThat(capturedCall().detailsOf().apply(null)).containsEntry("roleId", "READ_ONLY");
     }
 
     @Test
     void updateApiKey_refused_keepsTheAskedValuesInTheDetails() {
         audited().updateApiKey("key-1", updateRequest(), PRINCIPAL);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsOnly(
+        assertThat(capturedCall().detailsOf().apply(null)).containsOnly(
                 entry("name", "CI pipeline"),
                 entry("description", "Deploys from main"),
                 entry("enabled", false),
@@ -77,7 +77,7 @@ class ApiKeyControllerAuditTest {
 
         audited().updateApiKey("key-1", updateRequest(), PRINCIPAL);
 
-        assertThat(capturedCall().detailsFromResult().apply(saved).values()).containsOnlyNulls();
+        assertThat(capturedCall().detailsOf().apply(saved)).isEmpty();
     }
 
     private ApiKeyController audited() {

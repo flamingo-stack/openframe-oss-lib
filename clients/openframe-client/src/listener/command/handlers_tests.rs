@@ -98,6 +98,7 @@ fn a_remote_uninstall_is_left_to_the_backend_retry_while_windows_installs_update
     let handler = ClientUninstallHandler::new(
         DeactivationService::new(&crate::test_support::directories(&dir)),
         installs.view(),
+        WindowsRestart::default(),
     );
 
     let install = installs.begin(None);
@@ -107,6 +108,26 @@ fn a_remote_uninstall_is_left_to_the_backend_retry_while_windows_installs_update
     ));
 
     drop(install);
+    assert!(matches!(handler.begin(&IgnoredAny), Begin::Accepted(())));
+}
+
+#[test]
+fn a_remote_uninstall_is_left_to_the_backend_retry_while_windows_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let restart = WindowsRestart::default();
+    let handler = ClientUninstallHandler::new(
+        DeactivationService::new(&crate::test_support::directories(&dir)),
+        WindowsInstalls::default().view(),
+        restart.clone(),
+    );
+
+    restart.expect(std::time::Duration::from_secs(60));
+    assert!(matches!(
+        handler.begin(&IgnoredAny),
+        Begin::Busy(reason) if reason == WINDOWS_RESTARTING
+    ));
+
+    restart.set(None);
     assert!(matches!(handler.begin(&IgnoredAny), Begin::Accepted(())));
 }
 
