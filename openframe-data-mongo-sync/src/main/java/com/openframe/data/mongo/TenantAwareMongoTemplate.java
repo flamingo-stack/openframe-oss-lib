@@ -189,6 +189,14 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         return currentRestriction().map(allowed -> new CustomerScopeFilter(rule.get(), allowed, currentCallerId()));
     }
 
+    /**
+     * Whether the current caller is limited to some customers, for a repository that must leave a collection without
+     * a customer (a join, a count over assignments) out of a scoped answer.
+     */
+    public boolean limitsCustomers() {
+        return currentRestriction().isPresent();
+    }
+
     /** The caller's customers; empty when the caller is not limited. */
     private Optional<Set<String>> currentRestriction() {
         CustomerScopeProvider provider = customerScopeProvider.get();
