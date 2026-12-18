@@ -4,6 +4,8 @@ use bytes::Bytes;
 use std::path::PathBuf;
 use tracing::{info, warn};
 
+#[cfg(target_os = "windows")]
+use super::old_binary_running;
 use super::{
     backup_binary, cleanup_backup, clear_aside_binary, log_update_survivors, restore_from_backup,
     ToolUpdater, ToolUpdaterDeps, UpdateContext,
@@ -73,20 +75,10 @@ impl ServiceToolUpdater {
             warn!(tool_id = %tool_agent_id, "Orphan remediation: process kill failed: {:#}", e);
         }
 
-        // Only abstain when a tool process truly survives; a non-process lock holder (e.g. AV scan) must not block the start.
-        if !clear_aside_binary(exec_path, tool_agent_id).await {
-            if self
-                .deps
-                .tool_kill_service
-                .is_installed_tool_running(tool)
-                .await
-            {
-                tracing::error!(tool_id = %tool_agent_id,
-                       "Orphan remediation: pre-update process would not die — leaving service stopped until it exits");
-                return;
-            }
-            warn!(tool_id = %tool_agent_id,
-                  "Orphan remediation: .old still locked but no tool process is running — starting the service anyway");
+        if old_binary_running(&self.deps.tool_kill_service, exec_path, tool_agent_id).await {
+            tracing::error!(tool_id = %tool_agent_id,
+                   "Orphan remediation: pre-update process would not die — leaving service stopped until it exits");
+            return;
         }
 
         binary_writer::wait_until_executable_unlocked(
@@ -212,13 +204,14 @@ impl ToolUpdater for ServiceToolUpdater {
         info!(tool_id = %tool_agent_id, "Finalizing Service tool update");
 
         if let Installation::Service { service_name, .. } = &tool.installation {
-            // A locked .old means a pre-update process is still executing, whatever SCM reports — remediate before any start.
+            // A process running from .old is the pre-update one, whatever SCM reports — remediate before any start.
             #[cfg(target_os = "windows")]
             {
                 let exec_path = self.resolve_executable_path(tool);
-                if !clear_aside_binary(&exec_path, tool_agent_id).await {
+                if old_binary_running(&self.deps.tool_kill_service, &exec_path, tool_agent_id).await
+                {
                     tracing::error!(tool_id = %tool_agent_id,
-                           "A pre-update process still holds the old {service_name} binary — remediating before start");
+                           "A pre-update process still runs from the old {service_name} binary — remediating before start");
                     self.remediate_orphaned_service(tool, service_name, &exec_path)
                         .await;
                     cleanup_backup(ctx.backup_path.as_ref(), tool_agent_id).await;
