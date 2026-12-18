@@ -60,6 +60,8 @@ import static com.openframe.data.document.audit.AuditTargetType.USER;
 @Component
 public class OssAuditTargets implements AuditTargetProvider {
 
+    private static final String INSTALL_LINK_NAME = "link";
+
     @Override
     public List<AuditTarget<?>> targets() {
         return List.of(
@@ -122,9 +124,9 @@ public class OssAuditTargets implements AuditTargetProvider {
                         .withOrganizationId(TimeEntry::getOrganizationId),
                 AuditTarget.of(API_KEY, ApiKey.class, ApiKey::getName)
                         .withMaskedFields(Set.of("hashedKey")),
-                AuditTarget.of(INSTALL_CODE, InstallCode.class, InstallCode::getPlatform)
+                AuditTarget.of(INSTALL_CODE, InstallCode.class, OssAuditTargets::installCodeName)
                         .withOrganizationId(InstallCode::getOrganizationId)
-                        .withMaskedFields(Set.of("codeHash"))
+                        .withMaskedFields(Set.of("codeHash", "linkTokenHash"))
                         .withIgnoredFields(Set.of("lastUsedAt", "enrolledCount")),
                 AuditTarget.of(INTEGRATED_TOOL, IntegratedTool.class, IntegratedTool::getName)
                         .withMaskedFields(Set.of("credentials", "debeziumConnectors")),
@@ -140,6 +142,11 @@ public class OssAuditTargets implements AuditTargetProvider {
 
     public static String ticketName(Ticket ticket) {
         return StringUtils.hasText(ticket.getTitle()) ? ticket.getTitle() : String.valueOf(ticket.getTicketNumber());
+    }
+
+    private static String installCodeName(InstallCode installCode) {
+        String platform = installCode.getPlatform();
+        return StringUtils.hasText(platform) ? platform : INSTALL_LINK_NAME;
     }
 
     private static String timeEntryName(TimeEntry entry) {
