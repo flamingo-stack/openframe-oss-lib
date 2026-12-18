@@ -20,7 +20,6 @@ pub mod banner;
 pub mod doctor;
 pub mod installation_initial_config_service;
 pub mod logging;
-pub mod monitoring;
 pub mod service;
 /// Cross-platform service manager adapters
 ///
