@@ -11,7 +11,16 @@
  * 16px→24px responsive icon, h4 label, border-b, hover surface.
  */
 
-import { Component, createContext, type ReactNode, type UIEvent, useCallback, useContext, useEffect } from 'react';
+import {
+  Component,
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  type UIEvent,
+  useCallback,
+  useContext,
+  useEffect,
+} from 'react';
 import { cn } from '../../utils/cn';
 import { CheckFillIcon } from '../icons-v2-generated/signs-and-symbols/check-fill-icon';
 import { LoadingRegion } from '../loading/loading-region';
@@ -29,6 +38,8 @@ export const CONTEXT_ROW_CLASS =
 export const CONTEXT_ICON_CLASS =
   'flex size-4 shrink-0 items-center justify-center text-ods-text-secondary md:size-6 [&_svg]:size-4 md:[&_svg]:size-6';
 export const CONTEXT_LABEL_CLASS = 'flex-1 truncate text-h4 font-medium leading-6 text-ods-text-primary';
+/** A row's second line: what it is, under its name. */
+export const CONTEXT_DESCRIPTION_CLASS = 'truncate text-h6 text-ods-text-secondary';
 /** The bar that pins a level's Back row while the list under it scrolls: its surface keeps rows from showing through. */
 export const CONTEXT_BACK_BAR_CLASS = 'sticky top-0 z-10 shrink-0 bg-ods-bg';
 export const CONTEXT_STATE_CLASS = 'bg-ods-bg px-4 py-3 text-h4 text-ods-text-secondary';
@@ -47,14 +58,27 @@ export interface ContextMenuRowProps {
   /** Lead glyph (entity-type icon). Omit for item rows (label only). */
   icon?: ReactNode;
   label: ReactNode;
-  /** Trailing slot (e.g. the selected ✓). */
+  /** A second line under the label, in the secondary colour: what the row is, not part of its name. */
+  description?: ReactNode;
+  /** Trailing slot (e.g. the selected ✓, or the command a row types). */
   trailing?: ReactNode;
+  /** Buttons of the row's own, drawn at its trailing edge in place of `trailing`. A button cannot hold buttons, so a row
+   *  with actions is a `div` taking the same click, and its actions keep their own. */
+  actions?: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   /** Selected state for `role="option"` rows (aria + caller styling). */
   selected?: boolean;
+  /** The row the keyboard is on while the focus stays in the field that owns the list (a combobox's active row): drawn
+   *  as a hovered row, and named by `aria-current`. */
+  active?: boolean;
   role?: 'menuitem' | 'option';
   title?: string;
+  /** The row's id: a field that owns the list points `aria-activedescendant` at the active one. */
+  id?: string;
+  /** What names the row's group (its section heading's id). */
+  'aria-describedby'?: string;
+  onPointerMove?: () => void;
   /** The row's item is still being read: the SAME row (an inert `div`) draws its label as a bar. In a loading scope a
    *  row with no label yet does the same. */
   loading?: boolean;
@@ -63,12 +87,18 @@ export interface ContextMenuRowProps {
 export function ContextMenuRow({
   icon,
   label,
+  description,
   trailing,
+  actions,
   onClick,
   disabled = false,
   selected,
+  active,
   role = 'menuitem',
   title,
+  id,
+  'aria-describedby': describedBy,
+  onPointerMove,
   loading: loadingProp = false,
   ...props
 }: ContextMenuRowProps) {
@@ -76,13 +106,23 @@ export function ContextMenuRow({
   // scope; only a row whose item is not here yet draws its label as a bar.
   const inScope = useLoadingScope();
   const loading = loadingProp || (inScope && (label == null || label === ''));
+  const labelLine = (
+    <span className={CONTEXT_LABEL_CLASS} title={typeof label === 'string' ? label : undefined}>
+      {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : label}
+    </span>
+  );
   const content = (
     <>
       {icon != null && <span className={CONTEXT_ICON_CLASS}>{icon}</span>}
-      <span className={CONTEXT_LABEL_CLASS} title={typeof label === 'string' ? label : undefined}>
-        {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : label}
-      </span>
-      {!loading && trailing}
+      {description != null && !loading ? (
+        <span className="flex min-w-0 flex-1 flex-col">
+          {labelLine}
+          <span className={CONTEXT_DESCRIPTION_CLASS}>{description}</span>
+        </span>
+      ) : (
+        labelLine
+      )}
+      {!loading && (actions ?? trailing)}
     </>
   );
   if (loading) {
@@ -92,19 +132,73 @@ export function ContextMenuRow({
       </div>
     );
   }
+  const shared = {
+    id,
+    role,
+    title,
+    onPointerMove,
+    'aria-describedby': describedBy,
+    'aria-current': active ? ('true' as const) : undefined,
+    'data-state': active ? 'active' : undefined,
+    ...loadingItemProps(props),
+  };
+  if (actions) {
+    return (
+      // A row is not a tab stop: the field that owns the list moves through it (`active`), and Enter takes the row.
+      <div
+        {...shared}
+        tabIndex={-1}
+        aria-disabled={disabled || undefined}
+        onClick={disabled ? undefined : onClick}
+        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+          if (disabled || event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+          event.preventDefault();
+          onClick?.();
+        }}
+        className={cn(BUTTON_KIND_CLASS.row, 'cursor-pointer')}
+      >
+        {content}
+      </div>
+    );
+  }
   return (
     <Button
       variant="row"
       type="button"
-      role={role}
       aria-selected={role === 'option' ? selected : undefined}
       disabled={disabled}
       onClick={onClick}
-      title={title}
-      {...loadingItemProps(props)}
+      {...shared}
     >
       {content}
     </Button>
+  );
+}
+
+/** The heading over a group of rows, with how many rows it holds. `id` names the group for its rows. */
+export function ContextMenuHeading({
+  id,
+  label,
+  count,
+  first = false,
+}: {
+  id: string;
+  label: ReactNode;
+  count?: number;
+  first?: boolean;
+}) {
+  return (
+    <div
+      id={id}
+      role="presentation"
+      className={cn(
+        'flex items-center justify-between px-[var(--spacing-system-m)] pb-[var(--spacing-system-xxs)] pt-[var(--spacing-system-sf)] text-ods-text-secondary text-h5',
+        !first && 'border-t border-ods-border',
+      )}
+    >
+      <span>{label}</span>
+      {count !== undefined && <span className="text-ods-text-tertiary">{count}</span>}
+    </div>
   );
 }
 

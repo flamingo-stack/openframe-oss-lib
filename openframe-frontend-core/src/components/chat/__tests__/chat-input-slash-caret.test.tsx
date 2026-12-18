@@ -15,7 +15,13 @@ import type { ChatInputRef, SlashCommandsProp } from '../types/component.types';
 const slashCommands: SlashCommandsProp = {
   fetchCommands: () =>
     Promise.resolve([
-      { id: 'devices', description: 'Device playbooks', actions: [], label: 'Devices', section: 'playbooks' },
+      {
+        id: 'devices',
+        description: 'Device playbooks',
+        actions: [],
+        label: 'Devices',
+        section: { key: 'playbooks', label: 'Playbooks' },
+      },
     ]),
 };
 

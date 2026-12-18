@@ -416,7 +416,7 @@ export interface SlashCommandSummary {
   actions: SlashCommandSummaryAction[];
   /** Icon-registry key: the empty-state chip's glyph and the menu row's. The server names one for every command. */
   iconName?: string;
-  /** The menu section the command is listed under (`SLASH_COMMAND_SECTIONS`). */
+  /** The menu section the command is listed under, as the server names it (its key and heading). */
   section?: SlashCommandSection;
   /** Empty-state chip-grid sort key. Undefined = NOT a chip (utility /
    *  thematic command — autocomplete dropdown only). Lower = earlier. */

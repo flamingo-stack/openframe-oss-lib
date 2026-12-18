@@ -10,8 +10,20 @@ import { ChatInput } from '../chat-input';
 import type { ChatInputRef, SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
 
 const COMMANDS: SlashCommandSummary[] = [
-  { id: 'devices', description: 'Device playbooks', actions: [], label: 'Devices', section: 'playbooks' },
-  { id: 'faqs', description: 'Questions people ask', actions: [], label: 'FAQs', section: 'knowledge' },
+  {
+    id: 'devices',
+    description: 'Device playbooks',
+    actions: [],
+    label: 'Devices',
+    section: { key: 'playbooks', label: 'Playbooks' },
+  },
+  {
+    id: 'faqs',
+    description: 'Questions people ask',
+    actions: [],
+    label: 'FAQs',
+    section: { key: 'knowledge', label: 'Knowledge base' },
+  },
 ];
 
 describe('ChatInput / list: Enter', () => {

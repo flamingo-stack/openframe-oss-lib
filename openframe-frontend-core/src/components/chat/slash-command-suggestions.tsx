@@ -1,11 +1,13 @@
 'use client';
 
-import { type KeyboardEvent, type MouseEvent, useEffect, useId, useRef } from 'react';
+import { type MouseEvent, useEffect, useId, useRef } from 'react';
 import type { ArrangedSlashCommand } from '../../chat-protocol/slash-command-sections';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { EscapeLayer } from '../ui/escape-layer';
+import { KeyHints } from '../ui/key-hints';
 import { MatchHighlight } from '../ui/match-highlight';
+import { ContextMenuHeading, ContextMenuRow } from './context-items-list';
 import type { SlashCommandActionId, SlashCommandSummary } from './types';
 import { resolveIcon } from './utils/icon-library';
 
@@ -13,6 +15,13 @@ import { resolveIcon } from './utils/icon-library';
 export function slashRowId(menuId: string, index: number): string {
   return `${menuId}-row-${index}`;
 }
+
+/** How the menu is moved through, said under it. */
+const SLASH_MENU_KEYS = [
+  { keys: '↑↓', does: 'move' },
+  { keys: '↵', does: 'choose' },
+  { keys: 'esc', does: 'close' },
+];
 
 interface SlashCommandSuggestionsProps {
   /** The menu's id: the editor that owns it names it in `aria-controls`. */
@@ -38,13 +47,14 @@ interface SlashCommandSuggestionsProps {
  * The `/` menu: what a person can type, as a command palette draws it (Raycast, Linear, Slack, VS Code).
  *
  * - **Best match first**: the command whose name is typed (whole, else by its start) leads under "Best match", so
- *   sections never bury what Enter takes; then sections (Playbooks, Actions, Look up, Knowledge base, General), each
- *   with its heading and count. A section with no match is not drawn.
- * - **Compact rows**: icon, title, the command to type, one line of description. The typed letters are bold.
- * - **Actions on the highlighted row only** (Recent, Search, Find), so the list scans as a list. They sit at the row's
- *   right edge, beside its two lines, so a row never changes height: a row that grew under the pointer pushed the next
- *   row under it, which then took the highlight, and the list jumped. Where the row is short of room, the command's
- *   argument hint gives way first; the title keeps up to 60% of the line.
+ *   sections never bury what Enter takes; then the sections the server names, in its order, each with its heading and
+ *   count. A section with no match is not drawn.
+ * - **The lib's menu row** (`ContextMenuRow`, the `@` picker's): icon, title, one line of description, the command to
+ *   type at its trailing edge. The typed letters are bold (`MatchHighlight`). Headings are `ContextMenuHeading` and
+ *   the footer `KeyHints`.
+ * - **Actions on the highlighted row only** (Recent, Search, Find), so the list scans as a list. They take the place of
+ *   the command at the row's trailing edge, beside its two lines, so a row never changes height: a row that grew under
+ *   the pointer pushed the next row under it, which then took the highlight, and the list jumped.
  * - **Keyboard**: the highlighted row is kept in view; a footer says how to move, choose and close.
  * - **Pointer**: only a pointer that moves takes the highlight (`pointermove`, as cmdk does), so rows that slide under a
  *   resting pointer change nothing, and a highlight the pointer took never scrolls the list.
@@ -103,102 +113,64 @@ export function SlashCommandSuggestions({
       >
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-[var(--spacing-system-xxs)]">
           {rows.map(({ command: cmd, heading }, idx) => {
-            const sectionId = `${headingId}-${headingAt[idx]}`;
             const Icon = resolveIcon(cmd.iconName);
-            const title = cmd.label ?? cmd.id;
             const isHighlighted = idx === highlightedIdx;
             const showActions = isHighlighted && !!onAction && cmd.actions.length > 0;
             return (
               <div key={cmd.id}>
                 {heading && (
-                  <div
+                  <ContextMenuHeading
                     id={`${headingId}-${idx}`}
-                    role="presentation"
-                    className={cn(
-                      'flex items-center justify-between px-[var(--spacing-system-m)] pb-[var(--spacing-system-xxs)] pt-[var(--spacing-system-sf)] text-ods-text-secondary text-h5',
-                      idx > 0 && 'mt-[var(--spacing-system-xxs)] border-t border-ods-border',
-                    )}
-                  >
-                    <span>{heading}</span>
-                    <span className="text-ods-text-tertiary">{counts[idx]}</span>
-                  </div>
+                    label={heading}
+                    count={counts[idx]}
+                    first={idx === 0}
+                  />
                 )}
-                <div
+                <ContextMenuRow
                   id={slashRowId(id, idx)}
-                  role="menuitem"
-                  aria-current={isHighlighted ? 'true' : undefined}
-                  aria-describedby={sectionId}
-                  tabIndex={-1}
+                  active={isHighlighted}
+                  aria-describedby={`${headingId}-${headingAt[idx]}`}
+                  icon={<Icon size={16} />}
+                  label={<MatchHighlight text={cmd.label ?? cmd.id} query={query} />}
+                  description={cmd.description}
+                  trailing={
+                    <span className="min-w-0 max-w-[40%] shrink truncate text-ods-text-secondary text-code">
+                      <MatchHighlight text={`/${cmd.id}`} query={`/${query}`} />
+                      {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
+                    </span>
+                  }
+                  actions={
+                    showActions ? (
+                      <span className="flex shrink-0 items-center gap-[var(--spacing-system-xs)]">
+                        {cmd.actions.map(action => (
+                          <Button
+                            key={action.id}
+                            type="button"
+                            variant="outline"
+                            size="small"
+                            onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                              e.stopPropagation();
+                              onAction(cmd, action.id);
+                            }}
+                          >
+                            {action.label}
+                          </Button>
+                        ))}
+                      </span>
+                    ) : undefined
+                  }
                   onPointerMove={() => {
                     if (isHighlighted) return;
                     pointerMovedRef.current = true;
                     onHover(idx);
                   }}
                   onClick={() => onSelect(cmd)}
-                  onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-                    // Enter/Space activate; arrow keys are owned by the parent input (which manages `highlightedIdx`).
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelect(cmd);
-                    }
-                  }}
-                  className={cn(
-                    'mx-[var(--spacing-system-xxs)] flex cursor-pointer gap-[var(--spacing-system-sf)] rounded-sm px-[var(--spacing-system-s)] py-[var(--spacing-system-xs)] outline-none transition-colors',
-                    isHighlighted ? 'bg-ods-bg-hover' : 'hover:bg-ods-bg-hover',
-                  )}
-                >
-                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center text-ods-text-secondary">
-                    <Icon size={16} />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex min-w-0 items-baseline gap-[var(--spacing-system-xsf)]">
-                      <span className="max-w-[60%] shrink-0 truncate text-ods-text-primary text-h6">
-                        <MatchHighlight text={title} query={query} />
-                      </span>
-                      <span className="ml-auto min-w-0 truncate text-ods-text-secondary text-code">
-                        <MatchHighlight text={`/${cmd.id}`} query={`/${query}`} />
-                        {cmd.argumentHint && <span className="text-ods-text-tertiary"> {cmd.argumentHint}</span>}
-                      </span>
-                    </span>
-                    <span className="truncate text-ods-text-tertiary text-h6">{cmd.description}</span>
-                  </span>
-                  {showActions && (
-                    <span className="flex shrink-0 items-center gap-[var(--spacing-system-xs)] self-center">
-                      {cmd.actions.map(action => (
-                        <Button
-                          key={action.id}
-                          type="button"
-                          variant="outline"
-                          size="small"
-                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                            e.stopPropagation();
-                            onAction(cmd, action.id);
-                          }}
-                        >
-                          {action.label}
-                        </Button>
-                      ))}
-                    </span>
-                  )}
-                </div>
+                />
               </div>
             );
           })}
         </div>
-        <div
-          aria-hidden
-          className="flex shrink-0 items-center gap-[var(--spacing-system-m)] border-t border-ods-border px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-ods-text-tertiary text-h6"
-        >
-          <span>
-            <kbd className="text-ods-text-secondary text-code">↑↓</kbd> move
-          </span>
-          <span>
-            <kbd className="text-ods-text-secondary text-code">↵</kbd> choose
-          </span>
-          <span>
-            <kbd className="text-ods-text-secondary text-code">esc</kbd> close
-          </span>
-        </div>
+        <KeyHints hints={SLASH_MENU_KEYS} />
       </div>
     </EscapeLayer>
   );

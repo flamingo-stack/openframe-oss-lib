@@ -11,13 +11,19 @@ import { SlashCommandSuggestions } from '../slash-command-suggestions';
 import type { SlashCommandSummary } from '../types';
 
 const commands: SlashCommandSummary[] = [
-  { id: 'change-set', description: 'The change set', actions: [], label: 'Change set', section: 'lookups' },
+  {
+    id: 'change-set',
+    description: 'The change set',
+    actions: [],
+    label: 'Change set',
+    section: { key: 'lookups', label: 'Look up' },
+  },
   {
     id: 'symbols',
     description: 'Find a definition',
     actions: [{ id: 'browse', label: 'Recent' }],
     label: 'Symbols',
-    section: 'lookups',
+    section: { key: 'lookups', label: 'Look up' },
   },
 ];
 
