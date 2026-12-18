@@ -3,10 +3,12 @@ use crate::services::machine_timezone_publisher::MachineTimezonePublisher;
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use async_nats::connection::State;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::time::{interval, sleep, timeout, Duration};
+use tokio::time::{interval, sleep, timeout, Duration, Instant};
 use tracing::{error, info, warn};
 
 const TIMEZONE_POLL_INTERVAL: Duration = Duration::from_secs(300);
+/// The backend keeps a time zone message an hour: one it missed is sent again within that.
+const TIMEZONE_RESEND_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const TIMEZONE_PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_WAIT_POLL: Duration = Duration::from_millis(500);
 
@@ -49,7 +51,7 @@ impl MachineTimezoneRunManager {
         }
 
         let mut interval = interval(TIMEZONE_POLL_INTERVAL);
-        let mut last_sent: Option<String> = None;
+        let mut last_sent: Option<(String, Instant)> = None;
 
         loop {
             let on_reconnect = tokio::select! {
@@ -68,7 +70,10 @@ impl MachineTimezoneRunManager {
                 continue;
             };
 
-            if !on_reconnect && last_sent.as_deref() == Some(timezone.as_str()) {
+            let fresh = last_sent.as_ref().is_some_and(|(sent, at)| {
+                *sent == timezone && at.elapsed() < TIMEZONE_RESEND_INTERVAL
+            });
+            if !on_reconnect && fresh {
                 continue;
             }
 
@@ -78,7 +83,7 @@ impl MachineTimezoneRunManager {
             )
             .await
             {
-                Ok(Ok(())) => last_sent = Some(timezone),
+                Ok(Ok(())) => last_sent = Some((timezone, Instant::now())),
                 Ok(Err(e)) => error!("Failed to send timezone: {:#}", e),
                 Err(_) => error!("Timezone report timed out - NATS may be disconnected"),
             }

@@ -94,6 +94,9 @@ pub struct ForcedRestart {
     /// The backend's limit: not made from then on.
     #[serde(default)]
     pub valid_until: Option<DateTime<Utc>>,
+    /// `None`: written by an agent older than the field; its drop is not told.
+    #[serde(default)]
+    pub machine_id: Option<String>,
 }
 
 impl ForcedRestart {

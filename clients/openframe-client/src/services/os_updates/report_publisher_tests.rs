@@ -29,7 +29,11 @@ impl Backend {
         let client = async_nats::connect(server.url()).await.unwrap();
         Some(Self {
             jetstream: async_nats::jetstream::new(client),
-            publisher: OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config),
+            publisher: OsUpdatesReportPublisher::new(
+                NatsMessagePublisher::new(manager),
+                config,
+                true,
+            ),
             _server: server,
             _dir: dir,
         })
@@ -90,10 +94,9 @@ async fn the_report_is_stored_on_the_subject_of_the_machine() {
         .unwrap();
 
     let stored = backend.stored(1).await;
-    assert_eq!(
-        stored,
-        serde_json::to_value(message(&manageable())).unwrap()
-    );
+    let mut expected = serde_json::to_value(message(&manageable())).unwrap();
+    expected["osUpdateInstall"] = true.into();
+    assert_eq!(stored, expected);
 }
 
 #[tokio::test]
@@ -167,7 +170,7 @@ async fn without_a_nats_connection_publishing_fails_at_once() {
     let directories = directories(&dir);
     let config = registered_agent(&directories).await;
     let manager = connection_manager("nats://127.0.0.1:9".into(), &directories, &config);
-    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config);
+    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config, true);
 
     assert!(publisher.publish(message(&manageable())).await.is_err());
 }

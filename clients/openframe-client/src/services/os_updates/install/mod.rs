@@ -305,6 +305,24 @@ impl InstallWorker {
             }
         } else {
             warn!(%request_id, "The forced restart waited too long or Windows started since: it is dropped");
+            let restarted = System::uptime() < forced.ordered_at_uptime;
+            if let (false, Some(machine_id)) = (restarted, &forced.machine_id) {
+                let dropped = OsUpdateRestartStatusMessage {
+                    event_id: uuid::Uuid::new_v4().to_string(),
+                    request_id: request_id.clone(),
+                    machine_id: machine_id.clone(),
+                    at: self
+                        .clock
+                        .read()
+                        .map_or_else(Utc::now, |clock| clock.now)
+                        .to_rfc3339_opts(SecondsFormat::Millis, true),
+                    state: OsUpdateRestartState::Dropped,
+                    restart_now: None,
+                };
+                if !self.results.publish_asked(&dropped).await {
+                    return Some(RETRY);
+                }
+            }
             self.ask_again();
         }
         if let Err(e) = self.queue.drop_forced(&forced) {
