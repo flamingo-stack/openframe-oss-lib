@@ -451,13 +451,14 @@ class OsUpdateRestartPromptServiceTest {
         verifyNoInteractions(osUpdatePolicyRepository, deliveryDispatcher);
     }
 
-    @Test
-    void holdDeadlineRestartAgainIfOver_deadlineRestartFailedOnTheAgent_heldAgainFromTheReport() {
+    @ParameterizedTest
+    @ValueSource(longs = {1, 14_401})
+    void holdDeadlineRestartAgainIfOver_deadlineRestartFailedOnTheAgent_heldAgainAtTheReport(long secondsAfterTheDeadline) {
         // setup
         OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
         restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
         deviceOsState.setRestartPrompt(restartPrompt);
-        Instant reportedAt = DEADLINE_AT.plus(RECONNECT_WINDOW).plusSeconds(1);
+        Instant reportedAt = DEADLINE_AT.plusSeconds(secondsAfterTheDeadline);
         deviceOsState.setReceivedAt(reportedAt);
         MachineDelivery failedRestart = MachineDelivery.builder()
                 .ackedAt(DEADLINE_AT)
@@ -467,15 +468,56 @@ class OsUpdateRestartPromptServiceTest {
                 .thenReturn(Optional.of(failedRestart));
         givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
         when(deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, MACHINE_ID)).thenReturn(true);
-        Instant newDeadlineAt = reportedAt.plusSeconds(THREE_DAYS);
 
         // execution
         service.holdDeadlineRestartAgainIfOver(deviceOsState);
 
         // verifications
-        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(newDeadlineAt);
-        verify(deliveryDispatcher).schedule(any(), heldUntilCaptor.capture());
-        assertThat(heldUntilCaptor.getValue()).isEqualTo(newDeadlineAt);
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(reportedAt);
+        assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
+        verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
+        OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
+        assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
+        assertThat(seed.getCountdownSeconds()).isEqualTo(COUNTDOWN_SECONDS);
+        assertThat(heldUntilCaptor.getValue()).isEqualTo(reportedAt);
+    }
+
+    @Test
+    void holdDeadlineRestartAgainIfOver_deadlineRestartFailedOnTheAgentAndThePolicyHasNoDeadlineAnyMore_nothingHeld() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        deviceOsState.setReceivedAt(DEADLINE_AT.plusSeconds(60));
+        MachineDelivery failedRestart = MachineDelivery.builder().failure(DeliveryFailure.AGENT_ERROR).build();
+        when(deliveryTracker.find(DeliveryType.OS_UPDATE_RESTART, DEADLINE_REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(failedRestart));
+        givenPolicy(null, null);
+
+        // execution
+        service.holdDeadlineRestartAgainIfOver(deviceOsState);
+
+        // verifications
+        assertThat(restartPrompt.getDeadlineAt()).isNull();
+        verifyNoInteractions(deliveryDispatcher);
+    }
+
+    @Test
+    void holdDeadlineRestartAgainIfOver_deadlineRestartStillWaitingWithinTheWindow_nothingHeld() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        deviceOsState.setReceivedAt(DEADLINE_AT.plusSeconds(60));
+        when(deliveryTracker.find(DeliveryType.OS_UPDATE_RESTART, DEADLINE_REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(MachineDelivery.builder().build()));
+
+        // execution
+        service.holdDeadlineRestartAgainIfOver(deviceOsState);
+
+        // verifications
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(DEADLINE_AT);
+        verifyNoInteractions(osUpdatePolicyRepository, deliveryDispatcher);
     }
 
     @Test
