@@ -210,7 +210,7 @@ public enum UnifiedEventType {
     IDENTITY_DEVICE_PRIMARY_USER_SET(Severity.INFO, "Primary user of a device set"),
     IDENTITY_DEVICE_PRIMARY_USER_CLEARED(Severity.INFO, "Primary user of a device cleared"),
     IDENTITY_DEVICE_SPARE_SET(Severity.INFO, "Device marked as spare"),
-    IDENTITY_DEVICE_SPARE_CLEARED(Severity.INFO, "Device marked as not spare"),
+    IDENTITY_DEVICE_SHARED_SET(Severity.INFO, "Device marked as shared"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");

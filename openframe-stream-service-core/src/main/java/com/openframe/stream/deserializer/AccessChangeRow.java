@@ -36,6 +36,7 @@ class AccessChangeRow {
     static final List<String> DISMISSAL_DETAILS = List.of("otherProfileId", FIELD_OTHER_PROFILE_NAME, "reasons");
     static final List<String> JOIN_DETAILS = List.of("foldedProfileId", FIELD_FOLDED_NAME, "reasons");
     static final List<String> DEVICE_DETAILS = List.of(FIELD_MACHINE_ID, FIELD_DEVICE_NAME);
+    static final List<String> DEVICE_USE_DETAILS = List.of(FIELD_MACHINE_ID, FIELD_DEVICE_NAME, "previousUse");
     static final List<String> NO_DETAILS = List.of();
 
     private final JsonNode after;
