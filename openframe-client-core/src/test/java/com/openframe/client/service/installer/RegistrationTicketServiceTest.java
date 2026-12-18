@@ -79,12 +79,43 @@ class RegistrationTicketServiceTest {
         // setup
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
         when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
+        when(installCodeRepository.existsByIdAndRevokedAtIsNull(CODE_ID)).thenReturn(true);
 
         // execution
         RegistrationCredential.Ticket usable = service.requireUsable(TICKET, refusal);
 
         // verifications
         assertThat(usable).isEqualTo(credential);
+    }
+
+    @Test
+    void requireUsable_installCodeOfTheTicketRevoked_throwsTheGivenRefusal() {
+        // setup
+        when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
+        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
+        when(installCodeRepository.existsByIdAndRevokedAtIsNull(CODE_ID)).thenReturn(false);
+
+        // execution
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
+
+        // verifications
+        assertThat(refused).hasMessage(REFUSAL);
+    }
+
+    @Test
+    void requireUsable_organizationOfTheTicketIsGone_refusedBeforeItsInstallCodeIsLookedUp() {
+        // setup
+        when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
+        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+
+        // execution
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> service.requireUsable(TICKET, refusal));
+
+        // verifications
+        assertThat(refused).hasMessage(REFUSAL);
+        verifyNoInteractions(installCodeRepository);
     }
 
     @Test

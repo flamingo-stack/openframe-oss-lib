@@ -12,4 +12,10 @@ public interface InstallCodeRepository extends MongoRepository<InstallCode, Stri
 
     @ReadPreference("primary")
     Optional<InstallCode> findByCodeHash(String codeHash);
+
+    @ReadPreference("primary")
+    Optional<InstallCode> findByLinkTokenHash(String linkTokenHash);
+
+    @ReadPreference("primary")
+    boolean existsByIdAndRevokedAtIsNull(String id);
 }
