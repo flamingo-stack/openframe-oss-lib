@@ -5,6 +5,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import com.openframe.client.service.delivery.LocalDeliverySink;
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.ProcessedCommand;
 import com.openframe.data.nats.model.ToolInstallationMessage;
@@ -178,6 +179,24 @@ class DeliveryDispatchListenerTest {
         // verifications
         verify(sink).accept(requestCaptor.capture());
         assertThat(requestCaptor.getValue().getDueAt()).isEqualTo(dueAt);
+    }
+
+    @Test
+    void onDispatch_commandWithItsOwnOfflineRule_ruleCarriedIntoTheRequest() {
+        // setup
+        when(processedCommandRepository.existsById(DISPATCH_ID)).thenReturn(false);
+        doReturn(spec).when(registry).require(DeliveryType.TOOL_INSTALLATION);
+        doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
+        DeliveryDispatchMessage message = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command,
+                null, DeliveryOfflineBehavior.SKIP, 600L);
+
+        // execution
+        listener.onDispatch(message);
+
+        // verifications
+        verify(sink).accept(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.SKIP);
+        assertThat(requestCaptor.getValue().getReconnectWindowSeconds()).isEqualTo(600L);
     }
 
     @Test

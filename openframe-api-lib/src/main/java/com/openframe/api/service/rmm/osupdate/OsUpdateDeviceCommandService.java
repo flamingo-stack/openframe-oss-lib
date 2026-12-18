@@ -23,6 +23,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +38,9 @@ import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_SCAN;
 @ConditionalOnProperty(name = {"openframe.rmm.os-update.enabled", "spring.cloud.stream.enabled"}, havingValue = "true")
 @RequiredArgsConstructor
 public class OsUpdateDeviceCommandService {
+
+    // WARNING: the agent drops a Restart Now it gets later: a restart hours after the click would surprise the user.
+    private static final Duration RESTART_NOW_VALID_FOR = Duration.ofMinutes(15);
 
     private final DeviceService deviceService;
     private final DeviceOsStateRepository deviceOsStateRepository;
@@ -67,6 +72,7 @@ public class OsUpdateDeviceCommandService {
                 .requestId(requestId)
                 .mode(OsUpdateRestartMode.FORCE)
                 .offlineBehavior(DeliveryOfflineBehavior.SKIP)
+                .validUntil(Instant.now().plus(RESTART_NOW_VALID_FOR))
                 .build();
         send(osUpdateRestartDeliverySeed);
         log.info("Sent OS update restart requestId={} machineId={}", requestId, machineId);
