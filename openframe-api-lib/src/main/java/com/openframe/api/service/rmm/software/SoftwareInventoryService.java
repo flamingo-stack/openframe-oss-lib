@@ -72,6 +72,7 @@ import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
+import com.openframe.security.access.SecurityContextExecutors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -82,6 +83,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -89,6 +92,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -1198,14 +1203,30 @@ public class SoftwareInventoryService {
     private Map<String, Vulnerability> enrichCves(Set<String> cves) {
         // ConcurrentHashMap rejects null values, and Fleet returns null for a CVE it has no record of
         // (404) — collect only the resolved ones; callers null-coalesce a missing key.
-        Map<String, Vulnerability> enrichment = new java.util.concurrent.ConcurrentHashMap<>();
-        cves.parallelStream().forEach(cve -> {
-            Vulnerability detail = fleet().getVulnerability(cve);
+        // the common pool as before, but with the caller's security context: a parallel stream drops it
+        Map<String, CompletableFuture<Vulnerability>> pending = new LinkedHashMap<>();
+        cves.forEach(cve -> pending.put(cve, CompletableFuture.supplyAsync(() -> fleet().getVulnerability(cve),
+                SecurityContextExecutors.commonPool())));
+        Map<String, Vulnerability> enrichment = new HashMap<>();
+        pending.forEach((cve, lookup) -> {
+            Vulnerability detail = joined(lookup);
             if (detail != null) {
                 enrichment.put(cve, detail);
             }
         });
         return enrichment;
+    }
+
+    /** The lookup's result, rethrowing its own failure as the parallel stream did. */
+    private static <T> T joined(CompletableFuture<T> lookup) {
+        try {
+            return lookup.join();
+        } catch (CompletionException failed) {
+            if (failed.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw failed;
+        }
     }
 
     private Map<String, FleetVulnerability> cveDetails(List<SoftwareTitleVersion> versions) {
