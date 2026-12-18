@@ -95,8 +95,10 @@ public class AuditEventQueryService {
                 : new NotFoundException("Audit event not found: " + eventId);
     }
 
+    /** One event, as not found when it belongs to a customer outside the caller's customers. */
     private Optional<AuditEventProjection> findProjection(String eventId) {
-        return auditEventRepository.findEvent(tenantIdProvider.getTenantId(), eventId, filterFactory.searchableFrom());
+        return auditEventRepository.findEvent(tenantIdProvider.getTenantId(), eventId, filterFactory.searchableFrom())
+                .filter(event -> AuditEventQueryFilterFactory.isWithinCallerCustomers(event.getOrganizationId()));
     }
 
     private static AuditCall auditCallOfView(String eventId) {
