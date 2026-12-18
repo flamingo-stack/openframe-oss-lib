@@ -171,6 +171,8 @@ export interface AutocompleteMultipleProps<T = string> extends AutocompleteBaseP
   value: T[];
   /** Callback when selection changes */
   onChange: (value: T[]) => void;
+  /** Close the options after a pick. Multi-select keeps them open by default. */
+  closeOnSelect?: boolean;
   /** Maximum number of items that can be selected */
   maxItems?: number;
   /** Render custom tag content */
@@ -486,6 +488,10 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
 
       updateInputValue('', 'reset');
       inputRef.current?.focus();
+      if (props.multiple && props.closeOnSelect) {
+        setIsOpen(false);
+        setHighlightedIndex(-1);
+      }
     } else {
       // Single mode: select and close
       (props as AutocompleteSingleProps<T>).onChange(option.value);

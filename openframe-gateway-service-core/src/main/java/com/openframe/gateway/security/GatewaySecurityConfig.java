@@ -117,6 +117,7 @@ public class GatewaySecurityConfig {
                                 CLIENTS_PREFIX + "/api/release-version",
                                 CLIENTS_PREFIX + "/oauth/token"
                         ).permitAll()
+                        .pathMatchers(HttpMethod.GET, INSTALLER_FILE_PATH, INSTALLER_FILE_INFO_PATH).permitAll()
                         .pathMatchers(API_PREFIX + "/**").hasRole(ADMIN)
                         .pathMatchers(TOOLS_PREFIX + "/agent/**").hasRole(AGENT)
                         .pathMatchers(WS_TOOLS_PREFIX + "/agent/**").hasRole(AGENT)

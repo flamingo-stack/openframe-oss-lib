@@ -417,6 +417,18 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
+    void machineOsProductType_extensionOfMachine_nullable() {
+        // setup
+
+        // execution
+        Optional<FieldDefinition> osProductType = extensionField("Machine", "osProductType");
+
+        // verifications
+        assertThat(osProductType).as("Machine.osProductType").isPresent();
+        assertThat(print(osProductType.get().getType())).isEqualTo("OsProductType");
+    }
+
+    @Test
     void restartPrompt_exactlyItsFields() {
         // setup
         Map<String, String> expected = new LinkedHashMap<>();
@@ -583,6 +595,22 @@ class OsUpdateSchemaContractTest {
         // verifications
         assertThat(arguments(createOsUpdatePolicy)).containsExactlyInAnyOrderEntriesOf(expectedCreateArguments);
         assertThat(arguments(updateOsUpdatePolicy)).containsExactlyInAnyOrderEntriesOf(expectedUpdateArguments);
+    }
+
+    @Test
+    void osUpdatePolicyDeviceMutations_takeTheIdAndTheDevicesAndReturnThePolicy() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("id", "ID!", "machineIds", "[String!]!");
+
+        // execution
+        FieldDefinition addDevices = mutationField("addDevicesToOsUpdatePolicy").orElseThrow();
+        FieldDefinition removeDevices = mutationField("removeDevicesFromOsUpdatePolicy").orElseThrow();
+
+        // verifications
+        assertThat(arguments(addDevices)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(addDevices.getType())).isEqualTo("OsUpdatePolicy!");
+        assertThat(arguments(removeDevices)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(removeDevices.getType())).isEqualTo("OsUpdatePolicy!");
     }
 
     @Test
@@ -869,6 +897,14 @@ class OsUpdateSchemaContractTest {
                 .map(ObjectTypeExtensionDefinition::getFieldDefinitions)
                 .flatMap(List::stream);
         return Stream.concat(declared, extended).filter(field -> field.getName().equals(name)).findFirst();
+    }
+
+    private static Optional<FieldDefinition> extensionField(String typeName, String name) {
+        return schema.objectTypeExtensions().getOrDefault(typeName, List.of()).stream()
+                .map(ObjectTypeExtensionDefinition::getFieldDefinitions)
+                .flatMap(List::stream)
+                .filter(field -> field.getName().equals(name))
+                .findFirst();
     }
 
     private static Optional<FieldDefinition> field(ObjectTypeDefinition type, String name) {

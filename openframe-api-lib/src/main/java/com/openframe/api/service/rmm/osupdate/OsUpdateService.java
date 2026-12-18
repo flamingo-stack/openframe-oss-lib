@@ -136,17 +136,44 @@ public class OsUpdateService {
     @Audited(action = OS_UPDATE_SKIP, targetId = "#osUpdateId")
     public OsUpdateResponse skipOsUpdate(String osUpdateId, String skippedBy) {
         OsUpdate osUpdate = getOsUpdate(osUpdateId);
-        osUpdate.setSkippedAt(Instant.now());
-        osUpdate.setSkippedBy(skippedBy);
+        List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
+        Instant skippedAt = Instant.now();
+        for (OsUpdate skippedOsUpdate : withOthers(osUpdate, otherOsUpdatesOfTheKb)) {
+            skippedOsUpdate.setSkippedAt(skippedAt);
+            skippedOsUpdate.setSkippedBy(skippedBy);
+        }
+        osUpdateRepository.saveAll(otherOsUpdatesOfTheKb);
         return saveAndRespond(osUpdate);
     }
 
     @Audited(action = OS_UPDATE_UNSKIP, targetId = "#osUpdateId")
     public OsUpdateResponse unskipOsUpdate(String osUpdateId) {
         OsUpdate osUpdate = getOsUpdate(osUpdateId);
-        osUpdate.setSkippedAt(null);
-        osUpdate.setSkippedBy(null);
+        List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
+        for (OsUpdate unskippedOsUpdate : withOthers(osUpdate, otherOsUpdatesOfTheKb)) {
+            unskippedOsUpdate.setSkippedAt(null);
+            unskippedOsUpdate.setSkippedBy(null);
+        }
+        osUpdateRepository.saveAll(otherOsUpdatesOfTheKb);
         return saveAndRespond(osUpdate);
+    }
+
+    // WARNING: Windows publishes one KB under several UpdateIDs (one per edition), each a row of its own: a skip left
+    // on one of them would let the policy install the KB through the others.
+    private List<OsUpdate> findOtherOsUpdatesOfTheKb(OsUpdate osUpdate) {
+        if (isEmpty(osUpdate.getKbArticleIds())) {
+            return List.of();
+        }
+        return osUpdateRepository.findByTenantIdAndPlatformAndKbArticleIdsIn(
+                        osUpdate.getTenantId(), osUpdate.getPlatform(), osUpdate.getKbArticleIds()).stream()
+                .filter(otherOsUpdate -> !otherOsUpdate.getId().equals(osUpdate.getId()))
+                .toList();
+    }
+
+    private static List<OsUpdate> withOthers(OsUpdate osUpdate, List<OsUpdate> otherOsUpdates) {
+        List<OsUpdate> osUpdates = new ArrayList<>(otherOsUpdates);
+        osUpdates.add(osUpdate);
+        return osUpdates;
     }
 
     private OsUpdateResponse saveAndRespond(OsUpdate osUpdate) {
