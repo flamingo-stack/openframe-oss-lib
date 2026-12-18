@@ -10,9 +10,10 @@
  */
 
 import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
-import { MESSAGE_TYPE } from '../components/chat/types/message.types';
+import { type ChatApprovalRuleScope, MESSAGE_TYPE } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
+import { appliedRulesOf } from './applied-rules';
 import {
   parseMessageMetadata,
   parseStoredParts,
@@ -60,6 +61,11 @@ export interface MingoDecoder {
 
 function str(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
+}
+
+/** A standing approval's scope, or nothing for any other value. */
+function ruleScopeOf(value: unknown): ChatApprovalRuleScope | undefined {
+  return value === 'SESSION' || value === 'ALWAYS' ? value : undefined;
 }
 
 function nonEmpty(value: unknown): string | undefined {
@@ -283,19 +289,25 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         ...(explanation ? { toolExplanation: explanation } : {}),
         ...policyReviewField(call.policyReview),
         ...(requiresApproval ? {} : { batchId: requestId }),
+        ...ruleScopeFields(call),
       };
       const title = nonEmpty(call.toolTitle);
+      const proposedArguments = isRecord(call.toolCallArguments) ? call.toolCallArguments : {};
       out.push({
         type: 'tool-input-available',
         toolCallId: id,
         toolName: str(call.toolName) ?? '',
-        input: isRecord(call.toolCallArguments) ? call.toolCallArguments : {},
+        input: proposedArguments,
         dynamic: true,
         ...(title ? { title } : {}),
         ...(Object.keys(metadata).length > 0 ? { toolMetadata: metadata } : {}),
       });
       if (requiresApproval) {
-        const descriptor: ChatApprovalDescriptor = { approvalType, batchId: requestId };
+        const descriptor: ChatApprovalDescriptor = {
+          approvalType,
+          batchId: requestId,
+          ...(Object.keys(proposedArguments).length > 0 ? { proposedArguments } : {}),
+        };
         out.push({
           type: 'tool-approval-request',
           approvalId: id,
@@ -305,6 +317,16 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         });
       }
     }
+  }
+
+  /** The standing approvals a call allows (`allowedApprovalRuleScopes`). */
+  function ruleScopeFields(call: Record<string, unknown>): Partial<ChatToolMetadata> {
+    const scopes = Array.isArray(call.allowedApprovalRuleScopes)
+      ? call.allowedApprovalRuleScopes.flatMap(scope => ruleScopeOf(scope) ?? [])
+      : [];
+    return {
+      ...(scopes.length > 0 ? { allowedApprovalRuleScopes: scopes } : {}),
+    };
   }
 
   function escalationStatus(state: unknown): 'pending' | 'approved' | 'rejected' | 'cancelled' | null {
@@ -404,6 +426,22 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         break;
       }
 
+      case MESSAGE_TYPE.APPLIED_RULES: {
+        const messageId = nonEmpty(raw.messageId);
+        if (!messageId) break;
+        const lastChunkStreamSeq = raw.lastChunkStreamSeq;
+        out.push({
+          type: 'data-applied-rules',
+          id: messageId,
+          data: {
+            messageId,
+            ...(typeof lastChunkStreamSeq === 'number' ? { lastChunkStreamSeq } : {}),
+            ...(Array.isArray(raw.appliedMingoRules) ? { rules: appliedRulesOf(raw.appliedMingoRules) } : {}),
+          },
+        });
+        break;
+      }
+
       // An ask card is only one with something to pick; its intro sentence is ordinary answer text in front of it.
       case MESSAGE_TYPE.ASK: {
         const question = typeof raw.question === 'string' ? raw.question.trim() : '';
@@ -462,11 +500,16 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         const approvalId = nonEmpty(raw.approvalRequestId);
         if (!approvalId) break;
         const approved = raw.approved === true;
+        const approvedRuleScope = approved ? ruleScopeOf(raw.ruleScope) : undefined;
+        const toolMetadata: ChatToolMetadata = {
+          ...(resolvedByName !== undefined ? { resolvedByName } : {}),
+          ...(approvedRuleScope ? { approvedRuleScope } : {}),
+        };
         out.push({
           type: 'tool-approval-response',
           approvalId,
           approved,
-          ...(resolvedByName !== undefined ? { toolMetadata: { resolvedByName } } : {}),
+          ...(Object.keys(toolMetadata).length > 0 ? { toolMetadata } : {}),
         });
         if (!approved) out.push({ type: 'tool-output-denied', toolCallId: approvalId });
         break;

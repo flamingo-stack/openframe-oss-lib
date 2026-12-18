@@ -28,6 +28,7 @@ import {
   type ChatMessageMetadata,
   type ChatRecordCardsPart,
   type ChatSuggestionsPart,
+  type ChatAppliedRulesPart,
   type ChatTicketEscalatedPart,
   type ChatTicketEventPart,
   type ChatToolMetadata,
@@ -116,7 +117,8 @@ export type UiDataPartChunk =
   | DataPartChunk<ChatContextCompactionPart>
   | DataPartChunk<ChatSuggestionsPart>
   | DataPartChunk<ChatPlaybookInputsPart>
-  | DataPartChunk<ChatPlaybookStepsPart>;
+  | DataPartChunk<ChatPlaybookStepsPart>
+  | DataPartChunk<ChatAppliedRulesPart>;
 
 export type UiChunk =
   | { type: 'start'; messageId?: string; messageMetadata?: ChatMessageMetadata }
@@ -346,6 +348,8 @@ function isDataPayload(type: string, data: Record<string, unknown>): boolean {
       return parsePlaybookInputs(data) !== null;
     case 'data-playbook-steps':
       return parsePlaybookSteps(data) !== null;
+    case 'data-applied-rules':
+      return typeof data.messageId === 'string' && (data.rules === undefined || Array.isArray(data.rules));
     case 'data-chat-progress':
       return (
         (CHAT_PROGRESS_STAGES as readonly unknown[]).includes(data.stage) &&

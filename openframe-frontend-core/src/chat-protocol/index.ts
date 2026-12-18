@@ -6,6 +6,7 @@
 
 // The chat message and its stream: the AI SDK's names, one shape on every wire and in every store.
 export * from './chat-message';
+export * from './applied-rules';
 export * from './ui-chunks';
 export * from './apply-chunk';
 export * from './ui-writer';

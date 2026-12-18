@@ -6,6 +6,8 @@ export interface ChatDialogMenuActions {
   onRename?: () => void;
   onCompact?: () => void;
   onArchive?: () => void;
+  /** The host's own items about this chat, before "Archive Chat" (which ends the list). */
+  hostItems?: readonly ActionsMenuItem[];
 }
 
 export const chatMenuIconClassName = 'h-full w-full text-ods-text-secondary';
@@ -20,6 +22,7 @@ export function chatDialogMenuItems({
   onRename,
   onCompact,
   onArchive,
+  hostItems = [],
 }: ChatDialogMenuActions): ActionsMenuItem[] {
   const items: (ActionsMenuItem | undefined)[] = [
     onRename && {
@@ -40,6 +43,7 @@ export function chatDialogMenuItems({
       icon: <PackageCheckIcon className={chatMenuIconClassName} />,
       onClick: onCompact,
     },
+    ...hostItems,
     onArchive && {
       id: 'archive',
       label: 'Archive Chat',

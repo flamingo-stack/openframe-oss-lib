@@ -160,6 +160,22 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void machineOsProductType_storedTypeOfTheReportedDevice_nullForADeviceThatNeverReported() {
+        // setup
+        saveReportedDevice(windowsState(MACHINE_ID).append("osProductType", "SERVER"));
+        saveMachine(machine(SECOND_MACHINE_ID, TENANT_ID));
+        String query = "query($machineId: String!) { device(machineId: $machineId) { machineId osProductType } }";
+
+        // execution
+        Map<String, Object> reported = data(query, Map.of("machineId", MACHINE_ID));
+        Map<String, Object> neverReported = data(query, Map.of("machineId", SECOND_MACHINE_ID));
+
+        // verifications
+        assertThat(map(reported.get("device"))).containsEntry("osProductType", "SERVER");
+        assertThat(map(neverReported.get("device"))).containsEntry("osProductType", null);
+    }
+
+    @Test
     void osUpdateFlagOn_dataFetcherServicesAndMappersRun() {
         // setup
 

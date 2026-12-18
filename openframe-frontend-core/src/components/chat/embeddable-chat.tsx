@@ -374,6 +374,11 @@ export interface EmbeddableChatProps {
    * every chat that is not archived, a new one included.
    */
   chatMenuExtraItems?: ActionsMenuItem[];
+  /**
+   * v2: the host's items about the open chat, in its own ⋯ group before "Archive Chat" (e.g. the memory it loads).
+   * Shown only while a chat is open and not archived, as the chat's own items are.
+   */
+  chatMenuItems?: ActionsMenuItem[];
 
   /**
    * Who draws the chat list. `'auto'` (default): the panel does, from its own
@@ -785,6 +790,7 @@ function EmbeddableChatInner({
   composerQuickActions: showComposerQuickActions = false,
   onWhatToAsk,
   chatMenuExtraItems,
+  chatMenuItems,
   rail = 'auto',
   threadContainer,
   threadHeaderActions,
@@ -2160,6 +2166,7 @@ function EmbeddableChatInner({
     onRename: mingoHeaderOnRename,
     onCompact: headerOnCompact,
     onArchive: headerOnArchive,
+    hostItems: chatMenuItems,
   });
 
   // The list and the header. The list stays on screen while the

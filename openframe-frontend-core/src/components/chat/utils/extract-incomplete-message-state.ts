@@ -105,6 +105,7 @@ function incompleteStateOfParts(parts: readonly ChatPart[]): IncompleteMessageSt
       // - `data-email` is a stored email's envelope, a person's message: no agent turn to continue.
       // - `data-playbook-inputs` hands the form to the person; `data-playbook-steps` is the hub's, whose turn ends with its
       //   stream (a step that waits is answered by a new message).
+      // - `data-applied-rules` arrives whole, after the text it is about.
       case 'text':
       case 'reasoning':
       case 'source-url':
@@ -119,6 +120,7 @@ function incompleteStateOfParts(parts: readonly ChatPart[]): IncompleteMessageSt
       case 'data-email':
       case 'data-playbook-inputs':
       case 'data-playbook-steps':
+      case 'data-applied-rules':
         break;
 
       default: {

@@ -271,6 +271,35 @@ class OsUpdatePolicyDataFetcherTest {
     }
 
     @Test
+    void addDevicesToOsUpdatePolicy_idAndDevices_policyTheServiceAddedThemTo() {
+        // setup
+        List<String> machineIds = List.of("machine-1");
+        OsUpdatePolicyResponse osUpdatePolicyResponse = OsUpdatePolicyResponse.builder().id("policy-1").build();
+        when(osUpdatePolicyService.addDevices("policy-1", machineIds)).thenReturn(osUpdatePolicyResponse);
+
+        // execution
+        OsUpdatePolicyResponse updated = osUpdatePolicyDataFetcher.addDevicesToOsUpdatePolicy("policy-1", machineIds);
+
+        // verifications
+        assertThat(updated).isSameAs(osUpdatePolicyResponse);
+    }
+
+    @Test
+    void removeDevicesFromOsUpdatePolicy_idAndDevices_policyTheServiceRemovedThemFrom() {
+        // setup
+        List<String> machineIds = List.of("machine-1");
+        OsUpdatePolicyResponse osUpdatePolicyResponse = OsUpdatePolicyResponse.builder().id("policy-1").build();
+        when(osUpdatePolicyService.removeDevices("policy-1", machineIds)).thenReturn(osUpdatePolicyResponse);
+
+        // execution
+        OsUpdatePolicyResponse updated =
+                osUpdatePolicyDataFetcher.removeDevicesFromOsUpdatePolicy("policy-1", machineIds);
+
+        // verifications
+        assertThat(updated).isSameAs(osUpdatePolicyResponse);
+    }
+
+    @Test
     void osUpdatePolicyTurnOnPreview_organizations_previewOfTheServiceForThem() {
         // setup
         OsUpdatePolicyTurnOnPreviewResponse previewOfTheService = new OsUpdatePolicyTurnOnPreviewResponse();
