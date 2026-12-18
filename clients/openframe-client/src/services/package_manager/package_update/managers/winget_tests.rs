@@ -197,6 +197,27 @@ fn a_console_user_who_cannot_elevate_fails_instead_of_retrying() {
     }
 }
 
+#[test]
+fn only_a_refusal_from_the_admin_context_is_retried_as_the_console_user() {
+    assert!(refused_from_admin_context(&exited(0x8A15_007D)));
+    for retcode in [0, 85, 0x8A15_0068, 0x8A15_002B] {
+        assert!(
+            !refused_from_admin_context(&exited(retcode)),
+            "0x{retcode:08X}"
+        );
+    }
+}
+
+#[test]
+fn a_timed_out_upgrade_is_not_run_again() {
+    let result = ExecResult {
+        timed_out: true,
+        ..exited(0x8A15_007D)
+    };
+
+    assert!(!refused_from_admin_context(&result));
+}
+
 #[tokio::test]
 async fn the_probe_output_keeps_non_ascii_text() {
     let emit = PROBE_SCRIPT.trim_end().lines().last().unwrap();
