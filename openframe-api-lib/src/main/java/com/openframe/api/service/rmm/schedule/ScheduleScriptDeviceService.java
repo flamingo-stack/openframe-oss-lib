@@ -111,6 +111,7 @@ public class ScheduleScriptDeviceService {
             armDeviceOnline(tenantId, schedule, toAdd);
         }
 
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Set {} device(s) on script schedule id={} tenantId={} (+{} -{})",
                 requested.size(), scheduleId, tenantId, toAdd.size(), toRemove.size());
         return new ScheduleDeviceChange(List.copyOf(toAdd), List.copyOf(toRemove), switchedFromCriteria);
@@ -154,6 +155,7 @@ public class ScheduleScriptDeviceService {
             assignedRepository.saveAll(rows);
             armDeviceOnline(tenantId, schedule, rows.stream().map(ScheduleScriptMachineAssigned::getMachineId).collect(toSet()));
         }
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Added {} device(s) to script schedule id={} tenantId={}", rows.size(), scheduleId, tenantId);
         List<String> added = rows.stream().map(ScheduleScriptMachineAssigned::getMachineId).toList();
         return new ScheduleDeviceChange(added, List.of(), switchedFromCriteria);
@@ -178,6 +180,29 @@ public class ScheduleScriptDeviceService {
         }
     }
 
+    /**
+     * A device-list schedule belongs to the customers of its devices: without them it reads as "every device" and a
+     * person limited to some customers would not see a schedule made by an Admin for one of their customers
+     * (review: SPECIFIC schedules without organizationIds). With no device left the stored customers stay, so the
+     * schedule stays visible to whoever could see it.
+     */
+    private void stampDeviceCustomers(String tenantId, String scheduleId) {
+        Set<String> machineIds = assignedRepository.findByTenantIdAndScriptScheduleId(tenantId, scheduleId).stream()
+                .map(ScheduleScriptMachineAssigned::getMachineId)
+                .filter(java.util.Objects::nonNull)
+                .collect(toSet());
+        List<String> customers = machineIds.isEmpty() ? List.of()
+                : machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds).stream()
+                        .map(Machine::getOrganizationId)
+                        .filter(java.util.Objects::nonNull)
+                        .distinct()
+                        .sorted()
+                        .toList();
+        if (!customers.isEmpty()) {
+            scheduleRepository.setDeviceListCustomers(tenantId, scheduleId, customers, ScheduleDeviceSelectionMode.CRITERIA);
+        }
+    }
+
     public void requireSpecificSelection(String scheduleId) {
         requireSpecificSelection(tenantIdProvider.getTenantId(), scheduleId);
     }
@@ -195,6 +220,7 @@ public class ScheduleScriptDeviceService {
         assignedRepository.deleteByTenantIdAndScriptScheduleIdAndMachineIdIn(tenantId, scheduleId, ids);
         disarmDeviceOnline(tenantId, scheduleId, ids);
         deliveryRefresher.cancelForMachines(scheduleId, ids, DEVICE_REMOVED);
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Removed {} device(s) from script schedule id={} tenantId={}", removed.size(), scheduleId, tenantId);
         return removed;
     }

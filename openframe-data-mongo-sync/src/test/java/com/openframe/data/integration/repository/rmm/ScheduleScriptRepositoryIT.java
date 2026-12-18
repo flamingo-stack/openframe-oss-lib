@@ -73,6 +73,22 @@ class ScheduleScriptRepositoryIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    @DisplayName("setDeviceListCustomers stamps a device-list schedule and leaves a criteria schedule alone")
+    void setDeviceListCustomers_onlyForDeviceLists() {
+        ScheduleScript list = saveActive(TENANT_A, "list");
+        ScheduleScript criteria = saveActive(TENANT_A, "criteria");
+        criteria.setSelectionMode(com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode.CRITERIA);
+        scheduleRepository.save(criteria);
+        var criteriaMode = com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode.CRITERIA;
+
+        assertThat(scheduleRepository.setDeviceListCustomers(TENANT_A, list.getId(), List.of("org-a"), criteriaMode)).isEqualTo(1);
+        assertThat(scheduleRepository.setDeviceListCustomers(TENANT_A, criteria.getId(), List.of("org-a"), criteriaMode)).isZero();
+
+        assertThat(scheduleRepository.findByTenantIdAndId(TENANT_A, list.getId()).orElseThrow()
+                .getDeviceCriteria().getOrganizationIds()).containsExactly("org-a");
+    }
+
+    @Test
     @DisplayName("findByTenantIdAndId isolates by tenant")
     void findByTenantIdAndId_isolatesByTenant() {
         ScheduleScript a = saveActive(TENANT_A, "A");
