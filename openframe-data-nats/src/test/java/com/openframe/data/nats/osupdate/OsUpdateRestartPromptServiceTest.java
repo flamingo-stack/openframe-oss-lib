@@ -381,7 +381,7 @@ class OsUpdateRestartPromptServiceTest {
         restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
 
         // execution
-        service.endPrompt(MACHINE_ID, restartPrompt);
+        service.endPrompt(MACHINE_ID, restartPrompt, "the device restarted");
 
         // verifications
         verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, REQUEST_ID, MACHINE_ID, "the device restarted");
@@ -395,7 +395,7 @@ class OsUpdateRestartPromptServiceTest {
         OsUpdateRestartPrompt restartPrompt = storedPrompt(null);
 
         // execution
-        service.endPrompt(MACHINE_ID, restartPrompt);
+        service.endPrompt(MACHINE_ID, restartPrompt, "the device restarted");
 
         // verifications
         verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, REQUEST_ID, MACHINE_ID, "the device restarted");

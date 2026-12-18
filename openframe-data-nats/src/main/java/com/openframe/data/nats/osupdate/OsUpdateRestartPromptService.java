@@ -63,17 +63,17 @@ public class OsUpdateRestartPromptService {
                 () -> log.warn("OS update restart status of a device with no OS report machineId={}", machineId));
     }
 
-    // The prompt is over: Windows needs no restart any more. A prompt or a restart still held is withdrawn.
-    public void endPrompt(String machineId, OsUpdateRestartPrompt restartPrompt) {
+    // The prompt is over: Windows needs no restart any more, or the device left OS update management. A prompt or a
+    // restart still held is withdrawn.
+    public void endPrompt(String machineId, OsUpdateRestartPrompt restartPrompt, String reason) {
         String requestId = restartPrompt.getRequestId();
         String deadlineRequestId = restartPrompt.getDeadlineRequestId();
-        deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, requestId, machineId, "the device restarted");
+        deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, requestId, machineId, reason);
         if (deadlineRequestId != null) {
-            deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, machineId,
-                    "the device restarted");
+            deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, machineId, reason);
         }
-        log.info("OS update restart prompt ended requestId={} machineId={} postponeCount={}",
-                requestId, machineId, restartPrompt.getPostponeCount());
+        log.info("OS update restart prompt ended requestId={} machineId={} postponeCount={} reason={}",
+                requestId, machineId, restartPrompt.getPostponeCount(), reason);
     }
 
     // The restart held for the deadline never reached the agent: the device was offline the whole reconnect window
