@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use windows::core::PWSTR;
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, HANDLE};
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -14,12 +14,16 @@ use windows::Win32::System::Threading::{
 const MAX_IMAGE_PATH: usize = 32768;
 
 /// The file `pid` runs from, under its current name: a binary renamed while it runs reports the new one.
-pub(crate) fn image_path(pid: u32) -> Result<PathBuf> {
+/// `None` when no process has that pid any more.
+pub(crate) fn image_path(pid: u32) -> Result<Option<PathBuf>> {
     let mut buffer = vec![0u16; MAX_IMAGE_PATH];
     let mut len = buffer.len() as u32;
     unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-            .with_context(|| format!("cannot open its process {pid}"))?;
+        let process = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(process) => process,
+            Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => return Ok(None),
+            Err(e) => return Err(e).with_context(|| format!("cannot open its process {pid}")),
+        };
         let process = OwnedHandle::from_raw_handle(process.0 as RawHandle);
         QueryFullProcessImageNameW(
             HANDLE(process.as_raw_handle() as isize),
@@ -29,5 +33,9 @@ pub(crate) fn image_path(pid: u32) -> Result<PathBuf> {
         )
         .with_context(|| format!("cannot read the image of {pid}"))?;
     }
-    Ok(OsString::from_wide(&buffer[..len as usize]).into())
+    Ok(Some(OsString::from_wide(&buffer[..len as usize]).into()))
 }
+
+#[cfg(test)]
+#[path = "process_image_tests.rs"]
+mod tests;

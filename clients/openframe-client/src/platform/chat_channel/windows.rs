@@ -80,7 +80,7 @@ impl Connection {
             // From the pipe itself, so a reused pid cannot lend another session.
             GetNamedPipeClientSessionId(pipe, &mut session).context("cannot read its session")?;
         }
-        let image = image_path(pid)?;
+        let image = image_path(pid)?.with_context(|| format!("process {pid} is gone"))?;
         Ok(Caller {
             pid,
             image,

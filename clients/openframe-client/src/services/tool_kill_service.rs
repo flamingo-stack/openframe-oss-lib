@@ -112,7 +112,7 @@ impl ToolKillService {
             .unwrap_or(false)
     }
 
-    /// Whether a process still runs from the `.old` copy an update left of `executable`; one whose image can't be read counts as running.
+    /// Whether a process still runs from the `.old` copy an update left of `executable`; one that is gone does not, one whose image can't be read does.
     #[cfg(windows)]
     pub async fn is_aside_running(&self, executable: &Path) -> bool {
         let target = executable.to_path_buf();
@@ -120,7 +120,8 @@ impl ToolKillService {
             let aside = normalize(&aside_path(&target));
             Self::collect_matching_processes(&[target]).into_iter().any(
                 |(pid, _)| match image_path(pid.as_u32()) {
-                    Ok(image) => normalize(&image).file_name() == aside.file_name(),
+                    Ok(Some(image)) => normalize(&image).file_name() == aside.file_name(),
+                    Ok(None) => false,
                     Err(e) => {
                         warn!("Cannot tell which binary {} runs from: {:#}", pid, e);
                         true

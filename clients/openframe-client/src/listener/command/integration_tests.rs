@@ -1684,6 +1684,170 @@ async fn an_update_whose_old_binary_is_only_held_open_is_done_and_records_the_ne
     assert_eq!(recorded.version, "0.4.18");
 }
 
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn a_service_update_whose_old_binary_is_only_held_open_goes_on_to_start_the_service() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const TOOL: &str = "it-locked-service";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(InstalledTool {
+            installation: Installation::Service {
+                service_name: "it-no-such-service".into(),
+                executable_path: None,
+            },
+            ..installed_tool(TOOL, "1.0.0", ToolRecordState::Installed, Vec::new())
+        })
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    let aside = crate::platform::binary_writer::aside_path(&binary);
+    std::fs::write(&aside, b"agent").unwrap();
+    let _held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&aside)
+        .unwrap();
+    let new_agent = agent_bytes();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &new_agent)]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let _reports = agent.installed_agents().await;
+    agent.launch_tool_updates().await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "SERVICE",
+                "serviceName": "it-no-such-service",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("Failed to start service: it-no-such-service"),
+        "{failed:?}"
+    );
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
+}
+
+/// Keeps a process running from `path`, starting it again whenever it exits, until dropped.
+#[cfg(target_os = "windows")]
+struct Respawning {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(target_os = "windows")]
+impl Respawning {
+    fn from(path: &std::path::Path) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (path, stopped) = (path.to_path_buf(), stop.clone());
+        let thread = std::thread::spawn(move || {
+            while !stopped.load(Ordering::SeqCst) {
+                let mut child = std::process::Command::new(&path)
+                    .args(["-n", "60", "127.0.0.1"])
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap();
+                while child.try_wait().unwrap().is_none() {
+                    if stopped.load(Ordering::SeqCst) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for Respawning {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn an_update_whose_old_binary_still_runs_fails_and_keeps_the_old_version() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const TOOL: &str = "it-old-still-running";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    let aside = crate::platform::binary_writer::aside_path(&binary);
+    std::fs::copy(r"C:\Windows\System32\PING.EXE", &aside).unwrap();
+    let _undeletable = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&aside)
+        .unwrap();
+    let _old = Respawning::from(&aside);
+    let new_agent = agent_bytes();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &new_agent)]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let _reports = agent.installed_agents().await;
+    agent.launch_tool_updates().await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "STANDARD",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("A pre-update process still runs from the old copy"),
+        "{failed:?}"
+    );
+    assert_eq!(std::fs::read(&binary).unwrap(), new_agent);
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 async fn an_install_of_a_present_tool_rewrites_its_command_asset(asset_left_empty: bool) {
     const TOOL: &str = "it-asset-tool";
