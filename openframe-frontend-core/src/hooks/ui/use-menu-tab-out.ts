@@ -30,7 +30,12 @@ export function useMenuTabOut({ open, setOpen, triggerRef }: MenuTabOutOptions) 
     openNow.current = open;
   }, [open]);
 
-  const moveFocus = ({ target }: TabbedOut) => (target?.isConnected ? target : triggerRef.current)?.focus();
+  const moveFocus = ({ target }: TabbedOut) => {
+    const next = target?.isConnected ? target : triggerRef.current;
+    next?.focus();
+    // The browser's own Tab selects a field's text, so typing replaces it; `focus()` alone leaves the caret before it.
+    if (next instanceof HTMLInputElement) next.select();
+  };
 
   /** For the content's `onKeyDown`: whether the key was a Tab, and so is done with. */
   const leaveOnTab = (event: KeyboardEvent<HTMLElement>): boolean => {
