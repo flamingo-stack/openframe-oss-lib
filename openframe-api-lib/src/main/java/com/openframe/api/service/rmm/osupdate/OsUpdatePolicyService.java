@@ -21,6 +21,7 @@ import com.openframe.audit.Audited;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -64,6 +65,7 @@ public class OsUpdatePolicyService {
     private final OsUpdatePolicyTurnOnPlanner osUpdatePolicyTurnOnPlanner;
     private final OsUpdatePolicyTurnOnResponseMapper osUpdatePolicyTurnOnResponseMapper;
     private final OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
+    private final OsUpdateSettingsService osUpdateSettingsService;
 
     public List<OsUpdatePolicyResponse> listPolicies() {
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
@@ -262,7 +264,8 @@ public class OsUpdatePolicyService {
     private OsUpdatePolicyTurnOnPlan planTurnOnForAll(List<String> organizationIds) {
         List<DeviceOsState> askedDeviceOsStates = findWindowsDeviceOsStates(organizationIds);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
-        return osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies);
+        OsUpdateIncidentSettings incidentDefaults = osUpdateSettingsService.findIncidentDefaults();
+        return osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies, incidentDefaults);
     }
 
     // A policy without an id is new: made with the defaults, it is saved before the added devices get its id.

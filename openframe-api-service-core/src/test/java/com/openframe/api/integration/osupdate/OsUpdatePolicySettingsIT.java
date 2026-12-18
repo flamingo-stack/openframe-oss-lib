@@ -47,6 +47,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     private static final String POLICIES = "os_update_policies";
     private static final String MACHINES = "machines";
     private static final String OS_STATES = "device_os_states";
+    private static final String SETTINGS = "os_update_settings";
     private static final String OWN_MACHINES = "os-policy-it-";
     private static final String FIRST_MACHINE_ID = OWN_MACHINES + "windows-1";
     private static final String SECOND_MACHINE_ID = OWN_MACHINES + "windows-2";
@@ -98,6 +99,18 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
               }
             }
             """;
+    private static final String SAVE_SETTINGS = """
+            mutation($input: OsUpdateSettingsInput!) {
+              updateOsUpdateSettings(input: $input) {
+                addNewDevicesAutomatically incidentDefaults { createIncident severity createTicket }
+              }
+            }
+            """;
+    private static final String TURN_ON_FOR_ALL = """
+            mutation {
+              turnOnOsUpdatePolicies { %s }
+            }
+            """.formatted(POLICY_FIELDS);
     private static final String LIST = """
             query {
               osUpdatePolicies { %s }
@@ -121,6 +134,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     void storeTheMachinesAndRemoveThePolicies() {
         mapAllAssignableDevicesAsTheRealMapperDoes();
         mongoTemplate.getCollection(POLICIES).deleteMany(new Document());
+        mongoTemplate.getCollection(SETTINGS).deleteMany(new Document());
         mongoTemplate.getCollection(MACHINES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
         mongoTemplate.getCollection(OS_STATES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
         saveMachine(FIRST_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
@@ -491,6 +505,49 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         assertThat(policy(updated, "updateOsUpdatePolicy"))
                 .containsEntry("machineIds", List.of(SECOND_MACHINE_ID, THIRD_MACHINE_ID))
                 .containsEntry("deviceCount", 2);
+    }
+
+    @Test
+    void incidentDefaultsSaved_turnOnForAllMakesTheNewPolicyWithThem() {
+        // setup
+        mongoTemplate.getCollection(OS_STATES).updateOne(Filters.eq("machineId", FIRST_MACHINE_ID),
+                new Document("$set", new Document("osProductType", "WORKSTATION")));
+        Map<String, Object> incidentDefaults = Map.of("createIncident", true, "severity", "HIGH");
+        Map<String, Object> settingsInput =
+                Map.of("addNewDevicesAutomatically", true, "incidentDefaults", incidentDefaults);
+        ExecutionResult saved = queryExecutor.execute(SAVE_SETTINGS, Map.of("input", settingsInput));
+        Map<String, Object> expectedIncidentSettings =
+                Map.of("createIncident", true, "severity", "HIGH", "createTicket", false);
+
+        // execution
+        ExecutionResult turnedOn = queryExecutor.execute(TURN_ON_FOR_ALL);
+
+        // verifications
+        assertThat(saved.getErrors()).isEmpty();
+        assertThat(policy(saved, "updateOsUpdateSettings"))
+                .containsEntry("incidentDefaults", expectedIncidentSettings);
+        assertThat(turnedOn.getErrors()).isEmpty();
+        assertThat(turnedOn.<Map<String, List<Map<String, Object>>>>getData().get("turnOnOsUpdatePolicies"))
+                .singleElement()
+                .satisfies(policy -> assertThat(policy)
+                        .containsEntry("name", "Workstations")
+                        .containsEntry("machineIds", List.of(FIRST_MACHINE_ID))
+                        .containsEntry("incidentSettings", expectedIncidentSettings));
+    }
+
+    @Test
+    void incidentDefaultsWithATicketWithoutAnIncident_refusedNamingTheField() {
+        // setup
+        Map<String, Object> settingsInput = Map.of("addNewDevicesAutomatically", true,
+                "incidentDefaults", Map.of("createTicket", true));
+
+        // execution
+        ExecutionResult refused = queryExecutor.execute(SAVE_SETTINGS, Map.of("input", settingsInput));
+
+        // verifications
+        assertThat(refused.getErrors()).singleElement()
+                .satisfies(error -> assertThat(error.getMessage()).contains("incidentDefaults.createTicket"));
+        assertThat(mongoTemplate.getCollection(SETTINGS).countDocuments()).isZero();
     }
 
     @Test

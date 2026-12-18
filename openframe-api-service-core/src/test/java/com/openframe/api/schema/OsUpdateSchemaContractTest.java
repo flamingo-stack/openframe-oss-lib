@@ -664,7 +664,8 @@ class OsUpdateSchemaContractTest {
     void osUpdateSettings_rootQueryWithoutArguments_theSettingsOfTheTenantWithTheSwitchOfNewDevices() {
         // setup
         Map<String, String> noArguments = Map.of();
-        Map<String, String> expectedSettingsFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+        Map<String, String> expectedSettingsFields = Map.of("addNewDevicesAutomatically", "Boolean!",
+                "incidentDefaults", "OsUpdateIncidentSettings!");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdateSettings");
@@ -680,7 +681,8 @@ class OsUpdateSchemaContractTest {
     void updateOsUpdateSettings_takesTheSettingsInputWithARequiredSwitchAndReturnsTheSettings() {
         // setup
         Map<String, String> expectedArguments = Map.of("input", "OsUpdateSettingsInput!");
-        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!",
+                "incidentDefaults", "OsUpdateIncidentSettingsInput");
 
         // execution
         Optional<FieldDefinition> mutation = mutationField("updateOsUpdateSettings");
