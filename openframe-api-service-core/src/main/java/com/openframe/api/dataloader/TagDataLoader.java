@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.service.TagService;
 import com.openframe.data.document.tag.Tag;
@@ -18,6 +19,6 @@ public class TagDataLoader implements BatchLoader<String, List<Tag>> {
 
     @Override
     public CompletionStage<List<List<Tag>>> load(List<String> machineIds) {
-        return CompletableFuture.supplyAsync(() -> tagService.getTagsForMachines(machineIds));
+        return CompletableFuture.supplyAsync(() -> tagService.getTagsForMachines(machineIds), SecurityContextExecutors.commonPool());
     }
 }

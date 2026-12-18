@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.openframe.api.config.DeviceFilterExecutorConfig;
 import com.openframe.api.dto.audit.AuditEventFacet;
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
@@ -60,7 +61,7 @@ public class AuditEventFacetService {
         this.auditEventRepository = auditEventRepository;
         this.filterFactory = filterFactory;
         this.organizationRepository = organizationRepository;
-        this.facetExecutor = facetExecutor;
+        this.facetExecutor = SecurityContextExecutors.propagating(facetExecutor);
     }
 
     public CompletableFuture<AuditEventFilters> getFilters(AuditEventFilterCriteria criteria,

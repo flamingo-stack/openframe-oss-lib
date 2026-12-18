@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.service.device.MachinePackageManagerService;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,7 @@ public class PackageManagerInstallingDataLoader implements BatchLoader<String, B
 
     @Override
     public CompletionStage<List<Boolean>> load(List<String> bootstrapExecutionIds) {
-        return CompletableFuture.supplyAsync(() -> installingFor(bootstrapExecutionIds));
+        return CompletableFuture.supplyAsync(() -> installingFor(bootstrapExecutionIds), SecurityContextExecutors.commonPool());
     }
 
     private List<Boolean> installingFor(List<String> bootstrapExecutionIds) {

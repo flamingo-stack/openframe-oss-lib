@@ -1,5 +1,7 @@
 package com.openframe.api.service.device;
 
+import com.openframe.security.access.CallerCustomers;
+import com.openframe.security.access.SecurityContextExecutors;
 import com.openframe.api.config.DeviceFilterExecutorConfig;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterFacet;
@@ -62,7 +64,7 @@ public class DeviceFilterService {
         this.pinotDeviceRepository = pinotDeviceRepository;
         this.optionMapper = optionMapper;
         this.tenantIdProvider = tenantIdProvider;
-        this.facetExecutor = facetExecutor;
+        this.facetExecutor = SecurityContextExecutors.propagating(facetExecutor);
         this.directoryFacetsEnabled = directoryFacetsEnabled;
     }
 
@@ -99,7 +101,7 @@ public class DeviceFilterService {
                 filters.getDeviceTypes().stream().map(Enum::name).toList() : emptyList();
         List<String> osTypes = filters != null && filters.getOsTypes() != null ?
                 filters.getOsTypes().stream().map(Enum::name).toList() : emptyList();
-        List<String> organizationIds = filters != null ? filters.getOrganizationIds() : emptyList();
+        List<String> organizationIds = CallerCustomers.narrow(filters != null ? filters.getOrganizationIds() : emptyList());
         List<String> tagKeys = filters != null ? filters.getTagKeys() : emptyList();
         List<String> tagKeyValues = buildTagKeyValuesFilter(filters);
         List<String> directorySources = filters != null && filters.getDirectorySources() != null ?
