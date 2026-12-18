@@ -1,5 +1,6 @@
 package com.openframe.core.service;
 
+import com.openframe.core.util.Sha256;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +23,16 @@ public class SecretKeyGenerator {
         StringBuilder key = new StringBuilder(KEY_LENGTH);
         for (int i = 0; i < KEY_LENGTH; i++) {
             key.append(ALPHABET.charAt(secureRandom.nextInt(ALPHABET.length())));
+        }
+        return key.toString();
+    }
+
+    public static String derive(String seed) {
+        byte[] digest = Sha256.bytes(seed);
+        StringBuilder key = new StringBuilder(KEY_LENGTH);
+        for (int i = 0; i < KEY_LENGTH; i++) {
+            int value = Byte.toUnsignedInt(digest[i]);
+            key.append(ALPHABET.charAt(value % ALPHABET.length()));
         }
         return key.toString();
     }
