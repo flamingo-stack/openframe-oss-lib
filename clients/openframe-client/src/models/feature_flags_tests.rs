@@ -191,6 +191,16 @@ fn the_os_update_report_is_on_until_the_backend_switches_it_off() {
 }
 
 #[test]
+fn os_update_installs_stay_off_until_the_backend_switches_them_on() {
+    let switched_on = resolve(&[("os-update-install", flag(true, "1.0.0"))], "1.5.1");
+    let on_for_newer = resolve(&[("os-update-install", flag(true, "2.0.0"))], "1.5.1");
+
+    assert!(!resolve(&[], "1.5.1").is_enabled(Feature::OsUpdateInstall));
+    assert!(switched_on.is_enabled(Feature::OsUpdateInstall));
+    assert!(!on_for_newer.is_enabled(Feature::OsUpdateInstall));
+}
+
+#[test]
 fn script_failure_reasons_stay_off_until_the_backend_switches_them_on() {
     let switched_on = resolve(&[("script-failure-reason", flag(true, "1.0.0"))], "1.7.13");
     let on_for_newer = resolve(&[("script-failure-reason", flag(true, "2.0.0"))], "1.7.13");
