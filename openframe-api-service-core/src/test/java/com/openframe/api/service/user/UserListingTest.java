@@ -1,7 +1,5 @@
 package com.openframe.api.service.user;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.invitation.InvitationFilterInput;
 import com.openframe.api.dto.invitation.InvitationFilters;
@@ -17,6 +15,7 @@ import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.mapper.InvitationMapper;
 import com.openframe.api.mapper.UserMapper;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.InvitationProcessor;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.core.email.EmailDomainPolicy;
@@ -50,7 +49,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static com.openframe.api.dto.invitation.InvitationStatus.EXPIRED;
 import static com.openframe.api.dto.invitation.InvitationStatus.PENDING;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,13 +75,12 @@ class UserListingTest {
 
     private UserService userService() {
         return new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(), userProcessor, emailService,
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class), mock(TenantRepository.class));
+                mock(ApiServiceAudit.class), mock(TenantRepository.class));
     }
 
     private InvitationService invitationService() {
         return new InvitationService(invitationRepository, new InvitationMapper(), emailService, userService(),
-                invitationProcessor, emailDomainPolicy, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-                mock(AuditRecorder.class, CALLS_REAL_METHODS));
+                invitationProcessor, emailDomainPolicy, mock(ApiServiceAudit.class));
     }
 
     @Test

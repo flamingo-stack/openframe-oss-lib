@@ -852,6 +852,9 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   // no-op until the send button lights back up. Only `disabled` —
                   // the transport is gone — takes the editor out of service.
                   contentEditable={!disabled}
+                  // In the tab order already, but its `tabIndex` reads -1 unless set, and code that looks for the next
+                  // control (a menu's Tab, a modal's trap) goes by that.
+                  tabIndex={disabled ? undefined : 0}
                   suppressContentEditableWarning
                   spellCheck
                   onInput={handleInput}

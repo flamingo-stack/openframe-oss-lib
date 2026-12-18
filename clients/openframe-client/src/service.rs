@@ -47,6 +47,23 @@ pub const FULL_SERVICE_NAME: &str = "com.openframe.client";
 /// Set by the installer on the uninstall it launches, so a reinstall never deregisters the machine.
 pub const REINSTALL_ENV: &str = "OPENFRAME_REINSTALL";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct UninstallPlan {
+    pub deregister: bool,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub leave_mdm: bool,
+}
+
+impl UninstallPlan {
+    pub(crate) fn for_reinstall_flag(flag: Option<&str>) -> Self {
+        let removal = flag != Some("1");
+        Self {
+            deregister: removal,
+            leave_mdm: removal,
+        }
+    }
+}
+
 // Define the Windows service entry point
 #[cfg(windows)]
 define_windows_service!(ffi_service_main, windows_service_main);
@@ -529,9 +546,11 @@ impl Service {
         let dir_manager = DirectoryManager::new();
         let install_path = Self::get_install_location();
 
+        let plan = UninstallPlan::for_reinstall_flag(std::env::var(REINSTALL_ENV).ok().as_deref());
+
         // Deregistration runs inside the platform flow, after the stopped service can no longer heartbeat.
-        let deregistration_service = if std::env::var(REINSTALL_ENV).as_deref() == Ok("1") {
-            info!("Reinstall in progress, skipping platform deregistration");
+        let deregistration_service = if !plan.deregister {
+            info!("Reinstall in progress, skipping platform deregistration and leaving MDM");
             None
         } else {
             DeregistrationService::new(&dir_manager)
@@ -553,6 +572,7 @@ impl Service {
                 &dir_manager,
                 &install_path,
                 deregistration_service,
+                plan.leave_mdm,
             )
             .await
         }
@@ -867,3 +887,7 @@ impl Service {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "service_tests.rs"]
+mod tests;

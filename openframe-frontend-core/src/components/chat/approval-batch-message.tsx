@@ -1,7 +1,6 @@
 'use client';
 
-import { forwardRef, useState } from 'react';
-import type { HTMLAttributes } from 'react';
+import { forwardRef, useState, type HTMLAttributes } from 'react';
 import { cn } from '../../utils/cn';
 import { AlertCircleIcon, CheckCircleIcon, DotsLoaderIcon, XmarkCircleIcon } from '../icons-v2-generated';
 import { MediaSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
@@ -10,7 +9,11 @@ import { ToolIcon } from '../tool-icon';
 import { Button } from '../ui/button';
 import { useLoadingScope } from '../ui/loading-scope';
 import { StatusLine } from '../ui/status-line';
+import { ApprovalBatchActions, batchRuleScopes } from './approval-batch-actions';
+import { ApprovalConfirmationField, CONFIRMATION_ARG_KEYS, confirmationNamesOf } from './approval-confirmation';
+import { ApprovalInputSlot } from './approval-input-slot';
 import { CHAT_BLOCK_CLASS, CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
+import { type ApprovalInputState, type ChatToolCallView, useChatHostExtensions } from './chat-host-extensions';
 import { ExpandChevron } from './expand-chevron';
 import { useCollapsible } from './hooks/use-collapsible';
 import { PolicyEscalationAlert, PolicyReviewRows, hasPolicyReviewRows, isPolicyEscalated } from './policy-review';
@@ -23,6 +26,7 @@ import type {
   ChatApprovalPartStatus,
   PendingToolCallData,
 } from './types';
+import type { ChatApprovalOptions, ChatApprovalRuleScope } from './types/message.types';
 import { COMMAND_BODY_ARG_KEYS, getCommandText } from './utils/tool-call-helpers';
 
 /**
@@ -36,7 +40,8 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
   status?: ChatApprovalPartStatus;
   /** A row's answer was sent and the server has not said how it went: the buttons stay, inert, so the click moves nothing. */
   answerPending?: boolean;
-  onApprove?: (requestId?: string) => void | boolean | Promise<void | boolean>;
+  /** `options`: a standing approval picked from Approve's menu, and the inputs of the host's editors (`ChatHostExtensions`). */
+  onApprove?: (requestId?: string, options?: ChatApprovalOptions) => void | boolean | Promise<void | boolean>;
   onReject?: (requestId?: string) => void | boolean | Promise<void | boolean>;
   /**
    * Cap the tool-call list height so it scrolls internally while the footer
@@ -46,6 +51,8 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
   maxBodyHeight?: number | string;
   /** Display name of the user who resolved the request; shown as "by {name}" beside the status tag. */
   resolvedByName?: string | null;
+  /** The standing approval the answer gave; shown beside an approved status ("for this chat", "always"). */
+  approvedRuleScope?: ChatApprovalRuleScope;
   /**
    * Per-tool execution status icon (queued dots → check/cross). On in dialog messages where tool
    * execution is tracked live; turn off for notifications, which have no execution state and would
@@ -80,7 +87,13 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
   showEscalationAlerts?: boolean;
 }
 
-const COMMAND_BODY_KEYS = new Set<string>(COMMAND_BODY_ARG_KEYS);
+const HIDDEN_ARG_KEYS = new Set<string>([...COMMAND_BODY_ARG_KEYS, ...CONFIRMATION_ARG_KEYS]);
+
+/** How long an approved answer stands, beside its status: the same call needs no approval again for that long. */
+function approvedRuleScopeText(scope: ChatApprovalRuleScope): string {
+  if (scope === 'SESSION') return 'for this chat';
+  return 'always';
+}
 
 export interface ApprovalStatusTagProps {
   status?: ChatApprovalPartStatus;
@@ -121,9 +134,10 @@ export function ApprovalWaitingLine() {
 export function ApprovalFootStatus({
   status,
   resolvedByName,
+  approvedRuleScope,
   inlineResolver = false,
   notices,
-}: ApprovalStatusTagProps & { notices: readonly string[] }) {
+}: ApprovalStatusTagProps & { approvedRuleScope?: ChatApprovalRuleScope; notices: readonly string[] }) {
   return (
     <div role="status" aria-atomic="true" className="flex w-full flex-col items-start gap-[var(--spacing-system-xxs)]">
       {status === 'pending' ? (
@@ -136,6 +150,9 @@ export function ApprovalFootStatus({
             status !== 'approving' &&
             status !== 'failed' &&
             status !== 'unknown' && <span className="text-ods-text-secondary text-h6">by {resolvedByName}</span>}
+          {status === 'approved' && approvedRuleScope && (
+            <span className="text-ods-text-secondary text-h6">{approvedRuleScopeText(approvedRuleScope)}</span>
+          )}
         </div>
       )}
       {notices.map(notice => (
@@ -149,7 +166,18 @@ export function ApprovalFootStatus({
 
 /** What a row is called on a batch's foot: the words its card shows a person, never a command. */
 function footTitleOf(call: PendingToolCallData): string | undefined {
-  return call.toolTitle?.trim() || call.toolExplanation?.trim() || undefined;
+  return call.toolTitle?.trim() || explanationOf(call);
+}
+
+/** A record link in the model's words (`[Saved Rule](record://memoryRule/<id>)`), matched whole. */
+const RECORD_LINK_IN_TEXT = /\[([^\]\n]*)\]\(record:\/\/[^)\s]*\)/g;
+
+/**
+ * Why Mingo asks, as plain text: the card draws it as text, not markdown, so a record link it cites reads as its own
+ * words ("per Saved Rule") instead of the raw link.
+ */
+function explanationOf(call: Pick<PendingToolCallData, 'toolExplanation'>): string | undefined {
+  return call.toolExplanation?.replace(RECORD_LINK_IN_TEXT, '$1').trim() || undefined;
 }
 
 /**
@@ -172,9 +200,7 @@ function batchFootNotices(data: ApprovalBatchData): string[] {
 function getArgEntries(call: PendingToolCallData): Array<[string, unknown]> {
   const args = call.toolCallArguments;
   if (!args || typeof args !== 'object') return [];
-  return Object.entries(args).filter(
-    ([k, v]) => !COMMAND_BODY_KEYS.has(k) && v !== null && v !== undefined && v !== '',
-  );
+  return Object.entries(args).filter(([k, v]) => !HIDDEN_ARG_KEYS.has(k) && v !== null && v !== undefined && v !== '');
 }
 
 /**
@@ -233,15 +259,30 @@ function ToolCallRow({
   showExecutionStatus,
   showEscalationAlert,
 }: ToolCallRowProps) {
-  const command = getCommandText(call);
-  const args = getArgEntries(call);
+  const { toolCall: hostToolCall } = useChatHostExtensions();
   const toolType = (call.toolType as ToolType) || 'OPENFRAME';
   const { innerRef, containerStyle } = useCollapsible({ expanded });
-  const result = execution?.status === 'done' ? execution.result : undefined;
+  const ended = execution?.status === 'done' ? execution : undefined;
+  // A call the host knows draws the host's words; a refusal or an unknown outcome is the card's own sentence, kept.
+  const hostView: ChatToolCallView | undefined =
+    hostToolCall?.handles(call.toolName) && !ended?.refused && !ended?.outcomeUnknown
+      ? {
+          toolName: call.toolName,
+          ...(call.toolCallArguments ? { arguments: call.toolCallArguments } : {}),
+          ...(ended?.result !== undefined ? { result: ended.result } : {}),
+          ...(ended?.success !== undefined ? { success: ended.success } : {}),
+        }
+      : undefined;
+  const command = (hostView && hostToolCall?.summary?.(hostView)) || getCommandText(call);
+  const hostDetails = hostView ? hostToolCall?.details?.(hostView) : undefined;
+  const args = hostView ? [] : getArgEntries(call);
+  const result = hostView ? undefined : ended?.result;
   const review = call.policyReview;
   const escalated = isPolicyEscalated(review);
   const reviewRows = hasPolicyReviewRows(review);
-  const hasExpandableBody = args.length > 0 || reviewRows || (typeof result === 'string' && result.length > 0);
+  const hasHostDetails = hostDetails !== undefined && hostDetails !== null && hostDetails !== false;
+  const hasExpandableBody =
+    hasHostDetails || args.length > 0 || reviewRows || (typeof result === 'string' && result.length > 0);
 
   return (
     <div className="flex w-full flex-col items-start border-b border-ods-border bg-ods-card last:border-b-0">
@@ -277,13 +318,14 @@ function ToolCallRow({
         <div ref={innerRef}>
           {hasExpandableBody && (
             <div className="flex w-full flex-col items-start gap-0 bg-ods-card px-[var(--spacing-system-sf)] pb-[var(--spacing-system-sf)] text-h6">
+              {hasHostDetails && <div className="w-full">{hostDetails}</div>}
               {args.map(([key, value]) => (
                 <ArgRow key={key} argKey={key} value={value} />
               ))}
               {reviewRows && (
                 <PolicyReviewRows
                   review={review}
-                  className={args.length > 0 ? 'mt-[var(--spacing-system-xsf)]' : undefined}
+                  className={args.length > 0 || hasHostDetails ? 'mt-[var(--spacing-system-xsf)]' : undefined}
                 />
               )}
               {result && (
@@ -404,6 +446,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
       answerPending = false,
       maxBodyHeight,
       resolvedByName,
+      approvedRuleScope,
       showExecutionStatus = true,
       assistantType: _assistantType,
       variant = 'admin',
@@ -415,6 +458,10 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
   ) => {
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
+    const extensions = useChatHostExtensions();
+    // The host's editors' reports, by call. A call with an editor that has not reported holds Approve.
+    const [inputs, setInputs] = useState<Record<string, ApprovalInputState>>({});
+    const [typedName, setTypedName] = useState('');
     const isClient = variant === 'client';
     // ONE switch: in a loading scope, or with no batch yet, the block is its own loading form (the null check sits in
     // the condition itself, so `data` is narrowed below it).
@@ -431,7 +478,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
       );
     }
 
-    const explanations = data.toolCalls.map(c => c.toolExplanation?.trim()).filter((s): s is string => !!s);
+    const explanations = data.toolCalls.map(explanationOf).filter((s): s is string => !!s);
     // Said with no row opened: the rows of an answered batch stay collapsed.
     const notices = batchFootNotices(data);
     // A click moves nothing: the foot keeps its height until the server has said how every row went.
@@ -439,63 +486,47 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
     // An approval Mingo escalated is approved in the warning colour (Figma 1374-105483), the admin view only.
     const escalated = !isClient && data.toolCalls.some(c => isPolicyEscalated(c.policyReview));
 
-    const handleApprove = async () => {
-      setIsProcessing(true);
-      try {
-        await onApprove?.(data.approvalRequestId);
-      } finally {
-        setIsProcessing(false);
-      }
-    };
-
-    const handleReject = async () => {
-      setIsProcessing(true);
-      try {
-        await onReject?.(data.approvalRequestId);
-      } finally {
-        setIsProcessing(false);
-      }
-    };
+    const editedCalls = isClient
+      ? []
+      : data.toolCalls.filter(call => call.requiresApproval && extensions.approvalInput?.handles(call));
+    const ruleScopes = isClient ? [] : batchRuleScopes(data.toolCalls);
+    const scopeCall = data.toolCalls.find(call => call.requiresApproval) ?? data.toolCalls[0];
+    // A call the server marks (a Mingo wipe) is approved only with the PC's name typed, as in the device's Wipe dialog.
+    const confirmationNames = confirmationNamesOf(data.toolCalls);
 
     const actionButtons = (
-      <>
-        <Button
-          size="small-legacy"
-          variant={escalated ? 'warning' : 'accent'}
-          onClick={handleApprove}
-          disabled={isProcessing || answerPending || !onApprove}
-          className={cn(
-            !escalated && 'bg-ods-accent text-ods-bg hover:bg-ods-accent/90',
-            'text-h5',
-            'h-8 px-[var(--spacing-system-xsf)]',
-          )}
-        >
-          Approve
-        </Button>
-        <Button
-          size="small-legacy"
-          variant="outline"
-          onClick={handleReject}
-          disabled={isProcessing || answerPending || !onReject}
-          className={cn(
-            'border-ods-border bg-ods-card',
-            'text-ods-text-primary text-h5',
-            'h-8 px-[var(--spacing-system-xsf)] hover:bg-ods-bg',
-          )}
-        >
-          Reject
-        </Button>
-      </>
+      <ApprovalBatchActions
+        approvalRequestId={data.approvalRequestId}
+        editedCalls={editedCalls}
+        inputs={inputs}
+        ruleScopes={ruleScopes}
+        scopeCall={scopeCall}
+        answerPending={answerPending}
+        isProcessing={isProcessing}
+        setIsProcessing={setIsProcessing}
+        escalated={escalated}
+        confirmationNames={confirmationNames}
+        typedName={typedName}
+        onApprove={onApprove}
+        onReject={onReject}
+      />
     );
+    const nameField =
+      showFooterActions && keepsButtons && confirmationNames.length > 0 ? (
+        <ApprovalConfirmationField
+          names={confirmationNames}
+          value={typedName}
+          onChange={setTypedName}
+          disabled={isProcessing || answerPending || !onApprove}
+        />
+      ) : null;
 
     // CLIENT (Fae end-user) card — Figma 203-11947 "fae-approval-block".
     // One bordered card: BE-generated title(s) + Approve/Reject buttons or the
     // full-text resolved pill ("Approved by {name}"). No commands, scripts,
     // expansion or execution icons — the end client must not see them.
     if (isClient) {
-      const titles = data.toolCalls
-        .map(c => c.toolExplanation?.trim() || c.toolTitle?.trim())
-        .filter((s): s is string => !!s);
+      const titles = data.toolCalls.map(c => explanationOf(c) || c.toolTitle?.trim()).filter((s): s is string => !!s);
       return (
         <div ref={ref} className={cn('mb-[var(--spacing-system-xsf)]', CHAT_BLOCK_CLASS, className)} {...props}>
           {titles.length > 0 ? (
@@ -508,8 +539,15 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
             <p className="w-full text-ods-text-primary text-h4">Approval required</p>
           )}
           {showFooterActions && (
-            <ApprovalFootStatus status={status} resolvedByName={resolvedByName} inlineResolver notices={notices} />
+            <ApprovalFootStatus
+              status={status}
+              resolvedByName={resolvedByName}
+              approvedRuleScope={approvedRuleScope}
+              inlineResolver
+              notices={notices}
+            />
           )}
+          {nameField}
           {showFooterActions && keepsButtons && (
             <div className="flex w-full items-center gap-[var(--spacing-system-xsf)]">{actionButtons}</div>
           )}
@@ -559,9 +597,27 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
               </ul>
             )}
 
+            {showFooterActions &&
+              keepsButtons &&
+              extensions.approvalInput &&
+              editedCalls.map(call => (
+                <ApprovalInputSlot
+                  key={call.toolExecutionRequestId}
+                  approvalRequestId={data.approvalRequestId}
+                  call={call}
+                  disabled={isProcessing || answerPending || !onApprove}
+                  setInputs={setInputs}
+                />
+              ))}
             {showFooterActions && (
-              <ApprovalFootStatus status={status} resolvedByName={resolvedByName} notices={notices} />
+              <ApprovalFootStatus
+                status={status}
+                resolvedByName={resolvedByName}
+                approvedRuleScope={approvedRuleScope}
+                notices={notices}
+              />
             )}
+            {nameField}
             {showFooterActions && keepsButtons && (
               <div className="flex items-center gap-[var(--spacing-system-xsf)]">{actionButtons}</div>
             )}

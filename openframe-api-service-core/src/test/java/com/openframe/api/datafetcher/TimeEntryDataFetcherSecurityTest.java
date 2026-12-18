@@ -4,14 +4,12 @@ import com.openframe.api.dto.timetracking.CreateTimeEntryInput;
 import com.openframe.api.dto.timetracking.UpdateTimeEntryInput;
 import com.openframe.api.security.TimeEntryAccess;
 import com.openframe.api.service.TimeEntryService;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Answers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -53,7 +51,6 @@ class TimeEntryDataFetcherSecurityTest {
     private static final RelayIdCodec CODEC = new RelayIdCodec();
 
     @MockitoBean private TimeEntryService timeEntryService;
-    @MockitoBean(answers = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
 
     @Autowired private TimeEntryDataFetcher fetcher;
 

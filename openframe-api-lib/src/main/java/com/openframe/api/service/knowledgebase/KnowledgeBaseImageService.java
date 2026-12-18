@@ -2,6 +2,7 @@ package com.openframe.api.service.knowledgebase;
 
 import com.openframe.api.config.KnowledgeBaseImageProperties;
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseImageUpload;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
@@ -17,6 +18,9 @@ import java.time.Duration;
 import java.util.UUID;
 
 import static com.openframe.data.document.audit.AuditAction.KB_IMAGE_ADD;
+import static com.openframe.data.document.audit.AuditDetailKey.CONTENT_TYPE;
+import static com.openframe.data.document.audit.AuditDetailKey.FILE_NAMES;
+import static com.openframe.data.document.audit.AuditDetailKey.FILE_SIZE;
 import static java.util.stream.Collectors.joining;
 
 /**
@@ -41,7 +45,10 @@ public class KnowledgeBaseImageService {
     private final KnowledgeBaseImageProperties imageProperties;
 
     @Audited(action = KB_IMAGE_ADD, targetId = "#result.image.id", targetName = "#fileName", compare = false,
-            details = {"fileNames={#fileName}", "contentType=#contentType", "fileSize=#fileSize"})
+            details = {
+                    @AuditDetail(key = FILE_NAMES, value = "{#fileName}"),
+                    @AuditDetail(key = CONTENT_TYPE, value = "#contentType"),
+                    @AuditDetail(key = FILE_SIZE, value = "#fileSize")})
     public KnowledgeBaseImageUpload createUpload(String uploaderId, String fileName, String contentType, Long fileSize) {
         long maxSizeBytes = imageProperties.getMaxSizeBytes();
         String extension = validateAndResolveExtension(contentType, fileSize, maxSizeBytes);

@@ -59,7 +59,6 @@ const MACHINE: &str = "it-machine";
 const BOUND: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(500);
 const REINSTALL_BOUND: Duration = Duration::from_secs(30);
-const PROBE: &str = "probe";
 const VERSION: &str = "1.5.1";
 
 struct Agent {
@@ -190,7 +189,7 @@ impl Agent {
             .start()
             .await
             .unwrap();
-        self.until_listening().await;
+        self.until_listening::<FeatureFlagsHandler>().await;
         (gate, service)
     }
 
@@ -199,20 +198,31 @@ impl Agent {
         self.launch().await
     }
 
-    async fn until_listening(&mut self) {
+    // The server handles one connection's messages in order, so the echo arrives first only when the
+    // listener is subscribed. The probe has no delivery block: the listener drops it and stores nothing.
+    async fn until_listening<H: CommandHandler>(&self) {
+        let inbox = self.tester.new_inbox();
+        let mut replies = self.tester.subscribe(inbox.clone()).await.unwrap();
         timeout(BOUND, async {
             loop {
-                self.send(command(PROBE, Some(0), json!({}))).await;
-                if timeout(Duration::from_millis(200), self.next_result(PROBE))
+                self.tester
+                    .publish_with_reply(H::subject(MACHINE), inbox.clone(), "{}".into())
                     .await
-                    .is_ok()
-                {
+                    .unwrap();
+                self.tester
+                    .publish(inbox.clone(), "echo".into())
+                    .await
+                    .unwrap();
+                let first = replies.next().await.expect("probe subscription ended");
+                if first.status != Some(async_nats::StatusCode::NO_RESPONDERS) {
                     return;
                 }
+                replies.next().await.expect("probe subscription ended");
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await
-        .expect("the flags listener never answered");
+        .unwrap_or_else(|_| panic!("the {} listener never subscribed", H::KIND));
     }
 
     async fn launch_fake(&mut self) -> FakeHandler {
@@ -229,22 +239,7 @@ impl Agent {
             .start()
             .await
             .unwrap();
-        // a probe id of its own, so a late answer to another listener's probe cannot pass for this one
-        let probe = format!("{PROBE}-{}", H::KIND);
-        timeout(BOUND, async {
-            loop {
-                self.send_to(H::subject(MACHINE), fake(&probe, Some(0), "done"))
-                    .await;
-                if timeout(Duration::from_millis(200), self.next_result(&probe))
-                    .await
-                    .is_ok()
-                {
-                    return;
-                }
-            }
-        })
-        .await
-        .expect("the fake listener never answered");
+        self.until_listening::<H>().await;
         (handler, gate)
     }
 
@@ -415,6 +410,7 @@ impl Agent {
             self.installed_agent_publisher(),
             connections,
         )
+        .without_settle_for_tests()
     }
 
     fn tool_uninstall_handler(&self) -> ToolUninstallHandler {
@@ -647,13 +643,8 @@ async fn a_message_without_delivery_gets_no_answer() {
         .await;
 
     let first = timeout(BOUND, async {
-        loop {
-            let message = agent.results.next().await.unwrap();
-            let result: DeliveryResultMessage = serde_json::from_slice(&message.payload).unwrap();
-            if result.delivery.dispatch_id != PROBE {
-                return result;
-            }
-        }
+        let message = agent.results.next().await.unwrap();
+        serde_json::from_slice::<DeliveryResultMessage>(&message.payload).unwrap()
     })
     .await
     .unwrap();
@@ -1634,7 +1625,7 @@ async fn an_update_to_the_installed_version_reports_it_again() {
 
 #[cfg(target_os = "windows")]
 #[tokio::test]
-async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorded_version() {
+async fn an_update_whose_old_binary_is_only_held_open_is_done_and_records_the_new_version() {
     use std::io::Write;
     use std::os::windows::fs::OpenOptionsExt;
 
@@ -1653,7 +1644,7 @@ async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorde
     let binary = agent.directories.get_tool_executable_path(TOOL, None);
     let aside = crate::platform::binary_writer::aside_path(&binary);
     std::fs::write(&aside, b"agent").unwrap();
-    let _running = std::fs::OpenOptions::new()
+    let _held = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(0)
         .open(&aside)
@@ -1692,19 +1683,180 @@ async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorde
         .await;
 
     agent.expect("t1", DeliveryResult::Acked).await;
-    let failed = agent.expect("t1", DeliveryResult::Failed).await;
-    assert!(
-        failed.error.as_deref().unwrap().contains("still holds"),
-        "{failed:?}"
-    );
+    agent.expect("t1", DeliveryResult::Done).await;
     assert_eq!(std::fs::read(&binary).unwrap(), new_agent);
+    assert!(aside.exists());
     let recorded = InstalledToolsService::new(agent.directories.clone())
         .unwrap()
         .get_by_tool_agent_id(TOOL)
         .await
         .unwrap()
         .expect("record kept");
-    assert_eq!(recorded.version, "0.4.16");
+    assert_eq!(recorded.version, "0.4.18");
+}
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn a_service_update_whose_old_binary_is_only_held_open_goes_on_to_start_the_service() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const TOOL: &str = "it-locked-service";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(InstalledTool {
+            installation: Installation::Service {
+                service_name: "it-no-such-service".into(),
+                executable_path: None,
+            },
+            ..installed_tool(TOOL, "1.0.0", ToolRecordState::Installed, Vec::new())
+        })
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    let aside = crate::platform::binary_writer::aside_path(&binary);
+    std::fs::write(&aside, b"agent").unwrap();
+    let _held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&aside)
+        .unwrap();
+    let new_agent = agent_bytes();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &new_agent)]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let _reports = agent.installed_agents().await;
+    agent.launch_tool_updates().await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "SERVICE",
+                "serviceName": "it-no-such-service",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("Failed to start service: it-no-such-service"),
+        "{failed:?}"
+    );
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
+}
+
+/// Keeps a process running from `path`, starting it again whenever it exits, until dropped.
+#[cfg(target_os = "windows")]
+struct Respawning {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(target_os = "windows")]
+impl Respawning {
+    fn from(path: &std::path::Path) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (path, stopped) = (path.to_path_buf(), stop.clone());
+        let thread = std::thread::spawn(move || {
+            while !stopped.load(Ordering::SeqCst) {
+                let mut child = std::process::Command::new(&path)
+                    .args(["-n", "60", "127.0.0.1"])
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap();
+                while child.try_wait().unwrap().is_none() {
+                    if stopped.load(Ordering::SeqCst) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for Respawning {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn an_update_whose_old_binary_still_runs_fails_and_keeps_the_old_version() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const TOOL: &str = "it-old-still-running";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    let aside = crate::platform::binary_writer::aside_path(&binary);
+    std::fs::copy(r"C:\Windows\System32\PING.EXE", &aside).unwrap();
+    let _undeletable = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&aside)
+        .unwrap();
+    let _old = Respawning::from(&aside);
+    let new_agent = agent_bytes();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &new_agent)]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let _reports = agent.installed_agents().await;
+    agent.launch_tool_updates().await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "STANDARD",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("A pre-update process still runs from the old copy"),
+        "{failed:?}"
+    );
+    assert_eq!(std::fs::read(&binary).unwrap(), new_agent);
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -2876,14 +3028,15 @@ async fn the_restart_prompt_goes_round_the_agent_the_chat_and_the_backend() {
     });
     let updater = Arc::new(updater_over(machine.clone(), InProgress::default().view()));
     let queue = Arc::new(InstallQueue::load(agent.dir.path().join("q.json")));
+    let clock = ServerClock::default();
+    clock.set(chrono::Utc::now(), boot_clock::now());
     agent
         .launch_command(super::OsUpdateRestartHandler::new(
             updater.clone(),
             queue.clone(),
+            clock.clone(),
         ))
         .await;
-    let clock = ServerClock::default();
-    clock.set(chrono::Utc::now(), boot_clock::now());
     let chats = Arc::new(AtomicI64::new(0));
     let woken = chats.clone();
     InstallWorker::new(
@@ -3098,7 +3251,6 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
             return;
         };
         let report = Arc::new(Notify::new());
-        // Started by hand: a probe would be a scan of its own.
         let (_gate, context) = agent.context();
         CommandListener::new(
             super::OsUpdateScanHandler::new(report.clone(), patching),
@@ -3107,6 +3259,7 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
         .start()
         .await
         .unwrap();
+        agent.until_listening::<super::OsUpdateScanHandler>().await;
         let scan = json!({
             "delivery": {
                 "type": "OS_UPDATE_SCAN",
@@ -3115,20 +3268,10 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
             },
             "requestId": "r-1",
         });
-        timeout(BOUND, async {
-            loop {
-                agent
-                    .send_to(super::OsUpdateScanHandler::subject(MACHINE), scan.clone())
-                    .await;
-                let acked = timeout(Duration::from_millis(200), agent.next_result("scan-1")).await;
-                if let Ok(acked) = acked {
-                    assert_eq!(acked.result, DeliveryResult::Acked);
-                    return;
-                }
-            }
-        })
-        .await
-        .expect("the scan listener never answered");
+        agent
+            .send_to(super::OsUpdateScanHandler::subject(MACHINE), scan)
+            .await;
+        agent.expect("scan-1", DeliveryResult::Acked).await;
         let done = agent.expect("scan-1", DeliveryResult::Done).await;
         assert_eq!(
             done.error

@@ -11,14 +11,21 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+/**
+ * @param changesOf returns the changed fields, read from the method's result. Use it when the audit cannot read the
+ *                  changed record itself before and after the call. When it returns an empty map on success, nothing
+ *                  changed, so the event is not stored, unless {@link #storeIfUnchanged()} says to store it.
+ * @param repeatKey when set, a refused call, or a call answered 429 "too many requests", is stored only once per
+ *                  hour for each key and reason.
+ */
 @With
 public record AuditCall(AuditAction action,
                         AuditTargetType targetType,
                         Supplier<String> targetIdBeforeCall,
-                        Function<Object, String> targetIdFromResult,
+                        Function<Object, String> targetIdOf,
                         boolean targetIdInResult,
-                        Function<Object, Map<String, Object>> detailsFromResult,
-                        Function<Object, Map<String, AuditChange>> changesFromResult,
+                        Function<Object, Map<String, Object>> detailsOf,
+                        Function<Object, Map<String, AuditChange>> changesOf,
                         boolean compare,
                         Predicate<Object> storeIfUnchanged,
                         boolean ignoresTargetOrganizationAndDevice,
@@ -28,9 +35,7 @@ public record AuditCall(AuditAction action,
                         Function<Object, String> organizationIdOf,
                         Function<Object, String> deviceIdOf,
                         Function<Object, AuditActor> actorOf,
-                        String repeatedRefusalKey,
-                        boolean oncePerHourWithoutTarget,
-                        boolean recordsEveryRead) {
+                        String repeatKey) {
 
     public static AuditCall of(AuditAction action, String targetId) {
         return of(action, targetId, Map.of());
@@ -43,6 +48,6 @@ public record AuditCall(AuditAction action,
     public static AuditCall of(AuditAction action, AuditTargetType targetType, String targetId,
                                Map<String, Object> details) {
         return new AuditCall(action, targetType, () -> targetId, _ -> null, false, _ -> details, null, true, _ -> false,
-                false, _ -> true, _ -> null, _ -> null, _ -> null, _ -> null, _ -> null, null, false, false);
+                false, _ -> true, _ -> null, _ -> null, _ -> null, _ -> null, _ -> null, null);
     }
 }

@@ -116,6 +116,11 @@ pub fn remove(app_id: &str, tag: Tag) -> Result<(), Error> {
     Ok(())
 }
 
+pub fn clear(app_id: &str) -> Result<(), Error> {
+    ToastNotificationManager::History()?.ClearWithId(&HSTRING::from(app_id))?;
+    Ok(())
+}
+
 pub fn register_app_id(app: &AppId) -> Result<(), Error> {
     register_app_id_in(CLASSES, app)
 }

@@ -24,15 +24,15 @@ public interface DeviceOsStateRepository
 
     List<DeviceOsState> findByTenantIdAndMachineIdIn(String tenantId, Collection<String> machineIds);
 
-    // WARNING: loads machineId, organizationId, platform, osProductType, manageability.state and osUpdatePolicyId
-    // only, every other field is null: never save what this returns.
+    // WARNING: loads machineId, organizationId, platform, osProductType, manageability.state, osUpdatePolicyId and
+    // osUpdateInstall only, every other field is null: never save what this returns.
     @Query(fields = "{ 'machineId': 1, 'organizationId': 1, 'platform': 1, 'osProductType': 1, "
-            + "'manageability.state': 1, 'osUpdatePolicyId': 1 }")
+            + "'manageability.state': 1, 'osUpdatePolicyId': 1, 'osUpdateInstall': 1 }")
     List<DeviceOsState> findByTenantIdAndPlatform(String tenantId, OsPlatform platform);
 
     // WARNING: loads the same fields only, as findByTenantIdAndPlatform: never save what this returns.
     @Query(fields = "{ 'machineId': 1, 'organizationId': 1, 'platform': 1, 'osProductType': 1, "
-            + "'manageability.state': 1, 'osUpdatePolicyId': 1 }")
+            + "'manageability.state': 1, 'osUpdatePolicyId': 1, 'osUpdateInstall': 1 }")
     List<DeviceOsState> findByTenantIdAndPlatformAndOrganizationIdIn(String tenantId, OsPlatform platform,
                                                                      Collection<String> organizationIds);
 
@@ -40,14 +40,16 @@ public interface DeviceOsStateRepository
     @Query(fields = "{ 'machineId': 1, 'osUpdatePolicyId': 1 }")
     List<DeviceOsState> findByTenantIdAndOsUpdatePolicyIdIn(String tenantId, Collection<String> osUpdatePolicyIds);
 
+    // The devices that can install OS updates only (DeviceOsState.isOsUpdateInstallable).
     // WARNING: loads machineId only, every other field but the id is null: never save what this returns.
     @Query(fields = "{ 'machineId': 1 }")
-    List<DeviceOsState> findByOsUpdatePolicyIdOrderByIdAsc(String osUpdatePolicyId, Limit limit);
+    List<DeviceOsState> findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(String osUpdatePolicyId, Limit limit);
 
+    // The devices that can install OS updates only (DeviceOsState.isOsUpdateInstallable).
     // WARNING: loads machineId only, every other field but the id is null: never save what this returns.
     @Query(fields = "{ 'machineId': 1 }")
-    List<DeviceOsState> findByOsUpdatePolicyIdAndIdGreaterThanOrderByIdAsc(String osUpdatePolicyId, String afterId,
-                                                                          Limit limit);
+    List<DeviceOsState> findByOsUpdatePolicyIdAndOsUpdateInstallTrueAndIdGreaterThanOrderByIdAsc(
+            String osUpdatePolicyId, String afterId, Limit limit);
 
     long countByTenantIdAndPlatformAndManageabilityState(String tenantId, OsPlatform platform,
                                                          OsUpdateManageabilityState manageabilityState);

@@ -638,6 +638,19 @@ export function messageHoldingChunk(messages: readonly ChatMessage[], chunk: UiC
     case 'tool-output-error':
     case 'tool-output-denied':
       return messageHolding(messages, parts => holdsToolPart(parts, chunk.toolCallId));
+    case 'data-applied-rules': {
+      const { messageId, lastChunkStreamSeq } = chunk.data;
+      const byId = messages.findIndex(
+        message =>
+          message.role === 'assistant' &&
+          (message.id === messageId ||
+            message.parts.some(part => part.type === 'data-applied-rules' && part.data.messageId === messageId)),
+      );
+      if (byId >= 0 || lastChunkStreamSeq === undefined) return byId;
+      return messages.findIndex(
+        message => message.role === 'assistant' && message.metadata?.streamSeq === lastChunkStreamSeq,
+      );
+    }
     case 'data-escalation-offer':
     case 'data-ticket-event': {
       const { id } = chunk;
@@ -801,7 +814,10 @@ export function applyChunkToMessages(messages: ChatMessage[], chunk: UiChunk, wi
       return messages;
     default: {
       const holder = messageHoldingChunk(messages, chunk);
-      if (holder === -1) return applyToCurrent(messages, chunk, wire);
+      if (holder === -1) {
+        if (chunk.type === 'data-applied-rules' && chunk.data.lastChunkStreamSeq !== undefined) return messages;
+        return applyToCurrent(messages, chunk, wire);
+      }
       const message = messages[holder];
       const parts = applyChunk(message.parts, chunk, wire);
       return parts === message.parts ? messages : replaceAt(messages, holder, { ...message, parts });

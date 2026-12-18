@@ -22,6 +22,7 @@ import type { ChatContextItem } from '../components/chat/types/context-item.type
 import type {
   ApprovalRequestField,
   AskOptionData,
+  ChatApprovalRuleScope,
   PolicyReviewData,
   TicketEscalatedData,
   TicketEventData,
@@ -107,6 +108,36 @@ export interface ChatRecordCardsPart {
   type: 'data-record-cards';
   id?: string;
   data: { records: string[] };
+}
+
+export interface RememberApprovalEdit {
+  text?: string;
+  kind?: 'NOTE' | 'RULE';
+  scope?: { kind: 'PERSONAL' | 'CUSTOMER' | 'TENANT' | 'SESSION'; organizationIds?: string[] };
+}
+
+export type ChatApprovalInputValues = { remember: RememberApprovalEdit } | { forget: { entryIds: string[] } };
+
+export type ChatApprovalToolCallInput =
+  | { remember: RememberApprovalEdit & { toolExecutionRequestId: string } }
+  | { forget: { toolExecutionRequestId: string; entryIds: string[] } };
+
+/** A saved rule (Mingo Memory) an answer followed, as `Message.appliedMingoRules` answers it. */
+export interface ChatAppliedRule {
+  id: string;
+  revisionId: string;
+  text: string;
+  scope: { kind: string; organizations: { id: string; name: string }[] };
+}
+
+/**
+ * Saved rule snapshots under the answer that cited them. With a legacy marker the host can read them by message ID.
+ * The saved row's last content sequence lets the live reducer apply a delayed chunk to the right answer.
+ */
+export interface ChatAppliedRulesPart {
+  type: 'data-applied-rules';
+  id: string;
+  data: { messageId: string; lastChunkStreamSeq?: number; rules?: ChatAppliedRule[] };
 }
 
 export interface ChatAskPart {
@@ -201,7 +232,8 @@ export type ChatDataPart =
   | ChatTicketEventPart
   | ChatErrorPart
   | ChatContextCompactionPart
-  | ChatSuggestionsPart;
+  | ChatSuggestionsPart
+  | ChatAppliedRulesPart;
 
 /** What a tool part's row needs beside the standard's fields. A JSON object (the standard's `toolMetadata`). */
 export type ChatToolMetadata = {
@@ -213,6 +245,10 @@ export type ChatToolMetadata = {
   resolvedByName?: string | null;
   /** The batch a row with no approval of its own belongs to. */
   batchId?: string;
+  /** The standing approvals the server allows for this call (`PendingToolCall.allowedApprovalRuleScopes`). */
+  allowedApprovalRuleScopes?: Array<ChatApprovalRuleScope>;
+  /** The standing approval an answer gave (`ApprovalResultData.ruleScope`): for this chat, or always. Absent: this once. */
+  approvedRuleScope?: ChatApprovalRuleScope;
   /** The server said this row began. A batch's row with no approval of its own has no state that says it runs. */
   started?: boolean;
   /** Nothing said how this approved row ended: its stream was cut or stopped. The hub finishes a write it started, so it may have run. */
@@ -231,6 +267,8 @@ export interface ChatApprovalDescriptor {
   /** The approval tier, where the transport has one. `approvalDisplaysInline` reads it. */
   approvalType?: string;
   fields?: ApprovalRequestField[];
+  /** Original proposal for the approval card, separate from the tool’s execution arguments. */
+  proposedArguments?: Record<string, unknown>;
   expiresAt?: string;
   ttlSeconds?: number;
   /** The batch this row belongs to. The renderer draws a run with one `batchId` as one card. */

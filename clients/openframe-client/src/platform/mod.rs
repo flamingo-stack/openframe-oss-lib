@@ -12,6 +12,9 @@ pub mod file_lock;
 pub mod installation_detector;
 pub mod lock_recovery;
 pub mod machine_info_persistence;
+pub mod mdm_enrollment;
+#[cfg(target_os = "windows")]
+pub mod mdm_unenroll;
 pub mod orphan_reaper;
 pub mod os_updates;
 pub mod os_version;
@@ -42,6 +45,8 @@ pub mod preferences_writer;
 #[cfg(target_os = "windows")]
 pub mod privilege;
 #[cfg(target_os = "windows")]
+pub(crate) mod process_image;
+#[cfg(target_os = "windows")]
 pub mod windows_cleanup;
 #[cfg(target_os = "windows")]
 pub mod windows_path_migration;
@@ -66,7 +71,7 @@ pub use permissions::{Capability, PermissionError, PermissionUtils, Permissions}
 pub use powershell::get_powershell_path;
 #[cfg(target_os = "windows")]
 pub(crate) use powershell::run_script_from_stdin;
-pub(crate) use tool_updater::clear_aside_binary;
+pub(crate) use tool_updater::old_binary_running;
 pub use tool_updater::{
     create_migrator, create_updater, needs_migration, run_migration, run_update, ToolUpdater,
     ToolUpdaterDeps, UpdateContext,

@@ -229,6 +229,9 @@ type OsUpdate {
     """The devices of `osUpdateDevices` in status FAILED; they are counted in `pendingDeviceCount` too. Windows
     only."""
     failedDeviceCount: Int!
+    """The product names the devices of the update reported, e.g. "Windows 11 Pro", sorted. Two updates can share a
+    KB and name: Microsoft ships one package per edition. A device that reported none adds nothing."""
+    osProductNames: [String!]!
     """How stable the devices of the tenant were after installing the update. Windows only."""
     stability: OsUpdateTenantStability!
 }
@@ -411,6 +414,11 @@ type OsUpdateRestartPrompt {
     askAgainAt: Instant
 }
 
+extend type Machine {
+    """Workstation or server, as the device's agent reports it. Null = not reported yet."""
+    osProductType: OsProductType
+}
+
 type DeviceOsState {
     platform: OsPlatform
     osVersion: String
@@ -439,6 +447,9 @@ type DeviceOsState {
     """Null = the agent has not determined it."""
     osUpdateAuthorization: OsUpdateAuthorization
     lastOsInstall: LastOsInstall
+    """Whether the agent can install OS updates. Null = an agent from before it could: it cannot. A device that
+    cannot gets no install from a policy, joins no policy and is refused Restart Now."""
+    osUpdateInstall: Boolean
 
     """End of support of the device's Windows version for its edition, the same date as
     `OsVersionDevice.endOfSupportAt`. Read apart from the rest of the state, only when asked for. Null = not a

@@ -407,6 +407,8 @@ function writesBody(chunk: UiChunk): boolean {
     case 'tool-input-available':
     case 'tool-input-error':
       return true;
+    case 'data-applied-rules':
+      return false;
     default:
       return chunk.type.startsWith('data-') && !('transient' in chunk && chunk.transient === true);
   }

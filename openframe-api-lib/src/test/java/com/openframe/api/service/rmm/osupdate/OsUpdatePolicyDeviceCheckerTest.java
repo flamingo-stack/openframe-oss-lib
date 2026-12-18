@@ -9,6 +9,8 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -94,6 +96,23 @@ class OsUpdatePolicyDeviceCheckerTest {
         assertThat(assignableMachineIds).containsExactly("machine-1", "machine-7");
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void selectAssignableMachineIds_agentCannotInstallOsUpdates_notAssignable(Boolean osUpdateInstall) {
+        // setup
+        DeviceOsState deviceOsState =
+                deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE);
+        deviceOsState.setOsUpdateInstall(osUpdateInstall);
+
+        // execution
+        List<String> assignableMachineIds =
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(List.of(deviceOsState));
+
+        // verifications
+        assertThat(assignableMachineIds).isEmpty();
+    }
+
     @Test
     void selectAssignableMachineIds_noStateReported_noDevice() {
         // execution
@@ -115,7 +134,7 @@ class OsUpdatePolicyDeviceCheckerTest {
         OsUpdateManageability osUpdateManageability =
                 OsUpdateManageability.builder().state(osUpdateManageabilityState).build();
         return DeviceOsState.builder()
-                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability)
+                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability).osUpdateInstall(true)
                 .build();
     }
 

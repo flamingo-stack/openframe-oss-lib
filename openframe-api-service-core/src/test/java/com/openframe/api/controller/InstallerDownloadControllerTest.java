@@ -42,6 +42,7 @@ class InstallerDownloadControllerTest {
     private static final String PATH = "/installer/download";
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "admin-1";
+    private static final String CODE_ID = "code-1";
     private static final String FILE_NAME = "OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.exe";
     private static final byte[] FILE = {77, 90, 1, 2, 3};
 
@@ -65,7 +66,7 @@ class InstallerDownloadControllerTest {
     void download_windows_returnsTheFileAsAnAttachmentThatIsNotCached() throws Exception {
         // setup
         when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID))
-                .thenReturn(new InstallerDownload(FILE_NAME, FILE));
+                .thenReturn(new InstallerDownload(CODE_ID, FILE_NAME, FILE));
 
         // execution
         // verifications
@@ -82,7 +83,7 @@ class InstallerDownloadControllerTest {
     void download_macos_passesTheMacosPlatform() throws Exception {
         // setup
         when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.MACOS, USER_ID))
-                .thenReturn(new InstallerDownload("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg", FILE));
+                .thenReturn(new InstallerDownload(CODE_ID, "OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg", FILE));
 
         // execution
         // verifications

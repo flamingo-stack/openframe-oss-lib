@@ -41,6 +41,7 @@ public class DeviceOsStateParser {
                 .osUpdateAuthorization(
                         reportedEnumParser.parse(OsUpdateAuthorization.class, message.getOsUpdateAuthorization()))
                 .lastOsInstall(parseLastOsInstall(message.getLastOsInstall()))
+                .osUpdateInstall(message.getOsUpdateInstall())
                 .reportedAt(message.getReportedAt())
                 .receivedAt(reportingDevice.getReceivedAt())
                 .build();

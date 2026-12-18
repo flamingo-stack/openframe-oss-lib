@@ -1,5 +1,6 @@
 package com.openframe.api.service.rmm.schedule;
 
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
@@ -40,6 +41,10 @@ import java.util.Set;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_ADD;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_SET;
+import static com.openframe.data.document.audit.AuditDetailKey.ADDED;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
+import static com.openframe.data.document.audit.AuditDetailKey.SWITCHED_FROM_CRITERIA;
 import static java.util.stream.Collectors.toSet;
 
 /** Manages the devices and rules that determine where a script schedule runs. */
@@ -61,10 +66,12 @@ public class ScheduleScriptDeviceService {
 
     @Transactional
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_SET, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()",
-            details = {"added=#result.added()", "removed=#result.removed()",
-                    "switchedFromCriteria=#result.switchedFromCriteria() ? true : null",
-                    "machineIds=#result == null ? #machineIds : null"})
+            storeIf = "!#result.isEmpty()",
+            details = {
+                    @AuditDetail(key = ADDED, value = "#result.added()"),
+                    @AuditDetail(key = REMOVED, value = "#result.removed()"),
+                    @AuditDetail(key = SWITCHED_FROM_CRITERIA, value = "#result.switchedFromCriteria() ? true : null"),
+                    @AuditDetail(key = MACHINE_IDS, value = "#machineIds", onlyWhenNoResult = true)})
     public ScheduleDeviceChange setDevices(String scheduleId, List<String> machineIds, String actorUserId) {
         String tenantId = tenantIdProvider.getTenantId();
         ScheduleScript schedule = requireVisibleSchedule(tenantId, scheduleId);   // throws NotFound if missing / DELETED
@@ -115,9 +122,10 @@ public class ScheduleScriptDeviceService {
      */
     @Transactional
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_ADD, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()",
-            details = {"machineIds=#result == null ? #machineIds : #result.added()",
-                    "switchedFromCriteria=#result.switchedFromCriteria() ? true : null"})
+            storeIf = "!#result.isEmpty()",
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result.added()"),
+                    @AuditDetail(key = SWITCHED_FROM_CRITERIA, value = "#result.switchedFromCriteria() ? true : null")})
     public ScheduleDeviceChange addDevices(String scheduleId, List<String> machineIds, String actorUserId) {
         String tenantId = tenantIdProvider.getTenantId();
         ScheduleScript schedule = requireVisibleSchedule(tenantId, scheduleId);
@@ -153,7 +161,8 @@ public class ScheduleScriptDeviceService {
 
     /** Removes selected devices from a script schedule that uses an explicit device list. */
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_REMOVE, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()", details = "machineIds=#result == null ? #machineIds : #result")
+            storeIf = "!#result.isEmpty()",
+            details = @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result"))
     public List<String> removeDevices(String scheduleId, List<String> machineIds, String actorUserId) {
         String tenantId = tenantIdProvider.getTenantId();
         if (machineIds == null || machineIds.isEmpty()) {

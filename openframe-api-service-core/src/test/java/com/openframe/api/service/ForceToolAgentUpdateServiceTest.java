@@ -1,8 +1,7 @@
 package com.openframe.api.service;
 
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceToolAgentUpdateResponseItem;
 import com.openframe.api.dto.update.ForceToolAgentUpdateRequest;
@@ -25,10 +24,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.Optional;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,6 +46,7 @@ class ForceToolAgentUpdateServiceTest {
     @Mock private IntegratedToolAgentRepository toolAgentRepository;
     @Mock private MachineRepository machineRepository;
     @Mock private DeliveryRouter deliveryRouter;
+    @Mock private NatsAudit natsAudit;
     @Captor private ArgumentCaptor<ToolUpdateDeliverySeed> seedCaptor;
     private ForceToolAgentUpdateService service;
 
@@ -57,7 +56,7 @@ class ForceToolAgentUpdateServiceTest {
     @BeforeEach
     void setUp() {
         service = new ForceToolAgentUpdateService(toolAgentRepository, machineRepository,
-                new DeviceCommandSender(deliveryRouter, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
+                new DeviceCommandSender(deliveryRouter, natsAudit));
         toolAgent = new IntegratedToolAgent();
         toolAgent.setKey(TOOL_AGENT_KEY);
         toolAgent.setVersion("1.2.3");
@@ -72,6 +71,7 @@ class ForceToolAgentUpdateServiceTest {
     @Test
     void process_routeCarriesIt_oneDeliveryPerMachine() {
         // setup
+        sendsThroughTheRouter();
         when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
         when(deliveryRouter.dispatch(any())).thenReturn(true);
 
@@ -90,6 +90,7 @@ class ForceToolAgentUpdateServiceTest {
     @Test
     void process_noRouteReachesOneMachine_thatOneFailed() {
         // setup
+        sendsThroughTheRouter();
         when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
         when(deliveryRouter.dispatch(any())).thenReturn(true, false);
 
@@ -104,6 +105,7 @@ class ForceToolAgentUpdateServiceTest {
     @Test
     void processAll_oneHandOffForEveryMachineListedPerMachine() {
         // setup
+        sendsThroughTheRouter();
         when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
         when(machineRepository.findAll()).thenReturn(List.of(machine(MACHINE_ID), machine(OTHER_MACHINE_ID)));
         when(deliveryRouter.dispatch(any())).thenReturn(true);
@@ -121,6 +123,7 @@ class ForceToolAgentUpdateServiceTest {
     @Test
     void processAll_handOffFails_everyMachineListedFailed() {
         // setup
+        sendsThroughTheRouter();
         when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
         when(machineRepository.findAll()).thenReturn(List.of(machine(MACHINE_ID)));
         doThrow(new IllegalStateException("kafka down")).when(deliveryRouter).dispatch(any());
@@ -144,6 +147,7 @@ class ForceToolAgentUpdateServiceTest {
     @Test
     void process_macBelowMinimum_notSupportedAndOnlyOtherMachineDispatched() {
         // setup
+        sendsThroughTheRouter();
         when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(mac(MACHINE_ID, "11.7.10")));
         when(machineRepository.findByMachineId(OTHER_MACHINE_ID)).thenReturn(Optional.of(mac(OTHER_MACHINE_ID, "14.2")));
@@ -178,6 +182,7 @@ class ForceToolAgentUpdateServiceTest {
     @Test
     void process_macWithUnknownVersion_dispatched() {
         // setup
+        sendsThroughTheRouter();
         when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(mac(MACHINE_ID, null)));
         when(machineRepository.findByMachineId(OTHER_MACHINE_ID)).thenReturn(Optional.empty());
@@ -203,5 +208,10 @@ class ForceToolAgentUpdateServiceTest {
         machine.setOsType(OsType.MAC_OS);
         machine.setOsVersion(osVersion);
         return machine;
+    }
+
+    private void sendsThroughTheRouter() {
+        when(natsAudit.updateToolAgent(any(), any(), any()))
+                .thenAnswer(call -> call.<BooleanSupplier>getArgument(2).getAsBoolean());
     }
 }

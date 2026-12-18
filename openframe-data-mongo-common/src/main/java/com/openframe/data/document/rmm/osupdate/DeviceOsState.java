@@ -74,10 +74,19 @@ public class DeviceOsState implements TenantScoped {
 
     private LastOsInstall lastOsInstall;
 
+    // Null = an agent from before it could install OS updates: it cannot.
+    private Boolean osUpdateInstall;
+
     // The policy that names the device. Null = none.
     private String osUpdatePolicyId;
 
     private Instant reportedAt;
 
     private Instant receivedAt;
+
+    // WARNING: the one rule of which device can install OS updates; the install tick of the policies asks Mongo for
+    // osUpdateInstall: true, the same rule.
+    public boolean isOsUpdateInstallable() {
+        return Boolean.TRUE.equals(osUpdateInstall);
+    }
 }

@@ -2,6 +2,7 @@ package com.openframe.api.service.ticket;
 
 import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.ticket.Ticket;
@@ -61,8 +62,8 @@ class TicketLifecycleServiceDedupKeyTest {
     void setUp() {
         service = new TicketLifecycleService(ticketRepository, statusRepository, transitionPolicy,
                 tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketQueryFilterMapper,
-                ticketResolverStamp, historyService, List.of(listener), mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-                mock(AuditRecorder.class));
+                ticketResolverStamp, historyService, List.of(listener), new ApiAudit(
+                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
         ticket = Ticket.builder()
                 .id(TICKET_ID)
                 .statusId(resolved.getId())
