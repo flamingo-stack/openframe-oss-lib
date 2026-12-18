@@ -1486,6 +1486,14 @@ async fn a_user_is_asked_again_once_the_restart_they_chose_is_dropped() {
         ..forced(Utc::now() - TimeDelta::minutes(1))
     };
     device.worker.queue.force(old).unwrap();
+    device.published.lock().unwrap().prompts_refused = 1;
+
+    device.step().await;
+    assert!(
+        device.worker.queue.forced().is_some(),
+        "kept until the backend can learn it is given up"
+    );
+    assert!(device.asked().is_empty());
 
     device.step().await;
 
@@ -1502,6 +1510,28 @@ async fn a_user_is_asked_again_once_the_restart_they_chose_is_dropped() {
     );
     assert_eq!(asked[1].state, OsUpdateRestartState::Asked);
     assert_ne!(asked[1].event_id, "e-1");
+}
+
+#[tokio::test]
+async fn a_forced_restart_dropped_after_the_clock_was_set_is_told() {
+    let device = Device::new(offers(&[]));
+    let clock_set_ahead = ForcedRestart {
+        ordered_at_uptime: System::uptime().saturating_sub(60),
+        ..forced(Utc::now() - TimeDelta::minutes(30))
+    };
+    device.worker.queue.force(clock_set_ahead).unwrap();
+
+    device.step().await;
+
+    assert_eq!(device.worker.queue.forced(), None);
+    assert_eq!(
+        device
+            .asked()
+            .iter()
+            .map(|status| status.state)
+            .collect::<Vec<_>>(),
+        [OsUpdateRestartState::Dropped]
+    );
 }
 
 #[tokio::test]

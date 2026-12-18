@@ -226,6 +226,46 @@ fn a_read_in_progress_does_not_hold_the_runtime() {
 }
 
 #[tokio::test]
+async fn an_agent_that_does_not_install_says_so_in_its_report() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let (source, mut reads) = recorded(|_| readable());
+
+    let running = tokio::spawn(run(
+        backend.publisher.clone(),
+        false,
+        source,
+        || None,
+        untouched_defender,
+        Arc::new(Notify::new()),
+        || false,
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: NEVER,
+            retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
+        },
+    ));
+
+    next(&mut reads).await;
+    tokio::time::timeout(BOUND, async {
+        while backend.stored_count().await == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the report is stored");
+    assert_eq!(backend.stored(1).await["osUpdateInstall"], false);
+    running.abort();
+}
+
+#[tokio::test]
 async fn a_delivered_report_is_repeated_after_the_interval() {
     let Some(backend) = Backend::start().await else {
         return;

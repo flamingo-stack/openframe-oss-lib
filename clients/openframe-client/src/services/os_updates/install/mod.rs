@@ -305,7 +305,7 @@ impl InstallWorker {
             }
         } else {
             warn!(%request_id, "The forced restart waited too long or Windows started since: it is dropped");
-            let restarted = forced.restarted_since(Utc::now(), System::uptime());
+            let restarted = forced.restarted_since(System::uptime());
             if let (false, Some(machine_id)) = (restarted, &forced.machine_id) {
                 let dropped = OsUpdateRestartStatusMessage {
                     event_id: format!("{request_id}-dropped"),

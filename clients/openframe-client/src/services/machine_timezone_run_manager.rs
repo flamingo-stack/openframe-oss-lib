@@ -7,9 +7,9 @@ use tokio::time::{interval, sleep, timeout, Duration, Instant};
 use tracing::{error, info, warn};
 
 const TIMEZONE_POLL_INTERVAL: Duration = Duration::from_secs(300);
-/// The backend keeps a time zone message an hour: one it missed is sent again within that, one
-/// poll included.
-const TIMEZONE_RESEND_INTERVAL: Duration = Duration::from_secs(60 * 60 - 300);
+/// The backend keeps a time zone message an hour: one it missed is sent again well within that,
+/// one poll and a slow publish included.
+const TIMEZONE_RESEND_INTERVAL: Duration = Duration::from_secs(50 * 60);
 const TIMEZONE_PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_WAIT_POLL: Duration = Duration::from_millis(500);
 
@@ -71,10 +71,7 @@ impl MachineTimezoneRunManager {
                 continue;
             };
 
-            let fresh = last_sent.as_ref().is_some_and(|(sent, at)| {
-                *sent == timezone && at.elapsed() < TIMEZONE_RESEND_INTERVAL
-            });
-            if !on_reconnect && fresh {
+            if !on_reconnect && !due(last_sent.as_ref(), &timezone) {
                 continue;
             }
 
@@ -91,3 +88,12 @@ impl MachineTimezoneRunManager {
         }
     }
 }
+
+/// A new time zone goes out at once, the same one again once the backend may have dropped it.
+fn due(last_sent: Option<&(String, Instant)>, timezone: &str) -> bool {
+    !last_sent.is_some_and(|(sent, at)| sent == timezone && at.elapsed() < TIMEZONE_RESEND_INTERVAL)
+}
+
+#[cfg(test)]
+#[path = "machine_timezone_run_manager_tests.rs"]
+mod tests;
