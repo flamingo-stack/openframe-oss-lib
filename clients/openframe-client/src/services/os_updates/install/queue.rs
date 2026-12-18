@@ -107,11 +107,17 @@ impl ForcedRestart {
     pub fn holds(&self, now: DateTime<Utc>, backend: Option<ClockReading>, uptime: u64) -> bool {
         let backend_now = backend.map_or(now, |clock| clock.now);
         let by_uptime = TimeDelta::seconds(uptime as i64 - self.ordered_at_uptime as i64);
-        let by_clock = now - self.ordered_at;
-        by_uptime >= TimeDelta::zero()
+        !self.restarted_since(now, uptime)
             && by_uptime < FORCED_FOR
-            && (by_clock - by_uptime).abs() <= CLOCKS_AGREE
             && self.valid_until.is_none_or(|until| backend_now < until)
+    }
+
+    /// Windows started again since the order, or the clock was set by much: the two clocks
+    /// disagree on how long ago it was.
+    pub fn restarted_since(&self, now: DateTime<Utc>, uptime: u64) -> bool {
+        let by_uptime = TimeDelta::seconds(uptime as i64 - self.ordered_at_uptime as i64);
+        let by_clock = now - self.ordered_at;
+        by_uptime < TimeDelta::zero() || (by_clock - by_uptime).abs() > CLOCKS_AGREE
     }
 }
 

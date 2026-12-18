@@ -1,5 +1,4 @@
 use anyhow::Result;
-use serde::Serialize;
 use tracing::{info, warn};
 
 use super::message::{ListConfidence, MachineOsUpdatesMessage, UpdateSet};
@@ -13,38 +12,17 @@ const OS_UPDATES_SUBJECT: &str = "os-updates";
 pub struct OsUpdatesReportPublisher {
     nats_publisher: NatsMessagePublisher,
     config_service: AgentConfigurationService,
-    /// The agent takes OS update install and restart commands.
-    installs: bool,
-}
-
-/// The report as sent: the backend sends install and restart commands only to an agent that takes
-/// them; one without the field is older than it.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Sent<'a> {
-    #[serde(flatten)]
-    message: &'a MachineOsUpdatesMessage,
-    os_update_install: bool,
 }
 
 impl OsUpdatesReportPublisher {
     pub fn new(
         nats_publisher: NatsMessagePublisher,
         config_service: AgentConfigurationService,
-        installs: bool,
     ) -> Self {
         Self {
             nats_publisher,
             config_service,
-            installs,
         }
-    }
-
-    fn encode(&self, message: &MachineOsUpdatesMessage) -> serde_json::Result<Vec<u8>> {
-        serde_json::to_vec(&Sent {
-            message,
-            os_update_install: self.installs,
-        })
     }
 
     pub async fn publish(&self, mut message: MachineOsUpdatesMessage) -> Result<()> {
@@ -52,7 +30,7 @@ impl OsUpdatesReportPublisher {
         let subject = format!("machine.{}.{}", machine_id, OS_UPDATES_SUBJECT);
 
         let limit = payload_limit(self.nats_publisher.max_payload().await);
-        let mut bytes = self.encode(&message)?;
+        let mut bytes = serde_json::to_vec(&message)?;
         if bytes.len() > limit {
             if let Some(state) = &mut message.state {
                 if state.stability.take().is_some() {
@@ -60,7 +38,7 @@ impl OsUpdatesReportPublisher {
                         bytes = bytes.len(),
                         limit, "OS updates report is too large, sending it without the stability"
                     );
-                    bytes = self.encode(&message)?;
+                    bytes = serde_json::to_vec(&message)?;
                 }
             }
         }
@@ -75,7 +53,7 @@ impl OsUpdatesReportPublisher {
                     items: None,
                 };
             }
-            bytes = self.encode(&message)?;
+            bytes = serde_json::to_vec(&message)?;
         }
 
         self.nats_publisher.publish_acked(&subject, &bytes).await?;

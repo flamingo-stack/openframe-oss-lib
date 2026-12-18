@@ -23,7 +23,7 @@ async fn disconnected() -> (TempDir, OsUpdatesReportPublisher) {
     let directories = directories(&dir);
     let config = registered_agent(&directories).await;
     let manager = connection_manager("nats://127.0.0.1:9".into(), &directories, &config);
-    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config, true);
+    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config);
     (dir, publisher)
 }
 
@@ -77,6 +77,7 @@ async fn the_first_read_waits_for_its_delay() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -105,6 +106,7 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -138,6 +140,7 @@ async fn a_reader_that_panics_is_tried_again() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -169,6 +172,7 @@ async fn an_os_without_a_reader_ends_the_run() {
         BOUND,
         run(
             publisher,
+            true,
             |_| None,
             || None,
             untouched_defender,
@@ -231,6 +235,7 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -265,6 +270,7 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
     let (source, mut reads) = recorded(|_| readable());
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -336,6 +342,7 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -435,6 +442,7 @@ async fn unread_run(
     wake.notify_one();
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         move |from| {
             let _ = asked.send(from);
             source(count.fetch_add(1, Ordering::SeqCst))
@@ -608,6 +616,7 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -648,6 +657,7 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -678,6 +688,7 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         |_| Some((stale(), Manageability::Manageable)),
         || None,
         move || {
@@ -720,6 +731,7 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         move |_| silent_and_stale(),
         || None,
         move || {
@@ -772,6 +784,7 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -810,6 +823,7 @@ async fn only_scan_now_asks_microsoft() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         move |from| {
             let _ = asked.send(from);
             readable()
@@ -849,6 +863,7 @@ async fn a_hung_stability_read_costs_the_report_nothing_but_the_stability() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         move || {
             let _ = held.lock().unwrap().recv_timeout(BOUND);
@@ -898,6 +913,7 @@ async fn the_stability_is_reported_for_a_manageable_device_only() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         move || {
             count.fetch_add(1, Ordering::SeqCst);
@@ -937,6 +953,7 @@ async fn a_scan_whose_read_failed_is_still_owed() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         move |from| {
             let _ = asked.send(from);
             if first.fetch_add(1, Ordering::SeqCst) == 0 {

@@ -29,11 +29,7 @@ impl Backend {
         let client = async_nats::connect(server.url()).await.unwrap();
         Some(Self {
             jetstream: async_nats::jetstream::new(client),
-            publisher: OsUpdatesReportPublisher::new(
-                NatsMessagePublisher::new(manager),
-                config,
-                true,
-            ),
+            publisher: OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config),
             _server: server,
             _dir: dir,
         })
@@ -77,7 +73,7 @@ impl Backend {
 }
 
 fn message(inventory: &WindowsInventory) -> MachineOsUpdatesMessage {
-    report(inventory, &Manageability::Manageable, None)
+    report(inventory, &Manageability::Manageable, None, true)
 }
 
 #[tokio::test]
@@ -94,9 +90,10 @@ async fn the_report_is_stored_on_the_subject_of_the_machine() {
         .unwrap();
 
     let stored = backend.stored(1).await;
-    let mut expected = serde_json::to_value(message(&manageable())).unwrap();
-    expected["osUpdateInstall"] = true.into();
-    assert_eq!(stored, expected);
+    assert_eq!(
+        stored,
+        serde_json::to_value(message(&manageable())).unwrap()
+    );
 }
 
 #[tokio::test]
@@ -147,7 +144,12 @@ async fn a_report_over_the_payload_limit_loses_its_stability_before_its_update_l
     inventory.applicable.as_mut().unwrap().updates = vec![update()];
     let mut stability = stable();
     stability.failures.app_crashes = Ok(vec![(inventory.read_at, None); 500]);
-    let mut sent = report(&inventory, &Manageability::Manageable, Some(&stability));
+    let mut sent = report(
+        &inventory,
+        &Manageability::Manageable,
+        Some(&stability),
+        true,
+    );
     let state = sent.state.as_mut().unwrap();
     state.stability.as_mut().unwrap().app_crashes = Some(vec![
         AppCrash {
@@ -170,7 +172,7 @@ async fn without_a_nats_connection_publishing_fails_at_once() {
     let directories = directories(&dir);
     let config = registered_agent(&directories).await;
     let manager = connection_manager("nats://127.0.0.1:9".into(), &directories, &config);
-    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config, true);
+    let publisher = OsUpdatesReportPublisher::new(NatsMessagePublisher::new(manager), config);
 
     assert!(publisher.publish(message(&manageable())).await.is_err());
 }

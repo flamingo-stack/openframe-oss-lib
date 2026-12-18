@@ -824,7 +824,6 @@ impl Client {
                 OsUpdatesReportPublisher::new(
                     nats_message_publisher.clone(),
                     config_service.clone(),
-                    os_patching_enabled,
                 ),
                 os_patching_enabled,
                 os_update_activity.installing.view(),

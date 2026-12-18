@@ -1481,7 +1481,10 @@ async fn a_user_is_asked_again_once_the_restart_they_chose_is_dropped() {
         ..owed("r-1")
     };
     device.worker.queue.set_prompt(Some(answered)).unwrap();
-    let old = forced(Utc::now() - TimeDelta::hours(3));
+    let old = ForcedRestart {
+        valid_until: Some(Utc::now() - TimeDelta::seconds(1)),
+        ..forced(Utc::now() - TimeDelta::minutes(1))
+    };
     device.worker.queue.force(old).unwrap();
 
     device.step().await;
@@ -1492,6 +1495,10 @@ async fn a_user_is_asked_again_once_the_restart_they_chose_is_dropped() {
         (asked[0].state, asked[0].request_id.as_str()),
         (OsUpdateRestartState::Dropped, "r-force"),
         "the backend learns the restart is given up"
+    );
+    assert_eq!(
+        asked[0].event_id, "r-force-dropped",
+        "sent again as the same event"
     );
     assert_eq!(asked[1].state, OsUpdateRestartState::Asked);
     assert_ne!(asked[1].event_id, "e-1");

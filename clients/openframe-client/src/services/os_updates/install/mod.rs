@@ -305,10 +305,10 @@ impl InstallWorker {
             }
         } else {
             warn!(%request_id, "The forced restart waited too long or Windows started since: it is dropped");
-            let restarted = System::uptime() < forced.ordered_at_uptime;
+            let restarted = forced.restarted_since(Utc::now(), System::uptime());
             if let (false, Some(machine_id)) = (restarted, &forced.machine_id) {
                 let dropped = OsUpdateRestartStatusMessage {
-                    event_id: uuid::Uuid::new_v4().to_string(),
+                    event_id: format!("{request_id}-dropped"),
                     request_id: request_id.clone(),
                     machine_id: machine_id.clone(),
                     at: self
@@ -319,7 +319,7 @@ impl InstallWorker {
                     state: OsUpdateRestartState::Dropped,
                     restart_now: None,
                 };
-                if !self.results.publish_asked(&dropped).await {
+                if !self.results.publish_restart_status(&dropped).await {
                     return Some(RETRY);
                 }
             }
@@ -629,7 +629,7 @@ impl InstallWorker {
         }
         if !current.sent {
             info!(request_id = %asked.request_id, restart_now = ?asked.restart_now, "Asking the user to restart for the OS updates");
-            if !self.results.publish_asked(&asked).await {
+            if !self.results.publish_restart_status(&asked).await {
                 return Then::Wait(RETRY);
             }
             next.sent = true;
@@ -820,8 +820,8 @@ impl Sink {
         }
     }
 
-    /// `false`: the prompt is not kept anywhere and has to be asked again.
-    async fn publish_asked(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
+    /// `false`: the status is not kept anywhere and has to be sent again.
+    async fn publish_restart_status(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
         match self {
             Sink::Outbox(outbox, _) => match serde_json::to_vec(asked) {
                 Ok(bytes) => {
@@ -831,7 +831,7 @@ impl Sink {
                         .await
                 }
                 Err(e) => {
-                    error!("Cannot serialize an OS update restart prompt: {e:#}");
+                    error!("Cannot serialize an OS update restart status: {e:#}");
                     true
                 }
             },

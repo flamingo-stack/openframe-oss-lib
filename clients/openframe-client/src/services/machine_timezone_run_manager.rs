@@ -7,8 +7,9 @@ use tokio::time::{interval, sleep, timeout, Duration, Instant};
 use tracing::{error, info, warn};
 
 const TIMEZONE_POLL_INTERVAL: Duration = Duration::from_secs(300);
-/// The backend keeps a time zone message an hour: one it missed is sent again within that.
-const TIMEZONE_RESEND_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// The backend keeps a time zone message an hour: one it missed is sent again within that, one
+/// poll included.
+const TIMEZONE_RESEND_INTERVAL: Duration = Duration::from_secs(60 * 60 - 300);
 const TIMEZONE_PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_WAIT_POLL: Duration = Duration::from_millis(500);
 
