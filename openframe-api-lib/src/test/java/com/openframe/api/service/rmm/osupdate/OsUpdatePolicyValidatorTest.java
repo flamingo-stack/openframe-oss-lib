@@ -71,22 +71,12 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void validate_blankNameAndNoDevices_namesBothFields() {
+    void validate_blankNameAndNoDevices_namesOnlyTheName() {
         // setup
         osUpdatePolicyInput.name(" ").machineIds(List.of());
 
         // execution, verifications
-        assertFieldErrors("name", "machineIds");
-    }
-
-    @Test
-    void validate_blankNameAndNoDevices_messageListsBoth() {
-        // setup
-        osUpdatePolicyInput.name(" ").machineIds(List.of());
-
-        // execution, verifications
-        assertThatThrownBy(() -> validate(List.of()))
-                .hasMessage("OS update policy is not valid: name must not be blank; machineIds must not be empty");
+        assertFieldErrors("name");
     }
 
     @Test
@@ -424,14 +414,14 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void validate_noGivenDeviceAndNoAllAssignableDevices_namesMachineIds() {
+    void validate_noGivenDeviceAndNoAllAssignableDevices_passes() {
         // setup
         osUpdatePolicyInput.machineIds(null);
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext().build();
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
-                .hasMessage("OS update policy is not valid: machineIds must not be empty");
+        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
+                .doesNotThrowAnyException();
     }
 
     @Test

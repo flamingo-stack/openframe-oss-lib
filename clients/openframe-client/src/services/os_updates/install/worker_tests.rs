@@ -461,7 +461,7 @@ async fn no_restart_is_made_when_the_policy_leaves_it_to_the_user_past_the_windo
     let left_to_the_user_first = Device::new(world(restart_first()));
     left_to_the_user_first.accept_under("r-1", &[LCU], in_an_hour(), None);
 
-    let past_it = Device::new(world(lcu_then_restart()));
+    let past_it = Device::new(world(restart_first()));
     past_it
         .worker
         .queue
@@ -1357,8 +1357,10 @@ fn a_forced_restart_holds_for_two_hours_of_the_same_windows_start() {
         ordered_at_uptime: 1_000,
         ..forced(at)
     };
-    let after =
-        |by_clock: i64, uptime: u64| ordered.holds(at + TimeDelta::seconds(by_clock), uptime);
+    let after = |by_clock: i64, uptime: u64| {
+        let now = at + TimeDelta::seconds(by_clock);
+        ordered.holds(now, None, uptime)
+    };
 
     assert!(after(0, 1_000) && after(7_100, 8_100));
     assert!(!after(7_200, 8_200), "too long ago");
@@ -1369,10 +1371,20 @@ fn a_forced_restart_holds_for_two_hours_of_the_same_windows_start() {
         valid_until: Some(at + TimeDelta::seconds(600)),
         ..ordered.clone()
     };
-    let limited_after =
-        |by_clock: i64| limited.holds(at + TimeDelta::seconds(by_clock), 1_000 + by_clock as u64);
-    assert!(limited_after(599));
-    assert!(!limited_after(600), "past the backend's limit");
+    let limited_after = |by_clock: i64, behind: i64| {
+        let now = at + TimeDelta::seconds(by_clock);
+        let backend = ClockReading {
+            now: now + TimeDelta::seconds(behind),
+            drift: TimeDelta::seconds(-behind),
+        };
+        limited.holds(now, Some(backend), 1_000 + by_clock as u64)
+    };
+    assert!(limited_after(599, 0));
+    assert!(!limited_after(600, 0), "past the backend's limit");
+    assert!(
+        !limited_after(0, 3_600),
+        "past the backend's limit, with the device clock an hour behind"
+    );
 }
 
 #[tokio::test]

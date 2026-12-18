@@ -233,6 +233,7 @@ pub struct Client {
     os_update_scan_listener: Option<CommandListener<OsUpdateScanHandler>>,
     os_update_activity: OsUpdateActivity,
     uninstall_wanted: Latch,
+    windows_restart: WindowsRestart,
     hostname_report_publisher: HostnameReportPublisher,
     os_info_report_publisher: OsInfoReportPublisher,
     machine_timezone_run_manager: MachineTimezoneRunManager,
@@ -713,7 +714,11 @@ impl Client {
                     command_context.clone(),
                 ),
                 restart_listener: CommandListener::new(
-                    OsUpdateRestartHandler::new(updater.clone(), queue.clone()),
+                    OsUpdateRestartHandler::new(
+                        updater.clone(),
+                        queue.clone(),
+                        token_refresh_run_manager.server_clock(),
+                    ),
                     command_context.clone(),
                 ),
                 worker: InstallWorker::new(
@@ -787,6 +792,7 @@ impl Client {
             ClientUninstallHandler::new(
                 deactivation_service.clone(),
                 os_update_activity.installs.view(),
+                windows_restart.clone(),
             ),
             command_context.clone(),
         );
@@ -920,6 +926,7 @@ impl Client {
             os_update_scan_listener,
             os_update_activity,
             uninstall_wanted,
+            windows_restart,
             hostname_report_publisher,
             os_info_report_publisher,
             machine_timezone_run_manager,
@@ -949,6 +956,7 @@ impl Client {
             self.tool_run_manager.clone(),
             self.os_update_activity.installs.view(),
             self.uninstall_wanted.clone(),
+            self.windows_restart.clone(),
             crate::platform::uninstall::spawn_detached_uninstall,
         );
 
@@ -1107,9 +1115,9 @@ impl Client {
 
         self.remote_access_message_listener.start().await?;
 
-        // Recover interrupted scheduled scripts strictly before any execution listener can accept new batches
+        // Recover interrupted runs strictly before any execution listener can accept new ones
         if let Err(e) = self.result_store.recover(&self.feature_flags).await {
-            error!("Failed to recover scheduled result outbox: {:#}", e);
+            error!("Failed to recover interrupted runs: {:#}", e);
         }
         self.result_outbox_run_manager.wake();
 

@@ -17,6 +17,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
@@ -468,6 +469,23 @@ class OsUpdateOnDeviceServiceTest {
 
         // verifications
         verify(osUpdateOnDeviceRepository).deleteAll(expectedRemoved);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_unconfirmedListThatStillNamesAnUpdateWaitingForTheRestart_itsStatusKept() {
+        // setup
+        OsUpdateOnDevice restartPending =
+                row("id-1", OsUpdateOnDeviceStatus.RESTART_PENDING, DISCOVERED_AT, null, null, null);
+        stubStored(List.of(restartPending));
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        manageableState.setPendingUpdatesConfidence(OsUpdateListConfidence.UNCONFIRMED);
+        List<DeviceOsPendingUpdate> storedPendingUpdates = List.of(pending(null));
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, storedPendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(List.of());
     }
 
     @Test
@@ -1973,6 +1991,7 @@ class OsUpdateOnDeviceServiceTest {
         return DeviceOsState.builder()
                 .platform(OsPlatform.WINDOWS)
                 .manageability(manageability)
+                .pendingUpdatesConfidence(OsUpdateListConfidence.CONFIRMED)
                 .receivedAt(REPORT_RECEIVED_AT)
                 .build();
     }
