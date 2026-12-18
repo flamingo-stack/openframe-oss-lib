@@ -289,6 +289,23 @@ class OsUpdateDeviceCommandServiceTest {
     }
 
     @Test
+    void restartDevice_agentCannotInstallOsUpdates_badRequestAndNothingSent() {
+        // setup
+        DeviceOsState deviceOsState = givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
+        deviceOsState.setOsUpdateInstall(null);
+
+        // execution
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> osUpdateDeviceCommandService.restartDevice(MACHINE_ID));
+
+        // verifications
+        assertThat(exception.getMessage())
+                .isEqualTo("The agent of the device cannot install OS updates, update the agent: " + MACHINE_ID);
+        verify(deviceService, never()).countOnlineDevices(any());
+        verifyNoInteractions(deliveryRouter);
+    }
+
+    @Test
     void verifyRestartPending_windowsWaitsForARestart_passesWithoutSending() {
         // setup
         givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
@@ -382,6 +399,7 @@ class OsUpdateDeviceCommandServiceTest {
         DeviceOsState deviceOsState = DeviceOsState.builder()
                 .machineId(MACHINE_ID)
                 .platform(platform)
+                .osUpdateInstall(true)
                 .build();
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
                 .thenReturn(Optional.of(deviceOsState));
@@ -392,6 +410,7 @@ class OsUpdateDeviceCommandServiceTest {
                 .machineId(MACHINE_ID)
                 .platform(platform)
                 .rebootPending(rebootPending)
+                .osUpdateInstall(true)
                 .build();
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
                 .thenReturn(Optional.of(deviceOsState));

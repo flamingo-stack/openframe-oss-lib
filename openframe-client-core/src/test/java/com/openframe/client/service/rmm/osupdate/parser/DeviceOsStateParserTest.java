@@ -80,6 +80,7 @@ class DeviceOsStateParserTest {
         message.setManageability(manageability);
         message.setUpdates(updates);
         message.setLastOsInstall(lastOsInstall);
+        message.setOsUpdateInstall(true);
         DeviceOsState expected = DeviceOsState.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
@@ -105,6 +106,7 @@ class DeviceOsStateParserTest {
                         .displayVersion("24H2")
                         .installedAt(INSTALLED_AT)
                         .build())
+                .osUpdateInstall(true)
                 .reportedAt(REPORTED_AT)
                 .receivedAt(RECEIVED_AT)
                 .build();

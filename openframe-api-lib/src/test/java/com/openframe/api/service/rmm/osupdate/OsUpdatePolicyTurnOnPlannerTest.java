@@ -264,6 +264,26 @@ class OsUpdatePolicyTurnOnPlannerTest {
     }
 
     @Test
+    void plan_manageableDeviceWhoseAgentCannotInstallOsUpdates_leftOutAsNotManageable() {
+        // setup
+        DeviceOsState laptopOfAnOldAgent = manageable("machine-1", ORGANIZATION_ID, OsProductType.WORKSTATION);
+        laptopOfAnOldAgent.setOsUpdateInstall(null);
+        List<DeviceOsState> deviceOsStates = List.of(laptopOfAnOldAgent);
+        OsUpdatePolicyTurnOnPlan expected = OsUpdatePolicyTurnOnPlan.builder()
+                .targets(List.of())
+                .notManageableDeviceOsStates(deviceOsStates)
+                .productTypeNotReportedDeviceOsStates(List.of())
+                .build();
+
+        // execution
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
+                osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, List.of(laptopsPolicy), NO_INCIDENT_DEFAULTS);
+
+        // verifications
+        assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(expected);
+    }
+
+    @Test
     void plan_manageableDeviceThatDoesNotReportItsProductType_leftOutAsProductTypeNotReported() {
         // setup
         DeviceOsState deviceOfAnOldAgent = manageable("machine-1", ORGANIZATION_ID, NOT_REPORTED);
@@ -360,6 +380,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
                 .organizationId(organizationId)
                 .osProductType(osProductType)
                 .manageability(osUpdateManageability)
+                .osUpdateInstall(true)
                 .build();
     }
 }
