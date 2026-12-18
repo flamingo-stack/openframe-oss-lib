@@ -305,3 +305,29 @@ async fn a_delivery_does_not_remove_a_newer_payload_queued_under_its_key() {
     assert_eq!(s.load_payload(key).await.unwrap(), None);
     assert_eq!(s.len().await.unwrap(), 0);
 }
+
+#[tokio::test]
+async fn recover_drops_an_unreadable_entry_and_still_reports_the_others() {
+    let (s, _d) = store();
+    let (k, r) = record("good", "a");
+    s.journal_batch("good".to_string(), vec![(k, r)])
+        .await
+        .unwrap();
+    s.with_db(|db| {
+        let txn = db.begin_write()?;
+        txn.open_table(JOURNAL)?
+            .insert("bad:a", b"not a record".as_slice())?;
+        txn.commit()?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(s.recover(&FeatureFlags::default()).await.unwrap(), 1);
+
+    assert!(!s.has_batch("bad").await.unwrap());
+    assert!(!s.has_batch("good").await.unwrap());
+    let pending = s.pending_keys().await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].0, entry_key("good", Some("a")));
+}

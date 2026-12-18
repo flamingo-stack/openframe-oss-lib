@@ -291,7 +291,8 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
         let now = now_secs();
         let records: Vec<(String, JournalRecord)> = requests
             .iter()
-            .map(|req| {
+            .enumerate()
+            .map(|(index, req)| {
                 let key = entry_key(req.execution_id, req.script_id);
                 let record = JournalRecord {
                     subject: result_subject.to_string(),
@@ -299,7 +300,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
                     schedule_id: req.schedule_id.map(str::to_string),
                     machine_id: machine_id.to_string(),
                     script_id: req.script_id.map(str::to_string),
-                    started: false,
+                    started: index == 0,
                     created_at_secs: now,
                 };
                 (key, record)
@@ -348,19 +349,15 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             {
                 error!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %e, "Failed to persist result, publishing best-effort");
                 let bytes = self.encode_for_publish(&result).await;
-                match self
+                if let Err(pe) = self
                     .nats_message_publisher
                     .publish_raw(result_subject, &bytes)
                     .await
                 {
-                    Ok(()) => {
-                        if let Err(re) = self.result_store.journal_remove(key).await {
-                            warn!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %re, "Delivered best-effort but failed to clear journal entry");
-                        }
-                    }
-                    Err(pe) => {
-                        error!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %pe, "Best-effort publish also failed");
-                    }
+                    error!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %pe, "Best-effort publish also failed");
+                }
+                if let Err(re) = self.result_store.journal_remove(key).await {
+                    warn!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %re, "Failed to clear journal entry");
                 }
             } else {
                 self.flush_notify.notify_one();
