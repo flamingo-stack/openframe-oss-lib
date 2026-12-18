@@ -22,9 +22,8 @@ class InstallerNamePolicyTest {
     private static final String ALLOWED_TENANT_ID = "tenant-allowed";
     private static final String SLUG = "acme";
     private static final String INNOCENT_NAME = "Acme IT";
-    private static final List<String> BRANDS = List.of("microsoft", "apple", "icloud", "google", "amazon", "paypal",
-            "norton", "mcafee", "avast", "geek squad", "best buy", "windows", "outlook", "office 365",
-            "windows defender", "microsoft defender", "openframe", "flamingo", "irs", "ssa", "fbi");
+    private static final List<String> BRANDS = List.of("microsoft", "apple", "paypal", "avast", "geek squad",
+            "best buy", "windows", "office 365", "irs", "ssa", "fbi");
 
     private InstallerNamePolicyProperties properties;
     private InstallerNamePolicy policy;
@@ -53,7 +52,7 @@ class InstallerNamePolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Pаypal IT", "Αpple Help", "Acme Тech"})
+    @ValueSource(strings = {"Pаypal IT", "Αpple Help", "Acme Тech", "Micrօsoft"})
     void verdict_latinMixedWithCyrillicOrGreek_refusedAsMixedScripts(String name) {
         // setup
         String slug = SLUG;
@@ -207,6 +206,85 @@ class InstallerNamePolicyTest {
         assertThat(verdict)
                 .extracting(InstallerNameVerdict::getRule, InstallerNameVerdict::getBrand)
                 .containsExactly(InstallerNameRule.BRAND_IN_NAME, "avast");
+    }
+
+    @ParameterizedTest
+    @MethodSource("namesWithVariantLetters")
+    void verdict_variantLetters_normalizedBeforeTheBrandCheck(String name, String brand) {
+        // setup
+        String slug = SLUG;
+
+        // execution
+        InstallerNameVerdict verdict = policy.verdict(TENANT_ID, name, slug);
+
+        // verifications
+        assertThat(verdict)
+                .extracting(InstallerNameVerdict::getRule, InstallerNameVerdict::getBrand)
+                .containsExactly(InstallerNameRule.BRAND_IN_NAME, brand);
+    }
+
+    @ParameterizedTest
+    @MethodSource("namesWithSingleLetterWords")
+    void verdict_singleLetterWords_readTogetherForShortBrands(String name, String brand) {
+        // setup
+        String slug = SLUG;
+
+        // execution
+        InstallerNameVerdict verdict = policy.verdict(TENANT_ID, name, slug);
+
+        // verifications
+        assertThat(verdict)
+                .extracting(InstallerNameVerdict::getRule, InstallerNameVerdict::getBrand)
+                .containsExactly(InstallerNameRule.BRAND_IN_NAME, brand);
+    }
+
+    @Test
+    void verdict_multiWordGenericEntriesConfigured_blockNothing() {
+        // setup
+        properties.setBrands(new ArrayList<>(List.of("tech support", "help desk", "IT Support", "microsoft")));
+
+        // execution
+        InstallerNameVerdict verdict = policy.verdict(TENANT_ID, "Acme Tech Support Help Desk", "acme-it-support");
+
+        // verifications
+        assertThat(verdict.isAllowed()).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void verdict_noName_onlyTheSlugChecked(String name) {
+        // setup
+        String slug = "paypal";
+
+        // execution
+        InstallerNameVerdict verdict = policy.verdict(TENANT_ID, name, slug);
+
+        // verifications
+        assertThat(verdict)
+                .extracting(InstallerNameVerdict::getRule, InstallerNameVerdict::getBrand)
+                .containsExactly(InstallerNameRule.BRAND_IN_SLUG, "paypal");
+    }
+
+    private static Stream<Arguments> namesWithVariantLetters() {
+        return Stream.of(
+                Arguments.of("Mícrosoft Support", "microsoft"),
+                Arguments.of("Mıcrosoft Support", "microsoft"),
+                Arguments.of("Paypał", "paypal"),
+                Arguments.of("Micro\u0301soft", "microsoft"),
+                Arguments.of("İRS Help", "irs"),
+                Arguments.of("Аррӏе", "apple"),
+                Arguments.of("M1crosoft IT", "microsoft"),
+                Arguments.of("W1ndows Help", "windows"),
+                Arguments.of("1RS Help", "irs"));
+    }
+
+    private static Stream<Arguments> namesWithSingleLetterWords() {
+        return Stream.of(
+                Arguments.of("F.B.I. Partners", "fbi"),
+                Arguments.of("F B I Help", "fbi"),
+                Arguments.of("I.R.S. Consulting", "irs"),
+                Arguments.of("A Plus F.B.I. Partners", "fbi"));
     }
 
     private static Stream<Arguments> namesPosingAsBrands() {

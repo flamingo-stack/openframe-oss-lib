@@ -156,9 +156,11 @@ class InstallerMspNameTest {
         stubNameCheckRefuses("Contoso Partners");
 
         // execution
-        assertThrows(InstallerNotAvailableException.class, () -> installerMspName.requireAllowed());
+        InstallerNotAvailableException ex = assertThrows(InstallerNotAvailableException.class,
+                () -> installerMspName.requireAllowed());
 
         // verifications
+        assertThat(ex.getMessage()).isEqualTo(MESSAGE);
         assertThat(output)
                 .contains(TENANT_ID)
                 .contains("BRAND_IN_SLUG")
@@ -172,9 +174,11 @@ class InstallerMspNameTest {
         stubTenantNamed("Acme_IT");
 
         // execution
-        assertThrows(InstallerNotAvailableException.class, () -> installerMspName.requireAllowed());
+        InstallerNotAvailableException ex = assertThrows(InstallerNotAvailableException.class,
+                () -> installerMspName.requireAllowed());
 
         // verifications
+        assertThat(ex.getMessage()).isEqualTo(MESSAGE);
         verifyNoInteractions(installerNamePolicy, installerTenantSlug);
     }
 
