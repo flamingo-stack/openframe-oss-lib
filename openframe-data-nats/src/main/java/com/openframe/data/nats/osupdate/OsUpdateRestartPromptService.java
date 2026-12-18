@@ -92,7 +92,9 @@ public class OsUpdateRestartPromptService {
 
     // The device changed its policy or its policy the restart deadline: the restart held for the old deadline is
     // withdrawn and the deadline of the policy it has now, counted from the first ask, is held instead. A deadline
-    // whose reconnect window is over already is held from the next OS report. The caller saves the state.
+    // that is over already counts from now, as the next OS report would: never a forced restart on the save.
+    // A device that pressed Later and waits for the deadline is asked again once the deadline no longer comes first.
+    // The caller saves the state.
     public void holdDeadlineRestartAgain(DeviceOsState deviceOsState) {
         OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
         if (restartPrompt == null) {
@@ -105,8 +107,15 @@ public class OsUpdateRestartPromptService {
         }
         followPolicy(deviceOsState, restartPrompt, restartPrompt.getFirstAskedAt());
         restartPrompt.setDeadlineRequestId(null);
-        if (!isDeadlineRestartOver(restartPrompt, Instant.now())) {
-            holdDeadlineRestart(deviceOsState, restartPrompt);
+        Instant now = Instant.now();
+        Instant deadlineAt = restartPrompt.getDeadlineAt();
+        if (deadlineAt != null && deadlineAt.isBefore(now)) {
+            restartPrompt.setDeadlineAt(now.plusSeconds(restartPrompt.getRestartDeadlineSeconds()));
+        }
+        holdDeadlineRestart(deviceOsState, restartPrompt);
+        if (isPostponedForTheDeadline(restartPrompt)) {
+            restartPrompt.setAskAgainAt(toAskAgainAt(restartPrompt, restartPrompt.getLastPostponedAt()));
+            holdNextPrompt(deviceOsState, restartPrompt);
         }
     }
 
@@ -181,6 +190,14 @@ public class OsUpdateRestartPromptService {
                 .filter(machineDelivery -> machineDelivery.getAckedAt() != null)
                 .filter(machineDelivery -> machineDelivery.getFailure() != DeliveryFailure.AGENT_ERROR)
                 .isPresent();
+    }
+
+    // The last answer was Later and no prompt is held for later: the deadline came first.
+    private static boolean isPostponedForTheDeadline(OsUpdateRestartPrompt restartPrompt) {
+        Instant lastPostponedAt = restartPrompt.getLastPostponedAt();
+        return restartPrompt.getAskAgainAt() == null
+                && lastPostponedAt != null
+                && lastPostponedAt.equals(restartPrompt.getLastStatusAt());
     }
 
     private boolean isDeadlineRestartOver(OsUpdateRestartPrompt restartPrompt, Instant at) {

@@ -20,6 +20,8 @@ import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
@@ -555,22 +557,73 @@ class OsUpdateRestartPromptServiceTest {
         verifyNoInteractions(deliveryDispatcher);
     }
 
-    @Test
-    void holdDeadlineRestartAgain_newDeadlineAndItsReconnectWindowOverAlready_nothingForcedNow() {
+    @ParameterizedTest
+    @ValueSource(longs = {3_600, 86_400})
+    void holdDeadlineRestartAgain_newDeadlineOverAlready_heldAFullDeadlineFromNowNotAtOnce(long secondsOver) {
         // setup
-        Instant firstAskedAt = Instant.now().minus(Duration.ofDays(4));
+        Instant firstAskedAt = Instant.now().minusSeconds(THREE_DAYS + secondsOver);
         OsUpdateRestartPrompt restartPrompt = storedPrompt(null);
         restartPrompt.setFirstAskedAt(firstAskedAt);
         deviceOsState.setRestartPrompt(restartPrompt);
         givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
+        when(deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, MACHINE_ID)).thenReturn(true);
+        Instant before = Instant.now();
 
         // execution
         service.holdDeadlineRestartAgain(deviceOsState);
 
         // verifications
-        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(firstAskedAt.plusSeconds(THREE_DAYS));
-        assertThat(restartPrompt.getDeadlineRequestId()).isNull();
-        verifyNoInteractions(deliveryTracker, deliveryDispatcher);
+        Instant after = Instant.now();
+        verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
+        assertThat(heldUntilCaptor.getValue())
+                .isBetween(before.plusSeconds(THREE_DAYS), after.plusSeconds(THREE_DAYS));
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(heldUntilCaptor.getValue());
+        assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
+    }
+
+    @Test
+    void holdDeadlineRestartAgain_laterPressedForTheDeadlineAndTheDeadlineRemoved_askedAgainADayAfterTheLater() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        restartPrompt.setPostponeCount(1);
+        restartPrompt.setLastPostponedAt(POSTPONED_AT);
+        restartPrompt.setLastStatusAt(POSTPONED_AT);
+        deviceOsState.setRestartPrompt(restartPrompt);
+        givenPolicy(null, null);
+        when(deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, MACHINE_ID)).thenReturn(true);
+        Instant askAgainAt = POSTPONED_AT.plus(OsUpdateRestartPromptService.ASK_AGAIN_AFTER);
+
+        // execution
+        service.holdDeadlineRestartAgain(deviceOsState);
+
+        // verifications
+        verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, DEADLINE_REQUEST_ID, MACHINE_ID,
+                "the OS update policy of the device changed");
+        verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
+        OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
+        assertThat(seed.getTargetId()).isEqualTo(REQUEST_ID);
+        assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.ASK);
+        assertThat(heldUntilCaptor.getValue()).isEqualTo(askAgainAt);
+        assertThat(restartPrompt.getAskAgainAt()).isEqualTo(askAgainAt);
+    }
+
+    @Test
+    void holdDeadlineRestartAgain_promptShownSinceTheLaterAndTheDeadlineRemoved_notAskedAgain() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
+        restartPrompt.setLastPostponedAt(POSTPONED_AT);
+        restartPrompt.setLastStatusAt(POSTPONED_AT.plus(Duration.ofDays(1)));
+        deviceOsState.setRestartPrompt(restartPrompt);
+        givenPolicy(null, null);
+
+        // execution
+        service.holdDeadlineRestartAgain(deviceOsState);
+
+        // verifications
+        assertThat(restartPrompt.getAskAgainAt()).isNull();
+        verifyNoInteractions(deliveryDispatcher);
     }
 
     @Test
