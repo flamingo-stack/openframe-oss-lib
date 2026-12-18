@@ -7,7 +7,8 @@ import { Button } from '../ui/button';
 import { EscapeLayer } from '../ui/escape-layer';
 import { KeyHints } from '../ui/key-hints';
 import { MatchHighlight } from '../ui/match-highlight';
-import { ContextMenuHeading, ContextMenuRow } from './context-items-list';
+import { ContextMenuHeading } from './context-items-list';
+import { ContextMenuActiveRow } from './context-menu-active-row';
 import type { SlashCommandActionId, SlashCommandSummary } from './types';
 import { resolveIcon } from './utils/icon-library';
 
@@ -49,7 +50,7 @@ interface SlashCommandSuggestionsProps {
  * - **Best match first**: the command whose name is typed (whole, else by its start) leads under "Best match", so
  *   sections never bury what Enter takes; then the sections the server names, in its order, each with its heading and
  *   count. A section with no match is not drawn.
- * - **The lib's menu row** (`ContextMenuRow`, the `@` picker's): icon, title, one line of description, the command to
+ * - **The lib's menu row** (`ContextMenuActiveRow`, over the `@` picker's row content): icon, title, one line of description, the command to
  *   type at its trailing edge. The typed letters are bold (`MatchHighlight`). Headings are `ContextMenuHeading` and
  *   the footer `KeyHints`.
  * - **Actions on the highlighted row only** (Recent, Search, Find), so the list scans as a list. They take the place of
@@ -126,10 +127,10 @@ export function SlashCommandSuggestions({
                     first={idx === 0}
                   />
                 )}
-                <ContextMenuRow
+                <ContextMenuActiveRow
                   id={slashRowId(id, idx)}
                   active={isHighlighted}
-                  aria-describedby={`${headingId}-${headingAt[idx]}`}
+                  groupId={`${headingId}-${headingAt[idx]}`}
                   icon={<Icon size={16} />}
                   label={<MatchHighlight text={cmd.label ?? cmd.id} query={query} />}
                   description={cmd.description}

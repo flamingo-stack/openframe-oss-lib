@@ -25,7 +25,8 @@ export function PlaybookChoiceControl({ field, value, disabled, onChange }: Play
             size="small"
             label={option.label}
             selected={picked.has(option.value)}
-            onClick={disabled ? undefined : () => toggle(option)}
+            disabled={disabled}
+            onClick={() => toggle(option)}
           />
         ))}
       </div>

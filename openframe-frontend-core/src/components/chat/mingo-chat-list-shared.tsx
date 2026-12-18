@@ -60,13 +60,11 @@ export interface MingoChatListProps {
   onOpenArchive?: () => void;
   /**
    * "What to ask?": the `/what-can-you-do` command (`useWhatToAskCommand`). The rail draws it as an action under the
-   * logo, the section as an item of its ⋯ menu; only with `whatToAskLabel`.
+   * logo, the section as an item of its ⋯ menu. `label` is the command's, as the server's catalog names it
+   * (`whatToAskLabelOf`); null while the catalog is read, when the rail keeps the entry's place as a loading row and
+   * the section leaves it out. Absent: no entry.
    */
-  onWhatToAsk?: () => void;
-  /** The entry's label: the command's, as the server's catalog names it (`whatToAskLabelOf`). No label, no entry. */
-  whatToAskLabel?: string;
-  /** The catalog that names the entry is still read: the entry keeps its place as a loading row. */
-  whatToAskLoading?: boolean;
+  whatToAsk?: { label: string | null; onOpen: () => void };
   /**
    * The host's own actions at the end of the section's ⋯ menu, after "Chat archive" and
    * "What to ask Mingo?" (e.g. "Reset Onboarding"). The section only: the rail has no ⋯ of its own.

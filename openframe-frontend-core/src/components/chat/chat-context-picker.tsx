@@ -19,38 +19,22 @@
  * never knows a device from a script. All colors are ODS tokens.
  */
 
-import { QueryErrorResetBoundary } from '@tanstack/react-query';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cn } from '../../utils/cn';
 import { Chevron02LeftIcon } from '../icons-v2-generated/arrows/chevron-02-left-icon';
 import { PackagePlusIcon } from '../icons-v2-generated/coding/package-plus-icon';
-import { SearchIcon } from '../icons-v2-generated/interface/search-icon';
 import { Upload02Icon } from '../icons-v2-generated/interface/upload-02-icon';
 import { PlusIcon } from '../icons-v2-generated/signs-and-symbols/plus-icon';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
-import { LoadingSuspense } from '../loading/loading-fallback';
 import { Button } from '../ui/button';
-import { EscapeLayer } from '../ui/escape-layer';
-import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
 import { PlusMenuFocusContext, usePickerKeyboard, usePlusMenuTrigger } from './chat-context-picker-keyboard';
-import {
-  CONTEXT_BACK_BAR_CLASS,
-  CONTEXT_STATE_CLASS,
-  ContextErrorBoundary,
-  ContextItemsList,
-  ContextMenuRow,
-} from './context-items-list';
+import { CONTEXT_BACK_BAR_CLASS, CONTEXT_STATE_CLASS, ContextMenuRow } from './context-items-list';
+import { ContextItemsSearch, ContextPickerPopover, useItemsSearch } from './context-picker-parts';
 import type { ChatContextEntityType, ChatContextItem, ChatContextPickerConfig } from './types/context-item.types';
 
 /** Default ceiling on selected context items (Figma spec). */
 export const CHAT_CONTEXT_ITEMS_DEFAULT_MAX = 10;
-
-/** The items list the Suspense fallback draws in a loading scope: no items yet, nothing selectable. */
-const NO_SELECTED_KEYS: Set<string> = new Set();
-
-/** Debounce (ms) before the typed query is handed to `renderItems`. */
-const SEARCH_DEBOUNCE_MS = 300;
 
 const itemKey = (item: { type: string; id: string }) => `${item.type}:${item.id}`;
 
@@ -134,13 +118,6 @@ export interface ChatContextPickerProps {
   /** Close the popover (Escape, outside-click, header X), with what was typed in an items search. */
   onClose: (query: string) => void;
   /**
-   * Open straight on the items of this type, with no way back to the types: the record a playbook asks for
-   * (`RecordPicker`). Enter in its search takes the first item, or closes with the words when none matches.
-   */
-  only?: ChatContextEntityType;
-  /** With `only`: what its search starts with. */
-  initialQuery?: string;
-  /**
    * Query seeded from the `@`-mention trigger. Filters the entity-type list
    * while the picker sits on level 1; consumed when a type is opened.
    */
@@ -151,7 +128,7 @@ export interface ChatContextPickerProps {
 // Single dropdown, three nested levels (Figma 31:28312 → 31:28708 → 31:29102):
 //   root  = Upload File / Assign Item
 //   types = Back + entity-type list
-//   items = Back + search + selectable items
+//   items = Back + the items search (`ContextItemsSearch`)
 type PickerView = 'root' | 'types' | 'items';
 
 export function ChatContextPicker({
@@ -161,18 +138,14 @@ export function ChatContextPicker({
   onToggleItem,
   onClose,
   mentionQuery,
-  only,
-  initialQuery = '',
   className,
 }: ChatContextPickerProps) {
-  const [view, setView] = useState<PickerView>(only ? 'items' : 'root');
-  const [chosenType, setActiveType] = useState<ChatContextEntityType | null>(null);
-  const activeType = only ?? chosenType;
-  const [query, setQuery] = useState(initialQuery); // immediate search-field value
-  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery); // handed to renderItems
+  const [view, setView] = useState<PickerView>('root');
+  const [activeType, setActiveType] = useState<ChatContextEntityType | null>(null);
+  const search = useItemsSearch();
+  const { clear, current } = search;
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const maxItems = config.maxItems ?? CHAT_CONTEXT_ITEMS_DEFAULT_MAX;
   const atLimit = selectedItems.length >= maxItems;
@@ -189,14 +162,11 @@ export function ChatContextPicker({
 
   // Reset on open AND close (close pre-resets so the next open's first paint is
   // the initial view, not the stale level — avoids a flash).
-  const opensOnItems = only !== undefined;
   useEffect(() => {
-    if (opensOnItems) return;
     setView(open && mentionQueryRef.current != null ? 'types' : 'root');
     setActiveType(null);
-    setQuery('');
-    setDebouncedQuery('');
-  }, [open, opensOnItems]);
+    clear();
+  }, [open, clear]);
 
   // If `@` starts filtering while still on the root menu, drill into the types.
   // Done while rendering, not from an effect: the keystroke that started the
@@ -206,99 +176,25 @@ export function ChatContextPicker({
   // React schedules takes the early exit.
   if (open && mentionQuery != null && view === 'root') setView('types');
 
-  const queryRef = useRef(query);
-  useEffect(() => {
-    queryRef.current = query;
-  });
-  const close = useCallback(() => onClose(queryRef.current.trim()), [onClose]);
+  const close = useCallback(() => onClose(current()), [onClose, current]);
 
-  // Outside-click + Escape close. Registered only while open.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDocDown = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      // Ignore clicks on the `+` trigger — it owns the open/close toggle.
-      if (rootRef.current?.contains(target) || target?.closest?.('[data-context-trigger]')) return;
-      close();
-    };
-    document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
-  }, [open, close]);
-
-  // Focus the search field when entering the items view.
-  useEffect(() => {
-    if (!open || view !== 'items') return undefined;
-    const id = requestAnimationFrame(() => searchRef.current?.focus());
-    return () => cancelAnimationFrame(id);
-  }, [open, view]);
-
-  // Debounce the typed query before handing it to the host's `renderItems`
-  // (which keys its hooks on it) — keeps the data layer off every keystroke.
-  useEffect(() => {
-    const handle = setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(handle);
-  }, [query]);
-
-  // Cap the popover to the space ACTUALLY visible above the `+` button. The
-  // popover is `bottom-full`-anchored, so its bounding-rect bottom equals the
-  // button top. The usable TOP is NOT the viewport top — the chat lives inside a
-  // panel/drawer whose body clips overflow below its header — so we measure to the
-  // nearest scroll/clip ancestor's top, not the window. Height = (button top) −
-  // (clip-container top) − gap; the popover then scrolls within that slice.
-  // Re-measured on open, view change, resize, and once after the Drawer open
-  // animation settles (rAF + delayed pass) so we don't lock a mid-animation value.
-  const [measuredMaxH, setAvailMaxH] = useState<number | undefined>(undefined);
-  // A closed popover has no measurement — that is a fact about `open`, so it is
-  // masked here rather than written back into state from the layout effect
-  // (which is also why the next open starts from the `max-h-[70vh]` fallback
-  // instead of briefly re-using the slice measured for the previous position).
-  const availMaxH = open ? measuredMaxH : undefined;
-  useLayoutEffect(() => {
-    if (!open) return undefined;
-    const measure = () => {
-      const el = rootRef.current;
-      if (!el) return;
-      const bottom = el.getBoundingClientRect().bottom;
-      // Find the nearest ancestor that clips overflow — that top edge, not the
-      // window's, is where the popover starts getting hidden.
-      let clipTop = 0;
-      for (let p = el.parentElement; p; p = p.parentElement) {
-        const oy = getComputedStyle(p).overflowY;
-        if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') {
-          clipTop = p.getBoundingClientRect().top;
-          break;
-        }
-      }
-      setAvailMaxH(Math.max(180, Math.floor(bottom - clipTop - 12)));
-    };
-    measure();
-    const raf = requestAnimationFrame(measure);
-    const settle = setTimeout(measure, 320);
-    window.addEventListener('resize', measure);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(settle);
-      window.removeEventListener('resize', measure);
-    };
-  }, [open, view]);
-
-  const openType = useCallback((type: ChatContextEntityType) => {
-    setActiveType(type);
-    setQuery('');
-    setDebouncedQuery('');
-    setView('items');
-  }, []);
+  const openType = useCallback(
+    (type: ChatContextEntityType) => {
+      setActiveType(type);
+      clear();
+      setView('items');
+    },
+    [clear],
+  );
 
   const backToTypes = useCallback(() => {
     setActiveType(null);
-    setQuery('');
-    setDebouncedQuery('');
+    clear();
     setView('types');
-  }, []);
+  }, [clear]);
 
   // Esc goes back one level, as in the ⋯ menu; on the level the menu opened on (the types, for an `@` open) it closes.
   const goBack = () => {
-    if (only) return false;
     if (view === 'items') backToTypes();
     else if (view === 'types' && mentionQueryRef.current == null) setView('root');
     else return false;
@@ -314,13 +210,6 @@ export function ChatContextPicker({
     goBack,
     onClose: close,
   });
-  const takeFirstItem = () => {
-    // Its list is still on its way: the rows shown answer other words.
-    if (query.trim() !== debouncedQuery || rootRef.current?.querySelector('[aria-busy="true"]')) return;
-    const first = rootRef.current?.querySelector<HTMLElement>('[role="option"]:not(:disabled)');
-    if (first) first.click();
-    else close();
-  };
 
   // Filter the type list by the `@`-mention query (level 1 only).
   const typeFilter = (mentionQuery ?? '').trim().toLowerCase();
@@ -333,168 +222,76 @@ export function ChatContextPicker({
   if (!open) return null;
 
   return (
-    <EscapeLayer>
-      <div
-        ref={rootRef}
-        role="dialog"
-        aria-label={only ? `Choose: ${only.label}` : 'Add context'}
-        // `maxHeight` is measured to the real gap above the `+` button (see effect),
-        // so the popover always fits the available slice; `max-h-[70vh]` is the
-        // pre-measurement fallback. The popover itself scrolls (`overflow-y-auto`)
-        // when its content can't fit that height — no fragile flex-1 chains.
-        style={{ maxHeight: availMaxH }}
-        className={cn(
-          'flex flex-col overflow-x-hidden',
-          // Mirror `DropdownMenuContent` chrome (border / card bg).
-          'rounded-md border border-ods-border bg-ods-card text-ods-text-primary',
-          // Anchored to the `+` button (its `relative` parent): left edge aligns
-          // to the button, `bottom-full` floats it just above with a 4px gap.
-          'absolute bottom-full left-0 z-50 mb-1 max-h-[70vh] w-[320px] max-w-[90vw] overflow-y-auto overscroll-contain shadow-md',
-          className,
-        )}
-        onKeyDown={onKeyDown}
-      >
-        {view === 'root' ? (
-          /* Level 0 — Upload File / Assign Item (Figma 31:28312). */
-          <div role="menu" aria-label="Add context" className="divide-y divide-ods-border">
-            {config.onUploadFile && (
-              <ContextMenuRow
-                icon={<Upload02Icon size={24} />}
-                label="Upload File"
-                onClick={() => leave(() => config.onUploadFile?.())}
-              />
-            )}
+    <ContextPickerPopover
+      label="Add context"
+      rootRef={rootRef}
+      onClose={close}
+      onKeyDown={onKeyDown}
+      measureKey={view}
+      className={className}
+    >
+      {view === 'root' ? (
+        /* Level 0 — Upload File / Assign Item (Figma 31:28312). */
+        <div role="menu" aria-label="Add context" className="divide-y divide-ods-border">
+          {config.onUploadFile && (
             <ContextMenuRow
-              icon={<PackagePlusIcon size={24} />}
-              label="Assign Item"
-              onClick={() => enterLevel(() => setView('types'))}
+              icon={<Upload02Icon size={24} />}
+              label="Upload File"
+              onClick={() => leave(() => config.onUploadFile?.())}
             />
+          )}
+          <ContextMenuRow
+            icon={<PackagePlusIcon size={24} />}
+            label="Assign Item"
+            onClick={() => enterLevel(() => setView('types'))}
+          />
+        </div>
+      ) : view === 'types' ? (
+        /* Level 1 — Back + entity-type list (Figma 31:28708). Back stays pinned;
+         the type list scrolls if it can't fit the capped popover height. */
+        <div role="menu" aria-label="Context types" className="flex flex-col divide-y divide-ods-border">
+          {/* Pinned while the popover body scrolls (the root is the scroll
+            container) — the bar's `bg-ods-bg` keeps rows from showing through. */}
+          <div className={CONTEXT_BACK_BAR_CLASS}>
+            <Button
+              variant="row"
+              type="button"
+              data-context-row="back"
+              onClick={() => enterLevel(() => setView('root'))}
+            >
+              <Chevron02LeftIcon size={24} />
+              <span className="truncate">Back</span>
+            </Button>
           </div>
-        ) : view === 'types' ? (
-          /* Level 1 — Back + entity-type list (Figma 31:28708). Back stays pinned;
-           the type list scrolls if it can't fit the capped popover height. */
-          <div role="menu" aria-label="Context types" className="flex flex-col divide-y divide-ods-border">
-            {/* Pinned while the popover body scrolls (the root is the scroll
-              container) — the bar's `bg-ods-bg` keeps rows from showing through. */}
-            <div className={CONTEXT_BACK_BAR_CLASS}>
-              <Button
-                variant="row"
-                type="button"
-                data-context-row="back"
-                onClick={() => enterLevel(() => setView('root'))}
-              >
-                <Chevron02LeftIcon size={24} />
-                <span className="truncate">Back</span>
-              </Button>
-            </div>
-            {visibleTypes.length === 0 ? (
-              <div className={CONTEXT_STATE_CLASS}>No matching types</div>
-            ) : (
-              visibleTypes.map(type => (
-                <ContextMenuRow key={type.type} icon={type.icon} label={type.label} onClick={() => openType(type)} />
-              ))
-            )}
+          {visibleTypes.length === 0 ? (
+            <div className={CONTEXT_STATE_CLASS}>No matching types</div>
+          ) : (
+            visibleTypes.map(type => (
+              <ContextMenuRow key={type.type} icon={type.icon} label={type.label} onClick={() => openType(type)} />
+            ))
+          )}
+        </div>
+      ) : activeType ? (
+        /* Level 2 — Back + the items search. */
+        <>
+          <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
+            <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
+              <Chevron02LeftIcon size={24} />
+              <span className="truncate">Back</span>
+            </Button>
           </div>
-        ) : activeType ? (
-          /* Level 2 — Back + search + HOST-rendered items (Figma 31:29102). */
-          <>
-            {!only && (
-              <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
-                <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
-                  <Chevron02LeftIcon size={24} />
-                  <span className="truncate">Back</span>
-                </Button>
-              </div>
-            )}
-
-            <div className="flex shrink-0 items-center gap-2 border-b border-ods-border bg-ods-card p-3">
-              <SearchIcon className="size-4 shrink-0 text-ods-text-secondary md:size-6" />
-              <input
-                ref={searchRef}
-                data-context-row="search"
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                onKeyDown={event => {
-                  if (!only || event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                  event.preventDefault();
-                  takeFirstItem();
-                }}
-                placeholder={`Search for ${activeType.label}`}
-                className="min-w-0 flex-1 bg-transparent font-medium leading-6 text-ods-text-primary outline-none text-h4 placeholder:text-ods-text-secondary"
-              />
-            </div>
-
-            {/* Items are HOST-rendered (data via the host's own hooks → a
-              `<ContextItemsList>`). Initial load → Suspense skeleton; a failed
-              fetch → the error row with a Retry. The boundary resets when
-              type/query changes; Retry also resets react-query's cached suspense
-              error (`reset()`) so re-opening the SAME type+query refetches. */}
-            <QueryErrorResetBoundary>
-              {({ reset }) => (
-                <ContextErrorBoundary
-                  resetKey={`${activeType.type}:${debouncedQuery}`}
-                  fallback={retry => (
-                    <div className="flex items-center justify-between gap-2 bg-ods-bg px-4 py-3 text-ods-attention-red-error text-h4">
-                      <span>Failed to load</span>
-                      <Button
-                        variant="link"
-                        size="compact"
-                        noPaddingX
-                        type="button"
-                        data-tone="neutral"
-                        onClick={() => {
-                          reset();
-                          retry();
-                        }}
-                        className="shrink-0"
-                      >
-                        Retry
-                      </Button>
-                    </div>
-                  )}
-                >
-                  <ContextItems
-                    renderItems={config.renderItems}
-                    args={{
-                      type: activeType.type,
-                      query: debouncedQuery,
-                      selectedKeys,
-                      onToggle: onToggleItem,
-                      atLimit,
-                    }}
-                  />
-                </ContextErrorBoundary>
-              )}
-            </QueryErrorResetBoundary>
-          </>
-        ) : null}
-      </div>
-    </EscapeLayer>
+          <ContextItemsSearch
+            type={activeType}
+            search={search}
+            renderItems={config.renderItems}
+            selectedKeys={selectedKeys}
+            onToggle={onToggleItem}
+            atLimit={atLimit}
+          />
+        </>
+      ) : null}
+    </ContextPickerPopover>
   );
-}
-
-type ContextItemsArgs = Parameters<ChatContextPickerConfig['renderItems']>[0];
-
-/** The host-rendered items of a type, with their own boundary: in its scope the reader draws the list's skeleton rows. */
-export function ContextItems(props: { renderItems: ChatContextPickerConfig['renderItems']; args: ContextItemsArgs }) {
-  return (
-    <LoadingSuspense label="Loading items">
-      <ContextItemsReader {...props} />
-    </LoadingSuspense>
-  );
-}
-
-/** In a loading scope, the SAME list the host renders with no items (one page of its own skeleton rows); else the host's. */
-function ContextItemsReader({
-  renderItems,
-  args,
-}: {
-  renderItems: ChatContextPickerConfig['renderItems'];
-  args: ContextItemsArgs;
-}) {
-  if (useLoadingScope())
-    return <ContextItemsList items={[]} selectedKeys={NO_SELECTED_KEYS} onToggle={LOADING_NOOP} atLimit={false} />;
-  return <>{renderItems(args)}</>;
 }
 
 // ===========================================================================

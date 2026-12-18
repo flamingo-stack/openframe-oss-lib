@@ -12,7 +12,7 @@ import { type ChatPlaybookOption, PLAYBOOK_GROUP_SOURCE, readPlaybookCommand } f
 import { extractRecordLinks } from '../../../chat-protocol/record-link';
 import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import type { SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
-import { searchPlaybookRecords } from './use-playbook-records';
+import { SEARCH_DEBOUNCE_MS, searchPlaybookRecords } from './use-playbook-records';
 
 export interface RecordCommand {
   command: SlashCommandSummary;
@@ -82,28 +82,36 @@ export function useRecordCommand(
   return { open: open ? target : null, dismiss, reopen };
 }
 
-/** What a group's playbook takes next (`device`), from the group's own list; null while unknown or when it takes none. */
+/** What a group's playbook takes next (`device`), from the group's own list; null while unknown or when it takes none.
+ *  Asked once per name, after typing rests (the record searches' own wait): each answer is kept for the composer's life. */
 function useMemberTakes(group: string | null, member: string | null): ChatPlaybookOption['takes'] | null {
   const runtime = useChatRuntime();
-  const [found, setFound] = useState<{ key: string; takes: ChatPlaybookOption['takes'] | null } | null>(null);
+  const [answers, setAnswers] = useState<ReadonlyMap<string, ChatPlaybookOption['takes'] | null>>(() => new Map());
   const key = group && member ? `${group} ${member}` : null;
+  const known = key !== null && answers.has(key);
   useEffect(() => {
-    if (!group || !member || !key) return undefined;
+    if (!group || !member || !key || known) return undefined;
     const ctrl = new AbortController();
-    searchPlaybookRecords(runtime, {
-      command: group,
-      source: PLAYBOOK_GROUP_SOURCE,
-      query: member,
-      signal: ctrl.signal,
-    })
-      .then(options => {
-        if (!ctrl.signal.aborted)
-          setFound({ key, takes: options.find(option => option.value === member)?.takes ?? null });
+    const wait = setTimeout(() => {
+      searchPlaybookRecords(runtime, {
+        command: group,
+        source: PLAYBOOK_GROUP_SOURCE,
+        query: member,
+        signal: ctrl.signal,
       })
-      .catch((err: unknown) => {
-        if ((err as Error)?.name !== 'AbortError') console.warn('[chat] playbook lookup failed:', err);
-      });
-    return () => ctrl.abort();
-  }, [runtime, group, member, key]);
-  return found && found.key === key ? (found.takes ?? null) : null;
+        .then(options => {
+          if (ctrl.signal.aborted) return;
+          const takes = options.find(option => option.value === member)?.takes ?? null;
+          setAnswers(held => new Map(held).set(key, takes));
+        })
+        .catch((err: unknown) => {
+          if ((err as Error)?.name !== 'AbortError') console.warn('[chat] playbook lookup failed:', err);
+        });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(wait);
+      ctrl.abort();
+    };
+  }, [runtime, group, member, key, known]);
+  return key ? (answers.get(key) ?? null) : null;
 }

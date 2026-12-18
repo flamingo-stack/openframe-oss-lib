@@ -51,10 +51,11 @@ export interface MingoChatRailProps extends MingoChatListProps {
   onNewChat?: () => void;
   /** Rail only: the archive is the view on screen. */
   archiveActive?: boolean;
-  /** Rail only — the |← control beside the logo: widen the panel to the list and the chat. */
-  onExpand?: () => void;
-  /** Rail only: close the panel. Passed where the list is the whole panel, so the chat header's × is not on screen. */
-  onClose?: () => void;
+  /**
+   * Rail only: the panel's own controls. `onExpand`, the |← beside the logo, widens the panel to the list and the chat;
+   * `onClose` closes it, passed where the list is the whole panel, so the chat header's × is not on screen.
+   */
+  panel?: { onExpand?: () => void; onClose?: () => void };
 }
 
 /**
@@ -80,9 +81,7 @@ function MingoChatRailPanel({
   onNewChat,
   onOpenArchive,
   archiveActive = false,
-  onWhatToAsk,
-  whatToAskLabel,
-  whatToAskLoading = false,
+  whatToAsk,
   statusOf,
   onRequestRename,
   onRequestArchive,
@@ -101,8 +100,7 @@ function MingoChatRailPanel({
   pageSize = CHAT_HISTORY_PAGE_SIZE,
   loadError = false,
   onRetry,
-  onExpand,
-  onClose,
+  panel,
   className,
 }: Omit<MingoChatRailProps, 'variant'>) {
   // ONE switch: the first page loading (or the page's loading state) draws one page of the rows' own skeleton.
@@ -125,9 +123,11 @@ function MingoChatRailPanel({
       onClick: onOpenArchive,
     });
   }
-  if (onWhatToAsk && whatToAskLabel)
-    items.push({ id: 'ask', label: whatToAskLabel, icon: <ChatQuestionIcon />, onClick: onWhatToAsk });
-  else if (whatToAskLoading) items.push({ id: 'ask', label: '', icon: <ChatQuestionIcon />, loading: true });
+  if (whatToAsk?.label)
+    items.push({ id: 'ask', label: whatToAsk.label, icon: <ChatQuestionIcon />, onClick: whatToAsk.onOpen });
+  // Named while it loads, as every other loading row is: its own label is the server's, read with the commands.
+  else if (whatToAsk)
+    items.push({ id: 'ask', label: 'Loading what to ask', icon: <ChatQuestionIcon />, loading: true });
 
   const listMenu: ActionsMenuItem[] = [];
   if (scope && onScopeChange) {
@@ -218,23 +218,23 @@ function MingoChatRailPanel({
       logo={
         <div className="flex flex-1 items-center gap-[var(--spacing-system-s)]">
           <AgentMark agent="mingo" className="mr-auto size-6 text-ods-text-primary" />
-          {onExpand && (
+          {panel?.onExpand && (
             <Button
               variant="transparent"
               size="icon"
               aria-label="Expand chat"
-              onClick={onExpand}
+              onClick={panel.onExpand}
               className="size-6 p-0 text-ods-text-secondary hover:text-ods-text-primary md:size-6"
             >
               <Arrow02LeftIcon size={24} />
             </Button>
           )}
-          {onClose && (
+          {panel?.onClose && (
             <Button
               variant="transparent"
               size="icon"
               aria-label="Close"
-              onClick={onClose}
+              onClick={panel.onClose}
               className="size-6 p-0 text-ods-text-secondary hover:text-ods-text-primary md:size-6"
             >
               <XmarkIcon size={24} />

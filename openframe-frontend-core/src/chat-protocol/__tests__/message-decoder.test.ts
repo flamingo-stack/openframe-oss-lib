@@ -461,7 +461,7 @@ describe('createMingoDecoder: the table', () => {
       ]);
     });
 
-    it('shows one step list, moved in place by each report, and never the tool that reports', () => {
+    it('shows one step list, moved in place by each report; a report that failed is an error row, never nothing', () => {
       const chunks = decodeAll(
         report('run-1', run('todo')),
         { type: 'EXECUTING_TOOL', toolExecutionRequestId: 'c2', toolFunction: 'playbookStep', parameters: {} },
@@ -470,6 +470,7 @@ describe('createMingoDecoder: the table', () => {
       );
       expect(partsOf(chunks)).toMatchObject([
         { type: 'data-playbook-steps', id: 'run-1', data: { steps: [{ state: 'done' }, { state: 'waiting' }] } },
+        { type: 'dynamic-tool', toolCallId: 'c3', state: 'output-error', errorText: 'No playbook is running here.' },
       ]);
     });
 

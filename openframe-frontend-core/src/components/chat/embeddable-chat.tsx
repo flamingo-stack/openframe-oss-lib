@@ -2173,11 +2173,7 @@ function EmbeddableChatInner({
     };
   // The list's "What to ask?" entry: the host's page when it has one, else the command here. The handle's
   // `showWhatToAsk` always runs the command (a host page calls it).
-  const openWhatToAsk = whatToAskCommand
-    ? () => {
-        leaveArchiveThen(onWhatToAsk ?? runWhatToAsk)();
-      }
-    : undefined;
+  const openWhatToAsk = () => leaveArchiveThen(onWhatToAsk ?? runWhatToAsk)();
   useEffect(() => {
     whatToAskEntryRef.current = () => leaveArchiveThen(runWhatToAsk)();
   });
@@ -2193,9 +2189,12 @@ function EmbeddableChatInner({
     onNewChat: leaveArchiveThen(handleNewChat),
     onOpenArchive: headerOnOpenArchive && (archiveOpen ? closeArchive : headerOnOpenArchive),
     archiveActive: archiveOpen,
-    onWhatToAsk: openWhatToAsk,
-    whatToAskLabel: whatToAskCommand ? whatToAskLabelOf(whatToAskCommand) : undefined,
-    whatToAskLoading: !whatToAskCommand && whatToAskLoading,
+    // The entry keeps its place, as a loading row, while the catalog that names it is read.
+    whatToAsk: whatToAskCommand
+      ? { label: whatToAskLabelOf(whatToAskCommand), onOpen: openWhatToAsk }
+      : whatToAskLoading
+        ? { label: null, onOpen: openWhatToAsk }
+        : undefined,
     statusOf: dialogStatusOf,
     onRequestRename: mingoCaps.canRename ? setRenameTarget : undefined,
     onRequestArchive: mingoCaps.canArchive ? setArchiveTarget : undefined,
@@ -2568,17 +2567,18 @@ function EmbeddableChatInner({
               <MingoChatRail
                 {...mingoRailProps}
                 onNewChat={() => setComposeOpen(true)}
-                onExpand={
-                  onExpand &&
-                  (() => {
-                    const last = lastDialogIdRef.current;
-                    const target = last && dialogs.some(d => d.id === last) ? last : dialogs[0]?.id;
-                    if (target) handleSelectDialog(target);
-                    else handleNewChat();
-                    onExpand();
-                  })
-                }
-                onClose={closeControl}
+                panel={{
+                  onExpand:
+                    onExpand &&
+                    (() => {
+                      const last = lastDialogIdRef.current;
+                      const target = last && dialogs.some(d => d.id === last) ? last : dialogs[0]?.id;
+                      if (target) handleSelectDialog(target);
+                      else handleNewChat();
+                      onExpand();
+                    }),
+                  onClose: closeControl,
+                }}
                 className="w-full border-r-0 duration-200 animate-in fade-in-0"
               />
             ) : (

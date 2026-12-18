@@ -26,6 +26,8 @@ export function MingoSuggestionRow({ action, loading: loadingProp = false, plain
       data-loading-item
       type="button"
       disabled={loading}
+      aria-label={loading ? 'Loading suggestion' : undefined}
+      aria-busy={loading || undefined}
       aria-labelledby={loading ? undefined : `${id}-name`}
       aria-describedby={tells ? `${id}-told` : undefined}
       onClick={action?.onClick}

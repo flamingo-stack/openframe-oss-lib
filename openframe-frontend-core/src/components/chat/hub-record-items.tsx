@@ -3,7 +3,7 @@
 import { useContext, useMemo } from 'react';
 import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { LoadingWhen } from '../ui/loading-scope';
-import { ContextItemsFieldContext, ContextItemsList } from './context-items-list';
+import { ContextItemsList, ContextItemsPresenterContext } from './context-items-list';
 import { usePlaybookRecords } from './hooks/use-playbook-records';
 import type { ContextItemsRenderArgs } from './types/context-item.types';
 
@@ -32,7 +32,8 @@ export function HubRecordItems({
   offered,
 }: ContextItemsRenderArgs & RecordItemsOf) {
   const { options, loading } = usePlaybookRecords({ command, source, query, ...(input ? { input } : {}) });
-  const inField = useContext(ContextItemsFieldContext) !== null;
+  // Presented by a field (not as rows): the field keeps its own rows while a search is read.
+  const inField = useContext(ContextItemsPresenterContext) !== null;
   const listed = query === '' && offered && offered.length > 0 ? offered : options;
   const items = useMemo(() => listed.map(option => ({ type, id: option.value, label: option.label })), [listed, type]);
   const behind = loading && listed === options;

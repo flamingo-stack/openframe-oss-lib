@@ -38,7 +38,7 @@ describe('MingoChatRail', () => {
     const onClose = vi.fn();
     const { rerender } = render(<MingoChatRail dialogs={DIALOGS} />);
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-    rerender(<MingoChatRail dialogs={DIALOGS} onClose={onClose} />);
+    rerender(<MingoChatRail dialogs={DIALOGS} panel={{ onClose }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

@@ -466,9 +466,10 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
       case MESSAGE_TYPE.EXECUTED_TOOL: {
         const toolCallId = nonEmpty(raw.toolExecutionRequestId);
         if (!toolCallId) break;
-        if (raw.toolFunction === PLAYBOOK_STEP_TOOL) {
-          const steps = playbookStepsChunk(raw);
-          if (!steps) break;
+        // A run's report is its step list; a report that failed or cannot be read is a tool row like any other, so its
+        // error is in the thread rather than nowhere.
+        const steps = raw.toolFunction === PLAYBOOK_STEP_TOOL ? playbookStepsChunk(raw) : null;
+        if (steps) {
           closeOpen(out);
           out.push(steps);
           break;

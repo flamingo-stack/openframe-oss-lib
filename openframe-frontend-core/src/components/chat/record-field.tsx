@@ -6,26 +6,48 @@
  * draws ({@link useRecordItems}); here each list hands its items to the field instead of drawing rows.
  */
 
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { openFrameRecordKindOf } from '../../chat-protocol/openframe-record-types';
 import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { useDebounce } from '../../hooks/ui/use-debounce';
 import { CheckIcon } from '../icons-v2-generated/signs-and-symbols/check-icon';
 import { Autocomplete, type AutocompleteOption } from '../ui/autocomplete';
-import { LOADING_NOOP } from '../ui/loading-scope';
+import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
 import { TruncateText } from '../ui/truncate-text';
-import { ContextItems } from './chat-context-picker';
-import { ContextErrorBoundary, ContextItemsFieldContext, type ContextItemsPage } from './context-items-list';
+import { ContextErrorBoundary, type ContextItemsListProps, ContextItemsPresenterContext } from './context-items-list';
+import { ContextItems } from './context-picker-parts';
 import type { RecordItemsOf } from './hub-record-items';
 import { RecordListFailed } from './record-list-failed';
 import { RecordPickerHostContext, useRecordItems } from './record-picker';
+import type { ChatContextItem } from './types/context-item.types';
 
 const SEARCH_DEBOUNCE_MS = 300;
 /** Records read per search, as the dashboard's own customer and device fields read them. */
 const FIELD_PAGE_SIZE = 50;
 const NONE_SELECTED: Set<string> = new Set();
 
-interface Answer extends ContextItemsPage {
+/** The items a list read, as this field takes them. */
+interface ItemsPage {
+  items: readonly ChatContextItem[];
+  iconOf?: (item: ChatContextItem) => ReactNode;
+}
+
+/** Where the field's presenter hands what its list read. */
+const TakeItemsContext = createContext<((page: ItemsPage) => void) | null>(null);
+
+/** The field's presenter of a host's list: its items go to the field's own control, so it draws nothing itself. */
+function ItemsToField({ items, iconOf }: ContextItemsListProps) {
+  const take = useContext(TakeItemsContext);
+  const loading = useLoadingScope();
+  useEffect(() => {
+    if (!loading) take?.({ items, iconOf });
+  }, [take, loading, items, iconOf]);
+  return null;
+}
+
+const presentToField = (props: ContextItemsListProps) => <ItemsToField {...props} />;
+
+interface Answer extends ItemsPage {
   /** The words it answers. */
   query: string;
   failed?: boolean;
@@ -33,7 +55,7 @@ interface Answer extends ContextItemsPage {
 
 const optionOf = ({ value, label }: ChatPlaybookOption) => ({ value, label });
 
-const sameItems = (a: ContextItemsPage['items'], b: ContextItemsPage['items']) =>
+const sameItems = (a: ItemsPage['items'], b: ItemsPage['items']) =>
   a.length === b.length &&
   a.every((item, i) => item.id === b[i].id && item.label === b[i].label && item.description === b[i].description);
 
@@ -54,7 +76,7 @@ export function RecordField({ label, value, many = false, disabled, onChange, ..
   const [answer, setAnswer] = useState<Answer | null>(null);
 
   const take = useCallback(
-    (page: ContextItemsPage) =>
+    (page: ItemsPage) =>
       setAnswer(held =>
         held && !held.failed && held.query === query && sameItems(held.items, page.items) ? held : { ...page, query },
       ),
@@ -110,24 +132,26 @@ export function RecordField({ label, value, many = false, disabled, onChange, ..
         />
       )}
       {!disabled && (
-        <ContextItemsFieldContext.Provider value={take}>
-          <ContextErrorBoundary resetKey={query} fallback={<RecordListFailed onFailed={fail} />}>
-            {/* Read here, drawn by the field: nothing of the list itself is shown. */}
-            <div hidden>
-              <ContextItems
-                renderItems={renderItems}
-                args={{
-                  type,
-                  query,
-                  selectedKeys: NONE_SELECTED,
-                  onToggle: LOADING_NOOP,
-                  atLimit: false,
-                  pageSize: FIELD_PAGE_SIZE,
-                }}
-              />
-            </div>
-          </ContextErrorBoundary>
-        </ContextItemsFieldContext.Provider>
+        <ContextItemsPresenterContext.Provider value={presentToField}>
+          <TakeItemsContext.Provider value={take}>
+            <ContextErrorBoundary resetKey={query} fallback={<RecordListFailed onFailed={fail} />}>
+              {/* Read here, drawn by the field: nothing of the list itself is shown. */}
+              <div hidden>
+                <ContextItems
+                  renderItems={renderItems}
+                  args={{
+                    type,
+                    query,
+                    selectedKeys: NONE_SELECTED,
+                    onToggle: LOADING_NOOP,
+                    atLimit: false,
+                    pageSize: FIELD_PAGE_SIZE,
+                  }}
+                />
+              </div>
+            </ContextErrorBoundary>
+          </TakeItemsContext.Provider>
+        </ContextItemsPresenterContext.Provider>
       )}
     </>
   );

@@ -12,7 +12,8 @@ import { isRecord, unwrapEnvelope } from '../../../chat-protocol/wire-narrow';
 import { type ChatRuntime, useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 
-const SEARCH_DEBOUNCE_MS = 200;
+/** How long typing rests before a record search is sent: every search over typed words waits this long. */
+export const SEARCH_DEBOUNCE_MS = 200;
 
 export interface PlaybookRecordSearch {
   /** The command's name, without its slash. */

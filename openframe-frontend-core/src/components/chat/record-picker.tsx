@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Picks the record a playbook's command takes, after it in the composer: the composer's own `@` picker
- * ({@link ChatContextPicker}), opened straight on one kind of record. A playbook's form asks for one in a field
+ * Picks the record a playbook's command takes, after it in the composer: the items level of the composer's own `@`
+ * picker, in its popover, for one kind of record. A playbook's form asks for one in a field
  * (`RecordField`); both list the same records, through {@link useRecordItems}.
  *
  * An OpenFrame record (`device`, `organization`) is listed by the host, through the `renderItems` its `@` picker uses
@@ -10,7 +10,7 @@
  * `usePlaybookRecords` and drawn in the same list.
  */
 
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef } from 'react';
 import {
   OPENFRAME_RECORD_NOUN,
   OPENFRAME_RECORD_TYPE,
@@ -18,7 +18,8 @@ import {
 } from '../../chat-protocol/openframe-record-types';
 import { recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
-import { ChatContextPicker } from './chat-context-picker';
+import { usePickerKeyboard } from './chat-context-picker-keyboard';
+import { ContextItemsSearch, ContextPickerPopover, useItemsSearch } from './context-picker-parts';
 import { HubRecordItems, type RecordItemsOf } from './hub-record-items';
 import type { ChatContextItem, ChatContextPickerConfig, PickedRecord } from './types/context-item.types';
 
@@ -71,7 +72,9 @@ export function useRecordItems({ command, source, input, offered }: RecordItemsO
   );
 }
 
-const NOTHING_SELECTED: ChatContextItem[] = [];
+const NOTHING_SELECTED: Set<string> = new Set();
+const NOT_OPENED_BY_MENTION = () => false;
+const NO_LEVEL_BEHIND = () => false;
 
 export interface RecordPickerProps extends Pick<RecordItemsOf, 'command' | 'source'> {
   /** What one of them is called ("release"). */
@@ -83,23 +86,50 @@ export interface RecordPickerProps extends Pick<RecordItemsOf, 'command' | 'sour
   className?: string;
 }
 
+/**
+ * The items search of one kind of record, in the `@` picker's popover, with no level behind it. Enter in its search takes
+ * the first item, or closes with the words when none matches.
+ */
 export function RecordPicker({ command, source, noun, initialQuery, onPick, onClose, className }: RecordPickerProps) {
   const { type, label = noun ?? 'record', renderItems, pickedOf } = useRecordItems({ command, source });
   const entityType = useMemo(() => ({ type, label }), [type, label]);
-  const config = useMemo<ChatContextPickerConfig>(
-    () => ({ entityTypes: [entityType], maxItems: Number.POSITIVE_INFINITY, renderItems }),
-    [entityType, renderItems],
-  );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const search = useItemsSearch(initialQuery);
+  const { current } = search;
+  const close = useCallback(() => onClose(current()), [onClose, current]);
+  const { onKeyDown } = usePickerKeyboard({
+    rootRef,
+    open: true,
+    view: 'items',
+    selfFocusing: true,
+    openedByMention: NOT_OPENED_BY_MENTION,
+    goBack: NO_LEVEL_BEHIND,
+    onClose: close,
+  });
+  const takeFirstItem = () => {
+    // Its list is still on its way: the rows shown answer other words.
+    if (search.query.trim() !== search.debounced || rootRef.current?.querySelector('[aria-busy="true"]')) return;
+    const first = rootRef.current?.querySelector<HTMLElement>('[role="option"]:not(:disabled)');
+    if (first) first.click();
+    else close();
+  };
   return (
-    <ChatContextPicker
-      open
-      only={entityType}
-      initialQuery={initialQuery}
-      config={config}
-      selectedItems={NOTHING_SELECTED}
-      onToggleItem={item => onPick(pickedOf(item))}
-      onClose={onClose}
+    <ContextPickerPopover
+      label={`Choose: ${label}`}
+      rootRef={rootRef}
+      onClose={close}
+      onKeyDown={onKeyDown}
       className={className}
-    />
+    >
+      <ContextItemsSearch
+        type={entityType}
+        search={search}
+        renderItems={renderItems}
+        selectedKeys={NOTHING_SELECTED}
+        onToggle={item => onPick(pickedOf(item))}
+        atLimit={false}
+        onEnter={takeFirstItem}
+      />
+    </ContextPickerPopover>
   );
 }

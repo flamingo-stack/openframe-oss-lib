@@ -11,16 +11,7 @@
  * 16px→24px responsive icon, h4 label, border-b, hover surface.
  */
 
-import {
-  Component,
-  createContext,
-  type KeyboardEvent,
-  type ReactNode,
-  type UIEvent,
-  useCallback,
-  useContext,
-  useEffect,
-} from 'react';
+import { Component, createContext, type ReactNode, type UIEvent, useCallback, useContext } from 'react';
 import { cn } from '../../utils/cn';
 import { CheckFillIcon } from '../icons-v2-generated/signs-and-symbols/check-fill-icon';
 import { LoadingRegion } from '../loading/loading-region';
@@ -54,64 +45,27 @@ const CONTEXT_ITEMS_PAGE_SIZE = 10;
 // ROW — one menu row (icon + label + optional trailing). Shared primitive.
 // ===========================================================================
 
-export interface ContextMenuRowProps {
-  /** Lead glyph (entity-type icon). Omit for item rows (label only). */
-  icon?: ReactNode;
-  label: ReactNode;
-  /** A second line under the label, in the secondary colour: what the row is, not part of its name. */
-  description?: ReactNode;
-  /** Trailing slot (e.g. the selected ✓, or the command a row types). */
-  trailing?: ReactNode;
-  /** Buttons of the row's own, drawn at its trailing edge in place of `trailing`. A button cannot hold buttons, so a row
-   *  with actions is a `div` taking the same click, and its actions keep their own. */
-  actions?: ReactNode;
-  onClick?: () => void;
-  disabled?: boolean;
-  /** Selected state for `role="option"` rows (aria + caller styling). */
-  selected?: boolean;
-  /** The row the keyboard is on while the focus stays in the field that owns the list (a combobox's active row): drawn
-   *  as a hovered row, and named by `aria-current`. */
-  active?: boolean;
-  role?: 'menuitem' | 'option';
-  title?: string;
-  /** The row's id: a field that owns the list points `aria-activedescendant` at the active one. */
-  id?: string;
-  /** What names the row's group (its section heading's id). */
-  'aria-describedby'?: string;
-  onPointerMove?: () => void;
-  /** The row's item is still being read: the SAME row (an inert `div`) draws its label as a bar. In a loading scope a
-   *  row with no label yet does the same. */
-  loading?: boolean;
-}
-
-export function ContextMenuRow({
+/** What every row of a menu draws: its glyph, its name (a bar while its item is read), what it is, and its trailing edge. */
+export function ContextRowContent({
   icon,
   label,
   description,
   trailing,
-  actions,
-  onClick,
-  disabled = false,
-  selected,
-  active,
-  role = 'menuitem',
-  title,
-  id,
-  'aria-describedby': describedBy,
-  onPointerMove,
-  loading: loadingProp = false,
-  ...props
-}: ContextMenuRowProps) {
-  // ONE switch. A row with a label of its own (a static menu entry such as "Assign Item") stays real in a loading
-  // scope; only a row whose item is not here yet draws its label as a bar.
-  const inScope = useLoadingScope();
-  const loading = loadingProp || (inScope && (label == null || label === ''));
+  loading,
+}: {
+  icon?: ReactNode;
+  label: ReactNode;
+  description?: ReactNode;
+  trailing?: ReactNode;
+  loading: boolean;
+}) {
   const labelLine = (
     <span className={CONTEXT_LABEL_CLASS} title={typeof label === 'string' ? label : undefined}>
+      {/* loading-standard-ok(PROP_ONLY_SWITCH): the row decides (`ContextMenuRow` reads the scope; a row with a label of its own stays real in one), this draws what it decided */}
       {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : label}
     </span>
   );
-  const content = (
+  return (
     <>
       {icon != null && <span className={CONTEXT_ICON_CLASS}>{icon}</span>}
       {description != null && !loading ? (
@@ -122,8 +76,50 @@ export function ContextMenuRow({
       ) : (
         labelLine
       )}
-      {!loading && (actions ?? trailing)}
+      {!loading && trailing}
     </>
+  );
+}
+
+export interface ContextMenuRowProps {
+  /** Lead glyph (entity-type icon). Omit for item rows (label only). */
+  icon?: ReactNode;
+  label: ReactNode;
+  /** A second line under the label, in the secondary colour: what the row is, not part of its name. */
+  description?: ReactNode;
+  /** Trailing slot (e.g. the selected ✓, or the command a row types). */
+  trailing?: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  /** Selected state for `role="option"` rows (aria + caller styling). */
+  selected?: boolean;
+  role?: 'menuitem' | 'option';
+  title?: string;
+  /** The row's item is still being read: the SAME row (an inert `div`) draws its label as a bar. In a loading scope a
+   *  row with no label yet does the same. */
+  loading?: boolean;
+}
+
+/** One menu row the focus lands on: a button. A list a field owns and moves through is `ContextMenuActiveRow`. */
+export function ContextMenuRow({
+  icon,
+  label,
+  description,
+  trailing,
+  onClick,
+  disabled = false,
+  selected,
+  role = 'menuitem',
+  title,
+  loading: loadingProp = false,
+  ...props
+}: ContextMenuRowProps) {
+  // ONE switch. A row with a label of its own (a static menu entry such as "Assign Item") stays real in a loading
+  // scope; only a row whose item is not here yet draws its label as a bar.
+  const inScope = useLoadingScope();
+  const loading = loadingProp || (inScope && (label == null || label === ''));
+  const content = (
+    <ContextRowContent icon={icon} label={label} description={description} trailing={trailing} loading={loading} />
   );
   if (loading) {
     return (
@@ -132,43 +128,16 @@ export function ContextMenuRow({
       </div>
     );
   }
-  const shared = {
-    id,
-    role,
-    title,
-    onPointerMove,
-    'aria-describedby': describedBy,
-    'aria-current': active ? ('true' as const) : undefined,
-    'data-state': active ? 'active' : undefined,
-    ...loadingItemProps(props),
-  };
-  if (actions) {
-    return (
-      // A row is not a tab stop: the field that owns the list moves through it (`active`), and Enter takes the row.
-      <div
-        {...shared}
-        tabIndex={-1}
-        aria-disabled={disabled || undefined}
-        onClick={disabled ? undefined : onClick}
-        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-          if (disabled || event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-          event.preventDefault();
-          onClick?.();
-        }}
-        className={cn(BUTTON_KIND_CLASS.row, 'cursor-pointer')}
-      >
-        {content}
-      </div>
-    );
-  }
   return (
     <Button
       variant="row"
       type="button"
+      role={role}
+      title={title}
       aria-selected={role === 'option' ? selected : undefined}
       disabled={disabled}
       onClick={onClick}
-      {...shared}
+      {...loadingItemProps(props)}
     >
       {content}
     </Button>
@@ -211,14 +180,12 @@ function ContextItemsSkeleton({ count }: { count: number }) {
   return <LoadingItems count={count}>{() => <ContextMenuRow loading label="" data-loading-item />}</LoadingItems>;
 }
 
-/** The items a list read, given to a form's field that draws them itself (`RecordField`). */
-export interface ContextItemsPage {
-  items: readonly ChatContextItem[];
-  iconOf?: (item: ChatContextItem) => ReactNode;
-}
-
-/** Where a list hands its items instead of drawing rows: the field around it. Null in a picker. */
-export const ContextItemsFieldContext = createContext<((page: ContextItemsPage) => void) | null>(null);
+/**
+ * How a list's items are shown: as rows (`ContextItemRows`) unless a component around the list presents them its own
+ * way, as a form's field does (`RecordField` gives them to its own control). Hosts render `ContextItemsList` from
+ * `renderItems` and never choose.
+ */
+export const ContextItemsPresenterContext = createContext<((props: ContextItemsListProps) => ReactNode) | null>(null);
 
 // ===========================================================================
 // LIST — host-fed items + scroll-driven load-more. (Initial load / errors are
@@ -247,7 +214,14 @@ export interface ContextItemsListProps {
   className?: string;
 }
 
-export function ContextItemsList({
+/** A host's list of items: shown by the presenter around it, else as rows. */
+export function ContextItemsList(props: ContextItemsListProps) {
+  const present = useContext(ContextItemsPresenterContext);
+  return present ? present(props) : <ContextItemRows {...props} />;
+}
+
+/** The items as selectable rows, a page at a time, more read as the list scrolls to its end. */
+export function ContextItemRows({
   items,
   selectedKeys,
   onToggle,
@@ -256,7 +230,6 @@ export function ContextItemsList({
   onLoadMore,
   loadingMore = false,
   pageSize = CONTEXT_ITEMS_PAGE_SIZE,
-  iconOf,
   emptyLabel = 'No results',
   className,
 }: ContextItemsListProps) {
@@ -270,12 +243,6 @@ export function ContextItemsList({
     },
     [hasMore, loadingMore, onLoadMore],
   );
-
-  const handToField = useContext(ContextItemsFieldContext);
-  useEffect(() => {
-    if (!loading) handToField?.({ items, iconOf });
-  }, [handToField, loading, items, iconOf]);
-  if (handToField) return null;
 
   if (loading) {
     return (

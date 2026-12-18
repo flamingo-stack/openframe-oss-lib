@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SlashCommandSummary } from '../../types/component.types';
 
 const search = vi.fn<(...args: unknown[]) => Promise<unknown>>();
-vi.mock('../use-playbook-records', () => ({ searchPlaybookRecords: (...args: unknown[]) => search(...args) }));
+vi.mock('../use-playbook-records', () => ({
+  SEARCH_DEBOUNCE_MS: 0,
+  searchPlaybookRecords: (...args: unknown[]) => search(...args),
+}));
 
 import { useRecordCommand } from '../use-record-command';
 
@@ -42,5 +45,17 @@ describe('useRecordCommand on a group', () => {
     const { result } = renderHook(() => useRecordCommand('/devices patch-everything ', slashCommands));
     await waitFor(() => expect(search).toHaveBeenCalled());
     expect(result.current.open).toBeNull();
+  });
+
+  it('asks once per name, after the typing rests', async () => {
+    const { result, rerender } = renderHook(({ text }) => useRecordCommand(text, slashCommands), {
+      initialProps: { text: '/devices disk-scan ' },
+    });
+    await waitFor(() => expect(result.current.open?.command.recordSource).toBe('device'));
+    // The same name typed again, with a record started after it: its answer is kept, not asked for again.
+    rerender({ text: '/devices disk-scan ACME' });
+    rerender({ text: '/devices disk-scan ' });
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(result.current.open?.command.recordSource).toBe('device');
   });
 });
