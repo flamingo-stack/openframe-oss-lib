@@ -298,6 +298,8 @@ mod old_binary {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("agent.exe");
         let _old = Running::start(&exe);
+        let image = crate::platform::process_image::image_path(_old.0.id()).unwrap();
+        assert_eq!(image.unwrap().file_name(), exe.file_name());
         std::fs::rename(&exe, binary_writer::aside_path(&exe)).unwrap();
         let _new = Running::start(&exe);
 
