@@ -1,7 +1,8 @@
 use crate::models::InstalledTool;
 use crate::platform::DirectoryManager;
 use crate::services::{AgentConfigurationService, InitialConfigurationService};
-use anyhow::Result;
+use crate::utils::fs::atomic_write;
+use anyhow::{Context, Result};
 use openframe_common::auth::shared_token;
 use regex::Regex;
 use std::path::PathBuf;
@@ -53,7 +54,24 @@ impl ToolCommandParamsResolver {
             String::new()
         };
 
-        Ok(command_args
+        let mut args = Vec::with_capacity(command_args.len() + 2);
+        let mut rest = command_args.into_iter();
+        while let Some(arg) = rest.next() {
+            // Orbit reads the Fleet enroll secret from a file, so it stays off the command line.
+            if arg == "--enroll-secret" {
+                if let Some(secret) = rest.next() {
+                    args.extend([
+                        "--enroll-secret-path".to_string(),
+                        self.write_enroll_secret(tool_agent_id, &secret)?,
+                        "--disable-keystore".to_string(),
+                    ]);
+                    continue;
+                }
+            }
+            args.push(arg);
+        }
+
+        Ok(args
             .into_iter()
             // Resolve standard placeholders
             .map(|arg| {
@@ -87,6 +105,20 @@ impl ToolCommandParamsResolver {
         None
     }
 
+    pub fn enroll_secret_path(&self, tool_agent_id: &str) -> PathBuf {
+        self.directory_manager
+            .secured_dir()
+            .join(format!("{tool_agent_id}.enroll_secret"))
+    }
+
+    fn write_enroll_secret(&self, tool_agent_id: &str, secret: &str) -> Result<String> {
+        let path = self.enroll_secret_path(tool_agent_id);
+        if std::fs::read(&path).ok().as_deref() != Some(secret.as_bytes()) {
+            atomic_write(&path, secret).context("Failed to write the enroll secret file")?;
+        }
+        Ok(path.to_string_lossy().into_owned())
+    }
+
     fn build_token_path(&self) -> String {
         self.directory_manager
             .secured_dir()
@@ -110,3 +142,7 @@ impl ToolCommandParamsResolver {
             .to_string()
     }
 }
+
+#[cfg(test)]
+#[path = "tool_command_params_resolver_tests.rs"]
+mod tests;
