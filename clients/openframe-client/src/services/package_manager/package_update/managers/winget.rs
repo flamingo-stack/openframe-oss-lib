@@ -5,7 +5,7 @@ use super::{
     Probe, ProbeState, QueryError, UpgradeOutcome, PROBE_TIMEOUT_SECS, UPGRADE_TIMEOUT_SECS,
 };
 use crate::executor::{
-    execute_script, refused_from_admin_context, ExecResult, Privilege, ScriptParams,
+    cannot_elevate, execute_script, refused_from_admin_context, ExecResult, Privilege, ScriptParams,
 };
 use crate::models::PackageRef;
 use crate::services::package_manager::last_line;
@@ -24,7 +24,7 @@ $json = ConvertTo-Json -InputObject $rows -Compress
 [regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
 "#;
 
-/// The backend's `winget-update-software.ps1`, verbatim, so both paths upgrade the same way.
+/// The backend's `winget-update-software.ps1`, verbatim.
 const UPGRADE_SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
 
 if ($args.Count -eq 0) {
@@ -44,6 +44,7 @@ const REBOOT_REQUIRED_TO_FINISH: u32 = 0x8A15_0109;
 const REBOOT_REQUIRED_FOR_INSTALL: u32 = 0x8A15_010A;
 const MSI_INSTALL_ALREADY_RUNNING: u32 = 1618;
 const COULD_NOT_LAUNCH: u32 = 85;
+const NO_USER_SCOPE_INSTALL: u32 = 0x8A15_0014;
 const MODULE_MISSING: i32 = 3;
 
 #[derive(Deserialize)]
@@ -84,12 +85,27 @@ pub(super) async fn upgrade(package: &PackageRef) -> UpgradeOutcome {
         };
     };
     let args = ["--id".to_string(), id.clone(), "-e".to_string()];
-    let mut result = run_upgrade(&args, Privilege::ElevatedUser).await;
-    if refused_from_admin_context(&result) {
-        info!(package = %id, "winget refused the elevated upgrade of a user-scope package, retrying as the console user");
-        result = run_upgrade(&args, Privilege::User).await;
+    let elevated = run_upgrade(&args, Privilege::ElevatedUser).await;
+    if !retry_as_user(&elevated) {
+        return interpret(&elevated);
     }
-    interpret(&result)
+    info!(package = %id, "The elevated upgrade did not run, retrying it as the console user for a user-scope install");
+    let user_args = [&args[..], &["--scope".to_string(), "user".to_string()]].concat();
+    let as_user = run_upgrade(&user_args, Privilege::User).await;
+    settle(&elevated, &as_user)
+}
+
+fn retry_as_user(elevated: &ExecResult) -> bool {
+    refused_from_admin_context(elevated)
+        || (elevated.retcode as u32 == COULD_NOT_LAUNCH && cannot_elevate(&elevated.stderr))
+}
+
+fn settle(elevated: &ExecResult, as_user: &ExecResult) -> UpgradeOutcome {
+    if !as_user.timed_out && as_user.retcode as u32 == NO_USER_SCOPE_INSTALL {
+        interpret(elevated)
+    } else {
+        interpret(as_user)
+    }
 }
 
 async fn run_upgrade(args: &[String], privilege: Privilege) -> ExecResult {
@@ -189,7 +205,7 @@ fn interpret(result: &ExecResult) -> UpgradeOutcome {
         REBOOT_REQUIRED_FOR_INSTALL => {
             UpgradeOutcome::Busy("a reboot is required before installing".to_string())
         }
-        COULD_NOT_LAUNCH if crate::executor::cannot_elevate(&result.stderr) => {
+        COULD_NOT_LAUNCH if cannot_elevate(&result.stderr) => {
             UpgradeOutcome::NotUpgradable(format!(
                 "the console user cannot run elevated: {}",
                 result.stderr.trim()

@@ -197,6 +197,67 @@ fn a_console_user_who_cannot_elevate_fails_instead_of_retrying() {
     }
 }
 
+const NOT_ADMINISTRATOR: &str =
+    "linked token is not elevated; interactive user is not a local administrator";
+
+fn cannot_elevate_launch() -> ExecResult {
+    ExecResult {
+        stderr: NOT_ADMINISTRATOR.to_string(),
+        ..exited(85)
+    }
+}
+
+#[test]
+fn an_upgrade_is_retried_as_the_user_when_winget_refuses_it_or_the_user_cannot_elevate() {
+    assert!(retry_as_user(&exited(0x8A15_007D)));
+    assert!(retry_as_user(&cannot_elevate_launch()));
+    let no_session = ExecResult {
+        stderr: "run_as_user requested but no active interactive session".to_string(),
+        ..exited(85)
+    };
+    for result in [
+        no_session,
+        exited(0),
+        exited(0x8A15_0068),
+        exited(0x8A15_0014),
+    ] {
+        assert!(
+            !retry_as_user(&result),
+            "{} {}",
+            result.retcode,
+            result.stderr
+        );
+    }
+}
+
+#[test]
+fn a_package_installed_for_all_users_keeps_the_elevated_outcome() {
+    assert_eq!(
+        settle(&cannot_elevate_launch(), &exited(0x8A15_0014)),
+        UpgradeOutcome::NotUpgradable(format!(
+            "the console user cannot run elevated: {NOT_ADMINISTRATOR}"
+        ))
+    );
+}
+
+#[test]
+fn a_user_scope_package_takes_the_outcome_of_the_run_as_the_user() {
+    assert_eq!(
+        settle(&cannot_elevate_launch(), &exited(0)),
+        UpgradeOutcome::Upgraded {
+            reboot_required: false
+        }
+    );
+    let timed_out = ExecResult {
+        timed_out: true,
+        ..exited(0x8A15_0014)
+    };
+    assert_eq!(
+        settle(&exited(0x8A15_007D), &timed_out),
+        UpgradeOutcome::TimedOut
+    );
+}
+
 #[tokio::test]
 async fn the_probe_output_keeps_non_ascii_text() {
     let emit = PROBE_SCRIPT.trim_end().lines().last().unwrap();
