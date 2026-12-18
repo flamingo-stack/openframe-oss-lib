@@ -4,6 +4,7 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
+import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.mongo.CustomerScopeProvider;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
@@ -26,6 +27,7 @@ import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.convert.DefaultDbRefResolver;
 import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
+import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -55,10 +57,18 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
     /** The restriction the provider answers with; empty for a caller with every customer. */
     private static final AtomicReference<Optional<Set<String>>> RESTRICTION = new AtomicReference<>(Optional.empty());
 
+    /** The person behind the call, for the owner exception; empty for none. */
+    private static final AtomicReference<Optional<String>> CALLER = new AtomicReference<>(Optional.empty());
+
     private static final CustomerScopeProvider PROVIDER = new CustomerScopeProvider() {
         @Override
         public Optional<Set<String>> restriction() {
             return RESTRICTION.get();
+        }
+
+        @Override
+        public Optional<String> callerId() {
+            return CALLER.get();
         }
 
         @Override
@@ -82,10 +92,14 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         }
         client = MongoClients.create(uri);
         MongoDatabaseFactory factory = new SimpleMongoClientDatabaseFactory(client, "customer-scope");
+        MongoCustomConversions conversions = new MongoCustomConversions(List.of());
         MongoMappingContext context = new MongoMappingContext();
-        context.setInitialEntitySet(Set.of(Device.class, Schedule.class, Chat.class));
+        context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
+        context.setInitialEntitySet(Set.of(Device.class, Schedule.class, Chat.class, TimeEntry.class, Approval.class,
+                Attachment.class));
         context.afterPropertiesSet();
         MappingMongoConverter converter = new MappingMongoConverter(new DefaultDbRefResolver(factory), context);
+        converter.setCustomConversions(conversions);
         converter.afterPropertiesSet();
         raw = new MongoTemplate(factory, converter);
         template = new TenantAwareMongoTemplate(factory, converter, () -> TENANT);
@@ -103,6 +117,10 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         raw.remove(new Query(), Device.class);
         raw.remove(new Query(), Schedule.class);
         raw.remove(new Query(), Chat.class);
+        raw.remove(new Query(), TimeEntry.class);
+        raw.remove(new Query(), Approval.class);
+        raw.remove(new Query(), Attachment.class);
+        CALLER.set(Optional.empty());
         raw.insert(new Device("d-a1", TENANT, A, "alpha"));
         raw.insert(new Device("d-a2", TENANT, A, "beta"));
         raw.insert(new Device("d-b1", TENANT, B, "alpha"));
@@ -268,6 +286,50 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         assertThat(template.find(new Query(), Device.class)).isEmpty();
     }
 
+    @Test
+    @DisplayName("Given time entries without a customer, when a caller limited to A reads them, then only their own comes back and only their own can be written")
+    void ownTimeEntryWithoutCustomer_visibleToItsAuthorOnly() {
+        raw.insert(TimeEntry.builder().id("t-own").tenantId(TENANT).userId("user-me").build());
+        raw.insert(TimeEntry.builder().id("t-other").tenantId(TENANT).userId("user-other").build());
+        raw.insert(TimeEntry.builder().id("t-a").tenantId(TENANT).userId("user-other").organizationId(A).build());
+        limitTo(A);
+        CALLER.set(Optional.of("user-me"));
+
+        assertThat(template.findAll(TimeEntry.class)).extracting(TimeEntry::getId).containsExactlyInAnyOrder("t-own", "t-a");
+        assertThat(template.findById("t-other", TimeEntry.class)).isNull();
+        template.save(TimeEntry.builder().id("t-new").tenantId(TENANT).userId("user-me").build());
+        assertThatThrownBy(() -> template.save(TimeEntry.builder().id("t-x").tenantId(TENANT).userId("user-other").build()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("Given tool approvals without a customer, when a caller limited to A reads them, then only the ones they asked for come back")
+    void ownApprovalWithoutCustomer_visibleToItsRequesterOnly() {
+        raw.insert(new Approval("ap-own", TENANT, null, "user-me"));
+        raw.insert(new Approval("ap-other", TENANT, null, "user-other"));
+        raw.insert(new Approval("ap-b", TENANT, B, "user-me"));
+        limitTo(A);
+        CALLER.set(Optional.of("user-me"));
+
+        assertThat(ids(template.findAll(Approval.class))).containsExactly("ap-own");
+        assertThat(template.count(new Query(), Approval.class)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Given chat attachments without a customer, when a caller limited to A reads them, then only the ones they uploaded come back; with no known caller, none")
+    void ownAttachmentWithoutCustomer_visibleToItsUploaderOnly() {
+        raw.insert(new Attachment("at-own", TENANT, null, "user-me"));
+        raw.insert(new Attachment("at-other", TENANT, null, "user-other"));
+        raw.insert(new Attachment("at-a", TENANT, A, "user-other"));
+        limitTo(A);
+        CALLER.set(Optional.of("user-me"));
+
+        assertThat(ids(template.findAll(Attachment.class))).containsExactly("at-a", "at-own");
+
+        CALLER.set(Optional.empty());
+        assertThat(ids(template.findAll(Attachment.class))).containsExactly("at-a");
+    }
+
     /** A record with an id, for the assertions. */
     interface HasId {
         String getId();
@@ -312,6 +374,34 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
         Chat(String id, String tenantId, String organizationId) {
             this(id, tenantId, new Owner(organizationId));
         }
+    }
+
+    /** Mirrors ToolApprovalRequest's declaration in saas-lib: the requester is the owner of an unlinked approval. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(ownerField = "requestedBy")
+    @org.springframework.data.mongodb.core.mapping.Document("scope_approvals")
+    static class Approval implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private String organizationId;
+        private String requestedBy;
+    }
+
+    /** Mirrors ChatAttachment's declaration in saas-lib: the uploader is the owner of an unlinked attachment. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(ownerField = "uploadedBy")
+    @org.springframework.data.mongodb.core.mapping.Document("scope_attachments")
+    static class Attachment implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private String organizationId;
+        private String uploadedBy;
     }
 
     @Data

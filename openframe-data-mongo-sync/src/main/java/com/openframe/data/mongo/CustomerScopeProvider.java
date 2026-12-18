@@ -29,6 +29,14 @@ public interface CustomerScopeProvider {
      */
     Optional<Set<String>> restriction();
 
+    /**
+     * The user id of the person behind the current call, for a {@code ownerField} exception; empty when there is no
+     * person (a device, a system job) or the provider does not know it.
+     */
+    default Optional<String> callerId() {
+        return Optional.empty();
+    }
+
     /** The error for a write of a record outside the caller's customers in {@code collection}. */
     RuntimeException outsideScope(String collection);
 }

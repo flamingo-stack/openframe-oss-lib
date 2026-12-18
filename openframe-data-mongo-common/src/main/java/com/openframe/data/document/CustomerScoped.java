@@ -15,7 +15,8 @@ import java.lang.annotation.Target;
  * <p>
  * A record without a customer (the field missing, {@code null}, or for {@link #many()} an empty list: a device with no
  * customer, a session older than the stamp, a software action whose devices have none) is seen only by callers with
- * every customer, unless {@link #unlinkedVisible()} says otherwise.
+ * every customer, unless {@link #unlinkedVisible()} says otherwise. A collection that names an {@link #ownerField()}
+ * also shows such a record to the person it names (the author or the one who asked for it), never someone else's.
  */
 @Documented
 @Inherited
@@ -38,4 +39,11 @@ public @interface CustomerScoped {
      * reader is decided by the dialog access rule. Off by default.
      */
     boolean unlinkedVisible() default false;
+
+    /**
+     * The stored field holding the user id of the person a record belongs to (its author or requester): a record
+     * without a customer is also visible to, and writable by, that person when they are limited to some customers.
+     * Empty (the default) when no such exception applies. Only for single-customer collections.
+     */
+    String ownerField() default "";
 }

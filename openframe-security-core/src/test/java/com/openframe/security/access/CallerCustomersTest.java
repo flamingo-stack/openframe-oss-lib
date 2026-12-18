@@ -70,4 +70,17 @@ class CallerCustomersTest {
 
         assertThat(CallerCustomers.narrow(List.of())).containsExactly(CallerCustomers.NO_CUSTOMER);
     }
+
+    @Test
+    @DisplayName("Given a limited caller, when the person is asked, then it is their user id; a caller with every customer gets none")
+    void personId_onlyForLimitedCallers() {
+        signInScopedTo("org-a");
+        assertThat(CallerCustomers.personId()).contains("user-1");
+
+        signIn(Access.staff(BuiltInRole.ADMIN));
+        assertThat(CallerCustomers.personId()).isEmpty();
+
+        SecurityContextHolder.clearContext();
+        assertThat(CallerCustomers.personId()).isEmpty();
+    }
 }

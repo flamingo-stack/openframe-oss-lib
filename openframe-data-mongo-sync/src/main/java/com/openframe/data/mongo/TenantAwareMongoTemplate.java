@@ -180,13 +180,19 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         if (rule.isEmpty()) {
             return Optional.empty();
         }
-        return currentRestriction().map(allowed -> new CustomerScopeFilter(rule.get(), allowed));
+        return currentRestriction().map(allowed -> new CustomerScopeFilter(rule.get(), allowed, currentCallerId()));
     }
 
     /** The caller's customers; empty when the caller is not limited. */
     private Optional<Set<String>> currentRestriction() {
         CustomerScopeProvider provider = customerScopeProvider.get();
         return provider == null ? Optional.empty() : provider.restriction();
+    }
+
+    /** The caller's user id, for the owner exception of {@link CustomerScoped#ownerField()}; null when unknown. */
+    private String currentCallerId() {
+        CustomerScopeProvider provider = customerScopeProvider.get();
+        return provider == null ? null : provider.callerId().orElse(null);
     }
 
     /** Refuses to write {@code entity} when it belongs to a customer outside the caller's scope. */

@@ -33,13 +33,27 @@ public final class CustomerScopeFilter {
     private final CustomerScoped rule;
     private final Set<String> allowed;
 
+    /** The caller's user id for the {@link CustomerScoped#ownerField()} exception; null when there is none. */
+    private final String callerId;
+
     /**
      * @param rule    the collection's {@link CustomerScoped} declaration
      * @param allowed the organization ids the caller may touch; empty matches no linked record
      */
     public CustomerScopeFilter(CustomerScoped rule, Set<String> allowed) {
+        this(rule, allowed, null);
+    }
+
+    /**
+     * @param rule     the collection's {@link CustomerScoped} declaration
+     * @param allowed  the organization ids the caller may touch; empty matches no linked record
+     * @param callerId the caller's user id, so their own records without a customer stay visible where the rule
+     *                 names an owner field; null for none
+     */
+    public CustomerScopeFilter(CustomerScoped rule, Set<String> allowed, String callerId) {
         this.rule = rule;
         this.allowed = Set.copyOf(allowed);
+        this.callerId = callerId;
     }
 
     /** The criteria a record of the collection must match to be inside the scope. */
@@ -53,10 +67,14 @@ public final class CustomerScopeFilter {
             return new Document(AND, List.of(namesOne, notOutside));
         }
         Document linked = new Document(field, new Document("$in", ids));
-        if (!rule.unlinkedVisible()) {
-            return linked;
+        if (rule.unlinkedVisible()) {
+            return new Document("$or", List.of(linked, new Document(field, null)));
         }
-        return new Document("$or", List.of(linked, new Document(field, null)));
+        if (hasOwnerException()) {
+            Document own = new Document(field, null).append(rule.ownerField(), callerId);
+            return new Document("$or", List.of(linked, own));
+        }
+        return linked;
     }
 
     /**
@@ -126,9 +144,19 @@ public final class CustomerScopeFilter {
             return value instanceof Collection<?> ids && !ids.isEmpty() && allowed.containsAll(ids);
         }
         if (value == null) {
-            return rule.unlinkedVisible();
+            return rule.unlinkedVisible() || isOwnRecord(entity);
         }
         return allowed.contains(value.toString());
+    }
+
+    /** Whether the rule names an owner field and the caller is known, so their own unlinked records count. */
+    private boolean hasOwnerException() {
+        return !rule.ownerField().isEmpty() && callerId != null && !rule.many();
+    }
+
+    /** Whether {@code entity} names the caller in the rule's owner field. */
+    private boolean isOwnRecord(Object entity) {
+        return hasOwnerException() && callerId.equals(read(entity, rule.ownerField()));
     }
 
     /** The value at {@code path}; null when a part of the path is null or the type has no such property. */

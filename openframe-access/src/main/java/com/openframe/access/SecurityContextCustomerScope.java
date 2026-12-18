@@ -20,6 +20,11 @@ public class SecurityContextCustomerScope implements CustomerScopeProvider {
     }
 
     @Override
+    public Optional<String> callerId() {
+        return CallerCustomers.personId();
+    }
+
+    @Override
     public RuntimeException outsideScope(String collection) {
         return new AccessDeniedException("The record belongs to a customer outside your access");
     }

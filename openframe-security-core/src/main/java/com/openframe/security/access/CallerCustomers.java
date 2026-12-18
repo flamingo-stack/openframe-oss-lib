@@ -1,8 +1,10 @@
 package com.openframe.security.access;
 
 import lombok.experimental.UtilityClass;
+import com.openframe.security.authentication.AuthPrincipal;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +32,25 @@ public class CallerCustomers {
             return Optional.empty();
         }
         return restrictionOf(hasAccess.getAccess());
+    }
+
+    /**
+     * The user id of the person behind the current request when it is limited to some customers (a person, Mingo
+     * for that person, or an API key acting as its owner); empty otherwise.
+     */
+    public static Optional<String> personId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (restriction().isEmpty() || authentication == null) {
+            return Optional.empty();
+        }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof AuthPrincipal authPrincipal) {
+            return Optional.ofNullable(authPrincipal.getId());
+        }
+        if (principal instanceof Jwt jwt) {
+            return Optional.ofNullable(AuthPrincipal.fromJwt(jwt).getId());
+        }
+        return Optional.empty();
     }
 
     /** The customers {@code access} is limited to; empty for every customer or a principal without a role. */
