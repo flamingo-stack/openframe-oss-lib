@@ -449,6 +449,25 @@ impl DirectoryManager {
 
     /// Ensures all required directories exist with correct permissions
     pub fn ensure_directories(&self) -> Result<(), DirectoryError> {
+        // About a dozen services run this at every start, the first before logging is up. Log the first run after
+        // that and any run with a directory to create; the others only re-apply the same permissions.
+        static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let first = tracing::dispatcher::has_been_set()
+            && !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed);
+        let creates = [&self.logs_dir, &self.app_support_dir, &self.secured_dir]
+            .into_iter()
+            .chain(&self.user_logs_dir)
+            .any(|dir| !dir.exists());
+        if first || creates {
+            self.apply_directories()
+        } else {
+            tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || {
+                self.apply_directories()
+            })
+        }
+    }
+
+    fn apply_directories(&self) -> Result<(), DirectoryError> {
         info!("Ensuring required directories exist...");
 
         let dir_perms = Permissions::directory();

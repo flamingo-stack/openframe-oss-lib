@@ -181,6 +181,7 @@ async fn start_shipper(
         LogRotationManager::new(log_path.to_path_buf(), offset_path),
         connection,
         batch_interval,
+        Duration::from_millis(100),
         "host".into(),
         "tenant".into(),
         initial,
@@ -321,6 +322,47 @@ async fn a_backlog_bigger_than_one_batch_is_shipped_in_one_tick() {
     shipper.abort();
 
     assert_eq!(stream.info().await.unwrap().state.messages, 3);
+}
+
+#[tokio::test]
+async fn a_backlog_bigger_than_one_tick_keeps_draining_before_the_next_minute() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let tester = async_nats::connect(server.url()).await.unwrap();
+    let mut stream = jetstream::new(tester)
+        .create_stream(jetstream::stream::Config {
+            name: "AGENT_LOGS".into(),
+            subjects: vec![NATS_SUBJECT.into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let lines = MAX_BATCHES_PER_TICK * MAX_LOGS_PER_BATCH * 2 + 200;
+    let (log_path, backlog) = write_log(&tmp, lines);
+
+    let shipper = start_shipper(
+        &tmp,
+        server.url(),
+        &log_path,
+        Duration::from_secs(BATCH_INTERVAL_SECS),
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
+    )
+    .await;
+
+    wait_for_offset(
+        &tmp,
+        backlog.len(),
+        "a backlog of several ticks drained without waiting a minute per tick",
+    )
+    .await;
+    shipper.abort();
+
+    assert_eq!(
+        stream.info().await.unwrap().state.messages,
+        lines.div_ceil(MAX_LOGS_PER_BATCH) as u64
+    );
 }
 
 #[tokio::test]

@@ -25,6 +25,8 @@ use super::log_source::{FileLogSource, LogSource, LogSourceKind, LogSourceRegist
 const BATCH_INTERVAL_SECS: u64 = 60;
 const MAX_LOGS_PER_BATCH: usize = 50;
 const MAX_BATCHES_PER_TICK: usize = 10;
+/// Next tick after one that hit MAX_BATCHES_PER_TICK: 3000 lines a minute per device while a backlog lasts.
+const BACKLOG_INTERVAL_SECS: u64 = 10;
 const PUBLISH_TIMEOUT_SECS: u64 = 30;
 /// Failed publishes in a row after which the logs client is replaced instead of retried forever.
 const MAX_PUBLISH_FAILURES: u32 = 3;
@@ -273,6 +275,7 @@ impl LogStreamingRunManager {
                 rotation_manager,
                 connection,
                 Duration::from_secs(BATCH_INTERVAL_SECS),
+                Duration::from_secs(BACKLOG_INTERVAL_SECS),
                 self.hostname,
                 self.tenant_domain,
                 self.initial_config_service,
@@ -421,6 +424,7 @@ async fn log_streaming_loop(
     rotation_manager: LogRotationManager,
     mut connection: NatsLogConnection,
     batch_interval: Duration,
+    backlog_interval: Duration,
     hostname: String,
     tenant_domain: String,
     initial_config_service: InitialConfigurationService,
@@ -443,6 +447,7 @@ async fn log_streaming_loop(
             registry.register(source);
         }
 
+        let mut sent = 0;
         for _ in 0..MAX_BATCHES_PER_TICK {
             let logs = registry.read_all(MAX_LOGS_PER_BATCH);
 
@@ -482,9 +487,13 @@ async fn log_streaming_loop(
                 break;
             }
             failures = 0;
+            sent += 1;
             registry.commit_all();
             file_position = rotation_manager.load_offset();
             rotation_manager.rotate_if_ready(&mut file_position);
+        }
+        if sent == MAX_BATCHES_PER_TICK {
+            ticker.reset_after(backlog_interval);
         }
     }
 }
