@@ -283,6 +283,20 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
+    void updatePolicy_noDevicesInTheInput_theDevicesItNamesKept() {
+        // setup
+        osUpdatePolicyInput.setMachineIds(null);
+
+        // execution
+        OsUpdatePolicyResponse updated = osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput, null);
+
+        // verifications
+        verify(osUpdatePolicyDeviceAssigner)
+                .replaceDevices("policy-kiosks", List.of("machine-1"), List.of("machine-1"));
+        assertThat(updated.getMachineIds()).containsExactly("machine-1");
+    }
+
+    @Test
     void updatePolicy_theDevicesItNamesAlready_returnedWithThem() {
         // setup
         osUpdatePolicyInput.setMachineIds(List.of("machine-1"));

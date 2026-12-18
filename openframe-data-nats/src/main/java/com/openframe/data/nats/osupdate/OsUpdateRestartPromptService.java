@@ -1,5 +1,6 @@
 package com.openframe.data.nats.osupdate;
 
+import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -75,13 +76,13 @@ public class OsUpdateRestartPromptService {
                 requestId, machineId, restartPrompt.getPostponeCount());
     }
 
-    // The restart held for the deadline was dropped: the device was offline the whole reconnect window after it.
-    // Windows still waits for the restart, so the deadline of the device's policy is held again from the report.
-    // The caller saves the state.
+    // The restart held for the deadline never reached the agent: the device was offline the whole reconnect window
+    // after it. Windows still waits for the restart, so the deadline of the device's policy is held again from the
+    // report. The caller saves the state.
     public void holdDeadlineRestartAgainIfOver(DeviceOsState deviceOsState) {
         OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
         Instant reportedAt = deviceOsState.getReceivedAt();
-        if (!isDeadlineRestartOver(restartPrompt, reportedAt)) {
+        if (!isDeadlineRestartOver(restartPrompt, reportedAt) || isDeadlineRestartTaken(deviceOsState)) {
             return;
         }
         followPolicy(deviceOsState, restartPrompt, reportedAt);
@@ -165,6 +166,21 @@ public class OsUpdateRestartPromptService {
         restartPrompt.setRestartDeadlineSeconds(restartDeadlineSeconds);
         restartPrompt.setRestartCountdownSeconds(restartCountdownSeconds);
         restartPrompt.setDeadlineAt(deadlineAt);
+    }
+
+    // WARNING: a restart the agent took is never held again: Windows that still waits for a restart after it (a
+    // stuck reboot flag) would be restarted by force once every deadline, for ever. Not DONE: the agent restarts
+    // the device before it can answer.
+    private boolean isDeadlineRestartTaken(DeviceOsState deviceOsState) {
+        String deadlineRequestId = deviceOsState.getRestartPrompt().getDeadlineRequestId();
+        if (deadlineRequestId == null) {
+            return false;
+        }
+        String machineId = deviceOsState.getMachineId();
+        return deliveryTracker.find(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, machineId)
+                .filter(machineDelivery -> machineDelivery.getAckedAt() != null)
+                .filter(machineDelivery -> machineDelivery.getFailure() != DeliveryFailure.AGENT_ERROR)
+                .isPresent();
     }
 
     private boolean isDeadlineRestartOver(OsUpdateRestartPrompt restartPrompt, Instant at) {

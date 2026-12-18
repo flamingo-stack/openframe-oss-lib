@@ -52,7 +52,7 @@ extend type Mutation {
     """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
     names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
     range, a device of `machineIds` is not one of osUpdatePolicyAssignableDevices (the message names up to 10 of
-    those devices) or the policy would name no device.
+    those devices) or `allAssignableDevices` matches no device while `machineIds` is empty.
     Fails with OS_UPDATE_POLICY_CONFLICT as well when a device changed while its policy was being saved: the policy
     is saved with a part of its devices, saving it again with updateOsUpdatePolicy finishes it.
     `allAssignableDevices`: Add All Devices. Every device of osUpdatePolicyAssignableDevices that matches its filter
@@ -62,8 +62,9 @@ extend type Mutation {
         allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
     ): OsUpdatePolicy!
 
-    """Replaces the policy as a whole. Refused like createOsUpdatePolicy; a device the policy already names is
-    not checked again. `allAssignableDevices`: as in createOsUpdatePolicy."""
+    """Replaces the policy as a whole; `machineIds` null keeps its devices as they are, a device that joined it by
+    itself meanwhile too. Refused like createOsUpdatePolicy; a device the policy already names is not checked
+    again. `allAssignableDevices`: as in createOsUpdatePolicy."""
     updateOsUpdatePolicy(
         id: ID!
         input: OsUpdatePolicyInput!
@@ -190,8 +191,8 @@ input OsUpdatePolicyInput {
     daysAfterRelease: Int! = 0
     """Null = no incident and no ticket."""
     incidentSettings: OsUpdateIncidentSettingsInput
-    """At least one device, counted together with the devices of the mutation's `allAssignableDevices`."""
-    machineIds: [String!]!
+    """Empty or null = no device. In updateOsUpdatePolicy null keeps the devices the policy names."""
+    machineIds: [String!]
     """Null or empty = of every organization. Refused when another policy of the same `osProductType` takes one
     of these organizations, or both take every organization."""
     organizationIds: [String!]

@@ -256,13 +256,11 @@ public class OsUpdatePolicyValidator {
                 osUpdateIncidentSettings.getTicketAssigneeId());
     }
 
+    // A policy may name no device; only Add All Devices that matches none is refused.
     private void validateMachineIds(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext,
                                     List<ValidationException.FieldError> fieldErrors) {
-        if (namesAnyDevice(osUpdatePolicyValidationContext)) {
-            return;
-        }
-        if (!osUpdatePolicyValidationContext.isAllAssignableDevicesAsked()) {
-            fieldErrors.add(new ValidationException.FieldError("machineIds", "must not be empty"));
+        if (!osUpdatePolicyValidationContext.isAllAssignableDevicesAsked()
+                || namesAnyDevice(osUpdatePolicyValidationContext)) {
             return;
         }
         fieldErrors.add(new ValidationException.FieldError("allAssignableDevices",

@@ -539,7 +539,7 @@ class OsUpdateSchemaContractTest {
         expectedInput.put("installWindow", "OsUpdateInstallWindowInput");
         expectedInput.put("daysAfterRelease", "Int!");
         expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
-        expectedInput.put("machineIds", "[String!]!");
+        expectedInput.put("machineIds", "[String!]");
         expectedInput.put("organizationIds", "[String!]");
         expectedInput.put("osProductType", "OsProductType");
         Map<String, String> expectedWindow = Map.of(
