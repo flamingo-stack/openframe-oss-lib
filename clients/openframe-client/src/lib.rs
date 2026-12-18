@@ -1107,9 +1107,9 @@ impl Client {
 
         self.remote_access_message_listener.start().await?;
 
-        // Recover interrupted scheduled scripts strictly before any execution listener can accept new batches
+        // Recover interrupted runs strictly before any execution listener can accept new ones
         if let Err(e) = self.result_store.recover(&self.feature_flags).await {
-            error!("Failed to recover scheduled result outbox: {:#}", e);
+            error!("Failed to recover interrupted runs: {:#}", e);
         }
         self.result_outbox_run_manager.wake();
 

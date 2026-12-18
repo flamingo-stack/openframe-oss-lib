@@ -251,22 +251,31 @@ impl ResultStore {
         if !self.enabled() {
             return Ok(0);
         }
-        let records = self
+        let entries = self
             .with_db(|db| {
                 let txn = db.begin_read()?;
                 let journal = txn.open_table(JOURNAL)?;
                 let mut out = Vec::new();
                 for entry in journal.iter()? {
                     let (key, value) = entry?;
-                    let record: JournalRecord = serde_json::from_slice(value.value())?;
-                    out.push((key.value().to_string(), record));
+                    out.push((key.value().to_string(), value.value().to_vec()));
                 }
                 Ok(out)
             })
             .await?;
 
-        let count = records.len();
-        for (key, record) in records {
+        let mut count = 0;
+        for (key, value) in entries {
+            let record: JournalRecord = match serde_json::from_slice(&value) {
+                Ok(record) => record,
+                Err(e) => {
+                    warn!(key = %key, error = %e, "Dropping an unreadable journal entry");
+                    if let Err(e) = self.journal_remove(key).await {
+                        warn!(error = %e, "Failed to drop the unreadable journal entry");
+                    }
+                    continue;
+                }
+            };
             let error = if record.started {
                 ERROR_INTERRUPTED
             } else {
@@ -288,13 +297,16 @@ impl ResultStore {
                 schedule_id: record.schedule_id.clone(),
             };
             let bytes = Self::encode_result(&result, payload_limit(None));
-            self.complete(key, record.subject, bytes).await?;
-        }
-        if count > 0 {
-            info!(
-                count,
-                "Recovered interrupted scheduled scripts into the outbox"
-            );
+            let script_id = record.script_id.as_deref().unwrap_or("-");
+            match self.complete(key, record.subject.clone(), bytes).await {
+                Ok(()) => {
+                    count += 1;
+                    info!(execution_id = %record.execution_id, script_id, subject = %record.subject, outcome = error, "Recovered an interrupted run into the outbox");
+                }
+                Err(e) => {
+                    error!(execution_id = %record.execution_id, script_id, error = %e, "Failed to recover an interrupted run");
+                }
+            }
         }
         Ok(count)
     }
