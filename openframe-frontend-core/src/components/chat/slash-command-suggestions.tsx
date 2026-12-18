@@ -116,9 +116,10 @@ export function SlashCommandSuggestions({
           {rows.map(({ command: cmd, heading }, idx) => {
             const sectionId = `${headingId}-${headingAt[idx]}`;
             const Icon = resolveIcon(cmd.iconName);
-            const legacy = !cmd.iconName && cmd.primarySourceId ? resolveSourceIcon?.(cmd.primarySourceId) : undefined;
-            const LegacyIcon = legacy?.Icon;
-            const title = cmd.label ?? legacy?.label ?? cmd.id;
+            const fromSource =
+              !cmd.iconName && cmd.primarySourceId ? resolveSourceIcon?.(cmd.primarySourceId) : undefined;
+            const SourceIcon = fromSource?.Icon;
+            const title = cmd.label ?? fromSource?.label ?? cmd.id;
             const isHighlighted = idx === highlightedIdx;
             const showActions = isHighlighted && !!onAction && cmd.actions.length > 0;
             return (
@@ -160,7 +161,7 @@ export function SlashCommandSuggestions({
                   )}
                 >
                   <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center text-ods-text-secondary">
-                    {LegacyIcon ? <LegacyIcon className="size-4" /> : <Icon size={16} />}
+                    {SourceIcon ? <SourceIcon className="size-4" /> : <Icon size={16} />}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex min-w-0 items-baseline gap-[var(--spacing-system-xsf)]">
