@@ -244,6 +244,23 @@ class CustomerScopedTemplateIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    @DisplayName("Given records without a customer (field missing, null, or an empty list), when a caller limited to A reads them, then none comes back; a caller with every customer sees them")
+    void recordsWithoutCustomer_onlyForEveryCustomer() {
+        raw.insert(new Document("_id", "d-missing").append("tenantId", TENANT).append("name", "alpha"), "scope_devices");
+        raw.insert(new Document("_id", "s-missing").append("tenantId", TENANT), "scope_schedules");
+
+        limitTo(A);
+        assertThat(ids(template.findAll(Device.class))).doesNotContain("d-missing", "d-none");
+        assertThat(template.findById("d-missing", Device.class)).isNull();
+        assertThat(ids(template.findAll(Schedule.class))).doesNotContain("s-missing", "s-all");
+        assertThat(template.count(Query.query(Criteria.where("name").is("alpha")), Device.class)).isEqualTo(1);
+
+        RESTRICTION.set(Optional.empty());
+        assertThat(ids(template.findAll(Device.class))).contains("d-missing", "d-none");
+        assertThat(ids(template.findAll(Schedule.class))).contains("s-missing", "s-all");
+    }
+
+    @Test
     @DisplayName("Given a caller limited to no customer at all, when devices are listed, then nothing comes back")
     void restrictedToNothing_readsNothing() {
         RESTRICTION.set(Optional.of(Set.of()));

@@ -12,6 +12,10 @@ import java.lang.annotation.Target;
  * to some customers, the tenant-aware Mongo template adds the customer filter to every read, update and delete of
  * the collection and refuses to write a record of a customer outside the caller's scope. A caller with every
  * customer, a device and a system job are not filtered.
+ * <p>
+ * A record without a customer (the field missing, {@code null}, or for {@link #many()} an empty list: a device with no
+ * customer, a session older than the stamp, a software action whose devices have none) is seen only by callers with
+ * every customer, unless {@link #unlinkedVisible()} says otherwise.
  */
 @Documented
 @Inherited
@@ -29,8 +33,9 @@ public @interface CustomerScoped {
     boolean many() default false;
 
     /**
-     * A record without a customer is visible to everyone (a staff member's own chat). Off by default: a record with
-     * no customer is visible with every customer only.
+     * A record without a customer is visible to everyone. Only for a collection where a missing customer means the
+     * record belongs to no customer by design and another rule guards it: a staff member's own Mingo chat, whose
+     * reader is decided by the dialog access rule. Off by default.
      */
     boolean unlinkedVisible() default false;
 }

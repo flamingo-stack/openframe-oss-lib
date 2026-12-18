@@ -22,7 +22,7 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldNameConstants
-@CustomerScoped(unlinkedVisible = true)
+@CustomerScoped
 @Document(collection = "time_entries")
 @CompoundIndexes({
         @CompoundIndex(
