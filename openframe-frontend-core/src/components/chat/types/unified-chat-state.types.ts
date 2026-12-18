@@ -223,6 +223,12 @@ export interface UnifiedSendMessageOptions {
    * it; an adapter that settles its own failures may not.
    */
   onSendFailed?: (error: unknown) => void;
+
+  /**
+   * The message belongs to the dialog on screen and nowhere else (an answer to a card in its thread): it goes there even
+   * while a new dialog is being created, which otherwise takes the sends made meanwhile. The chat engine reads it.
+   */
+  inOpenDialog?: boolean;
 }
 
 // ─── Return shape ────────────────────────────────────────────────────────────
@@ -435,6 +441,18 @@ export interface UnifiedChatState {
 
   /** True while the dialog list is being fetched for the first time. */
   isDialogsLoading: boolean;
+
+  /**
+   * True while a new dialog is being created, until the render that opens it: the composer then belongs to that dialog.
+   * Absent on an adapter that creates none.
+   */
+  isCreatingDialog?: boolean;
+
+  /**
+   * True while a new dialog that starts with a message is being created from the dialog on screen. The assistant answers
+   * that message first, so no other is sent: the composer keeps the next one, as it does during an answer.
+   */
+  isFirstTurnPending?: boolean;
 
   /** True when the initial dialog-list load FAILED (e.g. backend down).
    *  Lets the UI distinguish a load error from a genuinely empty list and

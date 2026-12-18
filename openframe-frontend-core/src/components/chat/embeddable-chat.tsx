@@ -657,6 +657,14 @@ const RAIL_COLLAPSED_STORAGE_KEY = 'mingo-chat-history-collapsed';
 /** One shared empty list, so "nothing staged" keeps a stable identity. */
 const NO_CONTEXT_ITEMS: ChatContextItem[] = [];
 
+/** The conversation the composer on screen belongs to. */
+interface ComposerScope {
+  dialogId: string | null;
+  mode: ChatMode;
+  /** A dialog being created: the one open when that began, and whether the composer goes along to the new one. */
+  creating: { from: string | null; keepsDraft: boolean } | null;
+}
+
 /** Exit-timer budget (ms) before the collapsed rail unmounts — must cover the
  *  longest leave (`RAIL_COLLAPSE_MS`) plus a little slack so the width/opacity
  *  transition always settles before the element is removed. */
@@ -1238,6 +1246,8 @@ function EmbeddableChatInner({
     renameDialog,
     archiveDialog,
     isDialogsLoading,
+    isCreatingDialog = false,
+    isFirstTurnPending = false,
     dialogsError,
     reloadDialogs,
     isMessagesLoading,
@@ -1400,10 +1410,24 @@ function EmbeddableChatInner({
   // rendering (React's documented pattern for a reset the render already has
   // the answer to); the ref and attachment bookkeeping stays in an effect: a ref
   // must not be written during render, and aborting uploads is a side effect.
-  // The one id change that is NOT a switch: `null → id` while a send from the
-  // new-chat surface is naming it (`namingNewChat` above).
+  // Two id changes are NOT a switch. `null → id` while a send from the
+  // new-chat surface is naming it (`namingNewChat` above). And the dialog a
+  // launcher asked for opening over the surface it was asked from: what is
+  // typed between the click and the new dialog is for that dialog. From the
+  // new-chat surface the whole composer comes along; from an open dialog only
+  // if it was empty at the click, since a draft in it was for that dialog.
   const scopeDialogId = activeDialogId ?? null;
-  const [composerScope, setComposerScope] = useState({ dialogId: scopeDialogId, mode: activeMode });
+  const [composerScope, setComposerScope] = useState<ComposerScope>({
+    dialogId: scopeDialogId,
+    mode: activeMode,
+    creating: null,
+  });
+  const [draftEmpty, setDraftEmpty] = useState(true);
+  const composerEmpty =
+    draftEmpty &&
+    contextItems.length === 0 &&
+    stagedAttachments.length === 0 &&
+    (openframeAttachments?.items.length ?? 0) === 0;
   const [composerKey, setComposerKey] = useState(0);
   // The dialog a send of this panel created (`onDialogCreated`) — exactly the
   // `named` transition below, kept for the effect that tells the host.
@@ -1413,13 +1437,30 @@ function EmbeddableChatInner({
   // while the draft still waits for the new one drops it.
   const [pendingDraft, setPendingDraft] = useState<Required<ChatPrefillDraft> | null>(null);
   const [seededDraft, setSeededDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  if (composerScope.dialogId !== scopeDialogId || composerScope.mode !== activeMode) {
-    const named =
-      namingNewChat && composerScope.dialogId == null && scopeDialogId != null && composerScope.mode === activeMode;
-    setComposerScope({ dialogId: scopeDialogId, mode: activeMode });
+  const scopeChanged = composerScope.dialogId !== scopeDialogId || composerScope.mode !== activeMode;
+  const wasCreating = composerScope.creating;
+  if (scopeChanged || (wasCreating !== null) !== isCreatingDialog) {
+    const creating = isCreatingDialog
+      ? (wasCreating ?? { from: scopeDialogId, keepsDraft: scopeChanged || scopeDialogId === null || composerEmpty })
+      : null;
+    setComposerScope({ dialogId: scopeDialogId, mode: activeMode, creating });
+  }
+  if (scopeChanged) {
+    const opens = scopeDialogId !== null && composerScope.mode === activeMode;
+    const named = opens && namingNewChat && composerScope.dialogId === null;
+    // The render that opens a created dialog is the one its create ends in.
+    const created =
+      opens &&
+      wasCreating !== null &&
+      !isCreatingDialog &&
+      wasCreating.keepsDraft &&
+      wasCreating.from === composerScope.dialogId;
     if (named) {
       setCreatedDialogId(scopeDialogId);
+    } else if (created) {
+      if (pendingDraft !== null && seededDraft !== pendingDraft) setPendingDraft(null);
     } else {
+      setDraftEmpty(true);
       setComposerKey(k => k + 1);
       setContextItems(NO_CONTEXT_ITEMS);
       setContextPickerOpen(false);
@@ -1526,6 +1567,7 @@ function EmbeddableChatInner({
   // (multi-mention). `+`-added items have no token in the text and are untouched.
   const handleContextValueChange = useCallback(
     (value: string) => {
+      setDraftEmpty(value.trim() === '');
       for (const key of Array.from(mentionKeysRef.current)) {
         if (!value.includes(`(${mentionTokenOf(key, mentionMarkerByType)})`)) {
           mentionKeysRef.current.delete(key);
@@ -1697,7 +1739,8 @@ function EmbeddableChatInner({
       // Locked: the disabled editor cannot submit, but a queued Enter or a
       // stale ref call still lands here — refused at the seam, not by luck.
       // `false` keeps the draft (`ChatInputProps.onSend`): nothing went out.
-      if (composerLock) return false;
+      // The new chat's first message is on its way: this one waits in the box for its answer.
+      if (composerLock || isFirstTurnPending) return false;
       // The OpenFrame tray is the host's: it moves its ready files into the message (and clears its tray) before the
       // send, so the bubble and the publish carry them. A quick action's canned prompt leaves the tray alone
       // (`takesTray: false`): it passes none of Send's gates, and taking the tray cancels the uploads still running.
@@ -1770,6 +1813,7 @@ function EmbeddableChatInner({
     },
     [
       composerLock,
+      isFirstTurnPending,
       sendMessage,
       readyAttachments,
       clearAttachments,
@@ -1794,7 +1838,7 @@ function EmbeddableChatInner({
     (label: string) => {
       // Card click, so no composer promise carries the rejection — see the
       // note in `handleSend`; the Mingo/NATS adapter rejects on publish failure.
-      void sendMessage(label).catch((err: unknown) => {
+      void sendMessage(label, { inOpenDialog: true }).catch((err: unknown) => {
         console.error('[EmbeddableChat] handleAskSelect send failed:', err);
       });
     },
@@ -2935,8 +2979,8 @@ function EmbeddableChatInner({
       inputRef={attachChatInput}
       onSend={handleSend}
       maxLength={composerMaxLength}
-      onStop={stopMessage}
-      sending={chatLoading || hasInflightUploads}
+      onStop={isFirstTurnPending ? undefined : stopMessage}
+      sending={chatLoading || isFirstTurnPending || hasInflightUploads}
       placeholder={
         hasInflightUploads
           ? 'Waiting for uploads to finish…'
