@@ -50,7 +50,7 @@ class SoftwareSettingsServiceTest {
     }
 
     @Test
-    void get_noDocument_defaultFalse() {
+    void get_noDocument_defaultTrue() {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(softwareSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
@@ -59,7 +59,22 @@ class SoftwareSettingsServiceTest {
         SoftwareSettings result = service.get();
 
         // verifications
-        assertThat(result.isUpdateExistingChocolateyPackages()).isFalse();
+        assertThat(result.isUpdateExistingChocolateyPackages()).isTrue();
+    }
+
+    @Test
+    void get_storedDocumentWithoutTheField_true() {
+        // setup
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        SoftwareSettings stored = new SoftwareSettings();
+        stored.setTenantId(TENANT_ID);
+        when(softwareSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.of(stored));
+
+        // execution
+        SoftwareSettings result = service.get();
+
+        // verifications
+        assertThat(result.isUpdateExistingChocolateyPackages()).isTrue();
     }
 
     @Test
@@ -89,7 +104,7 @@ class SoftwareSettingsServiceTest {
     }
 
     @Test
-    void updatesExistingChocolateyPackages_noDocument_false() {
+    void updatesExistingChocolateyPackages_noDocument_true() {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(softwareSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
@@ -98,7 +113,7 @@ class SoftwareSettingsServiceTest {
         boolean result = service.updatesExistingChocolateyPackages();
 
         // verifications
-        assertThat(result).isFalse();
+        assertThat(result).isTrue();
     }
 
     @ParameterizedTest

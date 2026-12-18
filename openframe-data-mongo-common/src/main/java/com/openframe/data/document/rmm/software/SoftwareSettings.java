@@ -26,7 +26,8 @@ public class SoftwareSettings implements TenantScoped {
     @Indexed(unique = true)
     private String tenantId;
 
-    private boolean updateExistingChocolateyPackages;
+    @Builder.Default
+    private boolean updateExistingChocolateyPackages = true;
 
     @CreatedDate
     private LocalDateTime createdAt;

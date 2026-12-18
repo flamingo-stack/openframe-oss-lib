@@ -644,7 +644,7 @@ input TurnOnSoftwareAutoUpdateInput {
 """Software Management settings of the tenant."""
 type SoftwareSettings {
     """Update existing Chocolatey packages: when true, OpenFrame also updates the Chocolatey packages that were on
-    a device before OpenFrame managed its Chocolatey, not only the ones it installed. Off by default."""
+    a device before OpenFrame managed its Chocolatey, not only the ones it installed. On by default."""
     updateExistingChocolateyPackages: Boolean!
 }
 
