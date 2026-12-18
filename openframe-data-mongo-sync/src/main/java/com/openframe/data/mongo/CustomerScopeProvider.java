@@ -30,6 +30,16 @@ public interface CustomerScopeProvider {
     Optional<Set<String>> restriction();
 
     /**
+     * {@link #restriction()} for a read or write of {@code collection}, so a provider can name the collection when it
+     * reports a caller it cannot place.
+     *
+     * @param collection the collection touched; null when the template cannot tell
+     */
+    default Optional<Set<String>> restriction(String collection) {
+        return restriction();
+    }
+
+    /**
      * The user id of the person behind the current call, for a {@code ownerField} exception; empty when there is no
      * person (a device, a system job) or the provider does not know it.
      */

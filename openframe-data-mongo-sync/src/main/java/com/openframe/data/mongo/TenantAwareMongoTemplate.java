@@ -287,7 +287,20 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         if (rule.isEmpty()) {
             return Optional.empty();
         }
-        return currentRestriction().map(allowed -> new CustomerScopeFilter(rule.get(), allowed, currentCallerId()));
+        return currentRestriction(collectionOf(entityClass, collectionName))
+                .map(allowed -> new CustomerScopeFilter(rule.get(), allowed, currentCallerId()));
+    }
+
+    /** The collection a call names, or its entity's; null when neither tells. */
+    private String collectionOf(Class<?> entityClass, String collectionName) {
+        if (collectionName != null || entityClass == null) {
+            return collectionName;
+        }
+        try {
+            return getCollectionName(entityClass);
+        } catch (RuntimeException notAnEntity) {
+            return null;
+        }
     }
 
     /**
@@ -295,13 +308,13 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
      * a customer (a join, a count over assignments) out of a scoped answer.
      */
     public boolean limitsCustomers() {
-        return currentRestriction().isPresent();
+        return currentRestriction(null).isPresent();
     }
 
-    /** The caller's customers; empty when the caller is not limited. */
-    private Optional<Set<String>> currentRestriction() {
+    /** The caller's customers for a call on {@code collection}; empty when the caller is not limited. */
+    private Optional<Set<String>> currentRestriction(String collection) {
         CustomerScopeProvider provider = customerScopeProvider.get();
-        return provider == null ? Optional.empty() : provider.restriction();
+        return provider == null ? Optional.empty() : provider.restriction(collection);
     }
 
     /** The caller's user id, for the owner exception of {@link CustomerScoped#ownerField()}; null when unknown. */

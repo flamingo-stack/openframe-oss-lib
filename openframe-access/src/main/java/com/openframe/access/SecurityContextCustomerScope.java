@@ -8,8 +8,10 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The customers of the request's resolved access ({@link CallerCustomers}), for the Mongo customer filter (design
@@ -31,6 +33,17 @@ public class SecurityContextCustomerScope implements CustomerScopeProvider, Appl
         /** Log it and run unfiltered, as before the backstop. */
         LOG
     }
+
+    /** Where application frames start. */
+    private static final String APPLICATION_PACKAGE = "com.openframe.";
+
+    /** The customer filter's own classes, never the code path to fix. */
+    private static final List<String> FILTER_CLASSES = List.of(SecurityContextCustomerScope.class.getName(),
+            "com.openframe.data.mongo.TenantAwareMongoTemplate", "com.openframe.data.mongo.CustomerScopeFilter",
+            "com.openframe.data.mongo.CustomerScopedCollections", "com.openframe.security.access.CallerCustomers");
+
+    /** How many application frames a log-only hit names. */
+    private static final int CALLING_FRAMES = 8;
 
     private final MissingCaller missingCaller;
 
@@ -54,20 +67,44 @@ public class SecurityContextCustomerScope implements CustomerScopeProvider, Appl
 
     @Override
     public Optional<Set<String>> restriction() {
+        return restriction(null);
+    }
+
+    @Override
+    public Optional<Set<String>> restriction(String collection) {
         if (ready && !SystemJob.isRunning() && !CallerCustomers.hasCaller()) {
-            refuseMissingCaller();
+            refuseMissingCaller(collection);
         }
         return CallerCustomers.restriction();
     }
 
-    private void refuseMissingCaller() {
-        String message = "A customer-scoped collection was read or written on thread " + Thread.currentThread().getName()
+    private void refuseMissingCaller(String collection) {
+        String message = "Customer-scoped collection " + (collection == null ? "(unknown)" : collection)
+                + " was read or written on thread " + Thread.currentThread().getName()
                 + " with no caller and outside a declared system job (CallerCustomers.asSystem, @RunsAsSystem)";
         if (missingCaller == MissingCaller.FAIL) {
             log.error(message);
             throw new IllegalStateException(message);
         }
-        log.warn(message);
+        log.warn("{}; called from {}", message, callingCode());
+    }
+
+    /** Whether {@code className} is one of the filter's own classes or a nested class of one. */
+    private static boolean isFilterClass(String className) {
+        return FILTER_CLASSES.stream().anyMatch(name -> className.equals(name) || className.startsWith(name + "$"));
+    }
+
+    /**
+     * The first application frames below the customer filter, outermost last, so a log-only hit on a pool thread
+     * names the code path to fix; the filter's own frames and the frameworks' are left out.
+     */
+    static String callingCode() {
+        return StackWalker.getInstance().walk(frames -> frames
+                .filter(frame -> frame.getClassName().startsWith(APPLICATION_PACKAGE))
+                .filter(frame -> !isFilterClass(frame.getClassName()))
+                .limit(CALLING_FRAMES)
+                .map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber())
+                .collect(Collectors.joining(" <- ")));
     }
 
     @Override

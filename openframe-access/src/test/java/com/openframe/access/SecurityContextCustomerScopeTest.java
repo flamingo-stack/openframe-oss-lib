@@ -94,8 +94,8 @@ class SecurityContextCustomerScopeTest {
         SecurityContextCustomerScope ready = new SecurityContextCustomerScope();
         ready.markReady();
 
-        assertThat(SystemJob.call(ready::restriction)).isEmpty();
-        assertThat(CallerCustomers.asSystem(ready::restriction)).isEmpty();
+        assertThat(SystemJob.call(() -> ready.restriction())).isEmpty();
+        assertThat(CallerCustomers.asSystem(() -> ready.restriction())).isEmpty();
         assertThat(SystemJob.isRunning()).isFalse();
     }
 
@@ -107,8 +107,26 @@ class SecurityContextCustomerScopeTest {
         signIn(technician(PrincipalType.STAFF, CustomerScope.of(Set.of("org-a"))));
 
         assertThat(ready.restriction()).contains(Set.of("org-a"));
-        assertThat(CallerCustomers.asSystem(ready::restriction)).isEmpty();
+        assertThat(CallerCustomers.asSystem(() -> ready.restriction())).isEmpty();
         assertThat(ready.restriction()).contains(Set.of("org-a"));
+    }
+
+    @Test
+    @DisplayName("Given a ready application, when a thread with no caller touches a named collection, then the refusal names it")
+    void ready_missingCaller_namesTheCollection() {
+        SecurityContextCustomerScope ready = new SecurityContextCustomerScope();
+        ready.markReady();
+
+        assertThatThrownBy(() -> ready.restriction("machines")).hasMessageContaining("collection machines");
+    }
+
+    @Test
+    @DisplayName("Given a log-only hit, when its code path is described, then it names the application frames that called the filter")
+    void callingCode_namesTheApplicationFrames() {
+        String calling = SecurityContextCustomerScope.callingCode();
+
+        assertThat(calling).contains(SecurityContextCustomerScopeTest.class.getName() + ".callingCode_namesTheApplicationFrames:");
+        assertThat(calling).doesNotContain("org.junit").doesNotContain(SecurityContextCustomerScope.class.getName() + ".");
     }
 
     @Test
