@@ -67,7 +67,7 @@ impl ExecutionService {
                 0 => 900,
                 t => t.min(u32::MAX as u64) as u32,
             };
-            let mut privilege = resolve_privilege(req);
+            let privilege = resolve_privilege(req);
 
             info!(
                 execution_id = req.execution_id,
@@ -83,15 +83,10 @@ impl ExecutionService {
                 privilege,
                 env_vars: &req.env_vars,
             };
-            let mut result = execute_script(params(privilege)).await;
-            if let Some(fallback) = fallback_privilege(privilege, &result) {
-                info!(
-                    execution_id = req.execution_id,
-                    "winget refused the elevated run for a user-scope package, running the script again as the console user"
-                );
-                privilege = fallback;
-                result = execute_script(params(privilege)).await;
-            }
+            let (privilege, result) = run_with_fallback(req.execution_id, privilege, |privilege| {
+                execute_script(params(privilege))
+            })
+            .await;
 
             let failure_reason = failure_reason(&result);
             if let Some(failure) = result.agent_failure {
@@ -184,6 +179,34 @@ fn resolve_privilege(req: &ExecutionRequest<'_>) -> Privilege {
 #[cfg(unix)]
 fn resolve_privilege(req: &ExecutionRequest<'_>) -> Privilege {
     base_privilege(req.privilege)
+}
+
+#[cfg(any(unix, windows))]
+async fn run_with_fallback<F, Fut>(
+    execution_id: &str,
+    privilege: Privilege,
+    run: F,
+) -> (Privilege, crate::executor::ExecResult)
+where
+    F: Fn(Privilege) -> Fut,
+    Fut: std::future::Future<Output = crate::executor::ExecResult>,
+{
+    let first = run(privilege).await;
+    let Some(fallback) = fallback_privilege(privilege, &first) else {
+        return (privilege, first);
+    };
+    tracing::info!(
+        execution_id,
+        retcode = first.retcode,
+        stderr = %first.stderr.trim(),
+        "winget refused the elevated run for a user-scope package, running the script again as the console user"
+    );
+    let mut result = run(fallback).await;
+    result.stderr = format!(
+        "winget refused the elevated run (exit 0x{:08X}), ran it again as the console user\n{}",
+        first.retcode as u32, result.stderr
+    );
+    (fallback, result)
 }
 
 #[cfg(windows)]
