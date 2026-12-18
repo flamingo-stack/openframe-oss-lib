@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { PlatformBadge } from '../platform-badge';
 
 const platform = { id: 'agent-fae', name: 'openframe', display_name: 'Fae' };
