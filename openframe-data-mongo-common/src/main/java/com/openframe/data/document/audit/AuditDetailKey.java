@@ -212,7 +212,6 @@ public enum AuditDetailKey {
     REOPEN_REASON("reopenReason"),
     REPEAT("repeat"),
     REPLACEMENT_STATUS_ID("replacementStatusId"),
-    REQUEST("request"),
     REQUESTED_BY("requestedBy"),
     REQUESTER_ID("requesterId"),
     REQUEST_ID("requestId"),

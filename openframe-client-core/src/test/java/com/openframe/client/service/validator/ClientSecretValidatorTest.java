@@ -3,6 +3,7 @@ package com.openframe.client.service.validator;
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.core.exception.ErrorCode;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.oauth.OAuthClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,7 +44,7 @@ class ClientSecretValidatorTest {
         OAuthClient client = clientWithSecret(ENCODED_SECRET);
         when(passwordEncoder.matches(RAW_SECRET, ENCODED_SECRET)).thenReturn(true);
 
-        assertDoesNotThrow(() -> validator.validate(client, RAW_SECRET, "uninstall"));
+        assertDoesNotThrow(() -> validator.validate(client, RAW_SECRET, AuditVia.UNINSTALL));
     }
 
     @Test
@@ -52,7 +53,7 @@ class ClientSecretValidatorTest {
 
         InvalidClientSecretException ex = assertThrows(
                 InvalidClientSecretException.class,
-                () -> validator.validate(client, "   ", "uninstall")
+                () -> validator.validate(client, "   ", AuditVia.UNINSTALL)
         );
         assertEquals(ErrorCode.CLIENT_SECRET_EMPTY, ex.getErrorCode());
         verify(passwordEncoder, never()).matches(any(), any());
@@ -65,7 +66,7 @@ class ClientSecretValidatorTest {
 
         InvalidClientSecretException ex = assertThrows(
                 InvalidClientSecretException.class,
-                () -> validator.validate(client, RAW_SECRET, "uninstall")
+                () -> validator.validate(client, RAW_SECRET, AuditVia.UNINSTALL)
         );
         assertEquals(ErrorCode.CLIENT_SECRET_INVALID, ex.getErrorCode());
     }
@@ -75,18 +76,18 @@ class ClientSecretValidatorTest {
         OAuthClient client = agentClient();
         when(passwordEncoder.matches(RAW_SECRET, ENCODED_SECRET)).thenReturn(false);
 
-        Throwable thrown = catchThrowable(() -> validator.validate(client, RAW_SECRET, "uninstall"));
+        Throwable thrown = catchThrowable(() -> validator.validate(client, RAW_SECRET, AuditVia.UNINSTALL));
 
-        verify(agentAudit).recordSecretRefused(eq(MACHINE_ID), eq("uninstall"), same((RuntimeException) thrown));
+        verify(agentAudit).recordSecretRefused(eq(MACHINE_ID), eq(AuditVia.UNINSTALL), same((RuntimeException) thrown));
     }
 
     @Test
     void validate_emptySecret_recordsTheRefusalToo() {
         OAuthClient client = agentClient();
 
-        Throwable thrown = catchThrowable(() -> validator.validate(client, "", "reinstall"));
+        Throwable thrown = catchThrowable(() -> validator.validate(client, "", AuditVia.REINSTALL));
 
-        verify(agentAudit).recordSecretRefused(eq(MACHINE_ID), eq("reinstall"), same((RuntimeException) thrown));
+        verify(agentAudit).recordSecretRefused(eq(MACHINE_ID), eq(AuditVia.REINSTALL), same((RuntimeException) thrown));
     }
 
     private OAuthClient clientWithSecret(String encodedSecret) {

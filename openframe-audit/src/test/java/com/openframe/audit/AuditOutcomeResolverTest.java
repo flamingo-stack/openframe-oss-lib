@@ -218,7 +218,7 @@ class AuditOutcomeResolverTest {
     void ofFailure_authFlowRefusalWhoseMessageNamesTheUser_isRefusedWithItsErrorCode() {
         AuthFlowException failure = AuthFlowException.withDetail(AuthErrorCode.ACCOUNT_NOT_FOUND,
                 "No account found for jane@acme.com. Please sign up first.");
-        noHandlerAnswers(failure);
+        refusedByTheHandler(failure);
 
         assertThat(resolver.ofFailure(failure))
                 .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "ACCOUNT_NOT_FOUND"));
@@ -274,11 +274,11 @@ class AuditOutcomeResolverTest {
 
     @Test
     void ofFailure_refusalWithoutMessage_isNamedByItsType() {
-        IllegalStateException failure = new IllegalStateException();
+        ForbiddenException failure = new ForbiddenException(null);
         noHandlerAnswers(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "IllegalStateException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "ForbiddenException"));
     }
 
     @Test
@@ -290,9 +290,9 @@ class AuditOutcomeResolverTest {
                 .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
-    @Test
-    void ofFailure_statusUnknown_isFailureWithTheFixedReason() {
-        RuntimeException failure = new RuntimeException("Stripe is down");
+    @ParameterizedTest
+    @MethodSource("exceptionsWithoutAStatus")
+    void ofFailure_statusUnknown_isFailureWithTheFixedReason(RuntimeException failure) {
         noHandlerAnswers(failure);
 
         assertThat(resolver.ofFailure(failure)).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
@@ -372,9 +372,13 @@ class AuditOutcomeResolverTest {
         return Stream.of(new AccessDeniedException(REFUSAL), new BadCredentialsException(REFUSAL));
     }
 
+    private static Stream<RuntimeException> exceptionsWithoutAStatus() {
+        return Stream.of(new RuntimeException("Stripe is down"), new IllegalStateException("Fleet MDM tool not configured"),
+                new IllegalArgumentException("Delivery payload body is not serializable"));
+    }
+
     private static Stream<RuntimeException> exceptionsWithAClientErrorStatusOfTheirOwn() {
-        return Stream.of(new ForbiddenException(REFUSAL), new IllegalArgumentException(REFUSAL),
-                new IllegalStateException(REFUSAL));
+        return Stream.of(new ForbiddenException(REFUSAL), new InvalidRelayIdException(REFUSAL));
     }
 
     private static HttpClientErrorException badRequest(String body) {

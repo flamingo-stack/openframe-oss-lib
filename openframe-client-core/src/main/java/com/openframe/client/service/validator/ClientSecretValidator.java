@@ -2,6 +2,7 @@ package com.openframe.client.service.validator;
 
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.oauth.OAuthClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,11 +19,11 @@ public class ClientSecretValidator {
     private final PasswordEncoder passwordEncoder;
     private final AgentAudit agentAudit;
 
-    public void validate(OAuthClient client, String clientSecret, String route) {
+    public void validate(OAuthClient client, String clientSecret, AuditVia via) {
         try {
             requireMatchingSecret(client, clientSecret);
         } catch (InvalidClientSecretException e) {
-            agentAudit.recordSecretRefused(client.getMachineId(), route, e);
+            agentAudit.recordSecretRefused(client.getMachineId(), via, e);
             throw e;
         }
     }

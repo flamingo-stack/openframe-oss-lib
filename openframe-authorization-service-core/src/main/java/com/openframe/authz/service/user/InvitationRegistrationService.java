@@ -4,6 +4,7 @@ import com.openframe.authz.dto.InvitationRegistrationRequest;
 import com.openframe.authz.exception.OwnerCannotSwitchTenantException;
 import com.openframe.authz.exception.UserActiveInAnotherTenantException;
 import com.openframe.authz.security.AuthAudit;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.authz.service.processor.RegistrationProcessor;
 import com.openframe.authz.service.processor.UserDeactivationProcessor;
@@ -160,7 +161,7 @@ public class InvitationRegistrationService {
 
     private void markVerifiedQuietly(AuthUser user) {
         try {
-            userService.markEmailVerified(user.getId(), AuthAudit.INVITATION);
+            userService.markEmailVerified(user.getId(), AuditVia.INVITATION.getValue());
         } catch (Exception ignored) {
             // Do not block invitation acceptance if verification update fails
         }

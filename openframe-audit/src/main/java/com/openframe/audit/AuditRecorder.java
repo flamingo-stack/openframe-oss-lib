@@ -191,6 +191,9 @@ public class AuditRecorder {
         };
     }
 
+    /**
+     * Do not call it inside itself.
+     */
     public <R, E extends Throwable> R runAsSystemJob(String key, AuditedWork<R, E> work) throws E {
         SYSTEM_JOB_KEY.set(key);
         try {

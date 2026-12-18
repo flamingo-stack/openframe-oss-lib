@@ -21,6 +21,7 @@ import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.EnrolledVia;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
@@ -360,7 +361,7 @@ class AgentRegistrationServiceTicketTest {
         when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(client));
         doThrow(new InvalidClientSecretException(ErrorCode.CLIENT_SECRET_INVALID, "Invalid client secret"))
-                .when(clientSecretValidator).validate(client, CLIENT_SECRET, "reinstall");
+                .when(clientSecretValidator).validate(client, CLIENT_SECRET, AuditVia.REINSTALL);
 
         // execution
         InvalidClientSecretException ex = assertThrows(InvalidClientSecretException.class,
@@ -382,7 +383,7 @@ class AgentRegistrationServiceTicketTest {
 
         // verifications
         InOrder order = inOrder(clientSecretValidator, registrationTicketService, machineWriter);
-        order.verify(clientSecretValidator).validate(client, CLIENT_SECRET, "reinstall");
+        order.verify(clientSecretValidator).validate(client, CLIENT_SECRET, AuditVia.REINSTALL);
         order.verify(registrationTicketService).use(TICKET);
         order.verify(machineWriter).update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class));
     }

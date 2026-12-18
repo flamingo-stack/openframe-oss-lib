@@ -2,6 +2,7 @@ package com.openframe.authz.service.user;
 
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.processor.UserEmailVerifiedProcessor;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
@@ -117,7 +118,7 @@ class UserServiceTest {
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.empty());
 
         AuthUser user = service.registerUser("t", "ada@acme.com", "Ada", "L", "Str0ng-password!", List.of(UserRole.ADMIN),
-                AuthAudit.SIGNUP);
+                AuditVia.SIGNUP.getValue());
 
         assertThat(user.getPasswordHash()).isNotEqualTo("Str0ng-password!");
         assertThat(encoder.matches("Str0ng-password!", user.getPasswordHash())).isTrue();
@@ -131,7 +132,7 @@ class UserServiceTest {
     void shouldRejectRegistrationOfActiveEmailInSameTenant() {
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.of(activeUser("u", "t", "ada@acme.com")));
 
-        assertThatThrownBy(() -> service.registerUser("t", " Ada@Acme.com ", "A", "L", "p", List.of(), AuthAudit.SIGNUP))
+        assertThatThrownBy(() -> service.registerUser("t", " Ada@Acme.com ", "A", "L", "p", List.of(), AuditVia.SIGNUP.getValue()))
                 .hasMessageContaining("already exists in this tenant");
     }
 
@@ -141,7 +142,7 @@ class UserServiceTest {
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.of(old));
 
         AuthUser user = service.registerUser("t", "ada@acme.com", "New", "Name", "N3w-password!", List.of(UserRole.OWNER),
-                AuthAudit.SIGNUP);
+                AuditVia.SIGNUP.getValue());
 
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(user.getRoles()).containsExactly(UserRole.OWNER);
@@ -256,9 +257,9 @@ class UserServiceTest {
         when(repository.findById("u")).thenReturn(Optional.of(unverified));
         when(repository.findById("v")).thenReturn(Optional.of(verified));
 
-        service.markEmailVerified("u", AuthAudit.LINK);
-        service.markEmailVerified("v", AuthAudit.LINK);
-        service.markEmailVerified(" ", AuthAudit.LINK);
+        service.markEmailVerified("u", AuditVia.LINK.getValue());
+        service.markEmailVerified("v", AuditVia.LINK.getValue());
+        service.markEmailVerified(" ", AuditVia.LINK.getValue());
 
         verify(verifiedProcessor).postProcessEmailVerified(unverified);
         verify(verifiedProcessor, never()).postProcessEmailVerified(verified);
@@ -296,12 +297,12 @@ class UserServiceTest {
         // setup
         AuthUser user = deleted("a@acme.com");
         Instant before = Instant.now().minusSeconds(1);
-        when(authAudit.restoreUser(eq(user), eq(AuthAudit.SIGNUP), any()))
+        when(authAudit.restoreUser(eq(user), eq(AuditVia.SIGNUP.getValue()), any()))
                 .thenAnswer(call -> call.<Supplier<AuthUser>>getArgument(2).get());
 
         // execution
         AuthUser reactivated = service.reactivateUser(user, "Ada", "Lovelace", "secret", List.of(UserRole.ADMIN),
-                AuthAudit.SIGNUP);
+                AuditVia.SIGNUP.getValue());
 
         // verifications
         assertThat(reactivated.getStatus()).isEqualTo(UserStatus.ACTIVE);

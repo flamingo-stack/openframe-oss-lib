@@ -16,6 +16,7 @@ import com.openframe.authz.security.AuthAudit.Signup;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.auth.AppleUserToken;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.auth.AuthUser;
@@ -336,21 +337,8 @@ class AuthAuditTest {
                         ACCOUNT_BLOCKED, "ACCOUNT_BLOCKED"),
                 Arguments.of(new OAuth2AuthenticationException(new OAuth2Error("access_denied"), "User cancelled"),
                         PROVIDER_ACCESS_DENIED, "PROVIDER_ACCESS_DENIED"),
-                Arguments.of(new IllegalArgumentException("Unknown provider: nope"),
+                Arguments.of(new BadRequestException("Unknown provider: nope"),
                         SSO_LOGIN_FAILED, "SSO_LOGIN_FAILED"));
-    }
-
-    @Test
-    void failed_flowBreaksOnAnotherRefusedException_storesAFailureWithTheFixedReason() {
-        auditOnWithPlatformTenant();
-        IllegalStateException failure = new IllegalStateException("Duplicate identity link");
-        when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Duplicate identity link"));
-
-        authAudit.signIn("google").failed(failure, SSO_LOGIN_FAILED);
-
-        assertThat(failedSignIn())
-                .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -387,19 +375,6 @@ class AuthAuditTest {
                         "Unknown or expired signup ticket."), "Unknown or expired signup ticket."),
                 Arguments.of(new ResponseStatusException(UNAUTHORIZED, "Invalid Apple identity token"),
                         "Invalid Apple identity token"));
-    }
-
-    @Test
-    void failed_grantBreaksOnABadArgument_storesAFailureWithTheFixedReason() {
-        auditOnWithPlatformTenant();
-        IllegalArgumentException failure = new IllegalArgumentException("Invalid key spec");
-        when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Invalid key spec"));
-
-        authAudit.signIn("apple").failed(failure);
-
-        assertThat(failedSignIn())
-                .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -696,7 +671,7 @@ class AuthAuditTest {
     @Test
     void refused_refusalTheRunnerStored_recordsNothing() {
         auditOn();
-        IllegalStateException refusal = new IllegalStateException("This domain is already taken");
+        BadRequestException refusal = new BadRequestException("This domain is already taken");
         when(auditedMethodRunner.alreadyRecorded(refusal)).thenReturn(true);
 
         authAudit.signup("Acme", "acme.com").refused(refusal);
@@ -722,8 +697,8 @@ class AuthAuditTest {
                         "203.0.113.7:ResponseStatusException409"),
                 Arguments.of(new AuthFlowException(ACCOUNT_ALREADY_LINKED, "This identity already has an account"),
                         "203.0.113.7:AuthFlowExceptionACCOUNT_ALREADY_LINKED"),
-                Arguments.of(new IllegalStateException("Email addresses from spam.example cannot be used"),
-                        "203.0.113.7:IllegalStateException"));
+                Arguments.of(new BadRequestException("Email addresses from spam.example cannot be used"),
+                        "203.0.113.7:BadRequestException"));
     }
 
     @Test

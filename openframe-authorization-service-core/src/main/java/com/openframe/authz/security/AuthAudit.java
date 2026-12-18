@@ -97,10 +97,6 @@ public class AuthAudit {
     public static final String PASSWORD = "password";
     public static final String EMAIL_LINK = "email-link";
     public static final String SIGNUP_TICKET = "signup-ticket";
-    public static final String SIGNUP = "signup";
-    public static final String INVITATION = "invitation";
-    public static final String LINK = "link";
-    public static final String TEST_ACCOUNT = "test-account";
     private static final String SSO = "sso";
 
     // Refusal reasons
@@ -510,18 +506,7 @@ public class AuthAudit {
 
     private ActionOutcome webSsoFailureOutcome(Throwable failure, AuthErrorCode code) {
         ActionOutcome outcome = outcomeResolver.ofFailure(failure);
-        if (outcome.outcome() != REFUSED) {
-            return outcome;
-        }
-        boolean refusal = failure instanceof AuthFlowException || failure instanceof AuthenticationException
-                || failure instanceof IllegalArgumentException;
-        return refusal ? new ActionOutcome(REFUSED, code.name()) : UNEXPECTED_FAILURE;
-    }
-
-    private ActionOutcome mobileFailureOutcome(Throwable failure) {
-        ActionOutcome outcome = outcomeResolver.ofFailure(failure);
-        boolean refusal = failure instanceof AuthenticationException || failure instanceof ResponseStatusException;
-        return refusal || outcome.outcome() != REFUSED ? outcome : UNEXPECTED_FAILURE;
+        return outcome.outcome() == REFUSED ? new ActionOutcome(REFUSED, code.name()) : outcome;
     }
 
     private static AuditEntry.AuditEntryBuilder eventOf(AuditAction action, AuthUser user) {
@@ -619,7 +604,7 @@ public class AuthAudit {
         }
 
         public void failed(Throwable failure) {
-            tryToRecord(AUTH_LOGIN_FAIL, () -> recordFailure(mobileFailureOutcome(failure)));
+            tryToRecord(AUTH_LOGIN_FAIL, () -> recordFailure(outcomeResolver.ofFailure(failure)));
         }
 
         private void recordSuccess(AuthUser user) {

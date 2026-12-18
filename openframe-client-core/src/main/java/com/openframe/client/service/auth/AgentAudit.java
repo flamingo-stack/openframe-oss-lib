@@ -15,6 +15,7 @@ import com.openframe.core.agentkey.AgentKeyResponse;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagEntityType;
@@ -53,9 +54,9 @@ import static com.openframe.data.document.audit.AuditDetailKey.KEY;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.PLATFORM;
 import static com.openframe.data.document.audit.AuditDetailKey.REGISTRATION_TICKET_ID;
-import static com.openframe.data.document.audit.AuditDetailKey.REQUEST;
 import static com.openframe.data.document.audit.AuditDetailKey.TAGS;
 import static com.openframe.data.document.audit.AuditDetailKey.VALUES;
+import static com.openframe.data.document.audit.AuditDetailKey.VIA;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
 @Component
@@ -126,9 +127,9 @@ public class AgentAudit {
 
     public void recordRegistrationRefused(AuditAction action, String machineId, String reason,
                                           AgentRegistrationRequest request) {
-        String route = machineId == null ? "register" : "reinstall";
+        AuditVia via = machineId == null ? AuditVia.REGISTER : AuditVia.REINSTALL;
         Map<String, Object> details = new HashMap<>();
-        details.put(REQUEST.getKey(), route);
+        details.put(VIA.getKey(), via.getValue());
         details.put(CLAIMED_HOSTNAME.getKey(), request.getHostname());
         details.put(CLAIMED_ORGANIZATION_ID.getKey(), request.getOrganizationId());
         String deviceKey = Objects.requireNonNullElse(machineId,
@@ -139,7 +140,7 @@ public class AgentAudit {
                 .reason(reason)
                 .targetId(machineId)
                 .details(details)
-                .build(), route + ":" + deviceKey);
+                .build(), via.getValue() + ":" + deviceKey);
     }
 
     public void recordOrganizationChange(Machine machine, String previousOrganizationId) {
@@ -178,11 +179,11 @@ public class AgentAudit {
         auditRecorder.record(tagEventOf(TAG_CREATE, saved).details(details).build());
     }
 
-    public void recordSecretRefused(String machineId, String route, RuntimeException failure) {
+    public void recordSecretRefused(String machineId, AuditVia via, RuntimeException failure) {
         auditRecorder.recordOnce(AuditEntry.builder()
                 .action(DEVICE_AUTH_FAIL)
                 .targetId(machineId)
-                .details(Map.of(REQUEST.getKey(), route)), failure, route + ":" + machineId);
+                .details(Map.of(VIA.getKey(), via.getValue())), failure, via.getValue() + ":" + machineId);
     }
 
     public void recordTokenFailure(String clientId, String grantType, RuntimeException failure) {
@@ -195,7 +196,7 @@ public class AgentAudit {
                 .outcome(outcome.outcome())
                 .reason(outcome.reason())
                 .targetId(machineId)
-                .details(Map.of(REQUEST.getKey(), "token", GRANT_TYPE.getKey(), grantType))
+                .details(Map.of(VIA.getKey(), AuditVia.TOKEN.getValue(), GRANT_TYPE.getKey(), grantType))
                 .build(), grantType + ":" + Objects.requireNonNullElse(clientId, "-"));
     }
 

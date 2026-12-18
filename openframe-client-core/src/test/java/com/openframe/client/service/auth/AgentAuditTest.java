@@ -218,7 +218,7 @@ class AgentAuditTest {
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
                         AuditEntry::getTargetId, AuditEntry::getDetails)
                 .containsExactly(DEVICE_AUTH_FAIL, AuditOutcome.REFUSED, "Invalid client secret", "mach-7",
-                        Map.of("request", "token", "grantType", "client_credentials"));
+                        Map.of("via", "token", "grantType", "client_credentials"));
     }
 
     @Test

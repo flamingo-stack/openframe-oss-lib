@@ -6,6 +6,7 @@ import com.openframe.authz.security.AuthAudit.Registered;
 import com.openframe.authz.service.processor.RegistrationProcessor;
 import com.openframe.authz.service.user.UserService;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.Tenant;
 import com.openframe.data.service.OrganizationService;
@@ -60,9 +61,9 @@ public class TenantRegistrationService {
         // (e.g. the SaaS verification email) sees the final state rather than racing an update.
         AuthUser user = request.isEmailPreVerified()
                 ? userService.registerVerifiedUser(tenant.getId(), userEmail, request.getFirstName(),
-                        request.getLastName(), request.getPassword(), List.of(OWNER), AuthAudit.SIGNUP)
+                        request.getLastName(), request.getPassword(), List.of(OWNER), AuditVia.SIGNUP.getValue())
                 : userService.registerUser(tenant.getId(), userEmail, request.getFirstName(),
-                        request.getLastName(), request.getPassword(), List.of(OWNER), AuthAudit.SIGNUP);
+                        request.getLastName(), request.getPassword(), List.of(OWNER), AuditVia.SIGNUP.getValue());
 
         tenant.setOwnerId(user.getId());
 

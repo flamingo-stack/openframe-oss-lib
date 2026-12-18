@@ -15,6 +15,7 @@ import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
@@ -297,7 +298,7 @@ class AgentRegistrationServiceTest {
         // initial key is validated before the client secret
         InOrder inOrder = inOrder(agentRegistrationSecretValidator, clientSecretValidator);
         inOrder.verify(agentRegistrationSecretValidator).validate(INITIAL_KEY);
-        inOrder.verify(clientSecretValidator).validate(existingClient, CLIENT_SECRET, "reinstall");
+        inOrder.verify(clientSecretValidator).validate(existingClient, CLIENT_SECRET, AuditVia.REINSTALL);
 
         // existing machine row is overwritten with request data (same id), field by field, not recreated or saved whole
         verify(machineRepository, never()).save(any());
@@ -446,7 +447,7 @@ class AgentRegistrationServiceTest {
         existingClient.setMachineId(MACHINE_ID);
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
         doThrow(new InvalidClientSecretException(ErrorCode.CLIENT_SECRET_INVALID, "Invalid client secret"))
-                .when(clientSecretValidator).validate(existingClient, CLIENT_SECRET, "reinstall");
+                .when(clientSecretValidator).validate(existingClient, CLIENT_SECRET, AuditVia.REINSTALL);
 
         assertThrows(
                 InvalidClientSecretException.class,

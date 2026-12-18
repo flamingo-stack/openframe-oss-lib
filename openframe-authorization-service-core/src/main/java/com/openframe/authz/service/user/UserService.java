@@ -1,6 +1,7 @@
 package com.openframe.authz.service.user;
 
 import com.openframe.authz.security.AuthAudit;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserStatus;
@@ -149,7 +150,7 @@ public class UserService {
                                               String lastName,
                                               String password,
                                               List<UserRole> roles) {
-        return registerVerifiedUser(tenantId, email, firstName, lastName, password, roles, AuthAudit.INVITATION);
+        return registerVerifiedUser(tenantId, email, firstName, lastName, password, roles, AuditVia.INVITATION.getValue());
     }
 
     /**

@@ -62,6 +62,11 @@ public class AuditOutcomeResolver {
         return new ActionOutcome(SUCCESS, null);
     }
 
+    /**
+     * A failure's reason is always {@link #UNEXPECTED_FAILURE_REASON}, never the exception text: that text is written
+     * for developers and stays in the log, found by the event's request id. A refusal keeps its message, which is
+     * written for the user.
+     */
     public ActionOutcome ofFailure(Throwable failure) {
         Throwable handled = exceptionHandlerStatuses.handledExceptionOf(failure);
         HttpStatusCode status = statusOf(handled);
@@ -73,6 +78,10 @@ public class AuditOutcomeResolver {
         return new ActionOutcome(outcome, reason);
     }
 
+    /**
+     * A database exception gives no reason: its message names our collection and record ids, which the tenant must
+     * not see. Its short class name is stored instead.
+     */
     private String refusalReasonOf(Throwable failure) {
         return switch (failure) {
             case DataAccessException _ -> null;
@@ -124,8 +133,7 @@ public class AuditOutcomeResolver {
         return switch (failure) {
             case BaseException e -> e.getHttpStatus();
             case ErrorResponse e -> e.getStatusCode();
-            case IllegalArgumentException _, InvalidRelayIdException _ -> HttpStatus.BAD_REQUEST;
-            case IllegalStateException _ -> HttpStatus.CONFLICT;
+            case InvalidRelayIdException _ -> HttpStatus.BAD_REQUEST;
             default -> null;
         };
     }

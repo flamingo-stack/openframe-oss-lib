@@ -4,6 +4,7 @@ import com.openframe.client.event.DeviceUninstalledEvent;
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
@@ -46,7 +47,7 @@ public class AgentUninstallService {
             log.info("Uninstall requested for unknown machine {}, treating as already deregistered", machineId);
             return;
         }
-        clientSecretValidator.validate(client.get(), clientSecret, "uninstall");
+        clientSecretValidator.validate(client.get(), clientSecret, AuditVia.UNINSTALL);
 
         Optional<Machine> foundMachine = machineRepository.findOnPrimaryByMachineId(machineId);
         if (foundMachine.isEmpty()) {

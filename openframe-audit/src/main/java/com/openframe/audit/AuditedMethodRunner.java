@@ -103,6 +103,10 @@ public class AuditedMethodRunner {
         return run(auditCall, work::getAsBoolean);
     }
 
+    /**
+     * A child event must have its parent, so an event with children is always stored, even when it would otherwise be
+     * skipped.
+     */
     public <R, E extends Throwable> R run(AuditCall auditCall, AuditedWork<R, E> work) throws E {
         if (!enabled) {
             return work.run();
@@ -123,7 +127,7 @@ public class AuditedMethodRunner {
             result = recorder.runInContext(declared, work);
         } catch (Throwable failure) {
             LoadedTarget after = read(auditCall, rereadCandidates, targetIdBeforeCall);
-            Map<String, AuditChange> changes = isVersionConflict(failure)
+            Map<String, AuditChange> changes = savedByAnotherWriter(failure)
                     ? null : changesBetween(auditCall, compares, before, after);
             ActionOutcome failed = tryGet("outcome", auditCall, () -> outcomeResolver.ofFailure(failure));
             AuditContext failureContext = withActorOf(auditCall, context, null);
@@ -208,7 +212,7 @@ public class AuditedMethodRunner {
         return tryGet("target", auditCall, () -> targetRepository.load(candidates, targetId).orElse(null));
     }
 
-    private static boolean isVersionConflict(Throwable failure) {
+    private static boolean savedByAnotherWriter(Throwable failure) {
         return ExceptionUtils.indexOfType(failure, OptimisticLockingFailureException.class) >= 0;
     }
 

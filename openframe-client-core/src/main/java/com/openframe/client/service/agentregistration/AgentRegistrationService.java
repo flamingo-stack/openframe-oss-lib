@@ -14,6 +14,7 @@ import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
 import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.ClientVersionKey;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
@@ -226,7 +227,7 @@ public class AgentRegistrationService {
     public AgentRegistrationResponse reinstall(String initialKey, String machineId, String clientSecret, AgentRegistrationRequest request) {
         RegistrationCredential credential = validateInitialKey(initialKey, machineId, request);
         OAuthClient client = loadOAuthClient(machineId, request);
-        clientSecretValidator.validate(client, clientSecret, "reinstall");
+        clientSecretValidator.validate(client, clientSecret, AuditVia.REINSTALL);
         return enrolWith(credential, machineId, request, () -> agentAudit.reinstall(machineId,
                 List.of(client.getRoles()), credential, request,
                 registration -> reinstallMachine(machineId, clientSecret, client, request, credential, registration)));

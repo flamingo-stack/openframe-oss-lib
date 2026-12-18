@@ -5,6 +5,7 @@ import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.client.service.validator.ClientSecretValidator;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
@@ -91,7 +92,7 @@ class AgentUninstallServiceTest {
         when(oauthClientRepository.findByMachineId(MACHINE)).thenReturn(Optional.of(client));
         InvalidClientSecretException refused =
                 new InvalidClientSecretException(CLIENT_SECRET_INVALID, "Invalid client secret");
-        doThrow(refused).when(clientSecretValidator).validate(client, "wrong", "uninstall");
+        doThrow(refused).when(clientSecretValidator).validate(client, "wrong", AuditVia.UNINSTALL);
 
         assertThatThrownBy(() -> service.uninstall(MACHINE, "wrong")).isSameAs(refused);
         verifyNoInteractions(machineRepository, deletedMachineCleanup, agentAudit);
