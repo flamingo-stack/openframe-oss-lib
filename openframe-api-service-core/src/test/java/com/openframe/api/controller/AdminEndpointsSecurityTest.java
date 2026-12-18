@@ -1,5 +1,6 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.RoleService;
@@ -76,6 +77,7 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private DeviceWipeService deviceWipeService;
     @MockitoBean private ApiKeyRepository apiKeyRepository;
     @MockitoBean private RoleService roleService;
+    @MockitoBean private InvitationService invitationService;
     @MockitoBean private RolesFeature rolesFeature;
     @MockitoBean private AccessSettingsService accessSettingsService;
     @MockitoBean private UserAccessService userAccessService;

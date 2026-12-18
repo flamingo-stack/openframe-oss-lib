@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.dto.access.SetDefaultAccessInput;
 import com.openframe.api.dto.access.SetUserAccessInput;
 import com.openframe.api.dto.access.RoleView;
@@ -58,6 +59,7 @@ class UserAccessDataFetcherSecurityTest {
     private static final RelayIdCodec CODEC = new RelayIdCodec();
 
     @MockitoBean private UserAccessService userAccessService;
+    @MockitoBean private InvitationService invitationService;
     @MockitoBean private UserService userService;
     @MockitoBean private AccessSettingsService accessSettingsService;
     @MockitoBean private RoleService roleService;

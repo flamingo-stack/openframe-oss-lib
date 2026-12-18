@@ -1,5 +1,6 @@
 package com.openframe.api.security;
 
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.security.access.AccessRoleHierarchy;
 import com.openframe.security.access.AccessCheck;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -64,8 +65,9 @@ class GrantRulesTest {
     private final RolesFeature rolesFeature = mock(RolesFeature.class);
     private final AccessSettingsService accessSettingsService = mock(AccessSettingsService.class);
     private final UserAccessService userAccessService = mock(UserAccessService.class);
+    private final InvitationService invitationService = mock(InvitationService.class);
     private final GrantRules rules = new GrantRules(roleService, rolesFeature, accessSettingsService, userAccessService,
-            new GraphQLAccessMapper(CODEC), new AccessCheck(AccessRoleHierarchy.create()));
+            new GraphQLAccessMapper(CODEC), new AccessCheck(AccessRoleHierarchy.create()), invitationService);
 
     @BeforeEach
     void rolesOn() {
@@ -339,6 +341,36 @@ class GrantRulesTest {
     void inviteOverRest_withoutPeopleManage_refused() {
         assertThat(rules.canInviteOverRest(List.of(Role.ADMIN), enforce("u1", BuiltInRole.TECHNICIAN))).isFalse();
         assertThat(rules.canInviteOverRest(List.of(Role.ADMIN), modeOff("u1"))).isFalse();
+    }
+
+    @Test
+    void resend_managerOfAStoredAdminInvitation_refused_asNamingAdminIs() {
+        when(invitationService.storedAccessOf("inv-1"))
+                .thenReturn(Optional.of(MemberAssignment.of(BuiltInRole.ADMIN.getId(), CustomerScope.allCustomers())));
+
+        assertRefused(() -> rules.canResendInvitation("inv-1", manager()), GrantRefusal.ROLE_ABOVE_YOURS);
+        assertRefused(() -> rules.canResendInvitation(CODEC.encode(NodeType.INVITATION, "inv-1"), manager()),
+                GrantRefusal.ROLE_ABOVE_YOURS);
+    }
+
+    @Test
+    void resend_legacyAdminInvitation_adminAndTodaysLegacyAdminMayResend() {
+        when(rolesFeature.isEnabled()).thenReturn(false);
+        when(invitationService.storedAccessOf("inv-1"))
+                .thenReturn(Optional.of(MemberAssignment.of(null, List.of("ADMIN"))));
+
+        assertThat(rules.canResendInvitation("inv-1", enforce("u1", BuiltInRole.ADMIN))).isTrue();
+        assertThat(rules.canResendInvitation("inv-1", modeOff("u1", "ADMIN"))).isTrue();
+    }
+
+    @Test
+    void resend_invitationWithinTheManagersLevels_allowed_unknownLeftToTheOperation() {
+        when(invitationService.storedAccessOf("inv-ro"))
+                .thenReturn(Optional.of(MemberAssignment.of("READ_ONLY", CustomerScope.allCustomers())));
+
+        assertThat(rules.canResendInvitation("inv-ro", enforce("u1", BuiltInRole.ADMIN))).isTrue();
+        assertThat(rules.canResendInvitation("missing", enforce("u1", BuiltInRole.ADMIN))).isTrue();
+        assertThat(rules.canResendInvitation("inv-ro", enforce("u1", BuiltInRole.TECHNICIAN))).isFalse();
     }
 
     @Test

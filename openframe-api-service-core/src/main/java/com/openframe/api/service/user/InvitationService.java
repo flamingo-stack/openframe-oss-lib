@@ -289,6 +289,19 @@ public class InvitationService {
         invitationProcessor.postProcessInvitationRevoked(revokedInvitation);
     }
 
+    /**
+     * The access a resend of the invitation {@code invitationId} would give: its stored role and customers, or the
+     * legacy roles of an invitation from before roles (Admin); empty when the tenant has no such invitation.
+     */
+    public Optional<MemberAssignment> storedAccessOf(String invitationId) {
+        return invitationRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), invitationId)
+                .map(invitation -> MemberAssignment.of(invitation.getAccess(), roleNamesOf(invitation)));
+    }
+
+    private static List<String> roleNamesOf(Invitation invitation) {
+        return invitation.getRoles() == null ? List.of() : invitation.getRoles().stream().map(Enum::name).toList();
+    }
+
     @Audited(action = INVITATION_RESEND, targetId = "#expiredInvitationId",
             details = @AuditDetail(key = INVITATION_IDS, value = "{T(com.openframe.core.util.Sha256).hex(#result.id)}"))
     public InvitationResponse renewInvitation(String expiredInvitationId) {

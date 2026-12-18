@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.dto.access.AreaLevelInput;
 import com.openframe.api.dto.access.CreateRoleInput;
@@ -64,6 +65,7 @@ class AccessDataFetcherSecurityTest {
     @MockitoBean private GraphQLAccessMapper mapper;
     @MockitoBean private AccessSettingsService accessSettingsService;
     @MockitoBean private UserAccessService userAccessService;
+    @MockitoBean private InvitationService invitationService;
 
     @Autowired private AccessDataFetcher fetcher;
 
