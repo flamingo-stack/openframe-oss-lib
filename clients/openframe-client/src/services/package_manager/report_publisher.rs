@@ -1,3 +1,4 @@
+use super::choco::{self, ChocoReport};
 use super::state::{state_of, ManagerState};
 use super::{Dependency, ManagerId, Presence};
 use crate::services::agent_configuration_service::AgentConfigurationService;
@@ -14,6 +15,8 @@ const PACKAGE_MANAGERS_SUBJECT: &str = "package-managers";
 struct PackageManagerReport {
     package_managers: BTreeMap<ManagerId, ManagerState>,
     dependencies: Vec<DependencyReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chocolatey: Option<ChocoReport>,
 }
 
 #[derive(Debug, Serialize)]
@@ -45,7 +48,6 @@ impl PackageManagerReportPublisher {
 
     pub async fn publish(&self) -> Result<()> {
         let machine_id = self.config_service.get_machine_id()?;
-        let subject = format!("machine.{}.{}", machine_id, PACKAGE_MANAGERS_SUBJECT);
 
         let console_user_present = crate::executor::console_user_present().await;
         let mut package_managers = BTreeMap::new();
@@ -71,21 +73,35 @@ impl PackageManagerReportPublisher {
             })
             .collect();
 
+        let chocolatey = if super::chocolatey_enabled()
+            && package_managers.get(&ManagerId::Choco) == Some(&ManagerState::Present)
+        {
+            choco::report().await
+        } else {
+            None
+        };
+
         info!(
             report = ?package_managers,
             ?dependencies,
+            ?chocolatey,
             console_user_present,
             "Reporting package manager state"
         );
-        self.nats_publisher
-            .publish(
-                &subject,
-                PackageManagerReport {
-                    package_managers,
-                    dependencies,
-                },
-            )
-            .await
+        self.send(
+            &machine_id,
+            PackageManagerReport {
+                package_managers,
+                dependencies,
+                chocolatey,
+            },
+        )
+        .await
+    }
+
+    async fn send(&self, machine_id: &str, report: PackageManagerReport) -> Result<()> {
+        let subject = format!("machine.{}.{}", machine_id, PACKAGE_MANAGERS_SUBJECT);
+        self.nats_publisher.publish(&subject, report).await
     }
 }
 
