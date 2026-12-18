@@ -4,6 +4,7 @@ import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { DropdownButton } from '../ui/dropdown-button';
 import type { ApprovalBatchMessageProps } from './approval-batch-message';
+import { confirmationOption, isNameConfirmed } from './approval-confirmation';
 import { type ApprovalInputState, useChatHostExtensions } from './chat-host-extensions';
 import type { PendingToolCallData } from './types';
 import type { ChatApprovalOptions, ChatApprovalRuleScope } from './types/message.types';
@@ -31,6 +32,9 @@ type ApprovalBatchActionsProps = Pick<ApprovalBatchMessageProps, 'onApprove' | '
   escalated: boolean;
   isProcessing: boolean;
   setIsProcessing: (isProcessing: boolean) => void;
+  /** The names the batch asks to have typed before Approve (`confirmationNamesOf`), and what is typed so far. */
+  confirmationNames: readonly string[];
+  typedName: string;
 };
 
 export function ApprovalBatchActions({
@@ -43,6 +47,8 @@ export function ApprovalBatchActions({
   escalated,
   isProcessing,
   setIsProcessing,
+  confirmationNames,
+  typedName,
   onApprove,
   onReject,
 }: ApprovalBatchActionsProps) {
@@ -61,6 +67,7 @@ export function ApprovalBatchActions({
     const options: ChatApprovalOptions = {
       ...(ruleScope ? { ruleScope } : {}),
       ...(toolCallInputs.length > 0 ? { toolCallInputs } : {}),
+      ...confirmationOption(typedName, confirmationNames),
     };
     setIsProcessing(true);
     try {
@@ -80,7 +87,8 @@ export function ApprovalBatchActions({
   };
 
   const inputsReady = editedCalls.every(call => inputs[call.toolExecutionRequestId]?.ready === true);
-  const approveDisabled = isProcessing || answerPending || !onApprove || !inputsReady;
+  const approveDisabled =
+    isProcessing || answerPending || !onApprove || !inputsReady || !isNameConfirmed(typedName, confirmationNames);
   return (
     <>
       {ruleScopes.length > 0 && scopeCall ? (

@@ -59,7 +59,6 @@ const MACHINE: &str = "it-machine";
 const BOUND: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(500);
 const REINSTALL_BOUND: Duration = Duration::from_secs(30);
-const PROBE: &str = "probe";
 const VERSION: &str = "1.5.1";
 
 struct Agent {
@@ -190,7 +189,7 @@ impl Agent {
             .start()
             .await
             .unwrap();
-        self.until_listening().await;
+        self.until_listening::<FeatureFlagsHandler>().await;
         (gate, service)
     }
 
@@ -199,20 +198,31 @@ impl Agent {
         self.launch().await
     }
 
-    async fn until_listening(&mut self) {
+    // The server handles one connection's messages in order, so the echo arrives first only when the
+    // listener is subscribed. The probe has no delivery block: the listener drops it and stores nothing.
+    async fn until_listening<H: CommandHandler>(&self) {
+        let inbox = self.tester.new_inbox();
+        let mut replies = self.tester.subscribe(inbox.clone()).await.unwrap();
         timeout(BOUND, async {
             loop {
-                self.send(command(PROBE, Some(0), json!({}))).await;
-                if timeout(Duration::from_millis(200), self.next_result(PROBE))
+                self.tester
+                    .publish_with_reply(H::subject(MACHINE), inbox.clone(), "{}".into())
                     .await
-                    .is_ok()
-                {
+                    .unwrap();
+                self.tester
+                    .publish(inbox.clone(), "echo".into())
+                    .await
+                    .unwrap();
+                let first = replies.next().await.expect("probe subscription ended");
+                if first.status != Some(async_nats::StatusCode::NO_RESPONDERS) {
                     return;
                 }
+                replies.next().await.expect("probe subscription ended");
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await
-        .expect("the flags listener never answered");
+        .unwrap_or_else(|_| panic!("the {} listener never subscribed", H::KIND));
     }
 
     async fn launch_fake(&mut self) -> FakeHandler {
@@ -229,22 +239,7 @@ impl Agent {
             .start()
             .await
             .unwrap();
-        // a probe id of its own, so a late answer to another listener's probe cannot pass for this one
-        let probe = format!("{PROBE}-{}", H::KIND);
-        timeout(BOUND, async {
-            loop {
-                self.send_to(H::subject(MACHINE), fake(&probe, Some(0), "done"))
-                    .await;
-                if timeout(Duration::from_millis(200), self.next_result(&probe))
-                    .await
-                    .is_ok()
-                {
-                    return;
-                }
-            }
-        })
-        .await
-        .expect("the fake listener never answered");
+        self.until_listening::<H>().await;
         (handler, gate)
     }
 
@@ -647,13 +642,8 @@ async fn a_message_without_delivery_gets_no_answer() {
         .await;
 
     let first = timeout(BOUND, async {
-        loop {
-            let message = agent.results.next().await.unwrap();
-            let result: DeliveryResultMessage = serde_json::from_slice(&message.payload).unwrap();
-            if result.delivery.dispatch_id != PROBE {
-                return result;
-            }
-        }
+        let message = agent.results.next().await.unwrap();
+        serde_json::from_slice::<DeliveryResultMessage>(&message.payload).unwrap()
     })
     .await
     .unwrap();
@@ -3239,7 +3229,6 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
             return;
         };
         let report = Arc::new(Notify::new());
-        // Started by hand: a probe would be a scan of its own.
         let (_gate, context) = agent.context();
         CommandListener::new(
             super::OsUpdateScanHandler::new(report.clone(), patching),
@@ -3248,6 +3237,7 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
         .start()
         .await
         .unwrap();
+        agent.until_listening::<super::OsUpdateScanHandler>().await;
         let scan = json!({
             "delivery": {
                 "type": "OS_UPDATE_SCAN",
@@ -3256,20 +3246,10 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
             },
             "requestId": "r-1",
         });
-        timeout(BOUND, async {
-            loop {
-                agent
-                    .send_to(super::OsUpdateScanHandler::subject(MACHINE), scan.clone())
-                    .await;
-                let acked = timeout(Duration::from_millis(200), agent.next_result("scan-1")).await;
-                if let Ok(acked) = acked {
-                    assert_eq!(acked.result, DeliveryResult::Acked);
-                    return;
-                }
-            }
-        })
-        .await
-        .expect("the scan listener never answered");
+        agent
+            .send_to(super::OsUpdateScanHandler::subject(MACHINE), scan)
+            .await;
+        agent.expect("scan-1", DeliveryResult::Acked).await;
         let done = agent.expect("scan-1", DeliveryResult::Done).await;
         assert_eq!(
             done.error
