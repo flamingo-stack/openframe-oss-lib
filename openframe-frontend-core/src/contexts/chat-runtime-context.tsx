@@ -178,7 +178,9 @@ export interface ChatRuntime {
      *  hint to MP4s the deployment actually hosts. Hub wires it via
      *  `getSupabaseStorageOrigin()`; embedders without a Supabase
      *  storage origin leave it unset (preload is then skipped; Mux/
-     *  YouTube preconnect still fires). */
+     *  YouTube preconnect still fires). It also says whose pictures a
+     *  message may show: the public files of this origin load in chat
+     *  replies, pictures from any other site stay blocked. */
     supabaseStorageOrigin?: string;
   };
   navigation: {

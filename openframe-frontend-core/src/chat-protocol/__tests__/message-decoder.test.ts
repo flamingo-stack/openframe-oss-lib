@@ -59,6 +59,13 @@ describe('createMingoDecoder: the table', () => {
     ]);
   });
 
+  it('a text marked to be read from its top says so before its body, and a stored row never does', () => {
+    const shown = { type: 'TEXT', text: 'post', scrollAnchor: 'top' };
+    expect(decodeAll(shown)[0]).toEqual({ type: 'message-metadata', messageMetadata: { scrollAnchor: 'top' } });
+    expect(decodeAll({ ...shown, scrollAnchor: 'elsewhere' })[0]).toEqual({ type: 'text-start', id: 't1' });
+    expect(createMingoDecoder().decode(shown, { row: {} }).chunks[0].type).toBe('text-start');
+  });
+
   it("AI_METADATA is message metadata, without the model's window: it is not the chat's context budget", () => {
     expect(
       decodeAll({

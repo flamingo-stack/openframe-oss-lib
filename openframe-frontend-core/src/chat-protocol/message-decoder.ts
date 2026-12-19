@@ -10,7 +10,7 @@
  */
 
 import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
-import { type ChatApprovalRuleScope, MESSAGE_TYPE } from '../components/chat/types/message.types';
+import { type ChatApprovalRuleScope, MESSAGE_TYPE, SCROLL_ANCHOR } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
 import { appliedRulesOf } from './applied-rules';
@@ -395,6 +395,10 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 
       case MESSAGE_TYPE.TEXT:
         if (typeof raw.text === 'string' && raw.text !== '') {
+          // A record shown whole is read from its top, like the hub's own display answer.
+          if (!isRow && raw.scrollAnchor === SCROLL_ANCHOR.TOP) {
+            out.push({ type: 'message-metadata', messageMetadata: { scrollAnchor: SCROLL_ANCHOR.TOP } });
+          }
           writeText(raw.text, out);
           if (isRow) closeText(out);
         }
