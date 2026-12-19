@@ -4,6 +4,7 @@ import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.netflix.graphql.dgs.springgraphql.autoconfig.DgsSpringGraphQLAutoConfiguration;
+import com.openframe.core.exception.BadRequestException;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import org.junit.jupiter.api.AfterEach;
@@ -117,7 +118,7 @@ class GraphQLExceptionHandlerDgsTest {
 
         @DgsQuery
         String required() {
-            throw new IllegalArgumentException("countdownSeconds must be positive");
+            throw new BadRequestException("countdownSeconds must be positive");
         }
     }
 }

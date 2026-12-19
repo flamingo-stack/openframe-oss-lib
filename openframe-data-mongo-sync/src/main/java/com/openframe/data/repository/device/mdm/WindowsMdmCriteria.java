@@ -1,5 +1,6 @@
 package com.openframe.data.repository.device.mdm;
 
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.BitLockerConversionStatus;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceMdmEnrollmentState;
@@ -103,7 +104,7 @@ public class WindowsMdmCriteria {
             case PENDING -> new Criteria().andOperator(required(), noError(),
                     Criteria.where(CONVERSION_STATUS).nin(names(STARTED)));
             case NOT_REQUIRED -> Criteria.where(REQUIRED).ne(true);
-            case NOT_MANAGED -> throw new IllegalArgumentException("A PC outside MDM has no disk encryption state to query");
+            case NOT_MANAGED -> throw new BadRequestException("A PC outside MDM has no disk encryption state to query");
         };
     }
 

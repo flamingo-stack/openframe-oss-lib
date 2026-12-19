@@ -1,5 +1,6 @@
 package com.openframe.core.email;
 
+import com.openframe.core.exception.BadRequestException;
 import lombok.experimental.UtilityClass;
 
 import java.util.Locale;
@@ -21,10 +22,10 @@ public class EmailAddressCanonicalizer {
         return at > 0 && at < trimmed.length() - 1;
     }
 
-    /** @throws IllegalArgumentException when the input is not {@code local@domain} */
+    /** @throws BadRequestException when the input is not {@code local@domain} */
     public static String canonicalAddress(String email) {
         if (!isAddress(email)) {
-            throw new IllegalArgumentException("Not an email address: it needs a local part and a domain");
+            throw new BadRequestException("Not an email address: it needs a local part and a domain");
         }
         String address = email.trim().toLowerCase(Locale.ROOT);
         int at = address.lastIndexOf('@');

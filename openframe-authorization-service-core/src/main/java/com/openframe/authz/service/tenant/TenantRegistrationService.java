@@ -6,6 +6,7 @@ import com.openframe.authz.security.AuthAudit.Registered;
 import com.openframe.authz.service.processor.RegistrationProcessor;
 import com.openframe.authz.service.user.UserService;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.Tenant;
@@ -45,13 +46,13 @@ public class TenantRegistrationService {
         emailDomainPolicy.ensureEmailAllowed(userEmail);
 
         if (tenantService.existByDomain(tenantDomain)) {
-            throw new IllegalArgumentException("This domain is already in use. Please try a different one.");
+            throw new BadRequestException("This domain is already in use. Please try a different one.");
         }
 
         boolean hasActiveUser = userService.existsActiveByEmail(userEmail);
 
         if (hasActiveUser) {
-            throw new IllegalArgumentException("This account already belongs to another tenant.");
+            throw new BadRequestException("This account already belongs to another tenant.");
         }
 
         String reservedTenantId = registrationProcessor.reserveTenantIdForRegistration(request);

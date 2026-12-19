@@ -86,10 +86,6 @@ public class GraphQLExceptionHandler extends SimpleDataFetcherExceptionHandler {
         } else if (exception instanceof ConstraintViolationException cve) {
             // Thrown by the @Validated data fetchers for an invalid argument; not an internal error.
             error = buildError(validationMessage(cve), ErrorCode.VALIDATION_ERROR);
-        } else if (exception instanceof IllegalArgumentException || exception instanceof IllegalStateException) {
-            error = buildError(exception.getMessage(), ErrorCode.VALIDATION_ERROR);
-        } else if (exception instanceof RuntimeException) {
-            error = buildError("An unexpected error occurred. Please try again later.", ErrorCode.INTERNAL_ERROR);
         } else {
             error = buildError("An unexpected error occurred. Please try again later.", ErrorCode.INTERNAL_ERROR);
         }

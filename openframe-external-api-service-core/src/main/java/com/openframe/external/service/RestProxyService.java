@@ -221,20 +221,21 @@ public class RestProxyService {
     }
 
     private HttpUriRequestBase createHttpRequest(String method, URI uri) {
+        Method httpMethod;
         try {
-            Method httpMethod = Method.valueOf(method.toUpperCase(Locale.ROOT));
-            return switch (httpMethod) {
-                case GET -> new HttpGet(uri);
-                case HEAD -> new HttpHead(uri);
-                case POST -> new HttpPost(uri);
-                case PUT -> new HttpPut(uri);
-                case PATCH -> new HttpPatch(uri);
-                case DELETE -> new HttpDelete(uri);
-                case OPTIONS -> new HttpOptions(uri);
-                default -> throw new IllegalArgumentException("Unsupported HTTP method: " + method);
-            };
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Unsupported HTTP method: " + method, e);
+            httpMethod = Method.valueOf(method.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException _) {
+            throw new BadRequestException("Unsupported HTTP method: " + method);
         }
+        return switch (httpMethod) {
+            case GET -> new HttpGet(uri);
+            case HEAD -> new HttpHead(uri);
+            case POST -> new HttpPost(uri);
+            case PUT -> new HttpPut(uri);
+            case PATCH -> new HttpPatch(uri);
+            case DELETE -> new HttpDelete(uri);
+            case OPTIONS -> new HttpOptions(uri);
+            default -> throw new BadRequestException("Unsupported HTTP method: " + method);
+        };
     }
 }

@@ -2,6 +2,7 @@ package com.openframe.client.service.agentregistration;
 
 import com.openframe.client.dto.agent.AgentRegistrationTagInput;
 import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
@@ -72,7 +73,7 @@ public class RegistrationTagAssignmentService {
                 tagAssignmentRepository.save(assignment);
                 assigned.add(tagInput.getKey());
                 log.info("Assigned tag '{}' to machine {} during registration", tagInput.getKey(), machineId);
-            } catch (IllegalArgumentException | DuplicateKeyException e) {
+            } catch (BadRequestException | DuplicateKeyException e) {
                 log.warn("Tag '{}' not assigned to machine {} during registration: {}",
                         tagInput.getKey(), machineId, e.getMessage());
             } catch (Exception e) {

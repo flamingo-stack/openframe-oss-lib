@@ -4,6 +4,7 @@ import com.openframe.api.dto.force.request.ForceClientFeatureFlagsRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientFeatureFlagsResponse;
 import com.openframe.api.dto.force.response.ForceClientFeatureFlagsResponseItem;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.clientconfiguration.ClientFeatureFlag;
 import com.openframe.data.document.clientconfiguration.OpenFrameClientConfiguration;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -74,7 +75,7 @@ public class ForceClientFeatureFlagsService {
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 

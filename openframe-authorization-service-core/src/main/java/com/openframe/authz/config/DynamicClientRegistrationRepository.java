@@ -2,6 +2,8 @@ package com.openframe.authz.config;
 
 import com.openframe.authz.config.tenant.TenantContext;
 import com.openframe.authz.service.auth.DynamicClientRegistrationService;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.NotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +33,7 @@ public class DynamicClientRegistrationRepository implements ClientRegistrationRe
         }
         try {
             return dynamic.loadClient(registrationId, tenantId);
-        } catch (IllegalArgumentException ex) {
+        } catch (BadRequestException | NotFoundException ex) {
             log.warn("Dynamic client resolution failed for provider '{}' and tenant {}: {}", registrationId, tenantId, ex.getMessage());
             return null;
         }
