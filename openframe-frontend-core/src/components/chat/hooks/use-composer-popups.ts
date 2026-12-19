@@ -14,6 +14,7 @@ import { PLAYBOOK_GROUP_SOURCE } from '../../../chat-protocol/playbook';
 import { useCanPickRecords } from '../record-picker';
 import type { SlashCommandsProp } from '../types/component.types';
 import type { PickedRecord } from '../types/context-item.types';
+import { writeCommandArgument } from '../utils/command-argument';
 import { type RecordCommand, useRecordCommand } from './use-record-command';
 
 export interface ComposerPopupsInput {
@@ -84,14 +85,16 @@ export function useComposerPopups({
     if (!slashCommands?.onPickRecord?.(recordCommand.command, record)) {
       // A playbook picked from its group is followed by a space: the record it works on, if any, is asked for next.
       const next = recordCommand.command.recordSource === PLAYBOOK_GROUP_SOURCE ? ' ' : '';
-      applyValue(`/${recordCommand.command.id} ${record.value}${next}`);
+      applyValue(`${writeCommandArgument(recordCommand.form, recordCommand.command.id, record.value)}${next}`);
     }
     requestAnimationFrame(() => focusEditor());
   };
   const closeRecordPicker = (query: string) => {
     if (!recordCommand) return;
     dismissRecordPicker();
-    if (query !== recordCommand.typed) applyValue(`/${recordCommand.command.id} ${query}`);
+    if (query !== recordCommand.typed) {
+      applyValue(writeCommandArgument(recordCommand.form, recordCommand.command.id, query));
+    }
     requestAnimationFrame(() => focusEditor());
   };
 

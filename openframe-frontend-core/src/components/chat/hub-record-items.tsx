@@ -20,12 +20,19 @@ export function HubRecordItems({
   selectedKeys,
   onToggle,
   atLimit,
+  pageSize,
   command,
   source,
   input,
   offered,
 }: ContextItemsRenderArgs & RecordItemsOf) {
-  const { options, loading } = usePlaybookRecords({ command, source, query, ...(input ? { input } : {}) });
+  const { options, loading, hasMore, loadingMore, loadMore } = usePlaybookRecords({
+    command,
+    source,
+    query,
+    ...(input ? { input } : {}),
+    ...(pageSize ? { pageSize } : {}),
+  });
   // Presented by a field (not as rows): the field keeps its own rows while a search is read.
   const inField = useContext(ContextItemsPresenterContext) !== null;
   const listed = query === '' && offered && offered.length > 0 ? offered : options;
@@ -41,6 +48,10 @@ export function HubRecordItems({
           selectedKeys={selectedKeys}
           onToggle={onToggle}
           atLimit={atLimit}
+          hasMore={listed === options && hasMore}
+          onLoadMore={loadMore}
+          loadingMore={loadingMore}
+          pageSize={pageSize}
           emptyLabel="Nothing found"
         />
       </LoadingWhen>

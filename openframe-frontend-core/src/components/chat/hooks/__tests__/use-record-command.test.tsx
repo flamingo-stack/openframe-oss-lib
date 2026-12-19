@@ -25,10 +25,13 @@ const slashCommands = { fetchCommands: () => Promise.resolve([devices]) };
 describe('useRecordCommand on a group', () => {
   beforeEach(() => {
     search.mockReset();
-    search.mockResolvedValue([
-      { value: 'disk-scan', label: 'Disk scan', takes: { source: 'device', noun: 'device' } },
-      { value: 'patch-everything', label: 'Patch everything' },
-    ]);
+    search.mockResolvedValue({
+      options: [
+        { value: 'disk-scan', label: 'Disk scan', takes: { source: 'device', noun: 'device' } },
+        { value: 'patch-everything', label: 'Patch everything' },
+      ],
+      hasMore: false,
+    });
   });
 
   it('offers the group playbooks first', async () => {

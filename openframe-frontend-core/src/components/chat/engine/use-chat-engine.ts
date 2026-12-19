@@ -58,12 +58,13 @@ import type {
   UnifiedSendMessageOptions,
   UnifiedUsageBreakdown,
 } from '../types/unified-chat-state.types';
+import { DISPLAY_ACTION_ID, writeCommandArgument } from '../utils/command-argument';
 import { withCommandRecords } from '../utils/command-record';
 import { buildDiscussPrompt } from '../utils/discuss-ref-prompt';
 import { extractIncompleteTailState, isCompactingTail } from '../utils/extract-incomplete-message-state';
 import { refetchedFirstPageThread, rowsDrawnDuringRead } from '../utils/history-merge';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
-import { formatSingularLookupInvocation, sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
+import { sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
 import {
   findLatestPendingId,
   pendingApprovalIdOf,
@@ -241,9 +242,6 @@ const NO_COMMANDS: readonly SlashCommandSummary[] = [];
 /** A one-thread chat selects nothing. */
 const NO_SELECTION = (_id: string | null): void => undefined;
 
-/** The slash-command action that shows a row's body in the chat verbatim. */
-const DISPLAY_ACTION_ID = 'display';
-
 function supportsDisplay(command: SlashCommandSummary): boolean {
   return command.actions.some(action => action.id === DISPLAY_ACTION_ID);
 }
@@ -266,7 +264,7 @@ export function displayCommandFor(
   // The slug is what the backend resolves fastest; the title the fallback and the id the last resort.
   const slug = typeof reference.metadata?.slug === 'string' ? reference.metadata.slug : '';
   const value = slug || sanitizeTitleForChat(reference.title) || reference.id;
-  return formatSingularLookupInvocation(`${command.id} ${DISPLAY_ACTION_ID}`, value);
+  return writeCommandArgument('display', command.id, value);
 }
 
 /** A context budget, or null when there is none to show (absent, 0 for "not reported"). */

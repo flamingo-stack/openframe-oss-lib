@@ -13,13 +13,18 @@ import { extractRecordLinks } from '../../../chat-protocol/record-link';
 import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { RECORD_SEARCH_DEBOUNCE_MS } from '../context-items-search';
 import type { SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
+import { type CommandArgument, readCommandArgument } from '../utils/command-argument';
 import { searchPlaybookRecords } from './use-playbook-records';
 
 export interface RecordCommand {
   command: SlashCommandSummary;
-  /** What is typed after it so far. */
+  /** What is looked for so far: the words typed after it, without the command's own form (`display "…"`). */
   typed: string;
+  /** The form those words are written in, which a picked record keeps. */
+  form: CommandArgument['form'];
 }
+
+const NO_ACTIONS: Pick<SlashCommandSummary, 'actions'> = { actions: [] };
 
 export function useRecordCommand(
   draft: string,
@@ -60,6 +65,7 @@ export function useRecordCommand(
   const member = isGroup ? /^(\S+)\s+([\s\S]*)$/.exec(written?.typed ?? '') : null;
   const memberName = member?.[1] ?? null;
   const takes = useMemberTakes(name, memberName);
+  const argument = readCommandArgument(command ?? NO_ACTIONS, typed);
   const target: RecordCommand | null =
     command === null || command.id !== name
       ? null
@@ -68,10 +74,11 @@ export function useRecordCommand(
           ? {
               command: { ...command, id: `${name} ${memberName}`, recordSource: takes.source, recordType: takes.noun },
               typed: member?.[2]?.trim() ?? '',
+              form: 'words',
             }
           : null
         : command.recordSource
-          ? { command, typed }
+          ? { command, typed: argument.query, form: argument.form }
           : null;
 
   const targetId = target?.command.id ?? null;
@@ -101,9 +108,9 @@ function useMemberTakes(group: string | null, member: string | null): ChatPlaybo
         query: member,
         signal: ctrl.signal,
       })
-        .then(options => {
-          if (ctrl.signal.aborted || options === null) return;
-          const takes = options.find(option => option.value === member)?.takes ?? null;
+        .then(page => {
+          if (ctrl.signal.aborted || page === null) return;
+          const takes = page.options.find(option => option.value === member)?.takes ?? null;
           setAnswers(held => new Map(held).set(key, takes));
         })
         .catch((err: unknown) => {

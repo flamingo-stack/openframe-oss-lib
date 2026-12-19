@@ -249,3 +249,64 @@ describe("a record in a playbook's form", () => {
     expect(screen.getByRole('textbox')).toBeInTheDocument();
   });
 });
+
+describe("a command's own form around the record", () => {
+  const guides = command({
+    id: 'getting-started',
+    recordType: 'guide',
+    recordSource: 'onboarding-guides',
+    actions: [
+      { id: 'find', label: 'Find' },
+      { id: 'display', label: 'Show one' },
+    ],
+  });
+  const asked = () => new URL(String(vi.mocked(embedAuthedFetch).mock.lastCall?.[0])).searchParams.get('q');
+
+  it.each([
+    ['/getting-started display ""', '/getting-started display "v1.9.0"'],
+    ['/getting-started ""', '/getting-started "v1.9.0"'],
+  ])('%s lists every record, and the one picked is written in the same form', async (draft, sent) => {
+    const { ref } = composer(guides, draft);
+    expect(await search()).toHaveValue('');
+    const first = await screen.findByRole('option', { name: 'Version 1.9' });
+    expect(asked()).toBeNull();
+    fireEvent.click(first);
+    expect(ref.current?.getValue()).toBe(sent);
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  it('searches for the words inside the quotes', async () => {
+    composer(guides, '/getting-started display "devices list"');
+    expect(await search()).toHaveValue('devices list');
+    await screen.findByRole('option', { name: 'Version 1.9' });
+    expect(asked()).toBe('devices list');
+  });
+
+  it('takes "display" as a word where the command shows no record', async () => {
+    composer(command({ id: 'blogs', recordSource: 'blog-posts' }), '/blogs display "x"');
+    expect(await search()).toHaveValue('display "x"');
+  });
+});
+
+describe('a long list of records', () => {
+  it('reads the next page at its end, lists each record once, and stops at the last page', async () => {
+    const { ref } = composer(command({ recordSource: 'product-releases' }), '');
+    const page = (from: number, hasMore: boolean) => ({
+      records: [0, 1, 2].map(i => ({ value: `v${from + i}`, label: `Version ${from + i}` })),
+      hasMore,
+    });
+    const read: string[] = [];
+    vi.mocked(embedAuthedFetch).mockImplementation(url => {
+      const wanted = new URL(String(url)).searchParams.get('page') ?? '1';
+      read.push(wanted);
+      return Promise.resolve(new Response(JSON.stringify(wanted === '1' ? page(1, true) : page(3, false))));
+    });
+    act(() => ref.current?.setValue('/release-email '));
+    await screen.findByRole('option', { name: 'Version 3' });
+    fireEvent.scroll(screen.getByRole('listbox', { name: 'Items' }));
+    await screen.findByRole('option', { name: 'Version 5' });
+    expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual([1, 2, 3, 4, 5].map(n => `Version ${n}`));
+    fireEvent.scroll(screen.getByRole('listbox', { name: 'Items' }));
+    expect(read).toEqual(['1', '2']);
+  });
+});

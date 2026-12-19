@@ -108,6 +108,7 @@ import type { ChatContextItem, ChatContextPickerConfig, PickedRecord } from './t
 import type { ChatDialogCapabilities, UnifiedSendMessageOptions } from './types/unified-chat-state.types';
 import { ASK_AI_OPEN_EVENT, ASK_AI_OPEN_WITH_REF_EVENT, chatListensForAskAiOpens } from './utils/ask-ai-events';
 import { chatDayLabel } from './utils/chat-day-label';
+import { writeCommandArgument } from './utils/command-argument';
 import { formatSingularLookupInvocation } from './utils/slash-dispatch-utils';
 import { awaitsDecision, withEmbeddedChatAuthor } from './utils/thread-display';
 
@@ -685,12 +686,12 @@ function dispatchSlashCommandAction(
       input.setValue(`/${cmdId} `);
       return;
     case 'find': {
-      const text = `/${cmdId} ""`;
+      const text = writeCommandArgument('find', cmdId, '');
       input.setValueAndCursor(text, text.length - 1);
       return;
     }
     case 'display': {
-      const text = `/${cmdId} display ""`;
+      const text = writeCommandArgument('display', cmdId, '');
       input.setValueAndCursor(text, text.length - 1);
       return;
     }
