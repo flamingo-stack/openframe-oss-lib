@@ -7,7 +7,12 @@ fn main() -> anyhow::Result<()> {
     };
     let output = serde_json::json!({
         "manageability": manageability,
-        "report": report(&inventory, &manageability, os_updates::read_stability().as_ref()),
+        "report": report(
+            &inventory,
+            &manageability,
+            os_updates::read_stability().as_ref(),
+            true,
+        ),
         "inventory": inventory,
     });
     println!("{}", serde_json::to_string_pretty(&output)?);
