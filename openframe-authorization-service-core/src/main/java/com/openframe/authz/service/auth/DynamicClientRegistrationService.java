@@ -1,7 +1,6 @@
 package com.openframe.authz.service.auth;
 
 import com.openframe.authz.service.auth.strategy.ClientRegistrationStrategy;
-import com.openframe.core.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -18,7 +17,7 @@ public class DynamicClientRegistrationService {
 
     public ClientRegistration loadClient(String providerId, String tenantId) {
         ClientRegistrationStrategy strategy = strategies.stream().filter(it -> providerId.equals(it.providerId())).findFirst()
-                .orElseThrow(() -> new BadRequestException("Unsupported SSO provider: " + providerId));
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported SSO provider: " + providerId));
 
         return strategy.buildClient(tenantId);
     }

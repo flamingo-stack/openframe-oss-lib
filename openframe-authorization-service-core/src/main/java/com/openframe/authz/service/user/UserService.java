@@ -1,7 +1,6 @@
 package com.openframe.authz.service.user;
 
 import com.openframe.authz.security.AuthAudit;
-import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.document.auth.AuthUser;
@@ -113,7 +112,7 @@ public class UserService {
         return existing
                 .map(u -> {
                     if (u.getStatus() == ACTIVE) {
-                        throw new BadRequestException("User with this email already exists in this tenant");
+                        throw new IllegalArgumentException("User with this email already exists in this tenant");
                     }
                     return reactivateUser(u, firstName, lastName, password, roles, via);
                 })

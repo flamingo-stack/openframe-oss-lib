@@ -57,7 +57,8 @@ public class ClientCredentialsHandler {
 
     private void validateClientSecret(OAuthClient client, String clientSecret) {
         String clientId = client.getClientId();
-        if (!passwordEncoder.matches(clientSecret, client.getClientSecret())) {
+        boolean secretMatches = clientSecret != null && passwordEncoder.matches(clientSecret, client.getClientSecret());
+        if (!secretMatches) {
             log.debug("Client secret validation failed for client: {} ", clientId);
             throw new BadRequestException("Invalid client secret");
         }

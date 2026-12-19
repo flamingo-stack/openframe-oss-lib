@@ -2,7 +2,6 @@ package com.openframe.authz.service.auth.strategy;
 
 import com.openframe.authz.config.oidc.AbstractOidcProviderProperties;
 import com.openframe.authz.service.sso.SSOConfigService;
-import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.sso.SSOConfig;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -25,7 +24,7 @@ public abstract class BaseOidcClientRegistrationStrategy implements ClientRegist
     public ClientRegistration buildClient(String tenantId) {
         String provider = providerId();
         SSOConfig cfg = ssoConfigService.getEffectiveSSOConfig(tenantId, provider)
-                .orElseThrow(() -> new NotFoundException("No active SSO config for provider '" + provider + "' (tenant-specific or default) and tenant " + tenantId));
+                .orElseThrow(() -> new IllegalArgumentException("No active SSO config for provider '" + provider + "' (tenant-specific or default) and tenant " + tenantId));
 
         AbstractOidcProviderProperties props = props();
         String msTenantId = cfg.getMsTenantId();

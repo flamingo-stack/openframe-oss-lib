@@ -170,16 +170,16 @@ public class OrganizationService {
         log.info("Attempting to soft delete organization with ID: {}", id);
 
         Organization organization = organizationRepository.findByOrganizationId(id)
-                .orElseThrow(() -> new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found with id: " + id));
+                .orElseThrow(() -> new IllegalArgumentException("Organization not found with id: " + id));
 
         if (organization.isDeleted()) {
             log.warn("Organization {} is already deleted", id);
-            throw new BadRequestException("Organization is already deleted: " + id);
+            throw new IllegalArgumentException("Organization is already deleted: " + id);
         }
 
         if (organization.getIsDefault()) {
             log.warn("The default organization {} cannot be deleted", id);
-            throw new BadRequestException("The default organization cannot be deleted: " + id);
+            throw new IllegalArgumentException("The default organization cannot be deleted: " + id);
         }
 
         // Check if any machines are associated with this organization

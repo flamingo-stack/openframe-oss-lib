@@ -97,6 +97,23 @@ class ClientCredentialsHandlerTest {
         verifyNoInteractions(accessTokenGenerator, refreshTokenGenerator);
     }
 
+    @Test
+    void handle_noSecret_refusedAsInvalidSecret() {
+        // setup
+        OAuthClient client = new OAuthClient();
+        client.setClientId(CLIENT_ID);
+        client.setClientSecret(SECRET_HASH);
+        when(clientRepository.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
+
+        // execution
+        assertThatThrownBy(() -> handler.handle(CLIENT_ID, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Invalid client secret");
+
+        // verifications
+        verifyNoInteractions(passwordEncoder, machineTokenGuard, accessTokenGenerator);
+    }
+
     private OAuthClient knownClient() {
         OAuthClient client = new OAuthClient();
         client.setClientId(CLIENT_ID);

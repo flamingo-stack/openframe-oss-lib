@@ -9,8 +9,6 @@ import com.openframe.authz.config.tenant.TenantContextFilter;
 import com.openframe.authz.security.ProviderAwareAuthenticationEntryPoint;
 import com.openframe.authz.service.auth.DynamicClientRegistrationService;
 import com.openframe.authz.service.sso.SSOConfigService;
-import com.openframe.core.exception.BadRequestException;
-import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.sso.SSOConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -117,7 +115,7 @@ class ClientRegistrationTest {
     void shouldRefuseToBuildClientWithoutConfig() {
         when(ssoConfigService.getEffectiveSSOConfig(anyString(), anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> google.buildClient("t")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> google.buildClient("t")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -185,7 +183,7 @@ class ClientRegistrationTest {
                 .redirectUri("r").authorizationUri("a").tokenUri("t").build();
         when(dynamic.loadClient("google", "ctx-tenant")).thenReturn(fromContext);
         when(dynamic.loadClient(eq("google"), eq("session-tenant"))).thenReturn(fromContext);
-        when(dynamic.loadClient("github", "ctx-tenant")).thenThrow(new BadRequestException("Unsupported"));
+        when(dynamic.loadClient("github", "ctx-tenant")).thenThrow(new IllegalArgumentException("Unsupported"));
 
         assertThat(repository.findByRegistrationId("google")).isNull();
 
