@@ -58,7 +58,8 @@ public class MongoIndexConfig implements SmartLifecycle {
 
     @Override
     public void start() {
-        initIndexes();
+        // Every step is idempotent, so a primary step-down mid-way reruns them all.
+        StepDownRetry.DEFAULT.run("Mongo indexes", this::initIndexes);
         running = true;
     }
 
