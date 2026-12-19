@@ -31,6 +31,9 @@ export * from './page-loader';
 export * from './progress-bar';
 export * from './radio-group';
 export * from './scroll-fade';
+export * from './edge-fade-mask';
+export * from './match-highlight';
+export * from './key-hints';
 export * from './select';
 export * from './switch';
 export * from './tag-select-dropdown';
@@ -246,6 +249,7 @@ export * from './ticket-notes-section';
 export * from './marquee-wall';
 export * from './photo-wall';
 export * from './markdown';
+export * from './filter-pill';
 export * from './filter-pill-row';
 
 // Viewport-gated mounting for heavy previews (players, large images)

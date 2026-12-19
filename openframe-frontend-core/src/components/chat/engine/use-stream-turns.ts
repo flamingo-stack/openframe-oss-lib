@@ -164,7 +164,7 @@ export function useStreamTurns({
     async (text: string, options?: StreamTurnSend): Promise<boolean> => {
       const port = portsRef.current.transport;
       if (!port || isStreamWriting()) return false;
-      const { hidden = false, attachments = [], commandOverride } = options ?? {};
+      const { hidden = false, attachments = [], commandOverride, playbook } = options ?? {};
       const key = portsRef.current.currentKey();
       const files = port.filePartsOf?.(attachments) ?? [];
       // Optimistic user bubble + assistant placeholder + phase 'thinking': one reducer command.
@@ -182,6 +182,7 @@ export function useStreamTurns({
             text,
             files,
             ...(commandOverride ? { commandOverride } : {}),
+            ...(playbook ? { playbook } : {}),
           },
           ctrl,
           hidden,

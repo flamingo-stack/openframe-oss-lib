@@ -3,32 +3,38 @@
 /**
  * Client-side hook + helper for the per-platform chat empty-state config.
  *
- * The runtime sibling of `use-slash-commands`. Where the in-app (host-mode)
- * chat receives `emptyStateGreeting` / `suggestedQueries` / `enabledRagTableIds`
- * as SSR props, a cross-origin EMBEDDER has no server hop — it fetches the
- * same three values from the host's `/api/docs/empty-state` endpoint (URL
- * threaded via `useChatRuntime().endpoints.emptyStateUrl`).
+ * Who the assistant is and what it offers on this page: name, icon, greeting and quick actions, read from the host's
+ * endpoint (`useChatRuntime().endpoints.emptyStateUrl`, or an agent's `aiAgentConfigUrl`).
  *
  * The lib never depends on hub-internal route paths — the caller threads the
  * URL, exactly like `fetchSlashCommands`.
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import type { PlaybookChip, PlaybookSummary } from '../../../chat-protocol/playbook';
+import { usePageRecord } from '../../../contexts/page-record';
 import { usePageTopic } from '../../../contexts/page-topics-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
+import { nameAnswerRecords, nameCommandRecord } from '../utils/command-record';
 
 /** A structured empty-state quick-action chip — `{ id, label, prompt }` plus an
  *  optional icon (library-glyph name, uploaded URL, or icon props). Mirrors the
- *  hub's `AiAgentQuickActionChip` / the SSR `guideWelcome.quickActions` shape so
- *  the fetched (embed) and prop-injected (host) paths render identically. */
-export interface EmptyStateQuickAction {
+ *  hub's `AiAgentQuickActionChip`, which a hub without playbooks still sends as `quickActions`. */
+export interface EmptyStateQuickAction extends PlaybookChip {
   id: string;
   label: string;
   prompt: string;
   iconName?: string | null;
   iconUrl?: string | null;
   iconProps?: Record<string, unknown> | null;
+  /** The playbook's own line, filled from the page ("This device, 2% free"). */
+  description?: string;
 }
+
+/** A playbook as the host sends it: its chip's icon beside what every list shows of it (`PlaybookSummary`). */
+interface EmptyStatePlaybook
+  extends PlaybookSummary, Pick<EmptyStateQuickAction, 'id' | 'iconName' | 'iconUrl' | 'iconProps'> {}
 
 /** An identity icon (agent mode) — library-glyph name, uploaded URL, or icon
  *  props. Resolved via `<EntityIcon>` as the empty-state glyph. */
@@ -38,39 +44,28 @@ export interface EmptyStateIcon {
   props?: Record<string, unknown> | null;
 }
 
-/** Wire shape of `GET /api/docs/empty-state` (and the FLAT agent config from
- *  `GET /api/ai-agents/[slug]`, a superset). */
+/** What the chat reads from `GET /api/docs/empty-state` (and the FLAT agent config from
+ *  `GET /api/ai-agents/[slug]`): the wire's `playbooks` and `cards` are made chips (`chipsOf`). */
 export interface EmptyStateConfig {
-  /** Agent DISPLAY NAME — shown as the empty-state title + panel header. ONLY
-   *  the agent public config (`/api/ai-agents/:slug`) emits this; the platform
-   *  empty-state endpoint does NOT, so a non-agent Guide chat keeps its built-in
-   *  "Guide Mode Chat" / "Mingo Guide" copy. */
+  /** The assistant's display name, in the greeting. Null: Mingo's. */
   name: string | null;
-  /** Agent identity ICON — the configurable glyph shown on the empty state.
-   *  Same agent-only provenance as `name`. Null → built-in Mingo mark. */
+  /** The assistant's icon, over the greeting and beside its answers. Null: Mingo's mark. */
   icon: EmptyStateIcon | null;
   /** Admin-edited greeting (`chat_admin_personas.empty_state_greeting`).
    *  Null → caller falls back to the explicit prop / in-code default. */
   greeting: string | null;
-  /** Override-aware enabled RAG-table ids — the chip-catalog filter. */
-  enabledRagTableIds: string[];
-  /** Admin-curated quick actions — the empty-state chips WITH icons. This is the
-   *  primary field both endpoints emit; the chat prefers it over
-   *  `suggestedQueries` so embed chips carry icons (matches the host SSR path). */
+  /** The empty-state chips WITH icons: the playbooks the page and its record are offered (`chipsOf`). */
   quickActions: EmptyStateQuickAction[];
-  /** Legacy string-only starter prompts (= `quickActions.map(q => q.prompt)` on
-   *  the agent endpoint; absent on the empty-state endpoint). Kept as a fallback
-   *  for older backends that emit only strings. */
-  suggestedQueries: string[];
+  /** What the chat can do, its commands as cards under the greeting, in their order. Empty: the first chips stand in. */
+  cards: EmptyStateQuickAction[];
 }
 
 const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
   name: null,
   icon: null,
   greeting: null,
-  enabledRagTableIds: [],
   quickActions: [],
-  suggestedQueries: [],
+  cards: [],
 };
 
 /**
@@ -103,14 +98,20 @@ export async function fetchEmptyStateConfig(
       }
       return EMPTY_STATE_FALLBACK;
     }
-    const data = (await res.json()) as Partial<EmptyStateConfig> | null;
+    const data = (await res.json()) as
+      | (Partial<Omit<EmptyStateConfig, 'quickActions' | 'cards'>> & {
+          playbooks?: EmptyStatePlaybook[];
+          cards?: EmptyStatePlaybook[];
+          /** A hub without playbooks sends its chips as they are drawn. */
+          quickActions?: EmptyStateQuickAction[];
+        })
+      | null;
     return {
       name: data?.name ?? null,
       icon: data?.icon ?? null,
       greeting: data?.greeting ?? null,
-      enabledRagTableIds: data?.enabledRagTableIds ?? [],
-      quickActions: data?.quickActions ?? [],
-      suggestedQueries: data?.suggestedQueries ?? [],
+      quickActions: data?.playbooks ? chipsOf(data.playbooks) : (data?.quickActions ?? []),
+      cards: chipsOf(data?.cards ?? []),
     };
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats
@@ -127,11 +128,28 @@ export async function fetchEmptyStateConfig(
  * The empty-state URL for the page the chat is on: the host's endpoint with the
  * page's `topic` (its path: `/pricing`, `/`), which the host uses to place
  * the quick actions (that topic's first, then the ones written for no topic,
- * never another topic's). No topic: the endpoint as given.
+ * never another topic's), and with the one `record` the page is about, whose
+ * playbooks come filled in. Neither: the endpoint as given.
  */
-export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | null): string {
-  if (!topic) return emptyStateUrl;
-  return `${emptyStateUrl}${emptyStateUrl.includes('?') ? '&' : '?'}${new URLSearchParams({ topic }).toString()}`;
+export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | null, record?: string | null): string {
+  const asked = new URLSearchParams({ ...(topic ? { topic } : {}), ...(record ? { record } : {}) }).toString();
+  if (!asked) return emptyStateUrl;
+  return `${emptyStateUrl}${emptyStateUrl.includes('?') ? '&' : '?'}${asked}`;
+}
+
+/** The chips to draw: the chat's playbooks for this page. */
+function chipsOf(playbooks: EmptyStatePlaybook[]): EmptyStateQuickAction[] {
+  return playbooks.map(playbook => ({
+    id: playbook.id,
+    label: playbook.title,
+    prompt: playbook.prompt,
+    playbook: playbook.ref,
+    iconName: playbook.iconName,
+    iconUrl: playbook.iconUrl,
+    iconProps: playbook.iconProps,
+    ...(playbook.subtitle ? { description: playbook.subtitle } : {}),
+    ...(playbook.answers && Object.keys(playbook.answers).length > 0 ? { answers: playbook.answers } : {}),
+  }));
 }
 
 /**
@@ -152,11 +170,18 @@ export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | nu
  */
 export function useEmptyStateConfig(
   emptyStateUrl: string | undefined,
-  options?: { enabled?: boolean },
+  options?: {
+    enabled?: boolean;
+    /** False for a reader of the chat's identity (name, icon): it is the same on every record, so one record's page is
+     *  not a read of its own. Default true. */
+    forPageRecord?: boolean;
+  },
 ): { config: EmptyStateConfig; loading: boolean; loaded: boolean } {
   const enabled = (options?.enabled ?? true) && !!emptyStateUrl;
   const topic = usePageTopic();
-  const url = emptyStateUrl ? emptyStateUrlForTopic(emptyStateUrl, topic) : undefined;
+  const pageRecord = usePageRecord();
+  const record = options?.forPageRecord === false ? null : pageRecord;
+  const url = emptyStateUrl ? emptyStateUrlForTopic(emptyStateUrl, topic, record?.uri) : undefined;
   const query = useQuery({
     queryKey: ['chat-empty-state', url],
     queryFn: ({ signal }) => fetchEmptyStateConfig(signal, url as string),
@@ -168,8 +193,20 @@ export function useEmptyStateConfig(
     // immediately so a flaky endpoint never holds the welcome in a spinner.
     retry: false,
   });
+  // The hub writes a command about the page's record with its address; the page knows its name.
+  const config = useMemo(() => {
+    const read = query.data ?? EMPTY_STATE_FALLBACK;
+    if (!record?.name) return read;
+    const named = (chips: EmptyStateQuickAction[]): EmptyStateQuickAction[] =>
+      chips.map(chip => ({
+        ...chip,
+        prompt: nameCommandRecord(chip.prompt, record),
+        ...(chip.answers ? { answers: nameAnswerRecords(chip.answers, record) } : {}),
+      }));
+    return { ...read, quickActions: named(read.quickActions), cards: named(read.cards) };
+  }, [query.data, record]);
   return {
-    config: query.data ?? EMPTY_STATE_FALLBACK,
+    config,
     loading: query.isLoading && enabled,
     // "Loaded" = settled, or not running (disabled / no URL).
     loaded: !enabled || !query.isLoading,

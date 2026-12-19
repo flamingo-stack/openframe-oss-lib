@@ -17,11 +17,13 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { render, renderHook, act, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { textOfParts } from '../../../../chat-protocol/chat-message';
+import type { PlaybookRequest } from '../../../../chat-protocol/playbook';
 import { ChatRuntimeContext, type ChatRuntime } from '../../../../contexts/chat-runtime-context';
+import { PageRecord } from '../../../../contexts/page-record';
 import { useSseChatAdapter } from '../use-sse-chat-adapter';
 
 const SOURCE = 'managedsrc';
@@ -205,6 +207,51 @@ describe('useSseChatAdapter — managed conversation list', () => {
     expect(result.current.dialogs.map(d => d.id)).toEqual(['conv-new']);
     // The streamed turn is the thread — nothing was prepended by hydration.
     expect(result.current.messages.map(m => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('a started playbook goes beside the text a person reads, and a plain message carries none', async () => {
+    const { calls } = mockFetch({ streams: [wireTurn('c', 'One.'), wireTurn('c', 'Two.')] });
+    const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(plainRuntime) });
+    const playbook: PlaybookRequest = { ref: '/release-email v1.9.0', start: 'record', inputs: { audience: 'staff' } };
+    await act(async () => {
+      await result.current.sendMessage('/release-email v1.9.0', { playbook });
+    });
+    await act(async () => {
+      await result.current.sendMessage('thanks');
+    });
+    const bodies = calls
+      .filter(call => call.url === '/api/docs/chat')
+      .map(call => JSON.parse(String(call.init.body)) as { playbook?: unknown });
+    expect(bodies.map(body => body.playbook)).toEqual([playbook, undefined]);
+    expect(textOfParts(result.current.messages[0].parts)).toBe('/release-email v1.9.0');
+  });
+
+  it("names the page's record beside a command and a chip, never an OpenFrame one and never a plain message", async () => {
+    const { calls } = mockFetch({ streams: [wireTurn('c', 'One.')] });
+    const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(plainRuntime) });
+    const chip: PlaybookRequest = { ref: '/opensec', start: 'chip' };
+    const send = (text: string, playbook?: PlaybookRequest) =>
+      act(async () => {
+        await result.current.sendMessage(text, playbook ? { playbook } : undefined);
+      });
+    const view = render(createElement(PageRecord, { uri: 'record://security_story/s1' }));
+    await send('/opensec');
+    await send('Am I affected?', chip);
+    await send('Am I affected?');
+    view.rerender(createElement(PageRecord, { uri: 'record://device/d1' }));
+    await send('/opensec');
+    await send('Clean it', chip);
+    view.unmount();
+    const bodies = calls
+      .filter(call => call.url === '/api/docs/chat')
+      .map(call => (JSON.parse(String(call.init.body)) as { playbook?: unknown }).playbook);
+    expect(bodies).toEqual([
+      { ref: '/opensec', page: 'record://security_story/s1' },
+      { ...chip, page: 'record://security_story/s1' },
+      undefined,
+      undefined,
+      chip,
+    ]);
   });
 
   it('rename / archive / restore hit the PATCH wire; archiving the open chat drops to draft', async () => {

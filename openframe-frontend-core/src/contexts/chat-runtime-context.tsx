@@ -77,14 +77,14 @@ export interface ChatRuntime {
      *  elsewhere. */
     chatHistoryUrl?: string;
     /**
-     * Conversation-list surface for the SSE/Guide chat — the server-side
+     * Conversation-list surface for the hub's chat (SSE) — the server-side
      * transcript store exposed as a dialog list:
      *   GET  `<url>?status=active|archived&cursor=&limit=&search=` → `{ dialogs, nextCursor }`
      *   PATCH `<url>/<id>` with `{ title }` (rename) or `{ archived }` (archive / restore)
      * Hub: '/api/docs/chat/conversations'. OPTIONAL and NEVER derived: unset =
-     * the Guide adapter has no dialog list and the panel keeps its single-thread
-     * UI. Set it to enable the "Current Chats" rail / archive / rename in Guide
-     * mode (the same UX openframe gets in Mingo mode). Selecting a row hydrates
+     * the hub's chat has no dialog list and the panel keeps its single-thread
+     * UI. Set it to enable the "Current Chats" rail / archive / rename on the
+     * hub's chat (the same UX OpenFrame gets). Selecting a row hydrates
      * through `chatHistoryUrl`.
      */
     chatConversationsUrl?: string;
@@ -103,23 +103,13 @@ export interface ChatRuntime {
      *  fall-back chain as `docsSearchUrl`: prop override → runtime → default. */
     docsResolveLinkUrl?: string;
     /** GET per-platform empty-state config (admin-edited in
-     *  `/admin/chat-config`): `{ greeting, enabledRagTableIds, suggestedQueries }`.
-     *  Hub: '/api/docs/empty-state'. OPTIONAL — the in-app (host-mode) chat
-     *  injects these values as SSR props instead, so it leaves this unset.
-     *  Cross-origin EMBEDDERS (no server hop) set it to their proxied path
-     *  (e.g. '/content/api/docs/empty-state') so `<EmbeddableChat>` can fetch
-     *  the greeting / quick-action chips / RAG-source filter at runtime. When
-     *  unset, the chat falls back to the explicit `emptyStateGreeting` /
-     *  `suggestedQueries` / `enabledRagTableIds` props (or in-code defaults). */
+     *  `/admin/chat-config`): `{ name, icon, greeting, playbooks, cards }` (a hub without playbooks: `quickActions`).
+     *  Hub: '/api/docs/empty-state' (an embedder: its proxied path). Read by `<EmbeddableChat>`; unset, it keeps its
+     *  own words and shows no quick actions. */
     emptyStateUrl?: string;
     /** Build the per-agent display-config URL for an OpenFrame AI agent
-     *  (Fae/Mingo). OPTIONAL. The returned endpoint MUST be byte-compatible
-     *  with the empty-state wire shape ({ greeting, suggestedQueries,
-     *  enabledRagTableIds }). When set AND `EmbeddableChat` receives an
-     *  `activeAgentSlug` in embed mode, the chat fetches THIS url instead of
-     *  `emptyStateUrl` to render the selected agent's greeting + suggested
-     *  prompts (the "agent mode" URL override). Hub: `(slug) =>
-     *  '/api/ai-agents/' + encodeURIComponent(slug)`. */
+     *  (Fae/Mingo), in the same wire shape. With an `activeAgentSlug` the chat reads THIS url instead of
+     *  `emptyStateUrl`, and wears that agent's identity. Hub: `(slug) => '/api/ai-agents/' + encodeURIComponent(slug)`. */
     aiAgentConfigUrl?: (slug: string) => string;
     /** Build entity-card list URL for a content type + ids. Hub delegates
      *  to the rag-table-config registry; embedded app provides its own

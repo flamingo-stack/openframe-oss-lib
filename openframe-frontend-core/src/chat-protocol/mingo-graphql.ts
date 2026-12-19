@@ -593,6 +593,15 @@ export interface MingoSendMessageInput {
    * Only for a backend with chat attachments: leave it out otherwise, so a send without files is the same request.
    */
   attachmentIds?: string[];
+  /** The playbook this message starts. Only for a backend that knows playbooks: an older one refuses the message. */
+  playbook?: MingoPlaybookInput;
+}
+
+export interface MingoPlaybookInput {
+  /** Its address: `/name`, or `/name <record>`. */
+  ref: string;
+  /** The form card's answers, by input name. */
+  inputs?: { name: string; value: string }[];
 }
 
 export interface MingoStopDialogGenerationInput {

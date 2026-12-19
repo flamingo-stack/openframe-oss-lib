@@ -16,7 +16,6 @@ const meta: Meta<typeof QuickActionRow> = {
   },
   argTypes: {
     chips: { control: false },
-    leading: { control: false },
     theme: { control: false },
     loading: { control: 'boolean' },
     label: { control: 'text' },
@@ -106,23 +105,6 @@ export const LongLabels: Story = {
         onSelect: select('long'),
       },
       ...ACTIONS.slice(0, 3),
-    ],
-    theme: { accent: 'cyan' },
-  },
-};
-
-/** A mode switch pinned before the actions (Mingo's "Start Guide Chat"): first in the row, not under All. */
-export const WithLeadingTag: Story = {
-  args: {
-    chips: ACTIONS,
-    leading: [
-      {
-        id: 'guide',
-        label: 'Start Guide Chat',
-        icon: { name: 'compass' },
-        variant: 'primary',
-        onSelect: select('guide'),
-      },
     ],
     theme: { accent: 'cyan' },
   },

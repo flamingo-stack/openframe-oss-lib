@@ -24,10 +24,9 @@ import {
 import { cn } from '../../utils/cn';
 import { DotsLoaderIcon, Arrow02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
-import { previewFadeMask } from '../ui/fade-preview';
+import { edgeFadeMask } from '../ui/edge-fade-mask';
 import { useLoadingScope } from '../ui/loading-scope';
 import { OverlayOpenRegistryProvider } from '../ui/overlay-open-registry';
-import { ChatAppearanceContext } from './chat-appearance-context';
 import { ChatMessageEnhanced } from './chat-message-enhanced';
 import {
   CHAT_MESSAGE_LIST_COLUMN_CLASS,
@@ -38,7 +37,6 @@ import {
 import { CHAT_MESSAGE_LIST_SKELETON_MESSAGES, ChatMessageListSkeleton } from './chat-message-skeleton';
 import { CyclingPhrase } from './cycling-phrase';
 import type { ChatMessageListProps } from './types';
-import { CHAT_APPEARANCE } from './types/chat.types';
 import { SCROLL_ANCHOR } from './types/message.types';
 import { toolPartsWaitingOnAnotherTier } from './utils/tool-part-display';
 
@@ -206,7 +204,6 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       approvalVariant,
       selfAuthorType,
       nameEveryTurn,
-      appearance = CHAT_APPEARANCE.CLASSIC,
       assistantIcon,
       hasNextPage,
       isFetchingNextPage,
@@ -249,14 +246,18 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
     // history: clicking it again would send a stale label into a conversation
     // that already moved on. So the handler reaches only messages that no user
     // message follows, which also locks every card in replayed history for
-    // free (each one is followed by the reply it produced).
+    // free (each one is followed by the reply it produced). A playbook's form
+    // and its waiting step are asked and answered the same way.
     const lastUserMessageIndex = useMemo(() => {
       for (let i = messages.length - 1; i >= 0; i--) {
         if (messages[i].role !== 'assistant') return i;
       }
       return -1;
     }, [messages]);
-    const actionsWithoutAsk = useMemo(() => (actions ? { ...actions, selectAsk: undefined } : undefined), [actions]);
+    const actionsWithoutAsk = useMemo(
+      () => (actions ? { ...actions, selectAsk: undefined, continuePlaybook: undefined } : undefined),
+      [actions],
+    );
 
     // ---- Overlay guard: don't move the ground under an open menu -------
     // A ⋯ menu inside a bubble stays anchored to its trigger. While a reply
@@ -1010,7 +1011,6 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
           contentClassName={contentClassName}
           fill={fill}
           messageCount={pageSize}
-          appearance={appearance}
           namedOthers={selfAuthorType === 'admin'}
         />
       );
@@ -1043,7 +1043,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       !holdsAnswerInFlight(messages);
 
     return (
-      <ChatAppearanceContext.Provider value={appearance}>
+      <>
         <OverlayOpenRegistryProvider onOpenChange={handleOverlayOpenChange}>
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Positioning box for the jump-to-bottom button: it wraps ONLY the
@@ -1070,11 +1070,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                   className,
                 )}
                 {...props}
-                style={
-                  fadeEnd
-                    ? { ...props.style, ...previewFadeMask(`calc(100% - ${CHAT_THREAD_FADE_PX}px)`) }
-                    : props.style
-                }
+                style={fadeEnd ? { ...props.style, ...edgeFadeMask({ bottom: CHAT_THREAD_FADE_PX }) } : props.style}
               >
                 <div
                   ref={setContentRef}
@@ -1222,7 +1218,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
             )}
           </div>
         </OverlayOpenRegistryProvider>
-      </ChatAppearanceContext.Provider>
+      </>
     );
   },
 );
