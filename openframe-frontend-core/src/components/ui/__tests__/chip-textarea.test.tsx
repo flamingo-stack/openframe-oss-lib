@@ -41,6 +41,12 @@ function Host({
 }
 /** A chip is an element of its own, so it alone is found by its whole label. */
 const chipsCalled = (label: string) => screen.queryAllByText(label).length;
+/** The last text of the box, a chip's own included. */
+function lastText(box: HTMLElement): Text {
+  const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode());
+  return texts.currentNode as Text;
+}
 
 it('shows a token as its chip and leaves every other text as written', () => {
   render(<Host start="Check {device} as {json}" chips={[device]} />);
@@ -67,6 +73,30 @@ it('keeps what is typed, new lines included, and never redraws it under the care
   expect(saved).toHaveBeenLastCalledWith('First line {device}\nsecond');
   expect(typed.isConnected).toBe(true);
   expect(screen.queryByText('Write the request')).toBeNull();
+});
+
+it('leaves the caret a place after a chip that ends the box, and keeps it out of the value', () => {
+  render(<Host start="Check {device}" chips={[device]} />);
+  const box = screen.getByRole('textbox');
+  lastText(box).data += ' now';
+  fireEvent.input(box);
+  expect(saved).toHaveBeenLastCalledWith('Check {device} now');
+});
+
+it('deletes the chip that ends the box with one press', () => {
+  render(<Host start="Check {device}" chips={[device]} />);
+  const box = screen.getByRole('textbox');
+  window.getSelection()?.collapse(lastText(box), 1);
+  fireEvent.keyDown(box, { key: 'Backspace' });
+  expect(lastText(box).data).toBe('device');
+});
+
+it('reads the break a browser keeps at the very end as no line', () => {
+  render(<Host start="" chips={[device]} />);
+  const box = screen.getByRole('textbox');
+  box.replaceChildren(document.createTextNode('First'), document.createElement('br'));
+  fireEvent.input(box);
+  expect(saved).toHaveBeenLastCalledWith('First');
 });
 
 it('draws a chip again when it is called something else, and as text once its token names none', () => {

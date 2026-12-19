@@ -54,6 +54,20 @@ export interface ChipTextareaProps {
 
 const CHIP_CLASS = 'inline-block rounded bg-ods-accent px-[var(--spacing-system-xxs)] text-ods-text-on-accent';
 
+/**
+ * An invisible character after a chip that ends the box. A chip cannot be edited, so with nothing after it the browser
+ * puts the caret inside the chip, and every key is lost. Never part of the value.
+ */
+const CARET_SPOT = '\u200b';
+
+const isChip = (node: Node | null): boolean => node instanceof HTMLElement && node.dataset.token !== undefined;
+
+/** Gives the caret somewhere to stand when a chip ends the box. */
+function keepEndEditable(box: HTMLElement) {
+  box.normalize();
+  if (isChip(box.lastChild)) box.append(CARET_SPOT);
+}
+
 /** The box's content as the value: text verbatim, each chip as `write` writes it. */
 export function readChipText(root: Node, write: (token: string) => string): string {
   let text = '';
@@ -61,8 +75,13 @@ export function readChipText(root: Node, write: (token: string) => string): stri
     for (const child of Array.from(node.childNodes)) {
       const token = child instanceof HTMLElement ? child.dataset.token : undefined;
       if (token) text += write(token);
-      else if (child.nodeType === Node.TEXT_NODE) text += (child.textContent ?? '').replace(/\u00a0/g, ' ');
-      else if (child.nodeName === 'BR') text += '\n';
+      else if (child.nodeType === Node.TEXT_NODE)
+        text += (child.textContent ?? '')
+          .split(CARET_SPOT)
+          .join('')
+          .replace(/\u00a0/g, ' ');
+      // The break a browser keeps at the very end holds the line open; it is no line of the text.
+      else if (child.nodeName === 'BR') text += child === root.lastChild ? '' : '\n';
       else {
         // A browser wraps a new line in a block of its own.
         if (text && child.nodeName === 'DIV') text += '\n';
@@ -111,6 +130,7 @@ export const ChipTextarea = forwardRef<ChipTextareaRef, ChipTextareaProps>((prop
     const segments = parse(value);
     if (readChipText(el, write) === value && showsSegments(el, segments)) return;
     el.replaceChildren(...segments.map(nodeOf));
+    keepEndEditable(el);
   });
 
   // Where the caret last was in this box: a button that inserts a chip takes the focus away from it.
@@ -125,7 +145,9 @@ export const ChipTextarea = forwardRef<ChipTextareaRef, ChipTextareaProps>((prop
   }, []);
 
   const changed = () => {
-    if (box.current) onChange(readChipText(box.current, write));
+    if (!box.current) return;
+    keepEndEditable(box.current);
+    onChange(readChipText(box.current, write));
   };
 
   useImperativeHandle(ref, () => ({
@@ -153,10 +175,14 @@ export const ChipTextarea = forwardRef<ChipTextareaRef, ChipTextareaProps>((prop
     event.preventDefault();
     document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
   };
-  const breakLine = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    document.execCommand('insertLineBreak');
+  const press = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      document.execCommand('insertLineBreak');
+    }
+    // The invisible character goes first, so one press deletes the chip before it.
+    const at = window.getSelection()?.anchorNode;
+    if (event.key === 'Backspace' && at instanceof Text && at.data === CARET_SPOT) at.remove();
   };
 
   return (
@@ -176,7 +202,7 @@ export const ChipTextarea = forwardRef<ChipTextareaRef, ChipTextareaProps>((prop
           suppressContentEditableWarning
           onInput={changed}
           onPaste={paste}
-          onKeyDown={breakLine}
+          onKeyDown={press}
           style={{ minHeight: textareaBoxHeight(rows) }}
           className={cn(
             TEXTAREA_BOX_CLASS,
