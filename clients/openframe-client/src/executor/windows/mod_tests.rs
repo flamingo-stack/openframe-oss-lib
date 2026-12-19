@@ -2,6 +2,32 @@ use super::*;
 
 const FINISHES: u32 = 120;
 
+fn exited(retcode: u32, timed_out: bool) -> ExecResult {
+    ExecResult {
+        stdout: String::new(),
+        stderr: String::new(),
+        retcode: retcode as i32,
+        timed_out,
+        agent_failure: None,
+    }
+}
+
+#[test]
+fn only_winget_refusing_the_admin_context_counts_as_refused() {
+    assert!(refused_from_admin_context(&exited(0x8A15_007D, false)));
+    for retcode in [0, 1, 85, 0x8A15_0068, 0x8A15_002B] {
+        assert!(
+            !refused_from_admin_context(&exited(retcode, false)),
+            "0x{retcode:08X}"
+        );
+    }
+}
+
+#[test]
+fn a_timed_out_run_is_not_a_refusal() {
+    assert!(!refused_from_admin_context(&exited(0x8A15_007D, true)));
+}
+
 #[test]
 fn resolves_powershell() {
     let i = resolve_interpreter("powershell").unwrap();

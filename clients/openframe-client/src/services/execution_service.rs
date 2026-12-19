@@ -75,13 +75,16 @@ impl ExecutionService {
                 "Executing script"
             );
 
-            let result = execute_script(ScriptParams {
+            let params = |privilege| ScriptParams {
                 code: req.code,
                 shell: req.shell.as_param(),
                 args: req.args,
                 timeout_secs,
                 privilege,
                 env_vars: &req.env_vars,
+            };
+            let (privilege, result) = run_with_fallback(req.execution_id, privilege, |privilege| {
+                execute_script(params(privilege))
             })
             .await;
 
@@ -176,6 +179,48 @@ fn resolve_privilege(req: &ExecutionRequest<'_>) -> Privilege {
 #[cfg(unix)]
 fn resolve_privilege(req: &ExecutionRequest<'_>) -> Privilege {
     base_privilege(req.privilege)
+}
+
+#[cfg(any(unix, windows))]
+async fn run_with_fallback<F, Fut>(
+    execution_id: &str,
+    privilege: Privilege,
+    run: F,
+) -> (Privilege, crate::executor::ExecResult)
+where
+    F: Fn(Privilege) -> Fut,
+    Fut: std::future::Future<Output = crate::executor::ExecResult>,
+{
+    let first = run(privilege).await;
+    let Some(fallback) = fallback_privilege(privilege, &first) else {
+        return (privilege, first);
+    };
+    tracing::info!(
+        execution_id,
+        retcode = first.retcode,
+        stderr = %first.stderr.trim(),
+        "winget refused the elevated run for a user-scope package, running the script again as the console user"
+    );
+    let mut result = run(fallback).await;
+    result.stderr = format!(
+        "winget refused the elevated run (exit 0x{:08X}), ran it again as the console user\n{}",
+        first.retcode as u32, result.stderr
+    );
+    (fallback, result)
+}
+
+#[cfg(windows)]
+fn fallback_privilege(
+    privilege: Privilege,
+    result: &crate::executor::ExecResult,
+) -> Option<Privilege> {
+    (privilege == Privilege::ElevatedUser && crate::executor::refused_from_admin_context(result))
+        .then_some(Privilege::User)
+}
+
+#[cfg(unix)]
+fn fallback_privilege(_: Privilege, _: &crate::executor::ExecResult) -> Option<Privilege> {
+    None
 }
 
 #[cfg(all(test, unix))]
