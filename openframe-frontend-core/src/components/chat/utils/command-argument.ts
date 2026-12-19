@@ -13,7 +13,7 @@ export const DISPLAY_ACTION_ID = 'display';
 /** The form a command's argument is written in. */
 type ArgumentForm = 'words' | 'find' | 'display';
 
-const DISPLAY = /^display\s+([\s\S]+)$/i;
+const DISPLAY = new RegExp(`^${DISPLAY_ACTION_ID}\\s+([\\s\\S]+)$`, 'i');
 const QUOTED = /^"([\s\S]*?)"?$/;
 
 const WRITE: Record<ArgumentForm, (commandId: string, value: string) => string> = {
@@ -35,10 +35,13 @@ export interface CommandArgument {
   form: ArgumentForm;
 }
 
+/** What is asked to be shown as it is stored (`display <value>`), as it was typed; null for words of any other form. */
+export const shownArgument = (typed: string): string | null => DISPLAY.exec(typed.trim())?.[1].trim() ?? null;
+
 export function readCommandArgument(command: Pick<SlashCommandSummary, 'actions'>, typed: string): CommandArgument {
   const text = typed.trim();
-  const shown = command.actions.some(action => action.id === DISPLAY_ACTION_ID) ? DISPLAY.exec(text) : null;
-  const rest = shown ? shown[1].trim() : text;
+  const shown = command.actions.some(action => action.id === DISPLAY_ACTION_ID) ? shownArgument(text) : null;
+  const rest = shown ?? text;
   const quoted = QUOTED.exec(rest);
   return {
     query: quoted ? quoted[1].trim() : rest,

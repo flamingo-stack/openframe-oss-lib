@@ -40,6 +40,7 @@ export * from './tag-select-dropdown';
 export * from './tags-input';
 export * from './tags-manager';
 export * from './textarea';
+export { ChipTextarea, type ChipTextareaProps, type ChipTextareaRef, type TextChip } from './chip-textarea';
 // Layout components
 export * from './alert-dialog';
 export * from './aspect-ratio';
