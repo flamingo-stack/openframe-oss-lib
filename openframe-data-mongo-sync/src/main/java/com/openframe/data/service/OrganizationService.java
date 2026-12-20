@@ -78,10 +78,10 @@ public class OrganizationService {
      * Create a new organization
      * @param organization organization to create
      * @return saved organization
+     * Every field of the given organization is saved as it is.
      */
     public Organization createOrganization(Organization organization) {
         log.info("Creating new organization with organizationId: {}", organization.getOrganizationId());
-        organization.setNotes(null);
         return organizationRepository.save(organization);
     }
 
