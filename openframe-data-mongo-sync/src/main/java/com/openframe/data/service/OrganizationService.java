@@ -81,6 +81,7 @@ public class OrganizationService {
      */
     public Organization createOrganization(Organization organization) {
         log.info("Creating new organization with organizationId: {}", organization.getOrganizationId());
+        organization.setNotes(null);
         return organizationRepository.save(organization);
     }
 
