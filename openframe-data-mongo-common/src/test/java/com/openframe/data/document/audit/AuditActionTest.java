@@ -69,9 +69,12 @@ class AuditActionTest {
             "ai.memory_rule.delete, Mingo memory rule deleted"
     })
     void catalog_memoryRuleChange_usesReadableLabelsAndRuleTarget(String name, String expectedLabel) {
+        // setup
+        String targetName = "MEMORY_RULE";
+
         // execution
         String actionLabel = AuditAction.labelOf(name);
-        String targetLabel = AuditTargetType.labelOf("MEMORY_RULE");
+        String targetLabel = AuditTargetType.labelOf(targetName);
 
         // verifications
         assertThat(actionLabel).isEqualTo(expectedLabel);
@@ -79,7 +82,7 @@ class AuditActionTest {
         assertThat(AuditAction.values()).filteredOn(action -> action.getName().equals(name))
                 .singleElement().satisfies(action -> {
                     assertThat(action.getKind()).isEqualTo(AuditKind.CHANGE);
-                    assertThat(action.getTargetType().name()).isEqualTo("MEMORY_RULE");
+                    assertThat(action.getTargetType().name()).isEqualTo(targetName);
                 });
     }
 }
