@@ -27,6 +27,7 @@ public enum AuditVia {
     LEGACY_REPAIR("legacy-repair"),
     LINK("link"),
     RATING("rating"),
+    RECHECK("recheck"),
     REGISTER("register"),
     REINSTALL("reinstall"),
     SIGNUP("signup"),
