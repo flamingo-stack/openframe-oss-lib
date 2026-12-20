@@ -46,8 +46,13 @@ public class GatewayAccessConfiguration {
         return new AccessCacheInvalidation(resolver, AccessChangePublisher.LOCAL_ONLY);
     }
 
-    /** Evictions from the services that change access, over Redis; the property the gateway's Redis config reads. */
+    /**
+     * Evictions from the services that change access, over Redis; the property the gateway's Redis config reads.
+     * Carries the mode condition itself: the gateway applications find this class by component scan, which registers
+     * a static nested configuration on its own, outside the outer class's condition.
+     */
     @Configuration(proxyBeanMethods = false)
+    @Conditional(AccessModeOnCondition.class)
     @ConditionalOnClass(name = GatewayAccessConfiguration.REDIS_LISTENER_CONTAINER)
     @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
     static class RedisEvictions {
