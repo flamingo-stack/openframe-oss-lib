@@ -59,7 +59,7 @@ export interface SecurityStoryImpact {
   law: SecurityStoryFigure | null;
   /** One more figure shown under the tiles. */
   note: SecurityStoryFigure | null;
-  /** The average incident by revenue, the picker's options. Every story carries the same bands. */
+  /** The cost of this kind of incident by company revenue, the picker's options; empty when no study states it by revenue. */
   revenueBands: SecurityStoryRevenueBand[];
 }
 
@@ -244,7 +244,7 @@ export interface SecurityStoryListResponse {
  * from a client module, a server component receives a client reference instead of the number.
  */
 export const SECURITY_STORIES_PAGE_SIZE = 8;
-/** One exploited-flaws list's entry for a CVE (CISA's or VulnCheck's list of flaws criminals are using). */
+/** One exploited-flaws list's entry for a CVE (CISA's or VulnCheck's list of flaws known to be used in attacks). */
 export interface SecurityStoryCveListing {
   /** Who keeps the list ("CISA", "VulnCheck"). */
   list: string;
@@ -254,7 +254,7 @@ export interface SecurityStoryCveListing {
   product: string | null;
   /** The list's one technical sentence about it. */
   summary: string | null;
-  /** When the list added it: the day criminals were known to use it. */
+  /** When the list added it: the day it was known to be used in attacks. */
   addedAt: string | null;
   /** The entry on the list's own site. */
   url: string | null;
