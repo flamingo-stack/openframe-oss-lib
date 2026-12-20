@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.server.resource.authentication.Reacti
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -105,6 +106,50 @@ class AccessAwareJwtConverterTest {
             assertThat(token).isNotInstanceOf(AccessJwtAuthentication.class);
             assertThat(names(token)).isEqualTo(today).contains("ROLE_ADMIN");
         }
+    }
+
+    @Test
+    void shadow_aResolutionThatHangs_answersWithTodaysTokenAfterTheTimeout() {
+        Jwt jwt = Tokens.person(TENANT, "ADMIN");
+        Set<String> today = names(legacy.convert(jwt).block());
+        when(tokenAccess.resolve(any(Jwt.class))).thenReturn(Mono.never());
+        AccessAwareJwtConverter converter = new AccessAwareJwtConverter(legacy, AccessMode.SHADOW, tokenAccess);
+
+        StepVerifier.withVirtualTime(() -> converter.convert(jwt))
+                .expectSubscription()
+                .expectNoEvent(AccessAwareJwtConverter.SHADOW_TIMEOUT.minusMillis(1))
+                .thenAwait(Duration.ofMillis(1))
+                .assertNext(token -> assertThat(names(token)).isEqualTo(today))
+                .expectComplete()
+                .verify(Duration.ofSeconds(5));
+    }
+
+    @Test
+    void shadow_aSlowResolutionWithinTheTimeout_stillComparesAndAnswersWithTodaysToken() {
+        Jwt jwt = Tokens.person(TENANT, "ADMIN");
+        Set<String> today = names(legacy.convert(jwt).block());
+        when(tokenAccess.resolve(any(Jwt.class)))
+                .thenReturn(Mono.just((Access) Access.staff(BuiltInRole.ADMIN)).delayElement(Duration.ofMillis(100)));
+        AccessAwareJwtConverter converter = new AccessAwareJwtConverter(legacy, AccessMode.SHADOW, tokenAccess);
+
+        StepVerifier.withVirtualTime(() -> converter.convert(jwt))
+                .expectSubscription()
+                .thenAwait(Duration.ofMillis(100))
+                .assertNext(token -> assertThat(names(token)).isEqualTo(today))
+                .verifyComplete();
+    }
+
+    @Test
+    void enforce_hasNoShadowTimeout_aSlowResolutionStillDecides() {
+        when(tokenAccess.resolve(any(Jwt.class)))
+                .thenReturn(Mono.just((Access) Access.staff(BuiltInRole.TECHNICIAN)).delayElement(Duration.ofSeconds(2)));
+        AccessAwareJwtConverter converter = new AccessAwareJwtConverter(legacy, AccessMode.ENFORCE, tokenAccess);
+
+        StepVerifier.withVirtualTime(() -> converter.convert(Tokens.person(TENANT, "ADMIN")))
+                .expectSubscription()
+                .thenAwait(Duration.ofSeconds(2))
+                .assertNext(token -> assertThat(names(token)).doesNotContain("ROLE_ADMIN"))
+                .verifyComplete();
     }
 
     @Test

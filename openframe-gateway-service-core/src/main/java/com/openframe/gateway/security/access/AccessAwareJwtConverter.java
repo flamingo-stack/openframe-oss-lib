@@ -11,9 +11,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 /**
@@ -32,6 +34,13 @@ public class AccessAwareJwtConverter implements Converter<Jwt, Mono<AbstractAuth
     private static final String USER_ID_CLAIM = "userId";
     private static final String TENANT_ID_CLAIM = "tenant_id";
     private static final Set<String> LEGACY_ROLES = Set.of(LegacyRoles.ADMIN, LegacyRoles.OWNER, LegacyRoles.AGENT);
+
+    /**
+     * How long a request waits for the shadow resolution before today's token answers anyway. A cached access answers
+     * at once and a cold one is one or two indexed reads; only a slow or hanging store reaches this, and the
+     * driver's own timeouts are tens of seconds. The load itself goes on and fills the cache for the next request.
+     */
+    static final Duration SHADOW_TIMEOUT = Duration.ofMillis(500);
 
     private final Converter<Jwt, Mono<AbstractAuthenticationToken>> legacy;
     private final AccessMode mode;
@@ -57,9 +66,13 @@ public class AccessAwareJwtConverter implements Converter<Jwt, Mono<AbstractAuth
                 .map(access -> new AccessJwtAuthentication((JwtAuthenticationToken) token, access, ROLE_PREFIX)));
     }
 
-    /** Resolves and logs any difference from today; whatever happens, completes empty so today's token answers. */
+    /**
+     * Resolves and logs any difference from today; whatever happens, completes empty so today's token answers, and
+     * within {@link #SHADOW_TIMEOUT}, so shadow never slows a request down by more than that.
+     */
     private Mono<Void> shadow(Jwt jwt) {
         return resolver.resolve(jwt)
+                .timeout(SHADOW_TIMEOUT)
                 .doOnNext(access -> logIfRolesDiffer(jwt, LegacyRoles.of(access)))
                 .then()
                 .onErrorResume(failure -> ignoreShadowFailure(jwt, failure));
@@ -80,6 +93,11 @@ public class AccessAwareJwtConverter implements Converter<Jwt, Mono<AbstractAuth
     }
 
     private static void logShadowFailure(Jwt jwt, Throwable failure) {
+        if (failure instanceof TimeoutException) {
+            log.warn("Access shadow: resolution took longer than {} for user {} tenant {}; today's token answered",
+                    SHADOW_TIMEOUT, jwt.getClaimAsString(USER_ID_CLAIM), jwt.getClaimAsString(TENANT_ID_CLAIM));
+            return;
+        }
         if (failure instanceof AuthenticationException refused) {
             log.warn("Access shadow: would answer {} for user {} tenant {}: {}", refused.getClass().getSimpleName(),
                     jwt.getClaimAsString(USER_ID_CLAIM), jwt.getClaimAsString(TENANT_ID_CLAIM), refused.getMessage());
