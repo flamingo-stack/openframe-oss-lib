@@ -1,11 +1,10 @@
 'use client';
 
 import { Arrow02LeftIcon, Arrow02RightIcon, BoxArchiveIcon, InfoCircleIcon, PlusIcon } from '../../icons-v2-generated';
-import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button/button';
-import { useLoadingScope } from '../../ui/loading-scope';
 import { TicketStatusTag, resolveTicketStatus } from '../../ui/ticket-status-tag';
 import { TouchFriendlyTooltip } from '../../ui/touch-friendly-tooltip';
+import { BoardColumnCount } from './board-column-count';
 import type { BoardColumnDef } from './types';
 
 export interface BoardColumnHeaderProps {
@@ -15,22 +14,6 @@ export interface BoardColumnHeaderProps {
   onToggleCollapse?: () => void;
   onAddTicket?: () => void;
   onArchive?: () => void;
-}
-
-/**
- * A lane's ticket count. While the lane loads, no count and a count of 0 both mean "not read yet" (a host seeds the
- * total with 0), so the lane draws a bar of the count's size in its place, as its cards are drawn as skeletons.
- */
-function ColumnCount({ column, color }: { column: BoardColumnDef; color?: string }) {
-  const loading = useLoadingScope() || column.isLoading;
-  if (loading && !column.total) {
-    return <TextLineSkeleton as="span" type="h5" className="w-6 shrink-0" />;
-  }
-  return (
-    <span className="text-h5" style={color ? { color } : undefined}>
-      {column.total ?? column.tickets.length}
-    </span>
-  );
 }
 
 export function BoardColumnHeader({
@@ -68,7 +51,7 @@ export function BoardColumnHeader({
           color={useStatusVariant ? undefined : column.color}
           className="h-auto [writing-mode:vertical-rl]"
         />
-        <ColumnCount column={column} color={column.color} />
+        <BoardColumnCount column={column} color={column.color} />
       </div>
     );
   }
@@ -77,7 +60,7 @@ export function BoardColumnHeader({
     <div className="flex items-center gap-[var(--spacing-system-xsf)]">
       <div className="flex min-w-0 flex-1 items-center gap-[var(--spacing-system-xsf)]">
         <TicketStatusTag status={tagStatus} label={column.label} color={useStatusVariant ? undefined : column.color} />
-        <ColumnCount column={column} color={useStatusVariant ? undefined : column.color} />
+        <BoardColumnCount column={column} color={useStatusVariant ? undefined : column.color} />
       </div>
       <div className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)]">
         {column.tooltip && (

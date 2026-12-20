@@ -26,6 +26,18 @@ export interface CommandBoxAction {
   loading?: boolean;
 }
 
+/** The wait for a command, and what the host knows about it: the shape the loading box takes. */
+export interface CommandBoxLoading {
+  /** The command is still being read. A loading scope draws the loading box whatever this says. */
+  active: boolean;
+  /** A text as long as the command still being read (the command itself, stand-ins for its unread keys), for a box that
+   *  shows the whole command (no `maxLines`, no `visibleLines`): the bars take the lines it wraps onto at every width.
+   *  Never shown and never copied. Default: two lines. */
+  command?: string;
+  /** The title is read with the command: the loading box draws a bar in its place. */
+  title?: boolean;
+}
+
 export interface CommandBoxProps {
   /** The command text to display */
   command: string;
@@ -56,14 +68,8 @@ export interface CommandBoxProps {
   /** Accessible label for the corner copy button */
   copyAriaLabel?: string;
   /** The command is still being read: the box draws its skeleton, as tall as the command, its action labels real. A
-   *  loading scope does the same. */
-  loading?: boolean;
-  /** A text as long as the command still being read (the command itself, stand-ins for its unread keys), for a box that
-   *  shows the whole command (no `maxLines`, no `visibleLines`): the bars take the lines it wraps onto at every width.
-   *  Never shown and never copied. Default: two lines. */
-  loadingCommand?: string;
-  /** The title is read with the command: the loading form draws a bar in its place. */
-  titleLoading?: boolean;
+   *  loading scope does the same. A host that knows more about the wait says it here (`CommandBoxLoading`). */
+  loading?: boolean | CommandBoxLoading;
 }
 
 /**
@@ -137,19 +143,18 @@ export function CommandBox({
   visibleLines,
   onCopy,
   copyAriaLabel = 'Copy command',
-  loading,
-  loadingCommand,
-  titleLoading = false,
+  loading = false,
 }: CommandBoxProps) {
+  const wait: CommandBoxLoading = typeof loading === 'boolean' ? { active: loading } : loading;
   const fixedHeight = visibleLines !== undefined && visibleLines > 0;
   // While the page is read the command is not known: the box is drawn as its skeleton, as tall as the command.
-  if (useLoadingScope() || loading) {
+  if (useLoadingScope() || wait.active) {
     return (
       <CommandBoxSkeleton
         title={title}
-        titleLoading={titleLoading}
+        titleLoading={Boolean(wait.title)}
         lines={!fixedHeight && maxLines > 0 ? maxLines : undefined}
-        heldCommand={!fixedHeight && maxLines <= 0 ? loadingCommand : undefined}
+        heldCommand={!fixedHeight && maxLines <= 0 ? wait.command : undefined}
         commandClassName={commandClassName}
         visibleLines={fixedHeight ? visibleLines : undefined}
         primaryActionLabel={primaryAction?.label}
@@ -262,7 +267,7 @@ function CommandBoxSkeleton({
   title?: string;
   titleLoading: boolean;
   lines?: number;
-  /** The text whose own lines the bars take, in place of `lines` (`CommandBox` `loadingCommand`). */
+  /** The text whose own lines the bars take, in place of `lines` (`CommandBoxLoading` `command`). */
   heldCommand?: string;
   /** The held text wraps by the command's own classes. */
   commandClassName?: string;

@@ -288,15 +288,16 @@ function WebCard({ web }: { web: DownloadAppsWebOption }) {
 
 /**
  * What a deployment typically offers per system: its installers (by architecture), and one command per package manager
- * (Homebrew; WinGet and Chocolatey), whose text only holds the lines the read one takes. There is no Linux build to
- * download yet, so its card is drawn only when the answer has one.
+ * (Homebrew; WinGet and Chocolatey). A command's text only holds the lines the read one takes, so it names a made-up
+ * app, in words as long as a typical one's. There is no Linux build to download yet, so its card is drawn only when the
+ * answer has one.
  */
 const SKELETON_SYSTEMS: { os: DesktopOs; installers: (string | null)[]; commands: string[] }[] = [
-  { os: 'mac', installers: [null], commands: ['brew install --cask openframe-console'] },
+  { os: 'mac', installers: [null], commands: ['brew install --cask example-app-shell'] },
   {
     os: 'windows',
     installers: ['x64', 'arm64'],
-    commands: ['winget install --id FlamingoAI.OpenFrameConsole', 'choco install openframe-console -y'],
+    commands: ['winget install --id ExampleCo.ExampleAppConsole', 'choco install example-app-shell -y'],
   },
 ];
 
@@ -332,10 +333,8 @@ function SystemCardsSkeleton() {
               {commands.map(command => (
                 <CommandBox
                   key={command}
-                  loading
-                  titleLoading
+                  loading={{ active: true, command, title: true }}
                   command=""
-                  loadingCommand={command}
                   commandClassName={COMMAND_CLASS}
                   onCopy={NO_COMMAND_TO_COPY}
                 />
