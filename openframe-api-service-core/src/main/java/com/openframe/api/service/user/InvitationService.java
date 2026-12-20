@@ -276,7 +276,8 @@ public class InvitationService {
 
     @Audited(action = INVITATION_REVOKE, targetId = "#id")
     public void revokeInvitation(String id) {
-        Invitation invitation = invitationRepository.findById(id)
+        // By tenant, as resend: findById is not tenant-filtered.
+        Invitation invitation = invitationRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), id)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
 
         if (!InvitationStatus.PENDING.equals(invitation.getStatus())) {
