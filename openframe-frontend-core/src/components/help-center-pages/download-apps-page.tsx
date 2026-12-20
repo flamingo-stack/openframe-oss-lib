@@ -63,9 +63,10 @@ import { ExternalLinkIcon } from '../icons-v2-generated/interface/external-link-
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { LoadingRegion } from '../loading/loading-region';
-import { InteractiveSkeleton, TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
+import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button/button';
 import { LoadError } from '../ui/error-state';
+import { TextHold } from '../ui/layout-hold';
 import { useLoadingScope } from '../ui/loading-scope';
 import { MobileAppQr } from '../ui/mobile-app-qr';
 import { AppStoreBadge, GooglePlayBadge, StoreBadgeLinks } from '../ui/store-badges';
@@ -124,6 +125,8 @@ const CARD_LINE_CLASS = 'm-0 text-ods-text-secondary text-h4';
 const SCAN_TEXT_CLASS = 'flex flex-col gap-[var(--spacing-system-sf)]';
 const BUTTONS_CLASS = 'flex flex-wrap gap-[var(--spacing-system-sf)]';
 const COMMANDS_CLASS = 'flex flex-col gap-[var(--spacing-system-mf)]';
+/** An install command's text, loaded and loading: it wraps between its words. */
+const COMMAND_CLASS = 'break-words text-ods-accent';
 const SCAN_CARD_CLASS = 'content-md:flex-row content-md:items-center content-md:justify-between';
 const QR_CLASS = `${TILE_SIZE.qr} shrink-0`;
 /** `StoreBadgeLinks`' row and badge size, which the loading store card draws with the same artwork. */
@@ -131,6 +134,10 @@ const STORE_BADGES_CLASS = 'flex flex-wrap items-center gap-[var(--spacing-syste
 const STORE_BADGE_CLASS = 'h-12 w-auto';
 const MOBILE_STORE_CARD_LINE = 'Get alerts and respond to tickets on the go.';
 const MOBILE_SCAN_TITLE = 'Scan with your phone';
+/** The scan card's line, around the address the code opens. */
+const mobileScanLine = (address: string): string => `Point your camera at the code, or open ${address} on your phone.`;
+/** Stands for the install address while it is read: as long as a typical one, never shown. */
+const HELD_INSTALL_ADDRESS = 'example.com/mobile';
 
 const OS_ICONS: Partial<Record<DesktopOs, ComponentType<{ className?: string }>>> = {
   mac: AppleLogoIcon,
@@ -175,12 +182,15 @@ function rowsBySystem(downloads: readonly AppDownload[]): SystemRows[] {
   })).filter(system => system.installers.length > 0 || system.commands.length > 0);
 }
 
-function installerLabel(download: AppDownload, siblings: number): string {
-  if (download.label) return download.label;
-  const label = `Download for ${DESKTOP_OS_LABELS[download.os]}`;
-  const architecture = download.architecture ? DOWNLOAD_ARCHITECTURE_LABELS[download.architecture] : null;
+function installerLabel(
+  { label, os, architecture }: Pick<AppDownload, 'label' | 'os' | 'architecture'>,
+  siblings: number,
+): string {
+  if (label) return label;
+  const name = `Download for ${DESKTOP_OS_LABELS[os]}`;
+  const qualifier = architecture ? DOWNLOAD_ARCHITECTURE_LABELS[architecture] : null;
   // One installer for a system needs no qualifier; two are told apart by their architecture.
-  return siblings > 1 && architecture ? `${label} (${architecture})` : label;
+  return siblings > 1 && qualifier ? `${name} (${qualifier})` : name;
 }
 
 /** One system's card: its logo and name, its installers side by side, then each package manager as one row. */
@@ -243,7 +253,7 @@ function SystemCard({
                 key={row.id}
                 title={row.label ?? undefined}
                 command={row.command}
-                commandClassName="break-words text-ods-accent"
+                commandClassName={COMMAND_CLASS}
                 copyAriaLabel={`Copy the ${row.label ?? 'install'} command`}
                 onCopy={() => {
                   void copy(row.command as string);
@@ -277,17 +287,32 @@ function WebCard({ web }: { web: DownloadAppsWebOption }) {
 }
 
 /**
- * The desktop cards while the server's answer loads: one card per system the page knows (`DESKTOP_OSES`, in the
- * loaded grid's own rule), each with its real logo and name, the requirement line as a bar, the installer button's
- * own skeleton and one install command's box (a system the deployment does not offer drops out when it lands).
+ * What a deployment typically offers per system: its installers (by architecture), and one command per package manager
+ * (Homebrew; WinGet and Chocolatey), whose text only holds the lines the read one takes. There is no Linux build to
+ * download yet, so its card is drawn only when the answer has one.
  */
+const SKELETON_SYSTEMS: { os: DesktopOs; installers: (string | null)[]; commands: string[] }[] = [
+  { os: 'mac', installers: [null], commands: ['brew install --cask openframe-console'] },
+  {
+    os: 'windows',
+    installers: ['x64', 'arm64'],
+    commands: ['winget install --id FlamingoAI.OpenFrameConsole', 'choco install openframe-console -y'],
+  },
+];
+
 /** A loading command box's copy button: the button is drawn, there is nothing to copy yet. */
 const NO_COMMAND_TO_COPY = () => {};
 
+/**
+ * The desktop cards while the server's answer loads: one card per system in `SKELETON_SYSTEMS` (in the loaded grid's
+ * own rule), each with its real logo and name, the requirement line as a bar, its installer buttons (a bar as wide as
+ * the default label, so they wrap as the read ones do) and its install commands' boxes, each under its package
+ * manager's name as a bar.
+ */
 function SystemCardsSkeleton() {
   return (
-    <div className={cardsGridClass(DESKTOP_OSES.length)}>
-      {DESKTOP_OSES.map(os => {
+    <div className={cardsGridClass(SKELETON_SYSTEMS.length)}>
+      {SKELETON_SYSTEMS.map(({ os, installers, commands }) => {
         const Icon = OS_ICONS[os];
         return (
           <div key={os} className={CARD_CLASS}>
@@ -296,11 +321,25 @@ function SystemCardsSkeleton() {
               <h3 className={CARD_TITLE_CLASS}>{DESKTOP_OS_LABELS[os]}</h3>
               <TextLineSkeleton type="h6" className="ml-auto w-32" />
             </div>
-            <div className={BUTTONS_CLASS}>
-              <InteractiveSkeleton.Button size="default" className="w-56" />
+            <div className={BUTTONS_CLASS} inert aria-hidden>
+              {installers.map(architecture => (
+                <Button key={architecture ?? os} variant="outline" leftIcon={<Download01Icon className="h-5 w-5" />}>
+                  <TextHold>{installerLabel({ label: null, os, architecture }, installers.length)}</TextHold>
+                </Button>
+              ))}
             </div>
             <div className={COMMANDS_CLASS}>
-              <CommandBox loading command="" maxLines={1} onCopy={NO_COMMAND_TO_COPY} />
+              {commands.map(command => (
+                <CommandBox
+                  key={command}
+                  loading
+                  titleLoading
+                  command=""
+                  loadingCommand={command}
+                  commandClassName={COMMAND_CLASS}
+                  onCopy={NO_COMMAND_TO_COPY}
+                />
+              ))}
             </div>
           </div>
         );
@@ -329,7 +368,9 @@ function MobileCardsSkeleton() {
       <div className={cn(CARD_CLASS, SCAN_CARD_CLASS)}>
         <div className={SCAN_TEXT_CLASS}>
           <CardHeader title={MOBILE_SCAN_TITLE} />
-          <TextLineSkeleton type="h4" lines={2} className="w-full" />
+          <p className={CARD_LINE_CLASS}>
+            <TextHold>{mobileScanLine(HELD_INSTALL_ADDRESS)}</TextHold>
+          </p>
         </div>
         <UnifiedSkeleton className={QR_CLASS} />
       </div>
@@ -429,9 +470,7 @@ export function DownloadAppsPage({
                 <div className={cn(CARD_CLASS, SCAN_CARD_CLASS)}>
                   <div className={SCAN_TEXT_CLASS}>
                     <CardHeader title={MOBILE_SCAN_TITLE} />
-                    <p className={CARD_LINE_CLASS}>
-                      Point your camera at the code, or open {formatUrlForDisplay(mobile.install.url)} on your phone.
-                    </p>
+                    <p className={CARD_LINE_CLASS}>{mobileScanLine(formatUrlForDisplay(mobile.install.url))}</p>
                   </div>
                   <MobileAppQr install={mobile.install} className={QR_CLASS} />
                 </div>
