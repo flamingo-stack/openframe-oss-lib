@@ -389,6 +389,28 @@ describe('createMingoDecoder: the table', () => {
       expect(iconOf([{ src: '' }])).toBeUndefined();
     });
 
+    it('keeps the playbook each chip starts, so a pick opens the same run as its chip over the composer', () => {
+      const prompts = [
+        { label: 'Slow laptop', prompt: 'My laptop is slow.', ref: '/slow-laptop' },
+        { label: 'Reboot' },
+      ];
+      const result = JSON.stringify({ text: 'Pick.', groups: [{ label: 'Fix', prompts }] });
+      expect(partsOf(decodeAll(answer(result)))[2]).toEqual({
+        type: 'data-suggestions',
+        data: {
+          groups: [
+            {
+              label: 'Fix',
+              prompts: [
+                { label: 'Slow laptop', prompt: 'My laptop is slow.', playbook: '/slow-laptop' },
+                { label: 'Reboot' },
+              ],
+            },
+          ],
+        },
+      });
+    });
+
     it('keeps an answer it has no part for visible', () => {
       expect(partsOf(decodeAll(answer('Plain words'))).slice(1)).toMatchObject([{ type: 'text', text: 'Plain words' }]);
       expect(partsOf(decodeAll(answer('{"items":[1]}'))).slice(1)).toMatchObject([

@@ -140,14 +140,15 @@ function chipIconOf(icons: unknown): QuickActionIconSpec | undefined {
   };
 }
 
-function withChipIcons(groups: unknown): unknown {
+/** The hub's `list_quick_actions` chips as the chat's own: `icons` is the chip's icon, `ref` the playbook it starts. */
+function suggestionGroupsOf(groups: unknown): unknown {
   if (!Array.isArray(groups)) return groups;
   return (groups as unknown[]).map((group): unknown =>
     isRecord(group) && Array.isArray(group.prompts)
       ? {
           ...group,
           prompts: (group.prompts as unknown[]).map((chip): unknown =>
-            isRecord(chip) ? { ...chip, icon: chipIconOf(chip.icons) } : chip,
+            isRecord(chip) ? { ...chip, icon: chipIconOf(chip.icons), playbook: chip.ref } : chip,
           ),
         }
       : group,
@@ -171,7 +172,7 @@ function toolAnswerParts(result: unknown): ChatPart[] {
   if (!answer) return nonEmpty(result) ? [{ type: 'text', text: result as string }] : [];
   const parts = parseStoredParts([
     { type: 'text', text: nonEmpty(answer.text) },
-    { type: 'data-suggestions', data: { groups: withChipIcons(answer.groups), note: answer.note } },
+    { type: 'data-suggestions', data: { groups: suggestionGroupsOf(answer.groups), note: answer.note } },
     { type: 'data-playbook-inputs', data: answer.form },
   ]);
   if (parts.length > 0) return parts;
