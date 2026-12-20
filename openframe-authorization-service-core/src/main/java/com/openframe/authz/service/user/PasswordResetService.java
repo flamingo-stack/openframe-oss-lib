@@ -1,7 +1,5 @@
 package com.openframe.authz.service.user;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.auth.MongoAuthorizationService;
 import com.openframe.authz.service.ratelimit.AuthRateLimiter;
@@ -9,6 +7,7 @@ import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.web.ClientIp;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.redis.OpenframeRedisKeyBuilder;
 import com.openframe.data.redis.OpenframeRedisProperties;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 
 import static com.openframe.authz.service.ratelimit.AuthRateLimiter.hash;
 import static com.openframe.authz.util.ResetTokenUtil.generateResetToken;
@@ -50,7 +48,6 @@ public class PasswordResetService {
     private final SSOConfigService ssoConfigService;
     private final AuthRateLimiter rateLimiter;
     private final LoginAttemptLimiter loginAttemptLimiter;
-    private final AuditedMethodRunner auditedMethodRunner;
     private final AuthAudit authAudit;
 
     @Value("${openframe.password-reset.ttlMinutes:30}")
@@ -128,7 +125,7 @@ public class PasswordResetService {
         if (email == null) {
             logConfirm("invalid_token", null, ip);
             authAudit.recordRefused(AUTH_PASSWORD_CHANGE, null, AuthAudit.RESET_LINK_INVALID);
-            throw new IllegalArgumentException("Invalid or expired reset token");
+            throw new BadRequestException("Invalid or expired reset token");
         }
 
         AuthUser user;
@@ -141,15 +138,10 @@ public class PasswordResetService {
         if (user == null) {
             logConfirm("user_not_found", null, ip);
             authAudit.recordRefused(AUTH_PASSWORD_CHANGE, email, ACCOUNT_NOT_FOUND.name());
-            throw new IllegalArgumentException("User not found for reset token");
+            throw new BadRequestException("User not found for reset token");
         }
 
-        AuditCall auditCall = AuditCall.of(AUTH_PASSWORD_CHANGE, user.getId())
-                .withRepeatedRefusalKey(ip + ":" + user.getId())
-                .withTenantIdOf(_ -> user.getTenantId())
-                .withActorOf(_ -> authAudit.actorOf(user))
-                .withDetailsFromResult(revoked -> revoked == null ? Map.of() : Map.of("revokedSessions", revoked));
-        auditedMethodRunner.run(auditCall, () -> changePassword(user, newPassword, key, email, ip));
+        authAudit.changePassword(user, () -> changePassword(user, newPassword, key, email, ip));
     }
 
     private int changePassword(AuthUser user, String newPassword, String key, String email, String ip) {

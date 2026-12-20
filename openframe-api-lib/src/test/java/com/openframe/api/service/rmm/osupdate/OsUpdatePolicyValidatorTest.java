@@ -294,6 +294,41 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
+    void validateIncidentDefaults_incidentWithoutASeverityAndATicketWithoutAnIncident_namesTheDefaultsFields() {
+        // setup
+        OsUpdateIncidentSettings ticketWithoutIncident = OsUpdateIncidentSettings.builder().createTicket(true).build();
+        OsUpdateIncidentSettings noSeverity = OsUpdateIncidentSettings.builder().createIncident(true).build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(ticketWithoutIncident))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field)
+                        .containsExactly("incidentDefaults.createTicket"));
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(noSeverity))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field)
+                        .containsExactly("incidentDefaults.severity"));
+    }
+
+    @Test
+    void validateIncidentDefaults_ticketStatusAndTechnician_checkedAgainstTheWorkspace() {
+        // setup
+        OsUpdateIncidentSettings incidentDefaults = OsUpdateIncidentSettings.builder()
+                .createIncident(true).severity(OsUpdateIncidentSeverity.HIGH).createTicket(true)
+                .ticketStatusId("status-1").ticketAssigneeId("user-1").build();
+        BadRequestException refusal = new BadRequestException("Choose an active technician from this workspace");
+        doThrow(refusal).when(windowsProfileTicketRuleValidator).validate(TENANT_ID, "status-1", "user-1");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(incidentDefaults))
+                .isSameAs(refusal);
+    }
+
+    @Test
     void validate_everythingOffInTheIncidentSettings_passes() {
         // setup
         osUpdatePolicyInput.incidentSettings(new OsUpdateIncidentSettings());
@@ -609,7 +644,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdateManageability osUpdateManageability =
                 OsUpdateManageability.builder().state(osUpdateManageabilityState).build();
         return DeviceOsState.builder()
-                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability)
+                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability).osUpdateInstall(true)
                 .build();
     }
 

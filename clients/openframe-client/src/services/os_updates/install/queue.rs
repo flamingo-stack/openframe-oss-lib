@@ -94,6 +94,9 @@ pub struct ForcedRestart {
     /// The backend's limit: not made from then on.
     #[serde(default)]
     pub valid_until: Option<DateTime<Utc>>,
+    /// `None`: written by an agent older than the field; its drop is not told.
+    #[serde(default)]
+    pub machine_id: Option<String>,
 }
 
 impl ForcedRestart {
@@ -105,10 +108,15 @@ impl ForcedRestart {
         let backend_now = backend.map_or(now, |clock| clock.now);
         let by_uptime = TimeDelta::seconds(uptime as i64 - self.ordered_at_uptime as i64);
         let by_clock = now - self.ordered_at;
-        by_uptime >= TimeDelta::zero()
+        !self.restarted_since(uptime)
             && by_uptime < FORCED_FOR
             && (by_clock - by_uptime).abs() <= CLOCKS_AGREE
             && self.valid_until.is_none_or(|until| backend_now < until)
+    }
+
+    /// Windows has run for less time than when the order came: it started again since.
+    pub fn restarted_since(&self, uptime: u64) -> bool {
+        uptime < self.ordered_at_uptime
     }
 }
 

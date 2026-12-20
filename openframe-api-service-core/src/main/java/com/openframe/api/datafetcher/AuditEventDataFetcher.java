@@ -23,8 +23,6 @@ import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.mapper.GraphQLAuditEventMapper;
 import com.openframe.api.service.AuditEventFacetService;
 import com.openframe.api.service.AuditEventQueryService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import jakarta.validation.Valid;
@@ -37,17 +35,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.Arrays;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
-
-import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_VIEW;
-import static org.springframework.util.CollectionUtils.isEmpty;
-import static org.springframework.util.StringUtils.hasText;
 
 @DgsComponent
 @Validated
@@ -62,7 +53,6 @@ public class AuditEventDataFetcher {
     private final AuditEventQueryService auditEventQueryService;
     private final AuditEventFacetService auditEventFacetService;
     private final GraphQLAuditEventMapper mapper;
-    private final AuditedMethodRunner auditedMethodRunner;
 
     @DgsQuery
     public GenericConnection<GenericEdge<AuditEventSummary>> auditEvents(
@@ -74,10 +64,7 @@ public class AuditEventDataFetcher {
         AuditEventFilterCriteria criteria = filterCriteria(filter, search);
         ConnectionArgs connectionArgs = ConnectionArgs.builder().first(first).after(after).build();
         CursorPaginationCriteria pagination = CursorPaginationCriteria.fromConnectionArgs(connectionArgs);
-        GenericQueryResult<AuditEventSummary> result = pagination.hasCursor() || isPartOfAnotherPage(criteria)
-                ? auditEventQueryService.findEvents(criteria, direction, pagination)
-                : auditedMethodRunner.run(logView(criteria),
-                        () -> auditEventQueryService.findEvents(criteria, direction, pagination));
+        GenericQueryResult<AuditEventSummary> result = auditEventQueryService.findEvents(criteria, direction, pagination);
         return mapper.toConnection(result);
     }
 
@@ -136,37 +123,5 @@ public class AuditEventDataFetcher {
 
     private AuditEventFilterCriteria filterCriteria(AuditEventFilterInput filter, String search) {
         return mapper.toFilterCriteria(Objects.requireNonNullElseGet(filter, AuditEventFilterInput::new), search);
-    }
-
-    private static boolean isPartOfAnotherPage(AuditEventFilterCriteria criteria) {
-        return isOneId(criteria.getDeviceIds()) || isOneId(criteria.getTargetIds())
-                || hasText(criteria.getCorrelationId()) || hasText(criteria.getParentEventId())
-                || hasText(criteria.getRootEventId());
-    }
-
-    private static AuditCall logView(AuditEventFilterCriteria criteria) {
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("occurredFrom", criteria.getOccurredFrom());
-        details.put("occurredTo", criteria.getOccurredTo());
-        details.put("actorTypes", criteria.getActorTypes());
-        details.put("actorIds", criteria.getActorIds());
-        details.put("actions", criteria.getActions());
-        details.put("outcomes", criteria.getOutcomes());
-        details.put("targetTypes", criteria.getTargetTypes());
-        details.put("targetIds", criteria.getTargetIds());
-        details.put("organizationIds", criteria.getOrganizationIds());
-        details.put("withoutOrganization", criteria.isWithoutOrganization() ? true : null);
-        details.put("deviceIds", criteria.getDeviceIds());
-        details.put("topLevelOnly", criteria.isTopLevelOnly() ? true : null);
-        details.put("search", hasText(criteria.getSearch()) ? criteria.getSearch() : null);
-        String organizationId = isOneId(criteria.getOrganizationIds()) && !criteria.isWithoutOrganization()
-                ? criteria.getOrganizationIds().getFirst() : null;
-        return AuditCall.of(AUDIT_LOG_VIEW, null, details)
-                .withOrganizationIdOf(_ -> organizationId)
-                .withOncePerHourWithoutTarget(true);
-    }
-
-    private static boolean isOneId(List<String> ids) {
-        return !isEmpty(ids) && ids.size() == 1;
     }
 }

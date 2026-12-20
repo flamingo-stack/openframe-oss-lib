@@ -1,0 +1,245 @@
+package com.openframe.api.service;
+
+import com.openframe.api.dto.AgentRegistrationSecretResponse;
+import com.openframe.api.dto.NotificationSettingsView;
+import com.openframe.api.dto.NotificationTypeSettingInput;
+import com.openframe.api.dto.audit.LogDetails;
+import com.openframe.api.dto.invitation.InvitationResponse;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditContext;
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.audit.targets.ToolCredentialParts;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditChange;
+import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.notification.NotificationSettingGroup;
+import com.openframe.data.document.oauth.OAuthClient;
+import com.openframe.data.document.tool.IntegratedTool;
+import com.openframe.data.document.tool.ToolCredentials;
+import com.openframe.data.model.audit.AuditActor;
+import com.openframe.data.model.audit.AuditEntry;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import static com.openframe.data.document.audit.AuditAction.AGENT_REGISTRATION_SECRET_ROTATE;
+import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL_REQUEST;
+import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
+import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
+import static com.openframe.data.document.audit.AuditAction.NOTIFICATION_SETTINGS_UPDATE;
+import static com.openframe.data.document.audit.AuditAction.PLATFORM_OAUTH_CLIENT_REGISTER;
+import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_DELETE;
+import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_TOGGLE;
+import static com.openframe.data.document.audit.AuditAction.TOOL_CREDENTIALS_VIEW;
+import static com.openframe.data.document.audit.AuditAction.USER_OWNERSHIP_TRANSFER;
+import static com.openframe.data.document.audit.AuditAction.USER_OWN_ACCOUNT_DELETE;
+import static com.openframe.data.document.audit.AuditDetailKey.CLIENT_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.DEACTIVATED_SECRET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ENABLED;
+import static com.openframe.data.document.audit.AuditDetailKey.EVENT_TYPE;
+import static com.openframe.data.document.audit.AuditDetailKey.FIELDS;
+import static com.openframe.data.document.audit.AuditDetailKey.GRANT_TYPES;
+import static com.openframe.data.document.audit.AuditDetailKey.INGEST_DAY;
+import static com.openframe.data.document.audit.AuditDetailKey.MUTED_GROUPS;
+import static com.openframe.data.document.audit.AuditDetailKey.ROLES;
+import static com.openframe.data.document.audit.AuditDetailKey.SCOPES;
+import static com.openframe.data.document.audit.AuditDetailKey.SECRET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
+import static com.openframe.data.document.audit.AuditDetailKey.TOOL_TYPE;
+import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
+import static com.openframe.data.document.user.UserStatus.SELF_DELETED;
+
+@Component
+@RequiredArgsConstructor
+public class ApiServiceAudit {
+
+    private final AuditedMethodRunner auditedMethodRunner;
+    private final AuditRecorder auditRecorder;
+
+    public LogDetails viewLogDetails(String toolEventId, String toolType, String eventType, String ingestDay,
+                                     Supplier<LogDetails> find) {
+        Map<String, Object> details = Map.of(TOOL_TYPE.getKey(), toolType, EVENT_TYPE.getKey(), eventType,
+                INGEST_DAY.getKey(), ingestDay);
+        AuditCall auditCall = AuditCall.of(LOG_EVENT_VIEW, toolEventId, details)
+                .withOrganizationIdOf(result -> result instanceof LogDetails found ? found.getOrganizationId() : null)
+                .withDeviceIdOf(result -> result instanceof LogDetails found ? found.getDeviceId() : null);
+        return auditedMethodRunner.run(auditCall, find::get);
+    }
+
+    public void updateOAuthClientSecret(OAuthClient client, Runnable update) {
+        Map<String, Object> details = Map.of(CLIENT_ID.getKey(), client.getClientId());
+        auditedMethodRunner.run(PLATFORM_OAUTH_CLIENT_REGISTER, client.getId(), details, update);
+    }
+
+    public void createOAuthClient(OAuthClient client, Supplier<OAuthClient> save) {
+        Map<String, Object> details = Map.of(CLIENT_ID.getKey(), client.getClientId(),
+                GRANT_TYPES.getKey(), List.of(client.getGrantTypes()), SCOPES.getKey(), List.of(client.getScopes()));
+        AuditCall auditCall = AuditCall.of(PLATFORM_OAUTH_CLIENT_REGISTER, null, details)
+                .withCompare(false)
+                .withTargetIdInResult(true)
+                .withTargetIdOf(saved -> ((OAuthClient) saved).getId());
+        auditedMethodRunner.run(auditCall, save::get);
+    }
+
+    public void toggleSsoConfig(String provider, boolean passwordLogin, boolean enabled, BooleanSupplier toggle) {
+        AuditAction action = passwordLogin ? AUTH_PASSWORD_LOGIN_TOGGLE : SSO_CONFIG_TOGGLE;
+        String targetId = passwordLogin ? OPENFRAME_PROVIDER : provider;
+        auditedMethodRunner.runWhenChanged(action, action.getTargetType(), targetId, Map.of(ENABLED.getKey(), enabled),
+                toggle);
+    }
+
+    public void deleteSsoConfig(String provider, boolean passwordLogin, BooleanSupplier delete) {
+        AuditAction action = passwordLogin ? AUTH_PASSWORD_LOGIN_TOGGLE : SSO_CONFIG_DELETE;
+        Map<String, Object> details = passwordLogin ? Map.of(ENABLED.getKey(), true) : Map.of();
+        String targetId = passwordLogin ? OPENFRAME_PROVIDER : provider;
+        AuditCall auditCall = AuditCall.of(action, action.getTargetType(), targetId, details)
+                .withCompare(false)
+                .withStoreIf(Boolean.TRUE::equals)
+                .withTargetNameOf(_ -> targetId);
+        auditedMethodRunner.run(auditCall, delete::getAsBoolean);
+    }
+
+    private record NotificationState(boolean enabled, List<String> mutedGroups) {
+    }
+
+    private record SavedSettings(NotificationSettingsView before, NotificationSettingsView after) {
+    }
+
+    public NotificationSettingsView updateNotificationSettings(String userId, Boolean enabled,
+                                                               List<NotificationTypeSettingInput> typeSettings,
+                                                               Supplier<NotificationSettingsView> current,
+                                                               Supplier<NotificationSettingsView> update) {
+        AuditCall auditCall = AuditCall.of(NOTIFICATION_SETTINGS_UPDATE, userId)
+                .withCompare(false)
+                .withDetailsOf(result -> result == null ? askedDetailsOf(enabled, typeSettings) : null)
+                .withChangesOf(result -> changesOf((SavedSettings) result));
+        return auditedMethodRunner.run(auditCall, () -> saveSettings(current, update)).after();
+    }
+
+    private static Map<String, Object> askedDetailsOf(Boolean enabled,
+                                                      List<NotificationTypeSettingInput> typeSettings) {
+        Map<String, Object> asked = new HashMap<>();
+        asked.put(ENABLED.getKey(), enabled);
+        asked.put(MUTED_GROUPS.getKey(), typeSettings == null ? null : askedMutedGroupsOf(typeSettings));
+        return asked;
+    }
+
+    private static List<NotificationSettingGroup> askedMutedGroupsOf(List<NotificationTypeSettingInput> typeSettings) {
+        return typeSettings.stream()
+                .filter(setting -> !setting.isEnabled())
+                .map(NotificationTypeSettingInput::getGroup)
+                .toList();
+    }
+
+    private static Map<String, AuditChange> changesOf(SavedSettings saved) {
+        NotificationState before = stateOf(saved.before());
+        NotificationState after = stateOf(saved.after());
+        Map<String, AuditChange> changes = new LinkedHashMap<>();
+        if (before.enabled() != after.enabled()) {
+            changes.put(ENABLED.getKey(), new AuditChange(before.enabled(), after.enabled()));
+        }
+        if (!before.mutedGroups().equals(after.mutedGroups())) {
+            changes.put(MUTED_GROUPS.getKey(), new AuditChange(before.mutedGroups(), after.mutedGroups()));
+        }
+        return changes;
+    }
+
+    private static NotificationState stateOf(NotificationSettingsView settings) {
+        return new NotificationState(settings.isEnabled(), mutedGroupsOf(settings));
+    }
+
+    private static List<String> mutedGroupsOf(NotificationSettingsView settings) {
+        return settings.getTypeSettings().stream()
+                .filter(setting -> !setting.isEnabled())
+                .map(setting -> setting.getGroup().name())
+                .toList();
+    }
+
+    private SavedSettings saveSettings(Supplier<NotificationSettingsView> current,
+                                       Supplier<NotificationSettingsView> update) {
+        NotificationSettingsView before = auditedMethodRunner.isEnabled() ? current.get() : null;
+        return new SavedSettings(before, update.get());
+    }
+
+    public ToolCredentials viewToolCredentials(IntegratedTool tool, Predicate<String> asked) {
+        ToolCredentials credentials = tool.getCredentials();
+        List<String> sentParts = ToolCredentialParts.sent(credentials, asked);
+        AuditCall auditCall = AuditCall.of(TOOL_CREDENTIALS_VIEW, tool.getId(), Map.of(FIELDS.getKey(), sentParts))
+                .withStoreIf(_ -> !sentParts.isEmpty());
+        return auditedMethodRunner.run(auditCall, () -> credentials);
+    }
+
+    public static final class SecretRotation {
+
+        private final Map<String, Object> details = new HashMap<>();
+
+        public void deactivated(String secretId) {
+            details.put(DEACTIVATED_SECRET_IDS.getKey(), List.of(secretId));
+        }
+
+        public void saved(String secretId) {
+            details.put(SECRET_IDS.getKey(), List.of(secretId));
+        }
+    }
+
+    public AgentRegistrationSecretResponse rotateRegistrationSecret(
+            Function<SecretRotation, AgentRegistrationSecretResponse> rotate) {
+        SecretRotation rotation = new SecretRotation();
+        AuditCall auditCall = AuditCall.of(AGENT_REGISTRATION_SECRET_ROTATE, null, rotation.details).withCompare(false);
+        return auditedMethodRunner.run(auditCall, () -> rotate.apply(rotation));
+    }
+
+    public void requestUninstall(String machineId, Runnable uninstall) {
+        AuditCall auditCall = AuditCall.of(DEVICE_UNINSTALL_REQUEST, machineId).withStoreIfUnchanged(_ -> true);
+        auditedMethodRunner.runWithoutResult(auditCall, uninstall);
+    }
+
+    public InvitationResponse inviteUser(String email, Supplier<InvitationResponse> create) {
+        AuditCall auditCall = AuditCall.of(INVITATION_CREATE, null)
+                .withCompare(false)
+                .withTargetIdInResult(true)
+                .withTargetIdOf(result -> ((InvitationResponse) result).getId())
+                .withTargetNameOf(_ -> email.toLowerCase(Locale.ROOT));
+        return auditedMethodRunner.run(auditCall, create::get);
+    }
+
+    public void recordInvitationRefused(String email, String reason) {
+        auditRecorder.record(AuditEntry.builder()
+                .action(INVITATION_CREATE)
+                .outcome(AuditOutcome.REFUSED)
+                .reason(reason)
+                .targetName(email.toLowerCase(Locale.ROOT))
+                .build());
+    }
+
+    public void deleteOwnAccount(String userId, BooleanSupplier delete) {
+        AuditCall auditCall = AuditCall.of(USER_OWN_ACCOUNT_DELETE, userId)
+                .withCompare(false)
+                .withStoreIf(Boolean.TRUE::equals)
+                .withDetailsOf(deleted -> Boolean.TRUE.equals(deleted)
+                        ? Map.of(STATUS.getKey(), SELF_DELETED.name()) : Map.of());
+        AuditActor actorWithoutNameAndEmail = auditRecorder.context().actor().withName(null).withEmail(null);
+        AuditContext context = auditRecorder.context(actorWithoutNameAndEmail);
+        auditRecorder.runInContext(context, () -> auditedMethodRunner.run(auditCall, delete::getAsBoolean));
+    }
+
+    public void recordOwnerDemoted(String requesterId, List<String> rolesBefore, List<String> rolesAfter) {
+        auditRecorder.record(AuditEntry.builder()
+                .action(USER_OWNERSHIP_TRANSFER)
+                .outcome(AuditOutcome.SUCCESS)
+                .targetId(requesterId)
+                .changes(Map.of(ROLES.getKey(), new AuditChange(rolesBefore, rolesAfter)))
+                .build());
+    }
+}

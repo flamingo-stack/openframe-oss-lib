@@ -144,6 +144,26 @@ class OsUpdateRestartStatusListenerTest {
         verify(message).ack();
     }
 
+    @Test
+    void handleMessage_restartDroppedByTheAgent_applied_thenAcked() {
+        // setup
+        stubMessage(SUBJECT, """
+                {"eventId":"request-1-dropped","requestId":"request-1","machineId":"machine-1",\
+                "at":"2026-12-18T10:00:00Z","state":"DROPPED"}""");
+        stubStoredByNats();
+
+        // execution
+        listener.handleMessage(message);
+
+        // verifications
+        verify(osUpdateRestartPromptService).applyRestartStatus(
+                eq(MACHINE_ID), osUpdateRestartStatusMessageCaptor.capture(), eq(STORED_BY_NATS));
+        assertThat(osUpdateRestartStatusMessageCaptor.getValue())
+                .extracting(OsUpdateRestartStatusMessage::getRequestId, OsUpdateRestartStatusMessage::getState)
+                .containsExactly(REQUEST_ID, OsUpdateRestartStatusMessage.State.DROPPED);
+        verify(message).ack();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"not json", "", "[]", "{\"requestId\":\"request-1\",\"state\":"})
     void handleMessage_payloadThatIsNotAReadableStatus_droppedAckedWithoutApplying(String payload) {

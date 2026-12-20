@@ -47,6 +47,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     private static final String POLICIES = "os_update_policies";
     private static final String MACHINES = "machines";
     private static final String OS_STATES = "device_os_states";
+    private static final String SETTINGS = "os_update_settings";
     private static final String OWN_MACHINES = "os-policy-it-";
     private static final String FIRST_MACHINE_ID = OWN_MACHINES + "windows-1";
     private static final String SECOND_MACHINE_ID = OWN_MACHINES + "windows-2";
@@ -98,6 +99,23 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
               }
             }
             """;
+    private static final String SAVE_SETTINGS = """
+            mutation($input: OsUpdateSettingsInput!) {
+              updateOsUpdateSettings(input: $input) {
+                addNewDevicesAutomatically incidentDefaults { createIncident severity createTicket }
+              }
+            }
+            """;
+    private static final String TURN_ON_FOR_ALL = """
+            mutation {
+              turnOnOsUpdatePolicies { %s }
+            }
+            """.formatted(POLICY_FIELDS);
+    private static final String TURN_ON_PREVIEW = """
+            query {
+              osUpdatePolicyTurnOnPreview { notManageableDevices { machineId reasons } }
+            }
+            """;
     private static final String LIST = """
             query {
               osUpdatePolicies { %s }
@@ -121,6 +139,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     void storeTheMachinesAndRemoveThePolicies() {
         mapAllAssignableDevicesAsTheRealMapperDoes();
         mongoTemplate.getCollection(POLICIES).deleteMany(new Document());
+        mongoTemplate.getCollection(SETTINGS).deleteMany(new Document());
         mongoTemplate.getCollection(MACHINES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
         mongoTemplate.getCollection(OS_STATES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
         saveMachine(FIRST_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
@@ -494,6 +513,101 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void incidentDefaultsSaved_turnOnForAllMakesTheNewPolicyWithThem() {
+        // setup
+        mongoTemplate.getCollection(OS_STATES).updateOne(Filters.eq("machineId", FIRST_MACHINE_ID),
+                new Document("$set", new Document("osProductType", "WORKSTATION")));
+        Map<String, Object> incidentDefaults = Map.of("createIncident", true, "severity", "HIGH");
+        Map<String, Object> settingsInput =
+                Map.of("addNewDevicesAutomatically", true, "incidentDefaults", incidentDefaults);
+        ExecutionResult saved = queryExecutor.execute(SAVE_SETTINGS, Map.of("input", settingsInput));
+        Map<String, Object> expectedIncidentSettings =
+                Map.of("createIncident", true, "severity", "HIGH", "createTicket", false);
+
+        // execution
+        ExecutionResult turnedOn = queryExecutor.execute(TURN_ON_FOR_ALL);
+
+        // verifications
+        assertThat(saved.getErrors()).isEmpty();
+        assertThat(policy(saved, "updateOsUpdateSettings"))
+                .containsEntry("incidentDefaults", expectedIncidentSettings);
+        assertThat(turnedOn.getErrors()).isEmpty();
+        assertThat(turnedOn.<Map<String, List<Map<String, Object>>>>getData().get("turnOnOsUpdatePolicies"))
+                .singleElement()
+                .satisfies(policy -> assertThat(policy)
+                        .containsEntry("name", "Workstations")
+                        .containsEntry("machineIds", List.of(FIRST_MACHINE_ID))
+                        .containsEntry("incidentSettings", expectedIncidentSettings));
+    }
+
+    @Test
+    void turnOnForAll_deviceWhoseAgentCannotInstallOsUpdates_leftOutWithItsReasonAndNotPlaced() {
+        // setup
+        mongoTemplate.getCollection(OS_STATES).updateMany(
+                Filters.in("machineId", FIRST_MACHINE_ID, SECOND_MACHINE_ID),
+                new Document("$set", new Document("osProductType", "WORKSTATION")));
+        agentCannotInstallOsUpdates(SECOND_MACHINE_ID);
+
+        // execution
+        ExecutionResult preview = queryExecutor.execute(TURN_ON_PREVIEW);
+        ExecutionResult turnedOn = queryExecutor.execute(TURN_ON_FOR_ALL);
+
+        // verifications
+        assertThat(preview.getErrors()).isEmpty();
+        assertThat(policy(preview, "osUpdatePolicyTurnOnPreview"))
+                .extractingByKey("notManageableDevices", InstanceOfAssertFactories.list(Map.class))
+                .contains(Map.of("machineId", SECOND_MACHINE_ID, "reasons", List.of("AGENT_CANNOT_INSTALL")));
+        assertThat(turnedOn.getErrors()).isEmpty();
+        assertThat(turnedOn.<Map<String, List<Map<String, Object>>>>getData().get("turnOnOsUpdatePolicies"))
+                .singleElement()
+                .satisfies(policy -> assertThat(policy).containsEntry("machineIds", List.of(FIRST_MACHINE_ID)));
+    }
+
+    @Test
+    void policyNamingADeviceWhoseAgentCannotInstallOsUpdates_refusedNamingIt() {
+        // setup
+        agentCannotInstallOsUpdates(SECOND_MACHINE_ID);
+
+        // execution
+        ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input("Servers", SECOND_MACHINE_ID)));
+
+        // verifications
+        assertError(created, "VALIDATION_ERROR", "machineIds names devices a policy cannot take: " + SECOND_MACHINE_ID);
+        assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
+    }
+
+    @Test
+    void incidentDefaultsSavedWithoutTheSwitch_switchTurnedOffMeanwhileKept() {
+        // setup
+        queryExecutor.execute(SAVE_SETTINGS, Map.of("input", Map.of("addNewDevicesAutomatically", false)));
+        Map<String, Object> settingsInput = Map.of("incidentDefaults", Map.of("createIncident", true, "severity", "HIGH"));
+
+        // execution
+        ExecutionResult saved = queryExecutor.execute(SAVE_SETTINGS, Map.of("input", settingsInput));
+
+        // verifications
+        assertThat(saved.getErrors()).isEmpty();
+        assertThat(policy(saved, "updateOsUpdateSettings"))
+                .containsEntry("addNewDevicesAutomatically", false)
+                .containsEntry("incidentDefaults", Map.of("createIncident", true, "severity", "HIGH", "createTicket", false));
+    }
+
+    @Test
+    void incidentDefaultsWithATicketWithoutAnIncident_refusedNamingTheField() {
+        // setup
+        Map<String, Object> settingsInput = Map.of("addNewDevicesAutomatically", true,
+                "incidentDefaults", Map.of("createTicket", true));
+
+        // execution
+        ExecutionResult refused = queryExecutor.execute(SAVE_SETTINGS, Map.of("input", settingsInput));
+
+        // verifications
+        assertThat(refused.getErrors()).singleElement()
+                .satisfies(error -> assertThat(error.getMessage()).contains("incidentDefaults.createTicket"));
+        assertThat(mongoTemplate.getCollection(SETTINGS).countDocuments()).isZero();
+    }
+
+    @Test
     void policyWhoseLastDeviceWasRemoved_turnedOffWithNoDevice() {
         // setup
         Map<String, Object> serversPolicy = create(input("Servers", FIRST_MACHINE_ID));
@@ -592,6 +706,21 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         // verifications
         assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId)
                 .containsExactlyInAnyOrder(FIRST_MACHINE_ID, SECOND_MACHINE_ID, THIRD_MACHINE_ID);
+    }
+
+    @Test
+    void assignableDevices_deviceWhoseAgentCannotInstallOsUpdates_notAmongThem() {
+        // setup
+        agentCannotInstallOsUpdates(SECOND_MACHINE_ID);
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
+
+        // execution
+        CountedGenericQueryResult<Machine> assignableDevices =
+                osUpdatePolicyService.queryAssignableDevices(null, cursorPaginationCriteria, OWN_MACHINES, null);
+
+        // verifications
+        assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId)
+                .containsExactlyInAnyOrder(FIRST_MACHINE_ID, THIRD_MACHINE_ID);
     }
 
     @Test
@@ -783,8 +912,15 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
                 .append("tenantId", tenantId)
                 .append("version", 0L)
                 .append("platform", platform)
-                .append("manageability", new Document("state", manageabilityState));
+                .append("manageability", new Document("state", manageabilityState))
+                .append("osUpdateInstall", true);
         mongoTemplate.getCollection(OS_STATES).insertOne(osState);
+    }
+
+    // As the report of an agent from before it could install OS updates: it sends no osUpdateInstall.
+    private void agentCannotInstallOsUpdates(String machineId) {
+        mongoTemplate.getCollection(OS_STATES).updateOne(Filters.eq("machineId", machineId),
+                new Document("$unset", new Document("osUpdateInstall", "")));
     }
 
     // The policy as it was stored before the device list moved to the top level.

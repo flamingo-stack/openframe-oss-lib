@@ -1,6 +1,7 @@
 package com.openframe.external.exception;
 
 import com.openframe.core.dto.ErrorResponse;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.BaseGlobalExceptionHandler;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.loki.client.LokiQueryException;
@@ -218,8 +219,8 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void illegalArgumentFallsThroughToTheBaseAdvice() throws Exception {
-        mockMvc.perform(get("/failing/throw/illegal-argument"))
+    void badRequestFallsThroughToTheBaseAdvice() throws Exception {
+        mockMvc.perform(get("/failing/throw/bad-request"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
                 .andExpect(jsonPath("$.message").value("bad input"));
@@ -274,7 +275,7 @@ class GlobalExceptionHandlerTest {
                 case "wrapped-database" ->
                         throw new RuntimeException("wrapper", new DataAccessResourceFailureException(SECRET_DETAIL));
                 case "not-found" -> throw new CustomerNotFoundException("cust-1");
-                case "illegal-argument" -> throw new IllegalArgumentException("bad input");
+                case "bad-request" -> throw new BadRequestException("bad input");
                 default -> throw new UnsupportedOperationException(SECRET_DETAIL);
             }
         }

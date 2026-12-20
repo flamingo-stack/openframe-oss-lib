@@ -155,7 +155,7 @@ class SsoFlowSuccessHandlerTest {
     void shouldStopPlainLoginRejectedByMicrosoftGate() throws Exception {
         MockHttpServletRequest request = callback("spring-state");
         when(authAudit.signIn("google")).thenReturn(signIn);
-        doThrow(new IllegalStateException("not verified")).when(microsoftLoginEmailGate).require(authentication);
+        doThrow(new AuthFlowException(EMAIL_NOT_VERIFIED, "not verified")).when(microsoftLoginEmailGate).require(authentication);
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
@@ -200,7 +200,7 @@ class SsoFlowSuccessHandlerTest {
         MockHttpServletRequest request = authenticatedCallback("spring-state");
         HttpSession session = request.getSession(false);
         when(authAudit.signIn("google")).thenReturn(signIn);
-        doThrow(new IllegalStateException("not verified")).when(microsoftLoginEmailGate).require(authentication);
+        doThrow(new AuthFlowException(EMAIL_NOT_VERIFIED, "not verified")).when(microsoftLoginEmailGate).require(authentication);
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
@@ -248,7 +248,7 @@ class SsoFlowSuccessHandlerTest {
     void onAuthenticationSuccess_microsoftGateRefuses_recordsTheRefusalBeforeEndingTheSession() throws Exception {
         MockHttpServletRequest request = authenticatedCallback("spring-state");
         when(authAudit.signIn("google")).thenReturn(signIn);
-        doThrow(new IllegalStateException("not verified")).when(microsoftLoginEmailGate).require(authentication);
+        doThrow(new AuthFlowException(EMAIL_NOT_VERIFIED, "not verified")).when(microsoftLoginEmailGate).require(authentication);
         List<Boolean> sessionAliveWhenRecorded = new ArrayList<>();
         doAnswer(_ -> sessionAliveWhenRecorded.add(request.getSession(false) != null))
                 .when(authErrorResponder).recordSignInFailure(any(), any(), any());

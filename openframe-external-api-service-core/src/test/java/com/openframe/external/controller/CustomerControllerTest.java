@@ -14,7 +14,9 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.OrganizationMapper;
 import com.openframe.api.service.organization.OrganizationCommandService;
 import com.openframe.api.service.organization.OrganizationQueryService;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.InvalidCursorException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.organization.Address;
 import com.openframe.data.document.organization.ContactInformation;
@@ -501,7 +503,7 @@ class CustomerControllerTest {
     @Test
     void updateUnknownCustomerIs404WithCustomerNotFoundCode() throws Exception {
         when(organizationCommandService.updateOrganization(eq("missing"), any()))
-                .thenThrow(new IllegalArgumentException("Organization not found with id: missing"));
+                .thenThrow(new NotFoundException("Organization not found with id: missing"));
 
         mockMvc.perform(json(put(BASE + "/missing"), Map.of("name", "Acme")))
                 .andExpect(status().isNotFound())
@@ -580,7 +582,7 @@ class CustomerControllerTest {
     @Test
     void statusChangeRefusedByTheDomainIs400() throws Exception {
         when(organizationService.getOrganizationByOrganizationId(CUSTOMER_ID)).thenReturn(Optional.of(organization()));
-        doThrow(new IllegalArgumentException("Only archived organizations can be set to ACTIVE"))
+        doThrow(new BadRequestException("Only archived organizations can be set to ACTIVE"))
                 .when(organizationCommandService).updateOrganizationStatus(eq(CUSTOMER_ID), any());
 
         mockMvc.perform(json(patch(BASE + "/" + CUSTOMER_ID + "/status"), Map.of("status", "ACTIVE")))

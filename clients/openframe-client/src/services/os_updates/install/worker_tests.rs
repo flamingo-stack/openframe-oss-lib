@@ -1301,6 +1301,7 @@ fn forced(ordered_at: DateTime<Utc>) -> ForcedRestart {
         ordered_at_uptime: System::uptime()
             .saturating_sub((Utc::now() - ordered_at).num_seconds() as u64),
         valid_until: None,
+        machine_id: Some("m-1".into()),
     }
 }
 
@@ -1480,14 +1481,72 @@ async fn a_user_is_asked_again_once_the_restart_they_chose_is_dropped() {
         ..owed("r-1")
     };
     device.worker.queue.set_prompt(Some(answered)).unwrap();
-    let old = forced(Utc::now() - TimeDelta::hours(3));
+    let old = ForcedRestart {
+        valid_until: Some(Utc::now() - TimeDelta::seconds(1)),
+        ..forced(Utc::now() - TimeDelta::minutes(1))
+    };
     device.worker.queue.force(old).unwrap();
+    device.published.lock().unwrap().prompts_refused = 1;
+
+    device.step().await;
+    assert!(
+        device.worker.queue.forced().is_some(),
+        "kept until the backend can learn it is given up"
+    );
+    assert!(device.asked().is_empty());
 
     device.step().await;
 
     let asked = device.asked();
-    assert_eq!(asked.len(), 1);
-    assert_ne!(asked[0].event_id, "e-1");
+    assert_eq!(asked.len(), 2);
+    assert_eq!(
+        (asked[0].state, asked[0].request_id.as_str()),
+        (OsUpdateRestartState::Dropped, "r-force"),
+        "the backend learns the restart is given up"
+    );
+    assert_eq!(
+        asked[0].event_id, "r-force-dropped",
+        "sent again as the same event"
+    );
+    assert_eq!(asked[1].state, OsUpdateRestartState::Asked);
+    assert_ne!(asked[1].event_id, "e-1");
+}
+
+#[tokio::test]
+async fn a_forced_restart_dropped_after_the_clock_was_set_is_told() {
+    let device = Device::new(offers(&[]));
+    let clock_set_ahead = ForcedRestart {
+        ordered_at_uptime: System::uptime().saturating_sub(60),
+        ..forced(Utc::now() - TimeDelta::minutes(30))
+    };
+    device.worker.queue.force(clock_set_ahead).unwrap();
+
+    device.step().await;
+
+    assert_eq!(device.worker.queue.forced(), None);
+    assert_eq!(
+        device
+            .asked()
+            .iter()
+            .map(|status| status.state)
+            .collect::<Vec<_>>(),
+        [OsUpdateRestartState::Dropped]
+    );
+}
+
+#[tokio::test]
+async fn a_forced_restart_windows_made_meanwhile_is_dropped_without_a_word() {
+    let device = Device::new(offers(&[]));
+    let before_the_start = ForcedRestart {
+        ordered_at_uptime: System::uptime() + 3_600,
+        ..forced(Utc::now() - TimeDelta::minutes(5))
+    };
+    device.worker.queue.force(before_the_start).unwrap();
+
+    device.step().await;
+
+    assert_eq!(device.worker.queue.forced(), None);
+    assert!(device.asked().is_empty());
 }
 
 #[tokio::test]

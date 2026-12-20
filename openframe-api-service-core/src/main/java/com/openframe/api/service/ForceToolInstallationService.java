@@ -4,6 +4,7 @@ import com.openframe.api.dto.force.request.ForceToolInstallationRequest;
 import com.openframe.api.dto.force.response.ForceToolAgentInstallationResponse;
 import com.openframe.api.dto.force.response.ForceToolAgentInstallationResponseItem;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.repository.device.MachineRepository;
@@ -102,13 +103,13 @@ public class ForceToolInstallationService {
 
     private void validateToolAgentId(String toolAgentId) {
         if (isBlank(toolAgentId)) {
-            throw new IllegalArgumentException("No tool agent id provided");
+            throw new BadRequestException("No tool agent id provided");
         }
     }
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 

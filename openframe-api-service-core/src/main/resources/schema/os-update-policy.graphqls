@@ -244,8 +244,9 @@ type OsUpdatePolicyTurnOnPreview {
 """A device we cannot manage the updates of."""
 type OsUpdateNotManageableDevice {
     machineId: String!
-    """As the agent names them (WSUS, GROUP_POLICY, MDM, BITLOCKER_PRE_BOOT_INPUT, ...). The list is open: show an
-    unknown reason as it is. Empty = the agent named none."""
+    """As the agent names them (WSUS, GROUP_POLICY, MDM, BITLOCKER_PRE_BOOT_INPUT, ...), and AGENT_CANNOT_INSTALL: the
+    agent of the device cannot install OS updates, it needs an update. The list is open: show an unknown reason as
+    it is. Empty = the agent named none."""
     reasons: [String!]!
     """Null = the device is no longer in the tenant."""
     machine: Machine

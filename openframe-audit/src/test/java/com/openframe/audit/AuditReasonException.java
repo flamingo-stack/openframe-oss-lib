@@ -1,6 +1,8 @@
 package com.openframe.audit;
 
-class AuditReasonException extends IllegalStateException implements HasAuditReason {
+import com.openframe.core.exception.ConflictException;
+
+class AuditReasonException extends ConflictException implements HasAuditReason {
 
     AuditReasonException(String message) {
         super(message);
