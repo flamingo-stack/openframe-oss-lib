@@ -1053,12 +1053,12 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
   }
 
   function applyParticipant(chunk: ChatParticipantChunk, seq: number | undefined, at: number | undefined): void {
-    const before = messages;
+    const rows = messages.length;
     if (chunk.data.kind === 'message-request') applyUserMessage(chunk.data, seq, at);
     else if (chunk.data.kind === 'direct-message') applyDirectMessage(chunk.data, seq);
     else applySystemMessage(chunk.data, seq);
     // A row that lands between turns ends what a standalone chunk had gathered: the next one starts below it.
-    if (messages !== before && !isInStream) wire.setMessageId(null);
+    if (messages.length !== rows && !isInStream) wire.setMessageId(null);
   }
 
   // ===========================================================================

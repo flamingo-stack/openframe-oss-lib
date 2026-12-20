@@ -60,6 +60,21 @@ describe('the playbook a quick action started with a message', () => {
     expect(sent[0]?.metadata?.playbookCommand).toBe(COMMAND);
   });
 
+  it('leaves the answer in the bubble already waiting for it', () => {
+    const reducer = createChatStreamReducer({ ownEchoIncludesAdmin: true });
+    const decoder = createMingoDecoder();
+    reducer.pushOptimisticSend(WORDS);
+    const waiting = reducer.state.writingMessageId;
+    reducer.apply(
+      decoder.decode({ type: 'MESSAGE_REQUEST', text: WORDS, ownerType: 'ADMIN', playbookCommand: COMMAND }),
+    );
+    expect(waiting).toBeTruthy();
+    expect(reducer.state.writingMessageId).toBe(waiting);
+    reducer.apply(decoder.decode({ type: 'MESSAGE_START' }));
+    reducer.apply(decoder.decode({ type: 'TEXT', text: 'Done.' }));
+    expect(reducer.state.messages.map(m => m.role)).toEqual(['user', 'assistant']);
+  });
+
   it('is written beside the time for an operator, by its name alone', () => {
     render(row({ playbookCommand: `${COMMAND} ACME-LT-042` }));
     expect(screen.getByText(/· \/slow-laptop$/)).toBeTruthy();
