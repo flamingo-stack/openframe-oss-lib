@@ -1137,6 +1137,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                           nameEveryTurn={nameEveryTurn}
                           assistantIcon={message.role !== 'user' ? assistantIcon : undefined}
                           contextItems={metadata?.contextItems}
+                          playbookCommand={metadata?.playbookCommand}
                           resolveContextIcon={resolveContextIcon}
                           renderContextItem={renderContextItem}
                           renderRecordChip={renderRecordChip}

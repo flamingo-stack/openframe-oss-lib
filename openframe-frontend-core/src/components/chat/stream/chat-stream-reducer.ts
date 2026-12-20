@@ -936,6 +936,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
           ...(typeof seq === 'number' ? { streamSeq: seq } : {}),
           author: { ...(data.displayName ? { name: data.displayName } : {}), authorType },
           ...(data.contextItems && data.contextItems.length > 0 ? { contextItems: data.contextItems } : {}),
+          ...(data.playbookCommand ? { playbookCommand: data.playbookCommand } : {}),
           ...files,
         },
         parts,

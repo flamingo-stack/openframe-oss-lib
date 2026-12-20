@@ -210,6 +210,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       onOpenAttachment,
       resolveAttachmentPreview,
       openframeTicketFiles,
+      playbookCommand,
       ...props
     },
     ref,
@@ -445,6 +446,14 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
+    // Which playbook a tap started, for whoever answers the end user: their words alone do not say it was a tap.
+    const startedPlaybook =
+      playbookCommand && approvalVariant !== 'client' && !textOfParts(parts).trimStart().startsWith(playbookCommand)
+        ? // Its name alone: what was typed after it is the words above.
+          playbookCommand.split(/\s/, 1)[0]
+        : undefined;
+    const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
+
     const hasBody = !isSystem || bodyParts.length > 0;
     const files = bodyParts.filter((part): part is ChatFilePart => part.type === 'file');
     const lastTextIndex = bodyParts.reduce(
@@ -524,9 +533,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                 {face}
                 {showName && nameLabel}
                 {showName && timestamp && (
-                  <span className="ml-auto shrink-0 whitespace-nowrap text-ods-text-secondary text-h6">
-                    {formatMessageTimestamp(timestamp)}
-                  </span>
+                  <span className="ml-auto shrink-0 whitespace-nowrap text-ods-text-secondary text-h6">{sentAt}</span>
                 )}
               </div>
             )}
@@ -708,9 +715,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
             )}
 
             {timestamp && !showName && (
-              <span className={cn('text-ods-text-secondary text-h6', isUser && 'justify-self-end')}>
-                {formatMessageTimestamp(timestamp)}
-              </span>
+              <span className={cn('text-ods-text-secondary text-h6', isUser && 'justify-self-end')}>{sentAt}</span>
             )}
 
             {/* Attached entity-context chips (user bubbles). Read-only: no
@@ -744,6 +749,7 @@ const MemoizedChatMessageEnhanced = memo(ChatMessageEnhanced, (prevProps, nextPr
     prevProps.showAvatar === nextProps.showAvatar &&
     prevProps.assistantType === nextProps.assistantType &&
     prevProps.approvalVariant === nextProps.approvalVariant &&
+    prevProps.playbookCommand === nextProps.playbookCommand &&
     prevProps.authorType === nextProps.authorType &&
     prevProps.selfAuthorType === nextProps.selfAuthorType &&
     prevProps.nameEveryTurn === nextProps.nameEveryTurn &&

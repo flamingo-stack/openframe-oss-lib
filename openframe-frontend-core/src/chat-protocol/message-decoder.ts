@@ -646,6 +646,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         const ownerType = str(raw.ownerType);
         const displayName = str(raw.displayName);
         const userId = str(raw.userId);
+        const playbookCommand = str(raw.playbookCommand);
         const said = str(raw.text) ?? '';
         out.push({
           type: 'data-chat-participant',
@@ -657,6 +658,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
             ...(displayName !== undefined ? { displayName } : {}),
             ...(userId !== undefined ? { userId } : {}),
             ...(contextItems ? { contextItems } : {}),
+            ...(playbookCommand ? { playbookCommand } : {}),
             ...(attachments ? { attachments } : {}),
           },
         });
