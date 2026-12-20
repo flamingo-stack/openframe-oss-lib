@@ -59,13 +59,6 @@ class BaseGlobalExceptionHandlerLoggingTest {
     }
 
     @Test
-    void illegalArgumentIsAWarningThatKeepsItsStackTrace() {
-        handler.handleIllegalArgument(new IllegalArgumentException("Invalid UUID string: x"));
-
-        assertOnlyEvent(Level.WARN, "Invalid request: Invalid UUID string: x", true);
-    }
-
-    @Test
     void handleBaseException_invalidCursor_badRequestWithItsOwnCodeLoggedAsAWarning() {
         // setup
         InvalidCursorException exception = new InvalidCursorException();

@@ -1,5 +1,7 @@
 package com.openframe.api.service.device;
 
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.ErrorCode;
 import lombok.Value;
 import lombok.experimental.Accessors;
 
@@ -332,7 +334,7 @@ public final class DeviceLogArgumentContract {
 
     public static Optional<Long> cursorTimestamp(String cursor) {
         if (!isValidCursor(cursor)) {
-            throw new IllegalArgumentException("Invalid cursor");
+            throw new BadRequestException(ErrorCode.INVALID_CURSOR, "Invalid cursor");
         }
         return parseCursor(cursor);
     }
@@ -345,7 +347,7 @@ public final class DeviceLogArgumentContract {
         if (!violations.isEmpty()) {
             ToolConstraintViolation violation = violations.getFirst();
             String message = violation.message();
-            throw new IllegalArgumentException(message);
+            throw new BadRequestException(message);
         }
     }
 

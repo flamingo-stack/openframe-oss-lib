@@ -6,6 +6,7 @@ import com.openframe.authz.service.ratelimit.AuthRateLimiter;
 import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.redis.OpenframeRedisKeyBuilder;
 import com.openframe.data.redis.OpenframeRedisProperties;
@@ -140,7 +141,7 @@ class PasswordResetServiceTest {
         when(values.get(anyString())).thenReturn(null);
 
         assertThatThrownBy(() -> service.resetPassword("random", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid or expired reset token");
         verify(userService, never()).updatePassword(any(), any());
     }
@@ -151,7 +152,7 @@ class PasswordResetServiceTest {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resetPassword("token-1", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         verify(userService, never()).updatePassword(any(), any());
     }
 
@@ -561,7 +562,7 @@ class PasswordResetServiceTest {
         when(values.get("of:{t1}:pwdreset:random")).thenReturn(null);
 
         assertThatThrownBy(() -> service.resetPassword("random", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid or expired reset token");
         verify(authAudit).recordRefused(AUTH_PASSWORD_CHANGE, null, "RESET_LINK_INVALID");
     }
@@ -571,7 +572,7 @@ class PasswordResetServiceTest {
         resetLinkFor(Optional.empty());
 
         assertThatThrownBy(() -> service.resetPassword("token-1", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("User not found for reset token");
         verify(authAudit).recordRefused(AUTH_PASSWORD_CHANGE, "ada@acme.com", "ACCOUNT_NOT_FOUND");
     }
