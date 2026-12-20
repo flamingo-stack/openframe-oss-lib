@@ -105,8 +105,8 @@ public class GatewaySecurityConfig {
     }
 
     /**
-     * {@code /ws/tools/**}: Admin and Owner as today; in enforce a MeshCentral session also needs Remote sessions
-     * Manage (design doc #55, section 5 "Gateway").
+     * {@code /ws/tools/**}: Admin and Owner as today; in enforce every MeshCentral socket but the control channel
+     * also needs Remote sessions Manage (design doc #55, section 5 "Gateway").
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
