@@ -146,6 +146,32 @@ class AdminEndpointsSecurityTest {
                 lockScreenMessageService);
     }
 
+    @ParameterizedTest
+    @MethodSource("oneKeyEndpoints")
+    void apiKeyOfSomeoneElse_evenForAnAdminWithApiKeysManage_accessDeniedAndServiceUntouched(
+            Consumer<ApplicationContext> endpoint) {
+        // setup
+        signIn(List.of("ADMIN"));
+        when(apiKeyRepository.findByIdAndUserId(anyString(), anyString())).thenReturn(Optional.empty());
+
+        // execution
+        Throwable thrown = catchThrowable(() -> endpoint.accept(context));
+
+        // verifications
+        assertThat(thrown).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(apiKeyService);
+    }
+
+    /** The operations on one key, which work on the caller's own keys only, Manage included. */
+    private static Stream<Named<Consumer<ApplicationContext>>> oneKeyEndpoints() {
+        UpdateApiKeyRequest updateRequest = UpdateApiKeyRequest.builder().name("CI pipeline").build();
+        return Stream.of(
+                apiKeys("GET /api-keys/{id}", c -> c.getApiKey(KEY_ID, PRINCIPAL)),
+                apiKeys("PUT /api-keys/{id}", c -> c.updateApiKey(KEY_ID, updateRequest, PRINCIPAL)),
+                apiKeys("DELETE /api-keys/{id}", c -> c.deleteApiKey(KEY_ID, PRINCIPAL)),
+                apiKeys("POST /api-keys/{id}/regenerate", c -> c.regenerateApiKey(KEY_ID, PRINCIPAL)));
+    }
+
     private static void signIn(List<String> roles) {
         Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")
