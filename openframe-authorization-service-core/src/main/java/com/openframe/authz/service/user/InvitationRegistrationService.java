@@ -4,6 +4,7 @@ import com.openframe.authz.dto.InvitationRegistrationRequest;
 import com.openframe.authz.exception.OwnerCannotSwitchTenantException;
 import com.openframe.authz.exception.UserActiveInAnotherTenantException;
 import com.openframe.authz.security.AuthAudit;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.authz.service.processor.RegistrationProcessor;
@@ -84,7 +85,7 @@ public class InvitationRegistrationService {
     private AuthInvitation load(String invitationId) {
         try {
             return invitationValidator.load(invitationId);
-        } catch (IllegalArgumentException e) {
+        } catch (NotFoundException e) {
             authAudit.recordRefused(INVITATION_ACCEPT, null, AuthAudit.INVITATION_NOT_FOUND);
             throw e;
         }

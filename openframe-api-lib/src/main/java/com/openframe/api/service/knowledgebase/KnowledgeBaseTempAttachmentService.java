@@ -1,6 +1,8 @@
 package com.openframe.api.service.knowledgebase;
 
 import com.openframe.api.service.ApiAudit;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
 import com.openframe.data.document.ticket.TempAttachment;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemAttachmentRepository;
@@ -81,7 +83,7 @@ public class KnowledgeBaseTempAttachmentService {
 
         TempAttachment temp = tempAttachmentRepository.findById(tempId)
                 .filter(t -> t.getUploadedBy().equals(uploaderId))
-                .orElseThrow(() -> new IllegalArgumentException("Attachment not found: " + tempId));
+                .orElseThrow(() -> new NotFoundException(ErrorCode.KNOWLEDGE_BASE_ATTACHMENT_NOT_FOUND, "Attachment not found: " + tempId));
 
         gcsPresignedUrlService.deleteFile(temp.getStoragePath());
         tempAttachmentRepository.delete(temp);

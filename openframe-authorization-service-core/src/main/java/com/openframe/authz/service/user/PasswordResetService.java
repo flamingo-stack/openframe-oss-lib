@@ -7,6 +7,7 @@ import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.web.ClientIp;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.redis.OpenframeRedisKeyBuilder;
 import com.openframe.data.redis.OpenframeRedisProperties;
@@ -124,7 +125,7 @@ public class PasswordResetService {
         if (email == null) {
             logConfirm("invalid_token", null, ip);
             authAudit.recordRefused(AUTH_PASSWORD_CHANGE, null, AuthAudit.RESET_LINK_INVALID);
-            throw new IllegalArgumentException("Invalid or expired reset token");
+            throw new BadRequestException("Invalid or expired reset token");
         }
 
         AuthUser user;
@@ -137,7 +138,7 @@ public class PasswordResetService {
         if (user == null) {
             logConfirm("user_not_found", null, ip);
             authAudit.recordRefused(AUTH_PASSWORD_CHANGE, email, ACCOUNT_NOT_FOUND.name());
-            throw new IllegalArgumentException("User not found for reset token");
+            throw new BadRequestException("User not found for reset token");
         }
 
         authAudit.changePassword(user, () -> changePassword(user, newPassword, key, email, ip));

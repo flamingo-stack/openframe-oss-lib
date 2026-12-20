@@ -3,6 +3,8 @@ package com.openframe.api.service.knowledgebase;
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseAttachmentUpload;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemAttachmentRepository;
@@ -63,7 +65,7 @@ public class KnowledgeBaseAttachmentService {
 
     public KnowledgeBaseItemAttachment getAttachment(String attachmentId) {
         return attachmentRepository.findById(attachmentId)
-                .orElseThrow(() -> new IllegalArgumentException("Attachment not found: " + attachmentId));
+                .orElseThrow(() -> new NotFoundException(ErrorCode.KNOWLEDGE_BASE_ATTACHMENT_NOT_FOUND, "Attachment not found: " + attachmentId));
     }
 
     public record DownloadUrl(String url, KnowledgeBaseItemAttachment attachment) {
@@ -180,7 +182,7 @@ public class KnowledgeBaseAttachmentService {
 
     private void validateArticleExists(String articleId) {
         if (!articleRepository.existsById(articleId)) {
-            throw new IllegalArgumentException("Article not found: " + articleId);
+            throw new NotFoundException(ErrorCode.KNOWLEDGE_BASE_ITEM_NOT_FOUND, "Article not found: " + articleId);
         }
     }
 

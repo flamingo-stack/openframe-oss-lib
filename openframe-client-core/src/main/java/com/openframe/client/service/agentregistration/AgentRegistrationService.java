@@ -13,6 +13,7 @@ import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
 import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.client.service.validator.ClientSecretValidator;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.ClientVersionKey;
@@ -381,7 +382,7 @@ public class AgentRegistrationService {
         try {
             return OsType.valueOf(rawOsType);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new IllegalArgumentException("Unsupported osType reported by agent: " + rawOsType);
+            throw new BadRequestException("Unsupported osType reported by agent: " + rawOsType);
         }
     }
 

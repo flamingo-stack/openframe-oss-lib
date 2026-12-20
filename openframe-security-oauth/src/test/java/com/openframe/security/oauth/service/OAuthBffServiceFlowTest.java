@@ -6,6 +6,8 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
+import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.oauth.MongoOAuth2Authorization;
 import com.openframe.data.repository.oauth.MongoOAuth2AuthorizationRepository;
 import com.openframe.security.jwt.JwtService;
@@ -202,7 +204,7 @@ class OAuthBffServiceFlowTest {
         OAuthBffService.AuthorizeData other = service.buildAuthorizeRedirect("acme", null, null, false, get("/")).block();
         ServerHttpRequest request = callbackWith(mine, service.buildStateJwt(other, 180));
 
-        StepVerifier.create(service.handleCallback("code", mine.state(), request)).expectError(IllegalStateException.class).verify();
+        StepVerifier.create(service.handleCallback("code", mine.state(), request)).expectError(AuthFlowException.class).verify();
         assertThat(sent).isEmpty();
     }
 
@@ -217,12 +219,12 @@ class OAuthBffServiceFlowTest {
                         .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build())).getTokenValue();
 
         StepVerifier.create(service.handleCallback("code", data.state(), callbackWith(data, forged)))
-                .expectError(IllegalStateException.class).verify();
+                .expectError(AuthFlowException.class).verify();
         String expired = stateEncoder.encode(org.springframework.security.oauth2.jwt.JwtEncoderParameters.from(JwtClaimsSet.builder()
                 .claim("s", data.state()).claim("cv", data.codeVerifier()).claim("tid", "acme")
                 .issuedAt(Instant.now().minusSeconds(600)).expiresAt(Instant.now().minusSeconds(300)).build())).getTokenValue();
         StepVerifier.create(service.handleCallback("code", data.state(), callbackWith(data, expired)))
-                .expectError(IllegalStateException.class).verify();
+                .expectError(AuthFlowException.class).verify();
         assertThat(sent).isEmpty();
     }
 
@@ -354,7 +356,7 @@ class OAuthBffServiceFlowTest {
         replyBody = "{\"message\":\"account_exists\"}";
 
         StepVerifier.create(service().appleNativeRegisterTenant("id", "n", "NewCo", "newco", null, null, get("/")))
-                .expectErrorSatisfies(e -> assertThat(e).isInstanceOf(IllegalArgumentException.class).hasMessage("account_exists"))
+                .expectErrorSatisfies(e -> assertThat(e).isInstanceOf(BadRequestException.class).hasMessage("account_exists"))
                 .verify();
     }
 
@@ -398,7 +400,7 @@ class OAuthBffServiceFlowTest {
         replyBody = "{\"message\":\"already_linked\"}";
 
         StepVerifier.create(service().completeSignupTicket("tk", "NewCo", "newco", null, get("/")))
-                .expectErrorSatisfies(e -> assertThat(e).isInstanceOf(IllegalArgumentException.class).hasMessage("already_linked"))
+                .expectErrorSatisfies(e -> assertThat(e).isInstanceOf(BadRequestException.class).hasMessage("already_linked"))
                 .verify();
     }
 }

@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher;
 
 import com.netflix.graphql.dgs.*;
+import com.openframe.core.exception.BadRequestException;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
@@ -143,7 +144,7 @@ public class NotificationDataFetcher {
         }
         NotificationEntityFilterInput entity = filter.getEntity();
         if (entity != null && isBlank(entity.getId())) {
-            throw new IllegalArgumentException("filter.entity.id must not be blank");
+            throw new BadRequestException("filter.entity.id must not be blank");
         }
         return new NotificationFilter(filter.getRead(), filter.getCategories(), filter.getTypes(),
                 filter.getSeverities(), search,
@@ -153,7 +154,7 @@ public class NotificationDataFetcher {
 
     private String decodeNotificationId(String input) {
         if (isBlank(input)) {
-            throw new IllegalArgumentException("notificationId must not be blank");
+            throw new BadRequestException("notificationId must not be blank");
         }
         return relayIdCodec.decode(input, NOTIFICATION);
     }
