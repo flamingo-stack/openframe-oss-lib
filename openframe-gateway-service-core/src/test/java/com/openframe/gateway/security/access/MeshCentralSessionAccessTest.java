@@ -35,8 +35,14 @@ class MeshCentralSessionAccessTest {
 
     @ParameterizedTest
     @CsvSource({DESKTOP, TERMINAL, FILES, "/ws/tools/meshcentral-server/MeshRelay.ashx/",
-            "/ws/tools/MESHCENTRAL-SERVER/meshrelay.ashx"})
-    void enforce_aSessionOfAnyKindNeedsTheSessionPermission(String path) {
+            "/ws/tools/MESHCENTRAL-SERVER/meshrelay.ashx", "/ws/tools/meshcentral-server/sshrelay.ashx",
+            "/ws/tools/meshcentral-server/sshterminalrelay.ashx", "/ws/tools/meshcentral-server/sshfilesrelay.ashx",
+            "/ws/tools/meshcentral-server/mstscrelay.ashx", "/ws/tools/meshcentral-server/devicefile.ashx",
+            "/ws/tools/meshcentral-server/ipkvm.ashx", "/ws/tools/meshcentral-server/ipkvm.ashx/control.ashx",
+            "/ws/tools/meshcentral-server/webrelay.ashx", "/ws/tools/meshcentral-server/localrelay.ashx",
+            "/ws/tools/meshcentral-server/something-new.ashx", "/ws/tools/meshcentral-server/meshrelay.ashx.js",
+            "/ws/tools/meshcentral-server/tenant-1/control.ashx"})
+    void enforce_everyMeshCentralSocketButControl_needsTheSessionPermission(String path) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
 
         assertThat(granted(gate, path, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
@@ -62,8 +68,9 @@ class MeshCentralSessionAccessTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/ws/tools/meshcentral-server/control.ashx", "/ws/tools/fleetmdm-server/x",
-            "/ws/tools/meshcentral-server/meshrelay.ashx.js", "/ws/tools/other/meshrelay.ashx"})
+    @CsvSource({"/ws/tools/meshcentral-server/control.ashx", "/ws/tools/meshcentral-server/Control.ashx/",
+            "/ws/tools/fleetmdm-server/x", "/ws/tools/other/meshrelay.ashx",
+            "/ws/tools/agent/meshcentral-server/agent.ashx"})
     void enforce_otherToolSockets_keepTodaysRule(String path) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
 
@@ -116,6 +123,7 @@ class MeshCentralSessionAccessTest {
 
     @ParameterizedTest
     @CsvSource({"/ws/tools/meshcentral-server/meshrelay.ashx,true", "/WS/TOOLS/meshcentral-server/meshrelay.ashx,true",
+            "/ws/tools/meshcentral-server/sshrelay.ashx,true", "/ws/tools/meshcentral-server/control.ashx,false",
             "/ws/tools/agent/meshcentral-server/meshrelay.ashx,false", "/ws/tools/meshrelay.ashx,false",
             "/tools/meshcentral-server/meshrelay.ashx,false", "/ws/tools//meshrelay.ashx,false"})
     void isMeshCentralSession(String path, boolean session) {

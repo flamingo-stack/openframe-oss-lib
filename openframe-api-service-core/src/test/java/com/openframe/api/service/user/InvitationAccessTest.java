@@ -151,6 +151,18 @@ class InvitationAccessTest {
         verify(invitationRepository, never()).save(any());
     }
 
+    @Test
+    void revoke_invitationOfAnotherTenant_notFound_nothingSaved() {
+        Invitation elsewhere = Invitation.builder().id("theirs").tenantId("tenant-2").email("a@acme.io")
+                .roles(List.of()).status(InvitationStatus.PENDING).build();
+        when(invitationRepository.findByTenantIdAndId(anyString(), eq("theirs"))).thenAnswer(call ->
+                "tenant-2".equals(call.getArgument(0)) ? Optional.of(elsewhere) : Optional.empty());
+
+        assertThat(catchThrowable(() -> service.revokeInvitation("theirs"))).isInstanceOf(IllegalArgumentException.class);
+        verify(invitationRepository).findByTenantIdAndId("tenant-1", "theirs");
+        verify(invitationRepository, never()).save(any());
+    }
+
     private List<Invitation> savedInvitations(int count) {
         ArgumentCaptor<Invitation> saved = ArgumentCaptor.forClass(Invitation.class);
         verify(invitationRepository, times(count)).save(saved.capture());
