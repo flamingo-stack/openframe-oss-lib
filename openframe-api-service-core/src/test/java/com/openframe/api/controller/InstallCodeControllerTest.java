@@ -1,5 +1,6 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.service.CustomerScopeGuard;
 import java.util.Set;
 import java.util.Optional;
 import java.util.List;
@@ -26,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
@@ -71,13 +71,14 @@ class InstallCodeControllerTest {
     @Mock
     private OrganizationService organizationService;
 
-    @InjectMocks
     private InstallCodeController controller;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
+        controller = new InstallCodeController(installerLinkService, installerFilesService,
+                new CustomerScopeGuard(organizationService));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new AdminPrincipalResolver())
                 .setControllerAdvice(new BaseGlobalExceptionHandler())
