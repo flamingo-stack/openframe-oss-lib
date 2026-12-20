@@ -1,5 +1,7 @@
 package com.openframe.api.architecture;
 
+import java.util.Optional;
+import com.openframe.data.document.apikey.ApiKey;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 import com.openframe.graphql.relay.NodeType;
@@ -122,7 +124,7 @@ class AccessMatrixTest {
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@userAccess.canChange(#id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
-            Map.entry("@apiKeyAccess.canUse(#keyId, authentication)", caller -> caller.has(Area.API_KEYS, Level.MANAGE)),
+            Map.entry("@apiKeyAccess.canUse(#keyId, authentication)", caller -> caller.has(Area.API_KEYS, Level.VIEW)),
             Map.entry("@timeEntryAccess.canCreate(#input.userId, authentication)", Caller::isOwnerOrAdmin),
             Map.entry("@timeEntryAccess.canChange(#input.id, #input.userId, authentication)", Caller::isOwnerOrAdmin),
             Map.entry("@timeEntryAccess.canChange(#id, authentication)", Caller::isOwnerOrAdmin),
@@ -176,9 +178,12 @@ class AccessMatrixTest {
             return new RelayIdCodec();
         }
 
+        /** Every key id asked for is the caller's own: a key operation works on one's own keys only. */
         @Bean
         ApiKeyRepository apiKeyRepository() {
-            return mock(ApiKeyRepository.class);
+            ApiKeyRepository keys = mock(ApiKeyRepository.class);
+            when(keys.findByIdAndUserId(anyString(), anyString())).thenReturn(Optional.of(new ApiKey()));
+            return keys;
         }
 
         @Bean

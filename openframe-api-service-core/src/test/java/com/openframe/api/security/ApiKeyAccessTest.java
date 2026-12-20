@@ -45,12 +45,13 @@ class ApiKeyAccessTest {
     }
 
     @Test
-    void canUse_manageAnyKey_viewOnlyOwnKey() {
+    void canUse_ownKeysOnly_manageIncluded() {
         when(repository.findByIdAndUserId("key-1", CALLER)).thenReturn(Optional.of(new ApiKey()));
         when(repository.findByIdAndUserId("key-2", CALLER)).thenReturn(Optional.empty());
 
-        assertThat(access.canUse("key-2", person(Permissions.API_KEYS_MANAGE))).isTrue();
         assertThat(access.canUse("key-1", person(Permissions.API_KEYS_VIEW))).isTrue();
+        assertThat(access.canUse("key-1", person(Permissions.API_KEYS_MANAGE))).isTrue();
+        assertThat(access.canUse("key-2", person(Permissions.API_KEYS_MANAGE))).isFalse();
         assertThat(access.canUse("key-2", person(Permissions.API_KEYS_VIEW))).isFalse();
         assertThat(access.canUse("key-1", person("STAFF"))).isFalse();
     }

@@ -1,7 +1,6 @@
 package com.openframe.api.service;
 
 import java.time.temporal.ChronoUnit;
-import com.openframe.data.exception.ApiKeyNotFoundException;
 import com.openframe.api.dto.ApiKeyCustomers;
 import com.openframe.api.dto.ApiKeyResponse;
 import com.openframe.api.dto.CreateApiKeyRequest;
@@ -210,25 +209,6 @@ class ApiKeyLifecycleTest {
                 new UpdateApiKeyRequest(null, null, true, Instant.now().plus(30, ChronoUnit.DAYS)))))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(removed.isEnabled()).isFalse();
-    }
-
-    @Test
-    void manageOverEveryKey_reachesAnotherPersonsKey_andARotationKeepsItsOwner() {
-        ApiKey theirs = ApiKey.builder().keyId("ak_2").userId("u2").name("ci").enabled(true).build();
-        when(apiKeyRepository.findByKeyId("ak_2")).thenReturn(Optional.of(theirs));
-        when(apiKeyRepository.findByIdAndUserIdOrElseThrow("ak_2", "admin"))
-                .thenThrow(new ApiKeyNotFoundException("ak_2", "admin"));
-
-        assertThat(service.getApiKeyById("ak_2", "admin", true).getName()).isEqualTo("ci");
-        assertThat(catchThrowable(() -> service.getApiKeyById("ak_2", "admin", false)))
-                .isInstanceOf(ApiKeyNotFoundException.class);
-        CreateApiKeyResponse rotated = service.regenerateApiKey("ak_2", "admin", true);
-
-        ApiKey saved = savedKey();
-        assertThat(saved.getUserId()).isEqualTo("u2");
-        assertThat(saved.getCreatedBy()).isEqualTo("admin");
-        assertThat(rotated.apiKey()).isNotNull();
-        verify(apiKeyRepository).delete(theirs);
     }
 
     @Test

@@ -1,6 +1,5 @@
 package com.openframe.api.controller;
 
-import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.dto.ApiKeyResponse;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
@@ -21,7 +20,6 @@ import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.time.Instant;
 
-import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
@@ -83,7 +81,7 @@ class ApiKeyControllerAuditTest {
     }
 
     private ApiKeyController audited() {
-        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(new ApiKeyController(apiKeyService, mock(ApiKeyAccess.class)));
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(new ApiKeyController(apiKeyService));
         proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
         return proxyFactory.getProxy();
     }

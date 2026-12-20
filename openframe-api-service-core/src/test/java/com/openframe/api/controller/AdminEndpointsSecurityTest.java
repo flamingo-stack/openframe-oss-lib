@@ -1,5 +1,7 @@
 package com.openframe.api.controller;
 
+import java.util.Optional;
+import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.access.RolesFeature;
@@ -48,6 +50,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -97,6 +100,7 @@ class AdminEndpointsSecurityTest {
         // setup
         signIn(List.of("ADMIN"));
         when(ssoConfigService.upsertConfig(eq(PROVIDER), any())).thenReturn(SAVED_CONFIG);
+        ownsEveryKeyAskedFor();
 
         // execution
         Throwable thrown = catchThrowable(() -> endpoint.accept(context));
@@ -111,12 +115,18 @@ class AdminEndpointsSecurityTest {
         // setup
         signIn(List.of("OWNER"));
         when(ssoConfigService.upsertConfig(eq(PROVIDER), any())).thenReturn(SAVED_CONFIG);
+        ownsEveryKeyAskedFor();
 
         // execution
         Throwable thrown = catchThrowable(() -> endpoint.accept(context));
 
         // verifications
         assertThat(thrown).isNull();
+    }
+
+    /** The key operations work on the caller's own keys only: every key id asked for is the caller's here. */
+    private void ownsEveryKeyAskedFor() {
+        when(apiKeyRepository.findByIdAndUserId(anyString(), anyString())).thenReturn(Optional.of(new ApiKey()));
     }
 
     @ParameterizedTest
