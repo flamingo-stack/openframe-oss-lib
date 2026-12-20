@@ -102,7 +102,7 @@ export const STORY: SecurityStory = {
     ],
     example: null,
   },
-  software: [{ vendorId: 1, name: 'SharePoint Server', url: null, alternatives: [{ name: 'Nextcloud', url: null }] }],
+  software: [{ vendorId: 1, name: 'SharePoint Server', url: null }],
   helps: [],
   evidence: [
     {

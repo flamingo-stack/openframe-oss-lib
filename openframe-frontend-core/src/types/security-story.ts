@@ -105,7 +105,6 @@ export interface SecurityStorySoftware {
   name: string;
   /** The directory page, absolute; null when the directory does not list it. */
   url: string | null;
-  alternatives: { name: string; url: string | null }[];
 }
 
 /** An open-source tool from the directory that helps fix or spot the problem. */
