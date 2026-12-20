@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import { createMingoGraphqlHistory } from '../engine/mingo-graphql-history';
+import { createChatStreamReducer } from '../stream/chat-stream-reducer';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
 
 const WORDS = 'My laptop is slow.';
@@ -43,6 +44,22 @@ describe('the playbook a quick action started with a message', () => {
     expect(messages[0]?.metadata?.playbookCommand).toBe(COMMAND);
   });
 
+  it('lands on the row the operator already sees when their own send comes back', () => {
+    const reducer = createChatStreamReducer({ ownEchoIncludesAdmin: true });
+    reducer.pushOptimisticSend(WORDS);
+    reducer.apply(
+      createMingoDecoder().decode({
+        type: 'MESSAGE_REQUEST',
+        text: WORDS,
+        ownerType: 'ADMIN',
+        playbookCommand: COMMAND,
+      }),
+    );
+    const sent = reducer.state.messages.filter(m => m.role === 'user');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.metadata?.playbookCommand).toBe(COMMAND);
+  });
+
   it('is written beside the time for an operator, by its name alone', () => {
     render(row({ playbookCommand: `${COMMAND} ACME-LT-042` }));
     expect(screen.getByText(/· \/slow-laptop$/)).toBeTruthy();
@@ -51,6 +68,7 @@ describe('the playbook a quick action started with a message', () => {
   it('is never written to the end user, nor where the message is the command itself', () => {
     render(row({ playbookCommand: COMMAND, approvalVariant: 'client' }));
     render(row({ playbookCommand: COMMAND, parts: [{ type: 'text', text: `${COMMAND} ACME-LT-042` }] }));
+    render(row({ playbookCommand: `${COMMAND} 0a3d99bf`, parts: [{ type: 'text', text: `${COMMAND} ACME-LT-042` }] }));
     expect(screen.queryByText(/· \/slow-laptop/)).toBeNull();
   });
 });

@@ -446,11 +446,12 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // Which playbook a tap started, for whoever answers the end user: their words alone do not say it was a tap.
+    // Which playbook the message started, for an operator: the words alone do not say it. Its name alone (what follows
+    // it is the record), and not where the message itself opens with it.
+    const playbookName = playbookCommand?.split(/\s/, 1)[0];
     const startedPlaybook =
-      playbookCommand && approvalVariant !== 'client' && !textOfParts(parts).trimStart().startsWith(playbookCommand)
-        ? // Its name alone: what was typed after it is the words above.
-          playbookCommand.split(/\s/, 1)[0]
+      approvalVariant !== 'client' && textOfParts(parts).trimStart().split(/\s/, 1)[0] !== playbookName
+        ? playbookName
         : undefined;
     const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
 
