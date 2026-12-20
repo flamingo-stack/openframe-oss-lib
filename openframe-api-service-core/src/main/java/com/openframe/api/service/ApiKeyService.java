@@ -1,6 +1,5 @@
 package com.openframe.api.service;
 
-import com.openframe.data.exception.ApiKeyNotFoundException;
 import com.openframe.access.AccessMapper;
 import com.openframe.api.dto.ApiKeyCustomers;
 import com.openframe.api.dto.ApiKeyResponse;
@@ -79,28 +78,16 @@ public class ApiKeyService {
      * Get API key by ID for a specific user
      */
     public ApiKeyResponse getApiKeyById(String keyId, String userId) {
-        return getApiKeyById(keyId, userId, false);
-    }
-
-    /** The key {@code keyId}: any key of the tenant with {@code everyKey} (API keys Manage), else the caller's own. */
-    public ApiKeyResponse getApiKeyById(String keyId, String userId, boolean everyKey) {
-        ApiKey apiKey = requireKey(keyId, userId, everyKey);
+        ApiKey apiKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
         return mapToResponse(apiKey);
     }
 
     /**
-     * Update API key
+     * Updates the caller's own key. A key the system disabled as EXPIRED is enabled again by an update that also sets
+     * an expiry in the future.
      */
     public ApiKeyResponse updateApiKey(String keyId, String userId, UpdateApiKeyRequest request) {
-        return updateApiKey(keyId, userId, request, false);
-    }
-
-    /**
-     * Updates the key {@code keyId}: any key of the tenant with {@code everyKey} (API keys Manage), else the caller's
-     * own. A key the system disabled as EXPIRED is enabled again by an update that also sets an expiry in the future.
-     */
-    public ApiKeyResponse updateApiKey(String keyId, String userId, UpdateApiKeyRequest request, boolean everyKey) {
-        ApiKey apiKey = requireKey(keyId, userId, everyKey);
+        ApiKey apiKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
         Instant newExpiry = request.expiresAt() == null ? null : requireExpiry(request.expiresAt(), false);
 
         if (request.name() != null) {
@@ -131,12 +118,7 @@ public class ApiKeyService {
      * Delete API key and its statistics
      */
     public void deleteApiKey(String keyId, String userId) {
-        deleteApiKey(keyId, userId, false);
-    }
-
-    /** Deletes the key {@code keyId}: any key of the tenant with {@code everyKey}, else the caller's own. */
-    public void deleteApiKey(String keyId, String userId, boolean everyKey) {
-        ApiKey apiKey = requireKey(keyId, userId, everyKey);
+        ApiKey apiKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
 
         apiKeyRepository.delete(apiKey);
         apiKeyStatsMongoRepository.deleteById(keyId);
@@ -206,17 +188,6 @@ public class ApiKeyService {
             throw new IllegalArgumentException("An API key lives at most a year");
         }
         return expiresAt;
-    }
-
-    /**
-     * The key the caller works on: with {@code everyKey} (API keys Manage, which covers every key of the tenant) any
-     * key of this tenant, else only one {@code userId} owns. Not found either way for a key outside that.
-     */
-    private ApiKey requireKey(String keyId, String userId, boolean everyKey) {
-        if (!everyKey) {
-            return apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
-        }
-        return apiKeyRepository.findByKeyId(keyId).orElseThrow(() -> new ApiKeyNotFoundException(keyId));
     }
 
     /**
@@ -316,17 +287,9 @@ public class ApiKeyService {
      * Regenerate API key (creates new key with same metadata but new secret)
      */
     public CreateApiKeyResponse regenerateApiKey(String keyId, String userId) {
-        return regenerateApiKey(keyId, userId, false);
-    }
-
-    /**
-     * Rotates the key {@code keyId}: any key of the tenant with {@code everyKey}, else the caller's own. The new key
-     * keeps the old one's owner; the caller is recorded as the one who made it.
-     */
-    public CreateApiKeyResponse regenerateApiKey(String keyId, String userId, boolean everyKey) {
         log.info("Regenerating API key {} for user: {}", keyId, userId);
 
-        ApiKey existingKey = requireKey(keyId, userId, everyKey);
+        ApiKey existingKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
         requireNotDisabledBySystem(existingKey);
 
         String name = existingKey.getName();
@@ -338,8 +301,7 @@ public class ApiKeyService {
         apiKeyRepository.delete(existingKey);
         log.debug("Deleted old API key: {}", keyId);
 
-        return buildAndSaveApiKey(existingKey.getUserId(), userId, name, description, expiresAt,
-                existingKey.getAccess());
+        return buildAndSaveApiKey(userId, name, description, expiresAt, existingKey.getAccess());
     }
 
     /**
@@ -347,12 +309,6 @@ public class ApiKeyService {
      */
     private CreateApiKeyResponse buildAndSaveApiKey(String userId, String name, String description, Instant expiresAt,
                                                     AccessAssignment access) {
-        return buildAndSaveApiKey(userId, userId, name, description, expiresAt, access);
-    }
-
-    /** Builds and saves a key owned by {@code ownerId}, made by {@code actorId}. */
-    private CreateApiKeyResponse buildAndSaveApiKey(String ownerId, String actorId, String name, String description,
-                                                    Instant expiresAt, AccessAssignment access) {
         String keyId = generateKeyId();
         String secret = generateSecret();
         String hashedSecret = passwordEncoder.encode(secret);
@@ -366,14 +322,14 @@ public class ApiKeyService {
                 .hashedKey(hashedSecret)
                 .name(name)
                 .description(description)
-                .userId(ownerId)
+                .userId(userId)
                 .enabled(true)
                 .expiresAt(expiresAt)
                 .access(access)
                 .createdAt(now)
                 .updatedAt(now)
-                .createdBy(actorId)
-                .updatedBy(actorId)
+                .createdBy(userId)
+                .updatedBy(userId)
                 .build();
 
         log.debug("Built API key with keyId: {}", apiKey.getKeyId());
