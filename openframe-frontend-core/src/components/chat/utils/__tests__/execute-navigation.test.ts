@@ -165,6 +165,49 @@ describe('executeNavigation', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  describe('a click on an anchor that opens the address in a new tab itself', () => {
+    const PULL = 'https://github.com/flamingo-stack/openframe-saas-tenant/pull/5202';
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    beforeEach(() => open.mockClear());
+
+    /** A click on the words inside an anchor, as a person makes one. */
+    function clickInside(href: string, target = '_blank') {
+      const anchor = document.createElement('a');
+      anchor.href = href;
+      anchor.target = target;
+      const words = anchor.appendChild(document.createElement('span'));
+      return { ...primaryClick(), target: words };
+    }
+
+    it('is left to the browser, which may block a tab opened from code', () => {
+      const event = clickInside(PULL);
+
+      expect(executeNavigation({ event, runtime: runtimeWith(), href: PULL })).toBe(true);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('is still the host’s when it opens its own tabs', () => {
+      const openExternal = vi.fn();
+      const event = clickInside(PULL);
+
+      executeNavigation({ event, runtime: runtimeWith({ openExternal }), href: PULL });
+
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(openExternal).toHaveBeenCalledWith(PULL);
+    });
+
+    it('is opened here when the anchor holds another address, or stays in this tab', () => {
+      const embed = runtimeWith({ mode: 'embed', defaultContentOrigin: 'https://www.flamingo.run' });
+      for (const event of [clickInside('/blog/x'), clickInside('https://www.flamingo.run/blog/x', '')]) {
+        executeNavigation({ event, runtime: embed, href: '/blog/x' });
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(open).toHaveBeenLastCalledWith('https://www.flamingo.run/blog/x', '_blank', expect.any(String));
+      }
+      expect(open).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('opens a new tab when the caller asks for one, whatever the rule', () => {
     const openExternal = vi.fn();
     const navigate = vi.fn();
