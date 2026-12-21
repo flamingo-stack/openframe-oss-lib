@@ -21,6 +21,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateProductNamesOfIdentifier;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
@@ -67,6 +68,7 @@ class OsUpdateServiceTest {
     private static final Instant SKIPPED_EARLIER = Instant.parse("2026-11-22T10:30:00Z");
     private static final List<String> ORGANIZATIONS = List.of("org-1");
     private static final OsUpdateDeviceScope ORGANIZATION_DEVICES = new OsUpdateDeviceScope(ORGANIZATIONS);
+    private static final List<String> EVERY_DEVICE_ORGANIZATIONS = OsUpdateDeviceScope.EVERY_DEVICE.getOrganizationIds();
     private static final OsUpdateFilter FILTER = OsUpdateFilter.builder().platform(OsPlatform.WINDOWS).build();
     private static final SortInput NO_SORT = null;
     private static final OsUpdateSort NEWEST_SEEN_FIRST = new OsUpdateSort("firstSeenAt", false);
@@ -299,6 +301,23 @@ class OsUpdateServiceTest {
     }
 
     @Test
+    void skipOsUpdate_skippedAlready_keepsWhenAndByWhomItWasSkippedFirst() {
+        // setup
+        windowsUpdate.setSkippedAt(SKIPPED_EARLIER);
+        windowsUpdate.setSkippedBy("user-first");
+        stubSavedOsUpdateResponse();
+
+        // execution
+        osUpdateService.skipOsUpdate(WINDOWS_ID, USER_ID);
+
+        // verifications
+        verify(osUpdateRepository).save(windowsUpdate);
+        assertThat(windowsUpdate)
+                .extracting(OsUpdate::getSkippedAt, OsUpdate::getSkippedBy)
+                .containsExactly(SKIPPED_EARLIER, "user-first");
+    }
+
+    @Test
     void skipOsUpdate_kbPublishedUnderAnotherUpdateIdToo_bothSkippedByTheUserAtTheSameMoment() {
         // setup
         windowsUpdate.setKbArticleIds(List.of("5143579"));
@@ -368,6 +387,51 @@ class OsUpdateServiceTest {
         verify(osUpdateRepository).saveAll(List.of(sameKbOtherEdition));
         assertThat(sameKbOtherEdition.getSkippedAt()).isNull();
         assertThat(sameKbOtherEdition.getSkippedBy()).isNull();
+    }
+
+    @Test
+    void findOsProductNames_twoEditionsOfOneKb_eachUpdateNamesItsEditionsSorted() {
+        // setup
+        List<String> osUpdateIds = List.of(WINDOWS_ID, OTHER_WINDOWS_ID, MAC_ID);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds))
+                .thenReturn(List.of(windowsUpdate, otherWindowsUpdate, macUpdate));
+        when(osUpdateOnDeviceRepository.findProductNamesByIdentifier(
+                OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER, OTHER_WINDOWS_IDENTIFIER), EVERY_DEVICE_ORGANIZATIONS,
+                TENANT_ID))
+                .thenReturn(List.of(new OsUpdateProductNamesOfIdentifier(WINDOWS_IDENTIFIER,
+                        List.of("Windows 11 Pro", "Windows 11 Enterprise Evaluation"))));
+        when(osUpdateOnDeviceRepository.findProductNamesByIdentifier(
+                OsPlatform.MACOS, List.of(MAC_IDENTIFIER), EVERY_DEVICE_ORGANIZATIONS, TENANT_ID))
+                .thenReturn(List.of(new OsUpdateProductNamesOfIdentifier(MAC_IDENTIFIER, List.of("macOS"))));
+
+        // execution
+        Map<String, List<String>> osProductNames =
+                osUpdateService.findOsProductNames(osUpdateIds, OsUpdateDeviceScope.EVERY_DEVICE);
+
+        // verifications
+        assertThat(osProductNames)
+                .hasSize(2)
+                .containsEntry(WINDOWS_ID, List.of("Windows 11 Enterprise Evaluation", "Windows 11 Pro"))
+                .containsEntry(MAC_ID, List.of("macOS"));
+    }
+
+    @Test
+    void findOsProductNames_devicesOfOrganizations_onlyTheirEditions() {
+        // setup
+        List<String> osUpdateIds = List.of(WINDOWS_ID);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds)).thenReturn(List.of(windowsUpdate));
+        when(osUpdateOnDeviceRepository.findProductNamesByIdentifier(
+                OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER), ORGANIZATIONS, TENANT_ID))
+                .thenReturn(List.of(new OsUpdateProductNamesOfIdentifier(WINDOWS_IDENTIFIER, List.of("Windows 11 Pro"))));
+
+        // execution
+        Map<String, List<String>> osProductNames =
+                osUpdateService.findOsProductNames(osUpdateIds, ORGANIZATION_DEVICES);
+
+        // verifications
+        assertThat(osProductNames).containsExactly(Map.entry(WINDOWS_ID, List.of("Windows 11 Pro")));
     }
 
     @Test

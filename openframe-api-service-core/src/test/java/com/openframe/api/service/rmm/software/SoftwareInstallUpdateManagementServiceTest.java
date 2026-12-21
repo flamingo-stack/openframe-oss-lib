@@ -4,9 +4,9 @@ import com.openframe.api.dto.rmm.script.ScriptResponse;
 import com.openframe.api.dto.rmm.software.SoftwareDispatchResult;
 import com.openframe.api.dto.rmm.software.SoftwareManagementInput;
 import com.openframe.api.dto.rmm.software.SoftwarePackageInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.script.ScriptService;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.Machine;
@@ -52,7 +52,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,7 +94,7 @@ class SoftwareInstallUpdateManagementServiceTest {
                 platformResolver, packageUpdateEligibility, packageUpdateDispatchService, deviceService,
                 new SoftwarePackageSelectionResolver(softwareInventoryService), softwareActionResultRepository,
                 tenantIdProvider, packageAdoptReach, softwareInventoryService, packageManagerAvailability,
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), machineRepository);
+                machineRepository, mock(ApiAudit.class));
         // A real brew handler so we exercise real script-code + arg building.
         when(registry.handlerFor(PackageManagerType.BREW)).thenReturn(new BrewPackageManagerHandler());
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -121,6 +120,8 @@ class SoftwareInstallUpdateManagementServiceTest {
 
         // System script resolved once for both brew packages (cached).
         verify(scriptService, times(1)).getSoftwareScript(SoftwareScriptCode.BREW_INSTALL);
+        // The machines' customers are read once for the request, not once per package.
+        verify(machineRepository, times(1)).findCurrentOrganizationIds(eq(TENANT), any());
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> argsCaptor = ArgumentCaptor.forClass(List.class);

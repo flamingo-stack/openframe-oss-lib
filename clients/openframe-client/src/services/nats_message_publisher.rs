@@ -2,17 +2,26 @@ use crate::services::nats_connection_manager::NatsConnectionManager;
 use anyhow::{Context, Result};
 use async_nats::connection::State;
 use serde::Serialize;
+use std::time::Duration;
 
 #[derive(Clone)]
 pub struct NatsMessagePublisher {
     nats_connection_manager: NatsConnectionManager,
+    ack_timeout: Option<Duration>,
 }
 
 impl NatsMessagePublisher {
     pub fn new(nats_connection_manager: NatsConnectionManager) -> Self {
         Self {
             nats_connection_manager,
+            ack_timeout: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_ack_timeout(mut self, timeout: Duration) -> Self {
+        self.ack_timeout = Some(timeout);
+        self
     }
 
     pub async fn connected(&self) -> bool {
@@ -55,7 +64,10 @@ impl NatsMessagePublisher {
 
     pub async fn publish_acked(&self, subject: &str, bytes: &[u8]) -> Result<()> {
         let client = self.nats_connection_manager.get_client().await?;
-        let js = async_nats::jetstream::new((*client).clone());
+        let mut js = async_nats::jetstream::new((*client).clone());
+        if let Some(timeout) = self.ack_timeout {
+            js.set_timeout(timeout);
+        }
 
         js.publish(subject.to_string(), bytes.to_vec().into())
             .await
@@ -90,6 +102,10 @@ impl crate::services::result_store::ResultPublisher for NatsMessagePublisher {
 
     fn max_payload(&self) -> impl std::future::Future<Output = Option<usize>> + Send {
         NatsMessagePublisher::max_payload(self)
+    }
+
+    fn connected(&self) -> impl std::future::Future<Output = bool> + Send {
+        NatsMessagePublisher::connected(self)
     }
 }
 

@@ -11,7 +11,7 @@ import {
   type FetchDialogMessagesResult,
 } from '../engine/chat-transport';
 import { useChatEngine, type UseChatEngineConfig } from '../engine/use-chat-engine';
-import type { FetchChunksFunction, NatsMessageType } from '../types';
+import type { ChatApprovalOptions, FetchChunksFunction, NatsMessageType } from '../types';
 import type { FetchDialogsParams, FetchDialogsResult, UnifiedChatState } from '../types/unified-chat-state.types';
 
 /**
@@ -148,9 +148,9 @@ export interface UseNatsChatAdapterConfig {
 
   /**
    * Approve a pending tool-call request, by the id the backend knows it by. Card buttons reach it through the state's
-   * `actions`. When omitted, approval cards render disabled buttons.
+   * `actions`. When omitted, approval cards render disabled buttons. `options` is the transport's (`ChatTransport.approve`).
    */
-  approveRequest?: (requestId: string) => Promise<void>;
+  approveRequest?: (requestId: string, options?: ChatApprovalOptions) => Promise<void>;
 
   /** Reject counterpart of `approveRequest`. */
   rejectRequest?: (requestId: string, reason?: string) => Promise<void>;

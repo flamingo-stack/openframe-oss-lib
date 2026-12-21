@@ -27,7 +27,7 @@ public class DeviceWipeDataFetcher {
 
     private final DeviceWipeService deviceWipeService;
 
-    /** Erases the device. Admin and Owner only. */
+    /** Erases the device: Devices Manage, the same right as the other device changes (decided for design doc #55). */
     @DgsMutation
     public Machine wipeWindowsDevice(@InputArgument @Valid WipeWindowsDeviceInput input,
                                      @AuthenticationPrincipal AuthPrincipal principal) {

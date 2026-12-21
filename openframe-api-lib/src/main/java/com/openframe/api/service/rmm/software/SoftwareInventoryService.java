@@ -17,6 +17,7 @@ import com.openframe.api.dto.rmm.software.SoftwareVulnerabilitySummaryResponse;
 import com.openframe.api.dto.shared.PageResult;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
@@ -95,6 +96,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_AUTO_UPDATE_DISABLE;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
 import static org.apache.commons.lang3.StringUtils.containsIgnoreCase;
 import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
@@ -274,8 +277,10 @@ public class SoftwareInventoryService {
     // Fleet lists a title only after its periodic host count, so a title just seen on a device can be unknown there
     // while a policy already names it: the policy is enough to turn off, and nothing is written for an unknown id.
     @Audited(action = SOFTWARE_AUTO_UPDATE_DISABLE, targetId = "#softwareId", targetName = "#result.software.name",
-            compare = false, condition = "!#result.machineIds.isEmpty()",
-            details = {"machineIds=#result.machineIds", "removed=#result.machineIds"})
+            compare = false, storeIf = "!#result.machineIds.isEmpty()",
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#result.machineIds"),
+                    @AuditDetail(key = REMOVED, value = "#result.machineIds")})
     public AutoUpdateTurnedOff turnOffAutoUpdate(String softwareId, String actor) {
         Optional<SoftwareResponse> title = findById(softwareId);
         boolean inFleet = title.isPresent();

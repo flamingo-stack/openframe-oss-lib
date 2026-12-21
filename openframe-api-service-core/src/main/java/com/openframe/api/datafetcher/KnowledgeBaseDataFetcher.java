@@ -21,6 +21,9 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.MutationDeleteInput;
 import com.openframe.api.dto.shared.MutationDeletePayload;
 import com.openframe.api.mapper.GraphQLKnowledgeBaseMapper;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTempAttachmentService;
@@ -269,7 +272,7 @@ public class KnowledgeBaseDataFetcher {
     public String knowledgeBaseAttachmentDownloadUrl(@InputArgument @NotBlank String attachmentId) {
         log.info("Generating download URL for Knowledge Base attachment: {}", attachmentId);
         return knowledgeBaseAttachmentService.generateDownloadUrl(attachmentId,
-                () -> knowledgeBaseAttachmentService.getAttachment(attachmentId));
+                () -> knowledgeBaseAttachmentService.getAttachment(attachmentId)).url();
     }
 
     @DgsMutation
@@ -401,7 +404,7 @@ public class KnowledgeBaseDataFetcher {
             Function<String, P> onError) {
         try {
             return onSuccess.apply(action.get());
-        } catch (IllegalArgumentException | IllegalStateException e) {
+        } catch (BadRequestException | ConflictException | NotFoundException e) {
             return onError.apply(e.getMessage());
         }
     }

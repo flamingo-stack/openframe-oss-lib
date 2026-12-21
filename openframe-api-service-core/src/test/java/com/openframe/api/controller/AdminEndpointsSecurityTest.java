@@ -1,5 +1,8 @@
 package com.openframe.api.controller;
 
+import java.util.Optional;
+import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.RoleService;
@@ -14,10 +17,13 @@ import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
 import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.service.ApiKeyService;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
+import com.openframe.api.service.SSOConfigService.SavedConfig;
 import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.api.service.mdm.LockScreenMessageService;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.security.access.AccessSecurityConfiguration;
@@ -44,9 +50,13 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(
         classes = AdminEndpointsSecurityTest.AdminEndpointsApp.class,
@@ -56,6 +66,7 @@ class AdminEndpointsSecurityTest {
 
     private static final String KEY_ID = "key-1";
     private static final String PROVIDER = "google";
+    private static final SavedConfig SAVED_CONFIG = new SavedConfig(null, false);
     private static final AuthPrincipal PRINCIPAL = AuthPrincipal.builder()
             .id("caller-1")
             .actorType(ActorType.ADMIN)
@@ -65,9 +76,11 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private SSOConfigService ssoConfigService;
     @MockitoBean private SSODomainVerificationService ssoDomainVerificationService;
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
+    @MockitoBean private AuditRecorder auditRecorder;
     @MockitoBean private DeviceWipeService deviceWipeService;
     @MockitoBean private ApiKeyRepository apiKeyRepository;
     @MockitoBean private RoleService roleService;
+    @MockitoBean private InvitationService invitationService;
     @MockitoBean private RolesFeature rolesFeature;
     @MockitoBean private AccessSettingsService accessSettingsService;
     @MockitoBean private UserAccessService userAccessService;
@@ -86,6 +99,8 @@ class AdminEndpointsSecurityTest {
     void adminEndpoint_adminCaller_isAllowed(Consumer<ApplicationContext> endpoint) {
         // setup
         signIn(List.of("ADMIN"));
+        when(ssoConfigService.upsertConfig(eq(PROVIDER), any())).thenReturn(SAVED_CONFIG);
+        ownsEveryKeyAskedFor();
 
         // execution
         Throwable thrown = catchThrowable(() -> endpoint.accept(context));
@@ -99,12 +114,19 @@ class AdminEndpointsSecurityTest {
     void adminEndpoint_ownerCaller_isAllowed(Consumer<ApplicationContext> endpoint) {
         // setup
         signIn(List.of("OWNER"));
+        when(ssoConfigService.upsertConfig(eq(PROVIDER), any())).thenReturn(SAVED_CONFIG);
+        ownsEveryKeyAskedFor();
 
         // execution
         Throwable thrown = catchThrowable(() -> endpoint.accept(context));
 
         // verifications
         assertThat(thrown).isNull();
+    }
+
+    /** The key operations work on the caller's own keys only: every key id asked for is the caller's here. */
+    private void ownsEveryKeyAskedFor() {
+        when(apiKeyRepository.findByIdAndUserId(anyString(), anyString())).thenReturn(Optional.of(new ApiKey()));
     }
 
     @ParameterizedTest
@@ -122,6 +144,32 @@ class AdminEndpointsSecurityTest {
                 .hasMessage("Access Denied");
         verifyNoInteractions(apiKeyService, ssoConfigService, auditedMethodRunner, deviceWipeService,
                 lockScreenMessageService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("oneKeyEndpoints")
+    void apiKeyOfSomeoneElse_evenForAnAdminWithApiKeysManage_accessDeniedAndServiceUntouched(
+            Consumer<ApplicationContext> endpoint) {
+        // setup
+        signIn(List.of("ADMIN"));
+        when(apiKeyRepository.findByIdAndUserId(anyString(), anyString())).thenReturn(Optional.empty());
+
+        // execution
+        Throwable thrown = catchThrowable(() -> endpoint.accept(context));
+
+        // verifications
+        assertThat(thrown).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(apiKeyService);
+    }
+
+    /** The operations on one key, which work on the caller's own keys only, Manage included. */
+    private static Stream<Named<Consumer<ApplicationContext>>> oneKeyEndpoints() {
+        UpdateApiKeyRequest updateRequest = UpdateApiKeyRequest.builder().name("CI pipeline").build();
+        return Stream.of(
+                apiKeys("GET /api-keys/{id}", c -> c.getApiKey(KEY_ID, PRINCIPAL)),
+                apiKeys("PUT /api-keys/{id}", c -> c.updateApiKey(KEY_ID, updateRequest, PRINCIPAL)),
+                apiKeys("DELETE /api-keys/{id}", c -> c.deleteApiKey(KEY_ID, PRINCIPAL)),
+                apiKeys("POST /api-keys/{id}/regenerate", c -> c.regenerateApiKey(KEY_ID, PRINCIPAL)));
     }
 
     private static void signIn(List<String> roles) {
@@ -173,7 +221,7 @@ class AdminEndpointsSecurityTest {
     @EnableMethodSecurity
     @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
             ApiKeyAccess.class, AccessSecurityConfiguration.class, GrantRules.class,
-            LockScreenMessageDataFetcher.class})
+            LockScreenMessageDataFetcher.class, ApiServiceAudit.class})
     static class AdminEndpointsApp {
     }
 }

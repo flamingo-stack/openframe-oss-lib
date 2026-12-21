@@ -15,7 +15,6 @@ import com.openframe.api.service.rmm.script.ScriptDispatchService;
 import com.openframe.api.service.rmm.script.ScriptExecutionService;
 import com.openframe.api.service.rmm.script.ScriptService;
 import com.openframe.api.service.rmm.script.ScriptTimeoutValidator;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.document.rmm.script.ExecutionSource;
@@ -37,7 +36,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
-import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -88,8 +86,6 @@ class ScriptDispatchServiceTest {
 
     @Mock
     private ObjectProvider<ScriptSecretSealer> secretSealer;
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
-    private AuditedMethodRunner auditedMethodRunner;
     @Mock
     private com.openframe.data.repository.device.MachineRepository machineRepository;
 
@@ -152,7 +148,7 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: persists an Execution History row BEFORE publishing on NATS — RUNNING status, scriptId only (name resolved at read time), same executionId as wire + response. Order matters: if publish fails the row survives and the management watchdog resolves it later.")
     void runScript_persistsExecutionRowBeforeNatsPublish() {
-        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
+        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response();
 
         org.mockito.InOrder inOrder = inOrder(scriptExecutionService, scriptNatsPublisher);
         // Persist FIRST, publish SECOND. Locked in — the watchdog story depends on this.
@@ -185,7 +181,7 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: resolves the saved script and builds an agent-shaped ScriptMessage — the SAME executionId is returned to the FE and carried in the wire payload (so the agent's result correlates back), plus machineId/code/shell/privilegeLevel/envVars verbatim")
     void runScript_resolvesScriptPublishesAndReturnsExecutionId() {
-        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL);
+        DispatchResponse response = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response();
 
         assertThat(response.getExecutionId()).isNotBlank();
 
@@ -284,9 +280,9 @@ class ScriptDispatchServiceTest {
     @Test
     @DisplayName("runScript: each invocation generates a distinct executionId (returned to FE in DispatchResponse; not present in the wire payload)")
     void runScript_generatesDistinctExecutionIds() {
-        String first = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).getExecutionId();
-        String second = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).getExecutionId();
-        String third = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).getExecutionId();
+        String first = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response().getExecutionId();
+        String second = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response().getExecutionId();
+        String third = scriptDispatchService.runScript(input, USER_ID, ExecutionSource.MANUAL).response().getExecutionId();
 
         assertThat(List.of(first, second, third)).doesNotHaveDuplicates();
         verify(scriptNatsPublisher, times(3)).publishScript(eq(MACHINE_ID), any(ScriptMessage.class));
@@ -346,7 +342,8 @@ class ScriptDispatchServiceTest {
     void batchRunScript_fansOutWithSharedExecutionId() {
         List<String> machines = List.of("machine-1", "machine-2", "machine-3");
 
-        DispatchResponse response = scriptDispatchService.batchRunScript(batchInput(machines), USER_ID, ExecutionSource.MANUAL);
+        DispatchResponse response = scriptDispatchService.batchRunScript(batchInput(machines), USER_ID, ExecutionSource.MANUAL)
+                .response();
 
         assertThat(response.getExecutionId()).isNotBlank();
 
@@ -586,4 +583,5 @@ class ScriptDispatchServiceTest {
         assertThat(seedCaptor.getValue().getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
         assertThat(seedCaptor.getValue().getReconnectWindowSeconds()).isEqualTo(7200L);
     }
+
 }

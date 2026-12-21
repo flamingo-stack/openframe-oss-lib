@@ -108,8 +108,8 @@ public class GatewaySecurityConfig {
     }
 
     /**
-     * {@code /ws/tools/**}: Admin and Owner as today; in enforce a MeshCentral session also needs Remote sessions
-     * Manage (design doc #55, section 5 "Gateway").
+     * {@code /ws/tools/**}: Admin and Owner as today; in enforce every MeshCentral socket but the control channel
+     * also needs Remote sessions Manage (design doc #55, section 5 "Gateway").
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
@@ -186,6 +186,7 @@ public class GatewaySecurityConfig {
                                 CLIENTS_PREFIX + "/api/release-version",
                                 CLIENTS_PREFIX + "/oauth/token"
                         ).permitAll()
+                        .pathMatchers(HttpMethod.GET, INSTALLER_FILE_PATH, INSTALLER_FILE_INFO_PATH).permitAll()
                         .pathMatchers(API_PREFIX + "/**").access(staffRouteAccess.staff())
                         .pathMatchers(TOOLS_PREFIX + "/agent/**").hasRole(AGENT)
                         .pathMatchers(WS_TOOLS_PREFIX + "/agent/**").hasRole(AGENT)

@@ -4,6 +4,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyChooser;
 import lombok.RequiredArgsConstructor;
@@ -29,9 +30,10 @@ public class OsUpdatePolicyTurnOnPlanner {
 
     // askedDeviceOsStates: the Windows devices to place. Each device no policy names joins the policy
     // OsUpdatePolicyChooser chooses; a device no policy fits joins a new policy made with the defaults of its
-    // product type.
+    // product type and the tenant's incident defaults.
     public OsUpdatePolicyTurnOnPlan plan(List<DeviceOsState> askedDeviceOsStates,
-                                         List<OsUpdatePolicy> osUpdatePolicies) {
+                                         List<OsUpdatePolicy> osUpdatePolicies,
+                                         OsUpdateIncidentSettings incidentDefaults) {
         List<String> assignableMachineIdList =
                 osUpdatePolicyDeviceChecker.selectAssignableMachineIds(askedDeviceOsStates);
         Set<String> assignableMachineIds = new HashSet<>(assignableMachineIdList);
@@ -63,7 +65,7 @@ public class OsUpdatePolicyTurnOnPlanner {
         }
         List<OsUpdatePolicyTurnOnTarget> targets = new ArrayList<>();
         targets.addAll(toStoredPolicyTargets(osUpdatePolicies, addedMachineIdsByPolicyId));
-        targets.addAll(toDefaultPolicyTargets(addedMachineIdsByProductType));
+        targets.addAll(toDefaultPolicyTargets(addedMachineIdsByProductType, incidentDefaults));
         return OsUpdatePolicyTurnOnPlan.builder()
                 .targets(targets)
                 .notManageableDeviceOsStates(notManageableDeviceOsStates)
@@ -81,16 +83,17 @@ public class OsUpdatePolicyTurnOnPlanner {
 
     // EnumMap: the workstations before the servers.
     private List<OsUpdatePolicyTurnOnTarget> toDefaultPolicyTargets(
-            Map<OsProductType, List<String>> addedMachineIdsByProductType) {
+            Map<OsProductType, List<String>> addedMachineIdsByProductType, OsUpdateIncidentSettings incidentDefaults) {
         return addedMachineIdsByProductType.entrySet().stream()
-                .map(this::toDefaultPolicyTarget)
+                .map(addedMachineIds -> toDefaultPolicyTarget(addedMachineIds, incidentDefaults))
                 .toList();
     }
 
-    private OsUpdatePolicyTurnOnTarget toDefaultPolicyTarget(Map.Entry<OsProductType, List<String>> addedMachineIds) {
+    private OsUpdatePolicyTurnOnTarget toDefaultPolicyTarget(Map.Entry<OsProductType, List<String>> addedMachineIds,
+                                                             OsUpdateIncidentSettings incidentDefaults) {
         List<String> machineIds = addedMachineIds.getValue();
         OsProductType osProductType = addedMachineIds.getKey();
-        OsUpdatePolicy defaultOsUpdatePolicy = osUpdateDefaultPolicyFactory.create(osProductType);
+        OsUpdatePolicy defaultOsUpdatePolicy = osUpdateDefaultPolicyFactory.create(osProductType, incidentDefaults);
         return toTarget(defaultOsUpdatePolicy, machineIds);
     }
 

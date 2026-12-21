@@ -18,16 +18,16 @@ import {
 import { formatCompactMetric } from './format';
 import { BRAND_NAME } from './platform-identity';
 
-/** How each urgency reads, and what it means (appendix C). THE labels: the site, the desk, RSS and email read them. */
+/** How each urgency reads, and what it means (OpenSec's editorial guidelines, section 5). THE labels: the site, the desk, RSS and email read them. */
 export const SECURITY_STORY_URGENCY_LABELS: Record<SecurityStoryUrgency, string> = {
   act_today: 'Act today',
   this_week: 'This week',
   watch: 'Keep an eye on',
 };
 export const SECURITY_STORY_URGENCY_MEANINGS: Record<SecurityStoryUrgency, string> = {
-  act_today: 'Criminals are using it now.',
-  this_week: 'A fix exists and attacks are likely.',
-  watch: 'Worth knowing. No action yet.',
+  act_today: 'A named source reports attacks now, and there is a fix you can apply.',
+  this_week: 'A fix exists and no source reports attacks yet. Do not leave it longer.',
+  watch: 'Good to know. No action needed yet.',
 };
 /**
  * How each urgency is coloured, as a `StatusBadge` colour scheme: a filled red only for what needs action today (the

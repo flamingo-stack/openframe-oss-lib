@@ -2,6 +2,7 @@ package com.openframe.api.mapper;
 
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.core.exception.BadRequestException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +24,6 @@ class GraphQLDeviceLogMapperTest {
     @Test
     void rejectsAnUndecodableCursorInsteadOfRestartingAtPageOne() {
         assertThatThrownBy(() -> mapper.toCursorPaginationCriteria(20, "!!not-base64!!"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
     }
 }

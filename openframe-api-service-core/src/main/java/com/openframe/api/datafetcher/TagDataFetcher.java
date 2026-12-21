@@ -2,6 +2,7 @@ package com.openframe.api.datafetcher;
 
 import com.netflix.graphql.dgs.*;
 import com.openframe.api.dto.device.DeviceFilterOption;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.rmm.script.ScriptTagService;
 import com.openframe.api.service.TagService;
@@ -82,7 +83,12 @@ public class TagDataFetcher {
             @InputArgument String description,
             @InputArgument String color) {
         log.info("Creating tag '{}' with entityType: {}", key, entityType);
-        TagEntityType type = TagEntityType.valueOf(entityType);
+        TagEntityType type;
+        try {
+            type = TagEntityType.valueOf(entityType);
+        } catch (IllegalArgumentException _) {
+            throw new BadRequestException("Unknown entity type: " + entityType);
+        }
         return tagService.createTag(key, type, description, color);
     }
 

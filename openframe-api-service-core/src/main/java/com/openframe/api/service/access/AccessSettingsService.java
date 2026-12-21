@@ -67,7 +67,7 @@ public class AccessSettingsService {
         AccessPreset before = settings.preset();
         AuditCall auditCall = AuditCall.of(ACCESS_DEFAULT_CHANGE, TENANT, tenantId, Map.of())
                 .withCompare(false)
-                .withChangesFromResult(_ -> presetChange(before, preset));
+                .withChangesOf(_ -> presetChange(before, preset));
         return auditedMethodRunner.run(auditCall, () -> save(settings, preset, actorUserId));
     }
 

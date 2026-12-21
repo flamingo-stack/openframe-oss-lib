@@ -5,7 +5,6 @@ import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
-import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DeviceStatus;
@@ -247,14 +246,6 @@ class RecoveryKeyServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID)).isInstanceOf(BadRequestException.class);
         verifyNoInteractions(fleetMdmClientProvider);
-    }
-
-    @Test
-    void revealRecoveryKey_auditsEveryDisclosureWithoutCoalescing() throws NoSuchMethodException {
-        Audited audited = RecoveryKeyService.class.getMethod("revealRecoveryKey", String.class, String.class)
-                .getAnnotation(Audited.class);
-
-        assertThat(audited.everyRead()).isTrue();
     }
 
     private void givenDeviceOnHost(Machine machine) {

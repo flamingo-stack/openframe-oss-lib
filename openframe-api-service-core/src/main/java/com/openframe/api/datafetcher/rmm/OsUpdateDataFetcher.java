@@ -38,6 +38,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -49,6 +50,7 @@ public class OsUpdateDataFetcher {
 
     private static final String DEVICE_COUNTS_DATA_LOADER = "osUpdateDeviceCountsDataLoader";
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
+    private static final String OS_PRODUCT_NAMES_DATA_LOADER = "osUpdateOsProductNamesDataLoader";
     private static final String TENANT_STABILITY_DATA_LOADER = "osUpdateTenantStabilityDataLoader";
 
     private final OsUpdateService osUpdateService;
@@ -133,6 +135,13 @@ public class OsUpdateDataFetcher {
     @DgsData(parentType = "OsUpdate", field = "failedDeviceCount")
     public CompletableFuture<Integer> failedDeviceCount(DgsDataFetchingEnvironment dfe) {
         return loadDeviceCounts(dfe).thenApply(OsUpdateDeviceCounts::getFailedDeviceCount);
+    }
+
+    @DgsData(parentType = "OsUpdate", field = "osProductNames")
+    public CompletableFuture<List<String>> osProductNames(DgsDataFetchingEnvironment dfe) {
+        DataLoader<OsUpdateDeviceCountsKey, List<String>> osProductNamesDataLoader =
+                dfe.getDataLoader(OS_PRODUCT_NAMES_DATA_LOADER);
+        return osProductNamesDataLoader.load(toDeviceCountsKey(dfe));
     }
 
     @DgsData(parentType = "OsUpdate", field = "stability")

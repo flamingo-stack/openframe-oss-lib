@@ -541,20 +541,29 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
     [filterColumns],
   );
 
-  // Adapter: useTagFilterModal expects a single `setParams({ statuses, osTypes, organizationIds, tags })`
-  // call. We split it back into our local state.
+  // Adapter: useTagFilterModal hands the whole dialog in one `setParams({ statuses, osTypes, organizationIds, tags })`.
+  // It is written in one step: with the narrowing lifted, two writes (columns, then tags) each carried the other half
+  // as it was before Apply, so the tags' write put the columns back and the dialog's Management, OS and Customer
+  // picks never reached the server.
   const handleSetParams = useCallback(
     (params: Record<string, string[]>) => {
-      setColumnFilters([
+      const nextColumnFilters: ColumnFiltersState = [
         ...(params.statuses?.length || params.connectivity?.length
           ? [{ id: 'status', value: joinStatusFilterValue(params.statuses ?? [], params.connectivity ?? []) }]
           : []),
         ...(params.osTypes?.length ? [{ id: 'os', value: params.osTypes }] : []),
         ...(params.organizationIds?.length ? [{ id: 'organization', value: params.organizationIds }] : []),
-      ]);
-      setSelectedTags(params.tags ?? []);
+      ];
+      const nextTags = params.tags ?? [];
+      setArmedAction(null);
+      if (server) {
+        server.onNarrowingChange({ columnFilters: nextColumnFilters, tags: nextTags });
+        return;
+      }
+      setClientColumnFilters(nextColumnFilters);
+      setClientTags(nextTags);
     },
-    [setColumnFilters, setSelectedTags],
+    [server],
   );
 
   const {

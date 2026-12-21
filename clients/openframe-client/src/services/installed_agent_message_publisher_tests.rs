@@ -108,14 +108,18 @@ struct Device {
 }
 
 /// The publisher as `lib.rs` wires it: the durable outbox and its flusher on a connection to `url`.
-async fn device_on(url: String) -> Device {
+async fn device_on(url: String, ack_timeout: Option<Duration>) -> Device {
     let dir = TempDir::new().unwrap();
     let dm = directories(&dir);
     let config = registered_agent(&dm).await;
     let manager = connection_manager(url.clone(), &dm, &config);
     let client = async_nats::connect(url).await.unwrap();
     manager.use_client_for_tests(client.clone());
-    let (outbox, store, flush) = status_outbox(NatsMessagePublisher::new(manager), &dm);
+    let mut publisher = NatsMessagePublisher::new(manager);
+    if let Some(timeout) = ack_timeout {
+        publisher = publisher.with_ack_timeout(timeout);
+    }
+    let (outbox, store, flush) = status_outbox(publisher, &dm);
     Device {
         publisher: InstalledAgentMessagePublisher::new(outbox),
         client,
@@ -178,7 +182,7 @@ async fn a_report_on_a_healthy_connection_is_stored() {
     };
     let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
     create_stream(&js).await;
-    let device = device_on(server.url()).await;
+    let device = device_on(server.url(), None).await;
 
     device
         .publisher
@@ -201,7 +205,7 @@ async fn a_report_written_into_a_connection_that_then_drops_reaches_the_stream()
     let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
     create_stream(&js).await;
     let proxy = Proxy::start(&server).await;
-    let device = device_on(proxy.url.clone()).await;
+    let device = device_on(proxy.url.clone(), Some(Duration::from_secs(1))).await;
 
     proxy.swallow.store(true, Ordering::SeqCst);
     device
@@ -242,7 +246,7 @@ async fn reports_sent_before_the_stream_exists_end_with_the_newest_version_once_
         return;
     };
     let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
-    let device = device_on(server.url()).await;
+    let device = device_on(server.url(), None).await;
 
     for version in ["1.7.99", "1.7.118"] {
         device
@@ -263,7 +267,7 @@ async fn reports_of_two_tools_sent_before_the_stream_exists_both_arrive() {
         return;
     };
     let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
-    let device = device_on(server.url()).await;
+    let device = device_on(server.url(), None).await;
 
     for (agent_type, version) in [("openframe-chat", "1.7.118"), ("fleetmdm-server", "4.1.0")] {
         device

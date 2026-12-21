@@ -36,6 +36,7 @@ public class NodeAccess {
 
     private final RelayIdCodec relayIdCodec;
     private final AccessCheck accessCheck;
+    private final StoredAssignableItems storedItems;
 
     /**
      * Whether the caller may read the node {@code globalId}: View on its type's area, or any staff member for a type
@@ -67,15 +68,20 @@ public class NodeAccess {
 
     /**
      * The level on the item type's area; a raw id, or a Relay id of a type no assignment hangs on, needs it on every
-     * assignable area (the operation then reports the bad id).
+     * assignable area (the operation then reports the bad id). Assignments are keyed by the raw id, so a Relay id
+     * whose type is not the one its raw id is stored as (a knowledge base article labelled as a ticket) is refused.
      */
     private boolean holdsForItem(String itemId, Authentication authentication, Level level) {
-        return relayIdCodec.parse(itemId)
-                .flatMap(NodeAccess::typeOf)
-                .filter(ASSIGNABLE_ITEM_TYPES::contains)
-                .flatMap(NodeAreas::of)
-                .map(area -> holds(authentication, area, level))
-                .orElseGet(() -> ASSIGNABLE_ITEM_AREAS.stream().allMatch(area -> holds(authentication, area, level)));
+        Optional<ParsedRelayId> parsed = relayIdCodec.parse(itemId);
+        Optional<NodeType> claimed = parsed.flatMap(NodeAccess::typeOf).filter(ASSIGNABLE_ITEM_TYPES::contains);
+        if (claimed.isEmpty()) {
+            return ASSIGNABLE_ITEM_AREAS.stream().allMatch(area -> holds(authentication, area, level));
+        }
+        Optional<NodeType> stored = storedItems.typeOf(parsed.get().getRawId());
+        if (stored.isPresent() && stored.get() != claimed.get()) {
+            return false;
+        }
+        return NodeAreas.of(claimed.get()).map(area -> holds(authentication, area, level)).orElse(false);
     }
 
     /** The area of the id's type; empty for an id that is not a Relay id or a type without an area. */

@@ -17,21 +17,20 @@ import com.openframe.api.mapper.InvitationMapper;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.InvitationProcessor;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.BaseException;
+import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.core.validation.ValidEmail;
 import com.openframe.data.document.access.AccessAssignment;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserRole;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.user.InvitationListFilter;
 import com.openframe.data.repository.user.InvitationPageCursor;
 import com.openframe.data.repository.user.InvitationRepository;
@@ -59,6 +58,7 @@ import java.util.regex.Pattern;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_RESEND;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_REVOKE;
+import static com.openframe.data.document.audit.AuditDetailKey.INVITATION_IDS;
 import static com.openframe.data.document.user.UserRole.grantedFor;
 
 @Service
@@ -72,11 +72,10 @@ public class InvitationService {
     private final UserService userService;
     private final InvitationProcessor invitationProcessor;
     private final EmailDomainPolicy emailDomainPolicy;
-    private final AuditedMethodRunner auditedMethodRunner;
-    private final AuditRecorder auditRecorder;
     private final UserAccessService userAccessService;
     private final AccessSettingsService accessSettingsService;
     private final TenantIdProvider tenantIdProvider;
+    private final ApiServiceAudit apiServiceAudit;
 
     @Audited(action = INVITATION_CREATE, targetId = "#result.id",
             targetName = "#request.email.toLowerCase(T(java.util.Locale).ROOT)")
@@ -85,7 +84,7 @@ public class InvitationService {
 
         String email = request.getEmail().toLowerCase(Locale.ROOT);
         if (userService.existsActiveUserByEmail(email)) {
-            throw new IllegalStateException("User with email " + email + " already exists in tenant");
+            throw new ConflictException("User with email " + email + " already exists in tenant");
         }
 
         // The email is the only place the token goes: the response and the list carry the id, which accepts nothing.
@@ -153,14 +152,14 @@ public class InvitationService {
             } else {
                 problem = openInvitationProblem(email);
                 if (problem != null) {
-                    recordRefusedInvitation(email, problem);
+                    apiServiceAudit.recordInvitationRefused(email, problem);
                 }
             }
             if (problem == null) {
                 CreateInvitationRequest request = requestFor.apply(email);
                 try {
-                    invitations.add(auditedMethodRunner.run(auditCallOfInvite(email), () -> createInvitation(request)));
-                } catch (IllegalArgumentException | IllegalStateException | BaseException e) {
+                    invitations.add(apiServiceAudit.inviteUser(email, () -> createInvitation(request)));
+                } catch (BaseException e) {
                     problem = e.getMessage();
                 } catch (RuntimeException e) {
                     log.error("Failed to invite {}", email, e);
@@ -172,23 +171,6 @@ public class InvitationService {
             }
         }
         return new InviteUsersResult(invitations, errors);
-    }
-
-    private static AuditCall auditCallOfInvite(String email) {
-        return AuditCall.of(INVITATION_CREATE, null)
-                .withCompare(false)
-                .withTargetIdInResult(true)
-                .withTargetIdFromResult(result -> ((InvitationResponse) result).getId())
-                .withTargetNameOf(_ -> email.toLowerCase(Locale.ROOT));
-    }
-
-    private void recordRefusedInvitation(String email, String reason) {
-        auditRecorder.record(AuditEntry.builder()
-                .action(INVITATION_CREATE)
-                .outcome(AuditOutcome.REFUSED)
-                .reason(reason)
-                .targetName(email.toLowerCase(Locale.ROOT))
-                .build());
     }
 
     /**
@@ -296,11 +278,12 @@ public class InvitationService {
 
     @Audited(action = INVITATION_REVOKE, targetId = "#id")
     public void revokeInvitation(String id) {
-        Invitation invitation = invitationRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+        // By tenant, as resend: findById is not tenant-filtered.
+        Invitation invitation = invitationRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), id)
+                .orElseThrow(() -> new NotFoundException("Invitation not found"));
 
         if (!InvitationStatus.PENDING.equals(invitation.getStatus())) {
-            throw new IllegalStateException("Only pending invitations can be revoked");
+            throw new ConflictException("Only pending invitations can be revoked");
         }
 
         invitation.setStatus(InvitationStatus.REVOKED);
@@ -309,19 +292,32 @@ public class InvitationService {
         invitationProcessor.postProcessInvitationRevoked(revokedInvitation);
     }
 
+    /**
+     * The access a resend of the invitation {@code invitationId} would give: its stored role and customers, or the
+     * legacy roles of an invitation from before roles (Admin); empty when the tenant has no such invitation.
+     */
+    public Optional<MemberAssignment> storedAccessOf(String invitationId) {
+        return invitationRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), invitationId)
+                .map(invitation -> MemberAssignment.of(invitation.getAccess(), roleNamesOf(invitation)));
+    }
+
+    private static List<String> roleNamesOf(Invitation invitation) {
+        return invitation.getRoles() == null ? List.of() : invitation.getRoles().stream().map(Enum::name).toList();
+    }
+
     @Audited(action = INVITATION_RESEND, targetId = "#expiredInvitationId",
-            details = "invitationIds={T(com.openframe.core.util.Sha256).hex(#result.id)}")
+            details = @AuditDetail(key = INVITATION_IDS, value = "{T(com.openframe.core.util.Sha256).hex(#result.id)}"))
     public InvitationResponse renewInvitation(String expiredInvitationId) {
         // By tenant: findById is not tenant-filtered, and a resend copies the invitation's access.
         Invitation old = invitationRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), expiredInvitationId)
-                .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+                .orElseThrow(() -> new NotFoundException("Invitation not found"));
 
         // Validate status and time-based expiration to avoid inconsistent states
         if (!InvitationStatus.PENDING.equals(old.getStatus())) {
-            throw new IllegalStateException("Only pending invitations can be resent");
+            throw new ConflictException("Only pending invitations can be resent");
         }
         if (old.getExpiresAt() == null || !old.getExpiresAt().isBefore(Instant.now())) {
-            throw new IllegalStateException("Only expired invitations can be resent");
+            throw new ConflictException("Only expired invitations can be resent");
         }
 
         CreateInvitationRequest req = CreateInvitationRequest.builder()

@@ -55,6 +55,8 @@ import static com.openframe.gateway.security.PathConstants.API_PREFIX;
 import static com.openframe.gateway.security.PathConstants.CHAT_PREFIX;
 import static com.openframe.gateway.security.PathConstants.CLIENTS_PREFIX;
 import static com.openframe.gateway.security.PathConstants.CONTENT_PREFIX;
+import static com.openframe.gateway.security.PathConstants.INSTALLER_FILE_INFO_PATH;
+import static com.openframe.gateway.security.PathConstants.INSTALLER_FILE_PATH;
 import static com.openframe.gateway.security.PathConstants.TOOLS_PREFIX;
 import static com.openframe.gateway.security.PathConstants.WS_TOOLS_PREFIX;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -131,28 +133,33 @@ class GatewayStaffRouteMatrixTest {
     private static final String CLIENT_TOKEN = CLIENTS_PREFIX + "/oauth/token";
     private static final String EXTERNAL_API = "/external-api/v1/devices";
     private static final String FRONTEND = "/dashboard";
+    private static final String INSTALLER_FILE = API_PREFIX + "/installer/file/abcdefABCDEF0123456789abcdefABCD";
+    private static final String INSTALLER_FILE_INFO = INSTALLER_FILE + "/info";
 
     private static final List<String> ROUTES = List.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT, NATS_WS_ENDPOINT_PATH,
             NATS_API_WS_ENDPOINT_PATH, TOOLS, TOOLS_AGENT, MESH_RELAY, WS_TOOLS_AGENT, CLIENTS, CLIENT_TOKEN,
-            EXTERNAL_API, FRONTEND);
+            EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     private static final List<String> BELOW_ADMIN = List.of("technician", "read-only", "custom", "custom-all", "no-role");
     private static final List<String> NO_BEARER = List.of("api-key", "anonymous");
 
     /** The routes open to anyone: the chain lets them through, their own filters (API key, client auth) decide. */
-    private static final Set<String> OPEN = Set.of(CLIENT_TOKEN, EXTERNAL_API, FRONTEND);
+    private static final Set<String> OPEN = Set.of(CLIENT_TOKEN, EXTERNAL_API, FRONTEND, INSTALLER_FILE,
+            INSTALLER_FILE_INFO);
 
     /** Admin and Owner, in every mode: everything but the device routes. */
     private static final Set<String> ADMIN_PASSES = Set.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT,
-            NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH, TOOLS, MESH_RELAY, CLIENT_TOKEN, EXTERNAL_API, FRONTEND);
+            NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH, TOOLS, MESH_RELAY, CLIENT_TOKEN, EXTERNAL_API, FRONTEND,
+            INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     /** A device, in every mode. */
     private static final Set<String> DEVICE_PASSES = Set.of(CHAT, CHAT_CONTENT, CONTENT, NATS_WS_ENDPOINT_PATH,
-            NATS_API_WS_ENDPOINT_PATH, TOOLS_AGENT, WS_TOOLS_AGENT, CLIENTS, CLIENT_TOKEN, EXTERNAL_API, FRONTEND);
+            NATS_API_WS_ENDPOINT_PATH, TOOLS_AGENT, WS_TOOLS_AGENT, CLIENTS, CLIENT_TOKEN, EXTERNAL_API, FRONTEND,
+            INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     /** A person below Admin in enforce: the service paths, where the services check each operation. */
     private static final Set<String> STAFF_PASSES_IN_ENFORCE = Set.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT,
-            CLIENT_TOKEN, EXTERNAL_API, FRONTEND);
+            CLIENT_TOKEN, EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     /** NATS, which a person below Admin reaches in enforce only while the subject filter scopes them. */
     private static final Set<String> NATS = Set.of(NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH);
@@ -243,6 +250,8 @@ class GatewayStaffRouteMatrixTest {
                                 CLIENTS_PREFIX + "/api/agents/reinstall", CLIENTS_PREFIX + "/api/agents/uninstall",
                                 CLIENTS_PREFIX + "/api/installer/ticket", CLIENTS_PREFIX + "/api/release-version",
                                 CLIENTS_PREFIX + "/oauth/token").permitAll()
+                        .pathMatchers(org.springframework.http.HttpMethod.GET, INSTALLER_FILE_PATH, INSTALLER_FILE_INFO_PATH)
+                        .permitAll()
                         .pathMatchers(API_PREFIX + "/**").hasRole(admin)
                         .pathMatchers(TOOLS_PREFIX + "/agent/**").hasRole(agent)
                         .pathMatchers(WS_TOOLS_PREFIX + "/agent/**").hasRole(agent)

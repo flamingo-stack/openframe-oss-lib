@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import java.time.temporal.ChronoUnit;
 import com.openframe.api.dto.ApiKeyCustomers;
 import com.openframe.api.dto.ApiKeyResponse;
 import com.openframe.api.dto.CreateApiKeyRequest;
@@ -181,6 +182,33 @@ class ApiKeyLifecycleTest {
             assertThat(key.isEnabled()).isFalse();
         }
         verify(apiKeyRepository, never()).delete(any());
+    }
+
+    @Test
+    void expiredBySystem_enabledAgain_byTheUpdateThatSetsAFutureExpiry() {
+        when(rolesFeature.isEnabled()).thenReturn(true);
+        ApiKey key = stored(ApiKeyDisabledReason.EXPIRED);
+        Instant renewed = Instant.now().plus(30, ChronoUnit.DAYS);
+
+        ApiKeyResponse updated = service.updateApiKey(key.getKeyId(), OWNER,
+                new UpdateApiKeyRequest(null, null, true, renewed));
+
+        assertThat(updated.isEnabled()).isTrue();
+        assertThat(updated.getDisabledReason()).isNull();
+        assertThat(key.getExpiresAt()).isEqualTo(renewed);
+    }
+
+    @Test
+    void expiredBySystem_enablingWithoutANewExpiry_stillRefused_otherReasonsEvenWithOne() {
+        ApiKey expired = stored(ApiKeyDisabledReason.EXPIRED);
+
+        assertThat(catchThrowable(() -> service.updateApiKey(expired.getKeyId(), OWNER,
+                new UpdateApiKeyRequest(null, null, true, null)))).isInstanceOf(IllegalStateException.class);
+        ApiKey removed = stored(ApiKeyDisabledReason.OWNER_REMOVED);
+        assertThat(catchThrowable(() -> service.updateApiKey(removed.getKeyId(), OWNER,
+                new UpdateApiKeyRequest(null, null, true, Instant.now().plus(30, ChronoUnit.DAYS)))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(removed.isEnabled()).isFalse();
     }
 
     @Test

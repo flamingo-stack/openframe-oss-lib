@@ -1,6 +1,8 @@
 package com.openframe.api.security;
 
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.dto.ApiKeyCustomers;
+import com.openframe.api.dto.Role;
 import com.openframe.api.dto.access.AccessAssignmentInput;
 import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.dto.access.SetUserAccessInput;
@@ -51,6 +53,7 @@ public class GrantRules {
     private final UserAccessService userAccessService;
     private final GraphQLAccessMapper accessMapper;
     private final AccessCheck accessCheck;
+    private final InvitationService invitationService;
 
     /** A new role: every level at or below the caller's. */
     public boolean canDefineRole(AccessLevels levels, Authentication authentication) {
@@ -106,6 +109,44 @@ public class GrantRules {
         }
         return allowed(withRole(authentication)
                 .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideInvitation(access, caller)))
+                .orElseGet(GrantRules::noAccess));
+    }
+
+    /**
+     * Inviting over REST ({@code POST /invitations}): a body that names roles invites an Admin (Admin is the only
+     * role it can name), so the caller must be allowed to grant Admin; a body without roles gets the tenant's
+     * default, as {@link #canInvite} with no access. Without this a custom role with Users Manage could mint Admins
+     * through REST while GraphQL refuses it.
+     */
+    public boolean canInviteOverRest(List<Role> roles, Authentication authentication) {
+        if (roles == null || roles.isEmpty()) {
+            return canInvite(null, authentication);
+        }
+        if (!managesPeople(authentication)) {
+            return false;
+        }
+        return allowed(withRole(authentication)
+                .map(caller -> firstRefusal(decideManagesPeople(caller), () -> decideAssignment(
+                        BuiltInRole.ADMIN.getId(), CustomerScope.allCustomers(), caller)))
+                .orElseGet(GrantRules::noAccess));
+    }
+
+    /**
+     * Resending an expired invitation issues its stored access again, so it follows the invitation rules: the caller
+     * manages people and the stored role and customers are within theirs. An invitation from before roles names
+     * Admin, so resending it needs the right to grant Admin, as naming Admin over REST does. An invitation the tenant
+     * does not have is left to the operation, which reports it.
+     */
+    public boolean canResendInvitation(String invitationId, Authentication authentication) {
+        if (!managesPeople(authentication)) {
+            return false;
+        }
+        Optional<MemberAssignment> stored = invitationService.storedAccessOf(accessMapper.toInvitationId(invitationId));
+        return allowed(withRole(authentication)
+                .map(caller -> firstRefusal(decideManagesPeople(caller), () -> stored
+                        .filter(assignment -> !MemberAssignment.NO_ROLE.equals(assignment.roleId()))
+                        .map(assignment -> decideAssignment(assignment.roleId(), assignment.scope(), caller))
+                        .orElseGet(GrantDecision::allowed)))
                 .orElseGet(GrantRules::noAccess));
     }
 

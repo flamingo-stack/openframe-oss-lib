@@ -10,6 +10,7 @@ import { Button } from '../ui/button';
 import { useLoadingScope } from '../ui/loading-scope';
 import { StatusLine } from '../ui/status-line';
 import { ApprovalBatchActions, batchRuleScopes } from './approval-batch-actions';
+import { ApprovalConfirmationField, CONFIRMATION_ARG_KEYS, confirmationNamesOf } from './approval-confirmation';
 import { ApprovalInputSlot } from './approval-input-slot';
 import { CHAT_BLOCK_CLASS, CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
 import { type ApprovalInputState, type ChatToolCallView, useChatHostExtensions } from './chat-host-extensions';
@@ -86,7 +87,7 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
   showEscalationAlerts?: boolean;
 }
 
-const COMMAND_BODY_KEYS = new Set<string>(COMMAND_BODY_ARG_KEYS);
+const HIDDEN_ARG_KEYS = new Set<string>([...COMMAND_BODY_ARG_KEYS, ...CONFIRMATION_ARG_KEYS]);
 
 /** How long an approved answer stands, beside its status: the same call needs no approval again for that long. */
 function approvedRuleScopeText(scope: ChatApprovalRuleScope): string {
@@ -199,9 +200,7 @@ function batchFootNotices(data: ApprovalBatchData): string[] {
 function getArgEntries(call: PendingToolCallData): Array<[string, unknown]> {
   const args = call.toolCallArguments;
   if (!args || typeof args !== 'object') return [];
-  return Object.entries(args).filter(
-    ([k, v]) => !COMMAND_BODY_KEYS.has(k) && v !== null && v !== undefined && v !== '',
-  );
+  return Object.entries(args).filter(([k, v]) => !HIDDEN_ARG_KEYS.has(k) && v !== null && v !== undefined && v !== '');
 }
 
 /**
@@ -462,6 +461,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
     const extensions = useChatHostExtensions();
     // The host's editors' reports, by call. A call with an editor that has not reported holds Approve.
     const [inputs, setInputs] = useState<Record<string, ApprovalInputState>>({});
+    const [typedName, setTypedName] = useState('');
     const isClient = variant === 'client';
     // ONE switch: in a loading scope, or with no batch yet, the block is its own loading form (the null check sits in
     // the condition itself, so `data` is narrowed below it).
@@ -491,6 +491,8 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
       : data.toolCalls.filter(call => call.requiresApproval && extensions.approvalInput?.handles(call));
     const ruleScopes = isClient ? [] : batchRuleScopes(data.toolCalls);
     const scopeCall = data.toolCalls.find(call => call.requiresApproval) ?? data.toolCalls[0];
+    // A call the server marks (a Mingo wipe) is approved only with the PC's name typed, as in the device's Wipe dialog.
+    const confirmationNames = confirmationNamesOf(data.toolCalls);
 
     const actionButtons = (
       <ApprovalBatchActions
@@ -503,10 +505,21 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
         isProcessing={isProcessing}
         setIsProcessing={setIsProcessing}
         escalated={escalated}
+        confirmationNames={confirmationNames}
+        typedName={typedName}
         onApprove={onApprove}
         onReject={onReject}
       />
     );
+    const nameField =
+      showFooterActions && keepsButtons && confirmationNames.length > 0 ? (
+        <ApprovalConfirmationField
+          names={confirmationNames}
+          value={typedName}
+          onChange={setTypedName}
+          disabled={isProcessing || answerPending || !onApprove}
+        />
+      ) : null;
 
     // CLIENT (Fae end-user) card — Figma 203-11947 "fae-approval-block".
     // One bordered card: BE-generated title(s) + Approve/Reject buttons or the
@@ -534,6 +547,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
               notices={notices}
             />
           )}
+          {nameField}
           {showFooterActions && keepsButtons && (
             <div className="flex w-full items-center gap-[var(--spacing-system-xsf)]">{actionButtons}</div>
           )}
@@ -603,6 +617,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
                 notices={notices}
               />
             )}
+            {nameField}
             {showFooterActions && keepsButtons && (
               <div className="flex items-center gap-[var(--spacing-system-xsf)]">{actionButtons}</div>
             )}

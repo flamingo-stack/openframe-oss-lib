@@ -1,13 +1,12 @@
 package com.openframe.api.service.ticket;
 
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketExternalRef;
@@ -63,8 +62,7 @@ class TicketServiceExternalRefTest {
     @Mock private TicketLifecycleService ticketLifecycleService;
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
-    @Mock private AuditedMethodRunner auditedMethodRunner;
-    @Mock private AuditRecorder auditRecorder;
+    @Mock private ApiAudit apiAudit;
     @Mock private TicketRequesters ticketRequesters;
     @Mock private TicketRequesterReader ticketRequesterReader;
 
@@ -77,8 +75,7 @@ class TicketServiceExternalRefTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 new TicketQueryFilterMapper(ticketStalenessResolver, ticketRequesterReader), machineRepository,
                 organizationRepository, userRepository, assignmentService, ticketLifecycleService,
-                ticketResolverStamp, clientOwnerScopeResolver, List.of(), auditedMethodRunner,
-                auditRecorder, ticketRequesters);
+                ticketResolverStamp, clientOwnerScopeResolver, List.of(), apiAudit, ticketRequesters);
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
         when(ticketRepository.findByExternalRefSystemAndExternalRefExternalId(any(), any())).thenReturn(Optional.empty());

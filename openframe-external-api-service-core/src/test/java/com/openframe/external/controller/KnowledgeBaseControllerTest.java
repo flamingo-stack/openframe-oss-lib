@@ -10,8 +10,10 @@ import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
+import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService.DownloadUrl;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTagService;
+import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
@@ -935,7 +937,7 @@ class KnowledgeBaseControllerTest {
     void createArticleUnderAnArticleIs409FromTheDomain() throws Exception {
         when(principalResolver.resolve(ExternalApiMockMvc.USER_ID)).thenReturn(owner());
         when(knowledgeBaseService.createArticle(eq(OWNER_ID), any()))
-                .thenThrow(new IllegalStateException("Parent must be a folder: art-1"));
+                .thenThrow(new ConflictException("Parent must be a folder: art-1"));
 
         mockMvc.perform(json(post(BASE + "/articles"), Map.of("name", "VPN setup", "parentId", "art-1")))
                 .andExpect(status().isConflict())
@@ -1117,7 +1119,7 @@ class KnowledgeBaseControllerTest {
     @Test
     void unarchiveOfANonArchivedArticleIs409() throws Exception {
         when(knowledgeBaseService.unarchiveArticle("art-1", null))
-                .thenThrow(new IllegalStateException("Item is not archived: art-1"));
+                .thenThrow(new ConflictException("Item is not archived: art-1"));
 
         mockMvc.perform(json(post(BASE + "/articles/art-1/unarchive"), Map.of()))
                 .andExpect(status().isConflict())
@@ -1316,10 +1318,8 @@ class KnowledgeBaseControllerTest {
         KnowledgeBaseItemAttachment attachment = attachment("att-1", "art-1");
         when(knowledgeBaseReadService.requireAttachment("att-1")).thenReturn(attachment);
         when(knowledgeBaseAttachmentService.generateDownloadUrl(eq("att-1"), any()))
-                .thenAnswer(invocation -> {
-                    invocation.<Supplier<KnowledgeBaseItemAttachment>>getArgument(1).get();
-                    return "https://storage.test/download/att-1";
-                });
+                .thenAnswer(invocation -> new DownloadUrl("https://storage.test/download/att-1",
+                        invocation.<Supplier<KnowledgeBaseItemAttachment>>getArgument(1).get()));
 
         mockMvc.perform(get(BASE + "/attachments/att-1/download-url"))
                 .andExpect(status().isOk())

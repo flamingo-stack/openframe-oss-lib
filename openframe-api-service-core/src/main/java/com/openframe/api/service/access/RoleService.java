@@ -39,8 +39,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -242,7 +240,7 @@ public class RoleService {
         AuditCall auditCall = AuditCall.of(ROLE_UPDATE, command.id())
                 .withCompare(false)
                 .withTargetNameOf(_ -> before.name())
-                .withChangesFromResult(after -> changes(before, (RoleView) after));
+                .withChangesOf(after -> changes(before, (RoleView) after));
         RoleView updated = auditedMethodRunner.run(auditCall, () -> applyUpdate(before, command));
         roleChanged(updated.id());
         return updated;

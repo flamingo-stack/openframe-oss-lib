@@ -4,8 +4,7 @@ import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponse;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponseItem;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.BaseException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -22,7 +21,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL_REQUEST;
 import static com.openframe.data.document.device.DeviceStatus.DELETED;
 import static com.openframe.data.document.device.DeviceStatus.PENDING_DELETION;
 import static com.openframe.data.service.machine.MachineFields.STATUS;
@@ -37,7 +35,7 @@ public class ForceClientUninstallService {
     private final MachineRepository machineRepository;
     private final MachineWriter machineWriter;
     private final DeliveryRouter deliveryRouter;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiServiceAudit apiServiceAudit;
 
     public ForceClientUninstallResponse process(ForceClientUninstallRequest request) {
         List<String> machineIds = request.getMachineIds();
@@ -56,8 +54,7 @@ public class ForceClientUninstallService {
 
     private ForceClientUninstallResponseItem processMachine(String machineId) {
         try {
-            AuditCall auditCall = AuditCall.of(DEVICE_UNINSTALL_REQUEST, machineId).withStoreIfUnchanged(_ -> true);
-            auditedMethodRunner.runWithoutResult(auditCall, () -> uninstall(machineId));
+            apiServiceAudit.requestUninstall(machineId, () -> uninstall(machineId));
             return buildResponseItem(machineId, ForceAgentStatus.PROCESSED);
         } catch (BaseException e) {
             log.warn("Skipping client uninstall for machine {}: {}", machineId, e.getMessage());
@@ -90,7 +87,7 @@ public class ForceClientUninstallService {
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 

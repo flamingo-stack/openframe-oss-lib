@@ -2,26 +2,20 @@ package com.openframe.api.service.installer;
 
 import com.openframe.api.exception.InstallerFileUnavailableException;
 import com.openframe.api.exception.InstallerNotAvailableException;
-import com.openframe.api.service.tenant.TenantDomainService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.InstallerPlatform;
-import com.openframe.data.document.organization.Organization;
-import com.openframe.data.service.OrganizationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Optional;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,17 +27,17 @@ class InstallerDownloadServiceTest {
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "admin-1";
     private static final String MSP_NAME = "Acme IT";
-    private static final String TENANT_DOMAIN = "acme.openframe.ai";
+    private static final String SLUG = "acme";
     private static final byte[] FILE = {77, 90, 1, 2, 3};
 
     @Mock
-    private OrganizationService organizationService;
+    private InstallerOrganizations installerOrganizations;
     @Mock
     private InstallerMspName installerMspName;
     @Mock
     private InstallerFileSource installerFileSource;
     @Mock
-    private TenantDomainService tenantDomainService;
+    private InstallerTenantSlug installerTenantSlug;
     @Mock
     private InstallCodeService installCodeService;
 
@@ -77,27 +71,6 @@ class InstallerDownloadServiceTest {
         assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg");
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "acme-it.dev1.openframe.build, acme-it",
-            "Acme.OpenFrame.ai, acme",
-            "localhost, localhost"
-    })
-    void download_tenantDomain_slugIsItsFirstLabelInLowerCase(String tenantDomain, String slug) {
-        // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
-        when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
-        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
-        when(tenantDomainService.getTenantDomain()).thenReturn(tenantDomain);
-        stubCodeIssued(InstallerPlatform.WINDOWS);
-
-        // execution
-        InstallerDownload download = service.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID);
-
-        // verifications
-        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_" + slug + "_" + CODE + ".exe");
-    }
-
     @Test
     void download_validRequest_codeIssuedOnlyAfterEveryCheckPassed() {
         // setup
@@ -108,18 +81,19 @@ class InstallerDownloadServiceTest {
         service.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID);
 
         // verifications
-        InOrder order = inOrder(organizationService, installerMspName, installerFileSource, tenantDomainService, installCodeService);
-        order.verify(organizationService).getOrganizationByOrganizationId(ORGANIZATION_ID);
+        InOrder order = inOrder(installerOrganizations, installerMspName, installerFileSource, installerTenantSlug, installCodeService);
+        order.verify(installerOrganizations).requireExisting(ORGANIZATION_ID);
         order.verify(installerMspName).requireAllowed();
         order.verify(installerFileSource).file(InstallerPlatform.WINDOWS);
-        order.verify(tenantDomainService).getTenantDomain();
+        order.verify(installerTenantSlug).slug();
         order.verify(installCodeService).issue(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID, MSP_NAME);
     }
 
     @Test
     void download_organizationUnknownOrDeleted_throwsNotFoundAndIssuesNoCode() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+        doThrow(new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found"))
+                .when(installerOrganizations).requireExisting(ORGANIZATION_ID);
 
         // execution
         NotFoundException ex = assertThrows(NotFoundException.class,
@@ -135,7 +109,6 @@ class InstallerDownloadServiceTest {
     @Test
     void download_companyNameNotAllowed_throwsNotAvailableAndIssuesNoCode() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenThrow(new InstallerNotAvailableException());
 
         // execution
@@ -151,7 +124,6 @@ class InstallerDownloadServiceTest {
     @Test
     void download_fileUnavailable_throwsFileUnavailableAndIssuesNoCode() {
         // setup
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenThrow(new InstallerFileUnavailableException());
 
@@ -164,11 +136,63 @@ class InstallerDownloadServiceTest {
         verifyNoInteractions(installCodeService);
     }
 
+    @Test
+    void fileFor_windows_returnsTheExeNamedAfterTheSlugAndTheGivenCode() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
+
+        // execution
+        InstallerDownload download = service.fileFor(CODE, InstallerPlatform.WINDOWS);
+
+        // verifications
+        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.exe");
+        assertThat(download.getContent()).isEqualTo(FILE);
+    }
+
+    @Test
+    void fileFor_macos_returnsThePkgNamedAfterTheSlugAndTheGivenCode() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.MACOS)).thenReturn(FILE);
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
+
+        // execution
+        InstallerDownload download = service.fileFor(CODE, InstallerPlatform.MACOS);
+
+        // verifications
+        assertThat(download.getFileName()).isEqualTo("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg");
+    }
+
+    @Test
+    void fileFor_code_issuesNoCodeAndChecksNothingElse() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenReturn(FILE);
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
+
+        // execution
+        service.fileFor(CODE, InstallerPlatform.WINDOWS);
+
+        // verifications
+        verifyNoInteractions(installCodeService, installerOrganizations, installerMspName);
+    }
+
+    @Test
+    void fileFor_fileUnavailable_throwsFileUnavailable() {
+        // setup
+        when(installerFileSource.file(InstallerPlatform.WINDOWS)).thenThrow(new InstallerFileUnavailableException());
+
+        // execution
+        InstallerFileUnavailableException ex = assertThrows(InstallerFileUnavailableException.class,
+                () -> service.fileFor(CODE, InstallerPlatform.WINDOWS));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("The installer file is not available right now. Try again later.");
+    }
+
     private void stubChecksPassed(InstallerPlatform platform) {
-        when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.of(new Organization()));
         when(installerMspName.requireAllowed()).thenReturn(MSP_NAME);
         when(installerFileSource.file(platform)).thenReturn(FILE);
-        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
+        when(installerTenantSlug.slug()).thenReturn(SLUG);
     }
 
     private void stubCodeIssued(InstallerPlatform platform) {

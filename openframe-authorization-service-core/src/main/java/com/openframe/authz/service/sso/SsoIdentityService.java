@@ -18,8 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.openframe.authz.config.oidc.MicrosoftSSOProperties.MICROSOFT;
-import static com.openframe.authz.security.AuthAudit.PROVIDER;
-import static com.openframe.data.document.audit.AuditAction.SSO_IDENTITY_LINK;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -111,7 +109,7 @@ public class SsoIdentityService {
             var result = mongoTemplate.upsert(query, update, SsoIdentity.class);
             if (result.getUpsertedId() != null) {
                 log.info("event=sso-identity-linked provider={} user={}", provider, user.getId());
-                authAudit.record(SSO_IDENTITY_LINK, user, Map.of(PROVIDER, provider));
+                authAudit.recordIdentityLink(user, provider);
             }
         } catch (DuplicateKeyException e) {
             log.warn("event=sso-identity-link-duplicate provider={} subject={} user={} — link already present (concurrent first login, or subject bound to another user)",

@@ -1,11 +1,14 @@
 package com.openframe.api.service.user;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.dto.Role;
 import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.mapper.InvitationMapper;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.access.UserAccessService;
@@ -16,6 +19,7 @@ import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.access.ScopeType;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserRole;
@@ -63,9 +67,9 @@ class InvitationAccessTest {
         when(invitationRepository.save(any(Invitation.class))).thenAnswer(call -> call.getArgument(0));
         when(invitationRepository.findAllByEmailAndStatus(any(), any())).thenReturn(List.of());
         service = new InvitationService(invitationRepository, mapper, mock(EmailService.class), userService,
-                mock(InvitationProcessor.class), mock(EmailDomainPolicy.class),
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class), userAccessService,
-                accessSettingsService, tenantIdProvider);
+                mock(InvitationProcessor.class), mock(EmailDomainPolicy.class), userAccessService,
+                accessSettingsService, tenantIdProvider,
+                new ApiServiceAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
         when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
     }
 
@@ -139,9 +143,24 @@ class InvitationAccessTest {
     void resend_invitationOfAnotherTenant_notFound_nothingSaved() {
         Invitation elsewhere = Invitation.builder().id("theirs").tenantId("tenant-2").email("a@acme.io")
                 .roles(List.of()).status(InvitationStatus.PENDING).expiresAt(Instant.now().minusSeconds(60)).build();
-        when(invitationRepository.findById("theirs")).thenReturn(Optional.of(elsewhere));
+        // The tenant-filtered lookup the service uses answers only for the invitation's own tenant.
+        when(invitationRepository.findByTenantIdAndId(anyString(), eq("theirs"))).thenAnswer(call ->
+                "tenant-2".equals(call.getArgument(0)) ? Optional.of(elsewhere) : Optional.empty());
 
-        assertThat(catchThrowable(() -> service.renewInvitation("theirs"))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(catchThrowable(() -> service.renewInvitation("theirs"))).isInstanceOf(NotFoundException.class);
+        verify(invitationRepository).findByTenantIdAndId("tenant-1", "theirs");
+        verify(invitationRepository, never()).save(any());
+    }
+
+    @Test
+    void revoke_invitationOfAnotherTenant_notFound_nothingSaved() {
+        Invitation elsewhere = Invitation.builder().id("theirs").tenantId("tenant-2").email("a@acme.io")
+                .roles(List.of()).status(InvitationStatus.PENDING).build();
+        when(invitationRepository.findByTenantIdAndId(anyString(), eq("theirs"))).thenAnswer(call ->
+                "tenant-2".equals(call.getArgument(0)) ? Optional.of(elsewhere) : Optional.empty());
+
+        assertThat(catchThrowable(() -> service.revokeInvitation("theirs"))).isInstanceOf(NotFoundException.class);
+        verify(invitationRepository).findByTenantIdAndId("tenant-1", "theirs");
         verify(invitationRepository, never()).save(any());
     }
 

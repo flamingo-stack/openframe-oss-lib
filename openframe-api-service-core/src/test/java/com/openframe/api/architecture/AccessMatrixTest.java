@@ -1,5 +1,7 @@
 package com.openframe.api.architecture;
 
+import java.util.Optional;
+import com.openframe.data.document.apikey.ApiKey;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 import com.openframe.graphql.relay.NodeType;
@@ -11,6 +13,8 @@ import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.dto.user.DeleteUserInput;
+import com.openframe.api.dto.Role;
+import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.dto.access.SetUserAccessInput;
 import com.openframe.api.dto.access.SetDefaultAccessInput;
 import com.openframe.api.dto.access.RoleView;
@@ -22,6 +26,8 @@ import com.netflix.graphql.dgs.DgsQuery;
 import com.openframe.api.config.SecurityConfig;
 import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.security.NodeAccess;
+import com.openframe.api.security.StoredAssignableItems;
+import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.security.TagAccess;
 import com.openframe.api.security.TimeEntryAccess;
 import com.openframe.api.security.UserAccess;
@@ -118,7 +124,7 @@ class AccessMatrixTest {
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@userAccess.canChange(#id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
-            Map.entry("@apiKeyAccess.canUse(#keyId, authentication)", caller -> caller.has(Area.API_KEYS, Level.MANAGE)),
+            Map.entry("@apiKeyAccess.canUse(#keyId, authentication)", caller -> caller.has(Area.API_KEYS, Level.VIEW)),
             Map.entry("@timeEntryAccess.canCreate(#input.userId, authentication)", Caller::isOwnerOrAdmin),
             Map.entry("@timeEntryAccess.canChange(#input.id, #input.userId, authentication)", Caller::isOwnerOrAdmin),
             Map.entry("@timeEntryAccess.canChange(#id, authentication)", Caller::isOwnerOrAdmin),
@@ -140,8 +146,14 @@ class AccessMatrixTest {
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canRemoveUserById(#id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canInviteOverRest(#request.roles, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@grantRules.canGrantKey(#request.roleId(), #request.customers(), authentication)",
-                    caller -> caller.has(Area.API_KEYS, Level.VIEW)));
+                    caller -> caller.has(Area.API_KEYS, Level.VIEW)),
+            Map.entry("@grantRules.canResendInvitation(#id, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
+            Map.entry("@grantRules.canResendInvitation(#input.id, authentication)",
+                    caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)));
 
     /**
      * Inputs a grant rule reads, filled in: another active Admin of the tenant (never the caller) is given Admin
@@ -151,7 +163,9 @@ class AccessMatrixTest {
             SetUserAccessInput.class, SetUserAccessInput.builder()
                     .userId(new RelayIdCodec().encode(NodeType.USER, ID)).roleId(BuiltInRole.ADMIN.getId()).build(),
             SetDefaultAccessInput.class, new SetDefaultAccessInput(AccessPreset.ADMIN_ALL_CUSTOMERS),
-            DeleteUserInput.class, new DeleteUserInput(new RelayIdCodec().encode(NodeType.USER, ID)));
+            DeleteUserInput.class, new DeleteUserInput(new RelayIdCodec().encode(NodeType.USER, ID)),
+            CreateInvitationRequest.class, CreateInvitationRequest.builder().email("new@example.com")
+                    .roles(List.of(Role.ADMIN)).build());
 
     @Configuration
     @EnableMethodSecurity
@@ -164,9 +178,12 @@ class AccessMatrixTest {
             return new RelayIdCodec();
         }
 
+        /** Every key id asked for is the caller's own: a key operation works on one's own keys only. */
         @Bean
         ApiKeyRepository apiKeyRepository() {
-            return mock(ApiKeyRepository.class);
+            ApiKeyRepository keys = mock(ApiKeyRepository.class);
+            when(keys.findByIdAndUserId(anyString(), anyString())).thenReturn(Optional.of(new ApiKey()));
+            return keys;
         }
 
         @Bean
@@ -204,6 +221,17 @@ class AccessMatrixTest {
         @Bean
         RolesFeature rolesFeature() {
             return mock(RolesFeature.class);
+        }
+
+        /** No stored invitation: the resend rule answers on the permission alone, as for the raw ids. */
+        @Bean
+        InvitationService invitationService() {
+            return mock(InvitationService.class);
+        }
+
+        @Bean
+        StoredAssignableItems storedAssignableItems() {
+            return mock(StoredAssignableItems.class);
         }
     }
 

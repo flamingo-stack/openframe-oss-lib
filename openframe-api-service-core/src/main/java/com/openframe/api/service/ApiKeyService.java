@@ -83,10 +83,12 @@ public class ApiKeyService {
     }
 
     /**
-     * Update API key
+     * Updates the caller's own key. A key the system disabled as EXPIRED is enabled again by an update that also sets
+     * an expiry in the future.
      */
     public ApiKeyResponse updateApiKey(String keyId, String userId, UpdateApiKeyRequest request) {
         ApiKey apiKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
+        Instant newExpiry = request.expiresAt() == null ? null : requireExpiry(request.expiresAt(), false);
 
         if (request.name() != null) {
             apiKey.setName(request.name());
@@ -95,13 +97,16 @@ public class ApiKeyService {
             apiKey.setDescription(request.description());
         }
         if (Boolean.TRUE.equals(request.enabled())) {
+            if (renewsExpired(apiKey, newExpiry)) {
+                apiKey.setDisabledReason(null);
+            }
             requireNotDisabledBySystem(apiKey);
         }
         if (request.enabled() != null) {
             apiKey.setEnabled(request.enabled());
         }
-        if (request.expiresAt() != null) {
-            apiKey.setExpiresAt(requireExpiry(request.expiresAt(), false));
+        if (newExpiry != null) {
+            apiKey.setExpiresAt(newExpiry);
         }
 
         touch(apiKey, userId);
@@ -183,6 +188,15 @@ public class ApiKeyService {
             throw new IllegalArgumentException("An API key lives at most a year");
         }
         return expiresAt;
+    }
+
+    /**
+     * Whether an update enables again a key the system disabled only because it expired, while setting a new expiry
+     * in the future: the expiry was the only reason, and it no longer holds.
+     */
+    private static boolean renewsExpired(ApiKey apiKey, Instant newExpiry) {
+        return apiKey.getDisabledReason() == ApiKeyDisabledReason.EXPIRED && newExpiry != null
+                && newExpiry.isAfter(Instant.now());
     }
 
     /** A key the system disabled is never enabled or regenerated: the owner creates a new one (decision 14). */

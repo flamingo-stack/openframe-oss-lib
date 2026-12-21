@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.core.exception.BadRequestException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -41,7 +42,7 @@ class DomainValidationServiceTest {
         when(validator.anyExists(List.of("acme.com"))).thenReturn(true);
 
         assertThatThrownBy(() -> service.validateExists(List.of("acme.com")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test
