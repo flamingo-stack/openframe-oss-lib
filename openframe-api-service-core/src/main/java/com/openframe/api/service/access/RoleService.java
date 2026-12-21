@@ -12,6 +12,7 @@ import com.openframe.api.exception.RoleNotFoundException;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.Audited;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.access.Role;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.user.InvitationStatus;
@@ -347,7 +348,7 @@ public class RoleService {
 
     private static String requireName(String name) {
         if (!StringUtils.hasText(name)) {
-            throw new IllegalArgumentException("A role needs a name");
+            throw new ValidationException("A role needs a name");
         }
         return name.trim();
     }
@@ -369,7 +370,7 @@ public class RoleService {
         }
         BuiltInRole role = BuiltInRole.byId(template)
                 .filter(builtIn -> builtIn != BuiltInRole.OWNER)
-                .orElseThrow(() -> new IllegalArgumentException("A template is Admin, Technician or Read-only"));
+                .orElseThrow(() -> new ValidationException("A template is Admin, Technician or Read-only"));
         return role.getId();
     }
 

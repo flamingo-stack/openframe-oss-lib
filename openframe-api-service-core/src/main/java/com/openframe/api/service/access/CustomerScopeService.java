@@ -1,5 +1,6 @@
 package com.openframe.api.service.access;
 
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.security.access.CustomerScope;
@@ -31,7 +32,7 @@ public class CustomerScopeService {
     /**
      * {@code organizationIds} as a scope, when every one is a customer of the tenant.
      *
-     * @throws IllegalArgumentException naming the ids that are no customer
+     * @throws ValidationException naming the ids that are no customer
      */
     public CustomerScope requireCustomers(Set<String> organizationIds) {
         Set<String> unknown = new HashSet<>(organizationIds);
@@ -39,7 +40,7 @@ public class CustomerScopeService {
                 .map(Organization::getOrganizationId)
                 .forEach(unknown::remove);
         if (!unknown.isEmpty()) {
-            throw new IllegalArgumentException("Unknown customers: " + unknown);
+            throw new ValidationException("Unknown customers: " + unknown);
         }
         return CustomerScope.of(organizationIds);
     }

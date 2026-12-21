@@ -1,5 +1,6 @@
 package com.openframe.api.dto.access;
 
+import com.openframe.core.exception.ValidationException;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.Area;
 import com.openframe.security.access.Level;
@@ -31,17 +32,20 @@ public class AreaLevelInput {
     /**
      * The levels a list names; an area left out is None.
      *
-     * @throws IllegalArgumentException when an entry is incomplete, or an area is listed twice or at a level it
-     *                                  does not have
+     * @throws ValidationException when an entry is incomplete, or an area is listed twice or at a level it does
+     *                             not have
      */
     public static AccessLevels toLevels(List<AreaLevelInput> inputs) {
         Map<Area, Level> levels = new EnumMap<>(Area.class);
         for (AreaLevelInput input : inputs) {
             if (isIncomplete(input)) {
-                throw new IllegalArgumentException("Every level needs an area and a level");
+                throw new ValidationException("Every level needs an area and a level");
             }
             if (levels.put(input.getArea(), input.getLevel()) != null) {
-                throw new IllegalArgumentException(input.getArea() + " is listed twice");
+                throw new ValidationException(input.getArea() + " is listed twice");
+            }
+            if (!input.getArea().canSet(input.getLevel())) {
+                throw new ValidationException(input.getArea() + " has no " + input.getLevel() + " level");
             }
         }
         return AccessLevels.of(levels);
