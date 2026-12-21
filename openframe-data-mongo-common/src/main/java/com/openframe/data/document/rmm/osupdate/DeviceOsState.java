@@ -77,6 +77,9 @@ public class DeviceOsState implements TenantScoped {
     // Null = an agent from before it could install OS updates: it cannot.
     private Boolean osUpdateInstall;
 
+    // Windows Reliability Monitor's index, 1 to 10, from the latest report that has one. Null = never reported.
+    private Double windowsStabilityIndex;
+
     // The policy that names the device. Null = none.
     private String osUpdatePolicyId;
 

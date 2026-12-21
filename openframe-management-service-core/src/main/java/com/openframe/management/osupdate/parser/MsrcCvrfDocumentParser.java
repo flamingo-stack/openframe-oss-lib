@@ -4,6 +4,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.management.osupdate.MsrcCvrfBulletin;
 import com.openframe.management.osupdate.MsrcKbArticle;
 import com.openframe.management.osupdate.parser.MsrcCvrfDocument.MsrcCvrfEntry;
+import com.openframe.management.osupdate.parser.MsrcCvrfDocument.MsrcCvrfScoreSet;
 import com.openframe.management.osupdate.parser.MsrcCvrfDocument.MsrcCvrfVulnerability;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -52,6 +53,7 @@ public class MsrcCvrfDocumentParser {
 
         private final Map<String, Set<String>> cveIdsByKb = new HashMap<>();
         private final Map<String, OsUpdateSeverity> severityByKb = new HashMap<>();
+        private final Map<String, Double> cvssScoreByKb = new HashMap<>();
         private final Set<String> exploitedKbs = new HashSet<>();
 
         // The ratings of a CVE differ per product: only those of the products the KB fixes count.
@@ -73,6 +75,8 @@ public class MsrcCvrfDocumentParser {
                 Set<String> productIds = productIdsOf(remediation);
                 maxSeverity(threats, productIds)
                         .ifPresent(severity -> severityByKb.merge(kb, severity, MsrcCvrfDocumentParser::moreSevere));
+                maxCvssScore(orEmpty(msrcCvrfVulnerability.getMsrcCvrfScoreSets()), productIds)
+                        .ifPresent(cvssScore -> cvssScoreByKb.merge(kb, cvssScore, Math::max));
                 if (exploited) {
                     exploitedKbs.add(kb);
                 }
@@ -86,6 +90,7 @@ public class MsrcCvrfDocumentParser {
                     .cveIds(List.copyOf(cveIds))
                     .severity(severityByKb.get(kb))
                     .exploited(exploitedKbs.contains(kb))
+                    .cvssScore(cvssScoreByKb.get(kb))
                     .build()));
             return kbArticles;
         }
@@ -98,6 +103,18 @@ public class MsrcCvrfDocumentParser {
                 .map(threat -> toSeverity(descriptionOf(threat)))
                 .flatMap(Optional::stream)
                 .reduce(MsrcCvrfDocumentParser::moreSevere);
+    }
+
+    // No product list = the score is for every product of the CVE.
+    private static Optional<Double> maxCvssScore(List<MsrcCvrfScoreSet> msrcCvrfScoreSets, Set<String> productIds) {
+        return msrcCvrfScoreSets.stream()
+                .filter(msrcCvrfScoreSet -> msrcCvrfScoreSet.getBaseScore() != null)
+                .filter(msrcCvrfScoreSet -> {
+                    List<String> scoreProductIds = orEmpty(msrcCvrfScoreSet.getProductIds());
+                    return scoreProductIds.isEmpty() || scoreProductIds.stream().anyMatch(productIds::contains);
+                })
+                .map(MsrcCvrfScoreSet::getBaseScore)
+                .max(Double::compare);
     }
 
     private static Optional<OsUpdateSeverity> toSeverity(String rating) {
