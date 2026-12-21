@@ -44,7 +44,8 @@ class NodeAreas {
                 NodeType.INSTALLED_AGENT);
         put(areas, CUSTOMERS, NodeType.ORGANIZATION);
         put(areas, SETTINGS, NodeType.INTEGRATED_TOOL, NodeType.TENANT);
-        put(areas, MINGO, NodeType.DIALOG, NodeType.MESSAGE, NodeType.GUARDRAIL_POLICY);
+        put(areas, MINGO, NodeType.DIALOG, NodeType.MESSAGE, NodeType.GUARDRAIL_POLICY, NodeType.MINGO_MEMORY_ENTRY,
+                NodeType.MINGO_MEMORY_REVISION, NodeType.TOOL_APPROVAL_RULE);
         put(areas, AUDIT_LOG, NodeType.AUDIT_EVENT, NodeType.AUDIT_EVENT_DETAILS);
         put(areas, SCRIPT_LIBRARY, NodeType.SCRIPT);
         put(areas, SCRIPT_RUNS, NodeType.SCRIPT_EXECUTION, NodeType.SCRIPT_SCHEDULE, NodeType.SCHEDULE_RUN);

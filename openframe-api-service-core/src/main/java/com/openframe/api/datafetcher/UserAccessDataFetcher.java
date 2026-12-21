@@ -28,6 +28,7 @@ import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.user.UserService;
 import com.openframe.data.document.access.AccessPreset;
+import com.openframe.security.access.AccessCheck;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
@@ -62,6 +63,7 @@ public class UserAccessDataFetcher {
     private final CustomerScopeService customerScopeService;
     private final GrantRules grantRules;
     private final GraphQLAccessMapper mapper;
+    private final AccessCheck accessCheck;
 
     @DgsMutation
     @PreAuthorize("@grantRules.canSetAccess(#input, authentication)")
@@ -103,15 +105,23 @@ public class UserAccessDataFetcher {
         return user.getCreatedAt() == null ? null : user.getCreatedAt().toInstant(ZoneOffset.UTC);
     }
 
+    /** The person's role: for Users and roles View or the person themselves; null otherwise (see {@link #seesAccessOf}). */
     @DgsData(parentType = "User", field = "role")
     public CompletableFuture<RoleView> userRole(DgsDataFetchingEnvironment environment) {
         UserResponse user = environment.getSource();
+        if (!seesAccessOf(user)) {
+            return CompletableFuture.completedFuture(null);
+        }
         return roleOf(MemberAssignment.of(user.getAccess(), user.getRoles()), environment);
     }
 
+    /** The person's customers: for Users and roles View or the person themselves; none otherwise. */
     @DgsData(parentType = "User", field = "customers")
     public CustomersView userCustomers(DgsDataFetchingEnvironment environment) {
         UserResponse user = environment.getSource();
+        if (!seesAccessOf(user)) {
+            return new CustomersView(false, List.of());
+        }
         return customersOf(MemberAssignment.of(user.getAccess(), user.getRoles()).scope());
     }
 
@@ -159,6 +169,17 @@ public class UserAccessDataFetcher {
 
     private CustomersView customersOf(CustomerScope scope) {
         return mapper.toCustomers(scope, customerScopeService.customersOf(scope));
+    }
+
+    /**
+     * Whether the caller may see this person's role and customers. A User is reached from other areas too (a
+     * script's author, a time entry, an article's author), so the person's access is shown only with Users and roles
+     * View, or to the person themselves.
+     */
+    private boolean seesAccessOf(UserResponse user) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return accessCheck.has(authentication, Permissions.USERS_AND_ROLES_VIEW)
+                || CallerAccess.isCaller(authentication, user.getId());
     }
 
     /** The grant rules on this row, for the current caller. */

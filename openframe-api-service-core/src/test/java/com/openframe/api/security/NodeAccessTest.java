@@ -14,6 +14,8 @@ import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.Permissions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 import java.util.Optional;
@@ -39,6 +41,15 @@ class NodeAccessTest {
         assertThat(access.canView(machine, person("STAFF", Permissions.DEVICES_VIEW))).isTrue();
         assertThat(access.canView(ticket, person("STAFF", Permissions.DEVICES_VIEW))).isFalse();
         assertThat(access.canView(ticket, person("ADMIN"))).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NodeType.class, names = {"MINGO_MEMORY_ENTRY", "MINGO_MEMORY_REVISION", "TOOL_APPROVAL_RULE"})
+    void canView_mingoMemoryAndApprovalRules_needMingoView(NodeType type) {
+        String id = codec.encode(type, "x-1");
+
+        assertThat(access.canView(id, person("STAFF", Permissions.MINGO_VIEW))).isTrue();
+        assertThat(access.canView(id, person("STAFF", Permissions.DEVICES_VIEW))).isFalse();
     }
 
     @Test

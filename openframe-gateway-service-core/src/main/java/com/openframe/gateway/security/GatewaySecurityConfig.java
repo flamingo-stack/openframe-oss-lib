@@ -106,12 +106,14 @@ public class GatewaySecurityConfig {
 
     /**
      * {@code /ws/tools/**}: Admin and Owner as today; in enforce every MeshCentral socket but the control channel
-     * also needs Remote sessions Manage (design doc #55, section 5 "Gateway").
+     * also needs Remote sessions Manage (design doc #55, section 5 "Gateway"). In shadow it resolves the caller's
+     * access to log whom enforce would refuse, so it takes the resolver when there is one.
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
-            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode) {
-        return new MeshCentralSessionAccess(AccessMode.parse(mode));
+            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+            ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        return new MeshCentralSessionAccess(AccessMode.parse(mode), tokenAccess.getIfAvailable());
     }
 
     @Bean

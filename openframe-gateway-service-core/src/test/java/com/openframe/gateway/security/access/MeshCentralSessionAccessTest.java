@@ -1,5 +1,20 @@
 package com.openframe.gateway.security.access;
 
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessLevels;
+import com.openframe.security.access.Area;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.Level;
+import com.openframe.security.access.PrincipalType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import reactor.test.StepVerifier;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.access.Permissions;
 import org.junit.jupiter.api.Test;
@@ -18,7 +33,6 @@ import org.springframework.security.web.server.authorization.AuthorizationContex
 import reactor.core.publisher.Mono;
 
 import java.net.URI;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -90,27 +104,87 @@ class MeshCentralSessionAccessTest {
         }
     }
 
-    @Test
-    void shadow_logsACallerTheSessionPermissionWouldRefuse(CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW);
+    /**
+     * In shadow today's token carries {@code ROLE_ADMIN} and no catalogue permission, so the gate resolves the
+     * access as enforce would: an Admin, who holds Remote sessions Manage, is no "would refuse".
+     */
+    @ParameterizedTest
+    @EnumSource(value = BuiltInRole.class, names = {"ADMIN", "OWNER"})
+    void shadow_anAdminOrTheOwner_logsNothing(BuiltInRole role, CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(Access.staff(role)));
 
-        assertThat(granted(gate, DESKTOP, "ROLE_ADMIN")).isTrue();
+        assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
+
+        assertThat(output).doesNotContain("would refuse MeshCentral session").doesNotContain("could not check");
+    }
+
+    /** A role without Remote sessions Manage whose token still says ADMIN: today admits it, enforce would not. */
+    @Test
+    void shadow_aRoleWithoutRemoteSessionsManage_logsWouldRefuse(CapturedOutput output) {
+        Access withoutSessions = new Access.WithRole(PrincipalType.STAFF, "6650c0ffee0000000000c003",
+                AccessLevels.of(Map.of(Area.DEVICES, Level.MANAGE, Area.REMOTE_SESSIONS, Level.VIEW)),
+                CustomerScope.allCustomers());
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(withoutSessions));
+
+        assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
+
+        assertThat(output).containsOnlyOnce("would refuse MeshCentral session");
+    }
+
+    /** A Technician holds Remote sessions Manage, but enforce gives no ROLE_ADMIN below Admin. */
+    @Test
+    void shadow_aTechnicianWhoseTokenStillSaysAdmin_logsWouldRefuse(CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW,
+                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)));
+
+        assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
 
         assertThat(output).containsOnlyOnce("would refuse MeshCentral session");
     }
 
     @Test
-    void shadow_logsACheckThatFailedAndKeepsTodaysAnswer(CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW);
-        AtomicInteger reads = new AtomicInteger();
-        Authentication admin = new TestingAuthenticationToken("person-1", null, "ROLE_ADMIN");
-        Mono<Authentication> failsOnSecondRead = Mono.defer(() -> reads.getAndIncrement() == 0
-                ? Mono.just(admin)
-                : Mono.error(new IllegalStateException("context lost")));
+    void shadow_aCallerTodaysRuleRefuses_isNotChecked(CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver());
 
-        assertThat(gate.authorize(failsOnSecondRead, context(DESKTOP)).block().isGranted()).isTrue();
+        assertThat(granted(gate, DESKTOP, "ROLE_AGENT")).isFalse();
+
+        assertThat(output).doesNotContain("would refuse").doesNotContain("could not check");
+    }
+
+    @Test
+    void shadow_aLookupThatFails_isLoggedAndKeepsTodaysAnswer(CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver());
+
+        assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
 
         assertThat(output).containsOnlyOnce("could not check REMOTE_SESSIONS_MANAGE");
+    }
+
+    @Test
+    void shadow_aLookupThatHangs_answersAfterTheShadowTimeout() {
+        ReactiveTokenAccess hangs = new ReactiveTokenAccess(null, null) {
+            @Override
+            public Mono<Access> resolve(Jwt jwt) {
+                return Mono.never();
+            }
+        };
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, hangs);
+
+        StepVerifier.withVirtualTime(() -> gate.authorize(Mono.just(adminToken()), context(DESKTOP)))
+                .expectSubscription()
+                .thenAwait(AccessAwareJwtConverter.SHADOW_TIMEOUT)
+                .assertNext(decision -> assertThat(decision.isGranted()).isTrue())
+                .expectComplete()
+                .verify(Duration.ofSeconds(5));
+    }
+
+    @Test
+    void shadow_withoutAResolver_logsNothing(CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW);
+
+        assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
+
+        assertThat(output).doesNotContain("would refuse").doesNotContain("could not check");
     }
 
     @ParameterizedTest
@@ -128,6 +202,36 @@ class MeshCentralSessionAccessTest {
             "/tools/meshcentral-server/meshrelay.ashx,false", "/ws/tools//meshrelay.ashx,false"})
     void isMeshCentralSession(String path, boolean session) {
         assertThat(MeshCentralSessionAccess.isMeshCentralSession(path)).isEqualTo(session);
+    }
+
+    /** As the shadow converter authenticates a person today: the token, with ROLE_ADMIN from its claim. */
+    private static JwtAuthenticationToken adminToken() {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("person-1")
+                .claim("userId", "person-1").claim("tenant_id", "tenant-a").claim("roles", List.of("ADMIN"))
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600)).build();
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+    }
+
+    private static boolean grantedAsToken(MeshCentralSessionAccess gate, String path) {
+        return gate.authorize(Mono.just(adminToken()), context(path)).block().isGranted();
+    }
+
+    private static ReactiveTokenAccess resolvesTo(Access access) {
+        return new ReactiveTokenAccess(null, null) {
+            @Override
+            public Mono<Access> resolve(Jwt jwt) {
+                return Mono.just(access);
+            }
+        };
+    }
+
+    private static ReactiveTokenAccess failingResolver() {
+        return new ReactiveTokenAccess(null, null) {
+            @Override
+            public Mono<Access> resolve(Jwt jwt) {
+                return Mono.error(new IllegalStateException("store down"));
+            }
+        };
     }
 
     private static boolean granted(MeshCentralSessionAccess gate, String path, String... authorities) {
