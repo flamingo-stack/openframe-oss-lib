@@ -9,7 +9,7 @@ use super::super::defender::tests::stale;
 use super::super::report_publisher::tests::Backend;
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{manageable, stable};
-use crate::platform::os_updates::windows::{ReadError, TIMED_OUT};
+use crate::platform::os_updates::windows::{ReadError, SHUTTING_DOWN, TIMED_OUT};
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::test_support::{connection_manager, directories, registered_agent};
 
@@ -436,6 +436,11 @@ fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
         hresult: Some(0x8007_0422_u32 as i32),
         ..NO_ANSWER
     };
+    let shutting_down = ReadError {
+        step: "UpdateServiceManager",
+        hresult: Some(SHUTTING_DOWN),
+        message: String::new(),
+    };
     let registry = ReadError {
         step: "RegOpenKeyExW",
         hresult: None,
@@ -458,6 +463,7 @@ fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
         (bitlocker(None), false),
         (closed(NO_ANSWER, &[Unreadable]), true),
         (closed(NO_ANSWER, &[Unreadable, Mdm]), false),
+        (closed(shutting_down, &[Unreadable]), true),
         (closed(com_error, &[Unreadable]), false),
         (closed(registry, &[Unreadable]), false),
         (

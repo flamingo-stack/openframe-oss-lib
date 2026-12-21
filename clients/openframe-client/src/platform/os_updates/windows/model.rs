@@ -148,10 +148,16 @@ pub struct ReadError {
 /// `HRESULT_FROM_WIN32(WAIT_TIMEOUT)`: a read the agent gave up on.
 pub const TIMED_OUT: i32 = 0x8007_0102_u32 as i32;
 
+/// `HRESULT_FROM_WIN32(ERROR_SHUTDOWN_IN_PROGRESS)`: Windows shuts down for minutes while it has
+/// updates to apply, and the agent still runs.
+pub const SHUTTING_DOWN: i32 = 0x8007_045B_u32 as i32;
+
 impl ReadError {
-    /// Windows gave no answer in time, or Windows Update not to the agent's previous read either.
+    /// Windows gave no answer in time or shuts down, or Windows Update did not answer the agent's
+    /// previous read either.
     pub fn unanswered(&self) -> bool {
-        self.step == "WUA" && self.hresult.is_none() || self.hresult == Some(TIMED_OUT)
+        self.step == "WUA" && self.hresult.is_none()
+            || matches!(self.hresult, Some(TIMED_OUT | SHUTTING_DOWN))
     }
 }
 
