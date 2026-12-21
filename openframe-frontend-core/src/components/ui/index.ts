@@ -158,6 +158,7 @@ export * from './avatar-stack';
 export * from './people-cell';
 export * from './deleted-user-avatar';
 export * from './square-avatar';
+export * from './timeline';
 export * from './by-flamingo';
 export * from './typography';
 // THE sizes of the library's components (avatars, icons, tiles, media, text rows).
