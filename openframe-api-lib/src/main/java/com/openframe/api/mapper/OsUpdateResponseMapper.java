@@ -247,6 +247,7 @@ public class OsUpdateResponseMapper {
 
     // Every product type, the ones no policy has too. A policy with no product type is in no option.
     public OsUpdatePolicyFilters toOsUpdatePolicyFilters(Map<OsProductType, Long> policyCountByOsProductType,
+                                                         long withoutOsProductTypeCount,
                                                          List<OsUpdateFilterOption> organizationIds,
                                                          long filteredCount) {
         List<OsUpdateFilterOption> osProductTypes = Arrays.stream(OsProductType.values())
@@ -255,6 +256,7 @@ public class OsUpdateResponseMapper {
                 .toList();
         return OsUpdatePolicyFilters.builder()
                 .osProductTypes(osProductTypes)
+                .withoutOsProductTypeCount(Math.toIntExact(withoutOsProductTypeCount))
                 .organizationIds(organizationIds)
                 .filteredCount(Math.toIntExact(filteredCount))
                 .build();

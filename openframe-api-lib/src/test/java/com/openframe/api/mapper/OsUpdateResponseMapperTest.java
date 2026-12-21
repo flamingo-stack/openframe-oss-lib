@@ -484,12 +484,13 @@ class OsUpdateResponseMapperTest {
 
         // execution
         OsUpdatePolicyFilters filters =
-                mapper.toOsUpdatePolicyFilters(policyCountByOsProductType, List.of(ORGANIZATION_OPTION), 3L);
+                mapper.toOsUpdatePolicyFilters(policyCountByOsProductType, 4L, List.of(ORGANIZATION_OPTION), 3L);
 
         // verifications
         assertThat(filters.getOsProductTypes())
                 .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
                 .containsExactly(tuple("WORKSTATION", 0), tuple("SERVER", 2));
+        assertThat(filters.getWithoutOsProductTypeCount()).isEqualTo(4);
         assertThat(filters.getOrganizationIds()).containsExactly(ORGANIZATION_OPTION);
         assertThat(filters.getFilteredCount()).isEqualTo(3);
     }

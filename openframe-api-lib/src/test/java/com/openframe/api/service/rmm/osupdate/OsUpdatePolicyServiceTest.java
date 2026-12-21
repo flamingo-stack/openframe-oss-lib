@@ -1124,6 +1124,41 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
+    void listPolicies_withoutProductTypeOnly_onlyThePoliciesWithoutAType() {
+        // setup
+        laptopsPolicy.setOsProductType(OsProductType.WORKSTATION);
+        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID))
+                .thenReturn(List.of(laptopsPolicy, kiosksPolicy));
+        OsUpdatePolicyFilterInput withoutType = OsUpdatePolicyFilterInput.builder().withoutOsProductType(true).build();
+
+        // execution
+        List<OsUpdatePolicyResponse> listed = osUpdatePolicyService.listPolicies(withoutType, null);
+
+        // verifications
+        assertThat(listed).extracting(OsUpdatePolicyResponse::getId).containsExactly("policy-kiosks");
+    }
+
+    @Test
+    void listPolicies_productTypesAndWithoutProductType_policiesOfThoseTypesAndTheOnesWithoutAType() {
+        // setup
+        laptopsPolicy.setOsProductType(OsProductType.WORKSTATION);
+        OsUpdatePolicy serversPolicy = policy("policy-servers", "Servers");
+        serversPolicy.setOsProductType(OsProductType.SERVER);
+        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID))
+                .thenReturn(List.of(laptopsPolicy, kiosksPolicy, serversPolicy));
+        OsUpdatePolicyFilterInput workstationsOrWithoutType = OsUpdatePolicyFilterInput.builder()
+                .osProductTypes(List.of(OsProductType.WORKSTATION))
+                .withoutOsProductType(true)
+                .build();
+
+        // execution
+        List<OsUpdatePolicyResponse> listed = osUpdatePolicyService.listPolicies(workstationsOrWithoutType, null);
+
+        // verifications
+        assertThat(listed).extracting(OsUpdatePolicyResponse::getId).containsExactly("policy-laptops", "policy-kiosks");
+    }
+
+    @Test
     void listPolicies_organizationsFilter_policiesNamingOneOfThemAndTheOnesOfEveryOrganization() {
         // setup
         laptopsPolicy.setOrganizationIds(List.of(OTHER_ORGANIZATION_ID, ORGANIZATION_ID));
@@ -1177,6 +1212,28 @@ class OsUpdatePolicyServiceTest {
                         tuple(ORGANIZATION_ID, "Acme", 1),
                         tuple(OTHER_ORGANIZATION_ID, "Globex", 1),
                         tuple("org-3", "org-3", 0));
+        assertThat(filters.getWithoutOsProductTypeCount()).isEqualTo(1);
+        assertThat(filters.getFilteredCount()).isEqualTo(1);
+    }
+
+    @Test
+    void getPolicyFilters_withoutProductTypeFiltered_theTypelessCountedAsAnOptionAndInTheFilteredCount() {
+        // setup
+        laptopsPolicy.setOsProductType(OsProductType.WORKSTATION);
+        OsUpdatePolicy serversPolicy = policy("policy-servers", "Servers");
+        serversPolicy.setOsProductType(OsProductType.SERVER);
+        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID))
+                .thenReturn(List.of(laptopsPolicy, kiosksPolicy, serversPolicy));
+        OsUpdatePolicyFilterInput withoutType = OsUpdatePolicyFilterInput.builder().withoutOsProductType(true).build();
+
+        // execution
+        OsUpdatePolicyFilters filters = osUpdatePolicyService.getPolicyFilters(withoutType);
+
+        // verifications
+        assertThat(filters.getOsProductTypes())
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
+                .containsExactly(tuple("WORKSTATION", 1), tuple("SERVER", 1));
+        assertThat(filters.getWithoutOsProductTypeCount()).isEqualTo(1);
         assertThat(filters.getFilteredCount()).isEqualTo(1);
     }
 

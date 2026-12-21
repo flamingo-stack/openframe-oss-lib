@@ -10,6 +10,7 @@ import java.util.List;
 public class OsUpdatePolicyFilters {
 
     List<OsUpdateFilterOption> osProductTypes;
+    Integer withoutOsProductTypeCount;
     List<OsUpdateFilterOption> organizationIds;
     Integer filteredCount;
 }

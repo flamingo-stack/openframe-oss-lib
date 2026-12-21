@@ -94,9 +94,10 @@ public class OsUpdatePolicyService {
     // first, which also orders the policies of the same device count.
     public List<OsUpdatePolicyResponse> listPolicies(OsUpdatePolicyFilterInput filterInput, SortInput sortInput) {
         List<OsProductType> osProductTypes = osProductTypesOf(filterInput);
+        boolean withoutOsProductType = isWithoutOsProductType(filterInput);
         List<String> organizationIds = organizationIdsOf(filterInput);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies().stream()
-                .filter(osUpdatePolicy -> isOfOsProductTypes(osUpdatePolicy, osProductTypes))
+                .filter(osUpdatePolicy -> isOfOsProductTypes(osUpdatePolicy, osProductTypes, withoutOsProductType))
                 .filter(osUpdatePolicy -> isOfOrganizations(osUpdatePolicy, organizationIds))
                 .toList();
         List<OsUpdatePolicyResponse> osUpdatePolicyResponses = toResponses(osUpdatePolicies);
@@ -117,22 +118,28 @@ public class OsUpdatePolicyService {
     // filter; a policy of every organization is counted in each.
     public OsUpdatePolicyFilters getPolicyFilters(OsUpdatePolicyFilterInput filterInput) {
         List<OsProductType> osProductTypes = osProductTypesOf(filterInput);
+        boolean withoutOsProductType = isWithoutOsProductType(filterInput);
         List<String> organizationIds = organizationIdsOf(filterInput);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
-        Map<OsProductType, Long> policyCountByOsProductType = osUpdatePolicies.stream()
+        List<OsUpdatePolicy> ofOrganizations = osUpdatePolicies.stream()
                 .filter(osUpdatePolicy -> isOfOrganizations(osUpdatePolicy, organizationIds))
+                .toList();
+        Map<OsProductType, Long> policyCountByOsProductType = ofOrganizations.stream()
                 .map(OsUpdatePolicy::getOsProductType)
                 .filter(Objects::nonNull)
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        long withoutOsProductTypeCount = ofOrganizations.stream()
+                .filter(osUpdatePolicy -> osUpdatePolicy.getOsProductType() == null)
+                .count();
         List<OsUpdatePolicy> ofOsProductTypes = osUpdatePolicies.stream()
-                .filter(osUpdatePolicy -> isOfOsProductTypes(osUpdatePolicy, osProductTypes))
+                .filter(osUpdatePolicy -> isOfOsProductTypes(osUpdatePolicy, osProductTypes, withoutOsProductType))
                 .toList();
         List<OsUpdateFilterOption> organizationOptions = toOrganizationOptions(ofOsProductTypes, organizationIds);
         long filteredCount = ofOsProductTypes.stream()
                 .filter(osUpdatePolicy -> isOfOrganizations(osUpdatePolicy, organizationIds))
                 .count();
         return osUpdateResponseMapper.toOsUpdatePolicyFilters(
-                policyCountByOsProductType, organizationOptions, filteredCount);
+                policyCountByOsProductType, withoutOsProductTypeCount, organizationOptions, filteredCount);
     }
 
     public OsUpdatePolicyResponse getPolicy(String id) {
@@ -593,6 +600,10 @@ public class OsUpdatePolicyService {
                 : filterInput.getOsProductTypes();
     }
 
+    private static boolean isWithoutOsProductType(OsUpdatePolicyFilterInput filterInput) {
+        return filterInput != null && Boolean.TRUE.equals(filterInput.getWithoutOsProductType());
+    }
+
     private static List<String> organizationIdsOf(OsUpdatePolicyFilterInput filterInput) {
         return filterInput == null || filterInput.getOrganizationIds() == null
                 ? List.of()
@@ -604,10 +615,15 @@ public class OsUpdatePolicyService {
         return osUpdatePolicy.getOrganizationIds() == null ? List.of() : osUpdatePolicy.getOrganizationIds();
     }
 
-    // osProductTypes empty = every policy. A policy with no product type is of none.
-    private static boolean isOfOsProductTypes(OsUpdatePolicy osUpdatePolicy, List<OsProductType> osProductTypes) {
+    // osProductTypes empty and not withoutOsProductType = every policy. A policy with no product type is of none of
+    // osProductTypes, only of withoutOsProductType.
+    private static boolean isOfOsProductTypes(OsUpdatePolicy osUpdatePolicy, List<OsProductType> osProductTypes,
+                                              boolean withoutOsProductType) {
         OsProductType osProductType = osUpdatePolicy.getOsProductType();
-        return osProductTypes.isEmpty() || osProductType != null && osProductTypes.contains(osProductType);
+        if (osProductType == null) {
+            return withoutOsProductType || osProductTypes.isEmpty();
+        }
+        return osProductTypes.isEmpty() && !withoutOsProductType || osProductTypes.contains(osProductType);
     }
 
     // organizationIds empty = every policy. A policy of every organization takes the devices of each.

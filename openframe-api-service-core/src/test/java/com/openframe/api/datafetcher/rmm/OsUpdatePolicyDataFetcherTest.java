@@ -32,10 +32,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
@@ -163,46 +161,30 @@ class OsUpdatePolicyDataFetcherTest {
     }
 
     @Test
-    void addedDevices_targetWithMoreDevicesThanAsked_theFirstAskedMachinesWithoutAGoneOne() {
+    void addedDevices_target_itsAddedDevicesPagedAsDevices() {
         // setup
+        List<String> addedMachineIds = List.of("machine-1", "machine-2", "machine-3");
         OsUpdatePolicyTurnOnTargetResponse target = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .addedDeviceCount(3)
-                .addedMachineIds(List.of("machine-1", "machine-2", "machine-3"))
-                .build();
-        Machine machine = new Machine();
-        when(dgsDataFetchingEnvironment.getSource()).thenReturn(target);
-        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
-                .thenReturn(machineDataLoader);
-        when(machineDataLoader.loadMany(List.of("machine-1", "machine-2")))
-                .thenReturn(CompletableFuture.completedFuture(Arrays.asList(machine, null)));
-
-        // execution
-        CompletableFuture<List<Machine>> found = osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 2);
-
-        // verifications
-        assertThat(found).isCompletedWithValue(List.of(machine));
-    }
-
-    @Test
-    void addedDevices_moreAskedThanTheCap_atMostTheCap() {
-        // setup
-        List<String> addedMachineIds = IntStream.range(0, 150).mapToObj(index -> "machine-" + index).toList();
-        OsUpdatePolicyTurnOnTargetResponse target = OsUpdatePolicyTurnOnTargetResponse.builder()
-                .addedDeviceCount(150)
                 .addedMachineIds(addedMachineIds)
                 .build();
+        ConnectionArgs connectionArgs = ConnectionArgs.builder().first(2).after("cursor-1").build();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(2).build();
+        CountedGenericQueryResult<Machine> addedDevices = CountedGenericQueryResult.<Machine>builder().build();
+        CountedGenericConnection<GenericEdge<Machine>> deviceConnection =
+                CountedGenericConnection.<GenericEdge<Machine>>builder().edges(List.of()).build();
         when(dgsDataFetchingEnvironment.getSource()).thenReturn(target);
-        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
-                .thenReturn(machineDataLoader);
-        when(machineDataLoader.loadMany(addedMachineIds.subList(0, 100)))
-                .thenReturn(CompletableFuture.completedFuture(List.of()));
+        when(graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs)).thenReturn(cursorPaginationCriteria);
+        when(deviceService.queryDevicesAmong(addedMachineIds, null, cursorPaginationCriteria, null, null))
+                .thenReturn(addedDevices);
+        when(graphQLDeviceMapper.toDeviceConnection(addedDevices)).thenReturn(deviceConnection);
 
         // execution
-        CompletableFuture<List<Machine>> found =
-                osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 500);
+        CountedGenericConnection<GenericEdge<Machine>> returned =
+                osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 2, "cursor-1");
 
         // verifications
-        assertThat(found).isCompletedWithValue(List.of());
+        assertThat(returned).isSameAs(deviceConnection);
     }
 
     @Test

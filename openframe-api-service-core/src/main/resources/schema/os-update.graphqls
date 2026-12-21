@@ -44,7 +44,6 @@ extend type Query {
     Not the install history: `deviceOsUpdateHistory` has every install attempt. Unknown machineId →
     DEVICE_NOT_FOUND."""
     deviceOsUpdates(machineId: String!): [DeviceOsUpdate!]!
-        @deprecated(reason: "Use deviceOsUpdatesConnection: filtered, sorted and paged by the backend.")
 
     """The updates of `deviceOsUpdates`, filtered, sorted and paged. Sortable field: date, the time of
     `lastInstallFailedAt` of a FAILED update and of `installedAt` of the others; default date DESC. Updates that
