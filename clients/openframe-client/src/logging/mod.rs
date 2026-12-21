@@ -254,6 +254,14 @@ fn init_inner(
             DirectoryManager::new()
         };
 
+        // The health check writes into the data folder, so a link a user planted there must go first.
+        #[cfg(windows)]
+        if crate::platform::PermissionUtils::is_admin() {
+            if let Err(e) = crate::platform::secured_lock::apply_blocking(&dir_manager) {
+                eprintln!("ERROR: Failed to lock the data folder: {:#}", e);
+            }
+        }
+
         if let Err(e) = dir_manager.perform_health_check() {
             init_result = Err(std::io::Error::other(format!(
                 "Failed to initialize logging directories: {}",

@@ -25,6 +25,15 @@ pub async fn apply(directories: &DirectoryManager) -> Result<()> {
     }
 }
 
+/// The Windows lock on this thread, for logging setup, which writes into the data folder before any runtime exists.
+#[cfg(windows)]
+pub fn apply_blocking(directories: &DirectoryManager) -> Result<()> {
+    if directories.is_development_mode() {
+        return Ok(());
+    }
+    windows::apply(directories.app_support_dir(), directories.secured_dir())
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use std::fs::{self, Permissions};
@@ -430,7 +439,7 @@ mod windows {
 
     impl Drop for Privileges {
         fn drop(&mut self) {
-            // Nothing actionable on failure: the thread ends with the lock.
+            // Nothing actionable on failure: at worst the thread keeps its own token with these privileges on.
             let _ = unsafe { RevertToSelf() };
         }
     }
