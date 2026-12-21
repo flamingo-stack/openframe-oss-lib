@@ -63,10 +63,11 @@ public class OsUpdateStabilityService {
     private final OsUpdateStabilityProperties osUpdateStabilityProperties;
 
     // Opens the stability of each new install of the report and refreshes the open ones. A report without a stability
-    // block changes nothing.
-    public void applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
+    // block changes nothing. Returns the installs to tell the owners about in one notification: empty while the device
+    // is still unstable from one they were told about.
+    public List<OsUpdateStability> applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
         if (deviceOsReport.getStabilityReport() == null) {
-            return;
+            return List.of();
         }
         List<InstallBatch> installBatches = findInstallBatches(deviceOsReport.getHistoryEntries());
         Map<InstallKey, OsUpdateStability> stabilityByInstall =
@@ -86,7 +87,42 @@ public class OsUpdateStabilityService {
         List<OsUpdateStability> refreshedStabilities = Stream.concat(openStabilities.stream(), newStabilities.stream())
                 .toList();
         refreshedStabilities.forEach(stability -> refresh(stability, deviceOsReport, installBatches, receivedAt));
+        List<OsUpdateStability> newlyUnstable = refreshedStabilities.stream()
+                .filter(stability -> isUnstable(stability) && stability.getUnstableNotifiedAt() == null)
+                .toList();
+        boolean stillUnstable = !newlyUnstable.isEmpty()
+                && isStillUnstable(deviceOsState, newlyUnstable, refreshedStabilities);
+        // WARNING: marked and saved before the notification goes out: the versioned save lets only one of two
+        // concurrent reports of the device tell the owners. Telling first would send it twice. Installs rated
+        // unstable while the device still is are marked too, so they are never told later.
+        newlyUnstable.forEach(stability -> stability.setUnstableNotifiedAt(receivedAt));
         osUpdateStabilityRepository.saveAll(refreshedStabilities);
+        return stillUnstable ? List.of() : newlyUnstable;
+    }
+
+    private boolean isUnstable(OsUpdateStability stability) {
+        Double score = stability.getScore();
+        return score != null && score < osUpdateStabilityProperties.getWorseThanScore();
+    }
+
+    // The owners were told about an install that still scores below worseThanScore and whose afterInstallDays the new
+    // ones were installed within. A told install scored back up, or one afterInstallDays before them, ended it.
+    private boolean isStillUnstable(DeviceOsState deviceOsState, List<OsUpdateStability> newlyUnstable,
+                                    List<OsUpdateStability> refreshedStabilities) {
+        Instant firstInstalledAt = newlyUnstable.stream()
+                .map(OsUpdateStability::getInstalledAt)
+                .min(Comparator.naturalOrder())
+                .orElseThrow();
+        Instant toldSince = firstInstalledAt.minus(afterInstallDuration());
+        Map<String, OsUpdateStability> refreshedById = refreshedStabilities.stream()
+                .filter(stability -> stability.getId() != null)
+                .collect(Collectors.toMap(OsUpdateStability::getId, stability -> stability));
+        return osUpdateStabilityRepository
+                .findByTenantIdAndMachineIdAndUnstableNotifiedAtIsNotNullAndInstalledAtAfter(
+                        deviceOsState.getTenantId(), deviceOsState.getMachineId(), toldSince)
+                .stream()
+                .map(told -> refreshedById.getOrDefault(told.getId(), told))
+                .anyMatch(this::isUnstable);
     }
 
 
