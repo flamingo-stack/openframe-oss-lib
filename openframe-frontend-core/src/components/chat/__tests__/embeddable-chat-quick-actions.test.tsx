@@ -73,14 +73,14 @@ function emptyState(sendMessage: (text: string) => Promise<void>): UnifiedChatSt
   };
 }
 
-function renderChat({ onClick }: { onClick?: () => void } = {}) {
+function renderChat({ onClick, state }: { onClick?: () => void; state?: Partial<UnifiedChatState> } = {}) {
   const sendMessage = vi.fn((_text: string) => Promise.resolve());
   const handle = createRef<EmbeddableChatHandle>();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { unmount } = render(
     <QueryClientProvider client={client}>
       <ChatRuntimeContext.Provider value={runtime}>
-        <ChatEngineProvider engine={emptyState(sendMessage)}>
+        <ChatEngineProvider engine={{ ...emptyState(sendMessage), ...state }}>
           <EmbeddableChat
             ref={handle}
             shell="inline"
@@ -112,6 +112,14 @@ describe('EmbeddableChat quick actions', () => {
 
     await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     expect(sendMessage.mock.calls[0][0]).toBe(PROMPT);
+  });
+
+  it('sends nothing while a first message is creating the dialog: that one is answered first', () => {
+    const { sendMessage } = renderChat({ state: { isCreatingDialog: true, isFirstTurnPending: true } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Patching' }));
+
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it("still runs the host's own click", async () => {

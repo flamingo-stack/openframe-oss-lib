@@ -22,6 +22,7 @@ vi.mock('../../../utils/embed-authed-fetch', async importOriginal => ({
   embedAuthedFetch: fetched,
 }));
 
+import type { ChatPlaybookInputsPart } from '../../../chat-protocol/playbook';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { EmbeddableChat, type EmbeddableChatProps } from '../embeddable-chat';
 import { ChatEngineProvider } from '../engine/chat-engine-context';
@@ -114,5 +115,32 @@ describe('the quick actions', () => {
     await screen.findByText('Ask me about OpenFrame.');
     expect(screen.queryByRole('button', { name: 'Free up disk space' })).toBeNull();
     expect(screen.getAllByTestId('quick-action-row-loading-tag').length).toBeGreaterThan(0);
+  });
+});
+
+describe('a playbook form in the thread', () => {
+  it('starts into the chat it sits in, also while another is being created', async () => {
+    const form: ChatPlaybookInputsPart['data'] = {
+      ref: '/disk-cleanup',
+      title: 'Free up disk space',
+      fields: [
+        {
+          name: 'scope',
+          question: 'Which devices?',
+          kind: 'choice',
+          required: true,
+          options: [{ value: 'all', label: 'All devices' }],
+        },
+      ],
+    };
+    const messages = [{ id: 'm-1', role: 'assistant', parts: [{ type: 'data-playbook-inputs', data: form }] }];
+    show({ ...agentEngine, activeDialogId: 'd-1', messages } as unknown as UnifiedChatState);
+    fireEvent.click(await screen.findByRole('button', { name: 'All devices' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(sendMessage).toHaveBeenCalledWith('/disk-cleanup\nWhich devices? All devices', {
+      playbook: { ref: '/disk-cleanup', start: 'command', inputs: { scope: 'all' } },
+      inOpenDialog: true,
+    });
   });
 });
