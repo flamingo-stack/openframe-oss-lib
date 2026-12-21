@@ -1,9 +1,14 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use sysinfo::{Pid, ProcessRefreshKind, System, UpdateKind};
 use tracing::{info, warn};
 
 use super::directories::get_update_staging_directory;
-use super::{get_powershell_path, run_script_from_stdin};
+use super::{get_powershell_path, process_kill, run_script_from_stdin};
+
+const SCRIPT_STOP_TIMEOUT: Duration = Duration::from_secs(5);
+const SCRIPT_STOP_POLL: Duration = Duration::from_millis(100);
 
 /// PowerShell script that cleans up the OpenFrame binary after process exit
 ///
@@ -202,6 +207,49 @@ pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathB
 
     info!("Binary cleanup script started successfully");
     Ok(())
+}
+
+/// Stop the cleanup scripts of earlier uninstalls: one that is still running deletes the binary a new install copies in.
+pub async fn stop_binary_cleanup_scripts(install_path: &Path) {
+    let install_path = install_path.display().to_string().to_lowercase();
+    let stopped = tokio::task::spawn_blocking(move || {
+        let own_pid = Pid::from_u32(std::process::id());
+        let deadline = Instant::now() + SCRIPT_STOP_TIMEOUT;
+        loop {
+            let mut sys = System::new();
+            sys.refresh_processes_specifics(ProcessRefreshKind::new().with_cmd(UpdateKind::Always));
+            let scripts: Vec<u32> = sys
+                .processes()
+                .iter()
+                .filter(|(pid, process)| {
+                    let command = process.cmd().join(" ").to_lowercase();
+                    **pid != own_pid
+                        && process.name().eq_ignore_ascii_case("powershell.exe")
+                        // Older agents ran the script from a file with this name.
+                        && (command.contains("openframe_binary_cleanup_")
+                            || (command.contains("-binarypath") && command.contains(&install_path)))
+                })
+                .map(|(pid, _)| pid.as_u32())
+                .collect();
+            if scripts.is_empty() {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            for pid in scripts {
+                info!("Stopping binary cleanup script of an earlier uninstall: {pid}");
+                if let Err(e) = process_kill::terminate_tree(pid) {
+                    warn!("Failed to stop binary cleanup script {pid}: {e}");
+                }
+            }
+            std::thread::sleep(SCRIPT_STOP_POLL);
+        }
+    })
+    .await;
+    if !matches!(stopped, Ok(true)) {
+        warn!("A binary cleanup script may still be running: {stopped:?}");
+    }
 }
 
 #[cfg(test)]

@@ -297,7 +297,7 @@ class OsUpdateTenantStabilityServiceIT {
     }
 
     @Test
-    void findDeviceStabilities_twoInstallsOfTheUpdate_theLatestOneAndNothingForAnUpdateNeverRated() {
+    void findStabilities_twoInstallsOfTheUpdate_theLatestOneAndNothingForAnUpdateNeverRatedOrAnotherDevice() {
         // setup
         OsUpdateStability earlier = OsUpdateStability.builder().tenantId(TENANT_ID).machineId(MACHINE_ID)
                 .identifier(CUMULATIVE).installedAt(INSTALLED_AT).reasons(List.of()).build();
@@ -314,15 +314,17 @@ class OsUpdateTenantStabilityServiceIT {
                         .type(OsUpdateStabilityReasonType.BLUE_SCREEN)
                         .afterInstall(2).expected(0.1).firstDay(1).penalty(7.0).programs(List.of()).build()))
                 .build();
+        OsUpdateStability ofAnotherDevice = OsUpdateStability.builder().tenantId(TENANT_ID).machineId("machine-other")
+                .identifier(CUMULATIVE).installedAt(INSTALLED_AT).reasons(List.of()).build();
         List<String> identifiers = List.of(CUMULATIVE, DOTNET);
-        mongoTemplate.insertAll(List.of(latest, earlier));
+        mongoTemplate.insertAll(List.of(latest, earlier, ofAnotherDevice));
 
         // execution
-        Map<String, OsUpdateStabilityResponse> found =
-                osUpdateDeviceStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
+        Map<String, Map<String, OsUpdateStabilityResponse>> found =
+                osUpdateDeviceStabilityService.findStabilities(List.of(MACHINE_ID), identifiers);
 
         // verifications
-        assertThat(found).isEqualTo(Map.of(CUMULATIVE, expected));
+        assertThat(found).isEqualTo(Map.of(MACHINE_ID, Map.of(CUMULATIVE, expected)));
     }
 
     @Test

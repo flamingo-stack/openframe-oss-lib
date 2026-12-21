@@ -46,6 +46,11 @@ const DATA: DownloadsPublic = {
   ],
 };
 
+/** The loading command boxes that keep a title's line over the command. */
+function titledCommandBoxes(page: ParentNode): number {
+  return page.querySelectorAll('[inert] > [aria-hidden="true"].text-h4').length;
+}
+
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -158,6 +163,24 @@ describe('DownloadAppsPage', () => {
     expect(await screen.findByRole('link', { name: 'Download for Mac' })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/content/api/downloads');
+  });
+
+  it('loads as the cards a deployment typically answers with: each system, its installers and its titled commands', () => {
+    fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+    const { container } = render(<DownloadAppsPage />);
+    const systems = screen.getAllByRole('heading', { level: 3, hidden: true }).map(heading => heading.textContent);
+    expect(systems).toEqual(expect.arrayContaining(['Mac', 'Windows']));
+    expect(systems).not.toContain('Linux');
+    // One command box per package manager (Homebrew; WinGet and Chocolatey), each under a bar for its name.
+    expect(titledCommandBoxes(container)).toBe(3);
+  });
+
+  it('holds the installers’ and commands’ own widths while it loads, so they wrap as they will once read', () => {
+    fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+    render(<DownloadAppsPage />);
+    const held = ['Download for Mac', 'Download for Windows (x64)', 'Download for Windows (ARM)', /^winget install /];
+    for (const text of held) expect(screen.getByText(text)).toHaveClass('text-transparent');
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 
   it('gives a system a card only for what the deployment names', () => {

@@ -35,6 +35,7 @@ public class DeviceOsStateResponse {
     private OsUpdateAuthorization osUpdateAuthorization;
     private LastOsInstall lastOsInstall;
     private Boolean osUpdateInstall;
+    private Double windowsStabilityIndex;
     private Instant reportedAt;
     private Instant receivedAt;
 }

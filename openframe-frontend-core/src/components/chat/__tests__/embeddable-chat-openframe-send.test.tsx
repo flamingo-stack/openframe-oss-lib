@@ -106,7 +106,6 @@ function panel(state: UnifiedChatState, files: OpenFrameChatAttachments, client:
             <EmbeddableChat
               shell="none"
               defaultOpen
-              defaultActiveMode="mingo"
               showInternalTrigger={false}
               openframeAttachments={files}
               mingoWelcome={{ quickActions: [{ id: 'patching', label: 'Patching', prompt: 'What needs patching?' }] }}
@@ -162,7 +161,10 @@ describe('EmbeddableChat with OpenFrame files', () => {
 
     expect(order).toEqual(['take', 'send']);
     expect(onMessageSend).toHaveBeenCalledWith('');
-    expect(sendMessage).toHaveBeenCalledWith('', { openframeAttachments: [SENT], onSendFailed: expect.any(Function) });
+    expect(sendMessage).toHaveBeenCalledWith('', {
+      openframeAttachments: [SENT],
+      onSendFailed: expect.any(Function) as unknown,
+    });
   });
 
   it('hands the files back to the host when the send fails and the draft comes back', async () => {

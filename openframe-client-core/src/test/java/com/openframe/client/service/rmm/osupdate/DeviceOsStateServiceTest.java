@@ -178,6 +178,37 @@ class DeviceOsStateServiceTest {
     }
 
     @Test
+    void saveIfNotOlder_reportWithoutTheWindowsStabilityIndex_storedIndexKept() {
+        // setup
+        storedState.setWindowsStabilityIndex(3.8);
+        reportedState.setWindowsStabilityIndex(null);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        assertThat(reportedState.getWindowsStabilityIndex()).isEqualTo(3.8);
+    }
+
+    @Test
+    void saveIfNotOlder_reportWithTheWindowsStabilityIndex_reportedIndexSaved() {
+        // setup
+        storedState.setWindowsStabilityIndex(3.8);
+        reportedState.setWindowsStabilityIndex(9.1);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getWindowsStabilityIndex()).isEqualTo(9.1);
+    }
+
+    @Test
     void saveIfNotOlder_reportedScanLaterThanTheStoredOne_reportedScanTimeSaved() {
         // setup
         Instant earlierScan = Instant.parse("2026-12-20T20:20:00Z");

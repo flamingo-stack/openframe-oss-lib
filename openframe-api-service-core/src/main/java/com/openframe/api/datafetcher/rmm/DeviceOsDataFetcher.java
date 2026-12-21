@@ -12,10 +12,13 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilterInput;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
@@ -82,6 +85,24 @@ public class DeviceOsDataFetcher {
     @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<DeviceOsUpdateResponse> deviceOsUpdates(@InputArgument String machineId) {
         return osUpdateOnDeviceService.listDeviceUpdates(machineId);
+    }
+
+    @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
+    public GenericConnection<GenericEdge<DeviceOsUpdateResponse>> deviceOsUpdatesConnection(
+            @InputArgument String machineId, @InputArgument DeviceOsUpdateFilterInput filter,
+            @InputArgument SortInput sort, @InputArgument Integer first, @InputArgument String after) {
+        CursorPaginationCriteria pagination = deviceOsGraphQLMapper.toCursorPaginationCriteria(first, after);
+        GenericQueryResult<DeviceOsUpdateResponse> deviceOsUpdates =
+                osUpdateOnDeviceService.listDeviceUpdates(machineId, filter, sort, pagination);
+        return deviceOsGraphQLMapper.toDeviceOsUpdateConnection(deviceOsUpdates);
+    }
+
+    @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
+    public DeviceOsUpdateFilters deviceOsUpdateFilters(@InputArgument String machineId,
+                                                       @InputArgument DeviceOsUpdateFilterInput filter) {
+        return osUpdateOnDeviceService.getDeviceUpdateFilters(machineId, filter);
     }
 
     @DgsData(parentType = "DeviceOsUpdate", field = "stability")

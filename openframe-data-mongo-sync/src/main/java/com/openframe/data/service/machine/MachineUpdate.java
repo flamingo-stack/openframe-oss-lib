@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
+/** Describes targeted changes to a stored machine and applies them to its returned state. */
 public final class MachineUpdate {
 
     private final Update update = new Update();
@@ -26,6 +27,13 @@ public final class MachineUpdate {
     public <T> MachineUpdate set(MachineField<T> field, T value) {
         update.set(field.path(), value);
         mutations.add(machine -> field.setter().accept(machine, value));
+        paths.add(field.path());
+        return this;
+    }
+
+    public <T> MachineUpdate unset(MachineField<T> field) {
+        update.unset(field.path());
+        mutations.add(machine -> field.setter().accept(machine, null));
         paths.add(field.path());
         return this;
     }
