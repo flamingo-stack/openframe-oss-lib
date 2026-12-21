@@ -559,7 +559,7 @@
             }
         }
 
-        function showToast(message, variant) {
+        function showToast(message, variant, durationMs) {
             var container = document.getElementById('toastContainer');
             var toast = document.createElement('div');
             toast.className = 'toast toast-' + variant;
@@ -569,8 +569,12 @@
                 toast.style.opacity = '0';
                 toast.style.transform = 'translateY(16px)';
                 setTimeout(function () { toast.remove(); }, 300);
-            }, 4000);
+            }, durationMs || 4000);
         }
+
+        // Shown instead of a request the edge firewall would refuse with its bare 403 page.
+        var RECAPTCHA_BLOCKED_MESSAGE = 'Sign-in is protected by Google reCAPTCHA, which could not load. '
+            + 'Allow www.google.com and www.gstatic.com in your ad blocker or network filter, then try again.';
 
         // The edge firewall refuses the reset request without a reCAPTCHA Enterprise token (action password_reset), so
         // one is read first. A script that is blocked or never answers must not hold the button: after the timeout the
@@ -605,7 +609,8 @@
         // written on page load does not always reach the POST (iOS app sign-in sheet: no cookie at submit after 30+ s
         // on the page), and the script never writes a lost one again. So each submit mints a fresh one: execute()
         // with the session key rewrites the cookie. A script that is blocked or never answers holds the button at
-        // most SESSION_HOLD_MS, then the request goes without a token.
+        // most SESSION_HOLD_MS. The callback gets whether a session cookie exists: without one the firewall refuses
+        // the POST, so the caller shows RECAPTCHA_BLOCKED_MESSAGE instead of sending it.
         var SESSION_COOKIE_PREFIX = 'recaptcha-ca-t=';
         var SESSION_HOLD_MS = 5000;
         var SESSION_POLL_MS = 100;
@@ -641,14 +646,14 @@
         }
 
         function withFreshSession(action, callback) {
-            if (!sessionScript || !sessionSiteKey) { callback(); return; }
+            if (!sessionScript || !sessionSiteKey) { callback(true); return; }
             var before = sessionCookie();
             var deadline = Date.now() + SESSION_HOLD_MS;
             var finished = false;
             function finish() {
                 if (finished) return;
                 finished = true;
-                callback();
+                callback(!!sessionCookie());
             }
             (function check() {
                 if (finished) return;
@@ -676,9 +681,14 @@
                 }
                 setGlobalLoading(true, 'forgot');
                 var url = forgotBtn.getAttribute('data-url');
-                new Promise(function (resolve) { withFreshSession('password_reset', resolve); }).then(function () {
-                    return recaptchaToken(forgotBtn.getAttribute('data-recaptcha-key'));
-                }).then(function (token) {
+                new Promise(function (resolve) { withFreshSession('password_reset', resolve); }).then(function (hasSession) {
+                    if (!hasSession) return null;
+                    return recaptchaToken(forgotBtn.getAttribute('data-recaptcha-key')).then(function (token) {
+                        return { token: token };
+                    });
+                }).then(function (result) {
+                    if (!result) return { status: 403 };
+                    var token = result.token;
                     var headers = { 'Content-Type': 'application/json' };
                     if (token) headers['X-Recaptcha-Token'] = token;
                     return fetch(url, {
@@ -689,6 +699,8 @@
                 }).then(function (res) {
                     if (res.ok || res.status === 202) {
                         showToast('Password reset email sent. Check your inbox.', 'success');
+                    } else if (res.status === 403) {
+                        showToast(RECAPTCHA_BLOCKED_MESSAGE, 'error', 10000);
                     } else {
                         showToast('Could not send password reset email. Please try again.', 'error');
                     }
@@ -713,7 +725,12 @@
             if (submitting) return;
             submitting = true;
             setGlobalLoading(true, 'submit');
-            withFreshSession('login', function () { form.submit(); });
+            withFreshSession('login', function (hasSession) {
+                if (hasSession) { form.submit(); return; }
+                submitting = false;
+                setGlobalLoading(false, 'submit');
+                showToast(RECAPTCHA_BLOCKED_MESSAGE, 'error', 10000);
+            });
         });
 
         // Back to a page restored from the back-forward cache: the button is usable again.
