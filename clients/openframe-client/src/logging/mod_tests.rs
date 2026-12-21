@@ -45,7 +45,19 @@ fn test_structured_logging() -> std::io::Result<()> {
 #[cfg(windows)]
 #[test]
 fn setup_writes_nothing_through_a_link_planted_in_the_data_folder() {
-    for planted in ["OpenFrame", r"OpenFrame\logs"] {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+
+    // A held link, opened without delete sharing, cannot be removed.
+    for (planted, held) in [
+        ("OpenFrame", false),
+        (r"OpenFrame\logs", false),
+        ("OpenFrame", true),
+        (r"OpenFrame\logs", true),
+        (r"OpenFrame\secured", true),
+    ] {
         let dir = tempdir().unwrap();
         let program_data = dir.path().join("ProgramData");
         let outside = dir.path().join("outside");
@@ -59,6 +71,14 @@ fn setup_writes_nothing_through_a_link_planted_in_the_data_folder() {
             .status()
             .unwrap();
         assert!(made.success(), "{planted}");
+        let _held = held.then(|| {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+                .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+                .open(&link)
+                .unwrap()
+        });
 
         // Logging is set up once per process, so it runs in a fresh one.
         let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -73,9 +93,10 @@ fn setup_writes_nothing_through_a_link_planted_in_the_data_folder() {
         let written: Vec<_> = std::fs::read_dir(&outside).unwrap().collect();
         assert!(written.is_empty(), "{planted}: {written:?}");
         let kind = std::fs::symlink_metadata(&link).unwrap().file_type();
-        assert!(kind.is_dir() && !kind.is_symlink(), "{planted}");
-        assert!(
+        assert_eq!(kind.is_symlink(), held, "{planted}");
+        assert_eq!(
             program_data.join(r"OpenFrame\logs\openframe.log").is_file(),
+            !held,
             "{planted}"
         );
     }

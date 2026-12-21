@@ -76,7 +76,9 @@ mod windows {
         NtOpenFile, FILE_OPEN_FOR_BACKUP_INTENT, FILE_OPEN_REPARSE_POINT,
         FILE_SYNCHRONOUS_IO_NONALERT,
     };
-    use windows::Win32::Foundation::{BOOLEAN, ERROR_NO_MORE_FILES, HANDLE, UNICODE_STRING};
+    use windows::Win32::Foundation::{
+        RtlNtStatusToDosError, BOOLEAN, ERROR_NO_MORE_FILES, HANDLE, UNICODE_STRING,
+    };
     use windows::Win32::Security::{
         AdjustTokenPrivileges, ImpersonateSelf, LookupPrivilegeValueW, RevertToSelf,
         SecurityImpersonation, SetKernelObjectSecurity, DACL_SECURITY_INFORMATION,
@@ -267,7 +269,7 @@ mod windows {
         };
         let mut handle = HANDLE::default();
         let mut status = IO_STATUS_BLOCK::default();
-        unsafe {
+        let opened = unsafe {
             NtOpenFile(
                 &mut handle,
                 access,
@@ -279,8 +281,12 @@ mod windows {
                     | FILE_SYNCHRONOUS_IO_NONALERT)
                     .0,
             )
+        };
+        // windows-core 0.52 reads a null message buffer when it formats an NTSTATUS error, so it leaves as its Win32 code.
+        if opened.is_err() {
+            let code = unsafe { RtlNtStatusToDosError(opened) };
+            return Err(std::io::Error::from_raw_os_error(code as i32).into());
         }
-        .ok()?;
         Ok(unsafe { File::from_raw_handle(handle.0 as _) })
     }
 

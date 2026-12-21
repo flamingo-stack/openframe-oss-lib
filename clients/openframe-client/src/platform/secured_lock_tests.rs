@@ -40,9 +40,10 @@ mod windows {
 
     use windows::Win32::Storage::FileSystem::{
         FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_MODE, FILE_SHARE_NONE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE,
     };
 
-    use crate::platform::DirectoryManager;
+    use crate::platform::{DirectoryError, DirectoryManager};
 
     const ROOT_TOP: &str = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
     const ROOT_DIR: &str = "O:BAD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)";
@@ -266,5 +267,31 @@ mod windows {
                 assert_eq!(file, SECURED_FILE, "{held}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_held_link_at_the_data_folder_stops_the_health_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let (outside, victim) = outside(dir.path());
+        mklink(&["/J"], &root, &outside);
+        let before = [acl(&outside), acl(&victim)];
+        let _held = hold(&root, FILE_SHARE_READ | FILE_SHARE_WRITE);
+        let directories = data_folder(dir.path(), &root);
+
+        assert!(super::super::apply(&directories).await.is_err());
+        let checked = directories.perform_health_check();
+
+        assert!(
+            matches!(checked, Err(DirectoryError::Link(_))),
+            "{checked:?}"
+        );
+        assert!(std::fs::symlink_metadata(&root)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!([acl(&outside), acl(&victim)], before);
+        let entries: Vec<_> = std::fs::read_dir(&outside).unwrap().collect();
+        assert_eq!(entries.len(), 1, "{entries:?}");
     }
 }

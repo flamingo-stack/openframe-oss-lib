@@ -34,6 +34,8 @@ pub enum DirectoryError {
     ValidationFailed(PathBuf, String),
     FixFailed(PathBuf, String),
     HomeDirectoryNotFound,
+    /// A link the lock could not remove: whatever is written through it lands where its maker chose.
+    Link(PathBuf),
 }
 
 impl std::fmt::Display for DirectoryError {
@@ -59,6 +61,11 @@ impl std::fmt::Display for DirectoryError {
             DirectoryError::HomeDirectoryNotFound => {
                 write!(f, "Could not determine user's home directory")
             }
+            DirectoryError::Link(path) => write!(
+                f,
+                "{} is a link that could not be removed; reboot and install again",
+                path.display()
+            ),
         }
     }
 }
@@ -463,6 +470,15 @@ impl DirectoryManager {
     }
 
     fn apply_directories(&self) -> Result<(), DirectoryError> {
+        // The lock removes the links users can plant here; one it could not remove is never written through.
+        #[cfg(windows)]
+        if !self.is_development_mode() {
+            for dir in [&self.app_support_dir, &self.logs_dir, &self.secured_dir] {
+                if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+                    return Err(DirectoryError::Link(dir.clone()));
+                }
+            }
+        }
         info!("Ensuring required directories exist...");
 
         let dir_perms = Permissions::directory();

@@ -262,13 +262,25 @@ fn init_inner(
             }
         }
 
-        if let Err(e) = dir_manager.perform_health_check() {
-            init_result = Err(std::io::Error::other(format!(
-                "Failed to initialize logging directories: {}",
-                e
-            )));
-            eprintln!("ERROR: Failed to initialize logging directories: {}", e);
-            return;
+        match dir_manager.perform_health_check() {
+            // Nothing is created or opened through the link, and the other commands still run.
+            Err(e @ crate::platform::DirectoryError::Link(_)) => {
+                eprintln!("ERROR: {}; logging to stderr only", e);
+                let _ = tracing_subscriber::fmt()
+                    .with_writer(std::io::stderr)
+                    .with_ansi(false)
+                    .try_init();
+                return;
+            }
+            Err(e) => {
+                init_result = Err(std::io::Error::other(format!(
+                    "Failed to initialize logging directories: {}",
+                    e
+                )));
+                eprintln!("ERROR: Failed to initialize logging directories: {}", e);
+                return;
+            }
+            Ok(()) => {}
         }
 
         // Get the log file path from the directory manager
