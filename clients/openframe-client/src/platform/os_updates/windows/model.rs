@@ -656,6 +656,35 @@ pub fn stock_server_au(values: &RegValues) -> bool {
             .all(|(name, value)| name.eq_ignore_ascii_case(stock_name) && dword(value, stock_data))
 }
 
+/// Windows' own provider of MDM update policies, there without an MDM too.
+const WINDOWS_OWN_MDM_PROVIDER: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
+/// What it writes: 0 while no cloud update service manages the device.
+const WINDOWS_OWN_MDM_POLICIES: [&str; 5] = [
+    "AllowRebootlessUpdates",
+    "DriverUpdateEnrolled",
+    "FeatureUpdateEnrolled",
+    "QualityUpdateEnrolled",
+    "QuickMachineRecoveryEnrolled",
+];
+
+/// The MDM update policies are only those Windows writes itself, each at 0.
+pub fn windows_own_mdm_policies(values: &RegValues) -> bool {
+    values.keys().all(|name| {
+        let policy = name
+            .strip_suffix("_ProviderSet")
+            .or_else(|| name.strip_suffix("_WinningProvider"))
+            .unwrap_or(name);
+        let holds = |name: &str, data| values.get(name).is_some_and(|value| dword(value, data));
+        WINDOWS_OWN_MDM_POLICIES.contains(&policy)
+            && holds(policy, 0)
+            && holds(&format!("{policy}_ProviderSet"), 1)
+            && matches!(
+                values.get(&format!("{policy}_WinningProvider")),
+                Some(RegValue::Text(provider)) if provider.eq_ignore_ascii_case(WINDOWS_OWN_MDM_PROVIDER)
+            )
+    })
+}
+
 fn dword(value: &RegValue, data: u32) -> bool {
     matches!(value, RegValue::Number(number) if *number == u64::from(data))
 }

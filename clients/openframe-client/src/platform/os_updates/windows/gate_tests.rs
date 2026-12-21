@@ -636,6 +636,83 @@ fn our_own_fleet_is_no_mdm_and_someone_elses_is() {
     assert_eq!(with_update_policies, [Mdm]);
 }
 
+fn policies_set_by(provider: &str, policies: &[(&str, u64)]) -> RegValues {
+    policies
+        .iter()
+        .flat_map(|(name, data)| {
+            [
+                (name.to_string(), RegValue::Number(*data)),
+                (format!("{name}_ProviderSet"), RegValue::Number(1)),
+                (
+                    format!("{name}_WinningProvider"),
+                    RegValue::Text(provider.into()),
+                ),
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn the_update_policies_windows_sets_itself_are_not_mdm() {
+    const WINDOWS: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
+    const AN_MDM: &str = "11111111-2222-3333-4444-555555555555";
+    let own = || {
+        policies_set_by(
+            WINDOWS,
+            &[
+                ("AllowRebootlessUpdates", 0),
+                ("DriverUpdateEnrolled", 0),
+                ("FeatureUpdateEnrolled", 0),
+                ("QualityUpdateEnrolled", 0),
+                ("QuickMachineRecoveryEnrolled", 0),
+            ],
+        )
+    };
+    let with = |more: RegValues| own().into_iter().chain(more).collect::<RegValues>();
+    let mut no_provider = own();
+    no_provider.remove("QualityUpdateEnrolled_WinningProvider");
+    let mut no_value = own();
+    no_value.remove("QualityUpdateEnrolled");
+    let cases = [
+        (own(), vec![], "as read on a device without MDM"),
+        (
+            with(policies_set_by(WINDOWS, &[("QualityUpdateEnrolled", 1)])),
+            vec![Mdm],
+            "enrolled",
+        ),
+        (
+            with(policies_set_by(AN_MDM, &[("QualityUpdateEnrolled", 0)])),
+            vec![Mdm],
+            "one set by an MDM, to 0 too",
+        ),
+        (
+            with(policies_set_by(AN_MDM, &[("AllowAutoUpdate", 1)])),
+            vec![Mdm],
+            "a policy of an MDM beside them",
+        ),
+        (
+            with(policies_set_by(WINDOWS, &[("AllowUpdateService", 0)])),
+            vec![Mdm],
+            "another policy, where 0 forbids updates",
+        ),
+        (no_provider, vec![Mdm], "nobody known set it"),
+        (no_value, vec![Mdm], "set to nothing"),
+    ];
+    for (policies, expected, name) in cases {
+        let reasons = reasons_after(|inventory| {
+            inventory.management.mdm_enrollments = Ok(windows_11_built_in());
+            inventory.management.mdm_update_policies = Ok(Some(policies));
+        });
+        assert_eq!(reasons, expected, "{name}");
+    }
+
+    let beside_an_mdm = reasons_after(|inventory| {
+        inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
+        inventory.management.mdm_update_policies = Ok(Some(own()));
+    });
+    assert_eq!(beside_an_mdm, [Mdm]);
+}
+
 #[test]
 fn update_policies_from_mdm_close_the_gate_beside_the_built_in_enrollments() {
     let reasons = reasons_after(|inventory| {

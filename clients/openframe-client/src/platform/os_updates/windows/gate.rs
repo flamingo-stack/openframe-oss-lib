@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    ours_au, stock_server_au, Manageability, NotManageableReason, Reading, RegValue, SystemFacts,
-    WindowsInventory, DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
+    ours_au, stock_server_au, windows_own_mdm_policies, Manageability, NotManageableReason,
+    Reading, RegValue, SystemFacts, WindowsInventory, DOMAIN_CONTROLLER, SERVER,
+    WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
 use crate::platform::mdm_enrollment::{built_in, ours};
 
@@ -97,7 +98,7 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     if let Some(Some(values)) = known(&management.mdm_update_policies, &mut reasons) {
-        if !values.is_empty() {
+        if !windows_own_mdm_policies(values) {
             reasons.insert(Mdm);
         }
     }
