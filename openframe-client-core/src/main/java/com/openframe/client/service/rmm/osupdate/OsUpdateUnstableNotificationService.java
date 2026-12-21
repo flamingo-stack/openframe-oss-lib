@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Tells the owners that a device runs worse after an OS update than before it.
+// Tells the owners that a device runs worse after OS updates than before them.
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
@@ -24,27 +24,27 @@ public class OsUpdateUnstableNotificationService {
 
     private final NotificationEmitter notificationEmitter;
 
-    // One notification for all the installs: they are one device going unstable, often one restart of a batch.
-    public void notifyUnstable(Machine machine, List<OsUpdateStability> unstableStabilities) {
-        if (unstableStabilities.isEmpty()) {
+    // One notification for the batch, oldest install first. An empty batch tells nothing.
+    public void notifyUnstable(Machine machine, List<OsUpdateStability> batch) {
+        if (batch.isEmpty()) {
             return;
         }
-        List<OsUpdateStability> byInstall = unstableStabilities.stream()
-                .sorted(Comparator.comparing(OsUpdateStability::getInstalledAt)
-                        .thenComparing(OsUpdateStability::getIdentifier))
-                .toList();
-        OsUpdateStability worst = byInstall.stream()
-                .min(Comparator.comparing(OsUpdateStability::getScore))
-                .orElseThrow();
+        OsUpdateStability worst = findWorst(batch);
         OsUpdateUnstableSpec.Seed seed = new OsUpdateUnstableSpec.Seed(machine.getMachineId(), machine.preferredName(),
-                nameOf(byInstall), worst.getScore(), worst.getReasons());
+                nameOf(batch), worst.getScore(), worst.getReasons());
         notificationEmitter.notify(NotificationRequest.of(seed));
     }
 
+    private static OsUpdateStability findWorst(List<OsUpdateStability> batch) {
+        return batch.stream()
+                .min(Comparator.comparing(OsUpdateStability::getScore))
+                .orElseThrow();
+    }
+
     // The first update, then how many more were installed with it.
-    private static String nameOf(List<OsUpdateStability> byInstall) {
-        String first = nameOf(byInstall.getFirst());
-        int more = byInstall.size() - 1;
+    private static String nameOf(List<OsUpdateStability> batch) {
+        String first = nameOf(batch.getFirst());
+        int more = batch.size() - 1;
         return more == 0 ? first : first + " and " + more + " more";
     }
 
