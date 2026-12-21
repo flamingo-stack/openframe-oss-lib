@@ -453,10 +453,7 @@ impl Client {
         let os_update_activity = OsUpdateActivity::default();
         let windows_restart = WindowsRestart::default();
 
-        let feature_flags_service = Arc::new(FeatureFlagsService::load(
-            directory_manager.secured_dir().join("feature_flags.json"),
-            env!("OPENFRAME_VERSION").to_string(),
-        ));
+        let feature_flags_service = Arc::new(FeatureFlagsService::load_saved(&directory_manager));
         let package_auto_update_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::PackageAutoUpdate);
@@ -1150,6 +1147,10 @@ impl Client {
             os_update_install.worker.start();
         }
         self.package_adopt.runner.start();
+        tokio::spawn(crate::doctor::prerequisites::heal_on_start(
+            crate::doctor::prerequisites::record_path(&self.directory_manager),
+            self.feature_flags.is_enabled(Feature::Chocolatey),
+        ));
 
         if let Err(e) = self.tool_run_manager.run().await {
             error!("Failed to start tool run manager: {:#}", e);
