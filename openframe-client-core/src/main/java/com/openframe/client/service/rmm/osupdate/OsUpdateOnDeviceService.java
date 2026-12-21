@@ -100,7 +100,7 @@ public class OsUpdateOnDeviceService {
             OsUpdateRepository osUpdateRepository,
             NotificationEmitter notificationEmitter,
             OsUpdateInstallOutcomeService osUpdateInstallOutcomeService,
-            @Value("${openframe.rmm.os-update.install.answer-timeout:PT3H}") Duration installAnswerTimeout) {
+            @Value("${openframe.rmm.os-update.install.answer-timeout:PT5H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
         this.deviceOsUpdateHistoryService = deviceOsUpdateHistoryService;
