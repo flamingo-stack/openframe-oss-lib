@@ -199,8 +199,8 @@ export interface SecurityStorySummary {
   noLongerUpdated: boolean;
   withdrawn: boolean;
   /**
-   * The editors who checked it, the one who approved it first: everyone who finished the review's checks of the text
-   * that went live. Empty for a story checked by nobody yet; left out by a host that names none.
+   * The editors who checked it, the one who approved it first: everyone who checked the text that went live, finished
+   * or not. Empty for a story checked by nobody yet; left out by a host that names none.
    */
   checkers?: SecurityStoryEditor[];
 }
