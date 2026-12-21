@@ -19,6 +19,7 @@ import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.access.ScopeType;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserRole;
@@ -146,7 +147,7 @@ class InvitationAccessTest {
         when(invitationRepository.findByTenantIdAndId(anyString(), eq("theirs"))).thenAnswer(call ->
                 "tenant-2".equals(call.getArgument(0)) ? Optional.of(elsewhere) : Optional.empty());
 
-        assertThat(catchThrowable(() -> service.renewInvitation("theirs"))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(catchThrowable(() -> service.renewInvitation("theirs"))).isInstanceOf(NotFoundException.class);
         verify(invitationRepository).findByTenantIdAndId("tenant-1", "theirs");
         verify(invitationRepository, never()).save(any());
     }
@@ -158,7 +159,7 @@ class InvitationAccessTest {
         when(invitationRepository.findByTenantIdAndId(anyString(), eq("theirs"))).thenAnswer(call ->
                 "tenant-2".equals(call.getArgument(0)) ? Optional.of(elsewhere) : Optional.empty());
 
-        assertThat(catchThrowable(() -> service.revokeInvitation("theirs"))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(catchThrowable(() -> service.revokeInvitation("theirs"))).isInstanceOf(NotFoundException.class);
         verify(invitationRepository).findByTenantIdAndId("tenant-1", "theirs");
         verify(invitationRepository, never()).save(any());
     }

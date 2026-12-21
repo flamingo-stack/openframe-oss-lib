@@ -13,6 +13,7 @@ import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.RmmIntegrationTestApplication;
 import org.assertj.core.groups.Tuple;
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -161,6 +163,33 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
         assertThat(deviceOsStateRepository.findAll())
                 .extracting(DeviceOsState::getTenantId, DeviceOsState::getOsBuild)
                 .containsExactlyInAnyOrder(tuple(TENANT_ID, "26100.4061"), tuple(OTHER_TENANT_ID, "26100.3915"));
+    }
+
+    @Test
+    void findPageOfPolicy_devicesWhoseAgentCannotInstallOsUpdates_onlyTheOnesThatCanPageByPage() {
+        // setup
+        List<DeviceOsState> deviceOsStates = Stream.of(true, null, false, true, true)
+                .map(osUpdateInstall -> {
+                    DeviceOsState deviceOsState = state(TENANT_ID, RECEIVED_AT, "26100.4061");
+                    deviceOsState.setMachineId("machine-" + new ObjectId());
+                    deviceOsState.setOsUpdatePolicyId("policy-1");
+                    deviceOsState.setOsUpdateInstall(osUpdateInstall);
+                    return deviceOsStateRepository.save(deviceOsState);
+                })
+                .toList();
+        List<String> installableIds = List.of(deviceOsStates.get(0).getId(), deviceOsStates.get(3).getId(),
+                deviceOsStates.get(4).getId());
+
+        // execution
+        List<DeviceOsState> firstPage = deviceOsStateRepository
+                .findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc("policy-1", Limit.of(2));
+        List<DeviceOsState> nextPage =
+                deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueAndIdGreaterThanOrderByIdAsc(
+                        "policy-1", firstPage.getLast().getId(), Limit.of(2));
+
+        // verifications
+        assertThat(Stream.concat(firstPage.stream(), nextPage.stream()).map(DeviceOsState::getId))
+                .containsExactlyElementsOf(installableIds);
     }
 
     @Test

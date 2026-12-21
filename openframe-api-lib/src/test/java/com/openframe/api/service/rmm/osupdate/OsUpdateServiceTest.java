@@ -301,6 +301,23 @@ class OsUpdateServiceTest {
     }
 
     @Test
+    void skipOsUpdate_skippedAlready_keepsWhenAndByWhomItWasSkippedFirst() {
+        // setup
+        windowsUpdate.setSkippedAt(SKIPPED_EARLIER);
+        windowsUpdate.setSkippedBy("user-first");
+        stubSavedOsUpdateResponse();
+
+        // execution
+        osUpdateService.skipOsUpdate(WINDOWS_ID, USER_ID);
+
+        // verifications
+        verify(osUpdateRepository).save(windowsUpdate);
+        assertThat(windowsUpdate)
+                .extracting(OsUpdate::getSkippedAt, OsUpdate::getSkippedBy)
+                .containsExactly(SKIPPED_EARLIER, "user-first");
+    }
+
+    @Test
     void skipOsUpdate_kbPublishedUnderAnotherUpdateIdToo_bothSkippedByTheUserAtTheSameMoment() {
         // setup
         windowsUpdate.setKbArticleIds(List.of("5143579"));

@@ -8,6 +8,8 @@ import com.openframe.api.validation.ContractPeriodValidator;
 import com.openframe.api.validation.ValidContractPeriod;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
@@ -70,7 +72,7 @@ public class OrganizationCommandService {
         log.debug("Updating organization {} from request", id);
         
         Organization existing = organizationService.getOrganizationByOrganizationId(id)
-                .orElseThrow(() -> new IllegalArgumentException("Organization not found with id: " + id));
+                .orElseThrow(() -> new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found with id: " + id));
         
         // Update with request data (only non-null fields)
         Organization toUpdate = organizationMapper.updateEntity(existing, request);

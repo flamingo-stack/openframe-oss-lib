@@ -72,12 +72,12 @@ public class OsUpdatePolicyInstallService {
 
     private int sendDueInstallsOfPolicy(OsUpdatePolicy osUpdatePolicy, Instant now) {
         String osUpdatePolicyId = osUpdatePolicy.getId();
-        List<DeviceOsState> page =
-                deviceOsStateRepository.findByOsUpdatePolicyIdOrderByIdAsc(osUpdatePolicyId, PAGE_LIMIT);
+        List<DeviceOsState> page = deviceOsStateRepository
+                .findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(osUpdatePolicyId, PAGE_LIMIT);
         int sentCount = sendDueInstallsOfPage(osUpdatePolicy, page, now);
         while (page.size() == PAGE_SIZE) {
             String lastId = page.getLast().getId();
-            page = deviceOsStateRepository.findByOsUpdatePolicyIdAndIdGreaterThanOrderByIdAsc(
+            page = deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueAndIdGreaterThanOrderByIdAsc(
                     osUpdatePolicyId, lastId, PAGE_LIMIT);
             sentCount += sendDueInstallsOfPage(osUpdatePolicy, page, now);
         }

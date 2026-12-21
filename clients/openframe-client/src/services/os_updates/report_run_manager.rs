@@ -84,6 +84,7 @@ impl OsUpdatesReportRunManager {
         let installing = self.installing.clone();
         tokio::spawn(run(
             self.publisher.clone(),
+            patching,
             scanned(
                 patching,
                 settled(patching, os_updates::read_from, auto_update::settle),
@@ -98,8 +99,10 @@ impl OsUpdatesReportRunManager {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
+    installs: bool,
     source: impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
     read_stability: impl Fn() -> Option<StabilitySignals> + Clone + Send + 'static,
     refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
@@ -239,7 +242,15 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         }
         let stability = stability.ok().flatten();
 
-        match publish(&publisher, &inventory, &manageability, stability.as_ref()).await {
+        match publish(
+            &publisher,
+            &inventory,
+            &manageability,
+            stability.as_ref(),
+            installs,
+        )
+        .await
+        {
             Ok(()) => {
                 if let Some((failures, failing_for)) = backoff.record_success() {
                     info!(
@@ -384,10 +395,11 @@ async fn publish(
     inventory: &WindowsInventory,
     manageability: &Manageability,
     stability: Option<&StabilitySignals>,
+    installs: bool,
 ) -> Result<()> {
     timeout(
         PUBLISH_TIMEOUT,
-        publisher.publish(report(inventory, manageability, stability)),
+        publisher.publish(report(inventory, manageability, stability, installs)),
     )
     .await
     .map_err(|_| anyhow!("timed out after {PUBLISH_TIMEOUT:?}, NATS may be disconnected"))?

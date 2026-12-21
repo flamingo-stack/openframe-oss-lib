@@ -13,6 +13,7 @@ import com.openframe.api.service.processor.InvitationProcessor;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.api.service.user.InvitationService.InviteUsersResult;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
@@ -83,7 +84,7 @@ class InviteUsersTest {
                 .thenAnswer(call -> "taken@acme.io".equals(call.getArgument(0)));
         doAnswer(call -> {
             if ("x@blocked.io".equals(call.getArgument(0))) {
-                throw new IllegalArgumentException("Email domain blocked.io is not allowed");
+                throw new BadRequestException("Email domain blocked.io is not allowed");
             }
             return null;
         }).when(emailDomainPolicy).ensureEmailAllowed(anyString());

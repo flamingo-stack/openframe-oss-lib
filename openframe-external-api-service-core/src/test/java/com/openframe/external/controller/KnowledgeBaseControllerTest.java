@@ -13,6 +13,7 @@ import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService.DownloadUrl;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTagService;
+import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
@@ -936,7 +937,7 @@ class KnowledgeBaseControllerTest {
     void createArticleUnderAnArticleIs409FromTheDomain() throws Exception {
         when(principalResolver.resolve(ExternalApiMockMvc.USER_ID)).thenReturn(owner());
         when(knowledgeBaseService.createArticle(eq(OWNER_ID), any()))
-                .thenThrow(new IllegalStateException("Parent must be a folder: art-1"));
+                .thenThrow(new ConflictException("Parent must be a folder: art-1"));
 
         mockMvc.perform(json(post(BASE + "/articles"), Map.of("name", "VPN setup", "parentId", "art-1")))
                 .andExpect(status().isConflict())
@@ -1118,7 +1119,7 @@ class KnowledgeBaseControllerTest {
     @Test
     void unarchiveOfANonArchivedArticleIs409() throws Exception {
         when(knowledgeBaseService.unarchiveArticle("art-1", null))
-                .thenThrow(new IllegalStateException("Item is not archived: art-1"));
+                .thenThrow(new ConflictException("Item is not archived: art-1"));
 
         mockMvc.perform(json(post(BASE + "/articles/art-1/unarchive"), Map.of()))
                 .andExpect(status().isConflict())
