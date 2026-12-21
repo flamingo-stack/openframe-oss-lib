@@ -188,8 +188,35 @@ fn over_automatic_updates_that_were_off_a_value_someone_changed_stays() {
 
     assert_eq!(
         policies.read(AU),
-        sorted(&[("AUOptions", 4), ("NoAutoUpdate", 1)])
+        sorted(&[("AUOptions", 4), ("NoAutoUpdate", 0)]),
+        "automatic updates someone set since are not turned off"
     );
+}
+
+#[test]
+fn a_servers_stock_value_beside_automatic_updates_that_were_off_comes_back() {
+    let stock_off = sorted(&[("AUOptions", 3), ("NoAutoUpdate", 1)]);
+    let policies = Policies::new();
+    policies.set(AU, &[("NoAutoUpdate", 1), ("AUOptions", 3)]);
+
+    policies.take_over();
+    policies.take_over();
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[
+            ("AUOptions", 3),
+            ("NoAutoUpdate", 0),
+            ("OpenFrameAutoUpdate", 4)
+        ])
+    );
+    assert!(policies.taken_over());
+    assert!(policies.give_back());
+    assert_eq!(policies.read(AU), stock_off);
+
+    let cut_short = Policies::new();
+    cut_short.set(AU, &[("OpenFrameAutoUpdate", 4), ("NoAutoUpdate", 1)]);
+    assert!(cut_short.give_back());
+    assert_eq!(cut_short.read(AU), stock_off);
 }
 
 #[test]

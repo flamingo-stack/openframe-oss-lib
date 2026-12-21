@@ -161,7 +161,10 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         if inventory.shutting_down() || windows_silent(&inventory, &manageability) {
             if silent_since.is_none() {
                 info!(
+                    shutting_down = inventory.shutting_down(),
                     unread = ?inventory.unread(),
+                    applicable = ?inventory.applicable.as_ref().err(),
+                    last_scan = ?inventory.last_scan.as_ref().err(),
                     "Windows does not answer now: the report waits, the last one stands"
                 );
                 silent_since = Some(Instant::now());

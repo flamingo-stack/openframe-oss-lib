@@ -447,7 +447,7 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
             "taken over from Windows Server's stock policy",
         ),
         (
-            &[("OpenFrameAutoUpdate", 4), ("AUOptions", 3)],
+            &[("OpenFrameAutoUpdate", 5), ("AUOptions", 3)],
             vec![GroupPolicy],
             "a mark with other data",
         ),
@@ -467,8 +467,30 @@ fn windows_servers_stock_au_policy_alone_keeps_a_server_manageable() {
         Vec<NotManageableReason>,
         &'static str,
     );
-    let cases: [Case; 6] = [
+    let cases: [Case; 9] = [
         ("ServerNT", &[("AUOptions", 3)], vec![], "stock Server 2016"),
+        (
+            "ServerNT",
+            &[("NoAutoUpdate", 1), ("AUOptions", 3)],
+            vec![],
+            "automatic updates turned off beside the stock value",
+        ),
+        (
+            "WinNT",
+            &[("NoAutoUpdate", 1), ("AUOptions", 3)],
+            vec![GroupPolicy],
+            "the same on a client",
+        ),
+        (
+            "ServerNT",
+            &[
+                ("OpenFrameAutoUpdate", 4),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ],
+            vec![GroupPolicy],
+            "turned off again after the agent took over",
+        ),
         (
             "ServerNT",
             &[("auoptions", 3)],
@@ -756,8 +778,17 @@ fn the_update_policies_windows_sets_itself_are_not_mdm() {
     no_provider.remove("QualityUpdateEnrolled_WinningProvider");
     let mut no_value = own();
     no_value.remove("QualityUpdateEnrolled");
+    let mut no_set = own();
+    no_set.remove("QualityUpdateEnrolled_ProviderSet");
+    let mut unset = own();
+    unset.insert(
+        "QualityUpdateEnrolled_ProviderSet".into(),
+        RegValue::Number(0),
+    );
     let cases = [
         (own(), vec![], "as read on a device without MDM"),
+        (no_set, vec![Mdm], "one that names no provider set"),
+        (unset, vec![Mdm], "one whose provider is not set"),
         (
             with(policies_set_by(WINDOWS, &[("QualityUpdateEnrolled", 1)])),
             vec![Mdm],

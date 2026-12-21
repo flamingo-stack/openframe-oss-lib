@@ -205,12 +205,22 @@ impl WindowsInventory {
     /// Why the readings the gate decides by could not be made: one is enough for it to refuse.
     pub fn unread(&self) -> Vec<&ReadError> {
         let (management, reboot) = (&self.management, &self.reboot);
+        // The gate asks for the domain only beside automatic updates that are turned off.
+        let domain_decides = matches!(
+            &management.wu_au_policy,
+            Ok(Some(values)) if auto_update_off(values) || stock_server_au_off(values)
+        );
         [
             self.system.as_ref().err(),
             self.write_filter.as_ref().err(),
             self.bitlocker.as_ref().err(),
             management.wu_policy.as_ref().err(),
             management.wu_au_policy.as_ref().err(),
+            management
+                .domain_joined
+                .as_ref()
+                .err()
+                .filter(|_| domain_decides),
             management.mdm_update_policies.as_ref().err(),
             management.mdm_enrollments.as_ref().err(),
             management.config_mgr_client.as_ref().err(),
@@ -646,7 +656,15 @@ pub const MARK_OVER_STOCK: u32 = 2;
 /// The mark's data when someone had only turned Windows' automatic updates off before the agent:
 /// giving back turns them off again.
 pub const MARK_OVER_OFF: u32 = 3;
-pub const MARKS: [u32; 3] = [MARK_OVER_NOTHING, MARK_OVER_STOCK, MARK_OVER_OFF];
+/// The mark's data when automatic updates were turned off beside Windows Server's stock policy:
+/// giving back restores both.
+pub const MARK_OVER_STOCK_OFF: u32 = 4;
+pub const MARKS: [u32; 4] = [
+    MARK_OVER_NOTHING,
+    MARK_OVER_STOCK,
+    MARK_OVER_OFF,
+    MARK_OVER_STOCK_OFF,
+];
 pub const AUTO_UPDATE_OFF: (&str, u32) = ("NoAutoUpdate", 1);
 /// Windows Server ships the AU policy key with this value alone (sconfig "Download only"): the
 /// same mode the agent sets.
@@ -676,26 +694,36 @@ pub fn stock_server_au(values: &RegValues) -> bool {
             .all(|(name, value)| name.eq_ignore_ascii_case(stock_name) && dword(value, stock_data))
 }
 
+/// Automatic updates are only turned off beside the policy Windows Server ships.
+pub fn stock_server_au_off(values: &RegValues) -> bool {
+    values.len() == 2
+        && [STOCK_SERVER_AU, AUTO_UPDATE_OFF]
+            .iter()
+            .all(|(name, data)| holds(values, name, *data))
+}
+
 /// The AU policy key only turns Windows' automatic updates off, as a tool that patched the device
 /// before leaves it; `AUOptions` 0 or 1 beside it says nothing more. With the agent's mark alone
 /// beside it a take-over or a giving back was cut short.
 pub fn auto_update_off(values: &RegValues) -> bool {
-    let holds = |name: &str, data: u32| {
-        values
-            .iter()
-            .any(|(found, value)| found.eq_ignore_ascii_case(name) && dword(value, data))
-    };
     let (off_name, off_data) = AUTO_UPDATE_OFF;
-    holds(off_name, off_data)
+    holds(values, off_name, off_data)
         && match values.len() {
             1 => true,
             2 => {
-                holds("AUOptions", 0)
-                    || holds("AUOptions", 1)
-                    || holds(AUTO_UPDATE_MARK, MARK_OVER_OFF)
+                holds(values, "AUOptions", 0)
+                    || holds(values, "AUOptions", 1)
+                    || holds(values, AUTO_UPDATE_MARK, MARK_OVER_OFF)
+                    || holds(values, AUTO_UPDATE_MARK, MARK_OVER_STOCK_OFF)
             }
             _ => false,
         }
+}
+
+fn holds(values: &RegValues, name: &str, data: u32) -> bool {
+    values
+        .iter()
+        .any(|(found, value)| found.eq_ignore_ascii_case(name) && dword(value, data))
 }
 
 fn dword(value: &RegValue, data: u32) -> bool {

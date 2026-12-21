@@ -9,7 +9,7 @@ use super::super::defender::tests::stale;
 use super::super::report_publisher::tests::Backend;
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{manageable, stable};
-use crate::platform::os_updates::windows::{ReadError, SHUTTING_DOWN, TIMED_OUT};
+use crate::platform::os_updates::windows::{ReadError, RegValue, SHUTTING_DOWN, TIMED_OUT};
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::test_support::{connection_manager, directories, registered_agent};
 
@@ -429,6 +429,41 @@ fn silent() -> Option<OsUpdates> {
     closed(NO_ANSWER, &[NotManageableReason::Unreadable])
 }
 
+/// Automatic updates are turned off, and the domain that decides about them could not be read.
+fn without_domain(read: Option<OsUpdates>, hresult: Option<i32>) -> Option<OsUpdates> {
+    let (mut inventory, manageability) = read?;
+    inventory.management.wu_au_policy = Ok(Some(
+        [("NoAutoUpdate".to_string(), RegValue::Number(1))].into(),
+    ));
+    inventory.management.domain_joined = Err(ReadError {
+        step: "NetGetJoinInformation",
+        hresult,
+        message: String::new(),
+    });
+    Some((inventory, manageability))
+}
+
+#[test]
+fn one_reading_that_failed_on_a_shutdown_is_enough() {
+    let failed = || ReadError {
+        step: "Search",
+        hresult: Some(SHUTTING_DOWN),
+        message: String::new(),
+    };
+    let after = |change: fn(&mut WindowsInventory, ReadError)| {
+        let mut inventory = manageable();
+        change(&mut inventory, failed());
+        inventory.shutting_down()
+    };
+    assert!(after(|inventory, error| inventory.applicable = Err(error)));
+    assert!(after(|inventory, error| inventory.last_scan = Err(error)));
+    assert!(after(|inventory, error| inventory.bitlocker = Err(error)));
+    assert!(!after(|_, _| {}));
+
+    let (domain, _) = without_domain(readable(), Some(SHUTTING_DOWN)).unwrap();
+    assert!(domain.shutting_down());
+}
+
 #[test]
 fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
     use NotManageableReason::{Mdm, Unreadable};
@@ -458,6 +493,10 @@ fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
         (bitlocker(None), false),
         (closed(NO_ANSWER, &[Unreadable]), true),
         (closed(NO_ANSWER, &[Unreadable, Mdm]), false),
+        (
+            without_domain(closed(NO_ANSWER, &[Unreadable]), None),
+            false,
+        ),
         (closed(com_error, &[Unreadable]), false),
         (closed(registry, &[Unreadable]), false),
         (
@@ -492,6 +531,8 @@ async fn unread_run(
 ) -> Vec<Source> {
     let (asked, mut sources) = unbounded_channel();
     let count = Arc::new(AtomicU32::new(0));
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = Arc::new(std::sync::Mutex::new(held));
     let wake = Arc::new(Notify::new());
     wake.notify_one();
     let running = tokio::spawn(run(
@@ -499,7 +540,12 @@ async fn unread_run(
         true,
         move |from| {
             let _ = asked.send(from);
-            source(count.fetch_add(1, Ordering::SeqCst))
+            let read = count.fetch_add(1, Ordering::SeqCst);
+            if read as usize >= reads {
+                let _ = held.lock().unwrap().recv();
+                return None;
+            }
+            source(read)
         },
         || None,
         untouched_defender,
@@ -520,18 +566,12 @@ async fn unread_run(
     for _ in 0..reads {
         seen.push(timeout(BOUND, sources.recv()).await.unwrap().unwrap());
     }
-    // A read after them comes only once they are reported.
-    if timeout(QUIET * 2, sources.recv()).await.is_err() {
-        timeout(BOUND, async {
-            while backend.stored_count().await < reports {
-                sleep(SOON).await;
-            }
-        })
-        .await
-        .expect("the reports within the bound");
-    }
+    // The read after them starts once they are reported, and waits.
+    timeout(BOUND, sources.recv()).await.unwrap().unwrap();
+    let stored = backend.stored_count().await;
+    drop(release);
     running.abort();
-    assert_eq!(backend.stored_count().await, reports);
+    assert_eq!(stored, reports);
     seen
 }
 
