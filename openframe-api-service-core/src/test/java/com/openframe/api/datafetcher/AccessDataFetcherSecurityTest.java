@@ -15,6 +15,7 @@ import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.service.access.RolesFeature;
+import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.AccessSecurityConfiguration;
@@ -171,6 +172,21 @@ class AccessDataFetcherSecurityTest {
 
         assertThat(thrown).isInstanceOf(ValidationException.class).hasMessageContaining("listed twice");
         verify(roleService, never()).createRole(any());
+    }
+
+    @Test
+    void updateRole_malformedLevels_validationErrorFromTheResolverNotAnAuthorizationFailure() {
+        // the stored Helpdesk role (Tickets Manage) is within the caller's own levels
+        signIn(enforce("u1", "manager", AccessLevels.of(Map.of(Area.USERS_AND_ROLES, Level.MANAGE,
+                Area.TICKETS, Level.MANAGE, Area.DEVICES, Level.VIEW)), CustomerScope.allCustomers()));
+        UpdateRoleInput twice = UpdateRoleInput.builder().id("helpdesk").version(1L)
+                .levels(List.of(level(Area.DEVICES, Level.VIEW), level(Area.DEVICES, Level.VIEW))).build();
+
+        Throwable thrown = catchThrowable(() -> fetcher.updateRole(twice));
+
+        assertThat(thrown).isInstanceOf(ValidationException.class).hasMessageContaining("listed twice");
+        assertThat(((ValidationException) thrown).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        verify(roleService, never()).updateRole(any());
     }
 
     @Test

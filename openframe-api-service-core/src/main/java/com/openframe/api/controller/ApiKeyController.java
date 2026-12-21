@@ -31,7 +31,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.EXPIRES_AT;
 import static com.openframe.data.document.audit.AuditDetailKey.NAME;
 import static com.openframe.data.document.audit.AuditDetailKey.ROLE_ID;
 
-/** The caller's own API keys; Admin and Owner only until roles ship. */
+/** The caller's own API keys only, whatever their level on API keys: no one reads or changes another person's key. */
 @RequiresPermission(Permissions.API_KEYS_VIEW)
 @Slf4j
 @RestController

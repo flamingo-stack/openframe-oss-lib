@@ -1,5 +1,6 @@
 package com.openframe.api.dto.access;
 
+import com.openframe.core.exception.ValidationException;
 import com.openframe.security.access.AccessLevels;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -43,7 +44,7 @@ public class CreateRoleInput {
     public AccessLevels levelsToCheck() {
         try {
             return toLevels();
-        } catch (IllegalArgumentException malformed) {
+        } catch (ValidationException malformed) {
             return AccessLevels.none();
         }
     }
