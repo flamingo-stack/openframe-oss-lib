@@ -114,7 +114,7 @@ class DeviceSoftwareHandlerTest {
     }
 
     private DeviceSoftware savedRow() {
-        verify(deviceSoftwareRepository).saveAll(savedCaptor.capture());
+        verify(deviceSoftwareRepository).upsertByTitle(savedCaptor.capture());
         assertThat(savedCaptor.getValue()).hasSize(1);
         return savedCaptor.getValue().get(0);
     }
@@ -230,7 +230,7 @@ class DeviceSoftwareHandlerTest {
 
         handler.handle(msg("d", row().put("host_id", 100), null), null);
 
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
         verify(deviceSoftwareRepository).deleteAllById(List.of("ds-42"));
         verify(projectionTrigger).titlesChanged(eq("t1"), eq(Set.of(42L)));
     }
@@ -654,7 +654,7 @@ class DeviceSoftwareHandlerTest {
 
         handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
 
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
         verify(deviceSoftwareRepository, never()).deleteAllById(any());
         verify(projectionTrigger).titlesChanged("t1", Set.of());
         verify(projectionTrigger).cvesChanged("t1", Set.of());
@@ -784,7 +784,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
         // verifications
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
     }
 
     @Test
@@ -948,7 +948,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
         // verifications
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
     }
 
     @Test

@@ -27,8 +27,10 @@ import tools.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -187,11 +189,8 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         Set<Long> affectedTitles = new HashSet<>();
         Set<String> affectedCves = new HashSet<>();
 
-        for (HostSoftwareTitle title : titles) {
+        for (HostSoftwareTitle title : distinctTitles(titles)) {
             Long titleId = title.getId();
-            if (titleId == null) {
-                continue;
-            }
             DeviceSoftware existing = existingByTitle.remove(titleId);
             DeviceSoftware reported = reportedRow(host, titleId, title);
             if (existing != null && sameContent(existing, reported)) {
@@ -218,7 +217,7 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         }
 
         if (!changed.isEmpty()) {
-            deviceSoftwareRepository.saveAll(changed);
+            deviceSoftwareRepository.upsertByTitle(changed);
         }
         if (!staleIds.isEmpty()) {
             deviceSoftwareRepository.deleteAllById(staleIds);
@@ -226,6 +225,30 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
 
         projectionTrigger.titlesChanged(tenantId, affectedTitles);
         projectionTrigger.cvesChanged(tenantId, affectedCves);
+    }
+
+    private static Collection<HostSoftwareTitle> distinctTitles(List<HostSoftwareTitle> titles) {
+        Map<Long, HostSoftwareTitle> byId = new LinkedHashMap<>();
+        for (HostSoftwareTitle title : titles) {
+            Long titleId = title.getId();
+            if (titleId != null) {
+                byId.merge(titleId, title, DeviceSoftwareHandler::mergedTitle);
+            }
+        }
+        return byId.values();
+    }
+
+    private static HostSoftwareTitle mergedTitle(HostSoftwareTitle first, HostSoftwareTitle second) {
+        List<HostSoftwareInstalledVersion> installedVersions = new ArrayList<>(installedVersionsOf(first));
+        installedVersions.addAll(installedVersionsOf(second));
+        HostSoftwareTitle merged = new HostSoftwareTitle();
+        merged.setId(first.getId());
+        merged.setName(first.getName());
+        merged.setBundleIdentifier(first.getBundleIdentifier());
+        merged.setSource(first.getSource());
+        merged.setUpgradeCode(first.getUpgradeCode());
+        merged.setInstalledVersions(installedVersions);
+        return merged;
     }
 
     private static DeviceSoftware reportedRow(FleetHostRef host, Long titleId, HostSoftwareTitle title) {
