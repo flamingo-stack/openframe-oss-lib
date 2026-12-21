@@ -185,6 +185,17 @@ fn a_forced_stop_spares_only_what_runs_from_the_secured_dir_itself() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn a_launchd_job_runs_only_while_it_has_a_process() {
+    let job = |pid: &str| {
+        format!("{{\n\t\"Label\" = \"meshagent\";\n\t\"LastExitStatus\" = 19968;\n{pid}}};\n")
+    };
+    assert_eq!(launchd_pid(&job("\t\"PID\" = 512;\n")), Some(512));
+    assert_eq!(launchd_pid(&job("")), None);
+    assert_eq!(launchd_pid(""), None);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn a_launchd_job_is_disabled_only_by_its_own_override() {
     let out = "disabled services = {\n\t\"com.apple.ftpd\" => disabled\n\t\"meshagent\" => disabled\n\t\"meshagent2\" => enabled\n}\n";
     assert!(launchd_job_disabled(out, "meshagent"));

@@ -1,6 +1,5 @@
 use anyhow::{Context, Result};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 use tracing::{debug, error, info, warn};
 
@@ -9,9 +8,11 @@ use crate::installation_initial_config_service::{
 };
 use crate::platform::machine_info_persistence::{self, PersistedMachineInfo};
 use crate::platform::permissions::{Capability, PermissionUtils};
+use crate::platform::system_service;
 use crate::service_adapter::{CrossPlatformServiceManager, RecoveryConfig, ServiceConfig};
 use crate::services::{
-    AgentConfigurationService, AgentRegistrationService, DeregistrationService, MachineIdService,
+    AgentConfigurationService, AgentRegistrationService, DeregistrationService,
+    InitialConfigurationService, MachineIdService,
 };
 use crate::utils::fs::CorruptJson;
 use crate::{platform::DirectoryManager, Client};
@@ -41,14 +42,15 @@ const SECOND_RESTART_SERVICE_SECS: u64 = 60;
 const SUBSEQUENT_RESTART_SERVICE_SECS: u64 = 300;
 const RECOVERY_RESET_PERIOD_DAYS: u32 = 1;
 
-/// How long a reinstall waits for another program to let go of the old service.
-const OLD_SERVICE_REMOVAL_TIMEOUT: Duration = Duration::from_secs(60);
-
 // Full service identifier used by all platforms
 // Format: "com.openframe.{SERVICE_NAME}" -> "com.openframe.client"
 pub const FULL_SERVICE_NAME: &str = "com.openframe.client";
 
-/// Set by the installer on the uninstall it launches, so a reinstall never deregisters the machine.
+/// Makes the service only idle; a reinstall uses it to check the new binary.
+#[cfg(target_os = "windows")]
+pub(crate) const TRIAL_START_ARG: &str = "--trial-start";
+
+/// Older installers set it on the uninstall they launch, so a reinstall keeps the machine registered.
 pub const REINSTALL_ENV: &str = "OPENFRAME_REINSTALL";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +76,9 @@ define_windows_service!(ffi_service_main, windows_service_main);
 
 /// Windows service main function - called by SCM
 #[cfg(windows)]
-fn windows_service_main(_args: Vec<std::ffi::OsString>) {
+fn windows_service_main(args: Vec<std::ffi::OsString>) {
+    let trial = args.iter().any(|arg| arg == TRIAL_START_ARG);
+
     // Create shutdown signal channel
     let (shutdown_tx, shutdown_rx) = std::sync::mpsc::channel::<()>();
     let shutdown_tx = Arc::new(std::sync::Mutex::new(Some(shutdown_tx)));
@@ -130,7 +134,13 @@ fn windows_service_main(_args: Vec<std::ffi::OsString>) {
     // Run service with shutdown signal
     let result = rt.block_on(async {
         // Spawn service core
-        let service_handle = tokio::spawn(Service::run());
+        let service_handle = tokio::spawn(async move {
+            if trial {
+                info!("Trial start of a reinstall, idling until stopped");
+                std::future::pending::<()>().await;
+            }
+            Service::run().await
+        });
 
         // Wait for either service completion or shutdown signal
         tokio::select! {
@@ -233,7 +243,8 @@ impl Service {
 
     /// Install the service on the current platform
     pub async fn install(params: InstallConfigParams) -> Result<()> {
-        if Self::is_installed() {
+        let reinstall = Self::is_installed();
+        if reinstall {
             info!("Existing Installation Detected\n");
             info!("An existing OpenFrame installation was found\n");
 
@@ -273,62 +284,6 @@ impl Service {
                 info!("Persisted machine info was found");
             }
             MachineIdService::new(&DirectoryManager::new()).keep_with_machine_info();
-
-            info!("To proceed with the new installation, the old version must be removed\n");
-            info!("Uninstalling existing installation...");
-
-            let installed_binary_path = Self::get_install_location();
-
-            if !installed_binary_path.exists() {
-                warn!(
-                    "Installed binary not found at expected location: {}",
-                    installed_binary_path.display()
-                );
-                info!("Proceeding with installation anyway...");
-            } else {
-                info!(
-                    "Launching uninstall process: {}",
-                    installed_binary_path.display()
-                );
-
-                use crate::platform::process_command::tokio_command;
-
-                let status = tokio_command(&installed_binary_path)
-                    .arg("uninstall")
-                    .env(REINSTALL_ENV, "1")
-                    .status()
-                    .await
-                    .context("Failed to launch uninstall process")?;
-
-                if !status.success() {
-                    warn!(
-                        "Uninstall process returned non-zero exit code: {:?}",
-                        status.code()
-                    );
-                    info!("Continuing with installation anyway...");
-                } else {
-                    info!("Uninstall process completed successfully");
-                }
-
-                // Wait additional time for cleanup script to complete
-                info!("Waiting for cleanup to complete...");
-                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-            }
-
-            // Still registered when the binary was missing, the uninstall failed or another program holds the service
-            // open; creating it again would fail.
-            let deadline = Instant::now() + OLD_SERVICE_REMOVAL_TIMEOUT;
-            while let Err(e) =
-                crate::platform::system_service::remove_service(FULL_SERVICE_NAME).await
-            {
-                warn!("Failed to remove the existing service: {:#}", e);
-                if Instant::now() >= deadline {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            }
-
-            info!("Continuing with new installation...\n");
         }
 
         info!("Installing OpenFrame service");
@@ -337,97 +292,51 @@ impl Service {
             .perform_health_check()
             .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
 
-        // Build and persist initial configuration before registering OS service
-        let installation_initial_config_service =
-            InstallationInitialConfigService::new(dir_manager.clone())
-                .context("Failed to initialize InstallationInitialConfigService")?;
-
-        if params.is_parameterless() {
-            info!("Parameterless install — configuration deferred to 'openframe-client auth'");
-        } else {
-            installation_initial_config_service
-                .build_and_save(params)
-                .context("Failed to process initial configuration during service installation")?;
-        }
-
         // Get the current executable path
         let current_exe_path =
             std::env::current_exe().context("Failed to get current executable path")?;
 
         // Determine the standard installation location for the binary
         let install_path = Self::get_install_location();
+        let service = Self::service_manager(&dir_manager, install_path.clone());
+
+        // Validate before the old agent is touched
+        let config =
+            if params.is_parameterless() {
+                info!("Parameterless install — configuration deferred to 'openframe-client auth'");
+                None
+            } else {
+                Some(InstallationInitialConfigService::build(params).context(
+                    "Failed to process initial configuration during service installation",
+                )?)
+            };
+
+        #[cfg(target_os = "linux")]
+        let replaced = false;
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        let replaced = reinstall
+            && crate::platform::reinstall::replace_agent(&service, &dir_manager, &current_exe_path)
+                .await?;
+        if reinstall {
+            // Removed with the old agent; launchd needs the working directory
+            dir_manager.ensure_directories()?;
+        }
+
+        if let Some(config) = config {
+            InitialConfigurationService::new(dir_manager.clone())
+                .and_then(|service| service.save(&config))
+                .context("Failed to save initial configuration")?;
+        }
 
         #[cfg(target_os = "windows")]
         crate::platform::windows_cleanup::stop_binary_cleanup_scripts(&install_path).await;
 
         // Copy the binary to the installation location if it's not already there
-        if current_exe_path != install_path {
-            info!("Installing OpenFrame binary to: {}", install_path.display());
-
-            if let Some(parent) = install_path.parent() {
-                if !parent.exists() {
-                    info!("Creating directory: {}", parent.display());
-                    std::fs::create_dir_all(parent).with_context(|| {
-                        format!("Failed to create directory: {}", parent.display())
-                    })?;
-                }
-            }
-
-            // Copy the binary
-            if let Err(copy_err) = std::fs::copy(&current_exe_path, &install_path) {
-                warn!(
-                    "Target binary is in use ({}); killing leftover processes running from {}",
-                    copy_err,
-                    install_path.display()
-                );
-                Self::kill_processes_running_from(&install_path).await;
-
-                if let Err(retry_err) = std::fs::copy(&current_exe_path, &install_path) {
-                    let aside_path = install_path.with_extension("exe.old");
-                    let _ = std::fs::remove_file(&aside_path);
-                    std::fs::rename(&install_path, &aside_path)
-                        .with_context(|| format!(
-                            "Failed to copy binary to {} ({}), and could not move the existing binary aside",
-                            install_path.display(), retry_err
-                        ))?;
-                    warn!(
-                        "Target binary still in use ({}); moved it aside to {} and retrying copy",
-                        retry_err,
-                        aside_path.display()
-                    );
-                    match std::fs::copy(&current_exe_path, &install_path) {
-                        Ok(_) => {
-                            let _ = std::fs::remove_file(&aside_path);
-                        }
-                        Err(final_err) => {
-                            if let Err(restore_err) = std::fs::rename(&aside_path, &install_path) {
-                                warn!(
-                                    "Could not restore original binary from {}: {}",
-                                    aside_path.display(),
-                                    restore_err
-                                );
-                            }
-                            return Err(final_err).with_context(|| {
-                                format!("Failed to copy binary to {}", install_path.display())
-                            });
-                        }
-                    }
-                }
-            }
-
-            // Set executable permissions on Unix
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let mut perms = std::fs::metadata(&install_path)?.permissions();
-                perms.set_mode(0o755); // rwxr-xr-x
-                std::fs::set_permissions(&install_path, perms).with_context(|| {
-                    format!(
-                        "Failed to set executable permissions on {}",
-                        install_path.display()
-                    )
-                })?;
-            }
+        if !replaced && current_exe_path != install_path {
+            // Left by an agent whose service is gone
+            #[cfg(target_os = "windows")]
+            Self::kill_processes_running_from(&install_path).await;
+            crate::platform::binary_swap::place_binary(&current_exe_path, &install_path).await?;
 
             info!(
                 "Binary installed successfully. You can now use 'openframe-client' command from anywhere."
@@ -443,15 +352,55 @@ impl Service {
         {
             if let Some(bin_dir) = install_path.parent() {
                 info!("Adding {} to system PATH", bin_dir.display());
-                Self::add_to_windows_path(bin_dir).context("Failed to add to PATH")?;
-
-                info!("⚠️  Please restart your terminal to use 'openframe-client' command");
+                match Self::add_to_windows_path(bin_dir) {
+                    Ok(()) => {
+                        info!("⚠️  Please restart your terminal to use 'openframe-client' command")
+                    }
+                    // The old agent is gone, so the new one must start anyway
+                    Err(e) if reinstall => warn!("Failed to add to PATH: {:#}", e),
+                    Err(e) => return Err(e).context("Failed to add to PATH"),
+                }
             }
         }
 
-        // Use the installation path for the service registration
-        let exec_path = install_path;
+        if replaced {
+            // Something may have started it during the removal, and a running agent does not read the new settings
+            system_service::stop_service(FULL_SERVICE_NAME, false).await?;
+        }
+        #[cfg(target_os = "windows")]
+        if replaced {
+            system_service::start_service(FULL_SERVICE_NAME)
+                .await
+                .context("Failed to start the new agent")?;
+        } else {
+            service.install().context("Failed to install service")?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            if let Err(e) = system_service::enable_if_disabled(FULL_SERVICE_NAME).await {
+                warn!("Failed to check whether the service is disabled: {:#}", e);
+            }
+            service.install().context("Failed to install service")?;
+        }
 
+        #[cfg(target_os = "windows")]
+        if let Err(e) = crate::platform::apps_entry::register(&Self::get_install_location()) {
+            warn!("Failed to register Apps & Features entry: {:#}", e);
+        }
+
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        system_service::verify_keeps_running(FULL_SERVICE_NAME)
+            .await
+            .context("The new agent was installed but does not run")?;
+
+        info!("OpenFrame service installed successfully");
+        Ok(())
+    }
+
+    fn service_manager(
+        dir_manager: &DirectoryManager,
+        exec_path: PathBuf,
+    ) -> CrossPlatformServiceManager {
         // Determine platform-specific user and group values
         let (user_name, group_name) = match std::env::consts::OS {
             "windows" => (Some("LocalSystem".to_string()), None),
@@ -461,7 +410,7 @@ impl Service {
         };
 
         // Create a full configuration for the service with all enhanced options
-        let config = ServiceConfig {
+        CrossPlatformServiceManager::with_config(ServiceConfig {
             name: SERVICE_NAME.to_string(),
             display_name: DISPLAY_NAME.to_string(),
             description: DESCRIPTION.to_string(),
@@ -486,23 +435,10 @@ impl Service {
                 enable_on_non_crash_failures: true,
             }),
             ..ServiceConfig::default()
-        };
-
-        // Create the service manager with our enhanced configuration
-        let service = CrossPlatformServiceManager::with_config(config);
-
-        // Call the cross-platform service manager to install
-        service.install().context("Failed to install service")?;
-
-        #[cfg(target_os = "windows")]
-        if let Err(e) = crate::platform::apps_entry::register(&Self::get_install_location()) {
-            warn!("Failed to register Apps & Features entry: {:#}", e);
-        }
-
-        info!("OpenFrame service installed successfully");
-        Ok(())
+        })
     }
 
+    #[cfg(target_os = "windows")]
     async fn kill_processes_running_from(target: &std::path::Path) {
         use crate::platform::process_kill;
         use sysinfo::{ProcessRefreshKind, System, UpdateKind};

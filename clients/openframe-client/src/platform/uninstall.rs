@@ -424,6 +424,68 @@ fn mdm_kept_because(leave_mdm: bool, tools: &Result<ToolsUninstalled>) -> Option
     }
 }
 
+/// Call after the service stop, or the agent takes Windows Update over again.
+#[cfg(target_os = "windows")]
+fn give_back_auto_update() {
+    match crate::platform::os_updates::give_back_auto_update() {
+        Ok(true) => info!("The agent's hold on Windows' automatic updates is removed"),
+        Ok(false) => {}
+        Err(e) => warn!(
+            "The agent's hold on Windows' automatic updates could not be removed: {}",
+            e
+        ),
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+async fn remove_agent_directories(dir_manager: &DirectoryManager) {
+    if dir_manager.logs_dir().exists() && dir_manager.logs_dir() != dir_manager.app_support_dir() {
+        info!(
+            "Cleaning up logs directory: {}",
+            dir_manager.logs_dir().display()
+        );
+        if let Err(e) = remove_directory_with_retry(dir_manager.logs_dir(), 5).await {
+            warn!("Failed to remove logs directory: {}", e);
+        }
+    }
+
+    if dir_manager.app_support_dir().exists() {
+        info!(
+            "Cleaning up app support directory: {}",
+            dir_manager.app_support_dir().display()
+        );
+        if let Err(e) = remove_directory_with_retry(dir_manager.app_support_dir(), 5).await {
+            warn!("Failed to remove app support directory: {}", e);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Some(channel_dir) = Path::new(openframe_common::chat_channel::ENDPOINT).parent() {
+        if let Err(e) = remove_directory_with_retry(channel_dir, 5).await {
+            warn!("Failed to remove chat channel directory: {}", e);
+        }
+    }
+
+    remove_orbit_dir(&orbit_dir()).await;
+}
+
+/// Uninstall for a reinstall: keeps the service, the binary, MDM and, on Windows, PATH and the Apps & Features entry.
+/// Call after the service stop.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+pub(crate) async fn remove_agent_for_reinstall(
+    dir_manager: &DirectoryManager,
+    install_path: &Path,
+) {
+    #[cfg(target_os = "windows")]
+    give_back_auto_update();
+    if let Err(e) = uninstall_integrated_tools(dir_manager).await {
+        warn!("Tools uninstall warning: {:#} (continuing with cleanup)", e);
+    }
+    remove_agent_directories(dir_manager).await;
+    remove_binary_siblings(install_path);
+    remove_update_temp_files();
+}
+
 /// Windows-specific uninstall implementation
 #[cfg(target_os = "windows")]
 pub async fn uninstall_windows(
@@ -454,15 +516,7 @@ pub async fn uninstall_windows(
         Err(e) => warn!("Service uninstall warning: {e:#} (may not be installed)"),
     }
 
-    // After the service stop, so nothing of the agent takes Windows Update over again.
-    match crate::platform::os_updates::give_back_auto_update() {
-        Ok(true) => info!("The agent's hold on Windows' automatic updates is removed"),
-        Ok(false) => {}
-        Err(e) => warn!(
-            "The agent's hold on Windows' automatic updates could not be removed: {}",
-            e
-        ),
-    }
+    give_back_auto_update();
 
     // After the service stop so a heartbeat can't resurrect the deleted machine record.
     if let Some(deregistration_service) = &deregistration_service {
@@ -482,28 +536,7 @@ pub async fn uninstall_windows(
     }
 
     info!("Step 3: Cleaning up directories and files...");
-
-    if dir_manager.logs_dir().exists() && dir_manager.logs_dir() != dir_manager.app_support_dir() {
-        info!(
-            "Cleaning up logs directory: {}",
-            dir_manager.logs_dir().display()
-        );
-        if let Err(e) = remove_directory_with_retry(dir_manager.logs_dir(), 5).await {
-            warn!("Failed to remove logs directory: {}", e);
-        }
-    }
-
-    if dir_manager.app_support_dir().exists() {
-        info!(
-            "Cleaning up app support directory: {}",
-            dir_manager.app_support_dir().display()
-        );
-        if let Err(e) = remove_directory_with_retry(dir_manager.app_support_dir(), 5).await {
-            warn!("Failed to remove app support directory: {}", e);
-        }
-    }
-
-    remove_orbit_dir(&orbit_dir()).await;
+    remove_agent_directories(dir_manager).await;
 
     // Final chance to report the uninstall, before the cleanup script starts waiting on our exit.
     if let Some(deregistration_service) = &deregistration_service {
@@ -590,35 +623,7 @@ pub async fn uninstall_macos(
     }
 
     info!("Step 3: Cleaning up directories and files...");
-
-    // Clean up directories with retry logic
-    if dir_manager.logs_dir().exists() && dir_manager.logs_dir() != dir_manager.app_support_dir() {
-        info!(
-            "Cleaning up logs directory: {}",
-            dir_manager.logs_dir().display()
-        );
-        if let Err(e) = remove_directory_with_retry(dir_manager.logs_dir(), 5).await {
-            warn!("Failed to remove logs directory: {}", e);
-        }
-    }
-
-    if dir_manager.app_support_dir().exists() {
-        info!(
-            "Cleaning up app support directory: {}",
-            dir_manager.app_support_dir().display()
-        );
-        if let Err(e) = remove_directory_with_retry(dir_manager.app_support_dir(), 5).await {
-            warn!("Failed to remove app support directory: {}", e);
-        }
-    }
-
-    if let Some(channel_dir) = Path::new(openframe_common::chat_channel::ENDPOINT).parent() {
-        if let Err(e) = remove_directory_with_retry(channel_dir, 5).await {
-            warn!("Failed to remove chat channel directory: {}", e);
-        }
-    }
-
-    remove_orbit_dir(&orbit_dir()).await;
+    remove_agent_directories(dir_manager).await;
 
     if install_path.exists() {
         info!("Removing installed binary: {}", install_path.display());

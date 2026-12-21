@@ -53,6 +53,13 @@ impl InstallationInitialConfigService {
 
     /// Build and persist InitialConfiguration based on provided install parameters.
     pub fn build_and_save(&self, params: InstallConfigParams) -> Result<()> {
+        self.initial_service
+            .save(&Self::build(params)?)
+            .context("Failed to save initial configuration")
+    }
+
+    /// Validates the install parameters; writes nothing.
+    pub(crate) fn build(params: InstallConfigParams) -> Result<InitialConfiguration> {
         // Validate required params
         let server_url = params
             .server_url
@@ -118,12 +125,7 @@ impl InstallationInitialConfigService {
             info!("Skipping mkcert CAROOT resolution (local mode disabled)");
         }
 
-        // Save the initial configuration
-        self.initial_service
-            .save(&cfg)
-            .context("Failed to save initial configuration")?;
-
-        Ok(())
+        Ok(cfg)
     }
 }
 
