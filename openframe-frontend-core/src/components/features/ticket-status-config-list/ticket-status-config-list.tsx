@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { useReorderControls } from '../../../hooks/ui/use-drag-and-drop-enabled';
 import { cn } from '../../../utils/cn';
 import { LoadingItems, useLoadingScope } from '../../ui/loading-scope';
 import { TicketStatusConfigRow } from '../../ui/ticket-status-config-row';
@@ -14,8 +15,9 @@ export interface SortableRowRenderArgs {
   isDragging: boolean;
   /**
    * The touch replacement for the grip: an up/down `SortableMoveButtons` pair,
-   * non-null exactly when drag is unavailable (touch/narrow viewports). Render
-   * it where the row's reorder control belongs — and no grip beside it.
+   * `null` where the row is dragged. Render it where the row's reorder control
+   * belongs. The server's HTML carries it on every device (it cannot know the
+   * pointer), hidden by CSS where the list is dragged.
    */
   moveButtons: ReactNode | null;
 }
@@ -113,7 +115,8 @@ function SortableRow({
   label?: string;
   children: (args: SortableRowRenderArgs) => ReactNode;
 }) {
-  const { itemRef, dragHandleProps, isDragging, dragAndDropEnabled } = useSortableItem();
+  const { itemRef, dragHandleProps, isDragging } = useSortableItem();
+  const reorderControls = useReorderControls();
 
   return (
     <div
@@ -128,7 +131,10 @@ function SortableRow({
       {children({
         dragHandleProps,
         isDragging,
-        moveButtons: dragAndDropEnabled ? null : <SortableMoveButtons index={index} count={count} label={label} />,
+        moveButtons:
+          reorderControls === 'drag' ? null : (
+            <SortableMoveButtons index={index} count={count} label={label} className="can-drag:hidden" />
+          ),
       })}
     </div>
   );
