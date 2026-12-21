@@ -57,6 +57,9 @@ import static org.springframework.util.StringUtils.hasText;
 @Slf4j
 public class OsUpdateOnDeviceService {
 
+    // Set by the backend: Windows rolled the update back during the restart its install asked for.
+    static final String ROLLED_BACK_ERROR_CODE = "ROLLED_BACK";
+
     private static final Set<OsUpdateOnDeviceStatus> INSTALLABLE_STATUSES =
             EnumSet.of(OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.FAILED);
 
@@ -238,6 +241,28 @@ public class OsUpdateOnDeviceService {
                 osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
                 () -> log.debug("OS update install result: no row of the command requestId={} machineId={} "
                         + "identifier={}", requestId, machineId, identifier));
+        closeAnsweredCommand(machineId, requestId);
+    }
+
+    // The device answered, so the command reached it: left SENT until the cron reads the engine's delivery, it would
+    // keep a Retry of the failed update refused as "on its way". Closed after the answered row is saved, so the
+    // command's other updates are marked INSTALLING and this one is not.
+    // WARNING: a write lost to the cron is dropped, not thrown: the cron closed the command, and a thrown result would
+    // be applied again and notify its failure twice.
+    private void closeAnsweredCommand(String machineId, String requestId) {
+        try {
+            osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+                    .filter(command -> command.getStatus() == OsUpdateInstallRequestDeviceStatus.SENT)
+                    .ifPresent(this::closeAnswered);
+        } catch (OptimisticLockingFailureException lostWrite) {
+            log.debug("OS update install command closed by the cron requestId={} machineId={}", requestId, machineId);
+        }
+    }
+
+    private void closeAnswered(OsUpdateInstallRequestDevice sentCommand) {
+        markInstalling(sentCommand, sentCommand.getCreatedAt());
+        sentCommand.setStatus(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        osUpdateInstallRequestDeviceRepository.save(sentCommand);
     }
 
     private static boolean isRefusal(OsUpdateInstallResultMessage osUpdateInstallResultMessage) {
@@ -687,15 +712,20 @@ public class OsUpdateOnDeviceService {
         String id = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getId();
         Instant pendingSince = pendingUpdate == null ? null : pendingUpdate.getDiscoveredAt();
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
-        OsUpdateOnDeviceStatus reportedStatus = toStatus(pendingUpdate);
-        boolean statusKept = isFromTheStoredList(deviceOsState, storedOsUpdateOnDevice)
+        boolean fromTheStoredList = isFromTheStoredList(deviceOsState, storedOsUpdateOnDevice);
+        boolean rolledBack = !fromTheStoredList && isRolledBack(storedOsUpdateOnDevice, pendingUpdate);
+        OsUpdateOnDeviceStatus reportedStatus = rolledBack
+                ? OsUpdateOnDeviceStatus.FAILED
+                : toStatus(pendingUpdate, storedOsUpdateOnDevice);
+        boolean statusKept = fromTheStoredList
                 || isStatusKept(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
         OsUpdateOnDeviceStatus status = statusKept ? storedOsUpdateOnDevice.getStatus() : reportedStatus;
         String lastInstallErrorCode = statusKept
                 ? storedOsUpdateOnDevice.getLastInstallErrorCode()
-                : toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+                : toLastInstallErrorCode(rolledBack, lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+        Instant reportedFailedAt = rolledBack ? deviceOsState.getReceivedAt() : lastInstallFailedAt;
         Instant keptOrReportedFailedAt =
-                statusKept ? storedOsUpdateOnDevice.getLastInstallFailedAt() : lastInstallFailedAt;
+                statusKept ? storedOsUpdateOnDevice.getLastInstallFailedAt() : reportedFailedAt;
         String installRequestId = statusKept ? storedOsUpdateOnDevice.getInstallRequestId() : null;
         Instant installingSince = statusKept ? storedOsUpdateOnDevice.getInstallingSince() : null;
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
@@ -764,9 +794,12 @@ public class OsUpdateOnDeviceService {
 
     // lastInstallFailedAt is the time of the device's latest install when that install failed.
     // WARNING: the failed install may be missing from this report: then the code stored with the same failure stays.
-    private static String toLastInstallErrorCode(Instant lastInstallFailedAt,
+    private static String toLastInstallErrorCode(boolean rolledBack, Instant lastInstallFailedAt,
                                                  DeviceOsUpdateHistoryEntry latestInstall,
                                                  OsUpdateOnDevice storedOsUpdateOnDevice) {
+        if (rolledBack) {
+            return ROLLED_BACK_ERROR_CODE;
+        }
         if (lastInstallFailedAt == null) {
             return null;
         }
@@ -778,14 +811,35 @@ public class OsUpdateOnDeviceService {
         return sameFailureStored ? storedOsUpdateOnDevice.getLastInstallErrorCode() : null;
     }
 
-    private static OsUpdateOnDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate) {
+    // An update the device installed up to its restart that is waiting again after the restart, with no failure in
+    // Windows' history: Windows rolled it back during the restart.
+    // WARNING: Windows may write no failed install for a rollback: without this the update would only go back to
+    // NOT_INSTALLED, with no incident and nothing for the technician to see.
+    private static boolean isRolledBack(OsUpdateOnDevice storedOsUpdateOnDevice, DeviceOsPendingUpdate pendingUpdate) {
+        boolean restartPendingStored = storedOsUpdateOnDevice != null
+                && storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.RESTART_PENDING;
+        return restartPendingStored && pendingUpdate != null
+                && Boolean.FALSE.equals(pendingUpdate.getRebootRequired())
+                && pendingUpdate.getLastInstallFailedAt() == null;
+    }
+
+    // WARNING: a stored RESTART_PENDING stays while Windows still asks for the restart: an update installed after an
+    // earlier failure keeps that failure as its latest install in Windows' history until the restart, and read as
+    // FAILED it would reopen the incident its install just resolved.
+    private static OsUpdateOnDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate,
+                                                   OsUpdateOnDevice storedOsUpdateOnDevice) {
         if (pendingUpdate == null) {
             return OsUpdateOnDeviceStatus.INSTALLED;
+        }
+        boolean rebootRequired = Boolean.TRUE.equals(pendingUpdate.getRebootRequired());
+        boolean restartPendingStored = storedOsUpdateOnDevice != null
+                && storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.RESTART_PENDING;
+        if (rebootRequired && restartPendingStored) {
+            return OsUpdateOnDeviceStatus.RESTART_PENDING;
         }
         if (pendingUpdate.getLastInstallFailedAt() != null) {
             return OsUpdateOnDeviceStatus.FAILED;
         }
-        boolean rebootRequired = Boolean.TRUE.equals(pendingUpdate.getRebootRequired());
         return rebootRequired ? OsUpdateOnDeviceStatus.RESTART_PENDING : OsUpdateOnDeviceStatus.NOT_INSTALLED;
     }
 }
