@@ -19,4 +19,6 @@ public interface MdmDeviceEventRepository extends MongoRepository<MdmDeviceEvent
 
     @Query("{ 'machineId': ?0, '$or': [ { 'at': { '$lt': ?1 } }, { 'at': ?1, '_id': { '$lt': ?2 } } ] }")
     List<MdmDeviceEventEntry> findByMachineIdBefore(String machineId, Instant at, String id, Pageable page);
+
+    long deleteByTenantIdAndMachineId(String tenantId, String machineId);
 }

@@ -703,6 +703,12 @@ fn bitlocker_closes_the_gate_only_when_boot_needs_a_person() {
             "external key",
         ),
         (
+            bitlocker(1, &[1, 2, 3]),
+            vec![],
+            "TPM with a recovery key file",
+        ),
+        (bitlocker(1, &[8]), vec![BitLockerPreBootInput], "password"),
+        (
             bitlocker(0, &[4]),
             vec![BitLockerPreBootInput],
             "PIN, protection suspended",

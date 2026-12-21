@@ -260,3 +260,66 @@ async fn updating_a_tool_gives_its_binary_a_new_inode() {
         );
     }
 }
+
+#[cfg(windows)]
+mod old_binary {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::process::{Child, Command, Stdio};
+
+    use super::*;
+
+    const TOOL: &str = "old-binary-tool";
+
+    struct Running(Child);
+
+    impl Running {
+        fn start(exe: &Path) -> Self {
+            let ping = Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\PING.EXE");
+            std::fs::copy(&ping, exe).unwrap();
+            Self(
+                Command::new(exe)
+                    .args(["-n", "60", "127.0.0.1"])
+                    .stdout(Stdio::null())
+                    .spawn()
+                    .unwrap(),
+            )
+        }
+    }
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_process_renamed_aside_counts_as_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("agent.exe");
+        let _old = Running::start(&exe);
+        let image = crate::platform::process_image::image_path(_old.0.id()).unwrap();
+        assert_eq!(image.unwrap().file_name(), exe.file_name());
+        std::fs::rename(&exe, binary_writer::aside_path(&exe)).unwrap();
+        let _new = Running::start(&exe);
+
+        assert!(old_binary_running(&ToolKillService::new(), &exe, TOOL).await);
+    }
+
+    #[tokio::test]
+    async fn a_file_handle_on_the_old_binary_does_not_count_even_with_the_new_one_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("agent.exe");
+        let aside = binary_writer::aside_path(&exe);
+        std::fs::write(&aside, b"old").unwrap();
+        let _held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&aside)
+            .unwrap();
+        let _new = Running::start(&exe);
+
+        assert!(!old_binary_running(&ToolKillService::new(), &exe, TOOL).await);
+        assert!(aside.exists());
+    }
+}

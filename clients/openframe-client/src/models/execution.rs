@@ -223,7 +223,6 @@ pub struct ExecutionRequest<'a> {
 pub trait ExecutionMessage: Sized + Send {
     const KIND: &'static str;
     const RESULT_KIND: &'static str = Self::KIND;
-    const DURABLE: bool = false;
     const PRIVILEGE_POLICY: PrivilegePolicy = PrivilegePolicy::AsRequested;
 
     fn from_payload(payload: &str) -> Result<Self>;
@@ -342,7 +341,6 @@ pub type SoftwareScriptMessage = RoutedScriptMessage<SoftwareRoute>;
 impl ExecutionMessage for ScriptScheduleExecutionMessage {
     const KIND: &'static str = "script-schedule-execution";
     const RESULT_KIND: &'static str = ScriptMessage::KIND;
-    const DURABLE: bool = true;
 
     fn from_payload(payload: &str) -> Result<Self> {
         Ok(serde_json::from_str(payload)?)

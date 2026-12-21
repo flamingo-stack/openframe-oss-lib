@@ -17,7 +17,7 @@ const DEFAULT_ASK_CARD = {
 
 const fillAssistant = (text: string, name: string) => text.split('{assistant}').join(name);
 
-export interface AssistantAskPromptsProps extends Pick<AskPromptsProps, 'align' | 'fadeColor' | 'className'> {
+export interface AssistantAskPromptsProps extends Pick<AskPromptsProps, 'align' | 'className'> {
   /**
    * How the surface looks. `row` (default): the launcher, then the questions,
    * for a page section. `card`: the "still deciding?" card beside a list of
@@ -77,7 +77,6 @@ export function AssistantAskPrompts({
   description,
   onOpen,
   align,
-  fadeColor,
   className,
 }: AssistantAskPromptsProps) {
   const card = variant === 'card';
@@ -121,7 +120,6 @@ export function AssistantAskPrompts({
         count={slots}
         label={label ?? assistant.name ?? undefined}
         align={align}
-        fadeColor={fadeColor}
         className={className}
       />
     </AssistantRuntimeContext.Provider>

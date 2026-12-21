@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.core.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -99,7 +100,7 @@ public class DomainValidationService {
 
     public void validateExists(List<String> domains) {
         if (isHeldElsewhere(domains)) {
-            throw new IllegalArgumentException("One or more domains already exist in the system");
+            throw new BadRequestException("One or more domains already exist in the system");
         }
     }
 
@@ -112,7 +113,7 @@ public class DomainValidationService {
                 .toList();
 
         if (!found.isEmpty()) {
-            throw new IllegalArgumentException("Generic domains not allowed: " + found);
+            throw new BadRequestException("Generic domains not allowed: " + found);
         }
     }
 

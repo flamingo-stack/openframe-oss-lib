@@ -291,6 +291,7 @@ export {
   extractEntityIdFilter,
   buildDiscussAddendum,
 } from '../components/chat/utils/slash-dispatch-utils';
+export { DISPLAY_ACTION_ID, shownArgument } from '../components/chat/utils/command-argument';
 
 // ClickUp taxonomy constants + label resolver — server-safe so the
 // delivery aggregator + sync engine can read CUSTOM_ITEM_ID.BUG/.REQUEST

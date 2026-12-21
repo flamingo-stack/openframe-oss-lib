@@ -42,6 +42,7 @@ const LOADING_META = {
   title: '',
   urgency: 'watch',
   firstReportedAt: null,
+  publishedAt: null,
   checkedAt: null,
   postCount: 0,
   linkCount: 0,

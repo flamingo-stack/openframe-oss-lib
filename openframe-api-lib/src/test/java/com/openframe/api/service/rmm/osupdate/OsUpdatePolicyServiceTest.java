@@ -79,6 +79,7 @@ class OsUpdatePolicyServiceTest {
     private static final String ORGANIZATION_ID = "org-1";
     private static final String OTHER_ORGANIZATION_ID = "org-2";
     private static final List<String> EVERY_ORGANIZATION = List.of();
+    private static final OsUpdateIncidentSettings NO_INCIDENT_DEFAULTS = null;
     private static final String NEW_POLICY_ID = "policy-new";
     private static final String DEVICE_CHANGED_MEANWHILE = "A device changed meanwhile: ask again";
     private static final OsUpdatePolicyAllAssignableDevicesCriteria EVERY_ASSIGNABLE_DEVICE =
@@ -93,6 +94,7 @@ class OsUpdatePolicyServiceTest {
     @Mock private OsUpdatePolicyTurnOnPlanner osUpdatePolicyTurnOnPlanner;
     @Mock private OsUpdatePolicyTurnOnResponseMapper osUpdatePolicyTurnOnResponseMapper;
     @Mock private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
+    @Mock private OsUpdateSettingsService osUpdateSettingsService;
     @Captor private ArgumentCaptor<OsUpdatePolicy> savedOsUpdatePolicy;
 
     private OsUpdatePolicyService osUpdatePolicyService;
@@ -111,7 +113,7 @@ class OsUpdatePolicyServiceTest {
         osUpdatePolicyService = new OsUpdatePolicyService(tenantIdProvider, osUpdatePolicyRepository,
                 osUpdatePolicyValidator, osUpdatePolicyDeviceChecker, new OsUpdatePolicyResponseMapper(), deviceService,
                 deviceOsStateRepository, osUpdatePolicyTurnOnPlanner, osUpdatePolicyTurnOnResponseMapper,
-                osUpdatePolicyDeviceAssigner);
+                osUpdatePolicyDeviceAssigner, osUpdateSettingsService);
         laptopsPolicy = policy("policy-laptops", "Laptops");
         kiosksPolicy = policy("policy-kiosks", "Kiosks");
         storedDeviceOsStates = new ArrayList<>(List.of(
@@ -280,6 +282,20 @@ class OsUpdatePolicyServiceTest {
         // verifications
         verify(osUpdatePolicyDeviceAssigner)
                 .replaceDevices("policy-kiosks", List.of("machine-3", "machine-4"), List.of("machine-1"));
+    }
+
+    @Test
+    void updatePolicy_noDevicesInTheInput_theDevicesItNamesKept() {
+        // setup
+        osUpdatePolicyInput.setMachineIds(null);
+
+        // execution
+        OsUpdatePolicyResponse updated = osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput, null);
+
+        // verifications
+        verify(osUpdatePolicyDeviceAssigner)
+                .replaceDevices("policy-kiosks", List.of("machine-1"), List.of("machine-1"));
+        assertThat(updated.getMachineIds()).containsExactly("machine-1");
     }
 
     @Test
@@ -727,7 +743,7 @@ class OsUpdatePolicyServiceTest {
                 .thenReturn(windowsDeviceOsStates);
         when(deviceService.findMachineIdsWithStatusIn(List.of("machine-5", "machine-6"), DeviceStatus.FROZEN))
                 .thenReturn(Set.of("machine-6"));
-        when(osUpdatePolicyTurnOnPlanner.plan(List.of(deviceOfTheOrganization), List.of(laptopsPolicy, kiosksPolicy)))
+        when(osUpdatePolicyTurnOnPlanner.plan(List.of(deviceOfTheOrganization), List.of(laptopsPolicy, kiosksPolicy), NO_INCIDENT_DEFAULTS))
                 .thenReturn(turnOnPlan());
 
         // execution
@@ -735,7 +751,7 @@ class OsUpdatePolicyServiceTest {
 
         // verifications
         assertThat(joinedPolicies).isEmpty();
-        verify(osUpdatePolicyTurnOnPlanner).plan(List.of(deviceOfTheOrganization), List.of(laptopsPolicy, kiosksPolicy));
+        verify(osUpdatePolicyTurnOnPlanner).plan(List.of(deviceOfTheOrganization), List.of(laptopsPolicy, kiosksPolicy), NO_INCIDENT_DEFAULTS);
     }
 
     @Test
@@ -1098,7 +1114,7 @@ class OsUpdatePolicyServiceTest {
         OsUpdatePolicyTurnOnPreviewResponse previewOfThePlan = new OsUpdatePolicyTurnOnPreviewResponse();
         when(deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
                 TENANT_ID, OsPlatform.WINDOWS, organizationIds)).thenReturn(devicesOfTheOrganizations);
-        when(osUpdatePolicyTurnOnPlanner.plan(devicesOfTheOrganizations, osUpdatePolicies))
+        when(osUpdatePolicyTurnOnPlanner.plan(devicesOfTheOrganizations, osUpdatePolicies, NO_INCIDENT_DEFAULTS))
                 .thenReturn(osUpdatePolicyTurnOnPlan);
         when(osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan, Map.of()))
                 .thenReturn(previewOfThePlan);
@@ -1142,7 +1158,7 @@ class OsUpdatePolicyServiceTest {
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = turnOnPlan(laptopsTarget);
         when(deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
                 TENANT_ID, OsPlatform.WINDOWS, organizationIds)).thenReturn(devicesOfTheOrganizations);
-        when(osUpdatePolicyTurnOnPlanner.plan(devicesOfTheOrganizations, osUpdatePolicies))
+        when(osUpdatePolicyTurnOnPlanner.plan(devicesOfTheOrganizations, osUpdatePolicies, NO_INCIDENT_DEFAULTS))
                 .thenReturn(osUpdatePolicyTurnOnPlan);
 
         // execution
@@ -1154,8 +1170,9 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
-    void turnOnForAll_storedPolicyTarget_addedDevicesAssignedAndThePolicyIsNotSaved() {
+    void turnOnForAll_enabledStoredPolicyTarget_addedDevicesAssignedAndThePolicyIsNotSaved() {
         // setup
+        laptopsPolicy.setEnabled(true);
         List<String> addedMachineIds = List.of("machine-5", "machine-7");
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = turnOnPlan(turnOnTarget(laptopsPolicy, addedMachineIds));
         stubTurnOnPlan(tenantDeviceOsStates, osUpdatePolicyTurnOnPlan);
@@ -1167,6 +1184,25 @@ class OsUpdatePolicyServiceTest {
         verify(osUpdatePolicyDeviceAssigner).assignDevices("policy-laptops", addedMachineIds);
         verify(osUpdatePolicyRepository, never()).save(any());
         assertThat(laptopsPolicy.getUpdatedAt()).isEqualTo(CREATED_AT);
+    }
+
+    @Test
+    void turnOnForAll_disabledStoredPolicyTarget_turnedOnAndSavedBeforeTheAddedDevicesAreAssigned() {
+        // setup
+        List<String> addedMachineIds = List.of("machine-5");
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = turnOnPlan(turnOnTarget(laptopsPolicy, addedMachineIds));
+        stubTurnOnPlan(tenantDeviceOsStates, osUpdatePolicyTurnOnPlan);
+
+        // execution
+        List<OsUpdatePolicyResponse> joinedPolicies = osUpdatePolicyService.turnOnForAll(EVERY_ORGANIZATION);
+
+        // verifications
+        InOrder policyThenDevices = inOrder(osUpdatePolicyRepository, osUpdatePolicyDeviceAssigner);
+        policyThenDevices.verify(osUpdatePolicyRepository).save(laptopsPolicy);
+        policyThenDevices.verify(osUpdatePolicyDeviceAssigner).assignDevices("policy-laptops", addedMachineIds);
+        assertThat(laptopsPolicy.isEnabled()).isTrue();
+        assertThat(laptopsPolicy.getUpdatedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+        assertThat(joinedPolicies).extracting(OsUpdatePolicyResponse::isEnabled).containsExactly(true);
     }
 
     @Test
@@ -1259,7 +1295,7 @@ class OsUpdatePolicyServiceTest {
         List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy, kiosksPolicy);
         when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
                 .thenReturn(askedDeviceOsStates);
-        when(osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies))
+        when(osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies, NO_INCIDENT_DEFAULTS))
                 .thenReturn(osUpdatePolicyTurnOnPlan);
     }
 

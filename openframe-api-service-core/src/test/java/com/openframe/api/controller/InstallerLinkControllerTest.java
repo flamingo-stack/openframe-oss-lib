@@ -127,7 +127,7 @@ class InstallerLinkControllerTest {
     @Test
     void file_windows_returnsTheFileAsAnAttachmentThatIsNotCached() throws Exception {
         // setup
-        when(installerLinkFileService.file(TOKEN, InstallerPlatform.WINDOWS)).thenReturn(new InstallerDownload(FILE_NAME, FILE));
+        when(installerLinkFileService.file(TOKEN, InstallerPlatform.WINDOWS)).thenReturn(new InstallerDownload(null, FILE_NAME, FILE));
 
         // execution
         // verifications
@@ -143,7 +143,7 @@ class InstallerLinkControllerTest {
     void file_macos_passesTheMacosPlatform() throws Exception {
         // setup
         when(installerLinkFileService.file(TOKEN, InstallerPlatform.MACOS))
-                .thenReturn(new InstallerDownload("OpenFrame-Setup_acme_TQcXKEOn9y30W22Ukai9IBfAOwXVU4oD.pkg", FILE));
+                .thenReturn(new InstallerDownload(null, "OpenFrame-Setup_acme_TQcXKEOn9y30W22Ukai9IBfAOwXVU4oD.pkg", FILE));
 
         // execution
         // verifications
@@ -155,7 +155,7 @@ class InstallerLinkControllerTest {
     @Test
     void file_request_limitCountedOnTheEdgeAddress() throws Exception {
         // setup
-        when(installerLinkFileService.file(TOKEN, InstallerPlatform.WINDOWS)).thenReturn(new InstallerDownload(FILE_NAME, FILE));
+        when(installerLinkFileService.file(TOKEN, InstallerPlatform.WINDOWS)).thenReturn(new InstallerDownload(null, FILE_NAME, FILE));
 
         // execution
         mockMvc.perform(get(FILE_PATH).param("platform", "windows").header(CLIENT_IP_HEADER, CLIENT_IP));

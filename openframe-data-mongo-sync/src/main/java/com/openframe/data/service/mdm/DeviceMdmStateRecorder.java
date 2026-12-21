@@ -1,6 +1,7 @@
 package com.openframe.data.service.mdm;
 
 import com.openframe.data.document.device.DeviceMdmEnrollment;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.mdm.HostDiskEncryptionFacts;
 import com.openframe.data.document.device.mdm.HostMdmFacts;
 import com.openframe.data.repository.device.MachineRepository;
@@ -33,6 +34,7 @@ import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 public class DeviceMdmStateRecorder {
 
     private static final String TENANT_ID_FIELD = "tenantId";
+    private static final String STATUS_FIELD = "status";
 
     private final MachineRepository machines;
     private final MachineWriter machineWriter;
@@ -83,7 +85,7 @@ public class DeviceMdmStateRecorder {
     private boolean updateIfNewer(String tenantId, String machineId, MachineField<Instant> fleetUpdatedAt, Instant at,
                                   MachineUpdate update) {
         String path = fleetUpdatedAt.path();
-        Criteria tenant = Criteria.where(TENANT_ID_FIELD).is(tenantId);
+        Criteria tenant = Criteria.where(TENANT_ID_FIELD).is(tenantId).and(STATUS_FIELD).ne(DeviceStatus.DELETED.name());
         Criteria older = new Criteria().orOperator(Criteria.where(path).is(null), Criteria.where(path).lt(at));
         Criteria guard = new Criteria().andOperator(tenant, older);
         return machineWriter.update(machineId, guard, update).isPresent();

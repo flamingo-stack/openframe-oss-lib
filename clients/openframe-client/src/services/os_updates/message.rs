@@ -18,6 +18,8 @@ pub struct MachineOsUpdatesMessage {
     pub os_product_type: Option<OsProductType>,
     pub os_update_authorization: OsUpdateAuthorization,
     pub manageability: Manageability,
+    /// The agent takes OS update install and restart commands; an agent without the field is older.
+    pub os_update_install: bool,
     #[serde(flatten)]
     pub state: Option<UpdateState>,
 }

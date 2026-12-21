@@ -51,6 +51,7 @@ pub struct ToolInstallationService {
     installed_agent_publisher: InstalledAgentMessagePublisher,
     tool_kill_service: ToolKillService,
     tool_connection_service: ToolConnectionService,
+    skip_settle: bool,
 }
 
 impl ToolInstallationService {
@@ -87,6 +88,19 @@ impl ToolInstallationService {
             installed_agent_publisher,
             tool_kill_service: ToolKillService::new(),
             tool_connection_service,
+            skip_settle: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn without_settle_for_tests(mut self) -> Self {
+        self.skip_settle = true;
+        self
+    }
+
+    async fn settle(&self, wait: tokio::time::Duration) {
+        if !self.skip_settle {
+            tokio::time::sleep(wait).await;
         }
     }
 
@@ -247,7 +261,7 @@ impl ToolInstallationService {
                 }
 
                 // Wait for process to fully terminate
-                tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+                self.settle(tokio::time::Duration::from_secs(2)).await;
 
                 if let Some(uninstall_args) = installed_tool
                     .uninstallation_command_args
@@ -328,7 +342,7 @@ impl ToolInstallationService {
                         warn!("Tool executable not found at {}, skipping uninstall command before reinstall", agent_path.display());
                     }
 
-                    tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+                    self.settle(tokio::time::Duration::from_secs(2)).await;
                 }
 
                 // Match the tool folder path (not just agent.exe) so child processes like the
@@ -361,7 +375,7 @@ impl ToolInstallationService {
                     ),
                 }
 
-                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+                self.settle(tokio::time::Duration::from_secs(1)).await;
 
                 if let Err(e) = self
                     .tool_connection_service
@@ -444,7 +458,7 @@ impl ToolInstallationService {
                 );
             }
         }
-        tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+        self.settle(tokio::time::Duration::from_secs(2)).await;
 
         // Don't install on top of a service we couldn't clear: if the existing service is still
         // active (e.g. a wedged StopPending that even delete couldn't remove, or a live process
@@ -621,7 +635,7 @@ impl ToolInstallationService {
                     e
                 );
             }
-            tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+            self.settle(tokio::time::Duration::from_secs(2)).await;
 
             if let Installation::Service {
                 service_name: svc, ..
@@ -1047,3 +1061,7 @@ impl ToolInstallationService {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tool_installation_service_tests.rs"]
+mod tests;

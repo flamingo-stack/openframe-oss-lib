@@ -131,7 +131,7 @@ class InstallerLinkFileServiceTest {
     void file_liveLink_returnsTheFileNamedWithTheCodeOfTheToken() {
         // setup
         stubLiveLink();
-        InstallerDownload download = new InstallerDownload("OpenFrame-Setup_acme_" + TOKEN_CODE + ".exe", FILE);
+        InstallerDownload download = new InstallerDownload(null, "OpenFrame-Setup_acme_" + TOKEN_CODE + ".exe", FILE);
         when(installerDownloadService.fileFor(TOKEN_CODE, InstallerPlatform.WINDOWS)).thenReturn(download);
 
         // execution

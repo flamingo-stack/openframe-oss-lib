@@ -37,7 +37,7 @@ class InstallerLinkServiceTest {
     private static final String MSP_NAME = "Acme IT";
     private static final String TENANT_DOMAIN = "acme.openframe.ai";
     private static final String TOKEN = "Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
-    private static final String LINK = "https://acme.openframe.ai/install/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
+    private static final String LINK = "https://acme.openframe.ai/install/?token=Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
     private static final String EMAIL = "client@example.com";
 
     @Mock

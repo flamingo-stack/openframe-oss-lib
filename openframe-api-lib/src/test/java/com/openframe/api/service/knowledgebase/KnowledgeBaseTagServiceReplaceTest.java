@@ -1,6 +1,6 @@
 package com.openframe.api.service.knowledgebase;
 
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.tag.Tag;
@@ -15,12 +15,13 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,8 +34,8 @@ class KnowledgeBaseTagServiceReplaceTest {
     private final TagRepository tags = mock(TagRepository.class);
     private final TagAssignmentRepository assignments = mock(TagAssignmentRepository.class);
     private final KnowledgeBaseItemRepository items = mock(KnowledgeBaseItemRepository.class);
-    private final KnowledgeBaseTagService service = new KnowledgeBaseTagService(
-            tags, assignments, items, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+    private final ApiAudit apiAudit = mock(ApiAudit.class);
+    private final KnowledgeBaseTagService service = new KnowledgeBaseTagService(tags, assignments, items, apiAudit);
 
     @Test
     @DisplayName("replacing tags adds the missing ones, removes the rest and leaves the kept ones alone")
@@ -45,6 +46,7 @@ class KnowledgeBaseTagServiceReplaceTest {
         when(tags.findById("t3")).thenReturn(Optional.of(Tag.builder().id("t3").key("k3").build()));
         when(assignments.findByEntityIdAndEntityType("a1", TYPE)).thenReturn(List.of(tagged("t1"), tagged("t2")));
         when(assignments.findByEntityIdAndTagIdAndEntityType("a1", "t1", TYPE)).thenReturn(Optional.of(tagged("t1")));
+        auditRunsTheTagChanges();
 
         service.replaceItemTags("a1", List.of("t2", "t3"));
 
@@ -62,6 +64,7 @@ class KnowledgeBaseTagServiceReplaceTest {
     void emptyListClears() {
         when(assignments.findByEntityIdAndEntityType("a1", TYPE)).thenReturn(List.of(tagged("t1")));
         when(assignments.findByEntityIdAndTagIdAndEntityType("a1", "t1", TYPE)).thenReturn(Optional.of(tagged("t1")));
+        auditRunsTheTagChanges();
 
         service.replaceItemTags("a1", List.of());
 
@@ -80,6 +83,13 @@ class KnowledgeBaseTagServiceReplaceTest {
 
         verify(assignments, never()).deleteByEntityIdAndTagIdAndEntityType(any(), any(), any());
         verify(assignments, never()).save(any());
+    }
+
+    private void auditRunsTheTagChanges() {
+        doAnswer(call -> call.<BooleanSupplier>getArgument(4).getAsBoolean())
+                .when(apiAudit).addKbItemTag(any(), any(), any(), any(), any());
+        doAnswer(call -> call.<BooleanSupplier>getArgument(4).getAsBoolean())
+                .when(apiAudit).removeKbItemTag(any(), any(), any(), any(), any());
     }
 
     private static TagAssignment tagged(String tagId) {

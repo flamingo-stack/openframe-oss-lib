@@ -1,12 +1,5 @@
 package com.openframe.client.service;
 
-import java.util.Map;
-import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.document.audit.AuditOutcome;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
 import com.openframe.client.dto.agent.AgentRegistrationResponse;
 import com.openframe.client.dto.agent.AgentRegistrationTagInput;
@@ -14,12 +7,15 @@ import com.openframe.client.exception.AgentRegistrationSecretValidationException
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.agentregistration.*;
 import com.openframe.client.service.agentregistration.processor.AgentRegistrationProcessor;
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.Registration;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
 import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
@@ -45,19 +41,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER_FAIL;
-import static com.openframe.data.document.audit.AuditAction.DEVICE_ORGANIZATION_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_AUTH_FAIL;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
@@ -117,6 +108,12 @@ class AgentRegistrationServiceTest {
     private DeletedMachineCleanup deletedMachineCleanup;
 
     @Mock
+    private AgentAudit agentAudit;
+
+    @Mock
+    private Registration registration;
+
+    @Mock
     private RegistrationTicketService registrationTicketService;
 
     @Captor
@@ -131,15 +128,6 @@ class AgentRegistrationServiceTest {
     private static final String MACHINE_ID = "test-machine-id";
     private static final String CLIENT_SECRET = "01234567890123456789012345678912";
     private static final String ORGANIZATION_ID = "custom-uuid";
-
-    private final AuditRecorder auditRecorder = mock(AuditRecorder.class, CALLS_REAL_METHODS);
-    private final AuditedMethodRunner auditedMethodRunner = mock(AuditedMethodRunner.class, CALLS_REAL_METHODS);
-
-    @Captor
-    private ArgumentCaptor<Map<String, Object>> detailsCaptor;
-
-    @Captor
-    private ArgumentCaptor<AuditCall> callCaptor;
 
     @BeforeEach
     void setUp() {
@@ -160,7 +148,7 @@ class AgentRegistrationServiceTest {
                 toolConnectionService,
                 agentRegistrationClientFeatureFlagsService,
                 agentRegistrationClientUpdateService,
-                auditedMethodRunner, auditRecorder,
+                agentAudit,
                 deletedMachineCleanup,
                 registrationTicketService
         );
@@ -178,6 +166,7 @@ class AgentRegistrationServiceTest {
         when(passwordEncoder.encode(CLIENT_SECRET)).thenReturn("encoded-secret");
         when(oauthClientRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
         when(machineRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
+        auditRunsTheRegistration();
 
         AgentRegistrationResponse response = agentRegistrationService.register(INITIAL_KEY, request);
 
@@ -207,6 +196,7 @@ class AgentRegistrationServiceTest {
         assertEquals(OsType.WINDOWS, savedMachine.getOsType());
         assertEquals("1.0.0", savedMachine.getAgentVersion());
         assertEquals(ORGANIZATION_ID, savedMachine.getOrganizationId());
+        verify(registration).organizationResolved("org-1", ORGANIZATION_ID);
         assertEquals(DeviceStatus.PENDING, savedMachine.getStatus());
         assertNotNull(savedMachine.getPendingSince());
         assertNotNull(savedMachine.getLastSeen());
@@ -219,6 +209,7 @@ class AgentRegistrationServiceTest {
     void registerAgent_WithExistingMachine_ThrowsException() {
         when(machineIdGenerator.generate()).thenReturn(MACHINE_ID);
         when(oauthClientRepository.existsByMachineId(MACHINE_ID)).thenReturn(true);
+        auditRunsTheRegistration();
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
@@ -243,12 +234,14 @@ class AgentRegistrationServiceTest {
         when(passwordEncoder.encode(CLIENT_SECRET)).thenReturn("encoded-secret");
         when(oauthClientRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
         when(machineRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
+        auditRunsTheRegistration();
 
         List<AgentRegistrationTagInput> tags = List.of(
                 AgentRegistrationTagInput.builder().key("site").values(List.of("CHICAGO")).build(),
                 AgentRegistrationTagInput.builder().key("environment").values(List.of("production", "staging")).build()
         );
         request.setTags(tags);
+        when(registrationTagAssignmentService.assignTags(MACHINE_ID, tags)).thenReturn(List.of("site"));
 
         AgentRegistrationResponse response = agentRegistrationService.register(INITIAL_KEY, request);
 
@@ -256,6 +249,7 @@ class AgentRegistrationServiceTest {
         assertEquals(MACHINE_ID, response.getMachineId());
 
         verify(registrationTagAssignmentService).assignTags(eq(MACHINE_ID), eq(tags));
+        verify(registration).tagsAssigned(List.of("site"));
     }
 
     @Test
@@ -267,6 +261,7 @@ class AgentRegistrationServiceTest {
         when(passwordEncoder.encode(CLIENT_SECRET)).thenReturn("encoded-secret");
         when(oauthClientRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
         when(machineRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
+        auditRunsTheRegistration();
 
         AgentRegistrationResponse response = agentRegistrationService.register(INITIAL_KEY, request);
 
@@ -290,6 +285,7 @@ class AgentRegistrationServiceTest {
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
         stubWriterOver(existingMachine);
         when(organizationIdResolver.resolve("org-1")).thenReturn("new-org");
+        auditRunsTheReinstall();
 
         AgentRegistrationResponse response =
                 agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
@@ -302,7 +298,7 @@ class AgentRegistrationServiceTest {
         // initial key is validated before the client secret
         InOrder inOrder = inOrder(agentRegistrationSecretValidator, clientSecretValidator);
         inOrder.verify(agentRegistrationSecretValidator).validate(INITIAL_KEY);
-        inOrder.verify(clientSecretValidator).validate(existingClient, CLIENT_SECRET, "reinstall");
+        inOrder.verify(clientSecretValidator).validate(existingClient, CLIENT_SECRET, AuditVia.REINSTALL);
 
         // existing machine row is overwritten with request data (same id), field by field, not recreated or saved whole
         verify(machineRepository, never()).save(any());
@@ -320,6 +316,7 @@ class AgentRegistrationServiceTest {
         assertEquals(firstRegistration, savedMachine.getRegisteredAt());
 
         verify(organizationIdResolver).resolve("org-1");
+        verify(registration).organizationResolved("org-1", "new-org");
 
         // stale tool connections and installed agents are reset on reinstall
         verify(toolConnectionService).disconnectAll(MACHINE_ID);
@@ -348,17 +345,17 @@ class AgentRegistrationServiceTest {
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
         stubWriterOver(existingMachine);
         when(organizationIdResolver.resolve("org-1")).thenReturn("new-org");
+        auditRunsTheReinstall();
 
         agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
 
         Machine savedMachine = writtenOver(existingMachine);
         assertEquals("new-org", savedMachine.getOrganizationId());
         assertNotNull(savedMachine.getOrganizationAssignedAt());
-        assertThat(recorded())
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getOrganizationId,
-                        AuditEntry::getChanges)
-                .containsExactly(DEVICE_ORGANIZATION_CHANGE, MACHINE_ID, "new-org",
-                        Map.of("organizationId", new AuditChange("old-org", "new-org")));
+        verify(agentAudit).recordOrganizationChange(machineCaptor.capture(), eq("old-org"));
+        assertThat(machineCaptor.getValue())
+                .extracting(Machine::getMachineId, Machine::getOrganizationId)
+                .containsExactly(MACHINE_ID, "new-org");
     }
 
     @Test
@@ -373,12 +370,13 @@ class AgentRegistrationServiceTest {
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
         stubWriterOver(existingMachine);
         when(organizationIdResolver.resolve("org-1")).thenReturn("same-org");
+        auditRunsTheReinstall();
 
         agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
 
         Machine savedMachine = writtenOver(existingMachine);
         assertEquals(assignedAt, savedMachine.getOrganizationAssignedAt());
-        verify(auditRecorder, never()).record(any());
+        verify(agentAudit, never()).recordOrganizationChange(any(), any());
     }
 
     @Test
@@ -394,6 +392,7 @@ class AgentRegistrationServiceTest {
         when(organizationIdResolver.resolve("org-1")).thenReturn("same-org");
         when(deletedMachineCleanup.reenrollDeleted(eq(deleted), any())).thenAnswer(invocation ->
                 writeResult(deleted, invocation.getArgument(1, MachineUpdate.class)).orElseThrow().after());
+        auditRunsTheReinstall();
 
         // execution
         AgentRegistrationResponse response = agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
@@ -420,12 +419,7 @@ class AgentRegistrationServiceTest {
         verify(machineRepository, never()).save(any());
         verifyNoInteractions(machineWriter);
         verify(oauthClientRepository, never()).save(any());
-        assertThat(refused())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
-                        AuditEntry::getTargetId, AuditEntry::getDetails)
-                .containsExactly(DEVICE_REGISTER_FAIL, AuditOutcome.REFUSED, "Invalid initial key", MACHINE_ID,
-                        Map.of("request", "reinstall", "claimedHostname", "test-hostname",
-                                "claimedOrganizationId", "org-1"));
+        verify(agentAudit).recordRegistrationRefused(DEVICE_REGISTER_FAIL, MACHINE_ID, "Invalid initial key", request);
     }
 
     @Test
@@ -444,9 +438,7 @@ class AgentRegistrationServiceTest {
         verify(machineRepository, never()).findOnPrimaryByMachineId(any());
         verify(machineRepository, never()).save(any());
         verifyNoInteractions(machineWriter);
-        assertThat(refused())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId)
-                .containsExactly(DEVICE_AUTH_FAIL, AuditOutcome.REFUSED, "Unknown machine", MACHINE_ID);
+        verify(agentAudit).recordRegistrationRefused(DEVICE_AUTH_FAIL, MACHINE_ID, "Unknown machine", request);
     }
 
     @Test
@@ -455,7 +447,7 @@ class AgentRegistrationServiceTest {
         existingClient.setMachineId(MACHINE_ID);
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
         doThrow(new InvalidClientSecretException(ErrorCode.CLIENT_SECRET_INVALID, "Invalid client secret"))
-                .when(clientSecretValidator).validate(existingClient, CLIENT_SECRET, "reinstall");
+                .when(clientSecretValidator).validate(existingClient, CLIENT_SECRET, AuditVia.REINSTALL);
 
         assertThrows(
                 InvalidClientSecretException.class,
@@ -696,6 +688,7 @@ class AgentRegistrationServiceTest {
         doThrow(new IllegalStateException("installed agent failed"))
                 .doNothing()
                 .when(installedAgentService).addInstalledAgent(any(), any(), any(), eq(false));
+        auditRunsTheRegistration();
 
         assertThrows(IllegalStateException.class, () -> agentRegistrationService.register(INITIAL_KEY, request));
         AgentRegistrationResponse response = agentRegistrationService.register(INITIAL_KEY, request);
@@ -797,6 +790,7 @@ class AgentRegistrationServiceTest {
         when(passwordEncoder.encode(CLIENT_SECRET)).thenReturn("encoded-secret");
         when(oauthClientRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
         when(machineRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
+        auditRunsTheRegistration();
     }
 
     private void stubReinstallOf(Machine existingMachine) {
@@ -806,6 +800,7 @@ class AgentRegistrationServiceTest {
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
         stubWriterOver(existingMachine);
         when(organizationIdResolver.resolve("org-1")).thenReturn("new-org");
+        auditRunsTheReinstall();
     }
 
     private void stubWriterOver(Machine existingMachine) {
@@ -869,133 +864,17 @@ class AgentRegistrationServiceTest {
                 .isInstanceOf(AgentRegistrationSecretValidationException.class)
                 .hasMessage("Invalid initial key");
 
-        assertThat(refused())
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetId)
-                .containsExactly(DEVICE_REGISTER_FAIL, null);
-    }
-
-    @Test
-    void register_invalidInitialKey_refusesOncePerClaimedHost() {
-        doThrow(new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key"))
-                .when(agentRegistrationSecretValidator).validate(INITIAL_KEY);
-
-        assertThatThrownBy(() -> agentRegistrationService.register(INITIAL_KEY, request))
-                .isInstanceOf(AgentRegistrationSecretValidationException.class)
-                .hasMessage("Invalid initial key");
-
-        verify(auditRecorder).recordOnce(any(AuditEntry.class), eq("register:org-1:test-hostname"));
-    }
-
-    @Test
-    void reinstall_unknownMachine_refusesOncePerDevice() {
-        when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request))
-                .isInstanceOf(InvalidClientSecretException.class)
-                .hasMessage("Invalid client secret");
-
-        verify(auditRecorder).recordOnce(any(AuditEntry.class), eq("reinstall:" + MACHINE_ID));
-    }
-
-    @Test
-    void register_someTagValuesRefused_storesOnlyTheAssignedTags() {
-        stubNewRegistration();
-        List<AgentRegistrationTagInput> tags = List.of(
-                AgentRegistrationTagInput.builder().key("env").values(List.of("prod")).build(),
-                AgentRegistrationTagInput.builder().key("site").values(List.of("New York")).build());
-        request.setTags(tags);
-        when(registrationTagAssignmentService.assignTags(MACHINE_ID, tags)).thenReturn(List.of("env"));
-
-        agentRegistrationService.register(INITIAL_KEY, request);
-
-        assertThat(registrationDetails()).containsEntry("tags", List.of("env"));
-    }
-
-    @Test
-    void register_everyTagValueRefused_storesNoTags() {
-        stubNewRegistration();
-        List<AgentRegistrationTagInput> tags =
-                List.of(AgentRegistrationTagInput.builder().key("site").values(List.of("New York")).build());
-        request.setTags(tags);
-        when(registrationTagAssignmentService.assignTags(MACHINE_ID, tags)).thenReturn(List.of());
-
-        agentRegistrationService.register(INITIAL_KEY, request);
-
-        assertThat(registrationDetails()).doesNotContainKey("tags");
-    }
-
-    @Test
-    void register_withUserId_storesTheClaimedUser() {
-        stubNewRegistration();
-        request.setUserId("installer-1");
-
-        agentRegistrationService.register(INITIAL_KEY, request);
-
-        assertThat(registrationDetails()).containsEntry("claimedUserId", "installer-1");
-    }
-
-    @Test
-    void register_blankUserId_storesNoClaimedUser() {
-        stubNewRegistration();
-        request.setUserId(" ");
-
-        agentRegistrationService.register(INITIAL_KEY, request);
-
-        assertThat(registrationDetails()).doesNotContainKey("claimedUserId");
-    }
-
-    @Test
-    void register_unknownOrganization_storesTheClaimedOne() {
-        stubNewRegistration();
-        when(organizationIdResolver.resolve("org-1")).thenReturn("default-org");
-
-        agentRegistrationService.register(INITIAL_KEY, request);
-
-        assertThat(registrationDetails()).containsEntry("claimedOrganizationId", "org-1");
-    }
-
-    @Test
-    void register_knownOrganization_storesNoClaimedOne() {
-        stubNewRegistration();
-        when(organizationIdResolver.resolve("org-1")).thenReturn("org-1");
-
-        agentRegistrationService.register(INITIAL_KEY, request);
-
-        assertThat(registrationDetails()).doesNotContainKey("claimedOrganizationId");
-    }
-
-    @Test
-    void reinstall_unknownOrganization_storesTheClaimedOne() {
-        stubReinstall();
-        when(organizationIdResolver.resolve("org-1")).thenReturn("default-org");
-
-        agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
-
-        assertThat(reinstallDetails()).containsEntry("claimedOrganizationId", "org-1");
-    }
-
-    @Test
-    void reinstall_deviceRecordUnchanged_isStillRecorded() {
-        stubReinstall();
-
-        AgentRegistrationResponse response =
-                agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
-
-        assertThat(reinstallCall().storeIfUnchanged().test(response)).isTrue();
+        verify(agentAudit).recordRegistrationRefused(DEVICE_REGISTER_FAIL, null, "Invalid initial key", request);
     }
 
     @Test
     void reinstall_machineGone_refusesWithAConflict() {
         stubRegisteredClient();
+        auditRunsTheReinstall();
 
         assertThatThrownBy(() -> agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Device test-machine-id changed during reinstall. Try again.");
-    }
-
-    private void stubNewRegistration() {
-        when(machineIdGenerator.generate()).thenReturn(MACHINE_ID);
-        when(machineRepository.save(any())).thenAnswer(i -> i.getArguments()[0]);
     }
 
     private void stubRegisteredClient() {
@@ -1004,37 +883,14 @@ class AgentRegistrationServiceTest {
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(client));
     }
 
-    private void stubReinstall() {
-        stubRegisteredClient();
-        Machine machine = new Machine();
-        machine.setMachineId(MACHINE_ID);
-        stubWriterOver(machine);
+    private void auditRunsTheRegistration() {
+        when(agentAudit.register(any(), any(), eq(request), any())).thenAnswer(call ->
+                call.<Function<Registration, AgentRegistrationResponse>>getArgument(3).apply(registration));
     }
 
-    private Map<String, Object> registrationDetails() {
-        verify(auditedMethodRunner).run(eq(DEVICE_REGISTER), eq(MACHINE_ID), detailsCaptor.capture(), any(Supplier.class));
-        return detailsCaptor.getValue();
-    }
-
-    private AuditCall reinstallCall() {
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        return callCaptor.getValue();
-    }
-
-    private Map<String, Object> reinstallDetails() {
-        return reinstallCall().detailsFromResult().apply(null);
-    }
-
-    private AuditEntry recorded() {
-        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(auditRecorder).record(entry.capture());
-        return entry.getValue();
-    }
-
-    private AuditEntry refused() {
-        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(auditRecorder).recordOnce(entry.capture(), anyString());
-        return entry.getValue();
+    private void auditRunsTheReinstall() {
+        when(agentAudit.reinstall(eq(MACHINE_ID), any(), any(), eq(request), any())).thenAnswer(call ->
+                call.<Function<Registration, AgentRegistrationResponse>>getArgument(4).apply(registration));
     }
 
     private static Machine machineWithOsInfo() {

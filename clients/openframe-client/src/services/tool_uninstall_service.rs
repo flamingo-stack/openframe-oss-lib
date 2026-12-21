@@ -88,6 +88,23 @@ fn emit_command_line(line: &mut Vec<u8>, tool_agent_id: &str, stream: &'static s
     line.clear();
 }
 
+#[derive(Debug, Default)]
+pub struct ToolsUninstalled {
+    pub failed: Vec<String>,
+}
+
+impl ToolsUninstalled {
+    pub fn fleet_left_installed(&self) -> bool {
+        self.failed
+            .iter()
+            .any(|tool_agent_id| is_fleet(tool_agent_id))
+    }
+}
+
+fn is_fleet(tool_agent_id: &str) -> bool {
+    tool_agent_id.to_lowercase().contains("fleet")
+}
+
 #[derive(Clone)]
 pub struct ToolUninstallService {
     installed_tools_service: InstalledToolsService,
@@ -185,7 +202,7 @@ impl ToolUninstallService {
     }
 
     /// Uninstall all installed tools by running their uninstallation commands
-    pub async fn uninstall_all(&self) -> Result<()> {
+    pub async fn uninstall_all(&self) -> Result<ToolsUninstalled> {
         info!("Starting uninstallation of all installed tools");
 
         let installed_tools = self
@@ -196,7 +213,7 @@ impl ToolUninstallService {
 
         if installed_tools.is_empty() {
             info!("No installed tools found to uninstall");
-            return Ok(());
+            return Ok(ToolsUninstalled::default());
         }
 
         info!(
@@ -204,6 +221,7 @@ impl ToolUninstallService {
             installed_tools.len()
         );
 
+        let mut uninstalled = ToolsUninstalled::default();
         for tool in installed_tools {
             info!("Processing uninstallation for tool: {}", tool.tool_agent_id);
 
@@ -212,14 +230,19 @@ impl ToolUninstallService {
                     "Failed to uninstall tool {} (continuing with remaining tools): {:#}",
                     tool.tool_agent_id, e
                 );
+                uninstalled.failed.push(tool.tool_agent_id.clone());
                 continue;
             }
 
             info!("Successfully uninstalled tool: {}", tool.tool_agent_id);
         }
 
-        info!("All tools uninstalled successfully");
-        Ok(())
+        if uninstalled.failed.is_empty() {
+            info!("All tools uninstalled successfully");
+        } else {
+            warn!("Tools left installed: {:?}", uninstalled.failed);
+        }
+        Ok(uninstalled)
     }
 
     async fn uninstall_tool_and_service(&self, tool: &InstalledTool) -> Result<()> {
@@ -253,7 +276,7 @@ impl ToolUninstallService {
 
         // TODO: make this stop from fleet orbit side or using asset path
         // Now it's dirty solution to stop osquery manually
-        if tool.tool_agent_id.to_lowercase().contains("fleet") {
+        if is_fleet(&tool.tool_agent_id) {
             info!("Stopping osqueryd for tool: {}", tool_agent_id);
             self.tool_kill_service
                 .stop_asset("osqueryd", tool_agent_id)

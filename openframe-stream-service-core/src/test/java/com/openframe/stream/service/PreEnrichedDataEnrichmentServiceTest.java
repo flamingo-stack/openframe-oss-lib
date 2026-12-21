@@ -46,6 +46,18 @@ class PreEnrichedDataEnrichmentServiceTest {
     }
 
     @Test
+    void passesThroughMachineIdOfADeviceEvent() {
+        DeserializedDebeziumMessage message = DeserializedDebeziumMessage.builder()
+                .tenantId("tenant-1")
+                .machineId("machine-1")
+                .build();
+
+        IntegratedToolEnrichedData enriched = service.getExtraParams(message);
+
+        assertEquals("machine-1", enriched.getMachineId());
+    }
+
+    @Test
     void missingTenantFallsBackToTenantIdProvider() {
         when(tenantIdProvider.getTenantId()).thenReturn("provider-tenant");
         DeserializedDebeziumMessage message = DeserializedDebeziumMessage.builder()

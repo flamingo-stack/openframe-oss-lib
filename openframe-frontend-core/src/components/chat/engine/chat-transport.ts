@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatAttachment } from '../../../chat-protocol/attachment';
 import type { ChatFilePart, ChatMessage, ChatToolPart } from '../../../chat-protocol/chat-message';
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
 import type { UiChunk } from '../../../chat-protocol/ui-chunks';
 import type { NatsBeforeReconnect } from '../../../nats/shared-connection';
 import { useJetStreamDialogSubscription } from '../hooks/use-jetstream-dialog-subscription';
@@ -91,7 +92,8 @@ export interface ChatLiveTailTransport {
   stop?: (dialogId: string) => Promise<void>;
   /**
    * Answer an approval card, by the id the backend knows it by. Without them, a card's buttons are disabled. `options`
-   * carries a standing approval ("for this chat", "always") and the calls' own inputs, when the card had them.
+   * carries a standing approval ("for this chat", "always"), the calls' own inputs and the name typed on a card that asks
+   * for one (`confirmation`), when the card had them.
    */
   approve?: (requestId: string, options?: ChatApprovalOptions) => Promise<void>;
   reject?: (requestId: string, reason?: string) => Promise<void>;
@@ -111,6 +113,8 @@ export type ChatStreamTurn =
       files: ChatFilePart[];
       /** Narrows retrieval to one record (a card's "Discuss"). */
       commandOverride?: WireCommandOverride;
+      /** The playbook the message starts. */
+      playbook?: PlaybookRequest;
     }
   | {
       kind: 'approval';

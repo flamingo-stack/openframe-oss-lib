@@ -43,7 +43,8 @@ describe('MingoChatHistorySection density', () => {
 
 describe('MingoChatHistorySection compact caption', () => {
   const now = new Date();
-  const yesterday = new Date(now.getTime() - 26 * 60 * 60 * 1000);
+  // By the calendar: a fixed number of hours back is two days ago just after midnight.
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
   const dialogs = [
     { id: 'a', title: 'Check devices', timestamp: now },
     { id: 'b', title: 'RMM alert tuning', timestamp: yesterday },

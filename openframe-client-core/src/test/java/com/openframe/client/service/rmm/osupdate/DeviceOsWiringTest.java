@@ -165,11 +165,11 @@ class DeviceOsWiringTest {
     }
 
     @Test
-    void osUpdateOnDeviceService_noAnswerTimeoutKey_waitsThreeHoursForTheAnswerOfTheDevice() {
+    void osUpdateOnDeviceService_noAnswerTimeoutKey_waitsFiveHoursForTheAnswerOfTheDevice() {
         installRunner.run(context -> assertThat(context)
                 .hasNotFailed()
                 .getBean(OsUpdateOnDeviceService.class)
-                .hasFieldOrPropertyWithValue("installAnswerTimeout", Duration.ofHours(3)));
+                .hasFieldOrPropertyWithValue("installAnswerTimeout", Duration.ofHours(5)));
     }
 
     @Test

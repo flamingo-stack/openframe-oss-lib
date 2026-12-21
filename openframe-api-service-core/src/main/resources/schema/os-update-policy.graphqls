@@ -52,7 +52,7 @@ extend type Mutation {
     """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
     names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
     range, a device of `machineIds` is not one of osUpdatePolicyAssignableDevices (the message names up to 10 of
-    those devices) or the policy would name no device.
+    those devices) or `allAssignableDevices` matches no device while `machineIds` is empty.
     Fails with OS_UPDATE_POLICY_CONFLICT as well when a device changed while its policy was being saved: the policy
     is saved with a part of its devices, saving it again with updateOsUpdatePolicy finishes it.
     `allAssignableDevices`: Add All Devices. Every device of osUpdatePolicyAssignableDevices that matches its filter
@@ -62,8 +62,9 @@ extend type Mutation {
         allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
     ): OsUpdatePolicy!
 
-    """Replaces the policy as a whole. Refused like createOsUpdatePolicy; a device the policy already names is
-    not checked again. `allAssignableDevices`: as in createOsUpdatePolicy."""
+    """Replaces the policy as a whole; `machineIds` null keeps its devices as they are, a device that joined it by
+    itself meanwhile too. Refused like createOsUpdatePolicy; a device the policy already names is not checked
+    again. `allAssignableDevices`: as in createOsUpdatePolicy."""
     updateOsUpdatePolicy(
         id: ID!
         input: OsUpdatePolicyInput!
@@ -88,7 +89,7 @@ extend type Mutation {
     2. none: the policy of its product type that takes every organization;
     3. none: a new policy made with the defaults for its product type and every organization, "Workstations"
        (restart within 7 days, 5-minute countdown) or "Servers" (restart when the user does).
-    Several fit = the policy created first. A disabled policy is chosen as an enabled one and stays disabled.
+    Several fit = the policy created first. A disabled policy is chosen as an enabled one and is turned on.
     Not manageable devices and devices whose agent does not report the product type are left out.
     Returns the policies the devices joined, the new ones too; empty = no device to place. Fails with
     OS_UPDATE_POLICY_CONFLICT when a device changed meanwhile: the devices placed before it keep their policies,
@@ -114,8 +115,8 @@ type OsUpdatePolicy {
     installWindow: OsUpdateInstallWindow
     """Days an update waits after its release before it is installed."""
     daysAfterRelease: Int!
-    """What happens when an update goes wrong on a device of the policy. Stored and returned only: no incident
-    and no ticket is created yet."""
+    """What happens when an update fails twice in a row on a device of the policy: an incident (and a ticket), or
+    the "OS update failed" notification when the policy opens no incidents."""
     incidentSettings: OsUpdateIncidentSettings!
     """The devices the policy names. A device is named by one policy at most."""
     machineIds: [String!]!
@@ -190,8 +191,8 @@ input OsUpdatePolicyInput {
     daysAfterRelease: Int! = 0
     """Null = no incident and no ticket."""
     incidentSettings: OsUpdateIncidentSettingsInput
-    """At least one device, counted together with the devices of the mutation's `allAssignableDevices`."""
-    machineIds: [String!]!
+    """Empty or null = no device. In updateOsUpdatePolicy null keeps the devices the policy names."""
+    machineIds: [String!]
     """Null or empty = of every organization. Refused when another policy of the same `osProductType` takes one
     of these organizations, or both take every organization."""
     organizationIds: [String!]
@@ -243,8 +244,9 @@ type OsUpdatePolicyTurnOnPreview {
 """A device we cannot manage the updates of."""
 type OsUpdateNotManageableDevice {
     machineId: String!
-    """As the agent names them (WSUS, GROUP_POLICY, MDM, BITLOCKER_PRE_BOOT_INPUT, ...). The list is open: show an
-    unknown reason as it is. Empty = the agent named none."""
+    """As the agent names them (WSUS, GROUP_POLICY, MDM, BITLOCKER_PRE_BOOT_INPUT, ...), and AGENT_CANNOT_INSTALL: the
+    agent of the device cannot install OS updates, it needs an update. The list is open: show an unknown reason as
+    it is. Empty = the agent named none."""
     reasons: [String!]!
     """Null = the device is no longer in the tenant."""
     machine: Machine

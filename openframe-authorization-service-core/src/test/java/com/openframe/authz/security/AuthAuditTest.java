@@ -1,19 +1,26 @@
 package com.openframe.authz.security;
 
 import com.openframe.audit.ActionOutcome;
+import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditContext;
 import com.openframe.audit.AuditOutcomeResolver;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditScope;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.dto.TenantRegistrationRequest;
 import com.openframe.authz.security.AuthAudit.ParentSignIn;
+import com.openframe.authz.security.AuthAudit.Registered;
 import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.security.AuthAudit.Signup;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.auth.AppleUserToken;
+import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.auth.AuthUser;
+import com.openframe.data.document.tenant.TenantStatus;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
@@ -58,6 +65,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
+import static com.openframe.authz.support.SsoTestFixtures.tenant;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_ALREADY_LINKED;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_BLOCKED;
 import static com.openframe.core.exception.AuthErrorCode.ORGANIZATION_SSO_REQUIRED;
@@ -69,6 +77,7 @@ import static com.openframe.data.document.audit.AuditAction.AUTH_LOGIN;
 import static com.openframe.data.document.audit.AuditAction.AUTH_LOGIN_FAIL;
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_RESET_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.TENANT_REGISTER;
+import static com.openframe.data.document.audit.AuditAction.USER_APPLE_TOKEN_REVOKE;
 import static com.openframe.data.document.audit.AuditAction.USER_CREATE;
 import static com.openframe.data.document.audit.AuditActorType.USER;
 import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
@@ -328,21 +337,8 @@ class AuthAuditTest {
                         ACCOUNT_BLOCKED, "ACCOUNT_BLOCKED"),
                 Arguments.of(new OAuth2AuthenticationException(new OAuth2Error("access_denied"), "User cancelled"),
                         PROVIDER_ACCESS_DENIED, "PROVIDER_ACCESS_DENIED"),
-                Arguments.of(new IllegalArgumentException("Unknown provider: nope"),
+                Arguments.of(new BadRequestException("Unknown provider: nope"),
                         SSO_LOGIN_FAILED, "SSO_LOGIN_FAILED"));
-    }
-
-    @Test
-    void failed_flowBreaksOnAnotherRefusedException_storesAFailureWithTheFixedReason() {
-        auditOnWithPlatformTenant();
-        IllegalStateException failure = new IllegalStateException("Duplicate identity link");
-        when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Duplicate identity link"));
-
-        authAudit.signIn("google").failed(failure, SSO_LOGIN_FAILED);
-
-        assertThat(failedSignIn())
-                .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -379,19 +375,6 @@ class AuthAuditTest {
                         "Unknown or expired signup ticket."), "Unknown or expired signup ticket."),
                 Arguments.of(new ResponseStatusException(UNAUTHORIZED, "Invalid Apple identity token"),
                         "Invalid Apple identity token"));
-    }
-
-    @Test
-    void failed_grantBreaksOnABadArgument_storesAFailureWithTheFixedReason() {
-        auditOnWithPlatformTenant();
-        IllegalArgumentException failure = new IllegalArgumentException("Invalid key spec");
-        when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Invalid key spec"));
-
-        authAudit.signIn("apple").failed(failure);
-
-        assertThat(failedSignIn())
-                .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -688,7 +671,7 @@ class AuthAuditTest {
     @Test
     void refused_refusalTheRunnerStored_recordsNothing() {
         auditOn();
-        IllegalStateException refusal = new IllegalStateException("This domain is already taken");
+        BadRequestException refusal = new BadRequestException("This domain is already taken");
         when(auditedMethodRunner.alreadyRecorded(refusal)).thenReturn(true);
 
         authAudit.signup("Acme", "acme.com").refused(refusal);
@@ -714,8 +697,8 @@ class AuthAuditTest {
                         "203.0.113.7:ResponseStatusException409"),
                 Arguments.of(new AuthFlowException(ACCOUNT_ALREADY_LINKED, "This identity already has an account"),
                         "203.0.113.7:AuthFlowExceptionACCOUNT_ALREADY_LINKED"),
-                Arguments.of(new IllegalStateException("Email addresses from spam.example cannot be used"),
-                        "203.0.113.7:IllegalStateException"));
+                Arguments.of(new BadRequestException("Email addresses from spam.example cannot be used"),
+                        "203.0.113.7:BadRequestException"));
     }
 
     @Test
@@ -739,22 +722,96 @@ class AuthAuditTest {
         assertThat(actorRecordedOnce().email()).isEqualTo("owner@acme.com");
     }
 
-    @ParameterizedTest
-    @MethodSource("providerEmails")
-    void providerEmailDetails_providerEmail_storedOnlyWhenNotTheAccountsAddress(String providerEmail,
-                                                                                Map<String, Object> details) {
-        assertThat(AuthAudit.providerEmailDetails(providerEmail, ADA_EMAIL)).isEqualTo(details);
-    }
+    @Test
+    void acceptInvitation_refusedUnderAnotherIdentity_actorIsTheInvitedEmailWithNoId() {
+        when(tenantResolver.superTenantId()).thenReturn(PLATFORM);
 
-    static Stream<Arguments> providerEmails() {
-        return Stream.of(
-                Arguments.of("Ada@ACME.com", Map.of()),
-                Arguments.of("Ada.Old@Acme.com", Map.of("providerEmail", "ada.old@acme.com")));
+        assertThat(refusedAccept().actorOf().apply(null))
+                .extracting(AuditActor::id, AuditActor::email)
+                .containsExactly(null, "invitee@acme.com");
     }
 
     @Test
-    void restoreAuditCall_refusedRestore_keysByTheAddressAndTheAccount() {
-        assertThat(authAudit.restoreAuditCall(ada(), "google").repeatedRefusalKey()).isEqualTo("203.0.113.7:user-1");
+    void acceptInvitation_refused_refusalIsCountedPerClientAddressAndInvitation() {
+        assertThat(refusedAccept().repeatKey()).isEqualTo("203.0.113.7:inv-1");
+    }
+
+    @Test
+    void restoreUser_refusedRestore_keysByTheAddressAndTheAccount() {
+        authAudit.restoreUser(ada(), "google", () -> null);
+
+        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7:user-1");
+    }
+
+    @Test
+    void registerTenant_refused_eventNamesNoTenant() {
+        assertThat(registration().tenantIdOf().apply(null)).isNull();
+    }
+
+    @Test
+    void registerTenant_refused_actorIsTheTypedEmailWithNoId() {
+        when(tenantResolver.superTenantId()).thenReturn(PLATFORM);
+
+        assertThat(registration().actorOf().apply(null))
+                .extracting(AuditActor::id, AuditActor::email)
+                .containsExactly(null, "owner@acme.com");
+    }
+
+    @Test
+    void registerTenant_refused_domainIsTheTypedOne() {
+        assertThat(registration().detailsOf().apply(null)).containsEntry("domain", "acme-hq");
+    }
+
+    @Test
+    void registerTenant_refused_repeatsAreCountedPerClientAddress() {
+        assertThat(registration().repeatKey()).isEqualTo("203.0.113.7");
+    }
+
+    @Test
+    void registerTenant_registered_domainIsTheSavedTenants() {
+        Registered registered = new Registered(tenant("reserved-id", TenantStatus.ACTIVE), ada());
+
+        assertThat(registration().detailsOf().apply(registered))
+                .containsEntry("domain", "reserved-id.example.com");
+    }
+
+    @Test
+    void changePassword_passwordLoginTurnedOffAfterTheMail_refusalCountedPerClientAddressAndAccount() {
+        authAudit.changePassword(ada(), () -> null);
+
+        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7:user-1");
+    }
+
+    @Test
+    void changePassword_changeRefusedOrFailed_detailsHoldNoRevokedSessions() {
+        authAudit.changePassword(ada(), () -> null);
+
+        assertThat(auditedCall().detailsOf().apply(null)).isEmpty();
+    }
+
+    @Test
+    void changePassword_changed_detailsCountTheRevokedSessions() {
+        authAudit.changePassword(ada(), () -> null);
+
+        assertThat(auditedCall().detailsOf().apply(2)).containsEntry("revokedSessions", 2);
+    }
+
+    @Test
+    void recordAppleTokenRevoked_tokenDropped_resolvesStoredFailureOfThatUser() {
+        authAudit.recordAppleTokenRevoked(appleToken(), false);
+
+        verify(auditRecorder).failureResolved(USER_APPLE_TOKEN_REVOKE, "u-1");
+    }
+
+    @Test
+    void recordAppleTokenRevokeFailed_appleKeySetupBroken_recordsAnUnresolvedFailureWithTheFixedReason() {
+        authAudit.recordAppleTokenRevokeFailed(appleToken());
+
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditRecorder).recordUnresolvedFailure(entry.capture(), eq("u-1"));
+        assertThat(entry.getValue())
+                .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -835,6 +892,34 @@ class AuthAuditTest {
                         metadata -> metadata.put(OAuth2Authorization.Token.INVALIDATED_METADATA_NAME,
                                 refreshTokenRevoked))
                 .build();
+    }
+
+    private AuditCall refusedAccept() {
+        AuthInvitation invitation = AuthInvitation.builder().id("inv-1").tenantId("target").email("invitee@acme.com")
+                .build();
+
+        authAudit.acceptInvitation(invitation, "b@other.com", false, () -> null);
+        return auditedCall();
+    }
+
+    private AuditCall registration() {
+        TenantRegistrationRequest typed = TenantRegistrationRequest.builder()
+                .email("Owner@Acme.com").tenantName("Acme Corp").tenantDomain("ACME-HQ").build();
+        when(auditedMethodRunner.run(any(AuditCall.class), any()))
+                .thenReturn(new Registered(tenant("reserved-id", TenantStatus.ACTIVE), ada()));
+
+        authAudit.registerTenant(typed, () -> null);
+        return auditedCall();
+    }
+
+    private AuditCall auditedCall() {
+        ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
+        verify(auditedMethodRunner).run(call.capture(), any());
+        return call.getValue();
+    }
+
+    private static AppleUserToken appleToken() {
+        return AppleUserToken.builder().tenantId("t").userId("u-1").build();
     }
 
     private void verifyNothingRecorded() {

@@ -15,6 +15,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
+import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
@@ -56,6 +57,9 @@ import static org.springframework.util.StringUtils.hasText;
 @Slf4j
 public class OsUpdateOnDeviceService {
 
+    // Set by the backend: Windows rolled the update back during the restart its install asked for.
+    static final String ROLLED_BACK_ERROR_CODE = "ROLLED_BACK";
+
     private static final Set<OsUpdateOnDeviceStatus> INSTALLABLE_STATUSES =
             EnumSet.of(OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.FAILED);
 
@@ -69,6 +73,9 @@ public class OsUpdateOnDeviceService {
     private static final Set<String> REFUSAL_ERROR_CODES = Set.of("NOT_OFFERED", "HIDDEN");
     private static final String EXCLUSION_ERROR_CODE_PREFIX = "EXCLUDED_";
     private static final List<String> UNREADABLE_ONLY = List.of("UNREADABLE");
+
+    // "Fails twice": a single failed install is only sent again, by the policy's next window or a Retry.
+    private static final int TOLD_FAILED_INSTALL_COUNT = 2;
 
     private static final int PAGE_SIZE = 500;
     private static final Limit PAGE_LIMIT = Limit.of(PAGE_SIZE);
@@ -99,7 +106,7 @@ public class OsUpdateOnDeviceService {
             OsUpdateRepository osUpdateRepository,
             NotificationEmitter notificationEmitter,
             OsUpdateInstallOutcomeService osUpdateInstallOutcomeService,
-            @Value("${openframe.rmm.os-update.install.answer-timeout:PT3H}") Duration installAnswerTimeout) {
+            @Value("${openframe.rmm.os-update.install.answer-timeout:PT5H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
         this.deviceOsUpdateHistoryService = deviceOsUpdateHistoryService;
@@ -170,7 +177,9 @@ public class OsUpdateOnDeviceService {
         for (OsUpdateOnDevice osUpdateOnDevice : newOrChanged) {
             OsUpdateOnDevice storedOsUpdateOnDevice = storedByIdentifier.get(osUpdateOnDevice.getIdentifier());
             boolean failedBefore = storedOsUpdateOnDevice != null && isFailed(storedOsUpdateOnDevice);
-            handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
+            int failedInstallCountBefore =
+                    storedOsUpdateOnDevice == null ? 0 : storedOsUpdateOnDevice.getFailedInstallCount();
+            handleOutcome(failedBefore, failedInstallCountBefore, osUpdateOnDevice, receivedAt, null);
         }
         // A failed update the device no longer lists was replaced or withdrawn: its failure is over.
         noLongerListed.stream()
@@ -237,6 +246,28 @@ public class OsUpdateOnDeviceService {
                 osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
                 () -> log.debug("OS update install result: no row of the command requestId={} machineId={} "
                         + "identifier={}", requestId, machineId, identifier));
+        closeAnsweredCommand(machineId, requestId);
+    }
+
+    // The device answered, so the command reached it: left SENT until the cron reads the engine's delivery, it would
+    // keep a Retry of the failed update refused as "on its way". Closed after the answered row is saved, so the
+    // command's other updates are marked INSTALLING and this one is not.
+    // WARNING: a write lost to the cron is dropped, not thrown: the cron closed the command, and a thrown result would
+    // be applied again and notify its failure twice.
+    private void closeAnsweredCommand(String machineId, String requestId) {
+        try {
+            osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+                    .filter(command -> command.getStatus() == OsUpdateInstallRequestDeviceStatus.SENT)
+                    .ifPresent(this::closeAnswered);
+        } catch (OptimisticLockingFailureException lostWrite) {
+            log.debug("OS update install command closed by the cron requestId={} machineId={}", requestId, machineId);
+        }
+    }
+
+    private void closeAnswered(OsUpdateInstallRequestDevice sentCommand) {
+        markInstalling(sentCommand, sentCommand.getCreatedAt());
+        sentCommand.setStatus(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        osUpdateInstallRequestDeviceRepository.save(sentCommand);
     }
 
     private static boolean isRefusal(OsUpdateInstallResultMessage osUpdateInstallResultMessage) {
@@ -302,13 +333,17 @@ public class OsUpdateOnDeviceService {
         return notMarkedYet || isInstallingBy(osUpdateOnDevice, requestId);
     }
 
+    // WARNING: a wrong clock is told at once, not at the second failure: no install is tried, and the update is not
+    // sent again until the technician's Retry.
     private void saveClockWrong(OsUpdateOnDevice osUpdateOnDevice, Instant receivedAt) {
         boolean failedBefore = isFailed(osUpdateOnDevice);
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
         osUpdateOnDevice.setLastInstallErrorCode(OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG);
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
-        handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
+        if (!failedBefore) {
+            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, receivedAt);
+        }
     }
 
     private static boolean isClockWrong(OsUpdateOnDevice osUpdateOnDevice) {
@@ -340,6 +375,7 @@ public class OsUpdateOnDeviceService {
     private void saveInstallResult(OsUpdateOnDevice osUpdateOnDevice,
                                    OsUpdateInstallResultMessage osUpdateInstallResultMessage, Instant receivedAt) {
         boolean failedBefore = isFailed(osUpdateOnDevice);
+        int failedInstallCountBefore = osUpdateOnDevice.getFailedInstallCount();
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
         switch (outcome) {
             case INSTALLED -> markInstalled(osUpdateOnDevice, receivedAt);
@@ -348,20 +384,34 @@ public class OsUpdateOnDeviceService {
         }
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
-        handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
-        if (outcome == OsUpdateInstallResultMessage.Outcome.FAILED) {
-            notifyFailed(osUpdateOnDevice, osUpdateInstallResultMessage.getRequestId());
+        String requestId = osUpdateInstallResultMessage.getRequestId();
+        handleOutcome(failedBefore, failedInstallCountBefore, osUpdateOnDevice, receivedAt, requestId);
+    }
+
+    // failedBefore, failedInstallCountBefore: of the update before the change, osUpdateOnDevice: as saved with it.
+    // requestId: of the command whose answer made the change. Null = a report of the device made it.
+    // WARNING: a recovery is told after any failure, also one never told: the incident may have been opened by a
+    // single failure before the count, and a recovery with no incident open changes nothing.
+    private void handleOutcome(boolean failedBefore, int failedInstallCountBefore, OsUpdateOnDevice osUpdateOnDevice,
+                               Instant at, String requestId) {
+        boolean installed = INSTALLED_STATUSES.contains(osUpdateOnDevice.getStatus());
+        if (failedBefore && installed) {
+            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.RECOVERED, at);
+            return;
+        }
+        boolean toldBefore = failedBefore && failedInstallCountBefore >= TOLD_FAILED_INSTALL_COUNT;
+        boolean failedTwice = isFailed(osUpdateOnDevice)
+                && osUpdateOnDevice.getFailedInstallCount() >= TOLD_FAILED_INSTALL_COUNT;
+        if (failedTwice && !toldBefore) {
+            tellFailed(osUpdateOnDevice, at, requestId);
         }
     }
 
-    // failedBefore: isFailed of the update before the change, osUpdateOnDevice: the update as saved with it.
-    private void handleOutcome(boolean failedBefore, OsUpdateOnDevice osUpdateOnDevice, Instant at) {
-        boolean failed = isFailed(osUpdateOnDevice);
-        boolean installed = INSTALLED_STATUSES.contains(osUpdateOnDevice.getStatus());
-        if (!failedBefore && failed) {
-            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, at);
-        } else if (failedBefore && installed) {
-            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.RECOVERED, at);
+    // The policy form: an incident, or with incidents off the notification instead.
+    private void tellFailed(OsUpdateOnDevice osUpdateOnDevice, Instant at, String requestId) {
+        osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, at);
+        if (!osUpdateInstallOutcomeService.opensIncident(osUpdateOnDevice)) {
+            notifyFailed(osUpdateOnDevice, requestId);
         }
     }
 
@@ -378,9 +428,11 @@ public class OsUpdateOnDeviceService {
         return osUpdateOnDevice.getLastInstallFailedAt() != null || isClockWrong(osUpdateOnDevice);
     }
 
+    // requestId null = no command: the owners are told.
     private void notifyFailed(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
         String machineId = osUpdateOnDevice.getMachineId();
-        String requestedBy = osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+        String requestedBy = requestId == null ? null : osUpdateInstallRequestDeviceRepository
+                .findByRequestIdAndMachineId(requestId, machineId)
                 .map(OsUpdateInstallRequestDevice::getRequestedBy)
                 .orElse(null);
         String deviceName = machineRepository.findByMachineId(machineId)
@@ -417,9 +469,12 @@ public class OsUpdateOnDeviceService {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.INSTALLED);
         osUpdateOnDevice.setInstalledAt(installedAt);
         osUpdateOnDevice.setPendingSince(null);
+        osUpdateOnDevice.setFailedInstallCount(0);
         clearLastFailedInstall(osUpdateOnDevice);
     }
 
+    // WARNING: the failed installs stay counted until the restart: Windows may roll the update back during it, and
+    // an update that rolls back at every restart would never fail twice.
     private static void markRestartPending(OsUpdateOnDevice osUpdateOnDevice) {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.RESTART_PENDING);
         clearLastFailedInstall(osUpdateOnDevice);
@@ -436,6 +491,7 @@ public class OsUpdateOnDeviceService {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
         osUpdateOnDevice.setLastInstallFailedAt(failedAt);
         osUpdateOnDevice.setLastInstallErrorCode(errorCode);
+        osUpdateOnDevice.setFailedInstallCount(osUpdateOnDevice.getFailedInstallCount() + 1);
     }
 
     private int closeSentCommandsOfPage(List<OsUpdateInstallRequestDevice> sentCommands) {
@@ -686,18 +742,25 @@ public class OsUpdateOnDeviceService {
         String id = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getId();
         Instant pendingSince = pendingUpdate == null ? null : pendingUpdate.getDiscoveredAt();
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
-        OsUpdateOnDeviceStatus reportedStatus = toStatus(pendingUpdate);
-        boolean statusKept = isStatusKept(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
+        boolean fromTheStoredList = isFromTheStoredList(deviceOsState, storedOsUpdateOnDevice);
+        boolean rolledBack = !fromTheStoredList && isRolledBack(storedOsUpdateOnDevice, pendingUpdate);
+        OsUpdateOnDeviceStatus reportedStatus = rolledBack
+                ? OsUpdateOnDeviceStatus.FAILED
+                : toStatus(pendingUpdate, storedOsUpdateOnDevice);
+        boolean statusKept = fromTheStoredList
+                || isStatusKept(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
         OsUpdateOnDeviceStatus status = statusKept ? storedOsUpdateOnDevice.getStatus() : reportedStatus;
         String lastInstallErrorCode = statusKept
                 ? storedOsUpdateOnDevice.getLastInstallErrorCode()
-                : toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+                : toLastInstallErrorCode(rolledBack, lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+        Instant reportedFailedAt = rolledBack ? deviceOsState.getReceivedAt() : lastInstallFailedAt;
         Instant keptOrReportedFailedAt =
-                statusKept ? storedOsUpdateOnDevice.getLastInstallFailedAt() : lastInstallFailedAt;
+                statusKept ? storedOsUpdateOnDevice.getLastInstallFailedAt() : reportedFailedAt;
         String installRequestId = statusKept ? storedOsUpdateOnDevice.getInstallRequestId() : null;
         Instant installingSince = statusKept ? storedOsUpdateOnDevice.getInstallingSince() : null;
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
+        int failedInstallCount = toFailedInstallCount(storedOsUpdateOnDevice, status);
         return OsUpdateOnDevice.builder()
                 .id(id)
                 .version(version)
@@ -705,22 +768,46 @@ public class OsUpdateOnDeviceService {
                 .machineId(machine.getMachineId())
                 .organizationId(machine.getOrganizationId())
                 .platform(deviceOsState.getPlatform())
+                .osProductName(deviceOsState.getOsProductName())
                 .identifier(identifier)
                 .status(status)
                 .pendingSince(pendingSince)
                 .installedAt(installedAt)
                 .lastInstallFailedAt(keptOrReportedFailedAt)
                 .lastInstallErrorCode(lastInstallErrorCode)
+                .failedInstallCount(failedInstallCount)
                 .installRequestId(installRequestId)
                 .installingSince(installingSince)
                 .installStartBefore(installStartBefore)
                 .build();
     }
 
+    // WARNING: a failure a report shows of an update that was INSTALLING or FAILED is not counted: the answer of the
+    // command counts it, and a failure Windows dates later may still be the same one, by the device's clock.
+    private static int toFailedInstallCount(OsUpdateOnDevice storedOsUpdateOnDevice, OsUpdateOnDeviceStatus status) {
+        if (status == OsUpdateOnDeviceStatus.INSTALLED) {
+            return 0;
+        }
+        int storedCount = storedOsUpdateOnDevice == null ? 0 : storedOsUpdateOnDevice.getFailedInstallCount();
+        boolean countedByTheAnswer = storedOsUpdateOnDevice != null
+                && (storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING
+                || storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.FAILED);
+        boolean newFailure = status == OsUpdateOnDeviceStatus.FAILED && !countedByTheAnswer;
+        return newFailure ? storedCount + 1 : storedCount;
+    }
+
     // WARNING: a report keeps the status the backend set while it shows nothing new of the update: INSTALLING until
     // the outcome of the command, FAILED (by an install result or DEVICE_CLOCK_WRONG) until Windows installs the
     // update or fails it later. Windows may know nothing of a failure the agent reported: back to NOT_INSTALLED,
     // the update would never be told as recovered.
+    // WARNING: a report whose pending updates are not CONFIRMED brings back the stored list, not what the device
+    // has now: a status read from it would put an installed update back to NOT_INSTALLED and the policy would
+    // send its install again. The stored status stays until a confirmed list.
+    private static boolean isFromTheStoredList(DeviceOsState deviceOsState, OsUpdateOnDevice storedOsUpdateOnDevice) {
+        return storedOsUpdateOnDevice != null
+                && deviceOsState.getPendingUpdatesConfidence() != OsUpdateListConfidence.CONFIRMED;
+    }
+
     private static boolean isStatusKept(OsUpdateOnDevice storedOsUpdateOnDevice,
                                         OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
         boolean setByTheBackend = storedOsUpdateOnDevice != null
@@ -753,9 +840,12 @@ public class OsUpdateOnDeviceService {
 
     // lastInstallFailedAt is the time of the device's latest install when that install failed.
     // WARNING: the failed install may be missing from this report: then the code stored with the same failure stays.
-    private static String toLastInstallErrorCode(Instant lastInstallFailedAt,
+    private static String toLastInstallErrorCode(boolean rolledBack, Instant lastInstallFailedAt,
                                                  DeviceOsUpdateHistoryEntry latestInstall,
                                                  OsUpdateOnDevice storedOsUpdateOnDevice) {
+        if (rolledBack) {
+            return ROLLED_BACK_ERROR_CODE;
+        }
         if (lastInstallFailedAt == null) {
             return null;
         }
@@ -767,14 +857,35 @@ public class OsUpdateOnDeviceService {
         return sameFailureStored ? storedOsUpdateOnDevice.getLastInstallErrorCode() : null;
     }
 
-    private static OsUpdateOnDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate) {
+    // An update the device installed up to its restart that is waiting again after the restart, with no failure in
+    // Windows' history: Windows rolled it back during the restart.
+    // WARNING: Windows may write no failed install for a rollback: without this the update would only go back to
+    // NOT_INSTALLED, with no incident and nothing for the technician to see.
+    private static boolean isRolledBack(OsUpdateOnDevice storedOsUpdateOnDevice, DeviceOsPendingUpdate pendingUpdate) {
+        boolean restartPendingStored = storedOsUpdateOnDevice != null
+                && storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.RESTART_PENDING;
+        return restartPendingStored && pendingUpdate != null
+                && Boolean.FALSE.equals(pendingUpdate.getRebootRequired())
+                && pendingUpdate.getLastInstallFailedAt() == null;
+    }
+
+    // WARNING: a stored RESTART_PENDING stays while Windows still asks for the restart: an update installed after an
+    // earlier failure keeps that failure as its latest install in Windows' history until the restart, and read as
+    // FAILED it would reopen the incident its install just resolved.
+    private static OsUpdateOnDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate,
+                                                   OsUpdateOnDevice storedOsUpdateOnDevice) {
         if (pendingUpdate == null) {
             return OsUpdateOnDeviceStatus.INSTALLED;
+        }
+        boolean rebootRequired = Boolean.TRUE.equals(pendingUpdate.getRebootRequired());
+        boolean restartPendingStored = storedOsUpdateOnDevice != null
+                && storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.RESTART_PENDING;
+        if (rebootRequired && restartPendingStored) {
+            return OsUpdateOnDeviceStatus.RESTART_PENDING;
         }
         if (pendingUpdate.getLastInstallFailedAt() != null) {
             return OsUpdateOnDeviceStatus.FAILED;
         }
-        boolean rebootRequired = Boolean.TRUE.equals(pendingUpdate.getRebootRequired());
         return rebootRequired ? OsUpdateOnDeviceStatus.RESTART_PENDING : OsUpdateOnDeviceStatus.NOT_INSTALLED;
     }
 }

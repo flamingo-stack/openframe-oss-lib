@@ -156,9 +156,7 @@ function Host({
       <EmbeddableChat
         ref={handleRef}
         shell="inline"
-        appearance="v2"
         defaultOpen
-        defaultActiveMode="mingo"
         showInternalTrigger={false}
 
         composerLock={locked ? { placeholder: 'Out of balance' } : null}

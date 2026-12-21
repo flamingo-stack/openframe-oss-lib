@@ -3,13 +3,18 @@ package com.openframe.client.service.rmm.osupdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -47,6 +52,7 @@ class OsUpdateInstallOutcomeServiceTest {
     @Mock private OsUpdateInstallOutcomeHandler osUpdateInstallOutcomeHandler;
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private OsUpdateRepository osUpdateRepository;
+    @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     @Captor private ArgumentCaptor<OsUpdateInstallOutcome> osUpdateInstallOutcomeCaptor;
 
@@ -123,7 +129,8 @@ class OsUpdateInstallOutcomeServiceTest {
         ObjectProvider<OsUpdateInstallOutcomeHandler> noHandler =
                 beanFactory.getBeanProvider(OsUpdateInstallOutcomeHandler.class);
         OsUpdateInstallOutcomeService service =
-                new OsUpdateInstallOutcomeService(noHandler, deviceOsStateRepository, osUpdateRepository);
+                new OsUpdateInstallOutcomeService(noHandler, deviceOsStateRepository, osUpdateRepository,
+                        osUpdatePolicyRepository);
 
         // execution
         assertThatCode(() -> service.handle(failed, OsUpdateInstallOutcome.Outcome.FAILED, FAILED_AT))
@@ -151,11 +158,85 @@ class OsUpdateInstallOutcomeServiceTest {
         verify(osUpdateInstallOutcomeHandler).handle(any(OsUpdateInstallOutcome.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void opensIncident_deviceOfAPolicy_whatThePolicyAsks(boolean createIncident) {
+        // setup
+        OsUpdateInstallOutcomeService service = serviceWithHandler();
+        givenThePolicyOfTheDevice(createIncident);
+
+        // execution
+        boolean opensIncident = service.opensIncident(failed);
+
+        // verifications
+        assertThat(opensIncident).isEqualTo(createIncident);
+    }
+
+    @Test
+    void opensIncident_deviceOfNoPolicy_false() {
+        // setup
+        OsUpdateInstallOutcomeService service = serviceWithHandler();
+        DeviceOsState deviceOsState = DeviceOsState.builder().build();
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(deviceOsState));
+
+        // execution
+        boolean opensIncident = service.opensIncident(failed);
+
+        // verifications
+        assertThat(opensIncident).isFalse();
+        verifyNoInteractions(osUpdatePolicyRepository);
+    }
+
+    @Test
+    void opensIncident_policyAsksForIncidentsButNoHandlerBean_falseAndNothingRead() {
+        // setup
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+        ObjectProvider<OsUpdateInstallOutcomeHandler> noHandler =
+                beanFactory.getBeanProvider(OsUpdateInstallOutcomeHandler.class);
+        OsUpdateInstallOutcomeService service = new OsUpdateInstallOutcomeService(noHandler,
+                deviceOsStateRepository, osUpdateRepository, osUpdatePolicyRepository);
+
+        // execution
+        boolean opensIncident = service.opensIncident(failed);
+
+        // verifications
+        assertThat(opensIncident).isFalse();
+        verifyNoInteractions(deviceOsStateRepository, osUpdatePolicyRepository);
+    }
+
+    @Test
+    void opensIncident_policyCannotBeRead_falseAndNotThrown() {
+        // setup
+        OsUpdateInstallOutcomeService service = serviceWithHandler();
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenThrow(new IllegalStateException("mongo down"));
+
+        // execution
+        boolean opensIncident = service.opensIncident(failed);
+
+        // verifications
+        assertThat(opensIncident).isFalse();
+    }
+
+    private void givenThePolicyOfTheDevice(boolean createIncident) {
+        DeviceOsState deviceOsState = DeviceOsState.builder().osUpdatePolicyId(OS_UPDATE_POLICY_ID).build();
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(deviceOsState));
+        OsUpdateIncidentSettings incidentSettings =
+                OsUpdateIncidentSettings.builder().createIncident(createIncident).build();
+        OsUpdatePolicy osUpdatePolicy =
+                OsUpdatePolicy.builder().id(OS_UPDATE_POLICY_ID).incidentSettings(incidentSettings).build();
+        when(osUpdatePolicyRepository.findByTenantIdAndId(TENANT_ID, OS_UPDATE_POLICY_ID))
+                .thenReturn(Optional.of(osUpdatePolicy));
+    }
+
     private OsUpdateInstallOutcomeService serviceWithHandler() {
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
         beanFactory.addBean("osUpdateInstallOutcomeHandler", osUpdateInstallOutcomeHandler);
         ObjectProvider<OsUpdateInstallOutcomeHandler> handlerProvider =
                 beanFactory.getBeanProvider(OsUpdateInstallOutcomeHandler.class);
-        return new OsUpdateInstallOutcomeService(handlerProvider, deviceOsStateRepository, osUpdateRepository);
+        return new OsUpdateInstallOutcomeService(handlerProvider, deviceOsStateRepository, osUpdateRepository,
+                osUpdatePolicyRepository);
     }
 }

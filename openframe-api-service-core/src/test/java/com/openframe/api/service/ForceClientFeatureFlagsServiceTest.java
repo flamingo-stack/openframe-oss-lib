@@ -1,8 +1,8 @@
 package com.openframe.api.service;
 
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.api.dto.force.request.ForceClientFeatureFlagsRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientFeatureFlagsResponse;
@@ -24,10 +24,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.Map;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,6 +46,7 @@ class ForceClientFeatureFlagsServiceTest {
     @Mock private OpenFrameClientConfigurationService clientConfigurationService;
     @Mock private DeliveryProperties deliveryProperties;
     @Mock private DeliveryRouter deliveryRouter;
+    @Mock private NatsAudit natsAudit;
     @Captor private ArgumentCaptor<ClientFeatureFlagsDeliverySeed> seedCaptor;
     private ForceClientFeatureFlagsService service;
 
@@ -55,7 +55,7 @@ class ForceClientFeatureFlagsServiceTest {
     @BeforeEach
     void setUp() {
         service = new ForceClientFeatureFlagsService(clientConfigurationService, deliveryProperties,
-                new DeviceCommandSender(deliveryRouter, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
+                new DeviceCommandSender(deliveryRouter, natsAudit));
         request = new ForceClientFeatureFlagsRequest();
         request.setMachineIds(List.of(MACHINE_ID, OTHER_MACHINE_ID));
     }
@@ -63,6 +63,7 @@ class ForceClientFeatureFlagsServiceTest {
     @Test
     void process_typeOnTheEngine_currentFlagsSentToEachMachine() {
         // setup
+        sendsThroughTheRouter();
         when(deliveryProperties.isEnabled(DeliveryType.CLIENT_FEATURE_FLAGS)).thenReturn(true);
         when(clientConfigurationService.get()).thenReturn(OpenFrameClientConfiguration.builder().featureFlags(FLAGS).build());
         when(deliveryRouter.dispatch(any())).thenReturn(true);
@@ -82,6 +83,7 @@ class ForceClientFeatureFlagsServiceTest {
     @Test
     void process_configurationWithoutFlagsYet_emptySetSent() {
         // setup
+        sendsThroughTheRouter();
         when(deliveryProperties.isEnabled(DeliveryType.CLIENT_FEATURE_FLAGS)).thenReturn(true);
         when(clientConfigurationService.get()).thenReturn(OpenFrameClientConfiguration.builder().build());
 
@@ -96,6 +98,7 @@ class ForceClientFeatureFlagsServiceTest {
     @Test
     void process_oneMachineFailsOneUnreachable_eachReportedOnItsOwn() {
         // setup
+        sendsThroughTheRouter();
         when(deliveryProperties.isEnabled(DeliveryType.CLIENT_FEATURE_FLAGS)).thenReturn(true);
         when(clientConfigurationService.get()).thenReturn(OpenFrameClientConfiguration.builder().featureFlags(FLAGS).build());
         doThrow(new IllegalStateException("kafka down")).doReturn(false).when(deliveryRouter).dispatch(any());
@@ -124,6 +127,11 @@ class ForceClientFeatureFlagsServiceTest {
         request.setMachineIds(List.of());
 
         // execution + verifications
-        assertThatThrownBy(() -> service.process(request)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.process(request)).isInstanceOf(BadRequestException.class);
+    }
+
+    private void sendsThroughTheRouter() {
+        when(natsAudit.setFeatureFlags(any(), any(), any()))
+                .thenAnswer(call -> call.<BooleanSupplier>getArgument(2).getAsBoolean());
     }
 }

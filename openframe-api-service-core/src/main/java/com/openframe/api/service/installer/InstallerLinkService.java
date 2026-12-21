@@ -14,7 +14,7 @@ import org.springframework.util.StringUtils;
 public class InstallerLinkService {
 
     private static final String LINK_PREFIX = "https://";
-    private static final String LINK_PATH = "/install/";
+    private static final String LINK_PATH = "/install/?token=";
 
     private final InstallerOrganizations installerOrganizations;
     private final InstallerMspName installerMspName;

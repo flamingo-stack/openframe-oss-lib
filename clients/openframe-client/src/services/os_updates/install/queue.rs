@@ -9,6 +9,7 @@ use tracing::{error, info, warn};
 
 use crate::models::OsUpdateInstallMessage;
 use crate::utils::fs::{atomic_write, read_json_or_quarantine};
+use crate::utils::server_clock::ClockReading;
 
 /// A Windows that hangs again this soon after an agent restart is not helped by another.
 const HANG_RESTART_EVERY: TimeDelta = TimeDelta::hours(24);
@@ -93,19 +94,29 @@ pub struct ForcedRestart {
     /// The backend's limit: not made from then on.
     #[serde(default)]
     pub valid_until: Option<DateTime<Utc>>,
+    /// `None`: written by an agent older than the field; its drop is not told.
+    #[serde(default)]
+    pub machine_id: Option<String>,
 }
 
 impl ForcedRestart {
     /// Not past `FORCED_FOR` nor the backend's limit, and Windows has not started again since: the
     /// restart it was for is made then, and one Windows waits for now has a prompt and a deadline of
     /// its own. After a start, or a clock set by much, the two clocks disagree on how long ago it was.
-    pub fn holds(&self, now: DateTime<Utc>, uptime: u64) -> bool {
+    /// The backend's limit is read on the backend's clock, on `now` until it is known.
+    pub fn holds(&self, now: DateTime<Utc>, backend: Option<ClockReading>, uptime: u64) -> bool {
+        let backend_now = backend.map_or(now, |clock| clock.now);
         let by_uptime = TimeDelta::seconds(uptime as i64 - self.ordered_at_uptime as i64);
         let by_clock = now - self.ordered_at;
-        by_uptime >= TimeDelta::zero()
+        !self.restarted_since(uptime)
             && by_uptime < FORCED_FOR
             && (by_clock - by_uptime).abs() <= CLOCKS_AGREE
-            && self.valid_until.is_none_or(|until| now < until)
+            && self.valid_until.is_none_or(|until| backend_now < until)
+    }
+
+    /// Windows has run for less time than when the order came: it started again since.
+    pub fn restarted_since(&self, uptime: u64) -> bool {
+        uptime < self.ordered_at_uptime
     }
 }
 

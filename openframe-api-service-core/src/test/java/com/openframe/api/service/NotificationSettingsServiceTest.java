@@ -88,7 +88,8 @@ class NotificationSettingsServiceTest {
                         tuple(NotificationSettingGroup.APPROVAL_MINGO, "Approval required Mingo"),
                         tuple(NotificationSettingGroup.INSIGHTS, "Insights"),
                         tuple(NotificationSettingGroup.EMAIL_TO_TICKET, "Email to ticket"),
-                        tuple(NotificationSettingGroup.OS_UPDATE_INSTALL_FAILED, "OS update install failed"));
+                        tuple(NotificationSettingGroup.OS_UPDATE_INSTALL_FAILED, "OS update install failed"),
+                        tuple(NotificationSettingGroup.DEVICE_LOCKED_OR_WIPED, "Device locked or wiped"));
     }
 
     @Test

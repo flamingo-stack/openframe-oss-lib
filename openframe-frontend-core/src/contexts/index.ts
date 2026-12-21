@@ -38,6 +38,7 @@ export {
   type AssistantOpenRequest,
   type AssistantRuntime,
 } from './assistant-runtime-context';
+export { PageRecord, type PageRecordProps, type StatedPageRecord, usePageRecord } from './page-record';
 export { PageTopicsProvider, usePageAddress, usePageTopic, usePageTopicStamp } from './page-topics-context';
 
 export { useOuterOrDefault } from './use-outer-or-default';
