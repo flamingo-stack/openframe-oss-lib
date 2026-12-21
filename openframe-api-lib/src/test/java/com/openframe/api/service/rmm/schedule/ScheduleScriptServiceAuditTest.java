@@ -62,7 +62,7 @@ class ScheduleScriptServiceAuditTest {
     void create_refused_keepsTheAskedSettingsInTheDetails() {
         audited().create(createInput(), "user-1");
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "startAt", START_AT, "repeat", 1800L, "trigger", DATE_TIME, "scriptIds", SCRIPT_IDS,
                 "supportedPlatforms", List.of(WINDOWS), "offlineBehavior", RETRY_ON_RECONNECT,
                 "reconnectWindowSeconds", 600L, "timeReference", DEVICE_LOCAL));
@@ -72,7 +72,7 @@ class ScheduleScriptServiceAuditTest {
     void update_refused_keepsTheAskedNameAndSettingsInTheDetails() {
         audited().update(updateInput());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "name", "Weekly Cleanup", "startAt", START_AT, "repeat", 1000L, "trigger", DATE_TIME,
                 "scriptIds", SCRIPT_IDS, "supportedPlatforms", List.of(WINDOWS), "offlineBehavior", RETRY_ON_RECONNECT,
                 "reconnectWindowSeconds", 600L, "timeReference", DEVICE_LOCAL));

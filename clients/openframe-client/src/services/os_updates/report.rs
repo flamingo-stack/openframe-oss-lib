@@ -22,6 +22,7 @@ pub fn report(
     inventory: &WindowsInventory,
     manageability: &Manageability,
     stability: Option<&StabilitySignals>,
+    installs: bool,
 ) -> MachineOsUpdatesMessage {
     let system = inventory.system.as_ref().ok();
     MachineOsUpdatesMessage {
@@ -34,6 +35,7 @@ pub fn report(
         os_product_type: system.and_then(os_product_type),
         os_update_authorization: OsUpdateAuthorization::NotRequired,
         manageability: manageability.clone(),
+        os_update_install: installs,
         state: match (manageability, system) {
             (Manageability::Manageable, Some(system)) => {
                 Some(update_state(inventory, system, stability))
@@ -285,6 +287,7 @@ fn finished(entry: &windows::HistoryEntry) -> Option<HistoryEntry> {
         operation: entry.operation?,
         result_code: entry.result?,
         hresult: entry.hresult,
+        os_install: windows::is_os_install(entry),
     })
 }
 

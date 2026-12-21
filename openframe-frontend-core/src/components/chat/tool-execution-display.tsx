@@ -9,6 +9,7 @@ import { ToolIcon } from '../tool-icon';
 import { Button } from '../ui/button';
 import { StatusLine, type StatusLineTone } from '../ui/status-line';
 import { CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
+import { type ChatToolCallView, useChatHostExtensions } from './chat-host-extensions';
 import { ExpandChevron } from './expand-chevron';
 import { useCollapsible } from './hooks/use-collapsible';
 import { PolicyEscalationAlert, PolicyReviewRows, hasPolicyReviewRows, isPolicyEscalated } from './policy-review';
@@ -40,9 +41,26 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
     // every admin surface reads the concise BE-provided title. Each falls back
     // to the other when its preferred field is absent (older backends /
     // EXECUTED rows).
-    const previewText = variant === 'client' ? message.toolExplanation?.trim() : message.toolTitle?.trim();
+    const { toolCall: hostToolCall } = useChatHostExtensions();
+    // A run the host knows draws the host's words (admin only): its one line, and its body for the raw args and result.
+    const hostView: ChatToolCallView | undefined =
+      !isClientView && hostToolCall?.handles(message.toolFunction)
+        ? {
+            toolName: message.toolFunction,
+            ...(message.parameters ? { arguments: message.parameters } : {}),
+            ...(isExecuted && message.result !== undefined ? { result: message.result } : {}),
+            ...(isExecuted && message.success !== undefined ? { success: message.success } : {}),
+          }
+        : undefined;
+    const hostDetails = hostView ? hostToolCall?.details?.(hostView) : undefined;
+    const hasHostDetails = hostDetails !== undefined && hostDetails !== null && hostDetails !== false;
+    const previewText =
+      (hostView && hostToolCall?.summary?.(hostView)) ||
+      (variant === 'client' ? message.toolExplanation?.trim() : message.toolTitle?.trim());
 
+    const hostDraws = hostView !== undefined;
     const argEntries = useMemo<Array<[string, unknown]>>(() => {
+      if (hostDraws) return [];
       if (!message.parameters || typeof message.parameters !== 'object') return [];
       const entries = Object.entries(message.parameters).filter(([, v]) => v !== null && v !== undefined && v !== '');
       // The end client (Fae app) never sees the raw command/query/script body —
@@ -54,9 +72,9 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
       const commandEntries = entries.filter(([k]) => COMMAND_BODY_KEYS.has(k));
       const otherEntries = entries.filter(([k]) => !COMMAND_BODY_KEYS.has(k));
       return [...commandEntries, ...otherEntries];
-    }, [message.parameters, variant]);
+    }, [hostDraws, message.parameters, variant]);
 
-    const hasResult = isExecuted && typeof message.result === 'string' && message.result.length > 0;
+    const hasResult = !hostDraws && isExecuted && typeof message.result === 'string' && message.result.length > 0;
     // Admin-only detail, like the command: the end-client card is the static row below, which draws no body.
     const review = message.policyReview;
     const reviewRows = hasPolicyReviewRows(review);
@@ -74,12 +92,13 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
     const isConciseRemoteRead =
       !message.integratedToolType &&
       !!previewText &&
+      !hasHostDetails &&
       argEntries.length === 0 &&
       !hasResult &&
       !reviewRows &&
       !isPolicyEscalated(review);
     const isStaticRow = isClientView || isConciseRemoteRead;
-    const hasBody = argEntries.length > 0 || reviewRows || hasResult || isExecuting;
+    const hasBody = hasHostDetails || argEntries.length > 0 || reviewRows || hasResult || isExecuting;
     // A run with no arguments and no result has nothing behind a chevron either:
     // its header stays, with no chevron and no click target, so the row never
     // opens onto an empty box. (A run still executing has a body: its live
@@ -173,13 +192,16 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
               <div ref={innerRef}>
                 {hasBody && (
                   <div className="flex w-full flex-col items-start gap-0 border-t border-ods-border p-[var(--spacing-system-sf)] text-h6">
+                    {hasHostDetails && <div className="w-full">{hostDetails}</div>}
                     {argEntries.map(([key, value]) => (
                       <ArgRow key={key} argKey={key} value={value} />
                     ))}
                     {reviewRows && (
                       <PolicyReviewRows
                         review={review}
-                        className={argEntries.length > 0 ? 'mt-[var(--spacing-system-xsf)]' : undefined}
+                        className={
+                          argEntries.length > 0 || hasHostDetails ? 'mt-[var(--spacing-system-xsf)]' : undefined
+                        }
                       />
                     )}
                     {hasResult && (
@@ -192,7 +214,7 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
                       <div
                         className={cn(
                           'flex w-full flex-col items-start gap-[var(--spacing-system-xxs)]',
-                          (argEntries.length > 0 || reviewRows) && 'mt-[var(--spacing-system-xsf)]',
+                          (argEntries.length > 0 || reviewRows || hasHostDetails) && 'mt-[var(--spacing-system-xsf)]',
                         )}
                       >
                         <span className="text-ods-text-secondary">Result:</span>

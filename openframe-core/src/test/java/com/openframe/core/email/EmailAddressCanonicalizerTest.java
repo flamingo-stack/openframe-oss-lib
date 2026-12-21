@@ -1,5 +1,6 @@
 package com.openframe.core.email;
 
+import com.openframe.core.exception.BadRequestException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -32,13 +33,13 @@ class EmailAddressCanonicalizerTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"   ", " No-At-Sign ", "trailing@", "@example.com"})
-    void canonicalAddress_noLocalPartOrNoDomain_throwsIllegalArgument(String email) {
+    void canonicalAddress_noLocalPartOrNoDomain_throwsBadRequest(String email) {
         // execution
         Throwable thrown = catchThrowable(() -> EmailAddressCanonicalizer.canonicalAddress(email));
 
         // verifications
         assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining(NO_LOCAL_PART_OR_DOMAIN);
     }
 

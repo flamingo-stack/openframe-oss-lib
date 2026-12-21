@@ -1135,7 +1135,7 @@ class OsUpdateInstallServiceTest {
         assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
         assertThat(auditCall.targetIdBeforeCall().get()).isNull();
         assertThat(auditCall.compare()).isFalse();
-        assertThat(auditCall.detailsFromResult().apply(sent)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(auditCall.detailsOf().apply(sent)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "osUpdateId", OS_UPDATE_ID,
                 "organizationIds", ORGANIZATION_IDS,
                 "requestId", LATER_REQUEST_ID,

@@ -40,6 +40,9 @@ import java.time.Instant;
         name = "tenant_organization_platform_identifier",
         def = "{'tenantId': 1, 'organizationId': 1, 'platform': 1, 'identifier': 1}")
 @CompoundIndex(
+        name = "tenant_platform_identifier_product",
+        def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'osProductName': 1, 'organizationId': 1}")
+@CompoundIndex(
         name = "tenant_status_id",
         def = "{'tenantId': 1, 'status': 1, '_id': 1}")
 public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
@@ -61,6 +64,10 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
 
     private OsPlatform platform;
 
+    // WARNING: the edition of the device as of its last report, e.g. "Windows 11 Pro". A row written before this
+    // field has none until its device reports again.
+    private String osProductName;
+
     private String identifier;
 
     private OsUpdateOnDeviceStatus status;
@@ -78,6 +85,10 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // Null with a failed install = the device gave no code. DEVICE_CLOCK_WRONG is the backend's: the device refused
     // the install for its clock, which Windows does not know of, so lastInstallFailedAt stays Windows' own.
     private String lastInstallErrorCode;
+
+    // Failed installs of the update on the device since it last installed: the second one is told.
+    // WARNING: a row stored before this field has 0, even a FAILED one.
+    private int failedInstallCount;
 
     // requestId of the command the device is installing the update by. Null = status is not INSTALLING.
     private String installRequestId;

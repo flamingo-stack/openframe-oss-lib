@@ -124,13 +124,7 @@ function Harness({ state, handleRef }: { state: UnifiedChatState; handleRef?: Re
     <ChatRuntimeContext.Provider value={runtime}>
       <DialogPrimitive.Root open>
         <ChatEngineProvider engine={state}>
-          <EmbeddableChat
-            ref={handleRef}
-            shell="none"
-            defaultOpen
-            defaultActiveMode="mingo"
-            showInternalTrigger={false}
-          />
+          <EmbeddableChat ref={handleRef} shell="none" defaultOpen showInternalTrigger={false} />
         </ChatEngineProvider>
       </DialogPrimitive.Root>
     </ChatRuntimeContext.Provider>
@@ -155,7 +149,7 @@ function renderPanel(state: UnifiedChatState, handleRef?: React.Ref<EmbeddableCh
   };
 }
 
-const editor = () => screen.getByRole('textbox', { name: 'Ask a question...' });
+const editor = () => screen.getByRole('textbox', { name: 'Enter your Request...' });
 
 /** Type into the uncontrolled editor the way the browser does: mutate the DOM,
  *  then fire `input` so the component reads it back. */

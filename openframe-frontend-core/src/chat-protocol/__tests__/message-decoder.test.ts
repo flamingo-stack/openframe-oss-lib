@@ -59,6 +59,13 @@ describe('createMingoDecoder: the table', () => {
     ]);
   });
 
+  it('a text marked to be read from its top says so before its body, and a stored row never does', () => {
+    const shown = { type: 'TEXT', text: 'post', scrollAnchor: 'top' };
+    expect(decodeAll(shown)[0]).toEqual({ type: 'message-metadata', messageMetadata: { scrollAnchor: 'top' } });
+    expect(decodeAll({ ...shown, scrollAnchor: 'elsewhere' })[0]).toEqual({ type: 'text-start', id: 't1' });
+    expect(createMingoDecoder().decode(shown, { row: {} }).chunks[0].type).toBe('text-start');
+  });
+
   it("AI_METADATA is message metadata, without the model's window: it is not the chat's context budget", () => {
     expect(
       decodeAll({
@@ -382,6 +389,28 @@ describe('createMingoDecoder: the table', () => {
       expect(iconOf([{ src: '' }])).toBeUndefined();
     });
 
+    it('keeps the playbook each chip starts, so a pick opens the same run as its chip over the composer', () => {
+      const prompts = [
+        { label: 'Slow laptop', prompt: 'My laptop is slow.', ref: '/slow-laptop' },
+        { label: 'Reboot' },
+      ];
+      const result = JSON.stringify({ text: 'Pick.', groups: [{ label: 'Fix', prompts }] });
+      expect(partsOf(decodeAll(answer(result)))[2]).toEqual({
+        type: 'data-suggestions',
+        data: {
+          groups: [
+            {
+              label: 'Fix',
+              prompts: [
+                { label: 'Slow laptop', prompt: 'My laptop is slow.', playbook: '/slow-laptop' },
+                { label: 'Reboot' },
+              ],
+            },
+          ],
+        },
+      });
+    });
+
     it('keeps an answer it has no part for visible', () => {
       expect(partsOf(decodeAll(answer('Plain words'))).slice(1)).toMatchObject([{ type: 'text', text: 'Plain words' }]);
       expect(partsOf(decodeAll(answer('{"items":[1]}'))).slice(1)).toMatchObject([
@@ -393,6 +422,93 @@ describe('createMingoDecoder: the table', () => {
       expect(partsOf(decodeAll(answer(quickActions, { resultIsAnswer: false })))).toHaveLength(1);
       expect(partsOf(decodeAll(answer(quickActions, { success: false })))).toMatchObject([
         { type: 'dynamic-tool', state: 'output-error' },
+      ]);
+    });
+  });
+
+  describe('a playbook', () => {
+    const form = {
+      ref: '/slow-device',
+      title: 'Fix a slow device',
+      fields: [{ name: '$record', question: 'Which device?', kind: 'record', source: 'device', required: true }],
+    };
+    const run = (state: string) =>
+      JSON.stringify({
+        runId: 'run-1',
+        ref: '/slow-device',
+        title: 'Fix a slow device',
+        playbookId: 'p1',
+        version: 2,
+        steps: [
+          { text: 'Look at it', state: 'done' },
+          { text: 'Restart it', state, approval: 'admin' },
+        ],
+      });
+    const report = (id: string, result: string, over: Record<string, unknown> = {}) => ({
+      type: 'EXECUTED_TOOL',
+      toolExecutionRequestId: id,
+      integratedToolType: 'OPENFRAME',
+      toolFunction: 'playbookStep',
+      result,
+      success: true,
+      ...over,
+    });
+
+    it('asks with its text and its form, and no tool row', () => {
+      const asked = {
+        type: 'EXECUTED_TOOL',
+        toolExecutionRequestId: 'ask-1',
+        toolFunction: 'get_playbook',
+        result: JSON.stringify({ text: 'Which device?', form }),
+        success: true,
+        resultIsAnswer: true,
+      };
+      expect(partsOf(decodeAll(asked, asked))).toEqual([
+        { type: 'text', text: 'Which device?', state: 'done' },
+        { type: 'data-playbook-inputs', data: form },
+      ]);
+    });
+
+    it('leaves no running row behind when the live stream announced the question first', () => {
+      const executing = {
+        type: 'EXECUTING_TOOL',
+        toolExecutionRequestId: 'ask-2',
+        toolFunction: 'get_playbook',
+        parameters: {},
+      };
+      const asked = {
+        type: 'EXECUTED_TOOL',
+        toolExecutionRequestId: 'ask-2',
+        toolFunction: 'get_playbook',
+        result: JSON.stringify({ text: 'Which device?', form }),
+        success: true,
+        resultIsAnswer: true,
+      };
+      expect(partsOf(decodeAll(executing, asked))).toEqual([
+        { type: 'text', text: 'Which device?', state: 'done' },
+        { type: 'data-playbook-inputs', data: form },
+      ]);
+    });
+
+    it('shows one step list, moved in place by each report; a report that failed is an error row, never nothing', () => {
+      const chunks = decodeAll(
+        report('run-1', run('todo')),
+        { type: 'EXECUTING_TOOL', toolExecutionRequestId: 'c2', toolFunction: 'playbookStep', parameters: {} },
+        report('c2', run('waiting')),
+        report('c3', 'No playbook is running here.', { success: false }),
+      );
+      expect(partsOf(chunks)).toMatchObject([
+        { type: 'data-playbook-steps', id: 'run-1', data: { steps: [{ state: 'done' }, { state: 'waiting' }] } },
+        { type: 'dynamic-tool', toolCallId: 'c3', state: 'output-error', errorText: 'No playbook is running here.' },
+      ]);
+    });
+
+    it('keeps a get_playbook the model called itself as an ordinary tool row', () => {
+      const called = report('c4', '{"ref":"/slow-device"}', { toolFunction: 'get_playbook' });
+      const executing = { type: 'EXECUTING_TOOL', toolExecutionRequestId: 'c4', toolFunction: 'get_playbook' };
+      expect(partsOf(decodeAll(called))).toMatchObject([{ type: 'dynamic-tool', state: 'output-available' }]);
+      expect(partsOf(decodeAll(executing, called))).toMatchObject([
+        { type: 'dynamic-tool', state: 'output-available' },
       ]);
     });
   });
@@ -448,7 +564,7 @@ describe('createMingoDecoder: the table', () => {
         approvalId: 'a',
         toolCallId: 'a',
         reason: 'why',
-        approvalDescriptor: { approvalType: 'ADMIN', batchId: 'B1' },
+        approvalDescriptor: { approvalType: 'ADMIN', batchId: 'B1', proposedArguments: { x: 1 } },
       },
       {
         type: 'tool-input-available',

@@ -653,4 +653,16 @@ class TicketRepositoryOperationsFilterTest {
     private static Collection<Object> typesIn(Document query) {
         return query.get(TYPE, Document.class).get("$in", Collection.class);
     }
+
+    @Test
+    void buildTicketQuery_dedupKey_matchesTheKey() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().dedupKey("s1:alert-7").build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry("dedupKey", "s1:alert-7");
+    }
 }

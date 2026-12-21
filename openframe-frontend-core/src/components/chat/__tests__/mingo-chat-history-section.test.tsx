@@ -167,8 +167,7 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onOpenArchive={vi.fn()}
-        onWhatToAsk={onWhatToAsk}
-        whatToAskLabel={WHAT_TO_ASK}
+        whatToAsk={{ label: WHAT_TO_ASK, onOpen: onWhatToAsk }}
       />,
     );
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More' }), { button: 0, pointerType: 'mouse' });
@@ -184,8 +183,7 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onOpenArchive={vi.fn()}
-        onWhatToAsk={vi.fn()}
-        whatToAskLabel={WHAT_TO_ASK}
+        whatToAsk={{ label: WHAT_TO_ASK, onOpen: vi.fn() }}
         moreMenuItems={[{ id: 'reset', label: 'Reset Onboarding', onClick: onReset }]}
       />,
     );
@@ -503,8 +501,8 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onNewChat={vi.fn()}
-        onWhatToAsk={vi.fn()}
-        onExpand={vi.fn()}
+        whatToAsk={{ label: WHAT_TO_ASK, onOpen: vi.fn() }}
+        panel={{ onExpand: vi.fn() }}
       />,
     );
     expect(screen.queryByRole('button', { name: 'Start New Chat' })).not.toBeInTheDocument();
@@ -514,13 +512,19 @@ describe('MingoChatRail variant="section"', () => {
 });
 
 describe('MingoChatRail default variant', () => {
-  it('draws no "What to ask?" entry without a label from the server', () => {
-    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} onWhatToAsk={vi.fn()} />);
+  it('draws no "What to ask?" entry without one', () => {
+    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} />);
     expect(screen.queryByRole('button', { name: WHAT_TO_ASK })).not.toBeInTheDocument();
   });
 
+  it("keeps the entry's place, named, while the label is read", () => {
+    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} whatToAsk={{ label: null, onOpen: vi.fn() }} />);
+    expect(screen.queryByRole('button', { name: WHAT_TO_ASK })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Loading what to ask')).toBeInTheDocument();
+  });
+
   it('is still the v2 rail', () => {
-    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} onWhatToAsk={vi.fn()} whatToAskLabel={WHAT_TO_ASK} />);
+    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} whatToAsk={{ label: WHAT_TO_ASK, onOpen: vi.fn() }} />);
     expect(screen.getByRole('complementary', { name: 'Mingo chats' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start New Chat' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: WHAT_TO_ASK })).toBeInTheDocument();

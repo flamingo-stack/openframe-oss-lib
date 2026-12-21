@@ -49,7 +49,7 @@ import type { ChatDialogSide } from '../stream/chat-dialog-store';
 import type { ChatApprovalStatus, ChunkData } from '../types';
 import type { AssistantType } from '../types/chat.types';
 import type { DialogItem, SlashCommandSummary } from '../types/component.types';
-import type { ChatMessageActions } from '../types/message.types';
+import type { ChatApprovalOptions, ChatMessageActions } from '../types/message.types';
 import type {
   ChatConnectionState,
   ChatDialogCapabilities,
@@ -58,11 +58,13 @@ import type {
   UnifiedSendMessageOptions,
   UnifiedUsageBreakdown,
 } from '../types/unified-chat-state.types';
+import { DISPLAY_ACTION_ID, writeCommandArgument } from '../utils/command-argument';
+import { withCommandRecords } from '../utils/command-record';
 import { buildDiscussPrompt } from '../utils/discuss-ref-prompt';
 import { extractIncompleteTailState, isCompactingTail } from '../utils/extract-incomplete-message-state';
 import { refetchedFirstPageThread, rowsDrawnDuringRead } from '../utils/history-merge';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
-import { formatSingularLookupInvocation, sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
+import { sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
 import {
   findLatestPendingId,
   pendingApprovalIdOf,
@@ -240,9 +242,6 @@ const NO_COMMANDS: readonly SlashCommandSummary[] = [];
 /** A one-thread chat selects nothing. */
 const NO_SELECTION = (_id: string | null): void => undefined;
 
-/** The slash-command action that shows a row's body in the chat verbatim. */
-const DISPLAY_ACTION_ID = 'display';
-
 function supportsDisplay(command: SlashCommandSummary): boolean {
   return command.actions.some(action => action.id === DISPLAY_ACTION_ID);
 }
@@ -265,7 +264,7 @@ export function displayCommandFor(
   // The slug is what the backend resolves fastest; the title the fallback and the id the last resort.
   const slug = typeof reference.metadata?.slug === 'string' ? reference.metadata.slug : '';
   const value = slug || sanitizeTitleForChat(reference.title) || reference.id;
-  return formatSingularLookupInvocation(`${command.id} ${DISPLAY_ACTION_ID}`, value);
+  return writeCommandArgument('display', command.id, value);
 }
 
 /** A context budget, or null when there is none to show (absent, 0 for "not reported"). */
@@ -570,11 +569,11 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   // ─── Approvals ────────────────────────────────────────────────────────────
   // Republished from an effect: a click arrives after a commit, so the bodies close over committed values.
-  const handleApproveRef = useRef<(requestId: string) => Promise<void>>(async () => {});
+  const handleApproveRef = useRef<(requestId: string, options?: ChatApprovalOptions) => Promise<void>>(async () => {});
   const handleRejectRef = useRef<(requestId: string, reason?: string) => Promise<void>>(async () => {});
   const handleOfferRef = useRef<(offerId: string, approve: boolean) => Promise<void>>(async () => {});
   useEffect(() => {
-    handleApproveRef.current = async (id: string) => {
+    handleApproveRef.current = async (id: string, approvalOptions?: ChatApprovalOptions) => {
       const port = portsRef.current.transport;
       const approve = port.kind === 'stream' ? undefined : port.approve;
       if (!approve) return;
@@ -589,7 +588,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         return took;
       });
       try {
-        await approve(requestId);
+        // A plain approve is the one-argument call it always was.
+        await (approvalOptions ? approve(requestId, approvalOptions) : approve(requestId));
       } catch (err) {
         store.mutate(key, r => {
           r.setApprovalStatus(requestId, null);
@@ -1486,7 +1486,13 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
           }
         }
         const { onSendFailed: _onSendFailed, ...publishOptions } = sendOptions;
-        const sent = await port.publish(text, { ...publishOptions, dialogId: targetDialogId });
+        // A command's record goes with it, whether it was picked, came with a chip or was pasted.
+        const contextItems = withCommandRecords(text, publishOptions.contextItems);
+        const sent = await port.publish(text, {
+          ...publishOptions,
+          ...(contextItems ? { contextItems } : {}),
+          dialogId: targetDialogId,
+        });
         return sent !== false;
       } catch (err) {
         sendOptions.onSendFailed?.(err);
@@ -1589,7 +1595,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (isCreatingDialog) return null;
       const { history: backend } = portsRef.current;
       if (!backend.createDialog) return null;
-      const { prompt } = start;
+      const { prompt, playbook } = start;
       if (!prompt && !start.title && !start.intent) {
         openDialog(null);
         return null;
@@ -1606,7 +1612,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (prompt) {
         const newKey = keyOfDialogRef.current(newId);
         const userRowId = store.pushOptimisticSend(newKey, prompt);
-        await publishInto(newKey, newId, prompt, { hidden: false }, userRowId);
+        await publishInto(newKey, newId, prompt, { hidden: false, ...(playbook ? { playbook } : {}) }, userRowId);
       }
       return newId;
     },
@@ -1637,7 +1643,10 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   const asks = useMemo<ChatMessageActions>(
     () => ({
       selectAsk: label => void sendMessage(label).catch(logSendFailure),
-      pickSuggestion: prompt => void sendMessage(prompt).catch(logSendFailure),
+      pickSuggestion: (prompt, playbook) =>
+        void sendMessage(prompt, playbook ? { playbook } : undefined).catch(logSendFailure),
+      continuePlaybook: (text, playbook) =>
+        void sendMessage(text, playbook ? { playbook } : undefined).catch(logSendFailure),
     }),
     [sendMessage, logSendFailure],
   );
@@ -1646,7 +1655,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       isStream
         ? { ...asks, approve: id => answerTurn(id, true), reject: (id, reason) => answerTurn(id, false, reason) }
         : {
-            approve: id => handleApproveRef.current(id),
+            approve: (id, approvalOptions) =>
+              approvalOptions ? handleApproveRef.current(id, approvalOptions) : handleApproveRef.current(id),
             reject: (id, reason) => handleRejectRef.current(id, reason),
             ...(canApproveEscalation
               ? { approveEscalation: (offerId: string) => handleOfferRef.current(offerId, true) }

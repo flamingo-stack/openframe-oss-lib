@@ -1,5 +1,6 @@
 package com.openframe.data.document.tag;
 
+import com.openframe.core.exception.BadRequestException;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -17,29 +18,29 @@ public final class TagValidation {
 
     public static void validateKey(String key) {
         if (key == null || key.isEmpty()) {
-            throw new IllegalArgumentException("Tag key must not be empty");
+            throw new BadRequestException("Tag key must not be empty");
         }
         if (key.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Tag key '%s' exceeds maximum length of %d characters".formatted(key, MAX_LENGTH));
         }
         if (!PATTERN.matcher(key).matches()) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Tag key '%s' is invalid: must start with alphanumeric and contain only alphanumeric, underscore, or hyphen".formatted(key));
         }
     }
 
     public static void validateValue(String value, String key) {
         if (value == null || value.isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Tag value must not be empty for key '%s'".formatted(key));
         }
         if (value.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Tag value '%s' for key '%s' exceeds maximum length of %d characters".formatted(value, key, MAX_LENGTH));
         }
         if (!PATTERN.matcher(value).matches()) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Tag value '%s' for key '%s' is invalid: must start with alphanumeric and contain only alphanumeric, underscore, or hyphen".formatted(value, key));
         }
     }

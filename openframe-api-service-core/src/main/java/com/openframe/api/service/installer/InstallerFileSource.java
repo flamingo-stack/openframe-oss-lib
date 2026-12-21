@@ -11,7 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.util.Arrays;
-import java.util.regex.Pattern;
 
 @Component
 @Slf4j
@@ -19,7 +18,6 @@ public class InstallerFileSource {
 
     private static final String TENANT_DOMAIN_PLACEHOLDER = "{tenantDomain}";
     private static final String PLATFORM_PLACEHOLDER = "{platform}";
-    private static final Pattern HOST_NAME = Pattern.compile("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*");
     private static final byte[] WINDOWS_SIGNATURE = {'M', 'Z'};
     private static final byte[] MACOS_SIGNATURE = {'x', 'a', 'r', '!'};
 
@@ -46,7 +44,7 @@ public class InstallerFileSource {
 
     private String requireTenantHost() {
         String tenantDomain = tenantDomainService.getTenantDomain();
-        if (tenantDomain == null || !HOST_NAME.matcher(tenantDomain).matches()) {
+        if (!InstallerHosts.isHostName(tenantDomain)) {
             log.error("Installer file not served, the tenant domain is not a host name");
             throw new InstallerFileUnavailableException();
         }

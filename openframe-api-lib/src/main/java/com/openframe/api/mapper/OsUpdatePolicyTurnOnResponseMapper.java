@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +21,9 @@ import java.util.Map;
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class OsUpdatePolicyTurnOnResponseMapper {
+
+    // The reason of a device whose agent cannot install OS updates; the agent never names it.
+    public static final String AGENT_CANNOT_INSTALL = "AGENT_CANNOT_INSTALL";
 
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper;
 
@@ -45,9 +49,13 @@ public class OsUpdatePolicyTurnOnResponseMapper {
 
     private static OsUpdateNotManageableDeviceResponse toNotManageableDeviceResponse(DeviceOsState deviceOsState) {
         OsUpdateManageability manageability = deviceOsState.getManageability();
-        List<String> reasons = manageability == null || manageability.getReasons() == null
-                ? List.of()
-                : manageability.getReasons();
+        List<String> reasons = new ArrayList<>();
+        if (manageability != null && manageability.getReasons() != null) {
+            reasons.addAll(manageability.getReasons());
+        }
+        if (!deviceOsState.isOsUpdateInstallable()) {
+            reasons.add(AGENT_CANNOT_INSTALL);
+        }
         return OsUpdateNotManageableDeviceResponse.builder()
                 .machineId(deviceOsState.getMachineId())
                 .reasons(reasons)

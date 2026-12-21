@@ -60,6 +60,7 @@ public class OsUpdatePolicyDeviceChecker {
                 && deviceOsState != null
                 && deviceOsState.getPlatform() == OsPlatform.WINDOWS
                 && isManageable(deviceOsState)
+                && deviceOsState.isOsUpdateInstallable()
                 && deviceOsState.getOsUpdatePolicyId() == null;
     }
 

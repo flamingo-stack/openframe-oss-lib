@@ -28,7 +28,8 @@ import { Ellipsis01Icon } from '../icons-v2-generated/interface/ellipsis-01-icon
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
-import { CONTEXT_ICON_CLASS, CONTEXT_LABEL_CLASS, CONTEXT_ROW_CLASS } from './context-items-list';
+import { CONTEXT_ROW_CLASS } from './context-items-list';
+import { CONTEXT_ICON_CLASS, CONTEXT_LABEL_CLASS } from './context-row-content';
 import type { ChatContextItem } from './types/context-item.types';
 
 const itemKey = (item: { type: string; id: string }) => `${item.type}:${item.id}`;

@@ -1,6 +1,7 @@
 package com.openframe.client.service.auth;
 
 import com.openframe.client.dto.AgentTokenResponse;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import com.nimbusds.jwt.JWTParser;
@@ -25,7 +26,7 @@ public class RefreshTokenHandler {
     private final OAuthClientRepository clientRepository;
     private final AccessTokenGenerator accessTokenGenerator;
     private final RefreshTokenGenerator refreshTokenGenerator;
-    private final AgentAuthAudit agentAuthAudit;
+    private final AgentAudit agentAudit;
     private final MachineTokenGuard machineTokenGuard;
 
     public AgentTokenResponse handle(String refreshToken) {
@@ -35,7 +36,7 @@ public class RefreshTokenHandler {
             return refresh(jwt);
         } catch (RuntimeException e) {
             String clientId = jwt == null ? clientIdOfRefused(refreshToken, e) : jwt.getSubject();
-            agentAuthAudit.failed(clientId, REFRESH_TOKEN_GRANT_TYPE, e);
+            agentAudit.recordTokenFailure(clientId, REFRESH_TOKEN_GRANT_TYPE, e);
             throw e;
         }
     }
@@ -62,7 +63,7 @@ public class RefreshTokenHandler {
         OAuthClient client = clientRepository.findByClientId(clientId)
                 .orElseThrow(() -> {
                     log.error("Client not found: {}", clientId);
-                    return new IllegalArgumentException("Client not found");
+                    return new BadRequestException("Client not found");
                 });
         machineTokenGuard.requireTokenAllowed(client.getMachineId());
 
@@ -81,14 +82,14 @@ public class RefreshTokenHandler {
     private void validateExpiration(Jwt jwt) {
         Instant expiresAt = jwt.getExpiresAt();
         if (expiresAt != null && expiresAt.isBefore(Instant.now())) {
-            throw new IllegalArgumentException("Refresh token has expired");
+            throw new BadRequestException("Refresh token has expired");
         }
     }
 
     private void validateRefreshCount(long refreshCount) {
         long maxRefreshCount = refreshTokenGenerator.getMaxRefreshCount();
         if (refreshCount >= maxRefreshCount) {
-            throw new IllegalArgumentException("Maximum refresh count reached");
+            throw new BadRequestException("Maximum refresh count reached");
         }
     }
 

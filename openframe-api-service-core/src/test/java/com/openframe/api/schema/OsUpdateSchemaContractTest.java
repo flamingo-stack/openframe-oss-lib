@@ -246,6 +246,7 @@ class OsUpdateSchemaContractTest {
         expected.put("pendingDeviceCount", "Int!");
         expected.put("installedDeviceCount", "Int!");
         expected.put("failedDeviceCount", "Int!");
+        expected.put("osProductNames", "[String!]!");
         expected.put("stability", "OsUpdateTenantStability!");
 
         // execution
@@ -404,6 +405,7 @@ class OsUpdateSchemaContractTest {
         expected.put("manageability", "OsUpdateManageability");
         expected.put("osUpdateAuthorization", "OsUpdateAuthorization");
         expected.put("lastOsInstall", "LastOsInstall");
+        expected.put("osUpdateInstall", "Boolean");
         expected.put("endOfSupportAt", "Date");
         expected.put("supportEnded", "Boolean");
         expected.put("reportedAt", "Instant");
@@ -414,6 +416,18 @@ class OsUpdateSchemaContractTest {
 
         // verifications
         assertThat(osState).containsExactlyInAnyOrderEntriesOf(expected);
+    }
+
+    @Test
+    void machineOsProductType_extensionOfMachine_nullable() {
+        // setup
+
+        // execution
+        Optional<FieldDefinition> osProductType = extensionField("Machine", "osProductType");
+
+        // verifications
+        assertThat(osProductType).as("Machine.osProductType").isPresent();
+        assertThat(print(osProductType.get().getType())).isEqualTo("OsProductType");
     }
 
     @Test
@@ -527,7 +541,7 @@ class OsUpdateSchemaContractTest {
         expectedInput.put("installWindow", "OsUpdateInstallWindowInput");
         expectedInput.put("daysAfterRelease", "Int!");
         expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
-        expectedInput.put("machineIds", "[String!]!");
+        expectedInput.put("machineIds", "[String!]");
         expectedInput.put("organizationIds", "[String!]");
         expectedInput.put("osProductType", "OsProductType");
         Map<String, String> expectedWindow = Map.of(
@@ -586,6 +600,22 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
+    void osUpdatePolicyDeviceMutations_takeTheIdAndTheDevicesAndReturnThePolicy() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("id", "ID!", "machineIds", "[String!]!");
+
+        // execution
+        FieldDefinition addDevices = mutationField("addDevicesToOsUpdatePolicy").orElseThrow();
+        FieldDefinition removeDevices = mutationField("removeDevicesFromOsUpdatePolicy").orElseThrow();
+
+        // verifications
+        assertThat(arguments(addDevices)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(addDevices.getType())).isEqualTo("OsUpdatePolicy!");
+        assertThat(arguments(removeDevices)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(removeDevices.getType())).isEqualTo("OsUpdatePolicy!");
+    }
+
+    @Test
     void osUpdatePolicyAllAssignableDevicesInput_theFilterAndSearchOfTheAssignableDevices() {
         // setup
         Map<String, String> expectedFields = Map.of("filter", "DeviceFilterInput", "search", "String");
@@ -635,7 +665,8 @@ class OsUpdateSchemaContractTest {
     void osUpdateSettings_rootQueryWithoutArguments_theSettingsOfTheTenantWithTheSwitchOfNewDevices() {
         // setup
         Map<String, String> noArguments = Map.of();
-        Map<String, String> expectedSettingsFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+        Map<String, String> expectedSettingsFields = Map.of("addNewDevicesAutomatically", "Boolean!",
+                "incidentDefaults", "OsUpdateIncidentSettings!");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdateSettings");
@@ -648,10 +679,11 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
-    void updateOsUpdateSettings_takesTheSettingsInputWithARequiredSwitchAndReturnsTheSettings() {
+    void updateOsUpdateSettings_takesTheSettingsInputWithAnOptionalSwitchAndReturnsTheSettings() {
         // setup
         Map<String, String> expectedArguments = Map.of("input", "OsUpdateSettingsInput!");
-        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean",
+                "incidentDefaults", "OsUpdateIncidentSettingsInput");
 
         // execution
         Optional<FieldDefinition> mutation = mutationField("updateOsUpdateSettings");
@@ -869,6 +901,14 @@ class OsUpdateSchemaContractTest {
                 .map(ObjectTypeExtensionDefinition::getFieldDefinitions)
                 .flatMap(List::stream);
         return Stream.concat(declared, extended).filter(field -> field.getName().equals(name)).findFirst();
+    }
+
+    private static Optional<FieldDefinition> extensionField(String typeName, String name) {
+        return schema.objectTypeExtensions().getOrDefault(typeName, List.of()).stream()
+                .map(ObjectTypeExtensionDefinition::getFieldDefinitions)
+                .flatMap(List::stream)
+                .filter(field -> field.getName().equals(name))
+                .findFirst();
     }
 
     private static Optional<FieldDefinition> field(ObjectTypeDefinition type, String name) {

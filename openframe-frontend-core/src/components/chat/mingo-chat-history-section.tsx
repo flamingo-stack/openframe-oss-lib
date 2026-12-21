@@ -243,8 +243,7 @@ export function MingoChatHistorySection({
   onSelectDialog,
   draftTitle,
   onOpenArchive,
-  onWhatToAsk,
-  whatToAskLabel,
+  whatToAsk,
   moreMenuItems = [],
   statusOf,
   onRequestRename,
@@ -305,13 +304,13 @@ export function MingoChatHistorySection({
           },
         ]
       : []),
-    ...(onWhatToAsk && whatToAskLabel
+    ...(whatToAsk?.label
       ? [
           {
             id: 'what-to-ask',
-            label: whatToAskLabel,
+            label: whatToAsk.label,
             icon: <QuestionCircleIcon className={chatMenuIconClassName} />,
-            onClick: onWhatToAsk,
+            onClick: whatToAsk.onOpen,
           },
         ]
       : []),

@@ -47,11 +47,16 @@ async function hubGet(path: string): Promise<string> {
   return response.text();
 }
 
+const readManifest = (): Promise<Record<string, string>> =>
+  (manifest ??= hubGet(MANIFEST_PATH).then(text => JSON.parse(text) as Record<string, string>));
+
+/** Whether this run can read the hub, and that hub has the file. */
+const isServed = async (file: string): Promise<boolean> => HUB_CONTRACTS_CONFIGURED && file in (await readManifest());
+
 /** One contract file's JSON, checked against the manifest's digest; null when this run cannot read the hub. */
 export async function readHubContract<T>(file: string): Promise<T | null> {
   if (!HUB_CONTRACTS_CONFIGURED) return null;
-  manifest ??= hubGet(MANIFEST_PATH).then(text => JSON.parse(text) as Record<string, string>);
-  const digest = (await manifest)[file];
+  const digest = (await readManifest())[file];
   if (!digest) throw new Error(`[hub-contracts] the hub's manifest lists no ${file}`);
   const text = await hubGet(`/api/ci/scripts/${encodeURIComponent(file)}`);
   const actual = createHash('sha256').update(text).digest('hex');
@@ -128,6 +133,28 @@ export async function readChatWire(): Promise<ChatWire | null> {
     NEW_MESSAGE_STREAMS: streamsByName(wire, wire.NEW_MESSAGE_STREAMS),
     CARD_MESSAGE_STREAMS: streamsByName(wire, wire.CARD_MESSAGE_STREAMS),
   };
+}
+
+/** What a playbook says on the wire: its grammar, its vocabulary, one run and one question. */
+export interface PlaybookWire {
+  limits: Record<string, number>;
+  starts: string[];
+  answerOrigins: string[];
+  stepStates: string[];
+  settledStates: string[];
+  recordField: string;
+  tools: { form: string };
+  commands: { text: string; name: string | null; typed: string | null }[];
+  run: unknown;
+  ask: { text: string; form: unknown };
+}
+
+/**
+ * Null too while the hub that serves it is older than the file (this package is released before the hub).
+ * TODO(CU-17tkuw6dcd9): read it like the others once every hub serves it.
+ */
+export async function readPlaybookWire(): Promise<PlaybookWire | null> {
+  return (await isServed('playbook-wire.json')) ? readHubContract<PlaybookWire>('playbook-wire.json') : null;
 }
 
 export function readRecordLinkVectors(): Promise<RecordLinkVectors | null> {

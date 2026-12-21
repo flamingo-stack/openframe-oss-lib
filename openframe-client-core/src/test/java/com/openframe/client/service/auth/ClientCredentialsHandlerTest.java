@@ -3,6 +3,7 @@ package com.openframe.client.service.auth;
 import com.openframe.client.dto.AgentTokenResponse;
 import com.openframe.client.exception.MachineDeletedException;
 import com.openframe.client.exception.TenantBlockedException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class ClientCredentialsHandlerTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private AccessTokenGenerator accessTokenGenerator;
     @Mock private RefreshTokenGenerator refreshTokenGenerator;
-    @Mock private AgentAuthAudit agentAuthAudit;
+    @Mock private AgentAudit agentAudit;
     @Mock private MachineTokenGuard machineTokenGuard;
     @InjectMocks private ClientCredentialsHandler handler;
 
@@ -46,10 +47,10 @@ class ClientCredentialsHandlerTest {
         when(clientRepository.findByClientId("agent_mach-7")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> handler.handle("agent_mach-7", "secret"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Client not found");
 
-        verify(agentAuthAudit).failed(eq("agent_mach-7"), eq("client_credentials"), isA(IllegalArgumentException.class));
+        verify(agentAudit).recordTokenFailure(eq("agent_mach-7"), eq("client_credentials"), isA(BadRequestException.class));
     }
 
     @Test
@@ -80,7 +81,7 @@ class ClientCredentialsHandlerTest {
 
         // verifications
         verifyNoInteractions(accessTokenGenerator, refreshTokenGenerator);
-        verify(agentAuthAudit).failed(CLIENT_ID, CLIENT_CREDENTIALS_GRANT_TYPE, refusal);
+        verify(agentAudit).recordTokenFailure(CLIENT_ID, CLIENT_CREDENTIALS_GRANT_TYPE, refusal);
     }
 
     @Test
@@ -94,6 +95,23 @@ class ClientCredentialsHandlerTest {
 
         // verifications
         verifyNoInteractions(accessTokenGenerator, refreshTokenGenerator);
+    }
+
+    @Test
+    void handle_noSecret_refusedAsInvalidSecret() {
+        // setup
+        OAuthClient client = new OAuthClient();
+        client.setClientId(CLIENT_ID);
+        client.setClientSecret(SECRET_HASH);
+        when(clientRepository.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
+
+        // execution
+        assertThatThrownBy(() -> handler.handle(CLIENT_ID, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Invalid client secret");
+
+        // verifications
+        verifyNoInteractions(passwordEncoder, machineTokenGuard, accessTokenGenerator);
     }
 
     private OAuthClient knownClient() {

@@ -1,9 +1,10 @@
+import type { ChatApprovalToolCallInput } from '../../../chat-protocol/chat-message';
 /**
  * Message-related types. The message itself is `ChatMessage` (`chat-protocol/chat-message`), one shape in memory, on the
  * wire and in a stored row. What is here: the Mingo wire's vocabulary, what a persisted Mingo row holds, and the shapes a
  * card draws.
  */
-
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
 import type { ApprovalLevel } from '../../../types/permissions';
 import type { MessageOwner } from './chat.types';
 
@@ -38,6 +39,8 @@ export const MESSAGE_TYPE = {
   DIRECT_MESSAGE: 'DIRECT_MESSAGE',
   SYSTEM: 'SYSTEM',
   DIALOG_CLOSED: 'DIALOG_CLOSED',
+  /** The saved rules (Mingo Memory) an answer followed, by the answer's message id; read with `Message.appliedMingoRules`. */
+  APPLIED_RULES: 'APPLIED_RULES',
   /** An email's envelope (email-to-ticket): the second part of an email message, after the TEXT part of its body. */
   EMAIL: 'EMAIL',
 } as const;
@@ -215,6 +218,24 @@ export interface PendingToolCallData {
   toolCallArguments?: Record<string, unknown> | null;
   /** Why the policy gave this call its approval level; absent while the semantic guardrail is off. */
   policyReview?: PolicyReviewData;
+  /**
+   * The standing approvals the backend lets this call be approved with ("for this chat", "always"), beside a plain
+   * approve. Absent or empty: approve once only.
+   */
+  allowedApprovalRuleScopes?: ChatApprovalRuleScope[];
+}
+
+/** A standing approval: for the rest of this chat, or always (for the call's customer). */
+export type ChatApprovalRuleScope = 'SESSION' | 'ALWAYS';
+
+/** What an approval carries beside its id. Every field is optional: an approve with none is the plain approve. */
+export interface ChatApprovalOptions {
+  /** Approve this and the same call from now on: for this chat, or always. */
+  ruleScope?: ChatApprovalRuleScope;
+  /** The calls' own inputs, from the editors the host draws in the card (`ChatHostExtensions.approvalInput`). */
+  toolCallInputs?: ChatApprovalToolCallInput[];
+  /** The name the technician typed, on a batch that asks for one (`confirmationNamesOf`: a Mingo wipe). */
+  confirmation?: string;
 }
 
 /**
@@ -247,7 +268,10 @@ export interface ApprovalBatchData {
 
 /** What a card's button calls. MAY resolve a boolean success flag: `false` means the confirm FAILED (expired proposal,
  *  network error). `void` is treated as success. */
-export type ApprovalResolutionHandler = (requestId?: string) => void | boolean | Promise<void | boolean>;
+export type ApprovalResolutionHandler = (
+  requestId?: string,
+  options?: ChatApprovalOptions,
+) => void | boolean | Promise<void | boolean>;
 
 /** One reading the assistant offers in an ask card. `label` is BOTH the row's headline and the exact text sent back when
  *  the row is picked: the backend's guide classifier resolves the user's next message against the labels it offered, so
@@ -264,13 +288,18 @@ export type AskOptionData = {
  */
 export interface ChatMessageActions {
   /** Approve a pending approval, by its `approval.id` or its batch's id. Resolves `false` when it failed. */
-  approve?: (id: string) => void | boolean | Promise<void | boolean>;
+  approve?: (id: string, options?: ChatApprovalOptions) => void | boolean | Promise<void | boolean>;
   /** Reject a pending approval, by its `approval.id` or its batch's id. */
   reject?: (id: string, reason?: string) => void | boolean | Promise<void | boolean>;
   approveEscalation?: (id: string) => void | Promise<void>;
   rejectEscalation?: (id: string) => void | Promise<void>;
-  /** Send a suggestion chip's prompt. */
-  pickSuggestion?: (prompt: string) => void;
+  /** Send a suggestion chip's prompt, and say which playbook it starts when it starts one. */
+  pickSuggestion?: (prompt: string, playbook?: PlaybookRequest) => void;
+  /**
+   * Go on with a playbook from its own card: the form's Start, a waiting step's answer. Like an ask card it is offered
+   * only until the person says anything after it.
+   */
+  continuePlaybook?: (text: string, playbook?: PlaybookRequest) => void;
   /** Send an ask card's option, by its label verbatim: the backend resolves the reply against the labels it offered. */
   selectAsk?: (label: string) => void;
 }
@@ -288,6 +317,8 @@ export interface TextMessageData extends MessageDataBase {
    *  `[{ type, id }]`; rows missing `id` are dropped by the history
    *  processor, so `id` is optional here. */
   contextItems?: Array<{ type?: string; id?: string }>;
+  /** The playbook a quick action started with the message (`/slow-laptop`). */
+  playbookCommand?: string | null;
 }
 
 export interface ThinkingMessageData extends MessageDataBase {
@@ -531,4 +562,7 @@ export interface HistoricalMessage {
   /** The files the message carries (`Message.attachments`, asked for only with attachments on). Unvalidated wire data:
    *  `openFrameMessageAttachmentsOf` reads it. */
   attachments?: unknown;
+  /** The saved rules the message followed (`Message.appliedMingoRules`, asked for only with applied rules on).
+   *  Unvalidated wire data: `appliedRulesOf` reads it. */
+  appliedMingoRules?: unknown;
 }

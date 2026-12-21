@@ -43,6 +43,7 @@ pub struct NatsConnectionManager {
     auth_service: AgentAuthService,
     deactivation: Arc<DeactivationService>,
     machine_id_service: MachineIdService,
+    reconnect_delay: Duration,
 }
 
 impl NatsConnectionManager {
@@ -71,7 +72,14 @@ impl NatsConnectionManager {
             auth_service,
             deactivation,
             machine_id_service,
+            reconnect_delay: Duration::from_secs(5),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_reconnect_delay(mut self, delay: Duration) -> Self {
+        self.reconnect_delay = delay;
+        self
     }
 
     pub fn subscribe_reconnect(&self) -> broadcast::Receiver<()> {
@@ -104,6 +112,7 @@ impl NatsConnectionManager {
         let reconnect_tx = self.reconnect_tx.clone();
         let last_activity = self.last_activity.clone();
         let connected_once = Arc::new(AtomicBool::new(false));
+        let reconnect_delay = self.reconnect_delay;
 
         // TODO: token fallback and connection retry
         let mut connect_options = async_nats::ConnectOptions::new()
@@ -126,7 +135,7 @@ impl NatsConnectionManager {
                     hostname = %nats_server_url_for_reconnect,
                     "NATS reconnect attempt"
                 );
-                Duration::from_secs(5)
+                reconnect_delay
             })
             .ping_interval(Duration::from_secs(10))
             .event_callback(move |event| {

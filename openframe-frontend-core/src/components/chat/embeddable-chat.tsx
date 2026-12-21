@@ -41,53 +41,36 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
+import { type PlaybookRequest, playbookStartedByChip } from '../../chat-protocol/playbook';
 import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
 import { WHAT_CAN_YOU_DO_MESSAGE } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
+import { usePageTopic } from '../../contexts/page-topics-context';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { cn } from '../../utils/cn';
-import { getSourceIconName } from '../../utils/source-icons';
 import { AgentMark } from '../agent-mark';
 import { EntityIcon } from '../icon-display';
-import {
-  Arrow02RightIcon,
-  Arrow02LeftIcon,
-  SearchIcon,
-  ClockHistoryIcon,
-  Ellipsis01Icon,
-  Refresh01LeftIcon,
-} from '../icons-v2-generated';
-import { Chevron02LeftIcon } from '../icons-v2-generated/arrows/chevron-02-left-icon';
-import { XmarkIcon } from '../icons-v2-generated/signs-and-symbols/xmark-icon';
-import { ActionsMenuDropdown, type ActionsMenuItem } from '../ui/actions-menu';
+import type { ActionsMenuItem } from '../ui/actions-menu';
 import { Button } from '../ui/button';
 import { Drawer, DrawerContent } from '../ui/drawer';
-import { LoadingItems } from '../ui/loading-scope';
 import { CollisionBoundaryContext, PortalContainerContext } from '../ui/portal-container';
-import { SquareAvatar } from '../ui/square-avatar';
-import { ChatAppearanceContext } from './chat-appearance-context';
-import { ChatArchivePage } from './chat-archive-page';
 import { ChatAttachmentChipStrip } from './chat-attachment-bar';
 import { ChatComposer, type ChatComposerLock } from './chat-composer';
 import { chatDialogMenuItems } from './chat-dialog-menu-items';
-import { CHAT_BLOCK_MIN_WIDTH, MINGO_V2_RAIL_WIDTH } from './chat-dimensions';
-import { ChatHeaderSearchField } from './chat-header-search-field';
+import { MINGO_V2_RAIL_WIDTH, MINGO_V2_SPLIT_WIDTH } from './chat-dimensions';
 import { ChatMessageList } from './chat-message-list';
 import { ChatMessageSources } from './chat-message-sources';
 import { ChatPanelContext, type ChatPanelHandle } from './chat-panel-context';
-import { ChatPanelHeader, type ChatPanelHeaderProps } from './chat-panel-header';
 import type { ChatRef } from './chat-ref.types';
 import { useChatEngineContext } from './engine/chat-engine-context';
 import { renderChatInlineEntityCard } from './entity-cards/dispatch';
 import type { ChatCardDispatchExtras } from './entity-cards/dispatch';
-import { GuideModeBanner } from './guide-mode-banner';
-import { type GuideQuickAction, GuideWelcome, type GuideWelcomeProps } from './guide-welcome';
 import { useChatAttachmentImageGallery } from './hooks/use-chat-attachment-image-gallery';
 import { useChatAttachments } from './hooks/use-chat-attachments';
 import { useChatDialogManager } from './hooks/use-chat-dialog-manager';
 import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
-import { useEmptyStateConfig } from './hooks/use-empty-state-config';
+import { type EmptyStateIcon, type EmptyStateQuickAction, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
 import {
   fetchSlashCommands,
@@ -95,15 +78,12 @@ import {
   useWhatToAskCommand,
   whatToAskLabelOf,
 } from './hooks/use-slash-commands';
-import type { UseSseChatAdapterOptions } from './hooks/use-sse-chat-adapter';
-import { useUnifiedChat, type ChatMode, type UseUnifiedChatModes } from './hooks/use-unified-chat';
+import { useUnifiedChat } from './hooks/use-unified-chat';
 import { MingoArchiveList } from './mingo-archive-list';
 import { MingoChatHeader, type MingoChatHeaderAction } from './mingo-chat-header';
 import type { MingoDialogStatus } from './mingo-chat-list-shared';
 import { ChatDialogModals } from './mingo-chat-modals';
 import { MingoChatRail } from './mingo-chat-rail';
-import { MingoHistoryRail } from './mingo-history-rail';
-import { MINGO_ONBOARDING_SKELETON_ROWS, MingoOnboardingCard } from './mingo-onboarding-card';
 import { MingoQuickActionWall } from './mingo-quick-action-wall';
 import { type MingoQuickAction, MingoWelcome, type MingoWelcomeProps } from './mingo-welcome';
 import { NavLinkAnchorViaRuntime } from './nav-link-anchor-via-runtime';
@@ -115,7 +95,7 @@ import {
   renderQuickActionIcon,
 } from './quick-action-chip';
 import { RecordActionsProvider } from './record-actions';
-import { CHAT_APPEARANCE, type ChatAppearance } from './types/chat.types';
+import { RecordPickerHostContext } from './record-picker';
 import type {
   SlashCommandSummary,
   ChatInputRef,
@@ -124,24 +104,16 @@ import type {
   OpenFrameChatAttachments,
   SlashCommandActionId,
 } from './types/component.types';
-import type { ChatContextItem, ChatContextPickerConfig } from './types/context-item.types';
+import type { ChatContextItem, ChatContextPickerConfig, PickedRecord } from './types/context-item.types';
 import type { ChatDialogCapabilities, UnifiedSendMessageOptions } from './types/unified-chat-state.types';
 import { ASK_AI_OPEN_EVENT, ASK_AI_OPEN_WITH_REF_EVENT, chatListensForAskAiOpens } from './utils/ask-ai-events';
 import { chatDayLabel } from './utils/chat-day-label';
-import { resolveIcon } from './utils/icon-library';
+import { writeCommandArgument } from './utils/command-argument';
 import { formatSingularLookupInvocation } from './utils/slash-dispatch-utils';
 import { awaitsDecision, withEmbeddedChatAuthor } from './utils/thread-display';
 
-/**
- * Split (wide) Mingo layout metrics (Figma 113:60931 / 113:63630). The
- * "Current Chats" rail is a fixed 320px column; the chat block fills the rest
- * with a 400px floor. Below their sum the panel is too tight for two columns,
- * so the layout falls back to the stacked (single-column) view where the
- * history renders inline in the Mingo empty state. Purely width-driven and
- * self-contained — the host wires nothing.
- */
-const HISTORY_RAIL_WIDTH = 320;
-const SPLIT_MIN_WIDTH = HISTORY_RAIL_WIDTH + CHAT_BLOCK_MIN_WIDTH;
+/** The title of a conversation with nothing in it yet. */
+const FRESH_CHAT_TITLE = 'New Chat';
 
 // Desktop drawer is this fraction of the viewport width (clamped to the
 // Drawer's own min/max) until the user resizes it. Only the size they choose is
@@ -154,7 +126,7 @@ const DRAWER_DEFAULT_WIDTH_PX = 750; // before the viewport is known (server ren
  * A panel that owns a dialog list opens WIDE ENOUGH TO SPLIT, so the "Current
  * Chats" rail sits beside the conversation instead of replacing it.
  *
- * 50% of the viewport is under `SPLIT_MIN_WIDTH` on any screen narrower than
+ * 50% of the viewport is under `MINGO_V2_SPLIT_WIDTH` on any screen narrower than
  * 1440, which silently downgraded every such user to the stacked single-column
  * list — the layout meant for phones. The floor is the measured panel width the
  * split needs plus a few px of chrome, and the Drawer still clamps it to the
@@ -165,7 +137,7 @@ function drawerDefaultWidth(viewportWidth: number, withHistoryRail: boolean): nu
   if (viewportWidth <= 0) return DRAWER_DEFAULT_WIDTH_PX;
   const ratioWidth = Math.round(viewportWidth * DRAWER_DEFAULT_WIDTH_RATIO);
   if (!withHistoryRail) return ratioWidth;
-  return Math.max(ratioWidth, SPLIT_MIN_WIDTH + SPLIT_DEFAULT_WIDTH_ALLOWANCE);
+  return Math.max(ratioWidth, MINGO_V2_SPLIT_WIDTH + SPLIT_DEFAULT_WIDTH_ALLOWANCE);
 }
 const drawerDefaultWidthWithRail = (viewportWidth: number) => drawerDefaultWidth(viewportWidth, true);
 const drawerDefaultWidthWithoutRail = (viewportWidth: number) => drawerDefaultWidth(viewportWidth, false);
@@ -175,14 +147,6 @@ const drawerDefaultWidthWithoutRail = (viewportWidth: number) => drawerDefaultWi
 // =============================================================================
 
 export interface EmbeddableChatProps {
-  /** DB-driven list of enabled RAG table ids (chip catalog filter).
-   *  Prefetched server-side by the embedder's wrapper. Empty/null → no
-   *  empty-state chips render. */
-  enabledRagTableIds?: ReadonlyArray<string> | null;
-  /** DB-backed empty-state greeting. Falls back to a generic greeting. */
-  emptyStateGreeting?: string | null;
-  /** DB-backed starter prompts (chips below the greeting). */
-  suggestedQueries?: ReadonlyArray<string> | null;
   /** Controlled-mode open state. When provided, `onOpenChange` MUST also
    *  be provided. Uncontrolled mode is the default. */
   open?: boolean;
@@ -222,37 +186,8 @@ export interface EmbeddableChatProps {
   extras?: ChatCardDispatchExtras;
   /** Optional callback used by `useSseChatAdapter`'s `displayRef` /
    *  `discussRef` flow to translate an LLM document type into the
-   *  registry table id for entity-id-filtered retrieval.
-   *
-   *  Legacy top-level form. The new shape is `modes.guide.tableIdForDocumentType`.
-   *  When both are present, `modes` wins. */
+   *  registry table id for entity-id-filtered retrieval. The hub's chat only. */
   tableIdForDocumentType?: (documentType: string) => string | null;
-
-  /**
-   * Per-mode transport configuration. When omitted, the component
-   * falls back to legacy guide-only behaviour synthesised from the
-   * top-level `tableIdForDocumentType` prop — multi-platform-hub and
-   * any other existing consumer keep working with zero changes.
-   *
-   * When provided, this is the canonical way to wire chat transports:
-   *
-   *   - `modes.guide`  → SSE/Guide adapter options (RAG retrieval, hub).
-   *   - `modes.mingo`  → NATS/Mingo adapter config  (agent, openframe).
-   *
-   * Configuring both modes makes the in-panel mode toggle appear so
-   * the user can flip between Guide and Mingo without losing either
-   * history (each mode keeps its own local thread).
-   */
-  modes?: UseUnifiedChatModes;
-
-  /**
-   * Controlled active-mode. When provided, `onActiveModeChange` MUST
-   * also be provided. For uncontrolled use see `defaultActiveMode`.
-   */
-  activeMode?: ChatMode;
-
-  /** Controlled active-mode change handler. Required when `activeMode` is set. */
-  onActiveModeChange?: (mode: ChatMode) => void;
 
   /**
    * OpenFrame AI agent mode — render a global agent (e.g. `'fae'`, `'mingo'`).
@@ -277,13 +212,6 @@ export interface EmbeddableChatProps {
    * endpoint without changing the shared runtime. Optional.
    */
   aiAgentConfigUrl?: (slug: string) => string;
-
-  /**
-   * Initial active mode for uncontrolled mode. Ignored when `activeMode`
-   * is set. Defaults to `'guide'` when `modes.guide` is configured,
-   * else `'mingo'`.
-   */
-  defaultActiveMode?: ChatMode;
 
   /**
    * Wrapper shell around the chat body.
@@ -311,31 +239,24 @@ export interface EmbeddableChatProps {
   closable?: boolean;
 
   /**
-   * `'v2'`: the Mingo v2 layout (Figma openframe - mingo) — the chat list as a
-   * full-height `MingoChatRail` beside the chat, the `MingoChatHeader` over the
-   * chat only, Mingo's cyan-tinted surface. Default `'classic'`.
-   */
-  appearance?: ChatAppearance;
-
-  /**
-   * v2: the →| control, shown while the list and the chat both fit. The host
+   * The →| control, shown while the list and the chat both fit. The host
    * steps its panel back one size (see `collapseTo`).
    */
   onCollapse?: () => void;
   /**
-   * v2: what `onCollapse` leaves room for. `list` (default): the list alone, so
+   * What `onCollapse` leaves room for. `list` (default): the list alone, so
    * an open chat is closed first. `column`: a narrower panel that still shows
    * the open chat, which stays open.
    */
   collapseTo?: 'list' | 'column';
   /**
-   * v2: the |← control on the chat list while the panel shows the list alone.
+   * The |← control on the chat list while the panel shows the list alone.
    * The host widens its panel; the chat opens the conversation open last (or
    * the newest in the list), or a new chat when there is none.
    */
   onExpand?: () => void;
 
-  /** v2: the status glyph at the end of a chat's row (working / unread / approval). */
+  /** The status glyph at the end of a chat's row (working / unread / approval). */
   dialogStatusOf?: (dialog: DialogItem) => MingoDialogStatus | undefined;
 
   /**
@@ -358,37 +279,28 @@ export interface EmbeddableChatProps {
   userAvatarUrl?: string;
 
   /**
-   * Content overrides for the default (Mingo-mode) empty state
-   * (`<MingoWelcome>`): greeting `title`/`subtitle`, the `promo` card, and
-   * extra `quickActions` chips.
-   * Each field falls back to the built-in OpenFrame defaults, so the kit
-   * stays platform-agnostic. `onStartGuideChat` and `hasExistingChats` are
-   * wired internally and are NOT overridable here. A quick action's click is wired internally too: it sends the
-   * action's prompt at once, then calls the action's own `onClick` (e.g. analytics).
+   * What the new chat (`<MingoWelcome>`) says instead of the assistant's own `title`, `subtitle` and `quickActions`.
+   * Each left out is the assistant's, read from the runtime's config endpoint (its name, its greeting, the quick actions
+   * of the page). `quickActionsLoading`: the host is still finding out whether it has a set of its own. A quick
+   * action's click sends its prompt at once, then calls the action's own `onClick` (e.g. analytics).
    */
-  mingoWelcome?: Omit<MingoWelcomeProps, 'onStartGuideChat' | 'hasExistingChats'>;
+  mingoWelcome?: Pick<MingoWelcomeProps, 'title' | 'subtitle' | 'quickActions' | 'quickActionsLoading'>;
+  /** The host's own buttons for the page on screen, before the quick actions (e.g. one that opens a form of the page). */
+  pageQuickActions?: ReadonlyArray<MingoQuickAction>;
 
   /**
    * The host's conversation page size: how many dialogs one page of the list
    * holds (the `limit` the host's dialog reader asks for). Every conversation
-   * list's loading state (the history rails, the v2 chat list, the welcome's
+   * list's loading state (the history rails, the panel's chat list, the archive's
    * history) draws exactly one page of rows. Defaults to
    * `CHAT_HISTORY_PAGE_SIZE` (the lib's own adapters' page).
    */
   historyPageSize?: number;
 
   /**
-   * Content overrides for the Guide-mode empty state (`<GuideWelcome>`):
-   * greeting `title`/`subtitle` and the `quickActions` chips. Each field falls
-   * back to the built-in OpenFrame defaults. `onQuickAction` and the
-   * slash-command list `children` are wired internally and not overridable.
-   */
-  guideWelcome?: Omit<GuideWelcomeProps, 'onQuickAction' | 'children'>;
-  /**
-   * The icon tint of the quick actions this chat reads itself (the Guide-mode ones, from the runtime's
-   * `emptyStateUrl`), for a host whose design fixes it. `'currentColor'` draws them in the tag's own text colour, as
-   * the row's "All" glyph is. Default: the colour set on the assistant's identity, else the built-in agent's
-   * (fae pink, mingo cyan). An action's own `iconProps.color` still wins.
+   * The icon tint of the quick actions, for a host whose design fixes it. `'currentColor'` draws them in the tag's own
+   * text colour, as the row's "All" glyph is. Default: the colour set on the assistant's identity, else the built-in
+   * agent's (fae pink, mingo cyan). An action's own `iconProps.color` still wins.
    */
   quickActionAccent?: QuickActionAccent;
 
@@ -421,21 +333,6 @@ export interface EmbeddableChatProps {
    */
   renderContextItem?: (item: ChatContextItem) => React.ReactNode;
   /**
-   * One-shot prompt auto-sent into GUIDE mode. When set to a non-empty string
-   * while `activeMode === 'guide'`, the panel sends it once via the active
-   * (Guide/SSE) transport on the next render — e.g. an "Ask Mingo about X"
-   * empty-state launcher that wants contextual guidance about a section — and
-   * then invokes `onGuidePromptConsumed` so the host can null it. Nulling the
-   * prop re-arms the one-shot, so the SAME text can be launched again later.
-   * No-op in Mingo mode (the host should force `activeMode='guide'` alongside).
-   */
-  guidePendingPrompt?: string | null;
-  /**
-   * Called once `guidePendingPrompt` has been handed to the Guide transport, so
-   * the host can clear its queued prompt (which re-arms the one-shot).
-   */
-  onGuidePromptConsumed?: () => void;
-  /**
    * CONTEXT MEMORY (Figma 271:38656) — the entities the host collected from the
    * user's navigation history and rides out on every message. Rendered as a
    * summary strip at the top of the composer card ("N recently viewed items in
@@ -444,7 +341,7 @@ export interface EmbeddableChatProps {
    *
    * Host-owned data (it lives in the host's navigation store); the lib only
    * places and styles it, resolving lead glyphs from `contextPicker.entityTypes`.
-   * Shown only alongside an active `contextPicker` (i.e. Mingo mode); an empty
+   * Shown only alongside an active `contextPicker`; an empty
    * `items` array renders nothing. Keep the object identity stable (`useMemo`).
    */
   contextMemory?: {
@@ -465,17 +362,22 @@ export interface EmbeddableChatProps {
    */
   aboveComposer?: React.ReactNode;
   /**
-   * v2: what the list's "What to ask?" entry opens, for a host that shows it on a page of its own (which then calls the
+   * What the list's "What to ask?" entry opens, for a host that shows it on a page of its own (which then calls the
    * handle's `showWhatToAsk`). Default: a new chat that sends the `/what-can-you-do` command. The entry is shown only
    * when the chat's command catalog lists that command, under the command's label.
    */
   onWhatToAsk?: () => void;
   /**
-   * v2: items in the chat's ⋯ menu after its own, past a separator - actions
+   * Items in the chat's ⋯ menu after its own, past a separator - actions
    * that are not about the chat (e.g. the host's onboarding reset). Shown in
    * every chat that is not archived, a new one included.
    */
   chatMenuExtraItems?: ActionsMenuItem[];
+  /**
+   * The host's items about the open chat, in its own ⋯ group before "Archive Chat" (e.g. the memory it loads).
+   * Shown only while a chat is open and not archived, as the chat's own items are.
+   */
+  chatMenuItems?: ActionsMenuItem[];
 
   /**
    * Who draws the chat list. `'auto'` (default): the panel does, from its own
@@ -530,7 +432,7 @@ export interface EmbeddableChatProps {
   composerInset?: 'always' | 'wide';
   /**
    * OpenFrame (Mingo) attachments: the composer's tray, "Upload File" in the `+` menu, paste, drop over the thread or
-   * the composer, the Send gate, and the click on a sent file. Absent → the chat is unchanged (the hub's Guide mode
+   * the composer, the Send gate, and the click on a sent file. Absent → the chat is unchanged (the hub's chat
    * keeps its own attachments).
    */
   openframeAttachments?: OpenFrameChatAttachments;
@@ -543,8 +445,8 @@ export interface EmbeddableChatProps {
    */
   composerQuickActions?: boolean;
   /** A click on a quick action in that row sends its prompt here (a host's dock: in a new chat). Omitted, it is
-   *  sent in the chat that is open. */
-  onQuickActionSend?: (prompt: string) => void;
+   *  sent in the chat that is open. `playbook`: the one the chip starts, to send beside the prompt. */
+  onQuickActionSend?: (prompt: string, playbook?: PlaybookRequest) => void;
   /**
    * The thread's column inside `threadContainer` — e.g. `mx-auto max-w-[760px]` to
    * centre it at the composer's width on a wide chat page; the header stays full
@@ -577,8 +479,7 @@ export interface EmbeddableChatProps {
    * with nothing remembered.
    */
   composerContextLeading?: React.ReactNode;
-  /** The composer's prompt. Default: "Enter your Request..." (v2) /
-   *  "Ask a question..." (classic). Uploads in flight still say so instead. */
+  /** The composer's prompt. Default: "Enter your Request...". Uploads in flight still say so instead. */
   composerPlaceholder?: string;
   /** The most characters a message may have — the host's backend limit (`ChatInputProps.maxLength`): the composer
    *  counts down to it and refuses to send over it. Omit for no limit. */
@@ -589,8 +490,8 @@ export interface EmbeddableChatProps {
   /**
    * How "Rename Chat" in the chat header's ⋯ renames. `'modal'` (default): the
    * Rename Chat modal. `'inline'`: the title turns into a field with its text
-   * selected — Enter saves, Escape cancels, blur saves. Applies to the Mingo v2
-   * and page headers; chat-list rows and the classic headers keep the modal.
+   * selected: Enter saves, Escape cancels, blur saves. Applies to the chat's
+   * header; chat-list rows keep the modal.
    */
   renameMode?: 'modal' | 'inline';
   /**
@@ -603,16 +504,15 @@ export interface EmbeddableChatProps {
   /**
    * Called with the new dialog's id when a send from this panel created it:
    * the id the panel lands on while the send that started from "no dialog"
-   * is in flight (the composer, a quick-action chip, a clarification card,
-   * the Guide launcher prompt). Fired once per dialog, after the commit that
+   * is in flight (the composer, a quick-action chip, a clarification card). Fired once per dialog, after the commit that
    * shows it. Opening an existing dialog never fires it, and neither does a
    * dialog the host creates itself (outside this panel's sends).
    */
   onDialogCreated?: (dialogId: string) => void;
   /**
-   * Called as a send from this panel goes out (the composer, a quick-action chip, a clarification card, the Guide
-   * launcher prompt), with the dialog it goes into, or null when it will create one. What a host does around a send
-   * (raise the conversation over the page, follow the chat it creates) is here; the send itself is the engine's.
+   * Called as a send from this panel goes out (the composer, a quick-action chip, a clarification card), with the dialog
+   * it goes into, or null when it will create one. What a host does around a send (raise the conversation over the page,
+   * follow the chat it creates) is here; the send itself is the engine's.
    */
   onMessageSent?: (send: { dialogId: string | null }) => void;
   /**
@@ -659,13 +559,13 @@ const RAIL_ANIM_MS = 320;
 
 /**
  * Presence + width-transition state for the history rail. The rail animates its
- * WIDTH (320 ⇄ 0) + opacity so the chat block grows/shrinks smoothly alongside
+ * WIDTH (`MINGO_V2_RAIL_WIDTH` ⇄ 0) + opacity so the chat block grows/shrinks smoothly alongside
  * it — no hard reflow "jump" when it appears/disappears.
  *
  * - `mounted` — whether to render the rail at all (stays true through the leave
  *   so the collapse can play out before unmount).
- * - `active` — drives the expanded (`w-80 opacity-100`) vs collapsed
- *   (`w-0 opacity-0`) classes. On a fresh mount it flips true on the next frame
+ * - `active`: drives the expanded (full width) vs collapsed
+ *   (width 0, `opacity-0`) states. On a fresh mount it flips true on the next frame
  *   so the open transitions from collapsed → expanded (an intro slide).
  */
 function useRailPresence(open: boolean): { mounted: boolean; active: boolean } {
@@ -708,40 +608,49 @@ function useRailPresence(open: boolean): { mounted: boolean; active: boolean } {
 }
 
 /**
- * Animated container for a history-rail cell (the header's "Current Chats" cell
- * and the body's list column). The OUTER box transitions its width 0 ⇄ 320 +
- * opacity (so the neighbouring chat block slides smoothly); the INNER keeps a
- * fixed `w-80` so the rail content never squishes mid-animation — it's just
- * clipped by the shrinking outer (`overflow-hidden`).
+ * Animated container of the chat list. The OUTER box transitions its width and opacity (so the neighbouring chat slides
+ * smoothly); the INNER keeps the list's own width, so its content never squishes mid-animation, it is only clipped.
  */
-function RailSlot({
-  active,
-  innerClassName,
-  className,
-  narrow = false,
-  children,
-}: {
-  active: boolean;
-  innerClassName?: string;
-  className?: string;
-  /** The v2 rail's 296px instead of 320px. */
-  narrow?: boolean;
-  children: React.ReactNode;
-}) {
-  const width = narrow ? 'w-[296px]' : 'w-80';
+function RailSlot({ active, className, children }: { active: boolean; className?: string; children: React.ReactNode }) {
   return (
     <div
       className={cn(
         // Border on the OUTER so the rail/chat divider tracks the animating
         // boundary (and fades out with the panel) instead of vanishing early.
         'shrink-0 overflow-hidden border-r border-ods-border transition-[width,opacity] ease-out',
-        active ? cn('opacity-100', width) : 'w-0 opacity-0',
+        active ? 'opacity-100' : 'opacity-0',
         className,
       )}
+      style={{ width: active ? MINGO_V2_RAIL_WIDTH : 0 }}
     >
-      <div className={cn('h-full', width, innerClassName)}>{children}</div>
+      <div className="flex h-full min-h-0 flex-col" style={{ width: MINGO_V2_RAIL_WIDTH }}>
+        {children}
+      </div>
     </div>
   );
+}
+
+/** The assistant's mark: an OpenFrame agent's identity mark (`agentSlug`), else the icon set on this chat, else Mingo's. */
+function AssistantMark({ agentSlug, icon, px }: { agentSlug?: string; icon: EmptyStateIcon | null; px: 24 | 48 }) {
+  if (!agentSlug && (icon?.name || icon?.url)) return <EntityIcon icon={icon} size={px} />;
+  return <AgentMark agent={agentSlug ?? 'mingo'} className={px === 24 ? 'h-6 w-6' : 'h-12 w-12'} />;
+}
+
+/** The assistant's quick action or card as the welcome draws it: an outline chip, its icon in the chat's accent. */
+function welcomeActionOf(
+  { iconName, iconUrl, iconProps, ...action }: EmptyStateQuickAction,
+  accent: QuickActionAccent | undefined,
+): MingoQuickAction {
+  return {
+    ...action,
+    variant: 'outline',
+    icon: renderQuickActionIcon({
+      name: iconName ?? undefined,
+      url: iconUrl ?? undefined,
+      props: iconProps ?? undefined,
+      accent,
+    }),
+  };
 }
 
 /**
@@ -777,12 +686,12 @@ function dispatchSlashCommandAction(
       input.setValue(`/${cmdId} `);
       return;
     case 'find': {
-      const text = `/${cmdId} ""`;
+      const text = writeCommandArgument('find', cmdId, '');
       input.setValueAndCursor(text, text.length - 1);
       return;
     }
     case 'display': {
-      const text = `/${cmdId} display ""`;
+      const text = writeCommandArgument('display', cmdId, '');
       input.setValueAndCursor(text, text.length - 1);
       return;
     }
@@ -843,7 +752,7 @@ export interface EmbeddableChatHandle {
   /**
    * Opens the composer's context picker, as its `+` does, for a host that draws its
    * own entry ("+ Add context" in the composer's context strip). Nothing without a
-   * `contextPicker`.
+   * `contextPicker`, nor on the hub's chat, which sends no context items.
    */
   openContextPicker: () => void;
   /**
@@ -864,9 +773,6 @@ export const EmbeddableChat = React.forwardRef<EmbeddableChatHandle, EmbeddableC
 EmbeddableChat.displayName = 'EmbeddableChat';
 
 function EmbeddableChatInner({
-  enabledRagTableIds = null,
-  emptyStateGreeting = null,
-  suggestedQueries = null,
   open,
   onOpenChange,
   defaultOpen,
@@ -875,15 +781,10 @@ function EmbeddableChatInner({
   composerLock = null,
   extras,
   tableIdForDocumentType,
-  modes,
-  activeMode: controlledActiveMode,
-  onActiveModeChange,
   activeAgentSlug,
   aiAgentConfigUrl: aiAgentConfigUrlProp,
-  defaultActiveMode,
   shell = 'drawer',
   closable = true,
-  appearance = CHAT_APPEARANCE.CLASSIC,
   onCollapse,
   collapseTo = 'list',
   onExpand,
@@ -891,20 +792,19 @@ function EmbeddableChatInner({
   userDisplayName,
   userAvatarUrl,
   mingoWelcome,
+  pageQuickActions,
   historyPageSize,
-  guideWelcome,
   quickActionAccent,
   contextPicker,
   renderRecordChip,
   renderContextItem,
-  guidePendingPrompt,
-  onGuidePromptConsumed,
   contextMemory,
   aboveComposer,
   onQuickActionSend,
   composerQuickActions: showComposerQuickActions = false,
   onWhatToAsk,
   chatMenuExtraItems,
+  chatMenuItems,
   rail = 'auto',
   threadContainer,
   threadHeaderActions,
@@ -936,7 +836,6 @@ function EmbeddableChatInner({
   // concerns are unconditional in this codebase — gate them off here so
   // we don't double-up with the host's behaviour.
   const shellLess = shell !== 'drawer';
-  const isV2 = appearance === CHAT_APPEARANCE.V2;
   // Split: the composer renders here, the header + thread in the host's node
   // (or nowhere). See `threadContainer`.
   const splitMode = threadContainer !== undefined;
@@ -1061,24 +960,17 @@ function EmbeddableChatInner({
     if (input && composerFocusOwedRef.current) input.focus();
   }, []);
 
-  // The slash-command registry (Guide onboarding cards) is loaded via
-  // react-query below, after `activeMode` is resolved — gated on Guide mode and
-  // cached across remounts. See `commandsById` / `commandsLoaded`.
-
   // Slash-command autocomplete config — passed to <ChatInput>.
+  const pageTopic = usePageTopic();
   const slashCommandsProp = useMemo(
     () => ({
-      fetchCommands: (prefix: string, signal?: AbortSignal) => fetchSlashCommands(prefix, signal, commandsUrl),
-      resolveSourceIcon: (sourceId: string) => {
-        const iconName = getSourceIconName(sourceId);
-        if (!iconName) return undefined;
-        return { Icon: resolveIcon(iconName, { variant: 'brand' }), label: sourceId };
-      },
+      fetchCommands: (prefix: string, signal?: AbortSignal) =>
+        fetchSlashCommands(prefix, signal, commandsUrl, pageTopic),
       onAction: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => {
         dispatchSlashCommandAction(actionId, cmd.id, chatInputRef);
       },
     }),
-    [commandsUrl],
+    [commandsUrl, pageTopic],
   );
 
   // Header sub-line: the full display name shown under the chat title. The
@@ -1091,119 +983,20 @@ function EmbeddableChatInner({
     userDisplayName?.trim() ||
     undefined;
 
-  // Synthesize `modes` from legacy props when the new API isn't used.
-  // `modes` wins when both are present — the legacy top-level
-  // `tableIdForDocumentType` is then silently ignored.
-  const effectiveModes = useMemo<UseUnifiedChatModes>(() => {
-    if (modes) return modes;
-    const guideOptions: UseSseChatAdapterOptions = tableIdForDocumentType ? { tableIdForDocumentType } : {};
-    return { guide: guideOptions };
-  }, [modes, tableIdForDocumentType]);
-
-  // The engine a host runs once for its session (`ChatEngineProvider`): it is this panel's Mingo mode.
+  // The engine a host runs for its session (OpenFrame's agent), else the hub's chat, which this panel runs itself.
   const hostEngine = useChatEngineContext();
-  // "Does Mingo mode exist?" — true via either the callback config OR the host's engine. Gates the guide↔mingo
-  // back-chevron and the guide-mode banner.
-  const hasMingoMode = !!effectiveModes.mingo || !!hostEngine;
+  // The hub's own chat: every user row in it is the viewer, and its files are the hub's attachments.
+  const runsHubChat = hostEngine === null;
 
-  // Initial active mode picks the first configured slot when neither
-  // controlled `activeMode` nor `defaultActiveMode` is provided. Guide
-  // wins ties so legacy callers see no behaviour change.
-  const initialActiveMode: ChatMode =
-    controlledActiveMode ?? defaultActiveMode ?? (effectiveModes.guide ? 'guide' : 'mingo');
-
-  const [uncontrolledActiveMode, setUncontrolledActiveMode] = useState<ChatMode>(initialActiveMode);
-  const activeMode = controlledActiveMode ?? uncontrolledActiveMode;
-  const handleActiveModeChange = useCallback(
-    (next: ChatMode) => {
-      if (controlledActiveMode === undefined) {
-        setUncontrolledActiveMode(next);
-      }
-      onActiveModeChange?.(next);
-    },
-    [controlledActiveMode, onActiveModeChange],
-  );
-
-  // Slash-command registry (Guide onboarding cards) via the shared
-  // `useSlashCommandRegistry` react-query hook:
-  //   - `enabled: activeMode === 'guide'` → never fetched in Mingo mode, so
-  //     opening the default Mingo panel doesn't hit the commands endpoint.
-  //   - Shares one cache entry (keyed on `commandsUrl`) with the SSE adapter's
-  //     `displayRef` lookup, so Guide mode fetches `commands` ONCE, not twice.
-  //   - Cached with `staleTime/gcTime: Infinity` inside the hook, so toggling
-  //     to Guide or reopening the (remounting) drawer reads from cache.
-  const { commands: commandsList, loaded: commandsLoaded } = useSlashCommandRegistry(commandsUrl, {
-    enabled: activeMode === 'guide',
-  });
-  const commandsById = useMemo(() => {
-    const map = new Map<string, SlashCommandSummary>();
-    for (const cmd of commandsList) map.set(cmd.id, cmd);
-    return map;
-  }, [commandsList]);
-
-  // Per-platform empty-state config (greeting + RAG-source filter + try-asking
-  // chips), admin-edited in `/admin/chat-config`. Host-mode (in-app) callers
-  // inject these as props and leave `emptyStateUrl` unset — the hook then
-  // disables the fetch and returns the neutral fallback, so the props win
-  // below. Cross-origin EMBEDDERS set `emptyStateUrl` and the fetched values
-  // take precedence.
-  //
-  // Fetched EXACTLY like the slash-command registry: gated on
-  // `activeMode === 'guide'` (every consumer — greeting, chip-catalog filter,
-  // try-asking chips — is Guide-only), so opening the default Mingo panel never
-  // hits the endpoint. Cached with `staleTime/gcTime: Infinity` inside the hook,
-  // so toggling to Guide or reopening the (remounting) drawer reads from cache
-  // — NOT a request per open.
-  // Agent-mode URL override: when an OpenFrame agent is selected, point the
-  // empty-state fetch at the agent's display-config endpoint (byte-compatible
-  // EmptyStateConfig shape) instead of the platform `emptyStateUrl`. Works in
-  // BOTH host and embed mode (no navigation-mode gate). Route precedence:
-  //   prop `aiAgentConfigUrl` → runtime endpoint → built-in default
-  // so agent mode functions with zero wiring yet stays fully overridable. The
-  // single `emptyStateUrl` var below feeds BOTH the fetch AND the downstream
-  // `emptyStateUrl ? fetched : prop` discriminator, so no other code changes.
+  // The assistant's config (name, icon, greeting and the page's quick actions), edited in the hub's admin: the agent's
+  // own (`activeAgentSlug`; prop `aiAgentConfigUrl`, then the runtime's endpoint, then the default) or the site's
+  // (`emptyStateUrl`). Read once per page topic and cached for the session (`useEmptyStateConfig`).
   const resolveAgentConfigUrl =
     aiAgentConfigUrlProp ?? runtime.endpoints.aiAgentConfigUrl ?? DEFAULT_AI_AGENT_CONFIG_URL;
   const agentConfigUrl = activeAgentSlug ? resolveAgentConfigUrl(activeAgentSlug) : undefined;
   const emptyStateUrl = agentConfigUrl ?? runtime.endpoints.emptyStateUrl;
-  // Widen the fetch gate so a selected agent's display loads regardless of the
-  // guide/mingo active mode (the platform empty-state stays Guide-only).
-  // `MingoWelcome` still owns its own surface in mingo mode — this just warms
-  // the agent config so greeting/suggested prompts are ready.
-  const { config: emptyStateConfig, loading: emptyStateLoading } = useEmptyStateConfig(emptyStateUrl, {
-    enabled: activeMode === 'guide' || !!activeAgentSlug,
-  });
-  // Resolution: fetched (when `emptyStateUrl` set) → explicit prop → default.
-  // `greeting` is null-unambiguous so `??` chains cleanly; the arrays use
-  // `emptyStateUrl` as the discriminator because `[]` is a legitimate fetched
-  // value ("admin disabled every source") that must NOT fall back to the prop.
-  const effectiveGreeting = emptyStateConfig.greeting ?? emptyStateGreeting;
-  const effectiveEnabledRagTableIds = emptyStateUrl ? emptyStateConfig.enabledRagTableIds : enabledRagTableIds;
-  const effectiveSuggestedQueries = emptyStateUrl ? emptyStateConfig.suggestedQueries : suggestedQueries;
-  // Structured quick actions (WITH icons) — the primary empty-state chip source
-  // both endpoints emit. Only meaningful in embed mode (`emptyStateUrl` set); in
-  // host mode chips arrive via the `guideWelcome.quickActions` prop instead.
-  // Memoised because the `: []` branch minted a NEW array on every render,
-  // which made the `emptyStateChips` memo below re-run every time — i.e. do
-  // nothing.
-  const effectiveQuickActions = useMemo(
-    () => (emptyStateUrl ? emptyStateConfig.quickActions : []),
-    [emptyStateUrl, emptyStateConfig.quickActions],
-  );
-  // Chat identity (name + icon) — surfaced on the empty state for BOTH agents
-  // (`/api/ai-agents/:slug` → agent's `openframe_ai_agents` identity) AND
-  // platform-driven chats (`/api/docs/empty-state` → `chat_admin_personas`
-  // identity). Null (admin configured none, or a host that omits it) → the
-  // built-in default (Mingo mark + "Mingo Guide"). Host-mode (no
-  // `emptyStateUrl`) still gets identity via the `guideWelcome` prop below.
-  const effectiveAssistantName = emptyStateConfig.name;
-  const effectiveAssistantIcon = emptyStateConfig.icon;
-  // The panel header needs a plain string. Host-mode passes the name via
-  // `guideWelcome.title` (any ReactNode) rather than the fetch, so fall back to
-  // it when it's a string. Null → header keeps the built-in "Mingo Guide".
-  const headerAssistantName =
-    effectiveAssistantName ?? (typeof guideWelcome?.title === 'string' ? guideWelcome.title : null);
-
+  const { config: assistant, loading: assistantLoading } = useEmptyStateConfig(emptyStateUrl);
+  const welcomeTitle = mingoWelcome?.title ?? (assistant.name ? `Hey, I'm ${assistant.name}` : undefined);
   const {
     messages: rawMessages,
     actions: chatActions,
@@ -1224,7 +1017,7 @@ function EmbeddableChatInner({
     currentUsageBreakdown,
     usagePanel,
     displayRef,
-    // ─── Dialog management (Mingo-mode inline history) ───
+    // ─── Dialog management (the chat list) ───
     dialogs,
     activeDialogId,
     activeDialog: hostActiveDialog,
@@ -1242,10 +1035,7 @@ function EmbeddableChatInner({
     hasMoreMessages,
     loadMoreMessages,
     dialogCapabilities,
-  } = useUnifiedChat({
-    modes: effectiveModes,
-    activeMode,
-  });
+  } = useUnifiedChat({ tableIdForDocumentType });
 
   // THE conversation-list gate. `dialogCapabilities` is present iff the ACTIVE
   // state owns a conversation list, so the panel never asks which transport it
@@ -1262,7 +1052,7 @@ function EmbeddableChatInner({
   // set by the render the id lands in) and dropped once the send settles either
   // way: a create that failed would otherwise leave it armed for the next real
   // switch. Every send path goes through here — the composer, a clarification
-  // card, a quick-action chip, the Guide launcher prompt.
+  // card, a quick-action chip.
   const [namingNewChat, setNamingNewChat] = useState(false);
   const onMessageSentRef = useRef(onMessageSent);
   useEffect(() => {
@@ -1293,36 +1083,7 @@ function EmbeddableChatInner({
     [dialogCapabilities],
   );
 
-  // ── One-shot Guide-mode launcher prompt ────────────────────────────────────
-  // A host launcher (e.g. an "Ask Mingo about X" empty-state button) requests
-  // contextual guidance by forcing `activeMode='guide'` and passing the prompt
-  // via `guidePendingPrompt`. Send it once through the active (Guide/SSE)
-  // `sendMessage`, then tell the host to clear it. The boolean ref re-arms when
-  // the prop goes falsy (the host nulls it on consume), so the same text can be
-  // launched again on a later click. Guarded on guide mode so a transient render
-  // before the host's mode flip lands doesn't send into Mingo.
-  const guidePromptSentRef = useRef(false);
-  useEffect(() => {
-    if (!guidePendingPrompt) {
-      guidePromptSentRef.current = false;
-      return;
-    }
-    // A send on an open stream would be refused and the question lost: it goes out when the stream has closed.
-    if (activeMode !== 'guide' || guidePromptSentRef.current || chatLoading) return;
-    guidePromptSentRef.current = true;
-    // Same asymmetry as `handleSend` below: the SSE adapter settles its own
-    // failures into an error row, but the Mingo/NATS one rejects on a failed
-    // publish, and there is no composer promise here for it to surface
-    // through. Consumption stays unconditional — the host clears the prop
-    // either way, and the ref re-arms when it goes falsy, so a failed launch
-    // is retried by the next click rather than resent silently.
-    void sendMessage(guidePendingPrompt).catch((err: unknown) => {
-      console.error('[EmbeddableChat] guide launcher prompt failed:', err);
-    });
-    onGuidePromptConsumed?.();
-  }, [guidePendingPrompt, activeMode, chatLoading, sendMessage, onGuidePromptConsumed]);
-
-  // Chat-attachment hooks (v2 attachment feature).
+  // The hub chat's attachments.
   const {
     attachments: stagedAttachments,
     readyAttachments,
@@ -1358,11 +1119,6 @@ function EmbeddableChatInner({
   // (`contextPicker.search`) and the outgoing payload (it reads
   // `options.contextItems` on send). Inert unless `contextPicker` is set.
   const contextMaxItems = contextPicker?.maxItems ?? 10;
-  // The entity-context picker is Mingo-only: the Guide/SSE transport drops
-  // `contextItems`, so exposing the +/@ picker there would silently lose the
-  // user's attachment. Gate the composer's picker to Mingo mode (the staged
-  // selection is also cleared on the mode toggle below).
-  const contextPickerForMode = activeMode === 'mingo' ? contextPicker : undefined;
   const [contextItems, setContextItems] = useState<ChatContextItem[]>(NO_CONTEXT_ITEMS);
   const [contextPickerOpen, setContextPickerOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -1380,10 +1136,10 @@ function EmbeddableChatInner({
 
   // The composer belongs to the conversation on screen. Leaving it — another
   // dialog opened from the list, a notification or a link, back to the list, a
-  // new chat, the Mingo ⇄ Guide toggle — drops everything unsent: the draft
+  // new chat drops everything unsent: the draft
   // text (and with it the slash-command menu that text keeps open), the staged
   // context chips and the `@` / `+` picker, and the staged uploads. Nothing
-  // typed for one conversation may bleed into another — or into a Guide send,
+  // typed for one conversation may bleed into another, or into a hub send,
   // where the SSE transport silently drops `contextItems`. Mirrors the
   // post-send reset in `handleSend`.
   // The draft lives in an UNCONTROLLED contenteditable, so it is dropped the
@@ -1397,7 +1153,7 @@ function EmbeddableChatInner({
   // The one id change that is NOT a switch: `null → id` while a send from the
   // new-chat surface is naming it (`namingNewChat` above).
   const scopeDialogId = activeDialogId ?? null;
-  const [composerScope, setComposerScope] = useState({ dialogId: scopeDialogId, mode: activeMode });
+  const [composerScope, setComposerScope] = useState(scopeDialogId);
   const [composerKey, setComposerKey] = useState(0);
   // The dialog a send of this panel created (`onDialogCreated`) — exactly the
   // `named` transition below, kept for the effect that tells the host.
@@ -1407,10 +1163,9 @@ function EmbeddableChatInner({
   // while the draft still waits for the new one drops it.
   const [pendingDraft, setPendingDraft] = useState<Required<ChatPrefillDraft> | null>(null);
   const [seededDraft, setSeededDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  if (composerScope.dialogId !== scopeDialogId || composerScope.mode !== activeMode) {
-    const named =
-      namingNewChat && composerScope.dialogId == null && scopeDialogId != null && composerScope.mode === activeMode;
-    setComposerScope({ dialogId: scopeDialogId, mode: activeMode });
+  if (composerScope !== scopeDialogId) {
+    const named = namingNewChat && composerScope == null && scopeDialogId != null;
+    setComposerScope(scopeDialogId);
     if (named) {
       setCreatedDialogId(scopeDialogId);
     } else {
@@ -1466,6 +1221,21 @@ function EmbeddableChatInner({
     return (item: ChatContextItem) => byType.get(item.type);
   }, [contextEntityTypes]);
 
+  // A record attached as a mention: its chip in the draft, the item attached once, its key remembered so deleting the
+  // chip detaches it. The caller decides whether there is room.
+  const attachMention = useCallback(
+    (item: ChatContextItem) => {
+      const key = `${item.type}:${item.id}`;
+      chatInputRef.current?.commitMention(mentionTokenOf(key, mentionMarkerByType), {
+        label: item.label,
+        icon: resolveContextIcon(item),
+      });
+      setContextItems(prev => (prev.some(p => `${p.type}:${p.id}` === key) ? prev : [...prev, item]));
+      mentionKeysRef.current.add(key);
+    },
+    [mentionMarkerByType, resolveContextIcon],
+  );
+
   const toggleContextItem = useCallback(
     (item: ChatContextItem) => {
       const key = `${item.type}:${item.id}`;
@@ -1478,12 +1248,7 @@ function EmbeddableChatInner({
         // chip already lives in the draft). Honour `maxItems` on growth.
         if (contextItems.some(p => `${p.type}:${p.id}` === key)) return;
         if (contextItems.length >= contextMaxItems) return;
-        chatInputRef.current?.commitMention(mentionTokenOf(key, mentionMarkerByType), {
-          label: item.label,
-          icon: resolveContextIcon(item),
-        });
-        setContextItems(prev => [...prev, item]);
-        mentionKeysRef.current.add(key);
+        attachMention(item);
         return;
       }
       setContextItems(prev => {
@@ -1493,7 +1258,29 @@ function EmbeddableChatInner({
         return [...prev, item];
       });
     },
-    [contextMaxItems, contextItems, mentionMarkerByType, resolveContextIcon],
+    [contextMaxItems, contextItems, attachMention],
+  );
+
+  // The hub's chat sends no context items (`useSseChatAdapter`), so its composer has no picker to attach them with.
+  const composerContextPicker = runsHubChat ? undefined : contextPicker;
+  // A record picked for a command (`/disk-cleanup` …) is attached as an `@` mention is, so the agent gets the record
+  // itself and not only its name. The hub's chat and its own records have nothing to attach: the composer writes them.
+  const pickCommandRecord = useCallback(
+    (cmd: SlashCommandSummary, { item }: PickedRecord): boolean => {
+      if (!item || !composerContextPicker) return false;
+      const key = `${item.type}:${item.id}`;
+      // One already attached takes no room: only a new one can be over the limit.
+      const attached = contextItems.some(p => `${p.type}:${p.id}` === key);
+      if (!attached && contextItems.length >= contextMaxItems) return false;
+      chatInputRef.current?.setValue(`/${cmd.id} `);
+      attachMention(item);
+      return true;
+    },
+    [composerContextPicker, contextItems, contextMaxItems, attachMention],
+  );
+  const composerSlashCommands = useMemo(
+    () => ({ ...slashCommandsProp, onPickRecord: pickCommandRecord }),
+    [slashCommandsProp, pickCommandRecord],
   );
 
   const removeContextItem = useCallback(
@@ -1579,13 +1366,13 @@ function EmbeddableChatInner({
   // cards now match. New-tab clicks never invoke `closeChat`.
   // `sendPrompt` goes through a ref: what it sends with is declared further
   // down (`sendPromptRef.current` is set next to `handleSend`).
-  const sendPromptRef = useRef<(text: string) => void>(() => {});
+  const sendPromptRef = useRef<(text: string, playbook?: PlaybookRequest) => void>(() => {});
   // "What to ask?" as of the last render, for the handle (`showWhatToAsk`).
   const whatToAskEntryRef = useRef<() => void>(() => {});
   const chatPanelHandle = useMemo<ChatPanelHandle>(
     () => ({
       closeChat: handleNavigationClose,
-      sendPrompt: (text: string) => sendPromptRef.current(text),
+      sendPrompt: (text, playbook) => sendPromptRef.current(text, playbook),
     }),
     [handleNavigationClose],
   );
@@ -1625,46 +1412,14 @@ function EmbeddableChatInner({
   // REFERENCE. Created inline in JSX it was a fresh element on every render,
   // defeating the memo for all assistant messages (re-rendering completed
   // bubbles — and re-mounting their inline cards — on every realtime chunk).
-  // The Mingo avatar comes from the resolved agent CONFIG icon when one is
-  // available (same server-driven path as every other identity glyph, via
-  // `<EntityIcon>`) — falling back to the Mingo agent's identity mark when no config is
-  // in play (host mode with no `activeAgentSlug`).
   const mingoAssistantIcon = useMemo(
-    () =>
-      effectiveAssistantIcon ? (
-        <EntityIcon icon={effectiveAssistantIcon} size={24} />
-      ) : (
-        <AgentMark agent="mingo" className="h-6 w-6" />
-      ),
-    [effectiveAssistantIcon],
+    () => <AssistantMark agentSlug={activeAgentSlug} icon={assistant.icon} px={24} />,
+    [activeAgentSlug, assistant.icon],
   );
 
-  // GUIDE MODE ONLY. Guide-mode user bubbles carry no host-supplied name/avatar
-  // (the SSE adapter emits bare `{ role, content }`), so fall back to the
-  // server-resolved identity (`useChatIdentity`): full name (first + last, or
-  // the legacy `name`) for the bubble label / avatar initials, and `avatarUrl`
-  // for the photo. In guide mode every user bubble IS the current viewer, so
-  // this is correct.
-  //
-  // Mingo mode is EXCLUDED on purpose: its bubbles can belong to DIFFERENT
-  // participants, whose name/avatar come from the host's engine messages —
-  // a different identity source. Overlaying the current viewer's identity there
-  // stamped the viewer's photo onto EVERY user's bubble (the reported bug). When
-  // not in guide mode these stay `undefined`, so Mingo bubbles use only their
-  // host-supplied `metadata.author` (or the generic 'You' / no-avatar default).
-  const guideUserName =
-    activeMode === 'guide'
-      ? [identityUser?.firstName, identityUser?.lastName].filter(Boolean).join(' ').trim() ||
-        identityUser?.name?.trim() ||
-        undefined
-      : undefined;
-  const guideUserAvatar = activeMode === 'guide' ? identityUser?.avatarUrl?.trim() || undefined : undefined;
-
-  // OUTSIDE GUIDE MODE, the viewer's own just-sent message (a user row with NO author) takes the viewer's name and photo,
-  // the header's, as the What-to-ask bubble. Only that row: see `withEmbeddedChatAuthor`.
-  const ownSendName = activeMode === 'guide' ? undefined : headerUserName;
-  const ownSendAvatar =
-    activeMode === 'guide' ? undefined : identityUser?.avatarUrl?.trim() || userAvatarUrl?.trim() || undefined;
+  // Who a user row without an author is. In the hub's chat every user row is the viewer. An agent's thread may hold other
+  // people, whose rows name them, so there only the viewer's own just-sent message (no author yet) takes their name.
+  const viewerAvatar = identityUser?.avatarUrl?.trim() || userAvatarUrl?.trim() || undefined;
 
   // The role's default name and avatar, under whatever a row says itself. A message's `parts` keep their identity, so a
   // new object here re-renders no row whose parts and names did not change.
@@ -1672,22 +1427,27 @@ function EmbeddableChatInner({
     () =>
       rawMessages.map(message =>
         withEmbeddedChatAuthor(message, {
-          guideName: guideUserName,
-          guideAvatar: guideUserAvatar,
-          ownName: ownSendName,
-          ownAvatar: ownSendAvatar,
+          assistantName: assistant.name ?? undefined,
+          name: headerUserName,
+          avatar: viewerAvatar,
+          everyUserRow: runsHubChat,
         }),
       ),
-    [rawMessages, guideUserName, guideUserAvatar, ownSendName, ownSendAvatar],
+    [rawMessages, assistant.name, headerUserName, viewerAvatar, runsHubChat],
   );
 
   // "What to ask?" is the `/what-can-you-do` slash command: the server answers it as a turn. The entry is the
   // catalog's: shown only when the chat's commands list it, under its label.
   const whatToAskCommand = useWhatToAskCommand(commandsUrl);
+  // The catalog that names it is still read: the rail keeps the entry's place (one cache entry with the command's).
+  const whatToAskLoading = useSlashCommandRegistry(commandsUrl ?? '', { enabled: Boolean(commandsUrl) }).loading;
   const messages = hostMessages;
 
   const handleSend = useCallback(
-    (text: string, { takesTray = true }: { takesTray?: boolean } = {}): Promise<boolean> | false => {
+    (
+      text: string,
+      { takesTray = true, playbook }: { takesTray?: boolean; playbook?: PlaybookRequest } = {},
+    ): Promise<boolean> | false => {
       // Locked: the disabled editor cannot submit, but a queued Enter or a
       // stale ref call still lands here — refused at the seam, not by luck.
       // `false` keeps the draft (`ChatInputProps.onSend`): nothing went out.
@@ -1711,6 +1471,7 @@ function EmbeddableChatInner({
       const sent = sendMessage(text, {
         ...(readyAttachments.length > 0 ? { attachments: readyAttachments } : {}),
         ...(contextItems.length > 0 ? { contextItems } : {}),
+        ...(playbook ? { playbook } : {}),
         ...(sentFiles && sentFiles.length > 0
           ? {
               openframeAttachments: sentFiles,
@@ -1803,49 +1564,32 @@ function EmbeddableChatInner({
       ...chatActions,
       selectAsk: chatLoading || previewMode ? undefined : handleAskSelect,
       pickSuggestion: chatPanelHandle.sendPrompt,
+      // A playbook's form and its waiting step: like an ask card, not while a turn is in flight.
+      continuePlaybook: chatLoading || previewMode ? undefined : chatPanelHandle.sendPrompt,
     }),
     [chatActions, chatLoading, previewMode, handleAskSelect, chatPanelHandle],
   );
 
-  // Admin "try-asking chips" → GUIDE-mode quick-action chips only (Mingo mode
-  // deliberately doesn't surface them). Clicking one SENDS the query immediately
-  // via the GuideWelcome `onQuickAction` → `handleSend` at the render site (no
-  // pre-fill) — restoring the original behavior + the admin "sends" copy.
-  const guideSuggestedActions = useMemo(() => {
-    // Prefer the structured quick actions (label + prompt + icon) so embed
-    // chips render icons identically to the host SSR path. Only fall back to
-    // the legacy string-only `suggestedQueries` when no structured chips came
-    // back (older backend, or an admin who configured none).
-    if (effectiveQuickActions.length > 0) {
-      return effectiveQuickActions.map(qa => ({
-        id: qa.id,
-        label: qa.label,
-        prompt: qa.prompt,
-        iconName: qa.iconName,
-        iconUrl: qa.iconUrl,
-        iconProps: qa.iconProps,
-        // Chip icon accent: the ADMIN-CONFIGURED identity color on the
-        // agent/persona (`icon_props.color`) wins; the built-in slug map
-        // (fae→pink, mingo→cyan) is only the fallback for unconfigured
-        // built-in agents.
-        accent: quickActionAccent ?? accentFromIdentityIcon(effectiveAssistantIcon) ?? getAgentAccent(activeAgentSlug),
-      }));
-    }
-    return (effectiveSuggestedQueries ?? []).map((q, i) => ({
-      id: `suggested-${i}`,
-      label: q,
-      prompt: q,
-    }));
-  }, [effectiveQuickActions, effectiveSuggestedQueries, effectiveAssistantIcon, activeAgentSlug, quickActionAccent]);
-  // The Guide's chips, wherever the chat draws them (its empty state, a lone composer's row). When an AGENT is
-  // active and its fetched chips arrived, the agent's chips win: the host array is the platform default, not the
-  // agent's. (`agentConfigUrl` is the same derived value that drives the config fetch, so this can never disagree
-  // with what was fetched; while the fetch is in flight the fetched list is [] and the host's chips show.) Outside
-  // agent mode the host's `guideWelcome.quickActions` wins.
-  const guideQuickActions: ReadonlyArray<GuideQuickAction> =
-    agentConfigUrl && guideSuggestedActions.length > 0
-      ? guideSuggestedActions
-      : (guideWelcome?.quickActions ?? guideSuggestedActions);
+  // The quick actions, one set wherever the chat draws them (the new chat, the row over a lone composer): the page's own
+  // buttons, then the host's set when it has one, else the assistant's for this page.
+  const actionAccent =
+    quickActionAccent ?? accentFromIdentityIcon(assistant.icon) ?? getAgentAccent(activeAgentSlug ?? 'mingo');
+  const hostQuickActions = mingoWelcome?.quickActions;
+  const hostStillChoosing = !hostQuickActions && !!mingoWelcome?.quickActionsLoading;
+  const quickActionsLoading = hostStillChoosing || (!hostQuickActions && assistantLoading);
+  const quickActions = useMemo<ReadonlyArray<MingoQuickAction>>(() => {
+    if (quickActionsLoading) return [];
+    const offered = hostQuickActions ?? assistant.quickActions.map(action => welcomeActionOf(action, actionAccent));
+    return pageQuickActions ? [...pageQuickActions, ...offered] : offered;
+  }, [quickActionsLoading, hostQuickActions, assistant.quickActions, actionAccent, pageQuickActions]);
+  // What the chat can do, as cards: the assistant's commands. A host that brings its own quick actions brings no cards.
+  const cards = useMemo<ReadonlyArray<MingoQuickAction>>(
+    () =>
+      quickActionsLoading || hostQuickActions
+        ? []
+        : assistant.cards.map(action => welcomeActionOf(action, actionAccent)),
+    [quickActionsLoading, hostQuickActions, assistant.cards, actionAccent],
+  );
 
   // Dialog-history concerns (archive page, read-only archived conversation,
   // rename/archive/unarchive modals) live in one hook so this component stays
@@ -1920,8 +1664,8 @@ function EmbeddableChatInner({
   // header MingoAiButton. Same strict source filter as `ask-ai:open-with-ref`
   // above: events without a matching source are ignored.
   // With a `prompt` in the detail (a page's "Ask Mingo" question) the panel
-  // also asks it, once, in Guide mode, in a new conversation. In any other mode
-  // the chat only opens.
+  // also asks it, once, in a new conversation. A host that runs its own engine answers
+  // the open itself: here the chat only opens.
   // A question from the page starts its OWN conversation: it is never appended
   // to whatever thread was open. An open thread is reset to a new chat first
   // (`resetToNewChat`: the messages AND the active dialog id; clearing the
@@ -1931,7 +1675,7 @@ function EmbeddableChatInner({
   const isDraft = activeDialogId == null && messages.length === 0;
   const sendAskPrompt = useCallback(
     (prompt: string) => {
-      if (activeMode !== 'guide') return;
+      if (!runsHubChat) return;
       if (isDraft) {
         void sendMessage(prompt).catch((err: unknown) => {
           console.error('[EmbeddableChat] ask-ai:open prompt failed:', err);
@@ -1941,7 +1685,7 @@ function EmbeddableChatInner({
       pendingAskRef.current = prompt;
       resetToNewChat();
     },
-    [activeMode, isDraft, sendMessage, resetToNewChat],
+    [runsHubChat, isDraft, sendMessage, resetToNewChat],
   );
   useEffect(() => {
     const prompt = pendingAskRef.current;
@@ -1967,13 +1711,13 @@ function EmbeddableChatInner({
   useEffect(() => chatListensForAskAiOpens(), []);
 
   const hasMessages = messages.length > 0;
-  // First dialog page in flight and nothing cached yet — we don't yet know if
-  // the user is new or returning, so the Mingo empty state shows a skeleton
-  // rather than flashing the new-user greeting+grid before the list lands.
+  // First dialog page in flight and nothing cached yet: the chat list draws its
+  // loading rows, and an empty list is not skipped to the composer
+  // (`emptyListSkipped`) before the first page has settled.
   const dialogsInitialLoading = isDialogsLoading && dialogs.length === 0;
   // Dialog list failed to load (e.g. backend down) and we have nothing cached.
-  // Distinct from "no chats" so the Mingo empty state can offer a retry instead
-  // of the new-user greeting (which misleadingly advertises Guide).
+  // Distinct from "no chats" so the chat list offers a retry instead of reading
+  // as empty.
   const dialogsLoadError = dialogsError && dialogs.length === 0;
   // A conversation is "open" the instant a chat is selected (`isOpeningDialog` /
   // `isViewingArchived` are set synchronously on click) — not only once its
@@ -2003,38 +1747,11 @@ function EmbeddableChatInner({
   // than a blank flash before the bubbles stream in.
   const messagesInitialLoading = isMessagesLoading && !hasMessages;
   // Keys the content region so each distinct view (open conversation, Mingo
-  // welcome, Guide onboarding) remounts on switch → fades in for 200ms, the
+  // new chat) remounts on switch → fades in for 200ms, the
   // same feel as the surface flip. Switching dialogs stays "conversation" so
   // streaming messages don't re-trigger the fade.
-  const contentViewKey = hasConversation ? 'conversation' : activeMode;
-  // Guide-mode empty state (no open conversation) — drives the "Mingo Guide"
-  // header, the guide banner, and the GuideWelcome content branch.
-  const isGuideEmpty = !hasConversation && activeMode === 'guide';
-  // The guide-empty back-chevron returns to Mingo — only offer it when Mingo
-  // mode actually exists to return to (guide is normally entered from Mingo).
-  const guideCanReturnToMingo = isGuideEmpty && hasMingoMode;
+  const contentViewKey = hasConversation ? 'conversation' : 'new-chat';
   const sourceLabel = source === 'flamingo' ? 'Knowledge Base' : 'Data Room';
-
-  // Empty-state chip grid — derived directly from the fetched slash commands.
-  const enabledSet = useMemo(
-    () => (effectiveEnabledRagTableIds ? new Set<string>(effectiveEnabledRagTableIds) : null),
-    [effectiveEnabledRagTableIds],
-  );
-  const chipCommands = useMemo(() => {
-    const out: SlashCommandSummary[] = [];
-    for (const cmd of commandsById.values()) {
-      if (cmd.displayOrder === undefined) continue;
-      if (enabledSet && cmd.primarySourceId && !enabledSet.has(cmd.primarySourceId)) continue;
-      out.push(cmd);
-    }
-    out.sort((a, b) => {
-      const ao = a.displayOrder ?? Number.POSITIVE_INFINITY;
-      const bo = b.displayOrder ?? Number.POSITIVE_INFINITY;
-      if (ao !== bo) return ao - bo;
-      return a.id.localeCompare(b.id);
-    });
-    return out;
-  }, [commandsById, enabledSet]);
 
   // The message a running turn writes, the one its transport names, as the thread reads it.
   const writingIndex = writingMessageIndex(messages, writingMessageId);
@@ -2051,7 +1768,7 @@ function EmbeddableChatInner({
    * from, and a conversation holds several answers — pinning one strip to the
    * bottom of the thread attributes the newest answer's sources to whichever
    * answer the reader is looking at. Both transports produce them now, so this
-   * is no longer a Guide-mode-only affordance either.
+   * is every chat's.
    */
   const renderMessageSources = useCallback(
     (message: ChatMessage, index: number) => {
@@ -2090,12 +1807,12 @@ function EmbeddableChatInner({
   const [threadBoundary, setThreadBoundary] = useState<HTMLDivElement | null>(null);
 
   // ── Split (wide) Mingo layout ─────────────────────────────────────────────
-  // The panel measures its own width and, in Mingo mode, promotes the inline
-  // dialog history to a fixed 320px "Current Chats" rail once there's room for
-  // both it and a 400px chat block. Narrower than that (or collapsed, or Guide
-  // mode / archive page) it stays the stacked single-column layout with the
-  // history inline in the empty state. Fully self-contained — the host opts
-  // into nothing; the switch is width-driven inside this component.
+  // The panel measures its own width and promotes the chat list to a fixed
+  // `MINGO_V2_RAIL_WIDTH` "Current Chats" rail once there's room for both it
+  // and the chat block (`MINGO_V2_SPLIT_WIDTH`). Narrower than that (or
+  // collapsed, or on the archive page) it stays the single-column layout.
+  // Fully self-contained — the host opts into nothing; the switch is
+  // width-driven inside this component.
   //
   // Measured off the panel NODE (state), not a ref read once on mount. In the
   // `drawer` shell the panel body does not exist until the drawer opens, so a
@@ -2108,17 +1825,16 @@ function EmbeddableChatInner({
   // Only the split threshold is state, not the width: the observer fires on
   // every pixel of a drawer drag, and a width in state re-rendered this whole
   // component each frame for a value that changes at one width.
-  const splitMinWidth = (isV2 ? MINGO_V2_RAIL_WIDTH : HISTORY_RAIL_WIDTH) + CHAT_BLOCK_MIN_WIDTH;
   const [canSplit, setCanSplit] = useState(false);
   useEffect(() => {
     if (!panelBoundary || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(entries => {
       const w = entries[0]?.contentRect?.width;
-      if (typeof w === 'number') setCanSplit(w >= splitMinWidth);
+      if (typeof w === 'number') setCanSplit(w >= MINGO_V2_SPLIT_WIDTH);
     });
     ro.observe(panelBoundary);
     return () => ro.disconnect();
-  }, [panelBoundary, splitMinWidth]);
+  }, [panelBoundary]);
 
   // ONE node for two consumers: the width measurement above and the
   // collision-boundary context. State, not a ref, so both re-run when the node
@@ -2130,13 +1846,10 @@ function EmbeddableChatInner({
   // width 0 before flipping. Seeding in the effect instead is what the
   // pre-refactor code did, but `react-hooks/set-state-in-effect` rejects it in
   // a reactive (non-mount-only) effect.
-  const setPanelNode = useCallback(
-    (node: HTMLDivElement | null) => {
-      setPanelBoundary(node);
-      if (node) setCanSplit(node.clientWidth >= splitMinWidth);
-    },
-    [splitMinWidth],
-  );
+  const setPanelNode = useCallback((node: HTMLDivElement | null) => {
+    setPanelBoundary(node);
+    if (node) setCanSplit(node.clientWidth >= MINGO_V2_SPLIT_WIDTH);
+  }, []);
 
   // Rail collapse toggle (Figma ⟶| control), persisted so it survives the
   // drawer remounting on close.
@@ -2170,10 +1883,6 @@ function EmbeddableChatInner({
     });
   }, []);
 
-  // Header magnifier toggle — reveals the rail's built-in list search bar on
-  // demand (matches the Figma header). Only meaningful when search is wired.
-  const [railSearchOpen, setRailSearchOpen] = useState(false);
-
   // Layout decision. `wideMingo` gates the desktop two-cell header (which hosts
   // the expand control even while collapsed); `splitActive` additionally
   // requires the rail to be expanded before its column renders. The archive
@@ -2191,14 +1900,6 @@ function EmbeddableChatInner({
   // its width/opacity collapse so it eases away instead of hard-cutting; both
   // synchronized parts wrap in `<RailSlot active={railPresence.active}>`.
   const railPresence = useRailPresence(splitActive);
-  // The wide header is used for BOTH wide layouts — split (rail beside the chat)
-  // and collapsed (`wideCollapsed`: chat / new-chat welcome in the fill column,
-  // rail hidden). Its built-in corner toggle expands/collapses the rail — the
-  // only chat-list navigation in wide mode, so there's no back chevron here.
-  // `|| railPresence.mounted` keeps it through the rail's exit animation when a
-  // resize drops below the split threshold (wideMingo → narrow).
-  const showWideHeader = wideMingo || railPresence.mounted;
-
   // ── Narrow (stacked) list ⇄ compose navigation ────────────────────────────
   // The redesigned narrow layout (Figma 341:36190 / 113:69276) splits the old
   // combined empty state into two views: a "Current Chats" LIST (no composer)
@@ -2212,7 +1913,6 @@ function EmbeddableChatInner({
   // the SAME render the conversation opened in. Guarded, so the extra render
   // pass takes the early exit.
   if (hasConversation && composeOpen) setComposeOpen(false);
-  const isMingoMode = historyListMode;
   // The stacked "Current Chats" list — the NARROW single-column Mingo view. It
   // is a narrow-only layout: in any wide layout the chat list lives in the rail,
   // and collapsing the rail (`wideCollapsed`) shows the chat / new-chat welcome
@@ -2233,29 +1933,16 @@ function EmbeddableChatInner({
   // Never with `rail="none"`: the list is the host's, so no conversation open
   // means the new chat, not a list screen.
   const stackedListView =
-    isMingoMode && !hasConversation && !archiveOpen && !wideMingo && !composeOpen && !emptyListSkipped && !hostOwnsList;
+    historyListMode &&
+    !hasConversation &&
+    !archiveOpen &&
+    !wideMingo &&
+    !composeOpen &&
+    !emptyListSkipped &&
+    !hostOwnsList;
 
-  // Shared header derivations — consumed by the stacked `ChatPanelHeader`, its
-  // mobile fallback, and the desktop split header's right cell, so the title /
-  // back / ⋯ semantics can't drift between layouts.
-  const headerShowBack = hasConversation || guideCanReturnToMingo;
-  /**
-   * What a conversation with nothing in it is called — ONE definition, read by
-   * the shared header derivation below, the narrow compose header and the wide
-   * split header, so a draft can't be titled three different ways.
-   *
-   * Guide's empty state IS the assistant's own welcome screen, so it wears the
-   * assistant name; anywhere else a draft is a "New Chat".
-   */
-  const freshConversationTitle = isGuideEmpty ? (headerAssistantName ?? 'Mingo Guide') : 'New Chat';
-  const draftHeaderTitle = freshConversationTitle;
-  const headerTitle = hasConversation
-    ? activeDialog?.title || draftHeaderTitle
-    : isGuideEmpty
-      ? freshConversationTitle
-      : 'Current Chats';
-  const headerBackAriaLabel = hasConversation ? (isViewingArchived ? 'Back to archive' : 'Back') : 'Back to Mingo';
-  const headerOnBack = hasConversation ? handleBack : () => handleActiveModeChange('mingo');
+  // A conversation with nothing in it yet is a new chat.
+  const headerTitle = archiveOpen ? 'Chat Archive' : (hasConversation && activeDialog?.title) || FRESH_CHAT_TITLE;
   const headerOnRestore =
     isViewingArchived && unarchiveDialog && activeDialog ? () => setRestoreTarget(activeDialog) : undefined;
   const headerOnRename =
@@ -2326,9 +2013,9 @@ function EmbeddableChatInner({
   // A suggestion chip: its prompt goes out on its own, like a quick action (whatever is staged in the composer stays
   // staged), into the chat the chip sits in - not while that chat is blocked.
   useEffect(() => {
-    sendPromptRef.current = text => {
+    sendPromptRef.current = (text, playbook) => {
       if (isChatBlocked) return;
-      void sendMessage(text).catch((err: unknown) => {
+      void sendMessage(text, playbook ? { playbook } : undefined).catch((err: unknown) => {
         console.error('[EmbeddableChat] sendPrompt failed:', err);
       });
     };
@@ -2417,16 +2104,7 @@ function EmbeddableChatInner({
     // The text starts on its own line — its first line is a heading, not a
     // continuation of the chip run.
     if (draft.text) input.setValue(`${input.getValue()}${draft.mentions.length > 0 ? '\n' : ''}${draft.text}`);
-  }, [
-    pendingDraft,
-    seededDraft,
-    composeOpen,
-    activeDialogId,
-    activeMode,
-    archiveOpen,
-    mentionMarkerByType,
-    resolveContextIcon,
-  ]);
+  }, [pendingDraft, seededDraft, composeOpen, activeDialogId, archiveOpen, mentionMarkerByType, resolveContextIcon]);
 
   // Host-driven "Start New Chat" (see EmbeddableChatHandle). Same reset as the
   // rail button, plus the narrow layout's list→compose navigation that the
@@ -2451,22 +2129,14 @@ function EmbeddableChatInner({
       },
       showWhatToAsk: () => whatToAskEntryRef.current(),
       openContextPicker: () => {
-        if (contextPicker) openContextPicker();
+        if (composerContextPicker) openContextPicker();
       },
       focusComposer,
     }),
-    [resetToNewChat, contextMaxItems, contextPicker, openContextPicker, focusComposer],
+    [resetToNewChat, contextMaxItems, composerContextPicker, openContextPicker, focusComposer],
   );
 
-  // Desktop split header ⋯ menu (active, non-archived conversation only).
-  const splitHeaderMenuItems = chatDialogMenuItems({
-    onCopyLink: headerOnCopyLink,
-    onRename: headerOnRename,
-    onCompact: headerOnCompact,
-    onArchive: headerOnArchive,
-  });
-
-  // Inline rename (`renameMode="inline"`) in the Mingo v2 / page header: the
+  // Inline rename (`renameMode="inline"`) in the header: the
   // title becomes a field. Held as the id of the chat being renamed, so opening
   // another chat drops the field without an effect.
   const [inlineRenameId, setInlineRenameId] = useState<string | null>(null);
@@ -2486,65 +2156,16 @@ function EmbeddableChatInner({
     });
   };
   const cancelInlineRename = () => setInlineRenameId(null);
-  // The v2 header's ⋯, and the page header's (`threadContainer`): the split
-  // header's, with the inline rename when asked.
+  // The header's ⋯, with the inline rename when asked.
   const mingoHeaderMenuItems = chatDialogMenuItems({
     onCopyLink: headerOnCopyLink,
     onRename: mingoHeaderOnRename,
     onCompact: headerOnCompact,
     onArchive: headerOnArchive,
+    hostItems: chatMenuItems,
   });
 
-  // Narrow (single-column) header. The Mingo empty state splits into a "Current
-  // Chats" list header (search + archive, no back) and a "New Chat" compose
-  // header (back to the list); conversations + guide keep the shared header
-  // derivations. Wide mode uses its own two-cell header instead.
-  // `!emptyListSkipped` for the same reason as `stackedListView`: with the list
-  // skipped the BODY renders the welcome, so a "Current Chats" header above it
-  // would be half of the empty screen the skip exists to remove. The
-  // else-branch header keeps the assistant name and the archive entry point.
-  const narrowMingoEmpty = isMingoMode && !hasConversation && !archiveOpen && !emptyListSkipped;
-  // With the list the host's (`rail="none"`) the empty state IS the new chat,
-  // and there is no list to go back to.
-  const narrowHeaderProps: ChatPanelHeaderProps = narrowMingoEmpty
-    ? composeOpen || hostOwnsList
-      ? {
-          showBack: !hostOwnsList,
-          title: draftHeaderTitle,
-          subtitle: headerUserName,
-          avatar: headerAvatar,
-          backAriaLabel: 'Back to chats',
-          onBack: hostOwnsList ? undefined : () => setComposeOpen(false),
-          onClose: closeControl,
-        }
-      : {
-          showBack: false,
-          title: 'Current Chats',
-          onClose: closeControl,
-          onOpenArchive: headerOnOpenArchive,
-          onToggleSearch: mingoCaps.onSearchChange ? () => setRailSearchOpen(o => !o) : undefined,
-          searchActive: railSearchOpen,
-          searchQuery: mingoCaps.searchQuery,
-          onSearchChange: mingoCaps.onSearchChange,
-        }
-    : {
-        showBack: headerShowBack,
-        title: headerTitle,
-        subtitle: headerPersonName,
-        avatar: headerAvatar,
-        backAriaLabel: headerBackAriaLabel,
-        isArchivedView: isViewingArchived,
-        onBack: headerOnBack,
-        onClose: closeControl,
-        onRestore: headerOnRestore,
-        onRename: headerOnRename,
-        onArchive: headerOnArchive,
-        onCompact: headerOnCompact,
-        onCopyLink: headerOnCopyLink,
-        onOpenArchive: headerOnOpenArchive,
-      };
-
-  // v2 list + header (see `appearance`). The list stays on screen while the
+  // The list and the header. The list stays on screen while the
   // archive opens beside it, so picking a chat from it leaves the archive.
   const leaveArchiveThen =
     (action: () => void): (() => void) =>
@@ -2554,11 +2175,7 @@ function EmbeddableChatInner({
     };
   // The list's "What to ask?" entry: the host's page when it has one, else the command here. The handle's
   // `showWhatToAsk` always runs the command (a host page calls it).
-  const openWhatToAsk = whatToAskCommand
-    ? () => {
-        leaveArchiveThen(onWhatToAsk ?? runWhatToAsk)();
-      }
-    : undefined;
+  const openWhatToAsk = () => leaveArchiveThen(onWhatToAsk ?? runWhatToAsk)();
   useEffect(() => {
     whatToAskEntryRef.current = () => leaveArchiveThen(runWhatToAsk)();
   });
@@ -2569,13 +2186,17 @@ function EmbeddableChatInner({
     activeDialogId: archiveOpen ? undefined : (activeDialogId ?? undefined),
     // Beside a new chat (wide only: narrow, the list is its own screen).
     // A new chat holding only "What to ask?" exchanges is still that new chat.
-    draftTitle: wideMingo && !hasConversation && !archiveOpen ? freshConversationTitle : undefined,
+    draftTitle: wideMingo && !hasConversation && !archiveOpen ? FRESH_CHAT_TITLE : undefined,
     onSelectDialog: (id: string) => leaveArchiveThen(() => handleSelectDialog(id))(),
     onNewChat: leaveArchiveThen(handleNewChat),
     onOpenArchive: headerOnOpenArchive && (archiveOpen ? closeArchive : headerOnOpenArchive),
     archiveActive: archiveOpen,
-    onWhatToAsk: openWhatToAsk,
-    whatToAskLabel: whatToAskCommand ? whatToAskLabelOf(whatToAskCommand) : undefined,
+    // The entry keeps its place, as a loading row, while the catalog that names it is read.
+    whatToAsk: whatToAskCommand
+      ? { label: whatToAskLabelOf(whatToAskCommand), onOpen: openWhatToAsk }
+      : whatToAskLoading
+        ? { label: null, onOpen: openWhatToAsk }
+        : undefined,
     statusOf: dialogStatusOf,
     onRequestRename: mingoCaps.canRename ? setRenameTarget : undefined,
     onRequestArchive: mingoCaps.canArchive ? setArchiveTarget : undefined,
@@ -2597,53 +2218,52 @@ function EmbeddableChatInner({
   };
   // Over the chat column only; none on the narrow list (it is its own screen)
   // or over the archive (it brings its own back bar).
-  const v2Header =
-    isV2 && !stackedListView ? (
-      <div className="col-start-2 row-start-1 min-w-0">
-        <MingoChatHeader
-          // Over the archive the header is the archive's: the chat still open
-          // underneath is not on screen, so neither its name nor its actions are.
-          title={archiveOpen ? 'Chat Archive' : headerShowBack || isGuideEmpty ? headerTitle : draftHeaderTitle}
-          subtitle={archiveOpen ? undefined : headerPersonName}
-          avatar={archiveOpen ? undefined : headerAvatar}
-          // Wide: shows / hides the list beside the chat. Narrow: back to the
-          // list, the only one of the two that fits. None when the list is the
-          // host's (`rail="none"`).
-          onToggleList={
-            hostOwnsList
-              ? undefined
-              : wideMingo
-                ? toggleRailCollapsed
-                : headerShowBack
-                  ? headerOnBack
-                  : () => setComposeOpen(false)
-          }
-          listOpen={splitActive}
-          menuItems={headerShowBack && !isViewingArchived && !archiveOpen ? mingoHeaderMenuItems : []}
-          renaming={inlineRenaming && !archiveOpen}
-          onRenameSubmit={submitInlineRename}
-          onRenameCancel={cancelInlineRename}
-          extraMenuItems={isViewingArchived || archiveOpen ? undefined : chatMenuExtraItems}
-          onRestore={isViewingArchived && !archiveOpen ? headerOnRestore : undefined}
-          // Only while the list and the chat both fit: narrow, the toggle is
-          // already the way back to the list.
-          onCollapse={
-            wideMingo && onCollapse
-              ? () => {
-                  // The minimum is the list alone: a conversation left open
-                  // would take the narrow panel instead.
-                  if (collapseTo === 'list' && hasConversation) headerOnBack();
-                  onCollapse();
-                }
-              : undefined
-          }
-          onClose={closeControl}
-        />
-      </div>
-    ) : null;
+  const chatHeader = stackedListView ? null : (
+    <div className="col-start-2 row-start-1 min-w-0">
+      <MingoChatHeader
+        // Over the archive the header is the archive's: the chat still open
+        // underneath is not on screen, so neither its name nor its actions are.
+        title={headerTitle}
+        subtitle={archiveOpen ? undefined : headerPersonName}
+        avatar={archiveOpen ? undefined : headerAvatar}
+        // Wide: shows / hides the list beside the chat. Narrow: back to the
+        // list, the only one of the two that fits. None when the list is the
+        // host's (`rail="none"`).
+        onToggleList={
+          hostOwnsList
+            ? undefined
+            : wideMingo
+              ? toggleRailCollapsed
+              : hasConversation
+                ? handleBack
+                : () => setComposeOpen(false)
+        }
+        listOpen={splitActive}
+        menuItems={hasConversation && !isViewingArchived && !archiveOpen ? mingoHeaderMenuItems : []}
+        renaming={inlineRenaming && !archiveOpen}
+        onRenameSubmit={submitInlineRename}
+        onRenameCancel={cancelInlineRename}
+        extraMenuItems={isViewingArchived || archiveOpen ? undefined : chatMenuExtraItems}
+        onRestore={isViewingArchived && !archiveOpen ? headerOnRestore : undefined}
+        // Only while the list and the chat both fit: narrow, the toggle is
+        // already the way back to the list.
+        onCollapse={
+          wideMingo && onCollapse
+            ? () => {
+                // The minimum is the list alone: a conversation left open
+                // would take the narrow panel instead.
+                if (collapseTo === 'list' && hasConversation) handleBack();
+                onCollapse();
+              }
+            : undefined
+        }
+        onClose={closeControl}
+      />
+    </div>
+  );
 
   // ── The parts both layouts render (see `threadContainer`) ─────────────────
-  // v2: the archive opens in the chat column under the chat's header; the
+  // The archive opens in the chat column under the chat's header; the
   // list stays, and "Chat Archive" there toggles back.
   const archiveListNode = (
     <MingoArchiveList
@@ -2657,6 +2277,10 @@ function EmbeddableChatInner({
       }}
     />
   );
+
+  // A chip's send, as the chat makes it: its prompt (else its label), with the playbook it starts.
+  const sendChip = (action: MingoQuickAction) =>
+    void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: playbookStartedByChip(action) });
 
   // The thread — or a new chat's welcome — scrolling above the composer.
   const threadArea = (
@@ -2694,9 +2318,6 @@ function EmbeddableChatInner({
                 fill={previewMode}
                 // The split layout's column: the thread fades out into the composer under it.
                 fadeEnd={splitMode && threadFadeEnd}
-                // v2 thread: names without the colon, 24px
-                // faces, 16px between messages (shared with fae v2).
-                appearance={appearance}
                 isTyping={chatLoading}
                 writingMessageId={writingMessageId}
                 // Real drawer: the library's smart follow. Passive in-page
@@ -2757,132 +2378,51 @@ function EmbeddableChatInner({
               />
             </RecordActionsProvider>
           </div>
-        ) : activeMode === 'mingo' ? (
-          /* Figma node 7532:222444 — default (Mingo-mode) empty state:
-             centred greeting + capability grid + Guide-chat promo +
-             quick-action chips. Guide mode keeps the slash-command
-             onboarding list below. */
+        ) : (
           <MingoWelcome
-            onStartGuideChat={effectiveModes.guide ? () => handleActiveModeChange('guide') : undefined}
-            historyPageSize={historyPageSize}
             {...mingoWelcome}
-            // History now lives in its own list view (the wide rail or
-            // the narrow "Current Chats" list), so the welcome is always
-            // the new-user compose surface: greeting + grid + promo +
-            // primary Guide chip.
-            hasExistingChats={false}
-            // A quick action sends its prompt at once, then runs the host's own click. Wired after the
-            // `{...mingoWelcome}` spread so the chat, not the host, sends it.
-            quickActions={mingoWelcome?.quickActions?.map(action => ({
+            title={welcomeTitle}
+            mark={<AssistantMark agentSlug={activeAgentSlug} icon={assistant.icon} px={48} />}
+            subtitle={mingoWelcome?.subtitle ?? assistant.greeting ?? undefined}
+            loading={assistantLoading}
+            quickActions={quickActions.map(action => ({
               ...action,
               onClick: () => {
-                void handleSend(action.prompt ?? action.label, { takesTray: false });
+                sendChip(action);
                 action.onClick?.();
                 focusComposer();
               },
             }))}
+            quickActionsLoading={quickActionsLoading}
+            cardsLoading={quickActionsLoading}
+            cards={cards.map(action => ({
+              ...action,
+              onClick: () => {
+                sendChip(action);
+                focusComposer();
+              },
+            }))}
+            quickActionAccent={actionAccent}
           />
-        ) : (
-          /* Figma node 7532:328214 — Guide-mode empty state: greeting
-             + slash-command onboarding list share one scroll region,
-             with a pinned quick-action chip row above the composer. */
-          <GuideWelcome
-            // Admin/host greeting customises the guide subtitle; an
-            // explicit `guideWelcome.subtitle` still wins (spread below).
-            subtitle={effectiveGreeting ?? undefined}
-            // While the admin greeting is still being fetched, render a
-            // subtitle skeleton instead of flashing empty → text.
-            subtitleLoading={emptyStateLoading}
-            // The page's topic is read with the empty state: the chip wall
-            // draws its loading form until that topic's chips land.
-            quickActionsLoading={!!emptyStateUrl && emptyStateLoading}
-            {...guideWelcome}
-            // Agent identity (name → title, icon → empty-state glyph)
-            // wins over the host `guideWelcome` spread + built-in
-            // defaults; falls back to the host value when no agent is
-            // active. Placed after the spread so resolution is
-            // deterministic.
-            title={effectiveAssistantName ?? guideWelcome?.title}
-            icon={effectiveAssistantIcon ?? guideWelcome?.icon}
-            // Admin "try-asking chips" → Guide quick-action chips (`guideQuickActions`).
-            quickActions={guideQuickActions}
-            // A quick action sends its prompt at once.
-            onQuickAction={action => {
-              void handleSend(action.prompt ?? action.label, { takesTray: false });
-              focusComposer();
-            }}
-          >
-            {/* Figma node 7363:205938 — single-column slash-command
-                list. No own scroll (GuideWelcome's region scrolls); the
-                rounded-md frame holds the cards on the dark surface. */}
-            {(chipCommands.length > 0 || !commandsLoaded) && (
-              <div className="shrink-0 overflow-hidden rounded-md border border-ods-border">
-                {!commandsLoaded && chipCommands.length === 0 && (
-                  <LoadingItems count={MINGO_ONBOARDING_SKELETON_ROWS}>
-                    {i => <MingoOnboardingCard loading data-loading-item skeletonIndex={i} title="" />}
-                  </LoadingItems>
-                )}
-                {chipCommands.map(cmd => {
-                  const Icon = resolveIcon(cmd.iconName);
-                  const cmdId = cmd.id;
-                  const label = cmd.label ?? `/${cmdId}`;
-                  const cardActions = cmd.actions.map(action => ({
-                    id: action.id,
-                    label: action.label,
-                    onClick: () => dispatchSlashCommandAction(action.id, cmdId, chatInputRef),
-                  }));
-                  return (
-                    <MingoOnboardingCard
-                      key={cmdId}
-                      icon={<Icon size={16} />}
-                      title={label}
-                      slashCommand={`/${cmdId}`}
-                      description={cmd.description}
-                      actions={cardActions}
-                      data-loading-item
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </GuideWelcome>
         )}
       </div>
     </div>
   );
 
-  // The quick actions over a composer that stands alone (split layout, the host's `composerQuickActions`): the
-  // empty state's own chips, Mingo's from the host or the Guide's read with the
-  // page's topic, drawn by the one row (`MingoQuickActionWall`, which keeps the topic stamp on a page with none).
-  const sendQuickAction = (prompt: string) => {
-    if (onQuickActionSend) onQuickActionSend(prompt);
-    else void handleSend(prompt, { takesTray: false });
+  // The quick actions over a composer that stands alone (split layout, the host's `composerQuickActions`): the new
+  // chat's own, in the one row (`MingoQuickActionWall`, which keeps the topic stamp on a page with none).
+  const sendQuickAction = (action: MingoQuickAction) => {
+    if (onQuickActionSend) onQuickActionSend(action.prompt ?? action.label, playbookStartedByChip(action));
+    else sendChip(action);
     focusComposer();
   };
-  const composerQuickActions: MingoQuickAction[] =
-    activeMode === 'mingo'
-      ? (mingoWelcome?.quickActions ?? []).map(action => ({
-          ...action,
-          onClick: () => {
-            sendQuickAction(action.prompt ?? action.label);
-            action.onClick?.();
-          },
-        }))
-      : guideQuickActions.map(action => ({
-          id: action.id,
-          label: action.label,
-          prompt: action.prompt,
-          variant: 'outline' as const,
-          icon: renderQuickActionIcon({
-            name: action.iconName ?? undefined,
-            url: action.iconUrl ?? undefined,
-            props: action.iconProps ?? undefined,
-            accent: action.accent ?? quickActionAccent,
-          }),
-          onClick: () => sendQuickAction(action.prompt ?? action.label),
-        }));
-  const composerQuickActionsLoading =
-    activeMode === 'mingo' ? !!mingoWelcome?.quickActionsLoading : !!emptyStateUrl && emptyStateLoading;
+  const composerQuickActions: MingoQuickAction[] = quickActions.map(action => ({
+    ...action,
+    onClick: () => {
+      sendQuickAction(action);
+      action.onClick?.();
+    },
+  }));
   const composerQuickActionsNode =
     showComposerQuickActions && splitMode ? (
       <div
@@ -2894,8 +2434,8 @@ function EmbeddableChatInner({
       >
         <MingoQuickActionWall
           quickActions={composerQuickActions}
-          loading={composerQuickActionsLoading && composerQuickActions.length === 0}
-          accent={activeMode === 'mingo' ? mingoWelcome?.quickActionAccent : quickActionAccent}
+          loading={quickActionsLoading}
+          accent={actionAccent}
           // One line whatever the page holds (its actions, none, or still loading): the composer under it never moves.
           reserve
         />
@@ -2930,22 +2470,20 @@ function EmbeddableChatInner({
       onStop={stopMessage}
       sending={chatLoading || hasInflightUploads}
       placeholder={
-        hasInflightUploads
-          ? 'Waiting for uploads to finish…'
-          : (composerPlaceholder ?? (isV2 ? 'Enter your Request...' : 'Ask a question...'))
+        hasInflightUploads ? 'Waiting for uploads to finish…' : (composerPlaceholder ?? 'Enter your Request...')
       }
       autoFocus={previewMode ? false : autoFocusInput}
-      slashCommands={slashCommandsProp}
+      slashCommands={composerSlashCommands}
       previewText={composerPreviewText ?? undefined}
       safeAreaBottom={safeAreaBottom}
       edgeLight={composerEdgeLight}
       inset={composerInset}
       openframeAttachments={composerAttachments}
-      showAttachmentButton={attachmentsEnabled && activeMode === 'guide'}
+      showAttachmentButton={attachmentsEnabled && runsHubChat}
       attachmentsCount={stagedAttachments.length}
       onAddFiles={addAttachmentFiles}
       attachmentsDisabled={chatLoading}
-      contextPicker={contextPickerForMode}
+      contextPicker={composerContextPicker}
       selectedContextItems={contextItems}
       onToggleContextItem={toggleContextItem}
       onRemoveContextItem={removeContextItem}
@@ -3005,359 +2543,67 @@ function EmbeddableChatInner({
   // this panel — so they inherit the drawer's stacking context and need only a
   // small, local z-index instead of escalating to beat the drawer at the
   // document root. See `PortalContainerContext`.
-  const classicBody = (
-    // The whole panel reads the appearance (the composer's footer too), not
-    // only the thread `ChatMessageList` provides it to.
-    <ChatAppearanceContext.Provider value={appearance}>
-      <PortalContainerContext.Provider value={portalHost}>
-        <CollisionBoundaryContext.Provider value={panelBoundary}>
-          {/* Panel surface depends on state (Figma):
-                  • Narrow "Current Chats" LIST + FULL-PANEL archive page → grey
-                    `ods-card` (#212121) — matching the grey rail those lists live
-                    in when the panel is wide,
-                  • Mingo welcome / compose (node 113:69208), Guide empty
-                    (node 7532:328223), and the active conversation → dark
-                    `ods-bg` (#161616).
-                The header keeps its own grey `bg-ods-card`; the content and
-                footer have no bg and inherit this root, so they flip together.
-                The archive only tints the root when it's FULL-PANEL (`!splitActive`)
-                — in the split layout it lives in the rail (which owns its own
-                grey), so the chat block on the right must keep the conversation's
-                dark surface instead of following the archive. */}
-          <div
-            ref={setPanelNode}
-            // v2: one surface for the list and the chat, Mingo's cyan-tinted bg.
-            data-surface={isV2 ? 'mingo' : undefined}
-            className={`flex h-full flex-col overflow-hidden transition-colors duration-200 ${
-              !isV2 && ((archiveOpen && !splitActive) || stackedListView) ? 'bg-ods-card' : 'bg-ods-bg'
-            } ${previewMode ? 'pointer-events-none select-none' : ''}`}
-          >
-            {/* Archive-page ↔ chat-panel swap fades in (200ms) to match the
-                  surface flip. The full-panel archive is used only when NOT in
-                  the wide split layout — there the archive opens inside the left
-                  rail instead (see the rail column below). */}
-            {archiveOpen && !splitActive ? (
-              <div key="archive-view" className="flex min-h-0 flex-1 flex-col duration-200 animate-in fade-in-0">
-                <ChatArchivePage
-                  dialogs={archivedDialogs}
-                  onSelectDialog={handleArchivedSelect}
-                  onBack={closeArchive}
-                  onClose={closeControl}
-                  isLoading={archivedLoading}
-                  isFetching={archivedPending}
-                  hasMore={archivedCursor != null}
-                  onLoadMore={() => {
-                    void loadArchivedPage(archivedCursor ?? undefined);
-                  }}
-                />
-              </div>
+  const panelBody = (
+    <PortalContainerContext.Provider value={portalHost}>
+      <CollisionBoundaryContext.Provider value={panelBoundary}>
+        <div
+          ref={setPanelNode}
+          // One surface for the list and the chat, Mingo's cyan-tinted bg.
+          data-surface="mingo"
+          className={cn(
+            // The list runs the full height beside a column of header and chat; each child takes its cell.
+            'grid h-full grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-ods-bg',
+            previewMode && 'pointer-events-none select-none',
+          )}
+        >
+          {railPresence.mounted && (
+            <RailSlot active={railPresence.active} className="col-start-1 row-span-2 row-start-1">
+              <MingoChatRail {...mingoRailProps} className="w-full border-r-0" />
+            </RailSlot>
+          )}
+          {chatHeader}
+          <div className="ods-glow-accent-corner col-start-2 row-start-2 flex min-h-0 min-w-0 flex-col overflow-hidden">
+            {archiveOpen ? (
+              // The archive opens in the chat column under the chat's header; the list stays, and "Chat Archive"
+              // there toggles back.
+              archiveListNode
+            ) : stackedListView ? (
+              <MingoChatRail
+                {...mingoRailProps}
+                onNewChat={() => setComposeOpen(true)}
+                panel={{
+                  onExpand:
+                    onExpand &&
+                    (() => {
+                      const last = lastDialogIdRef.current;
+                      const target = last && dialogs.some(d => d.id === last) ? last : dialogs[0]?.id;
+                      if (target) handleSelectDialog(target);
+                      else handleNewChat();
+                      onExpand();
+                    }),
+                  onClose: closeControl,
+                }}
+                className="w-full border-r-0 duration-200 animate-in fade-in-0"
+              />
             ) : (
-              <div
-                key="chat-view"
-                className={cn(
-                  'min-h-0 flex-1 duration-200 animate-in fade-in-0',
-                  // v2: the list runs the full height beside a column of header,
-                  // banner and chat; each child below takes its cell explicitly.
-                  isV2 ? 'grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)]' : 'flex flex-col',
-                )}
-              >
-                {isV2 && railPresence.mounted && (
-                  <RailSlot
-                    active={railPresence.active}
-                    narrow
-                    className="col-start-1 row-span-3 row-start-1"
-                    innerClassName="flex min-h-0 flex-col"
-                  >
-                    <MingoChatRail {...mingoRailProps} className="w-full border-r-0" />
-                  </RailSlot>
-                )}
-                {isV2 ? (
-                  v2Header
-                ) : showWideHeader ? (
-                  // Wide Mingo header (Figma 113:60931 / 113:63630). Split: a
-                  // two-cell bar — the "Current Chats" rail header (search /
-                  // archive / collapse) over the 320px rail + the chat-block header
-                  // (title / ⋯ / close) over the fill column. Collapsed
-                  // (`wideCollapsed`): the rail cell is gone, leaving the corner
-                  // expand toggle + the chat-block header (the fill column shows
-                  // the chat / new-chat welcome). No back chevron — chat-list
-                  // navigation is the rail toggle. Shown whenever the panel is wide
-                  // enough to split (width ≥ `SPLIT_MIN_WIDTH`), NOT gated on
-                  // the viewport `md` breakpoint — otherwise a 720–799px panel on a
-                  // sub-`md` viewport would split the body yet drop to the mobile
-                  // single-bar header (no rail search / collapse controls).
-                  <div className="flex h-14 w-full flex-shrink-0 overflow-hidden border-b border-ods-border bg-ods-card">
-                    {railPresence.mounted && (
-                      <RailSlot
-                        active={railPresence.active}
-                        innerClassName="flex divide-x divide-ods-border overflow-hidden"
-                      >
-                        {archiveOpen ? (
-                          // Archive open in the wide layout — the rail header
-                          // turns into a "Chat Archive" back bar (the list itself
-                          // renders in the rail below); the chat block is untouched.
-                          // Back is a full-height leading cell, matching the other
-                          // header cells (not a small inline chevron).
-                          <>
-                            <Button variant="cell" className="w-14" onClick={closeArchive} aria-label="Back to chats">
-                              <Chevron02LeftIcon size={24} />
-                            </Button>
-                            <div className="flex min-w-0 flex-1 items-center px-[var(--spacing-system-mf)]">
-                              <span className="min-w-0 flex-1 truncate text-ods-text-primary text-h3">
-                                Chat Archive
-                              </span>
-                            </div>
-                          </>
-                        ) : (
-                          // "Current Chats" rail header — title fills, then the
-                          // search + archive controls. When search is open the
-                          // inline field takes over the title area in place
-                          // (Figma 116:51217) and the magnifier toggle is hidden.
-                          <>
-                            {railSearchOpen && mingoCaps.onSearchChange ? (
-                              <ChatHeaderSearchField
-                                initialValue={mingoCaps.searchQuery}
-                                onSearchChange={mingoCaps.onSearchChange}
-                                onCollapse={() => setRailSearchOpen(false)}
-                              />
-                            ) : (
-                              <>
-                                <div className="flex min-w-0 flex-1 items-center px-[var(--spacing-system-mf)]">
-                                  <span className="min-w-0 flex-1 truncate text-ods-text-primary text-h3">
-                                    Current Chats
-                                  </span>
-                                </div>
-                                {mingoCaps.onSearchChange && (
-                                  <Button
-                                    variant="cell"
-                                    className="w-14"
-                                    onClick={() => setRailSearchOpen(o => !o)}
-                                    aria-label="Search chats"
-                                    aria-pressed={railSearchOpen}
-                                  >
-                                    <SearchIcon size={24} />
-                                  </Button>
-                                )}
-                              </>
-                            )}
-                            {headerOnOpenArchive && (
-                              <Button
-                                variant="cell"
-                                className="w-14"
-                                onClick={headerOnOpenArchive}
-                                aria-label="Chat archive"
-                              >
-                                <ClockHistoryIcon size={24} />
-                              </Button>
-                            )}
-                          </>
-                        )}
-                      </RailSlot>
-                    )}
-
-                    <div className="flex min-w-0 flex-1 divide-x divide-ods-border">
-                      {/* Rail collapse / expand toggle — lives on the chat side,
-                          at its left edge (Figma 259:90465). Right arrow collapses
-                          the list; left arrow brings it back. */}
-                      <Button
-                        variant="cell"
-                        type="button"
-                        onClick={toggleRailCollapsed}
-                        aria-label={splitActive ? 'Collapse chat list' : 'Show chat list'}
-                        aria-pressed={!splitActive}
-                        className="size-14"
-                      >
-                        {splitActive ? <Arrow02RightIcon size={24} /> : <Arrow02LeftIcon size={24} />}
-                      </Button>
-                      {/* No back cell in the wide layout — the left rail (and
-                          its collapse/expand toggle) already provides chat-list
-                          navigation, so a back chevron would be redundant. */}
-                      <div className="flex min-w-0 flex-1 items-center gap-[var(--spacing-system-m)] px-[var(--spacing-system-mf)] py-[var(--spacing-system-sf)]">
-                        <div className="flex min-w-0 flex-col">
-                          <p className="truncate leading-tight text-ods-text-primary text-h3">
-                            {headerShowBack || isGuideEmpty ? headerTitle : draftHeaderTitle}
-                          </p>
-                          {headerPersonName && (
-                            <p className="truncate leading-tight text-ods-text-secondary text-h6">{headerPersonName}</p>
-                          )}
-                        </div>
-                        {headerAvatar ? (
-                          // Owner avatar at the title cell's right edge (Figma 113:63273).
-                          <SquareAvatar
-                            variant="round"
-                            sizePx={32}
-                            className="ml-auto"
-                            src={headerAvatar.avatarUrl || undefined}
-                            alt={headerAvatar.name || undefined}
-                            fallback={headerAvatar.name || undefined}
-                            initialsClassName="text-[11px] text-ods-text-secondary"
-                            title={headerAvatar.name || undefined}
-                          />
-                        ) : null}
-                      </div>
-
-                      {isViewingArchived && headerOnRestore && (
-                        <Button variant="cell" className="w-14" onClick={headerOnRestore} aria-label="Unarchive chat">
-                          <Refresh01LeftIcon size={24} />
-                        </Button>
-                      )}
-                      {headerShowBack && !isViewingArchived && splitHeaderMenuItems.length > 0 && (
-                        <ActionsMenuDropdown
-                          triggerAriaLabel="Chat actions"
-                          onCloseAutoFocus={e => e.preventDefault()}
-                          groups={[{ items: splitHeaderMenuItems }]}
-                          customTrigger={
-                            <Button variant="cell" className="w-14" aria-label="Chat actions">
-                              <Ellipsis01Icon size={24} />
-                            </Button>
-                          }
-                        />
-                      )}
-                      {closeControl && (
-                        <Button variant="cell" className="w-14" onClick={closeControl} aria-label="Close">
-                          <XmarkIcon size={24} />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  // Narrow single-column header — list / compose / conversation /
-                  // guide, resolved into `narrowHeaderProps` above. (Wide layouts,
-                  // including rail-collapsed, use the wide header above.) Embedded
-                  // previews (hero demo tabs) force the compact bar via `compact`.
-                  <ChatPanelHeader {...narrowHeaderProps} compact={previewMode} />
-                )}
-
-                {/* Guide-mode indicator banner (Figma node 7532:328222) —
-                  full-bleed accent strip below the header. Shown only when
-                  Guide mode is active AND the default (Mingo) mode also exists:
-                  the banner contrasts the temporary Guide session against the
-                  default chat, so it's meaningless in a guide-only setup. */}
-                {activeMode === 'guide' && hasMingoMode && (
-                  <GuideModeBanner
-                    className={cn('duration-200 animate-in fade-in-0', isV2 && 'col-start-2 row-start-2')}
-                  />
-                )}
-
-                {/* Chat-panel row. In the wide Mingo layout (`splitActive`) the
-                  dialog history is hoisted into a fixed 320px "Current Chats"
-                  rail on the left; the stacked layout keeps it inline in the
-                  Mingo empty state (`<MingoChatHistory>` via `<MingoWelcome>`). */}
-                <div className={cn('flex min-h-0 flex-1 overflow-hidden', isV2 && 'col-start-2 row-start-3 min-w-0')}>
-                  {!isV2 && railPresence.mounted && (
-                    <RailSlot active={railPresence.active} innerClassName="flex flex-col min-h-0 bg-ods-card">
-                      {archiveOpen ? (
-                        // Archive list inside the rail (header lives in the split
-                        // header's left cell above). Right chat block stays put.
-                        <ChatArchivePage
-                          embedded
-                          dialogs={archivedDialogs}
-                          onSelectDialog={handleArchivedSelect}
-                          isLoading={archivedLoading}
-                          isFetching={archivedPending}
-                          hasMore={archivedCursor != null}
-                          onLoadMore={() => {
-                            void loadArchivedPage(archivedCursor ?? undefined);
-                          }}
-                        />
-                      ) : (
-                        <MingoHistoryRail
-                          dialogs={dialogs}
-                          activeDialogId={activeDialogId ?? undefined}
-                          onSelectDialog={handleSelectDialog}
-                          onNewChat={handleNewChat}
-                          onRequestRename={mingoCaps.canRename ? setRenameTarget : undefined}
-                          onRequestArchive={mingoCaps.canArchive ? setArchiveTarget : undefined}
-                          onRequestCopyLink={mingoCaps.onCopyLink}
-                          onRequestCompact={mingoCaps.compactDialog}
-                          scope={dialogScope}
-                          onScopeChange={setDialogScope}
-                          searchQuery={mingoCaps.searchQuery}
-                          hasMore={hasMoreDialogs}
-                          isLoadingMore={isDialogsLoading && dialogs.length > 0}
-                          onLoadMore={() => {
-                            void loadMoreDialogs();
-                          }}
-                          isLoadingHistory={dialogsInitialLoading}
-                          pageSize={historyPageSize}
-                          loadError={dialogsLoadError}
-                          onRetry={reloadDialogs}
-                        />
-                      )}
-                    </RailSlot>
-                  )}
-                  <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', isV2 && 'ods-glow-accent-corner')}>
-                    {isV2 && archiveOpen ? (
-                      // v2: the archive opens in the chat column under the chat's
-                      // header; the list stays, and "Chat Archive" there toggles back.
-                      archiveListNode
-                    ) : stackedListView && isV2 ? (
-                      <MingoChatRail
-                        {...mingoRailProps}
-                        onNewChat={() => setComposeOpen(true)}
-                        onExpand={
-                          onExpand &&
-                          (() => {
-                            const last = lastDialogIdRef.current;
-                            const target = last && dialogs.some(d => d.id === last) ? last : dialogs[0]?.id;
-                            if (archiveOpen) closeArchive();
-                            if (target) handleSelectDialog(target);
-                            else handleNewChat();
-                            onExpand();
-                          })
-                        }
-                        className="w-full border-r-0 duration-200 animate-in fade-in-0"
-                      />
-                    ) : stackedListView ? (
-                      // Narrow "Current Chats" list (Figma 341:36190) — the default
-                      // single-column view. No composer here; "Start New Chat" opens
-                      // the compose view.
-                      <MingoHistoryRail
-                        className="duration-200 animate-in fade-in-0"
-                        dialogs={dialogs}
-                        activeDialogId={activeDialogId ?? undefined}
-                        onSelectDialog={handleSelectDialog}
-                        onNewChat={() => setComposeOpen(true)}
-                        onRequestRename={mingoCaps.canRename ? setRenameTarget : undefined}
-                        onRequestArchive={mingoCaps.canArchive ? setArchiveTarget : undefined}
-                        onRequestCopyLink={mingoCaps.onCopyLink}
-                        onRequestCompact={mingoCaps.compactDialog}
-                        scope={dialogScope}
-                        onScopeChange={setDialogScope}
-                        searchQuery={mingoCaps.searchQuery}
-                        hasMore={hasMoreDialogs}
-                        isLoadingMore={isDialogsLoading && dialogs.length > 0}
-                        onLoadMore={() => {
-                          void loadMoreDialogs();
-                        }}
-                        isLoadingHistory={dialogsInitialLoading}
-                        pageSize={historyPageSize}
-                        loadError={dialogsLoadError}
-                        onRetry={reloadDialogs}
-                      />
-                    ) : (
-                      <>
-                        {threadArea}
-                        {aboveComposerNode}
-                        {attachmentStrip}
-                        {composerNode}
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <>
+                {threadArea}
+                {aboveComposerNode}
+                {attachmentStrip}
+                {composerNode}
+              </>
             )}
           </div>
-          {galleryModal}
+        </div>
+        {galleryModal}
 
-          {dialogModals}
+        {dialogModals}
 
-          {/* Portal target for in-panel Radix overlays — `display: contents`
+        {/* Portal target for in-panel Radix overlays: `display: contents`
                 so it adds no box; content is positioned `fixed` by Radix. */}
-          <div ref={setPortalHost} style={{ display: 'contents' }} />
-        </CollisionBoundaryContext.Provider>
-      </PortalContainerContext.Provider>
-    </ChatAppearanceContext.Provider>
+        <div ref={setPortalHost} style={{ display: 'contents' }} />
+      </CollisionBoundaryContext.Provider>
+    </PortalContainerContext.Provider>
   );
 
   // ── Split layout (`threadContainer`) ───────────────────────────────────────
@@ -3368,10 +2614,10 @@ function EmbeddableChatInner({
       variant="page"
       look={threadHeaderLook === 'column' ? 'column' : 'default'}
       avatar={threadHeaderLook === 'column' && !archiveOpen && hasConversation ? headerAvatar : undefined}
-      // Over the archive the header is the archive's (see the v2 header).
-      title={archiveOpen ? 'Chat Archive' : headerShowBack || isGuideEmpty ? headerTitle : draftHeaderTitle}
+      // Over the archive the header is the archive's (see the panel's header).
+      title={headerTitle}
       meta={archiveOpen || !hasConversation ? undefined : [headerPersonName, chatDayLabel(activeDialog?.timestamp)]}
-      menuItems={headerShowBack && !isViewingArchived && !archiveOpen ? mingoHeaderMenuItems : []}
+      menuItems={hasConversation && !isViewingArchived && !archiveOpen ? mingoHeaderMenuItems : []}
       extraMenuItems={isViewingArchived || archiveOpen ? undefined : chatMenuExtraItems}
       onRestore={isViewingArchived && !archiveOpen ? headerOnRestore : undefined}
       renaming={inlineRenaming && !archiveOpen}
@@ -3400,7 +2646,6 @@ function EmbeddableChatInner({
       <PortalContainerContext.Provider value={threadPortalHost}>
         <CollisionBoundaryContext.Provider value={threadBoundary}>
           {pageHeader}
-          {activeMode === 'guide' && hasMingoMode && <GuideModeBanner className="duration-200 animate-in fade-in-0" />}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">{archiveOpen ? archiveListNode : threadArea}</div>
           {galleryModal}
           {dialogModals}
@@ -3418,27 +2663,25 @@ function EmbeddableChatInner({
   // overlays collide with whatever boundary the host provides (the viewport by
   // default), never with this short box.
   const body = splitMode ? (
-    <ChatAppearanceContext.Provider value={appearance}>
-      <PortalContainerContext.Provider value={portalHost}>
-        <div
-          ref={setPanelNode}
-          data-surface={isV2 ? 'mingo' : undefined}
-          className={cn('flex min-w-0 flex-col', previewMode && 'pointer-events-none select-none')}
-        >
-          {threadContainer ? createPortal(threadRegion, threadContainer) : null}
-          {composerQuickActionsNode}
-          {aboveComposerNode}
-          {attachmentStrip}
-          {composerNode}
-        </div>
-        {/* With no thread on screen nothing can open them; mounted anyway so
+    <PortalContainerContext.Provider value={portalHost}>
+      <div
+        ref={setPanelNode}
+        data-surface="mingo"
+        className={cn('flex min-w-0 flex-col', previewMode && 'pointer-events-none select-none')}
+      >
+        {threadContainer ? createPortal(threadRegion, threadContainer) : null}
+        {composerQuickActionsNode}
+        {aboveComposerNode}
+        {attachmentStrip}
+        {composerNode}
+      </div>
+      {/* With no thread on screen nothing can open them; mounted anyway so
             a target set just before the thread left still resolves. */}
-        {threadContainer ? null : dialogModals}
-        <div ref={setPortalHost} style={{ display: 'contents' }} />
-      </PortalContainerContext.Provider>
-    </ChatAppearanceContext.Provider>
+      {threadContainer ? null : dialogModals}
+      <div ref={setPortalHost} style={{ display: 'contents' }} />
+    </PortalContainerContext.Provider>
   ) : (
-    classicBody
+    panelBody
   );
 
   // Conditional shell: inline (shell-less host, e.g. AppLayoutDrawer, which
@@ -3505,7 +2748,7 @@ function EmbeddableChatInner({
           </div>
         </div>
       )}
-      {panel}
+      <RecordPickerHostContext.Provider value={contextPicker ?? null}>{panel}</RecordPickerHostContext.Provider>
     </>
   );
 }

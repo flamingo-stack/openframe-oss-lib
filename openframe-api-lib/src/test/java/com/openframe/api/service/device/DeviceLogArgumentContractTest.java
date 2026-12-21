@@ -1,6 +1,7 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.service.device.DeviceLogArgumentContract.PreparedQuery;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.validation.tool.ToolConstraintViolation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -92,7 +93,7 @@ class DeviceLogArgumentContractTest {
         Throwable execution = catchThrowable(() -> contract.prepare(arguments, NOW));
 
         // verifications
-        assertThat(execution).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("5 terms");
+        assertThat(execution).isInstanceOf(BadRequestException.class).hasMessageContaining("5 terms");
     }
 
     @Test
@@ -157,7 +158,7 @@ class DeviceLogArgumentContractTest {
         Throwable failure = catchThrowable(() -> contract.normalizeMachineIdsForQuery(ids));
 
         // verifications
-        assertThat(failure).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(message);
+        assertThat(failure).isInstanceOf(BadRequestException.class).hasMessageContaining(message);
     }
 
     @ParameterizedTest
@@ -224,7 +225,7 @@ class DeviceLogArgumentContractTest {
         Throwable failure = catchThrowable(() -> DeviceLogArgumentContract.cursorTimestamp(cursor));
 
         // verifications
-        assertThat(failure).isInstanceOf(IllegalArgumentException.class).hasMessage(expectedMessage);
+        assertThat(failure).isInstanceOf(BadRequestException.class).hasMessage(expectedMessage);
     }
 
     private Stream<Arguments> invalidArguments() {

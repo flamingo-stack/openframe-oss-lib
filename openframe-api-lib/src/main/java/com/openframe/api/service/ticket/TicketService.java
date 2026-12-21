@@ -16,11 +16,11 @@ import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.exception.ticket.TicketRequesterRefusedException;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -28,19 +28,15 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.document.ticket.RequesterPerson;
-import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.document.audit.AuditOutcome;
-import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
+import com.openframe.data.document.ticket.RequesterPerson;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketExternalRef;
+import com.openframe.data.document.ticket.TicketRepeatDigest;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.ticket.TicketType;
@@ -66,13 +62,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -81,10 +72,25 @@ import static com.openframe.data.document.audit.AuditAction.TICKET_ASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_DEVICE_UNLINK;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ORGANIZATION_UNLINK;
-import static com.openframe.data.document.audit.AuditAction.TICKET_REQUESTER_SET;
 import static com.openframe.data.document.audit.AuditAction.TICKET_REQUESTER_UNLINK;
 import static com.openframe.data.document.audit.AuditAction.TICKET_UNASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ASSIGNEE_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.EXTERNAL_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.EXTERNAL_SYSTEM;
+import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_GROUP_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REQUESTER_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TITLE;
+import static com.openframe.data.document.audit.AuditDetailKey.VIA;
 import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
 
@@ -116,8 +122,7 @@ public class TicketService {
     private final TicketResolverStamp ticketResolverStamp;
     private final ClientOwnerScopeResolver clientOwnerScopeResolver;
     private final List<TicketEventListener> listeners;
-    private final AuditedMethodRunner auditedMethodRunner;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
     private final TicketRequesters ticketRequesters;
 
     public CountedGenericQueryResult<Ticket> getTickets(AuthPrincipal principal,
@@ -224,14 +229,24 @@ public class TicketService {
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#input.title",
             organizationId = "#input.organizationId", deviceId = "#input.deviceId",
-            details = {"statusId=#result == null ? #input.statusId : #result.statusId", "assigneeId=#input.assigneeId",
-                    "deviceId=#result == null ? #input.deviceId : null",
-                    "organizationId=#result == null ? #input.organizationId : null",
-                    "via=#principal.actorType.name() == 'AGENT' ? T(com.openframe.data.document.audit.AuditVia).FORM.value : null",
-                    "tagIds=#input.tagIds", "organizationIds=#input.assignedOrganizationIds",
-                    "deviceIds=#input.assignedDeviceIds", "ticketIds=#input.assignedTicketIds",
-                    "articleIds=#input.assignedKnowledgeArticleIds", "insightIds={#input.insightId}",
-                    "insightGroupIds={#input.insightGroupId}", "requesterId=#input.requesterId"})
+            details = {
+                    @AuditDetail(key = STATUS_ID, value = "#input.statusId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ASSIGNEE_ID, value = "#input.assigneeId", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEVICE_ID, value = "#input.deviceId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ORGANIZATION_ID, value = "#input.organizationId", onlyWhenNoResult = true),
+                    @AuditDetail(key = VIA, value = "#principal.actorType == "
+                            + "T(com.openframe.security.authentication.ActorType).AGENT "
+                            + "? T(com.openframe.data.document.audit.AuditVia).FORM.value : null"),
+                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = ORGANIZATION_IDS,
+                            value = "#input.assignedOrganizationIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEVICE_IDS, value = "#input.assignedDeviceIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = TICKET_IDS, value = "#input.assignedTicketIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = ARTICLE_IDS,
+                            value = "#input.assignedKnowledgeArticleIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = INSIGHT_IDS, value = "{#input.insightId}", onlyWhenNoResult = true),
+                    @AuditDetail(key = INSIGHT_GROUP_IDS, value = "{#input.insightGroupId}", onlyWhenNoResult = true),
+                    @AuditDetail(key = REQUESTER_ID, value = "#input.requesterId", onlyWhenNoResult = true)})
     public Ticket createTicket(AuthPrincipal principal, CreateTicketInput input) {
         log.info("Creating ticket by {} {}", principal.getActorType(), principal.getDisplayName());
 
@@ -259,6 +274,8 @@ public class TicketService {
             TicketExternalRef externalRef = input.getExternalRef() == null ? null : input.getExternalRef().normalized();
             requireExternalRefFree(externalRef, null);
             ticket.setExternalRef(externalRef);
+            String dedupKey = TicketDedupKeys.normalize(input.getDedupKey());
+            applyDedupKey(ticket, dedupKey);
             // Manually (admin) created tickets pick a custom status (default: first custom),
             // never AI_ASSISTANCE which is reserved for the AI assistant.
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
@@ -287,7 +304,8 @@ public class TicketService {
      * (set later by the conversational layer) and status is ACTIVE because the AI handles it.
      */
     @Transactional
-    @Audited(action = TICKET_CREATE, targetId = "#result.id", details = {"via=T(com.openframe.data.document.audit.AuditVia).DIALOG.value", "statusId=#result.statusId"})
+    @Audited(action = TICKET_CREATE, targetId = "#result.id",
+            details = @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIALOG.value"))
     public Ticket createTicketFromDialog(AuthPrincipal principal) {
         log.info("Creating ticket from dialog for {}", principal.getDisplayName());
 
@@ -334,7 +352,8 @@ public class TicketService {
      */
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
-            details = {"via=T(com.openframe.data.document.audit.AuditVia).ESCALATION.value", "statusId=#result.statusId"})
+            details = @AuditDetail(key = VIA,
+                    value = "T(com.openframe.data.document.audit.AuditVia).ESCALATION.value"))
     public Ticket createEscalationTicket(AuthPrincipal principal, String title, String description) {
         log.info("Creating escalation ticket from dialog for {}", principal.getDisplayName());
 
@@ -383,11 +402,12 @@ public class TicketService {
 
     @Transactional
     @Audited(action = TICKET_UPDATE, targetId = "#ticketId",
-            details = {"title=#result == null ? #input.title : null",
-                    "deviceId=#result == null ? #input.deviceId : null",
-                    "organizationId=#result == null ? #input.organizationId : null",
-                    "assigneeId=#result == null ? #input.assigneeId : null",
-                    "tagIds=#result == null ? #input.tagIds : null"})
+            details = {
+                    @AuditDetail(key = TITLE, value = "#input.title", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEVICE_ID, value = "#input.deviceId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ORGANIZATION_ID, value = "#input.organizationId", onlyWhenNoResult = true),
+                    @AuditDetail(key = ASSIGNEE_ID, value = "#input.assigneeId", onlyWhenNoResult = true),
+                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true)})
     public Ticket updateTicket(AuthPrincipal principal, @NotBlank String ticketId, UpdateTicketInput input) {
         validateAdminAccess(principal);
         log.info("Updating ticket {} by user: {}", ticketId, principal.getDisplayName());
@@ -413,18 +433,10 @@ public class TicketService {
         }
 
         Ticket savedTicket = ticketRepository.save(ticket);
-        if (!Objects.equals(assigneeBefore, savedTicket.getAssignedTo())) {
-            auditRecorder.record(AuditEntry.builder()
-                    .action(TICKET_ASSIGN)
-                    .outcome(AuditOutcome.SUCCESS)
-                    .targetId(ticketId)
-                    .details(Map.of("assigneeId", input.getAssigneeId()))
-                    .changes(Map.of("assignedTo", new AuditChange(assigneeBefore, savedTicket.getAssignedTo()),
-                            "assignedName", new AuditChange(assigneeNameBefore, savedTicket.getAssignedName())))
-                    .build());
-        }
+        apiAudit.recordTicketAssigneeChange(ticketId, input.getAssigneeId(), assigneeBefore, assigneeNameBefore,
+                savedTicket);
 
-        recordRequesterChange(savedTicket, requesterIdBefore);
+        apiAudit.recordTicketRequesterChange(savedTicket.getId(), requesterIdBefore, requesterIdOf(savedTicket));
 
         ticketTagService.syncTagAssignments(savedTicket.getId(), input.getTagIds());
 
@@ -433,7 +445,8 @@ public class TicketService {
     }
 
     @Transactional
-    @Audited(action = TICKET_ASSIGN, targetId = "#ticketId", details = "assigneeId=#assigneeId")
+    @Audited(action = TICKET_ASSIGN, targetId = "#ticketId",
+            details = @AuditDetail(key = ASSIGNEE_ID, value = "#assigneeId"))
     public Ticket assignTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String assigneeId) {
         validateAdminAccess(principal);
         log.info("Assigning ticket {} to user {} by: {}", ticketId, assigneeId, principal.getDisplayName());
@@ -446,6 +459,10 @@ public class TicketService {
     }
 
     @Transactional
+    @Audited(action = TICKET_ASSIGN, targetId = "#ticketId",
+            details = {
+                    @AuditDetail(key = ASSIGNEE_ID, value = "#principal.id"),
+                    @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIRECT_MODE.value")})
     public void autoAssignToSelfIfUnassigned(AuthPrincipal principal, @NotBlank String ticketId) {
         validateAdminAccess(principal);
 
@@ -457,16 +474,16 @@ public class TicketService {
         }
 
         String adminId = principal.getId();
-        auditedMethodRunner.run(TICKET_ASSIGN, ticketId, Map.of("assigneeId", adminId, "via", AuditVia.DIRECT_MODE.getValue()), () -> {
-            populateAssignee(ticket, adminId);
-            ticketRepository.save(ticket);
-        });
+        populateAssignee(ticket, adminId);
+        ticketRepository.save(ticket);
         log.info("Auto-assigned ticket {} to admin {} on direct chat start", ticketId, adminId);
     }
 
     @Transactional
     @Audited(action = TICKET_UPDATE, targetId = "#ticketId",
-            details = {"externalSystem=#externalRef.system", "externalId=#externalRef.externalId"})
+            details = {
+                    @AuditDetail(key = EXTERNAL_SYSTEM, value = "#externalRef.system", onlyWhenNoResult = true),
+                    @AuditDetail(key = EXTERNAL_ID, value = "#externalRef.externalId", onlyWhenNoResult = true)})
     public Ticket setExternalRef(AuthPrincipal principal, @NotBlank String ticketId, @NotNull @Valid TicketExternalRef externalRef) {
         validateAdminAccess(principal);
         Ticket ticket = getById(ticketId);
@@ -480,7 +497,7 @@ public class TicketService {
     }
 
     @Transactional
-    @Audited(action = TICKET_UPDATE, targetId = "#ticketId", details = "externalRef=cleared")
+    @Audited(action = TICKET_UPDATE, targetId = "#ticketId")
     public Ticket clearExternalRef(AuthPrincipal principal, @NotBlank String ticketId) {
         validateAdminAccess(principal);
         Ticket ticket = getById(ticketId);
@@ -611,6 +628,18 @@ public class TicketService {
         return ticketLifecycleService.computeRankAtTop(ticket.getStatusId());
     }
 
+    // An alert ticket starts with its key active, no repeats, and its own content as the last recorded one.
+    private static void applyDedupKey(Ticket ticket, String dedupKey) {
+        if (dedupKey == null) {
+            return;
+        }
+        ticket.setDedupKey(dedupKey);
+        ticket.setDedupKeyActive(true);
+        ticket.setRepeatCount(0);
+        String digest = TicketRepeatDigest.of(ticket.getTitle(), ticket.getDescription());
+        ticket.setLastRepeatDigest(digest);
+    }
+
     private void requireExternalRefFree(TicketExternalRef externalRef, String ticketId) {
         if (externalRef == null) {
             return;
@@ -730,21 +759,6 @@ public class TicketService {
         if (isAgent(principal) && filter != null && !isEmpty(filter.getRequesterIds())) {
             throw TicketRequesterRefusedException.forbidden();
         }
-    }
-
-    private void recordRequesterChange(Ticket ticket, String requesterIdBefore) {
-        String requesterId = requesterIdOf(ticket);
-        if (Objects.equals(requesterIdBefore, requesterId)) {
-            return;
-        }
-        AuditAction action = requesterId == null ? TICKET_REQUESTER_UNLINK : TICKET_REQUESTER_SET;
-        AuditChange change = new AuditChange(requesterIdBefore, requesterId);
-        auditRecorder.record(AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticket.getId())
-                .changes(Map.of("requesterId", change))
-                .build());
     }
 
     private static String requesterIdOf(Ticket ticket) {

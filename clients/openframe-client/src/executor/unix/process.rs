@@ -9,7 +9,11 @@ use crate::executor::{AgentFailure, ExecResult};
 
 const READ_GRACE: Duration = Duration::from_secs(5);
 
-pub(crate) async fn execute_with_timeout(mut cmd: Command, timeout_secs: u32) -> ExecResult {
+pub(crate) async fn execute_with_timeout(cmd: Command, timeout_secs: u32) -> ExecResult {
+    execute_with_grace(cmd, timeout_secs, READ_GRACE).await
+}
+
+async fn execute_with_grace(mut cmd: Command, timeout_secs: u32, grace: Duration) -> ExecResult {
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
@@ -24,10 +28,8 @@ pub(crate) async fn execute_with_timeout(mut cmd: Command, timeout_secs: u32) ->
 
     match timeout(Duration::from_secs(timeout_secs as u64), child.wait()).await {
         Ok(Ok(status)) => {
-            let (out, err) = join_reads(stdout_task, stderr_task, READ_GRACE, || {
-                kill_process_tree(pid)
-            })
-            .await;
+            let (out, err) =
+                join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
             let retcode = status
                 .code()
                 .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1));
@@ -40,10 +42,8 @@ pub(crate) async fn execute_with_timeout(mut cmd: Command, timeout_secs: u32) ->
             }
         }
         Ok(Err(e)) => {
-            let (out, err) = join_reads(stdout_task, stderr_task, READ_GRACE, || {
-                kill_process_tree(pid)
-            })
-            .await;
+            let (out, err) =
+                join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
             ExecResult {
                 stdout: clean_string(&out),
                 stderr: format!("{}\n{}", clean_string(&err), e),
@@ -54,11 +54,9 @@ pub(crate) async fn execute_with_timeout(mut cmd: Command, timeout_secs: u32) ->
         }
         Err(_) => {
             kill_process_tree(pid);
-            let (out, err) = join_reads(stdout_task, stderr_task, READ_GRACE, || {
-                kill_process_tree(pid)
-            })
-            .await;
-            let _ = timeout(READ_GRACE, child.wait()).await;
+            let (out, err) =
+                join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
+            let _ = timeout(grace, child.wait()).await;
             ExecResult {
                 stdout: clean_string(&out),
                 stderr: format!(

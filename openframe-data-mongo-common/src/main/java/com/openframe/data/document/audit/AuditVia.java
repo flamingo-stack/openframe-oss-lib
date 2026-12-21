@@ -4,11 +4,11 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * What caused an audited change, stored in the event's {@code via} detail.
+ * The route an audited action came through, stored in the event's {@code via} detail.
  * <p>
- * The same action can happen through different paths: a chat is resolved by a rating,
+ * The same action can come through different routes: a chat is resolved by a rating,
  * by Fae closing it, or by its ticket closing. The action and the actor alone can't tell
- * these apart, so {@code via} names the path. Each value stores its lowercase text,
+ * these apart, so {@code via} names the route. Each value stores its lowercase text,
  * for example {@code fae-closure}.
  */
 @Getter
@@ -23,13 +23,21 @@ public enum AuditVia {
     FAE_CLOSURE("fae-closure"),
     FORM("form"),
     INACTIVITY("inactivity"),
+    INVITATION("invitation"),
     LEGACY_REPAIR("legacy-repair"),
+    LINK("link"),
     RATING("rating"),
+    REGISTER("register"),
+    REINSTALL("reinstall"),
+    SIGNUP("signup"),
+    TEST_ACCOUNT("test-account"),
     TICKET_ARCHIVE("ticket-archive"),
-    TICKET_CREATED("ticket-created"),
+    TICKET_CREATION("ticket-creation"),
     TICKET_REOPEN("ticket-reopen"),
     TICKET_REPLY("ticket-reply"),
-    TICKET_TRANSITION("ticket-transition");
+    TICKET_TRANSITION("ticket-transition"),
+    TOKEN("token"),
+    UNINSTALL("uninstall");
 
     private final String value;
 }

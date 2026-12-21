@@ -34,8 +34,6 @@ public class WindowsMdmCriteria {
     private static final String ERROR = "diskEncryption.error";
     private static final String CONVERSION_STATUS = "diskEncryption.conversionStatus";
     private static final String RECOVERY_KEY_STORED = "diskEncryption.recoveryKeyStored";
-    private static final String LEAVING = "LEAVING";
-    private static final String REMOVED = "REMOVED";
     private static final List<String> IN_ORGANIZATION_NAMES = names(IN_ORGANIZATION);
     private static final List<String> WIPE_STATES = names(EnumSet.of(DeviceWipeState.WIPED, DeviceWipeState.WIPE_PENDING));
     private static final List<String> LOCK_STATES = names(EnumSet.of(DeviceLockState.LOCK_PENDING, DeviceLockState.LOCKED));
@@ -78,8 +76,6 @@ public class WindowsMdmCriteria {
                     Criteria.where(ENROLLMENT_STATE).in(DeviceMdmEnrollmentState.PENDING.name(),
                             DeviceMdmEnrollmentState.UNENROLLED.name()),
                     Criteria.where(ENROLLMENT_STATE).isNull()));
-            case LEAVING -> enrolledAs(LEAVING);
-            case REMOVED -> enrolledAs(REMOVED);
             case OTHER_MDM -> enrolledAs(DeviceMdmEnrollmentState.OTHER_MDM.name());
             case ENROLLMENT_FAILED -> enrolledAs(DeviceMdmEnrollmentState.ENROLLMENT_FAILED.name());
             case NOT_SUPPORTED -> new Criteria().orOperator(Criteria.where(OS_TYPE).ne(OsType.WINDOWS.name()),

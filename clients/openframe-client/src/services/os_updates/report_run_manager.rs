@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -83,6 +84,7 @@ impl OsUpdatesReportRunManager {
         let installing = self.installing.clone();
         tokio::spawn(run(
             self.publisher.clone(),
+            patching,
             scanned(
                 patching,
                 settled(patching, os_updates::read_from, auto_update::settle),
@@ -97,8 +99,10 @@ impl OsUpdatesReportRunManager {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
+    installs: bool,
     source: impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
     read_stability: impl Fn() -> Option<StabilitySignals> + Clone + Send + 'static,
     refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
@@ -183,16 +187,17 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 );
             }
         } else {
-            if let Some(since) = silent_since.take() {
-                info!(
-                    counted_reads = unread_reads,
-                    waited = ?since.elapsed(),
-                    "Windows Update answers again"
-                );
-            }
             unread_reads = 0;
+            if !inventory.unread().iter().any(|error| error.unanswered()) {
+                if let Some(since) = silent_since.take() {
+                    info!(
+                        waited = ?since.elapsed(),
+                        "Windows Update answers again"
+                    );
+                }
+                scan_asked = false;
+            }
         }
-        scan_asked = false;
 
         if let Ok(history) = &inventory.history {
             let (complete, unreadable) = (history.complete, history.unreadable_entries);
@@ -237,7 +242,15 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         }
         let stability = stability.ok().flatten();
 
-        match publish(&publisher, &inventory, &manageability, stability.as_ref()).await {
+        match publish(
+            &publisher,
+            &inventory,
+            &manageability,
+            stability.as_ref(),
+            installs,
+        )
+        .await
+        {
             Ok(()) => {
                 if let Some((failures, failing_for)) = backoff.record_success() {
                     info!(
@@ -252,6 +265,9 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                         if reasons.contains(&NotManageableReason::Unreadable)
                 );
                 delay = next_delay(&timing, &mut unsettled, !unreadable);
+                if scan_asked {
+                    delay = delay.min(timing.retry);
+                }
             }
             Err(e) => {
                 let log = backoff.should_log();
@@ -336,15 +352,27 @@ fn scanned(
 }
 
 /// `read`, after who manages the device is settled: a pause is lifted before Microsoft is asked, so
-/// one search is enough. Read again when that changed what Windows offers.
+/// one search is enough. Read again when that changed what Windows offers. A device read whole as
+/// ours keeps counting as ours while only Windows Update is silent: something may have removed the
+/// agent's hold on the automatic updates, and Windows installs by itself until it is set again.
 fn settled(
     patching: bool,
     read: impl Fn(Source) -> Option<OsUpdates> + Clone,
     settle: impl Fn(bool, &Manageability) -> bool + Clone,
 ) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
+    let read_manageable = Arc::new(AtomicBool::new(false));
     move |from| {
         let found = read(Source::Cache)?;
-        let changed = settle(patching, &found.1);
+        let silent = update_service_silent(&found.0, &found.1);
+        if !silent {
+            read_manageable.store(found.1 == Manageability::Manageable, Ordering::Relaxed);
+        }
+        let manageability = if silent && read_manageable.load(Ordering::Relaxed) {
+            &Manageability::Manageable
+        } else {
+            &found.1
+        };
+        let changed = settle(patching, manageability);
         let search = from == Source::Online && found.1 == Manageability::Manageable;
         if changed || search {
             return read(from);
@@ -367,10 +395,11 @@ async fn publish(
     inventory: &WindowsInventory,
     manageability: &Manageability,
     stability: Option<&StabilitySignals>,
+    installs: bool,
 ) -> Result<()> {
     timeout(
         PUBLISH_TIMEOUT,
-        publisher.publish(report(inventory, manageability, stability)),
+        publisher.publish(report(inventory, manageability, stability, installs)),
     )
     .await
     .map_err(|_| anyhow!("timed out after {PUBLISH_TIMEOUT:?}, NATS may be disconnected"))?

@@ -388,7 +388,7 @@ async fn a_busy_device_is_tried_again_until_the_window_ends() {
     };
     busy.gate.reboot_pending = RebootPending::Unknown;
     let device = Device::new(world(busy));
-    let bound = soon();
+    let bound = Utc::now() + TimeDelta::minutes(10);
     device.accept("r-1", &[LCU], Some(bound));
 
     assert_eq!(
@@ -399,7 +399,10 @@ async fn a_busy_device_is_tried_again_until_the_window_ends() {
     assert_eq!(device.step().await, Then::Wait(RETRY), "busy for longer");
     assert!(device.results().is_empty());
 
-    sleep(past(bound)).await;
+    device
+        .worker
+        .clock
+        .set(bound + TimeDelta::seconds(1), boot_clock::now());
     assert_eq!(device.step().await, Then::Next);
     assert_eq!(device.results(), [not_started(LCU, "WINDOW_PASSED")]);
 }
@@ -461,7 +464,7 @@ async fn no_restart_is_made_when_the_policy_leaves_it_to_the_user_past_the_windo
     let left_to_the_user_first = Device::new(world(restart_first()));
     left_to_the_user_first.accept_under("r-1", &[LCU], in_an_hour(), None);
 
-    let past_it = Device::new(world(lcu_then_restart()));
+    let past_it = Device::new(world(restart_first()));
     past_it
         .worker
         .queue
@@ -1298,6 +1301,7 @@ fn forced(ordered_at: DateTime<Utc>) -> ForcedRestart {
         ordered_at_uptime: System::uptime()
             .saturating_sub((Utc::now() - ordered_at).num_seconds() as u64),
         valid_until: None,
+        machine_id: Some("m-1".into()),
     }
 }
 
@@ -1357,8 +1361,10 @@ fn a_forced_restart_holds_for_two_hours_of_the_same_windows_start() {
         ordered_at_uptime: 1_000,
         ..forced(at)
     };
-    let after =
-        |by_clock: i64, uptime: u64| ordered.holds(at + TimeDelta::seconds(by_clock), uptime);
+    let after = |by_clock: i64, uptime: u64| {
+        let now = at + TimeDelta::seconds(by_clock);
+        ordered.holds(now, None, uptime)
+    };
 
     assert!(after(0, 1_000) && after(7_100, 8_100));
     assert!(!after(7_200, 8_200), "too long ago");
@@ -1369,10 +1375,20 @@ fn a_forced_restart_holds_for_two_hours_of_the_same_windows_start() {
         valid_until: Some(at + TimeDelta::seconds(600)),
         ..ordered.clone()
     };
-    let limited_after =
-        |by_clock: i64| limited.holds(at + TimeDelta::seconds(by_clock), 1_000 + by_clock as u64);
-    assert!(limited_after(599));
-    assert!(!limited_after(600), "past the backend's limit");
+    let limited_after = |by_clock: i64, behind: i64| {
+        let now = at + TimeDelta::seconds(by_clock);
+        let backend = ClockReading {
+            now: now + TimeDelta::seconds(behind),
+            drift: TimeDelta::seconds(-behind),
+        };
+        limited.holds(now, Some(backend), 1_000 + by_clock as u64)
+    };
+    assert!(limited_after(599, 0));
+    assert!(!limited_after(600, 0), "past the backend's limit");
+    assert!(
+        !limited_after(0, 3_600),
+        "past the backend's limit, with the device clock an hour behind"
+    );
 }
 
 #[tokio::test]
@@ -1465,14 +1481,72 @@ async fn a_user_is_asked_again_once_the_restart_they_chose_is_dropped() {
         ..owed("r-1")
     };
     device.worker.queue.set_prompt(Some(answered)).unwrap();
-    let old = forced(Utc::now() - TimeDelta::hours(3));
+    let old = ForcedRestart {
+        valid_until: Some(Utc::now() - TimeDelta::seconds(1)),
+        ..forced(Utc::now() - TimeDelta::minutes(1))
+    };
     device.worker.queue.force(old).unwrap();
+    device.published.lock().unwrap().prompts_refused = 1;
+
+    device.step().await;
+    assert!(
+        device.worker.queue.forced().is_some(),
+        "kept until the backend can learn it is given up"
+    );
+    assert!(device.asked().is_empty());
 
     device.step().await;
 
     let asked = device.asked();
-    assert_eq!(asked.len(), 1);
-    assert_ne!(asked[0].event_id, "e-1");
+    assert_eq!(asked.len(), 2);
+    assert_eq!(
+        (asked[0].state, asked[0].request_id.as_str()),
+        (OsUpdateRestartState::Dropped, "r-force"),
+        "the backend learns the restart is given up"
+    );
+    assert_eq!(
+        asked[0].event_id, "r-force-dropped",
+        "sent again as the same event"
+    );
+    assert_eq!(asked[1].state, OsUpdateRestartState::Asked);
+    assert_ne!(asked[1].event_id, "e-1");
+}
+
+#[tokio::test]
+async fn a_forced_restart_dropped_after_the_clock_was_set_is_told() {
+    let device = Device::new(offers(&[]));
+    let clock_set_ahead = ForcedRestart {
+        ordered_at_uptime: System::uptime().saturating_sub(60),
+        ..forced(Utc::now() - TimeDelta::minutes(30))
+    };
+    device.worker.queue.force(clock_set_ahead).unwrap();
+
+    device.step().await;
+
+    assert_eq!(device.worker.queue.forced(), None);
+    assert_eq!(
+        device
+            .asked()
+            .iter()
+            .map(|status| status.state)
+            .collect::<Vec<_>>(),
+        [OsUpdateRestartState::Dropped]
+    );
+}
+
+#[tokio::test]
+async fn a_forced_restart_windows_made_meanwhile_is_dropped_without_a_word() {
+    let device = Device::new(offers(&[]));
+    let before_the_start = ForcedRestart {
+        ordered_at_uptime: System::uptime() + 3_600,
+        ..forced(Utc::now() - TimeDelta::minutes(5))
+    };
+    device.worker.queue.force(before_the_start).unwrap();
+
+    device.step().await;
+
+    assert_eq!(device.worker.queue.forced(), None);
+    assert!(device.asked().is_empty());
 }
 
 #[tokio::test]
