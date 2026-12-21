@@ -35,9 +35,17 @@ describe('SuggestionsDisplay', () => {
     render(<SuggestionsDisplay data={data} onPick={onPick} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Free up space' }));
-    expect(onPick).toHaveBeenCalledWith('My disk is almost full, can you free up space?');
+    expect(onPick).toHaveBeenCalledWith('My disk is almost full, can you free up space?', undefined);
     fireEvent.click(screen.getByRole('button', { name: 'Why is my laptop slow?' }));
-    expect(onPick).toHaveBeenLastCalledWith('Why is my laptop slow?');
+    expect(onPick).toHaveBeenLastCalledWith('Why is my laptop slow?', undefined);
+  });
+
+  it('says which playbook a chip starts', () => {
+    const onPick = vi.fn();
+    const prompts = [{ label: 'Clean up', prompt: 'Clean my disk', playbook: '/disk-cleanup' }];
+    render(<SuggestionsDisplay data={{ groups: [{ label: 'Fix', prompts }] }} onPick={onPick} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clean up' }));
+    expect(onPick).toHaveBeenCalledWith('Clean my disk', { ref: '/disk-cleanup', start: 'chip' });
   });
 
   it('falls back to sending in the chat panel', () => {
@@ -49,7 +57,7 @@ describe('SuggestionsDisplay', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Why is my laptop slow?' }));
-    expect(sendPrompt).toHaveBeenCalledWith('Why is my laptop slow?');
+    expect(sendPrompt).toHaveBeenCalledWith('Why is my laptop slow?', undefined);
   });
 
   describe('a chip icon with an image per host theme', () => {

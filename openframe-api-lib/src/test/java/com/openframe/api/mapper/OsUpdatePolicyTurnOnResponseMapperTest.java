@@ -47,6 +47,7 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
         OsUpdatePolicyTurnOnTargetResponse targetOfTheStoredPolicy = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .osUpdatePolicy(storedPolicyResponse)
                 .addedDeviceCount(2)
+                .addedMachineIds(ADDED_MACHINE_IDS)
                 .build();
         OsUpdatePolicyTurnOnPreviewResponse expected = OsUpdatePolicyTurnOnPreviewResponse.builder()
                 .targets(List.of(targetOfTheStoredPolicy))
@@ -93,6 +94,7 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
         OsUpdatePolicyTurnOnTargetResponse targetOfTheNewPolicy = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .newPolicy(newPolicyResponse)
                 .addedDeviceCount(2)
+                .addedMachineIds(ADDED_MACHINE_IDS)
                 .build();
 
         // execution

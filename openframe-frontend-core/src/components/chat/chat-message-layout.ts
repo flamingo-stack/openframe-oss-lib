@@ -1,14 +1,9 @@
-import { CHAT_APPEARANCE } from './types/chat.types';
-
 /**
  * A message row's layout, read by the row and by its skeleton (`ChatMessageSkeleton`), so the two are one box.
- * The row's vertical rhythm per appearance: v2 spaces messages 16px apart (spacing-system-m), split across the two
+ * The row's vertical rhythm: messages are 16px apart (spacing-system-m), split across the two
  * neighbours' padding so blocks outside a row keep the rhythm.
  */
-export const CHAT_MESSAGE_ROW_PADDING_CLASS = {
-  [CHAT_APPEARANCE.CLASSIC]: 'py-[var(--spacing-system-s)]',
-  [CHAT_APPEARANCE.V2]: 'py-[calc(var(--spacing-system-m)/2)]',
-} as const;
+export const CHAT_MESSAGE_ROW_PADDING_CLASS = 'py-[calc(var(--spacing-system-m)/2)]';
 /** The row's single column: the face line, then the parts. */
 export const CHAT_MESSAGE_STACK_CLASS = 'grid min-w-0 grid-cols-1 gap-[var(--spacing-system-xxs)]';
 /** The face line above a message (the face, the name and time where they are written). */

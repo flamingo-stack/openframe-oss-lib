@@ -36,6 +36,10 @@ export const STORY: SecurityStory = {
   linkCount: 1,
   noLongerUpdated: false,
   withdrawn: false,
+  checkers: [
+    { name: 'Ada Lovelace', avatarUrl: null, href: '/authors/ada-lovelace', jobTitle: 'Security editor' },
+    { name: 'Lin Chen', avatarUrl: null, href: null },
+  ],
   whoAffected: 'companies that host SharePoint on their own servers.',
   notAffected: 'SharePoint in Microsoft 365.',
   whatHappened: 'In July 2025, attackers found a way into those servers without a password.',
@@ -93,7 +97,7 @@ export const STORY: SecurityStory = {
     refs: [1],
   },
   script: {
-    name: 'sharepoint-toolshell-check',
+    command: '/opensec sharepoint-toolshell',
     prompt: 'Check every Windows server for SharePoint.',
     asksFor: 'Which computers',
     steps: [

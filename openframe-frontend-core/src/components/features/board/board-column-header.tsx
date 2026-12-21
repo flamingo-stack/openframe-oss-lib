@@ -4,6 +4,7 @@ import { Arrow02LeftIcon, Arrow02RightIcon, BoxArchiveIcon, InfoCircleIcon, Plus
 import { Button } from '../../ui/button/button';
 import { TicketStatusTag, resolveTicketStatus } from '../../ui/ticket-status-tag';
 import { TouchFriendlyTooltip } from '../../ui/touch-friendly-tooltip';
+import { BoardColumnCount } from './board-column-count';
 import type { BoardColumnDef } from './types';
 
 export interface BoardColumnHeaderProps {
@@ -22,7 +23,6 @@ export function BoardColumnHeader({
   onAddTicket,
   onArchive,
 }: BoardColumnHeaderProps) {
-  const count = column.total ?? column.tickets.length;
   const tagStatus = column.statusKey ?? column.id;
   // Known statuses (ACTIVE, RESOLVED, …) render with their canonical Tag
   // variant/icon; only unrecognized ids (custom-status UUIDs) fall back to `color`.
@@ -51,9 +51,7 @@ export function BoardColumnHeader({
           color={useStatusVariant ? undefined : column.color}
           className="h-auto [writing-mode:vertical-rl]"
         />
-        <span className="text-h5" style={{ color: column.color }}>
-          {count}
-        </span>
+        <BoardColumnCount column={column} color={column.color} />
       </div>
     );
   }
@@ -62,9 +60,7 @@ export function BoardColumnHeader({
     <div className="flex items-center gap-[var(--spacing-system-xsf)]">
       <div className="flex min-w-0 flex-1 items-center gap-[var(--spacing-system-xsf)]">
         <TicketStatusTag status={tagStatus} label={column.label} color={useStatusVariant ? undefined : column.color} />
-        <span className="text-h5" style={useStatusVariant ? undefined : { color: column.color }}>
-          {count}
-        </span>
+        <BoardColumnCount column={column} color={useStatusVariant ? undefined : column.color} />
       </div>
       <div className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)]">
         {column.tooltip && (

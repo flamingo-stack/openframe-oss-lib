@@ -22,7 +22,7 @@ class MsrcCvrfDocumentParserTest {
             new MsrcCvrfDocumentParser(new JsonMapper(), new MsrcWindowsBuildParser());
 
     @Test
-    void parse_novemberBulletin_kbAndItsHotpatchKbWithTheirCvesAndRatingNotExploited() throws IOException {
+    void parse_novemberBulletin_kbAndItsHotpatchKbWithTheirCvesRatingAndHighestCvssNotExploited() throws IOException {
         // execution
         Map<String, MsrcKbArticle> kbArticles;
         try (InputStream cvrfDocument = fixture("msrc-cvrf-2026-Nov.json")) {
@@ -35,6 +35,7 @@ class MsrcCvrfDocumentParserTest {
         MsrcKbArticle kbArticle = kbArticles.get("5132061");
         assertThat(kbArticle.getCveIds()).containsExactly("CVE-2026-113766", "CVE-2026-96157");
         assertThat(kbArticle.getSeverity()).isEqualTo(OsUpdateSeverity.IMPORTANT);
+        assertThat(kbArticle.getCvssScore()).isEqualTo(9.8);
         assertThat(kbArticle.isExploited()).isFalse();
     }
 
@@ -69,6 +70,24 @@ class MsrcCvrfDocumentParserTest {
         // verifications
         assertThat(kbArticles).containsOnlyKeys("5000001");
         assertThat(kbArticles.get("5000001").getSeverity()).isEqualTo(OsUpdateSeverity.MODERATE);
+    }
+
+    @Test
+    void parse_cvssScoresOfTwoCves_theHighestForTheProductsOfTheKbOnly() {
+        // setup
+        String cvrfDocument = """
+                {"Vulnerability":[{"CVE":"CVE-2026-1",
+                  "CVSSScoreSets":[{"BaseScore":9.9,"ProductID":["other"]},{"BaseScore":5.5,"ProductID":["fixed"]}],
+                  "Remediations":[{"Type":2,"Description":{"Value":"5000001"},"ProductID":["fixed"]}]},
+                 {"CVE":"CVE-2026-2",
+                  "CVSSScoreSets":[{"BaseScore":7.8},{"ProductID":["fixed"]}],
+                  "Remediations":[{"Type":2,"Description":{"Value":"5000001"},"ProductID":["fixed"]}]}]}""";
+
+        // execution
+        Map<String, MsrcKbArticle> kbArticles = parser.parse(stream(cvrfDocument)).getKbArticles();
+
+        // verifications
+        assertThat(kbArticles.get("5000001").getCvssScore()).isEqualTo(7.8);
     }
 
     @Test
@@ -114,6 +133,7 @@ class MsrcCvrfDocumentParserTest {
         // verifications
         assertThat(kbArticles.get("5000001").isExploited()).isTrue();
         assertThat(kbArticles.get("5000001").getSeverity()).isNull();
+        assertThat(kbArticles.get("5000001").getCvssScore()).isNull();
     }
 
     static InputStream fixture(String name) {

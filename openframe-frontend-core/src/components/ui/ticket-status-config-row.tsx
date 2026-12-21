@@ -1,7 +1,7 @@
 'use client';
 
 import { type ReactNode, useId } from 'react';
-import { useDragAndDropEnabled } from '../../hooks/ui/use-drag-and-drop-enabled';
+import { useReorderControls } from '../../hooks/ui/use-drag-and-drop-enabled';
 import { cn } from '../../utils/cn';
 import type { SortableDragHandleProps } from '../features/sortable-list/use-sortable-item';
 import { DraggerIcon } from '../icons-v2-generated/interface/dragger-icon';
@@ -75,7 +75,7 @@ export function TicketStatusConfigRow({
   const loading = useLoadingScope() || !!loadingProp;
   // Standalone system rows render outside any SortableList, so the row answers
   // "is there a drag rail at all?" itself — same media gate the list uses.
-  const dragAndDropEnabled = useDragAndDropEnabled();
+  const reorderControls = useReorderControls();
   const nameInputId = useId();
   const isSystem = variant === 'system';
   const isCustomColor = !isSystem && presetKey === undefined;
@@ -115,10 +115,10 @@ export function TicketStatusConfigRow({
         isDragging && 'bg-ods-bg opacity-70 shadow-lg',
       )}
     >
-      {dragAndDropEnabled && (
+      {reorderControls !== 'buttons' && (
         <div
           className={cn(
-            'flex h-11 w-8 shrink-0 items-center justify-center text-ods-text-secondary content-md:h-12',
+            'flex h-11 w-8 shrink-0 items-center justify-center text-ods-text-secondary content-md:h-12 no-drag:hidden',
             fieldRowOffset,
           )}
         >

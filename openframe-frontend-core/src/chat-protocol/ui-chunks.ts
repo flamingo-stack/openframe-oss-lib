@@ -34,6 +34,12 @@ import {
   type ChatToolMetadata,
   type OpenFrameTicketFilesReceipt,
 } from './chat-message';
+import {
+  type ChatPlaybookInputsPart,
+  type ChatPlaybookStepsPart,
+  parsePlaybookInputs,
+  parsePlaybookSteps,
+} from './playbook';
 import type { ChatProgressStage } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
 import { isRecord } from './wire-narrow';
@@ -64,6 +70,8 @@ export interface ChatParticipantChunk {
     displayName?: string;
     userId?: string;
     contextItems?: Array<{ type: string; id: string; label: string }>;
+    /** The playbook a quick action started with the message. */
+    playbookCommand?: string;
     /** The files the message carries (OpenFrame chat attachments), drawn under its bubble. */
     attachments?: OpenFrameMessageAttachment[];
     /** A system notice that is a ticket receipt (`TICKET_FILES_ADDED`): its row draws as the receipt chip. */
@@ -110,6 +118,8 @@ export type UiDataPartChunk =
   | DataPartChunk<ChatErrorPart>
   | DataPartChunk<ChatContextCompactionPart>
   | DataPartChunk<ChatSuggestionsPart>
+  | DataPartChunk<ChatPlaybookInputsPart>
+  | DataPartChunk<ChatPlaybookStepsPart>
   | DataPartChunk<ChatAppliedRulesPart>;
 
 export type UiChunk =
@@ -317,6 +327,16 @@ const REQUIRED_STRINGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['tool-output-denied', ['toolCallId']],
 ]);
 
+/** The payloads read by a parser of their own: the part keeps what the parser returns, never the chunk as sent (a run's
+ *  link is model output that becomes an href, and its parser drops an unsafe one). The stored-message reader does the same. */
+const PARSED_PAYLOADS: Partial<Record<string, (data: Record<string, unknown>) => object | null>> = {
+  'data-playbook-inputs': parsePlaybookInputs,
+  'data-playbook-steps': parsePlaybookSteps,
+};
+
+/** Data parts a later chunk replaces in place, found by their `id`: one without an id cannot be read. */
+const DATA_PARTS_KEYED_BY_ID: ReadonlySet<string> = new Set(['data-playbook-steps']);
+
 /** Is this a data chunk's payload this build can draw? The check is the whole of what its part needs. */
 function isDataPayload(type: string, data: Record<string, unknown>): boolean {
   switch (type) {
@@ -361,7 +381,14 @@ function parseUiChunk(value: unknown): UiChunk | null {
   if (!isRecord(value) || typeof value.type !== 'string') return null;
   const { type } = value;
   if (type.startsWith('data-')) {
-    return isRecord(value.data) && isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
+    if (!isRecord(value.data)) return null;
+    if (DATA_PARTS_KEYED_BY_ID.has(type) && typeof value.id !== 'string') return null;
+    const parse = PARSED_PAYLOADS[type];
+    if (parse) {
+      const data = parse(value.data);
+      return data ? ({ ...value, data } as unknown as UiChunk) : null;
+    }
+    return isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
   }
   const required = REQUIRED_STRINGS.get(type);
   if (!required || required.some(key => typeof value[key] !== 'string')) return null;

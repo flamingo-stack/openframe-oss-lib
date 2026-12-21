@@ -1,7 +1,9 @@
 'use client';
 
 import Image from '../../../embed-shims/next-image';
+import { useOgPlaceholderUrl } from '../../../hooks/use-og-placeholder-url';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
+import { cn } from '../../../utils/cn';
 
 interface BlogImagePlaceholderProps {
   /** Cover-image URL. The hub passes a `useOgPlaceholderUrl({ title, siteName })`
@@ -46,5 +48,25 @@ export function BlogImagePlaceholder({ imageUrl, title, className = '' }: BlogIm
         }}
       />
     </span>
+  );
+}
+
+interface OgPlaceholderTileProps {
+  /** The text drawn on the tile, and the image's alt. */
+  title: string;
+  /** Site or category name drawn under the title. */
+  siteName?: string;
+  /** Replaces the default `rounded-lg` (e.g. `rounded-none` for a full-bleed cover). */
+  className?: string;
+}
+
+/**
+ * THE branded title tile for a record with no cover of its own: the og-placeholder image (the same render a shared
+ * link of the page gets) drawn through `BlogImagePlaceholder`. Every admin card and picker draws this one.
+ */
+export function OgPlaceholderTile({ title, siteName = '', className }: OgPlaceholderTileProps) {
+  const imageUrl = useOgPlaceholderUrl({ title, siteName });
+  return (
+    <BlogImagePlaceholder imageUrl={imageUrl} title={title} className={cn('h-full w-full rounded-lg', className)} />
   );
 }

@@ -21,9 +21,8 @@ export const MINGO_RUN_STATUS_LABELS: Record<IncidentStatus, string> = {
   approved: 'Approved',
 };
 
-/** The story's id and the host's MCP server address: the window offers its MCP view. */
+/** The host's MCP server address: the window offers its MCP view. */
 export interface SecurityStoryMingoMcp {
-  storyId: string;
   url: string;
   /** How to add the MCP server to an AI tool (the host's page). */
   setupHref?: string;

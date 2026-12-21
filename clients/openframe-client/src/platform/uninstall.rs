@@ -456,10 +456,10 @@ pub async fn uninstall_windows(
 
     // After the service stop, so nothing of the agent takes Windows Update over again.
     match crate::platform::os_updates::give_back_auto_update() {
-        Ok(true) => info!("Windows Update's own automatic updates are given back"),
+        Ok(true) => info!("The agent's hold on Windows' automatic updates is removed"),
         Ok(false) => {}
         Err(e) => warn!(
-            "Windows Update's automatic updates could not be given back: {}",
+            "The agent's hold on Windows' automatic updates could not be removed: {}",
             e
         ),
     }

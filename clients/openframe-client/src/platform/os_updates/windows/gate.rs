@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    ours_au, stock_server_au, Manageability, NotManageableReason, Reading, RegValue, SystemFacts,
-    WindowsInventory, DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
+    auto_update_off, ours_au, stock_server_au, stock_server_au_off, Manageability,
+    NotManageableReason, Reading, RegValue, RegValues, SystemFacts, WindowsInventory,
+    DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
 use crate::platform::mdm_enrollment::{built_in, ours};
 
@@ -73,9 +74,13 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     let wu_policy = known(&management.wu_policy, &mut reasons).and_then(Option::as_ref);
-    let wu_au_policy = known(&management.wu_au_policy, &mut reasons)
-        .and_then(Option::as_ref)
-        .filter(|values| !(ours_au(values) || server && stock_server_au(values)));
+    let wu_au_policy = known(&management.wu_au_policy, &mut reasons).and_then(Option::as_ref);
+    let turned_off = wu_au_policy
+        .is_some_and(|values| auto_update_off(values) || server && stock_server_au_off(values));
+    // In a domain a live group policy may be what turned them off.
+    let left_off = turned_off && known(&management.domain_joined, &mut reasons) != Some(&true);
+    let wu_au_policy = wu_au_policy
+        .filter(|values| !(left_off || ours_au(values) || server && stock_server_au(values)));
     if matches!(
         wu_au_policy.and_then(|values| values.get("UseWUServer")),
         Some(RegValue::Number(1))
@@ -97,7 +102,7 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     if let Some(Some(values)) = known(&management.mdm_update_policies, &mut reasons) {
-        if !values.is_empty() {
+        if !windows_own_mdm_policies(values) {
             reasons.insert(Mdm);
         }
     }
@@ -151,6 +156,35 @@ fn known<'a, T>(
         reasons.insert(NotManageableReason::Unreadable);
     }
     reading.as_ref().ok()
+}
+
+/// Windows' own provider of MDM update policies, there without an MDM too.
+const WINDOWS_OWN_MDM_PROVIDER: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
+/// What it writes: 0 while no cloud update service manages the device.
+const WINDOWS_OWN_MDM_POLICIES: [&str; 5] = [
+    "AllowRebootlessUpdates",
+    "DriverUpdateEnrolled",
+    "FeatureUpdateEnrolled",
+    "QualityUpdateEnrolled",
+    "QuickMachineRecoveryEnrolled",
+];
+
+/// The MDM update policies are only those Windows writes itself, each at 0.
+fn windows_own_mdm_policies(values: &RegValues) -> bool {
+    values.keys().all(|name| {
+        let policy = name
+            .strip_suffix("_ProviderSet")
+            .or_else(|| name.strip_suffix("_WinningProvider"))
+            .unwrap_or(name);
+        let holds = |name: &str, data: u64| matches!(values.get(name), Some(RegValue::Number(number)) if *number == data);
+        WINDOWS_OWN_MDM_POLICIES.contains(&policy)
+            && holds(policy, 0)
+            && holds(&format!("{policy}_ProviderSet"), 1)
+            && matches!(
+                values.get(&format!("{policy}_WinningProvider")),
+                Some(RegValue::Text(provider)) if provider.eq_ignore_ascii_case(WINDOWS_OWN_MDM_PROVIDER)
+            )
+    })
 }
 
 fn channel(system: &SystemFacts) -> Option<Channel> {

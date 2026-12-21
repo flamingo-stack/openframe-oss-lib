@@ -144,6 +144,9 @@ out by **its own width** instead. `<main>` becomes an `.ods-content-area` contai
   `content-*` classes under the layer follow the window as well. The JS hooks need their own reset,
   because React context crosses a portal: `ModalV2`, `Modal`, `Dialog`, `Sheet` and `Drawer` wrap
   their content in `<ViewportBreakpoints>`.
+- **What depends on the pointer** (a drag handle on a desktop, up/down buttons on touch) uses `can-drag:` /
+  `no-drag:`, the CSS side of `useDragAndDropEnabled`. A row in the server's HTML renders both controls, each with the
+  class that hides it on the other kind of device, and `useReorderControls` drops the spare one once the app runs.
 - **Chrome inside the content area that ALSO depends on the window** stacks the two:
   `md:content-max-md:` is "narrow content in a wide window" and never matches outside a content
   area. `PageActions` `primary-buttons` uses it: the bottom bar spans the window (`md:hidden`),

@@ -11,6 +11,8 @@ import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.ForceClientUninstallService;
+import com.openframe.api.service.InstalledAgentService;
+import com.openframe.api.service.ToolConnectionService;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
 import com.openframe.data.document.device.DeviceStatus;
@@ -129,6 +131,8 @@ class MachineFieldLevelWritesIT {
         when(deliveryRouter.dispatch(any())).thenReturn(true);
         ForceClientUninstallService service =
                 new ForceClientUninstallService(new MachineScopeGuard(mock(MachineRepository.class)), interleavingMachines, machineWriter, deliveryRouter,
+                        mock(DeviceService.class), mock(ToolConnectionService.class),
+                        mock(InstalledAgentService.class),
                         new ApiServiceAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
                                 mock(AuditRecorder.class)));
         ForceClientUninstallRequest request = new ForceClientUninstallRequest();

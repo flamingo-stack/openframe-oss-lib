@@ -32,7 +32,6 @@ describe('ChatArchivePage pager', () => {
   it('shows the range (no total) and the pager above the chats, then the actions', () => {
     const { container } = render(
       <ChatArchivePage
-        embedded
         dialogs={DIALOGS}
         onSelectDialog={vi.fn()}
         metaRow={{ pager: PAGE_2, actions: <span>Refresh picker</span> }}
@@ -50,7 +49,6 @@ describe('ChatArchivePage pager', () => {
   it('has no "Show more" on a paged archive, whatever hasMore says', () => {
     render(
       <ChatArchivePage
-        embedded
         dialogs={DIALOGS}
         onSelectDialog={vi.fn()}
         hasMore
@@ -62,14 +60,7 @@ describe('ChatArchivePage pager', () => {
   });
 
   it('waits while the next page is read, keeping the chats on screen', () => {
-    render(
-      <ChatArchivePage
-        embedded
-        dialogs={DIALOGS}
-        onSelectDialog={vi.fn()}
-        metaRow={{ pager: PAGE_2, loading: true }}
-      />,
-    );
+    render(<ChatArchivePage dialogs={DIALOGS} onSelectDialog={vi.fn()} metaRow={{ pager: PAGE_2, loading: true }} />);
     expect(nextButton().disabled).toBe(true);
     expect(screen.getByText('Old osquery chat')).toBeInTheDocument();
   });
@@ -77,7 +68,6 @@ describe('ChatArchivePage pager', () => {
   it('an empty first page is the empty state, with no pager', () => {
     render(
       <ChatArchivePage
-        embedded
         dialogs={[]}
         onSelectDialog={vi.fn()}
         metaRow={{ pager: { ...PAGE_2, page: 1, isFirstPage: true, hasPreviousPage: false, hasNextPage: false } }}
@@ -88,9 +78,7 @@ describe('ChatArchivePage pager', () => {
   });
 
   it('keeps the pager on an empty later page, so the way back stays', () => {
-    render(
-      <ChatArchivePage embedded dialogs={[]} onSelectDialog={vi.fn()} metaRow={{ pager: { ...PAGE_2, page: 3 } }} />,
-    );
+    render(<ChatArchivePage dialogs={[]} onSelectDialog={vi.fn()} metaRow={{ pager: { ...PAGE_2, page: 3 } }} />);
     expect(screen.getByRole('button', { name: 'Go to previous page' })).toBeTruthy();
   });
 });

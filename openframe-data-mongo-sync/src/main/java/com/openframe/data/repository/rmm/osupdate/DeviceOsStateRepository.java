@@ -24,15 +24,15 @@ public interface DeviceOsStateRepository
 
     List<DeviceOsState> findByTenantIdAndMachineIdIn(String tenantId, Collection<String> machineIds);
 
-    // WARNING: loads machineId, organizationId, platform, osProductType, manageability.state, osUpdatePolicyId and
-    // osUpdateInstall only, every other field is null: never save what this returns.
+    // WARNING: loads machineId, organizationId, platform, osProductType, manageability (state and reasons),
+    // osUpdatePolicyId and osUpdateInstall only, every other field is null: never save what this returns.
     @Query(fields = "{ 'machineId': 1, 'organizationId': 1, 'platform': 1, 'osProductType': 1, "
-            + "'manageability.state': 1, 'osUpdatePolicyId': 1, 'osUpdateInstall': 1 }")
+            + "'manageability.state': 1, 'manageability.reasons': 1, 'osUpdatePolicyId': 1, 'osUpdateInstall': 1 }")
     List<DeviceOsState> findByTenantIdAndPlatform(String tenantId, OsPlatform platform);
 
     // WARNING: loads the same fields only, as findByTenantIdAndPlatform: never save what this returns.
     @Query(fields = "{ 'machineId': 1, 'organizationId': 1, 'platform': 1, 'osProductType': 1, "
-            + "'manageability.state': 1, 'osUpdatePolicyId': 1, 'osUpdateInstall': 1 }")
+            + "'manageability.state': 1, 'manageability.reasons': 1, 'osUpdatePolicyId': 1, 'osUpdateInstall': 1 }")
     List<DeviceOsState> findByTenantIdAndPlatformAndOrganizationIdIn(String tenantId, OsPlatform platform,
                                                                      Collection<String> organizationIds);
 

@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +87,20 @@ public class InstalledAgentService {
     /** For a person limited to some customers, whether they can see the device; anyone else sees every device. */
     private boolean onVisibleMachine(String machineId) {
         return CallerCustomers.restriction().isEmpty() || machineRepository.existsByMachineId(machineId);
+    }
+
+    /** Marks every installed agent of a device DISCONNECTED: the device was deleted without its client's uninstall. */
+    public void disconnectAll(String machineId) {
+        List<InstalledAgent> agents = excludeDisconnected(installedAgentRepository.findByMachineId(machineId));
+        String updatedAt = Instant.now().toString();
+        agents.forEach(agent -> markDisconnected(agent, updatedAt));
+        installedAgentRepository.saveAll(agents);
+        log.info("Marked {} installed agents DISCONNECTED for machine {}", agents.size(), machineId);
+    }
+
+    private void markDisconnected(InstalledAgent agent, String updatedAt) {
+        agent.setStatus(ConnectionStatus.DISCONNECTED);
+        agent.setUpdatedAt(updatedAt);
     }
 
     private List<InstalledAgent> excludeDisconnected(List<InstalledAgent> agents) {
