@@ -99,12 +99,17 @@ class UserServiceTest {
         AuthUser previous = deleted("ada@acme.com");
         previous.setAccess(AccessAssignment.builder().roleId("ADMIN").scope(ScopeAssignment.allCustomers()).build());
         when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.of(previous));
+        // the audit runs the restore it records
+        when(authAudit.restoreUser(any(AuthUser.class), anyString(), any()))
+                .thenAnswer(invocation -> invocation.<Supplier<AuthUser>>getArgument(2).get());
+
+        AccessAssignment readOnly = AccessAssignment.builder().roleId("READ_ONLY")
+                .scope(ScopeAssignment.allCustomers()).build();
 
         AuthUser restored = service.registerOrReactivateMemberFromSso("t", "ada@acme.com", "Ada", "L",
-                MemberAccess.of(AccessAssignment.builder().roleId("READ_ONLY")
-                        .scope(ScopeAssignment.allCustomers()).build()), "google");
+                MemberAccess.of(readOnly), "google");
 
-        assertThat(restored.getAccess().getRoleId()).isEqualTo("READ_ONLY");
+        assertThat(restored.getAccess()).isEqualTo(readOnly);
         assertThat(restored.getRoles()).isEmpty();
         assertThat(restored.getStatus()).isEqualTo(UserStatus.ACTIVE);
     }
