@@ -28,6 +28,7 @@ import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { NAV_FOCUS_CLASS } from '../../navigation/site-nav-link';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
+import { SecurityStoryCheckers } from './security-story-checkers';
 import { SecurityStoryCover } from './security-story-cover';
 import { SecurityStoryDigestLines } from './security-story-digest-lines';
 import { SecurityStoryMetaRow } from './security-story-meta-row';
@@ -49,7 +50,7 @@ const LOADING_META = {
 } as const;
 
 /**
- * The card's body: the meta row, the title, the fix, and the sources row pinned to the foot (`mt-auto`), so cards of a
+ * The card's body: the meta row, the title, the fix, and the foot (sources and fact checkers, `mt-auto`), so cards of a
  * row (a carousel, the home's stage) end on one line whatever their titles' length.
  */
 const BODY_CLASS = 'flex h-full min-w-0 flex-col gap-[var(--spacing-system-sf)]';
@@ -62,10 +63,18 @@ const SIZE_BODY_CLASS: Record<SecurityStoryCardSize, string> = {
 /**
  * `default`: a list's card. `large`: the home stage's card, the same layout with more room and the story's key points.
  * `digest`: an email digest's row (the recap): the meta row, the headline, ONE line of what it means and ONE line of
- * the fix, no sources row and never a cover, so a week's stories read as a short list.
+ * the fix, no sources line (its foot holds only who fact checked it) and never a cover, so a week's stories read as a
+ * short list.
  */
 export type SecurityStoryCardSize = 'default' | 'large' | 'digest';
-const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
+/**
+ * The card's foot, pinned to the bottom: where it was reported (`SecurityStorySourcesRow`, whose names truncate) and, at
+ * its end, who fact checked it (`SecurityStoryCheckers`). One line at every width, so it is one height on every story; a
+ * digest row has no sources line and keeps the foot for the checkers alone, the row of a face's height.
+ */
+const CARD_FOOT_CLASS =
+  'mt-auto flex min-h-6 items-center gap-[var(--spacing-system-sf)] pt-[var(--spacing-system-xsf)]';
+const FOOT_CHECKERS_CLASS = 'ml-auto shrink-0';
 /**
  * A large card's key points: the story's highlights (every story carries three), two lines at most each, between the
  * fix and the sources.
@@ -266,11 +275,10 @@ function LoadedSecurityStoryCard({
             </ul>
           </div>
         )}
-        {size !== 'digest' && (
-          <div className={SOURCES_ROW_CLASS}>
-            <SecurityStorySourcesRow story={story} />
-          </div>
-        )}
+        <div className={CARD_FOOT_CLASS}>
+          {size !== 'digest' && <SecurityStorySourcesRow story={story} />}
+          <SecurityStoryCheckers checkers={story.checkers} className={FOOT_CHECKERS_CLASS} />
+        </div>
       </article>
     </Link>
   );
@@ -371,11 +379,10 @@ function SecurityStoryCardSkeleton({
             </div>
           </div>
         )}
-        {size !== 'digest' && (
-          <div className={SOURCES_ROW_CLASS}>
-            <SecurityStorySourcesRow loading />
-          </div>
-        )}
+        <div className={CARD_FOOT_CLASS}>
+          {size !== 'digest' && <SecurityStorySourcesRow loading />}
+          <SecurityStoryCheckers loading className={FOOT_CHECKERS_CLASS} />
+        </div>
       </div>
     </div>
   );

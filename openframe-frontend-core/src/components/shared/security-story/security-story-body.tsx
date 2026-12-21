@@ -59,7 +59,13 @@ export function SecurityStoryBody({
 
   return (
     <article className="flex w-full flex-col gap-[var(--spacing-system-xl)]">
-      <SecurityStoryHeader story={story} backButton={backButton} pdfUrl={host.pdfUrl} metaRef={metaRef} />
+      <SecurityStoryHeader
+        story={story}
+        backButton={backButton}
+        pdfUrl={host.pdfUrl}
+        factCheckPolicyHref={host.factCheckPolicyHref}
+        metaRef={metaRef}
+      />
 
       {/* Who it touches, said plainly and always shown (no self-check: readers scan, and steps are never folded). */}
       <PageSection title={SECURITY_STORY_SECTION_TITLES.affects}>
