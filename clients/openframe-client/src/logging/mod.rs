@@ -263,7 +263,7 @@ fn init_inner(
         }
 
         match dir_manager.perform_health_check() {
-            // Nothing is created or opened through the link, and the other commands still run.
+            // Logging opens nothing through the link and the other commands still run, though uninstall removes through it.
             Err(e @ crate::platform::DirectoryError::Link(_)) => {
                 eprintln!("ERROR: {}; logging to stderr only", e);
                 let _ = tracing_subscriber::fmt()

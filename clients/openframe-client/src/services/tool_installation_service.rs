@@ -410,6 +410,19 @@ impl ToolInstallationService {
             remove_fleet_orbit_state(&self.tool_kill_service, tool_agent_id).await;
         }
 
+        // The stops and the wipe below would act on wherever a link a user planted there points.
+        if unrecorded
+            && fs::symlink_metadata(&tool_folder_path)
+                .await
+                .is_ok_and(|metadata| metadata.is_symlink())
+        {
+            return Err(anyhow::anyhow!(
+                "Not installing {} into a link at {}",
+                tool_agent_id,
+                tool_folder_path.display()
+            ));
+        }
+
         // Ensure tool-specific directory exists
         fs::create_dir_all(&tool_folder_path)
             .await
@@ -488,18 +501,39 @@ impl ToolInstallationService {
                 "Removing stale tool directory before install: {}",
                 tool_folder_path.display()
             );
-            if let Err(e) = crate::platform::remove_directory_with_retry(&tool_folder_path, 5).await
-            {
-                // What is left there is not ours and the tool would run as SYSTEM next to it; the backend re-runs the install.
-                if unrecorded {
-                    return Err(e).with_context(|| {
-                        format!(
-                            "Not installing {} over files left in {}",
-                            tool_agent_id,
-                            tool_folder_path.display()
-                        )
-                    });
+            if unrecorded {
+                // A running image cannot be deleted
+                if let Err(e) = self
+                    .tool_kill_service
+                    .stop_tool_by_path(&tool_folder_path.to_string_lossy())
+                    .await
+                {
+                    warn!(
+                        "Failed to stop processes under {}: {:#}",
+                        tool_folder_path.display(),
+                        e
+                    );
                 }
+                // Unlike remove_directory_with_retry's fallbacks, never follows a link; the retries cover a process still exiting.
+                for attempt in 1..=5 {
+                    match fs::remove_dir_all(&tool_folder_path).await {
+                        Ok(()) => break,
+                        // What is left there is not ours and the tool would run as SYSTEM next to it; the backend re-runs the install.
+                        Err(e) if attempt == 5 => {
+                            return Err(e).with_context(|| {
+                                format!(
+                                    "Not installing {} over files left in {}",
+                                    tool_agent_id,
+                                    tool_folder_path.display()
+                                )
+                            });
+                        }
+                        Err(_) => tokio::time::sleep(tokio::time::Duration::from_secs(2)).await,
+                    }
+                }
+            } else if let Err(e) =
+                crate::platform::remove_directory_with_retry(&tool_folder_path, 5).await
+            {
                 warn!(
                     "Failed to remove tool directory {}, installing over it: {:#}",
                     tool_folder_path.display(),

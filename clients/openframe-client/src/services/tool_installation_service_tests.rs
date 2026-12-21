@@ -169,3 +169,93 @@ async fn a_first_install_fails_over_a_tool_folder_it_cannot_empty() {
         REAL_OSQUERYD
     );
 }
+
+// A copy of ping running for minutes from `exe`, killed when dropped.
+#[cfg(windows)]
+fn run_from(exe: &std::path::Path) -> tokio::process::Child {
+    let ping =
+        std::path::Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\PING.EXE");
+    std::fs::copy(ping, exe).unwrap();
+    tokio::process::Command::new(exe)
+        .args(["-n", "600", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap()
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_first_install_stops_what_runs_from_the_tool_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("app").join(PLANTED_TOOL);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut leftover = run_from(&folder.join("leftover.exe"));
+
+    install_into_planted_folder(dir.path(), false)
+        .await
+        .0
+        .unwrap();
+
+    assert!(leftover.try_wait().unwrap().is_some());
+    assert!(!folder.join("leftover.exe").exists());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_first_install_acts_through_no_held_link_at_or_in_the_tool_folder() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::process::Command;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+
+    for inside in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("victim.txt"), "x").unwrap();
+        // A non-admin owner, so a takeown through the link would show.
+        assert!(Command::new("icacls")
+            .arg(&target)
+            .args(["/setowner", "*S-1-5-32-545", "/T"])
+            .status()
+            .unwrap()
+            .success());
+        let mut shell = run_from(&target.join("shell.exe"));
+        let acls = || {
+            [target.clone(), target.join("victim.txt")].map(|path| {
+                let script = format!("(Get-Acl -LiteralPath '{}').Sddl", path.display());
+                Command::new("powershell")
+                    .args(["-NoProfile", "-Command", &script])
+                    .output()
+                    .unwrap()
+                    .stdout
+            })
+        };
+        let before = acls();
+        let folder = dir.path().join("app").join(PLANTED_TOOL);
+        let link = if inside { folder.join("link") } else { folder };
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        assert!(Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&target)
+            .status()
+            .unwrap()
+            .success());
+        let _held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+            .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+            .open(&link)
+            .unwrap();
+
+        let (result, _, _) = install_into_planted_folder(dir.path(), false).await;
+
+        assert!(result.is_err(), "inside: {inside}");
+        assert_eq!(acls(), before, "inside: {inside}");
+        assert!(shell.try_wait().unwrap().is_none(), "inside: {inside}");
+        shell.kill().await.unwrap();
+    }
+}
