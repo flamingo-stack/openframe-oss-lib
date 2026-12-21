@@ -146,7 +146,7 @@ export interface SecurityStoryScript {
   example: string | null;
 }
 
-/** The editor who checked a story: their name, picture and author page (null when they have none). */
+/** An editor who checked a story: their name, picture and author page (null when they have none). */
 export interface SecurityStoryEditor {
   name: string;
   avatarUrl: string | null;
@@ -198,6 +198,11 @@ export interface SecurityStorySummary {
   /** Stop: no longer updated (archived) or withdrawn because it was wrong. */
   noLongerUpdated: boolean;
   withdrawn: boolean;
+  /**
+   * The editors who checked it, the one who approved it first: everyone who finished the review's checks of the text
+   * that went live. Empty for a story checked by nobody yet; left out by a host that names none.
+   */
+  checkers?: SecurityStoryEditor[];
 }
 
 /** A story in full. */
@@ -225,8 +230,6 @@ export interface SecurityStory extends SecurityStorySummary {
   correctedAt: string | null;
   /** Where the story is drafted from and who checked it, as the page states it. */
   checkedBy: string | null;
-  /** The editor who checked it; left out by a host that names none. */
-  checkedByEditor?: SecurityStoryEditor | null;
 }
 
 export interface SecurityStoryListResponse {

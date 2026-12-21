@@ -36,6 +36,10 @@ export const STORY: SecurityStory = {
   linkCount: 1,
   noLongerUpdated: false,
   withdrawn: false,
+  checkers: [
+    { name: 'Ada Lovelace', avatarUrl: null, href: '/authors/ada-lovelace' },
+    { name: 'Lin Chen', avatarUrl: null, href: null },
+  ],
   whoAffected: 'companies that host SharePoint on their own servers.',
   notAffected: 'SharePoint in Microsoft 365.',
   whatHappened: 'In July 2025, attackers found a way into those servers without a password.',

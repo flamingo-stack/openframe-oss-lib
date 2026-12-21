@@ -31,6 +31,18 @@ describe('SecurityStoryCard', () => {
     expect(within(link).queryByText(/Fix with OpenFrame/)).not.toBeInTheDocument();
   });
 
+  it.each(['default', 'large', 'digest'] as const)('names every editor who checked it, on a %s card', size => {
+    render(<SecurityStoryCard story={STORY} size={size} />);
+    const checkers = screen.getByRole('group', { name: 'Checked by: Ada Lovelace, Lin Chen' });
+    expect(within(checkers).getByTitle('Ada Lovelace')).toBeInTheDocument();
+    expect(within(checkers).getByTitle('Lin Chen')).toBeInTheDocument();
+  });
+
+  it('draws no checkers when the host names none', () => {
+    render(<SecurityStoryCard story={{ ...STORY, checkers: undefined }} />);
+    expect(screen.queryByRole('group', { name: /Checked by/ })).not.toBeInTheDocument();
+  });
+
   it('draws its own skeleton, with no link and no invented words, while loading', () => {
     render(<SecurityStoryCard loading />);
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
@@ -75,6 +87,13 @@ describe('SecurityStoryDetailPage', () => {
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
+  });
+
+  it('puts every editor who checked it on the story, and on its timeline', () => {
+    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
+    expect(screen.getByRole('group', { name: 'Checked by: Ada Lovelace, Lin Chen' })).toBeInTheDocument();
+    expect(screen.getAllByText('checked this story')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Ada Lovelace' })).toHaveAttribute('href', '/authors/ada-lovelace');
   });
 
   it('says who is and is not affected up front, and never folds the steps', () => {
