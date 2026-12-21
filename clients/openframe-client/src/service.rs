@@ -336,6 +336,10 @@ impl Service {
         dir_manager
             .perform_health_check()
             .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
+        // Before initial_config.json lands in secured.
+        if let Err(e) = crate::platform::secured_lock::apply(&dir_manager).await {
+            error!("Failed to lock the secured directory: {:#}", e);
+        }
 
         // Build and persist initial configuration before registering OS service
         let installation_initial_config_service =
@@ -633,6 +637,10 @@ impl Service {
         if let Err(e) = dir_manager.perform_health_check() {
             error!("Directory health check failed: {:#}", e);
             return Err(e.into());
+        }
+        // Before registration and the awaiting-auth gate, so no secret is ever readable by users.
+        if let Err(e) = crate::platform::secured_lock::apply(&dir_manager).await {
+            error!("Failed to lock the secured directory: {:#}", e);
         }
 
         // Repair PATH registry type if corrupted by a previous version
