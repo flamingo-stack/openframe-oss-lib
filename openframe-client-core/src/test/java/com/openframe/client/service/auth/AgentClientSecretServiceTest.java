@@ -18,9 +18,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -81,23 +83,26 @@ class AgentClientSecretServiceTest {
         assertThat(passwordEncoder.matches(OLD_SECRET, client.getClientSecret())).isFalse();
     }
 
-    @Test
-    void replace_newSecretWithTheCurrentOne_setsTheCutoffToTheNextWholeSecond() {
+    @ParameterizedTest
+    @CsvSource({
+            "2026-12-21T12:00:00.300Z, 2026-12-21T12:00:01Z",
+            "2026-12-21T12:00:00.000000001Z, 2026-12-21T12:00:01Z",
+            "2026-12-21T12:00:00.999Z, 2026-12-21T12:00:01Z",
+            "2026-12-21T12:00:00Z, 2026-12-21T12:00:00Z"
+    })
+    void replace_newSecretWithTheCurrentOne_storesTheReplacementTimeRoundedUpToTheWholeSecond(
+            String replacedAt, String expectedCutoff) {
         // setup
         stubKnownClient();
         auditRunsTheReplacement();
-        Instant startedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant replacement = Instant.parse(replacedAt);
+        ReflectionTestUtils.setField(service, "clock", Clock.fixed(replacement, ZoneOffset.UTC));
 
         // execution
         service.replace(deviceToken, OLD_SECRET, NEW_SECRET);
 
         // verifications
-        Instant latestCutoff = Instant.now().plusSeconds(1);
-        Instant cutoff = client.getRefreshTokensNotBefore();
-        assertThat(cutoff)
-                .isAfterOrEqualTo(startedAt)
-                .isBeforeOrEqualTo(latestCutoff)
-                .isEqualTo(cutoff.truncatedTo(ChronoUnit.SECONDS));
+        assertThat(client.getRefreshTokensNotBefore()).isEqualTo(expectedCutoff);
     }
 
     @Test
@@ -224,24 +229,6 @@ class AgentClientSecretServiceTest {
         // verifications
         assertThat(thrown).hasMessage("A device access token is required");
         verifyNoInteractions(clientRepository, clientSecretValidator, agentAudit);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "2026-12-21T12:00:00.300Z, 2026-12-21T12:00:01Z",
-            "2026-12-21T12:00:00.000000001Z, 2026-12-21T12:00:01Z",
-            "2026-12-21T12:00:00.999Z, 2026-12-21T12:00:01Z",
-            "2026-12-21T12:00:00Z, 2026-12-21T12:00:00Z"
-    })
-    void cutoffAt_replacementTime_roundedUpToTheWholeSecond(String replacedAt, String expectedCutoff) {
-        // setup
-        Instant replacement = Instant.parse(replacedAt);
-
-        // execution
-        Instant cutoff = AgentClientSecretService.cutoffAt(replacement);
-
-        // verifications
-        assertThat(cutoff).isEqualTo(expectedCutoff);
     }
 
     private void stubKnownClient() {

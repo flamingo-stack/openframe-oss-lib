@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
@@ -31,6 +32,7 @@ public class AgentClientSecretService {
     private final PasswordEncoder passwordEncoder;
     private final ClientSecretValidator clientSecretValidator;
     private final AgentAudit agentAudit;
+    private Clock clock = Clock.systemUTC();
 
     public void replace(Jwt token, String currentSecret, String newSecret) {
         String machineId = machineIdOf(token);
@@ -43,7 +45,7 @@ public class AgentClientSecretService {
         agentAudit.replaceClientSecret(machineId, () -> store(client, newSecret));
     }
 
-    static Instant cutoffAt(Instant replacedAt) {
+    private static Instant cutoffAt(Instant replacedAt) {
         Instant wholeSecond = replacedAt.truncatedTo(ChronoUnit.SECONDS);
         if (wholeSecond.equals(replacedAt)) {
             return replacedAt;
@@ -77,7 +79,7 @@ public class AgentClientSecretService {
     }
 
     private void store(OAuthClient client, String newSecret) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant cutoff = cutoffAt(now);
         String encodedSecret = passwordEncoder.encode(newSecret);
         client.setClientSecret(encodedSecret);

@@ -10,12 +10,15 @@ import com.openframe.data.repository.oauth.OAuthClientRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +40,7 @@ class AgentClientSecretReplacementFlowTest {
     private static final String CLIENT_ID = "agent_machine-1";
     private static final String OLD_SECRET = "ooooooooooooooooooooooooooooooooooooooooooo";
     private static final String NEW_SECRET = "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn";
+    private static final String NEXT_SECRET = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 
     @Mock private OAuthClientRepository clientRepository;
     @Mock private AccessTokenGenerator accessTokenGenerator;
@@ -121,7 +127,34 @@ class AgentClientSecretReplacementFlowTest {
         clientSecretValidator.validate(client, NEW_SECRET, AuditVia.REINSTALL);
 
         // verifications
-        assertThat(passwordEncoder.matches(NEW_SECRET, client.getClientSecret())).isTrue();
+        verify(agentAudit, never()).recordSecretRefused(eq(MACHINE_ID), eq(AuditVia.REINSTALL),
+                isA(InvalidClientSecretException.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "NULL, Client secret is empty",
+            "'', Client secret is empty",
+            "wrong-secret, Invalid client secret",
+            OLD_SECRET + ", Invalid client secret"
+    }, nullValues = "NULL")
+    void replace_differentSecretWithoutTheCurrentOne_refusedRecordedAndNothingStored(String currentSecret,
+                                                                                     String expectedMessage) {
+        // setup
+        replaceTheSecret();
+        String storedHash = client.getClientSecret();
+        Instant storedCutoff = client.getRefreshTokensNotBefore();
+
+        // execution
+        InvalidClientSecretException thrown = assertThrows(InvalidClientSecretException.class,
+                () -> secretService.replace(deviceToken, currentSecret, NEXT_SECRET));
+
+        // verifications
+        assertThat(thrown).hasMessage(expectedMessage);
+        verify(agentAudit).recordSecretRefused(MACHINE_ID, AuditVia.SECRET_REPLACE, thrown);
+        verify(clientRepository).save(client);
+        assertThat(client.getClientSecret()).isEqualTo(storedHash);
+        assertThat(client.getRefreshTokensNotBefore()).isEqualTo(storedCutoff);
     }
 
     @Test

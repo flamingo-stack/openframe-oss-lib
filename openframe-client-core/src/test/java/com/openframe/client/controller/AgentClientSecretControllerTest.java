@@ -96,6 +96,23 @@ class AgentClientSecretControllerTest {
         verify(clientSecretService).replace(deviceToken, null, NEW_SECRET);
     }
 
+    @Test
+    void replace_bodyNamingAnotherDevice_passesOnlyTheTokenAndTheSecrets() throws Exception {
+        // setup
+        String body = "{\"clientSecret\":\"" + NEW_SECRET
+                + "\",\"machineId\":\"machine-2\",\"clientId\":\"agent_machine-2\"}";
+
+        // execution
+        mockMvc.perform(put(PATH)
+                        .header(CLIENT_SECRET_HEADER, CURRENT_SECRET)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+
+        // verifications
+        verify(clientSecretService).replace(deviceToken, CURRENT_SECRET, NEW_SECRET);
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {32, 72})
     void replace_secretOfTheShortestOrLongestAllowedLength_accepted(int length) throws Exception {
