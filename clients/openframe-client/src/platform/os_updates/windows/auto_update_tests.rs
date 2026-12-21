@@ -251,7 +251,7 @@ fn nothing_to_give_back_without_a_policy() {
 #[test]
 fn a_take_over_cut_short_is_not_one() {
     let policies = Policies::new();
-    policies.set(AU, &OUR_AU_VALUES[..1]);
+    policies.set(AU, &[(AUTO_UPDATE_MARK, MARK_OVER_NOTHING)]);
 
     assert!(!policies.taken_over());
     policies.take_over();

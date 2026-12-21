@@ -409,7 +409,7 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
 
 const NO_ANSWER: ReadError = ReadError {
     step: "WUA",
-    hresult: None,
+    hresult: Some(TIMED_OUT),
     message: String::new(),
 };
 
@@ -436,11 +436,6 @@ fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
         hresult: Some(0x8007_0422_u32 as i32),
         ..NO_ANSWER
     };
-    let shutting_down = ReadError {
-        step: "UpdateServiceManager",
-        hresult: Some(SHUTTING_DOWN),
-        message: String::new(),
-    };
     let registry = ReadError {
         step: "RegOpenKeyExW",
         hresult: None,
@@ -463,7 +458,6 @@ fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
         (bitlocker(None), false),
         (closed(NO_ANSWER, &[Unreadable]), true),
         (closed(NO_ANSWER, &[Unreadable, Mdm]), false),
-        (closed(shutting_down, &[Unreadable]), true),
         (closed(com_error, &[Unreadable]), false),
         (closed(registry, &[Unreadable]), false),
         (
@@ -555,6 +549,42 @@ async fn a_busy_windows_is_not_reported_and_the_scan_is_still_owed() {
     let seen = unread_run(&backend, busy_twice, || false, 3, 1).await;
 
     assert_eq!(seen, [Source::Online; 3]);
+}
+
+#[tokio::test]
+async fn nothing_read_while_windows_shuts_down_is_reported() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let failed = |step, hresult| ReadError {
+        step,
+        hresult,
+        message: String::new(),
+    };
+    let shutting_down = move |read| match read {
+        0 => {
+            let (mut inventory, manageability) = closed(
+                failed("UpdateServiceManager", Some(SHUTTING_DOWN)),
+                &[NotManageableReason::Unreadable],
+            )?;
+            inventory.bitlocker = Err(failed("BitLocker", None));
+            Some((inventory, manageability))
+        }
+        1 => {
+            let (mut inventory, manageability) = readable()?;
+            inventory.applicable = Err(failed("Search", Some(SHUTTING_DOWN)));
+            Some((inventory, manageability))
+        }
+        _ => readable(),
+    };
+
+    unread_run(&backend, shutting_down, || false, 3, 1).await;
+
+    assert_eq!(
+        backend.stored(1).await["manageability"]["state"],
+        "MANAGEABLE"
+    );
 }
 
 #[tokio::test]

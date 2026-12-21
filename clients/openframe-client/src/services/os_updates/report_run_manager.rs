@@ -158,7 +158,7 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
             logged_manageability = Some(manageability.clone());
         }
 
-        if windows_silent(&inventory, &manageability) {
+        if inventory.shutting_down() || windows_silent(&inventory, &manageability) {
             if silent_since.is_none() {
                 info!(
                     unread = ?inventory.unread(),

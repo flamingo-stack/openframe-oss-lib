@@ -5,8 +5,8 @@ use winreg::RegKey;
 
 use super::machine;
 use super::model::{
-    auto_update_off, ours_au, stock_server_au, RegValues, AUTO_UPDATE_OFF, MARK_OVER_OFF,
-    MARK_OVER_STOCK, OUR_AU_VALUES, STOCK_SERVER_AU,
+    auto_update_off, ours_au, stock_server_au, RegValues, AUTO_UPDATE_MARK, AUTO_UPDATE_OFF, MARKS,
+    MARK_OVER_NOTHING, MARK_OVER_OFF, MARK_OVER_STOCK, OUR_AU_VALUES, STOCK_SERVER_AU,
 };
 
 pub(super) const AU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
@@ -34,23 +34,24 @@ pub fn taken_over() -> io::Result<bool> {
 
 fn take_over_in(root: &RegKey, au: &'static str) -> io::Result<()> {
     let (key, _) = root.create_subkey(au)?;
-    let [(mark, mark_data), ours @ ..] = OUR_AU_VALUES;
-    let mark_data = match key.get_value::<u32, _>(mark) {
-        Ok(data @ (MARK_OVER_STOCK | MARK_OVER_OFF)) => data,
-        Ok(_) => mark_data,
+    let mark = match key.get_value::<u32, _>(AUTO_UPDATE_MARK) {
+        Ok(data) if MARKS.contains(&data) => data,
+        Ok(_) => MARK_OVER_NOTHING,
         Err(_) => match values(&key, au)? {
             found if stock_server_au(&found) => MARK_OVER_STOCK,
             found if auto_update_off(&found) => {
+                // A take-over cut short leaves the mark alone beside it then, which
+                // `auto_update_off` knows.
                 if found.len() > 1 {
                     key.delete_value("AUOptions")?;
                 }
                 MARK_OVER_OFF
             }
-            _ => mark_data,
+            _ => MARK_OVER_NOTHING,
         },
     };
-    key.set_value(mark, &mark_data)?;
-    for (name, data) in ours {
+    key.set_value(AUTO_UPDATE_MARK, &mark)?;
+    for (name, data) in OUR_AU_VALUES {
         key.set_value(name, &data)?;
     }
     Ok(())
@@ -62,23 +63,22 @@ fn give_back_in(root: &RegKey, au: &'static str, wu: &'static str) -> io::Result
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error),
     };
-    let [(mark, mark_data), ours @ ..] = OUR_AU_VALUES;
-    let over = match key.get_value::<u32, _>(mark).ok() {
-        Some(data) if [mark_data, MARK_OVER_STOCK, MARK_OVER_OFF].contains(&data) => data,
+    let mark = match key.get_value::<u32, _>(AUTO_UPDATE_MARK).ok() {
+        Some(data) if MARKS.contains(&data) => data,
         _ => return Ok(false),
     };
     let (off_name, off_data) = AUTO_UPDATE_OFF;
-    for (name, data) in ours.iter().rev() {
+    for (name, data) in OUR_AU_VALUES.iter().rev() {
         if key.get_value::<u32, _>(name).ok() != Some(*data) {
             continue;
         }
-        match over {
+        match mark {
             MARK_OVER_STOCK if (*name, *data) == STOCK_SERVER_AU => {}
             MARK_OVER_OFF if *name == off_name => key.set_value(name, &off_data)?,
             _ => key.delete_value(name)?,
         }
     }
-    key.delete_value(mark)?;
+    key.delete_value(AUTO_UPDATE_MARK)?;
     drop(key);
     for path in [au, wu] {
         let empty = root
@@ -95,7 +95,7 @@ fn give_back_in(root: &RegKey, au: &'static str, wu: &'static str) -> io::Result
 fn taken_over_in(root: &RegKey, au: &'static str) -> io::Result<bool> {
     match root.open_subkey(au) {
         Ok(key) => Ok(ours_au(&values(&key, au)?)
-            && OUR_AU_VALUES[1..]
+            && OUR_AU_VALUES
                 .iter()
                 .all(|(name, data)| key.get_value::<u32, _>(name).ok() == Some(*data))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),

@@ -338,7 +338,7 @@ fn automatic_updates_turned_off_leave_every_other_reason() {
     );
     assert_eq!(
         turned_off(|i| i.management.domain_joined = unreadable()),
-        [GroupPolicy]
+        [Unreadable]
     );
 }
 
