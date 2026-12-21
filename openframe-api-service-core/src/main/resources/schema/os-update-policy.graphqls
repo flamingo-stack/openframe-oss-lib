@@ -283,9 +283,8 @@ type OsUpdatePolicyTurnOnTarget {
     """The policy that would be made with the defaults. Null = they join `osUpdatePolicy`."""
     newPolicy: OsUpdateNewPolicy
     addedDeviceCount: Int!
-    """The devices of `addedDeviceCount`, paged as devices: `first` 1-100. A device no longer in the tenant is left
-    out."""
-    addedDevices(first: Int = 10, after: String): DeviceConnection!
+    """The first `first` devices of `addedDeviceCount`, 0 to 100. A device no longer in the tenant is left out."""
+    addedDevices(first: Int = 10): [Machine!]!
 }
 
 """A policy that is not stored yet. The fields are those of OsUpdatePolicy."""

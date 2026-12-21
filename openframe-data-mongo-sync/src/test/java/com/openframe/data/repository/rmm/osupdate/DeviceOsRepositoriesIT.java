@@ -33,6 +33,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -505,15 +506,15 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void findPageOfDevice_pageByPage_failedByTheirLastFailureOthersByTheirInstallAndTheOnesWithoutADateLast() {
+    void findPageOfDevice_pageByPage_byStatusTimeWithTheOnesWithoutOneLastInBothDirections() {
         // setup
         osUpdateOnDeviceRepository.saveAll(List.of(
-                updateOfDevice(TENANT_ID, "kb-installed-earlier", OsUpdateOnDeviceStatus.INSTALLED, EARLIER, null),
-                updateOfDevice(TENANT_ID, "kb-failed-later", OsUpdateOnDeviceStatus.FAILED, EARLIER, LATER),
-                updateOfDevice(TENANT_ID, "kb-pending", OsUpdateOnDeviceStatus.NOT_INSTALLED, null, LATER),
-                updateOfDevice(TENANT_ID, "kb-installed", OsUpdateOnDeviceStatus.INSTALLED, RECEIVED_AT, null),
-                updateOfDevice(TENANT_ID, "kb-restart", OsUpdateOnDeviceStatus.RESTART_PENDING, null, null),
-                updateOfDevice(OTHER_TENANT_ID, "kb-other-tenant", OsUpdateOnDeviceStatus.INSTALLED, LATER, null)));
+                updateOfDevice(TENANT_ID, "kb-installed-earlier", OsUpdateOnDeviceStatus.INSTALLED, EARLIER),
+                updateOfDevice(TENANT_ID, "kb-failed-later", OsUpdateOnDeviceStatus.FAILED, LATER),
+                updateOfDevice(TENANT_ID, "kb-pending", OsUpdateOnDeviceStatus.NOT_INSTALLED, null),
+                updateOfDevice(TENANT_ID, "kb-installed", OsUpdateOnDeviceStatus.INSTALLED, RECEIVED_AT),
+                updateOfDevice(TENANT_ID, "kb-restart", OsUpdateOnDeviceStatus.RESTART_PENDING, null),
+                updateOfDevice(OTHER_TENANT_ID, "kb-other-tenant", OsUpdateOnDeviceStatus.INSTALLED, LATER)));
         OsUpdateSort latestFirst = new OsUpdateSort("date", false);
         OsUpdateSort earliestFirst = new OsUpdateSort("date", true);
 
@@ -533,6 +534,35 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void findPage_byLastScanPageByPage_everyDeviceOnceByTheScanOfItsStateWithTheOneNeverScannedLastInBothDirections() {
+        // setup
+        osUpdateOnDeviceRepository.saveAll(List.of(
+                rated("machine-1", null),
+                rated("machine-2", null),
+                rated("machine-3", null),
+                rated("machine-4", null)));
+        osUpdateOnDeviceRepository.save(osUpdateOnDevice(TENANT_ID, "machine-5", "kb-other"));
+        deviceOsStateRepository.saveAll(List.of(
+                scannedState(TENANT_ID, "machine-1", EARLIER),
+                scannedState(TENANT_ID, "machine-2", LATER),
+                scannedState(TENANT_ID, "machine-3", null),
+                scannedState(TENANT_ID, "machine-4", RECEIVED_AT),
+                scannedState(TENANT_ID, "machine-5", LATER),
+                scannedState(OTHER_TENANT_ID, "machine-3", LATER)));
+        OsUpdate kb1 = OsUpdate.builder().tenantId(TENANT_ID).platform(OsPlatform.WINDOWS).identifier("kb-1").build();
+
+        // execution
+        List<OsUpdateOnDevice> latestFirst = readPageByPageWithStates(kb1, new OsUpdateSort("lastScanAt", false));
+        List<OsUpdateOnDevice> earliestFirst = readPageByPageWithStates(kb1, new OsUpdateSort("lastScanAt", true));
+
+        // verifications
+        assertThat(latestFirst).extracting(OsUpdateOnDevice::getMachineId)
+                .containsExactly("machine-2", "machine-4", "machine-1", "machine-3");
+        assertThat(earliestFirst).extracting(OsUpdateOnDevice::getMachineId)
+                .containsExactly("machine-1", "machine-4", "machine-2", "machine-3");
+    }
+
+    @Test
     void countDevicesByOrganization_rowsOfOtherUpdatesPlatformsAndTenants_devicesOfTheUpdatePerOrganization() {
         // setup
         List<OsUpdateOnDevice> osUpdateOnDevices = new ArrayList<>(osUpdateOnDevicesOfTwoOrganizations());
@@ -540,11 +570,13 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
                 OsUpdateOnDeviceStatus.FAILED));
         osUpdateOnDeviceRepository.saveAll(osUpdateOnDevices);
 
+        List<String> everyStatusName = Arrays.stream(OsUpdateOnDeviceStatus.values()).map(Enum::name).toList();
+
         // execution
-        List<OsUpdateOrganizationDeviceCount> everyStatus =
-                osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, "kb-1", TENANT_ID);
+        List<OsUpdateOrganizationDeviceCount> everyStatus = osUpdateOnDeviceRepository.countDevicesByOrganization(
+                OsPlatform.WINDOWS, "kb-1", everyStatusName, TENANT_ID);
         List<OsUpdateOrganizationDeviceCount> notInstalledOrFailed =
-                osUpdateOnDeviceRepository.countDevicesByOrganizationInStatuses(OsPlatform.WINDOWS, "kb-1",
+                osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, "kb-1",
                         List.of("NOT_INSTALLED", "FAILED"), TENANT_ID);
 
         // verifications
@@ -700,6 +732,23 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
         return rows;
     }
 
+    private List<OsUpdateOnDevice> readPageByPageWithStates(OsUpdate osUpdate, OsUpdateSort sort) {
+        List<OsUpdateOnDevice> rows = new ArrayList<>();
+        String cursor = null;
+        List<OsUpdateOnDevice> page;
+        do {
+            page = osUpdateOnDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, sort, cursor, 2);
+            rows.addAll(page);
+            if (!page.isEmpty()) {
+                OsUpdateOnDevice last = page.getLast();
+                DeviceOsState stateOfLast = deviceOsStateRepository
+                        .findByTenantIdAndMachineIdIn(TENANT_ID, List.of(last.getMachineId())).getFirst();
+                cursor = osUpdateOnDeviceRepository.encodeCursor(last, stateOfLast, sort);
+            }
+        } while (page.size() == 2);
+        return rows;
+    }
+
     private List<OsUpdateOnDevice> readDevicePageByPage(List<OsUpdateOnDeviceStatus> statuses, OsUpdateSort sort) {
         List<OsUpdateOnDevice> rows = new ArrayList<>();
         String cursor = null;
@@ -725,15 +774,24 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     private static OsUpdateOnDevice updateOfDevice(String tenantId, String identifier, OsUpdateOnDeviceStatus status,
-                                                   Instant installedAt, Instant lastInstallFailedAt) {
+                                                   Instant statusAt) {
         return OsUpdateOnDevice.builder()
                 .tenantId(tenantId)
                 .machineId(MACHINE_ID)
                 .platform(OsPlatform.WINDOWS)
                 .identifier(identifier)
                 .status(status)
-                .installedAt(installedAt)
-                .lastInstallFailedAt(lastInstallFailedAt)
+                .statusAt(statusAt)
+                .build();
+    }
+
+    private static DeviceOsState scannedState(String tenantId, String machineId, Instant lastScanAt) {
+        return DeviceOsState.builder()
+                .tenantId(tenantId)
+                .machineId(machineId)
+                .platform(OsPlatform.WINDOWS)
+                .receivedAt(RECEIVED_AT)
+                .lastScanAt(lastScanAt)
                 .build();
     }
 

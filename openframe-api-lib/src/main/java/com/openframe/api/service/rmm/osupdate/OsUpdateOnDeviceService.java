@@ -213,10 +213,13 @@ public class OsUpdateOnDeviceService {
                                                                List<OsUpdateOnDeviceStatus> statuses,
                                                                List<String> requestedOrganizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
-        List<OsUpdateOrganizationDeviceCount> organizationCounts = isEmpty(statuses)
-                ? osUpdateOnDeviceRepository.countDevicesByOrganization(platform, identifier, tenantId)
-                : osUpdateOnDeviceRepository.countDevicesByOrganizationInStatuses(
-                        platform, identifier, statuses.stream().map(Enum::name).toList(), tenantId);
+        List<OsUpdateOnDeviceStatus> countedStatuses =
+                isEmpty(statuses) ? List.of(OsUpdateOnDeviceStatus.values()) : statuses;
+        List<String> statusNames = countedStatuses.stream()
+                .map(Enum::name)
+                .toList();
+        List<OsUpdateOrganizationDeviceCount> organizationCounts =
+                osUpdateOnDeviceRepository.countDevicesByOrganization(platform, identifier, statusNames, tenantId);
         Map<String, Long> deviceCountByOrganizationId = organizationCounts.stream()
                 .filter(organizationCount -> organizationCount.getOrganizationId() != null)
                 .collect(Collectors.toMap(OsUpdateOrganizationDeviceCount::getOrganizationId,
@@ -308,7 +311,7 @@ public class OsUpdateOnDeviceService {
                                               Map<String, DeviceOsState> deviceOsStateByMachineId,
                                               OsUpdateSort osUpdateSort) {
         DeviceOsState deviceOsState = deviceOsStateByMachineId.get(osUpdateOnDevice.getMachineId());
-        String rawCursor = osUpdateOnDeviceRepository.encodeCursor(osUpdateOnDevice, osUpdateSort);
+        String rawCursor = osUpdateOnDeviceRepository.encodeCursor(osUpdateOnDevice, deviceOsState, osUpdateSort);
         return osUpdateResponseMapper.toDeviceResponse(osUpdateOnDevice, deviceOsState, CursorCodec.encode(rawCursor));
     }
 

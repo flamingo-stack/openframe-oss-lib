@@ -62,25 +62,27 @@ public class DeviceOsReportFacade {
         }
 
         List<DeviceOsPendingUpdate> pendingUpdates = replaceOrKeepPendingUpdates(machine, deviceOsReport);
-        osUpdateOnDeviceService.replaceOsUpdateOnDevices(
-                machine, deviceOsReport.getDeviceOsState(), pendingUpdates, deviceOsReport.getHistoryEntries());
+        List<OsUpdateStability> ratedStabilities = refreshStability(machine, deviceOsReport, receivedAt);
+        osUpdateOnDeviceService.replaceOsUpdateOnDevices(machine, deviceOsReport.getDeviceOsState(), pendingUpdates,
+                deviceOsReport.getHistoryEntries(), ratedStabilities);
 
         List<DeviceOsUpdateHistoryEntry> newHistoryEntries =
                 deviceOsUpdateHistoryService.saveMissing(machine, deviceOsReport.getHistoryEntries());
         deviceOsUpdateHistoryLogService.logNewEntries(newHistoryEntries);
-        refreshStability(machine, deviceOsReport, receivedAt);
 
         deviceOsReportMetrics.recordApplied(deviceOsReport);
         return DeviceOsReportOutcome.APPLIED;
     }
 
+    // Returns the stabilities the report rated: none when rating them failed, so the rows keep their stored scores.
     // WARNING: the stability of updates is an extra of the report: its failure must not lose the report. Nothing is
     // lost for good: each report computes the stability again from the device's logs.
-    private void refreshStability(Machine machine, DeviceOsReport deviceOsReport, Instant receivedAt) {
+    private List<OsUpdateStability> refreshStability(Machine machine, DeviceOsReport deviceOsReport,
+                                                     Instant receivedAt) {
         String machineId = machine.getMachineId();
+        List<OsUpdateStability> ratedStabilities = List.of();
         try {
-            List<OsUpdateStability> ratedStabilities = osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
-            osUpdateOnDeviceService.refreshStabilityScores(machine);
+            ratedStabilities = osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
             List<OsUpdateStability> unstableBatch =
                     osUpdateUnstableEpisodeService.markUnstable(ratedStabilities, receivedAt);
             osUpdateUnstableNotificationService.notifyUnstable(machine, unstableBatch);
@@ -88,6 +90,7 @@ public class DeviceOsReportFacade {
             log.error("OS update stability of machineId={} not refreshed", machineId, stabilityFailure);
             deviceOsReportMetrics.recordStabilityFailed(stabilityFailure);
         }
+        return ratedStabilities;
     }
 
     // The device could not read its updates = its stored pending updates stay as they are.

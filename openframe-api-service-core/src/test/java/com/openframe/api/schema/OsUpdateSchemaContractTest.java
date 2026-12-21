@@ -793,7 +793,7 @@ class OsUpdateSchemaContractTest {
                 "osUpdatePolicy", "OsUpdatePolicy",
                 "newPolicy", "OsUpdateNewPolicy",
                 "addedDeviceCount", "Int!",
-                "addedDevices", "DeviceConnection!");
+                "addedDevices", "[Machine!]!");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdatePolicyTurnOnPreview");
@@ -806,7 +806,7 @@ class OsUpdateSchemaContractTest {
         assertThat(fields("OsUpdatePolicyTurnOnTarget")).containsExactlyInAnyOrderEntriesOf(expectedTargetFields);
         ObjectTypeDefinition target = schema.getType("OsUpdatePolicyTurnOnTarget", ObjectTypeDefinition.class).get();
         assertThat(arguments(field(target, "addedDevices").get()))
-                .containsExactlyInAnyOrderEntriesOf(Map.of("first", "Int", "after", "String"));
+                .containsExactlyInAnyOrderEntriesOf(Map.of("first", "Int"));
         assertThat(fields("OsUpdateNotManageableDevice"))
                 .containsExactlyInAnyOrderEntriesOf(expectedNotManageableDeviceFields);
         assertThat(schema.getType("OsUpdatePolicyTurnOnLeftOutDevice")).isEmpty();

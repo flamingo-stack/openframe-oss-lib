@@ -76,6 +76,8 @@ class OsUpdateOnDeviceServiceTest {
     private static final String OS_UPDATE_ID = "id-windows";
     private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
     private static final String FIELD_PENDING_SINCE = "pendingSince";
+    private static final List<String> EVERY_STATUS_NAME =
+            List.of("NOT_INSTALLED", "INSTALLING", "FAILED", "RESTART_PENDING", "INSTALLED");
     private static final String FIELD_INSTALLED_AT = "installedAt";
     private static final Instant PENDING_SINCE = Instant.parse("2026-11-18T07:02:11Z");
     private static final Instant INSTALLED_AT = Instant.parse("2026-11-20T02:10:00Z");
@@ -121,8 +123,8 @@ class OsUpdateOnDeviceServiceTest {
                 osUpdate, FAILED_OF_ONE_ORGANIZATION, NEWEST_PENDING_FIRST, "raw-0", 3)).thenReturn(fetched);
         when(deviceOsStateService.listDeviceOsStates(List.of("machine-3", "machine-2", "machine-1")))
                 .thenReturn(List.of(scannedState));
-        when(osUpdateOnDeviceRepository.encodeCursor(failed, NEWEST_PENDING_FIRST)).thenReturn("raw-3");
-        when(osUpdateOnDeviceRepository.encodeCursor(installed, NEWEST_PENDING_FIRST)).thenReturn("raw-2");
+        when(osUpdateOnDeviceRepository.encodeCursor(failed, scannedState, NEWEST_PENDING_FIRST)).thenReturn("raw-3");
+        when(osUpdateOnDeviceRepository.encodeCursor(installed, null, NEWEST_PENDING_FIRST)).thenReturn("raw-2");
         OsUpdateOnDeviceResponse expectedFailed = OsUpdateOnDeviceResponse.builder()
                 .machineId("machine-3")
                 .status(OsUpdateOnDeviceStatus.FAILED)
@@ -168,7 +170,7 @@ class OsUpdateOnDeviceServiceTest {
         when(osUpdateOnDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, expectedSort, null, 21))
                 .thenReturn(List.of(installed));
         when(deviceOsStateService.listDeviceOsStates(List.of("machine-1"))).thenReturn(List.of());
-        when(osUpdateOnDeviceRepository.encodeCursor(installed, expectedSort)).thenReturn("raw-1");
+        when(osUpdateOnDeviceRepository.encodeCursor(installed, null, expectedSort)).thenReturn("raw-1");
 
         // execution
         GenericQueryResult<OsUpdateOnDeviceResponse> devices = osUpdateOnDeviceService.listDevices(
@@ -195,7 +197,7 @@ class OsUpdateOnDeviceServiceTest {
         when(osUpdateOnDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, null, 21))
                 .thenReturn(List.of(notInstalled));
         when(deviceOsStateService.listDeviceOsStates(List.of("machine-1"))).thenReturn(List.of());
-        when(osUpdateOnDeviceRepository.encodeCursor(notInstalled, NEWEST_PENDING_FIRST)).thenReturn("raw-1");
+        when(osUpdateOnDeviceRepository.encodeCursor(notInstalled, null, NEWEST_PENDING_FIRST)).thenReturn("raw-1");
 
         // execution
         GenericQueryResult<OsUpdateOnDeviceResponse> devices =
@@ -252,7 +254,7 @@ class OsUpdateOnDeviceServiceTest {
                 .thenReturn(statusCounts);
         when(deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds)).thenReturn(3L);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.countDevicesByOrganizationInStatuses(
+        when(osUpdateOnDeviceRepository.countDevicesByOrganization(
                 OsPlatform.WINDOWS, IDENTIFIER, List.of("FAILED"), TENANT_ID)).thenReturn(List.of());
         when(organizationRepository.findByOrganizationIdIn(Set.of("org-1"))).thenReturn(List.of());
 
@@ -273,7 +275,8 @@ class OsUpdateOnDeviceServiceTest {
         when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of("org-1")))
                 .thenReturn(List.of());
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, IDENTIFIER, TENANT_ID))
+        when(osUpdateOnDeviceRepository.countDevicesByOrganization(
+                OsPlatform.WINDOWS, IDENTIFIER, EVERY_STATUS_NAME, TENANT_ID))
                 .thenReturn(List.of(
                         new OsUpdateOrganizationDeviceCount("org-1", 4L),
                         new OsUpdateOrganizationDeviceCount("org-2", 9L),
@@ -300,7 +303,8 @@ class OsUpdateOnDeviceServiceTest {
         when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of("org-3")))
                 .thenReturn(List.of());
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, IDENTIFIER, TENANT_ID))
+        when(osUpdateOnDeviceRepository.countDevicesByOrganization(
+                OsPlatform.WINDOWS, IDENTIFIER, EVERY_STATUS_NAME, TENANT_ID))
                 .thenReturn(List.of());
         when(organizationRepository.findByOrganizationIdIn(Set.of("org-3"))).thenReturn(List.of());
 
@@ -320,7 +324,8 @@ class OsUpdateOnDeviceServiceTest {
         when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, List.of(IDENTIFIER), null))
                 .thenReturn(List.of());
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, IDENTIFIER, TENANT_ID))
+        when(osUpdateOnDeviceRepository.countDevicesByOrganization(
+                OsPlatform.WINDOWS, IDENTIFIER, EVERY_STATUS_NAME, TENANT_ID))
                 .thenReturn(List.of(new OsUpdateOrganizationDeviceCount(null, 2L)));
 
         // execution

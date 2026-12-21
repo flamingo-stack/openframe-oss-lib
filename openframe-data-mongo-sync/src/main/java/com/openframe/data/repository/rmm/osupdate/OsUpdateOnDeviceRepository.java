@@ -60,18 +60,11 @@ public interface OsUpdateOnDeviceRepository
     List<OsUpdateOnDeviceStatusCount> countDevicesByIdentifierAndStatusInOrganizations(
             OsPlatform platform, Collection<String> identifiers, Collection<String> organizationIds, String tenantId);
 
-    // The devices of one update in each organization.
-    @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?2, 'platform': ?0, 'identifier': ?1 } }",
-            "{ '$group': { '_id': '$organizationId', 'deviceCount': { '$sum': 1 } } }"})
-    List<OsUpdateOrganizationDeviceCount> countDevicesByOrganization(OsPlatform platform, String identifier,
-                                                                     String tenantId);
-
-    // statusNames: OsUpdateOnDeviceStatus names.
+    // The devices of one update in each organization. statusNames: OsUpdateOnDeviceStatus names.
     @Aggregation(pipeline = {
             "{ '$match': { 'tenantId': ?3, 'platform': ?0, 'identifier': ?1, 'status': { '$in': ?2 } } }",
             "{ '$group': { '_id': '$organizationId', 'deviceCount': { '$sum': 1 } } }"})
-    List<OsUpdateOrganizationDeviceCount> countDevicesByOrganizationInStatuses(
+    List<OsUpdateOrganizationDeviceCount> countDevicesByOrganization(
             OsPlatform platform, String identifier, Collection<String> statusNames, String tenantId);
 
     @Aggregation(pipeline = {

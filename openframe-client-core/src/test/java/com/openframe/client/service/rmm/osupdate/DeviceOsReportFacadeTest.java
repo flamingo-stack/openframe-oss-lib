@@ -44,6 +44,7 @@ class DeviceOsReportFacadeTest {
     private static final String MACHINE_ID = "machine-1";
     private static final Instant RECEIVED_AT = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final byte[] PAYLOAD = "{\"platform\":\"WINDOWS\"}".getBytes(StandardCharsets.UTF_8);
+    private static final List<OsUpdateStability> NO_RATINGS = List.of();
 
     @Mock private MachineRepository machineRepository;
     @Mock private DeviceOsReportParser deviceOsReportParser;
@@ -103,25 +104,25 @@ class DeviceOsReportFacadeTest {
         inOrder.verify(osUpdateService).saveReported(osUpdates);
         inOrder.verify(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates, historyEntries);
         inOrder.verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(
-                machine, deviceOsState, storedPendingUpdates, historyEntries);
+                machine, deviceOsState, storedPendingUpdates, historyEntries, NO_RATINGS);
         inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryLogService).logNewEntries(newHistoryEntries);
     }
 
     @Test
-    void applyReport_readableReport_stabilityRefreshedAfterTheHistoryIsSaved() {
+    void applyReport_readableReport_stabilityRatedBeforeTheUpdateDevicesAreReplaced() {
         // setup
         DeviceOsReport deviceOsReport = stubParsedReport(true);
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
-        InOrder inOrder = inOrder(deviceOsUpdateHistoryService, osUpdateStabilityService);
+        InOrder inOrder = inOrder(osUpdateStabilityService, osUpdateOnDeviceService);
 
         // execution
         facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
 
         // verifications
-        inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+        inOrder.verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -147,36 +148,37 @@ class DeviceOsReportFacadeTest {
     }
 
     @Test
-    void applyReport_stabilitiesRated_scoresCopiedToTheRowsRightAfterTheStabilityIsSavedBeforeTheUnstableStep() {
+    void applyReport_stabilitiesRated_theRatingsGoToTheUpdateDevicesOfTheReport() {
         // setup
         DeviceOsReport deviceOsReport = stubParsedReport(true);
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
-        InOrder inOrder = inOrder(osUpdateStabilityService, osUpdateOnDeviceService, osUpdateUnstableEpisodeService);
+        List<OsUpdateStability> rated = List.of(OsUpdateStability.builder().score(2.0).build());
+        when(osUpdateStabilityService.applyReport(deviceOsReport, RECEIVED_AT)).thenReturn(rated);
 
         // execution
         facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
 
         // verifications
-        inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
-        inOrder.verify(osUpdateOnDeviceService).refreshStabilityScores(machine);
-        inOrder.verify(osUpdateUnstableEpisodeService).markUnstable(any(), eq(RECEIVED_AT));
+        verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(any(), any(), any(), any(), eq(rated));
     }
 
     @Test
-    void applyReport_unstableStepBreaks_scoresStillCopied() {
+    void applyReport_unstableStepBreaks_theRatingsStillGoToTheUpdateDevices() {
         // setup
-        stubParsedReport(true);
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        List<OsUpdateStability> rated = List.of(OsUpdateStability.builder().score(2.0).build());
+        when(osUpdateStabilityService.applyReport(deviceOsReport, RECEIVED_AT)).thenReturn(rated);
         doThrow(new IllegalStateException("notification down"))
-                .when(osUpdateUnstableEpisodeService).markUnstable(any(), eq(RECEIVED_AT));
+                .when(osUpdateUnstableEpisodeService).markUnstable(rated, RECEIVED_AT);
 
         // execution
         facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
 
         // verifications
-        verify(osUpdateOnDeviceService).refreshStabilityScores(machine);
+        verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(any(), any(), any(), any(), eq(rated));
     }
 
     @Test
@@ -194,23 +196,7 @@ class DeviceOsReportFacadeTest {
         // verifications
         assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
         verify(deviceOsReportMetrics).recordStabilityFailed(stabilityFailure);
-    }
-
-    @Test
-    void applyReport_scoreCopyBreaks_reportStillAppliedAndFailureCounted() {
-        // setup
-        stubParsedReport(true);
-        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
-        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
-        IllegalStateException copyFailure = new IllegalStateException("row changed meanwhile");
-        doThrow(copyFailure).when(osUpdateOnDeviceService).refreshStabilityScores(machine);
-
-        // execution
-        DeviceOsReportOutcome outcome = facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
-
-        // verifications
-        assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
-        verify(deviceOsReportMetrics).recordStabilityFailed(copyFailure);
+        verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(any(), any(), any(), any(), eq(NO_RATINGS));
     }
 
     @Test
@@ -275,7 +261,7 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         verify(osUpdateOnDeviceService).replaceOsUpdateOnDevices(
-                machine, deviceOsState, storedPendingUpdates, historyEntries);
+                machine, deviceOsState, storedPendingUpdates, historyEntries, NO_RATINGS);
     }
 
     @Test
@@ -368,7 +354,7 @@ class DeviceOsReportFacadeTest {
                 .thenReturn(storedPendingUpdates);
         IllegalStateException mongoDown = new IllegalStateException("mongo is down");
         doThrow(mongoDown).when(osUpdateOnDeviceService).replaceOsUpdateOnDevices(
-                machine, deviceOsState, storedPendingUpdates, historyEntries);
+                machine, deviceOsState, storedPendingUpdates, historyEntries, NO_RATINGS);
 
         // execution
         IllegalStateException ex = assertThrows(IllegalStateException.class,

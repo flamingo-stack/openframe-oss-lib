@@ -34,6 +34,7 @@ import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 @DgsComponent
@@ -42,6 +43,8 @@ import java.util.concurrent.CompletableFuture;
 public class OsUpdatePolicyDataFetcher {
 
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
+    private static final int DEFAULT_ADDED_DEVICES = 10;
+    private static final int MAX_ADDED_DEVICES = 100;
 
     private final OsUpdatePolicyService osUpdatePolicyService;
     private final GraphQLDeviceMapper graphQLDeviceMapper;
@@ -171,16 +174,15 @@ public class OsUpdatePolicyDataFetcher {
     }
 
     @DgsData(parentType = "OsUpdatePolicyTurnOnTarget", field = "addedDevices")
-    public CountedGenericConnection<GenericEdge<Machine>> addedDevices(DgsDataFetchingEnvironment dfe,
-                                                                       @InputArgument Integer first,
-                                                                       @InputArgument String after) {
+    public CompletableFuture<List<Machine>> addedDevices(DgsDataFetchingEnvironment dfe, @InputArgument Integer first) {
         OsUpdatePolicyTurnOnTargetResponse target = dfe.getSource();
-        ConnectionArgs connectionArgs = ConnectionArgs.builder().first(first).after(after).build();
-        CursorPaginationCriteria cursorPaginationCriteria =
-                graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs);
-        CountedGenericQueryResult<Machine> addedDevices = deviceService.queryDevicesAmong(
-                target.getAddedMachineIds(), null, cursorPaginationCriteria, null, null);
-        return graphQLDeviceMapper.toDeviceConnection(addedDevices);
+        int limit = Math.clamp(first == null ? DEFAULT_ADDED_DEVICES : first, 0, MAX_ADDED_DEVICES);
+        List<String> machineIds = target.getAddedMachineIds().stream()
+                .limit(limit)
+                .toList();
+        DataLoader<String, Machine> machineDataLoader = dfe.getDataLoader(MACHINE_DATA_LOADER);
+        return machineDataLoader.loadMany(machineIds)
+                .thenApply(machines -> machines.stream().filter(Objects::nonNull).toList());
     }
 
     @DgsData(parentType = "OsUpdatePolicy", field = "assignedDeviceFilters")

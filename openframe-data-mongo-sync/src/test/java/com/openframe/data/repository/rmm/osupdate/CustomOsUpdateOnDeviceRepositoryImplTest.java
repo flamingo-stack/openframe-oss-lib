@@ -1,6 +1,7 @@
 package com.openframe.data.repository.rmm.osupdate;
 
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
@@ -19,8 +20,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.aggregation.Aggregation;
-import org.springframework.data.mongodb.core.aggregation.AggregationResults;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.Instant;
@@ -30,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,7 +55,6 @@ class CustomOsUpdateOnDeviceRepositoryImplTest {
     @Mock private MongoTemplate mongoTemplate;
 
     @Captor private ArgumentCaptor<Query> queryCaptor;
-    @Captor private ArgumentCaptor<Aggregation> aggregationCaptor;
 
     @InjectMocks private CustomOsUpdateOnDeviceRepositoryImpl repository;
 
@@ -293,20 +292,18 @@ class CustomOsUpdateOnDeviceRepositoryImplTest {
     }
 
     @Test
-    void findPageOfDevice_noCursorAndFewerDatedRowsThanThePage_datedRowsByDateThenTheOthersById() {
+    void findPageOfDevice_noCursorAndFewerDatedRowsThanThePage_datedRowsByStatusTimeThenTheOthersById() {
         // setup
         OsUpdateSort latestFirst = new OsUpdateSort("date", false);
         List<OsUpdateOnDeviceStatus> statuses = List.of(OsUpdateOnDeviceStatus.FAILED);
-        when(mongoTemplate.aggregate(aggregationCaptor.capture(), eq(OsUpdateOnDevice.class),
-                eq(OsUpdateOnDevice.class)))
-                .thenReturn(new AggregationResults<>(List.of(installedRow), new Document()))
-                .thenReturn(new AggregationResults<>(List.of(pendingRow), new Document()));
+        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateOnDevice.class)))
+                .thenReturn(List.of(installedRow))
+                .thenReturn(List.of(pendingRow));
         Document ofDevice = new Document("tenantId", TENANT_ID)
                 .append("machineId", MACHINE_ID)
                 .append("status", new Document("$in", statuses));
-        Document date = new Document("$cond", new Document("if", new Document("$eq", List.of("$status", "FAILED")))
-                .append("then", "$lastInstallFailedAt")
-                .append("else", "$installedAt"));
+        Document dated = new Document("statusAt", new Document("$ne", null));
+        Document notDated = new Document("statusAt", null);
 
         // execution
         List<OsUpdateOnDevice> page =
@@ -314,101 +311,169 @@ class CustomOsUpdateOnDeviceRepositoryImplTest {
 
         // verifications
         assertThat(page).containsExactly(installedRow, pendingRow);
-        List<Document> datedRows = aggregationCaptor.getAllValues().get(0).toPipeline(Aggregation.DEFAULT_CONTEXT);
-        List<Document> rowsWithoutDate =
-                aggregationCaptor.getAllValues().get(1).toPipeline(Aggregation.DEFAULT_CONTEXT);
-        assertThat(datedRows).containsExactly(
-                new Document("$match", ofDevice),
-                new Document("$addFields", new Document("date", date)),
-                new Document("$match", new Document("$and", List.of(new Document("date", new Document("$ne", null))))),
-                new Document("$sort", new Document("date", -1).append("_id", -1)),
-                new Document("$limit", 3L));
-        assertThat(rowsWithoutDate.get(2))
-                .isEqualTo(new Document("$match", new Document("$and", List.of(new Document("date", null)))));
-        assertThat(rowsWithoutDate.get(3)).isEqualTo(new Document("$sort", new Document("_id", -1)));
-        assertThat(rowsWithoutDate.get(4)).isEqualTo(new Document("$limit", 2L));
+        Query datedRows = queryCaptor.getAllValues().get(0);
+        Query rowsWithoutDate = queryCaptor.getAllValues().get(1);
+        assertThat(datedRows.getQueryObject()).isEqualTo(new Document("$and", List.of(ofDevice, dated)));
+        assertThat(datedRows.getSortObject().toJson())
+                .isEqualTo(new Document("statusAt", -1).append("_id", -1).toJson());
+        assertThat(datedRows.getLimit()).isEqualTo(3);
+        assertThat(rowsWithoutDate.getQueryObject()).isEqualTo(new Document("$and", List.of(ofDevice, notDated)));
+        assertThat(rowsWithoutDate.getSortObject().toJson()).isEqualTo(new Document("_id", -1).toJson());
+        assertThat(rowsWithoutDate.getLimit()).isEqualTo(2);
     }
 
     @Test
-    void findPageOfDevice_cursorOfADatedRowAscending_rowsOfALaterDateOrOfTheSameDateWithAHigherId() {
+    void findPageOfDevice_cursorOfADatedRowAscending_rowsOfALaterStatusTimeOrOfTheSameWithAHigherId() {
         // setup
         OsUpdateSort earliestFirst = new OsUpdateSort("date", true);
         String cursor = OsUpdateKeysetCursor.encode(INSTALLED_AT, ROW_ID);
         ObjectId rowId = new ObjectId(ROW_ID);
-        Document later = new Document("date", new Document("$gt", INSTALLED_AT));
-        Document togetherHigherId = new Document("date", INSTALLED_AT).append("_id", new Document("$gt", rowId));
-        when(mongoTemplate.aggregate(aggregationCaptor.capture(), eq(OsUpdateOnDevice.class),
-                eq(OsUpdateOnDevice.class)))
-                .thenReturn(new AggregationResults<>(List.of(installedRow), new Document()));
+        Document ofDevice = new Document("tenantId", TENANT_ID).append("machineId", MACHINE_ID);
+        Document later = new Document("statusAt", new Document("$gt", INSTALLED_AT));
+        Document togetherHigherId = new Document("statusAt", INSTALLED_AT).append("_id", new Document("$gt", rowId));
+        Document dated = new Document("statusAt", new Document("$ne", null));
+        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateOnDevice.class))).thenReturn(List.of(installedRow));
 
         // execution
         repository.findPageOfDevice(TENANT_ID, MACHINE_ID, List.of(), earliestFirst, cursor, 1);
 
         // verifications
-        List<Document> pipeline = aggregationCaptor.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT);
-        assertThat(pipeline.get(0))
-                .isEqualTo(new Document("$match", new Document("tenantId", TENANT_ID).append("machineId", MACHINE_ID)));
-        assertThat(pipeline.get(2)).isEqualTo(new Document("$match", new Document("$and", List.of(
-                new Document("date", new Document("$ne", null)),
-                new Document("$or", List.of(later, togetherHigherId))))));
-        verify(mongoTemplate, times(1))
-                .aggregate(any(Aggregation.class), eq(OsUpdateOnDevice.class), eq(OsUpdateOnDevice.class));
+        assertThat(queryCaptor.getValue().getQueryObject()).isEqualTo(new Document("$and",
+                List.of(ofDevice, dated, new Document("$or", List.of(later, togetherHigherId)))));
+        verify(mongoTemplate, times(1)).find(any(Query.class), eq(OsUpdateOnDevice.class));
     }
 
     @Test
-    void findPageOfDevice_cursorOfARowWithoutADate_onlyTheRowsWithoutOneAfterThatId() {
+    void findPage_sortByLastScanWithNoCursor_statesOfTheDevicesOfTheRowsByScanThenTheRowsOfThePageInThatOrder() {
         // setup
-        OsUpdateSort latestFirst = new OsUpdateSort("date", false);
-        String cursor = OsUpdateKeysetCursor.encode(null, ROW_ID);
-        when(mongoTemplate.aggregate(aggregationCaptor.capture(), eq(OsUpdateOnDevice.class),
-                eq(OsUpdateOnDevice.class)))
-                .thenReturn(new AggregationResults<>(List.of(pendingRow), new Document()));
+        OsUpdateSort latestScanFirst = new OsUpdateSort("lastScanAt", false);
+        DeviceOsState scannedState = DeviceOsState.builder().id(ROW_ID).machineId("machine-2")
+                .lastScanAt(INSTALLED_AT).build();
+        DeviceOsState notScannedState = DeviceOsState.builder().id("6aff19c07ce86a3f0386ff99").machineId("machine-1")
+                .build();
+        OsUpdateOnDevice rowOfMachine1 = OsUpdateOnDevice.builder().id("row-1").machineId("machine-1").build();
+        OsUpdateOnDevice rowOfMachine2 = OsUpdateOnDevice.builder().id("row-2").machineId("machine-2").build();
+        when(mongoTemplate.findDistinct(queryCaptor.capture(), eq("machineId"), eq(OsUpdateOnDevice.class),
+                eq(String.class))).thenReturn(List.of("machine-1", "machine-2"));
+        ArgumentCaptor<Query> stateQueryCaptor = ArgumentCaptor.forClass(Query.class);
+        when(mongoTemplate.find(stateQueryCaptor.capture(), eq(DeviceOsState.class)))
+                .thenReturn(List.of(scannedState))
+                .thenReturn(List.of(notScannedState));
+        ArgumentCaptor<Query> rowQueryCaptor = ArgumentCaptor.forClass(Query.class);
+        when(mongoTemplate.find(rowQueryCaptor.capture(), eq(OsUpdateOnDevice.class)))
+                .thenReturn(List.of(rowOfMachine1, rowOfMachine2));
+        Document ofMachines = new Document("tenantId", TENANT_ID)
+                .append("machineId", new Document("$in", List.of("machine-1", "machine-2")));
+        Document ofPageMachines = new Document("machineId", new Document("$in", List.of("machine-2", "machine-1")));
 
         // execution
-        List<OsUpdateOnDevice> page = repository.findPageOfDevice(TENANT_ID, MACHINE_ID, null, latestFirst, cursor, 5);
+        List<OsUpdateOnDevice> page =
+                repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, latestScanFirst, null, 2);
 
         // verifications
-        assertThat(page).containsExactly(pendingRow);
-        List<Document> pipeline = aggregationCaptor.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT);
-        assertThat(pipeline.get(2)).isEqualTo(new Document("$match", new Document("$and", List.of(
-                new Document("date", null),
-                new Document("_id", new Document("$lt", new ObjectId(ROW_ID)))))));
-        verify(mongoTemplate, times(1))
-                .aggregate(any(Aggregation.class), eq(OsUpdateOnDevice.class), eq(OsUpdateOnDevice.class));
+        assertThat(page).containsExactly(rowOfMachine2, rowOfMachine1);
+        assertThat(queryCaptor.getValue().getQueryObject()).isEqualTo(new Document("$and", List.of(OF_UPDATE)));
+        Query scannedStates = stateQueryCaptor.getAllValues().get(0);
+        Query statesNotScanned = stateQueryCaptor.getAllValues().get(1);
+        assertThat(scannedStates.getQueryObject()).isEqualTo(new Document("$and",
+                List.of(ofMachines, new Document("lastScanAt", new Document("$ne", null)))));
+        assertThat(scannedStates.getSortObject().toJson())
+                .isEqualTo(new Document("lastScanAt", -1).append("_id", -1).toJson());
+        assertThat(statesNotScanned.getQueryObject())
+                .isEqualTo(new Document("$and", List.of(ofMachines, new Document("lastScanAt", null))));
+        assertThat(statesNotScanned.getLimit()).isEqualTo(1);
+        assertThat(rowQueryCaptor.getValue().getQueryObject())
+                .isEqualTo(new Document("$and", List.of(OF_UPDATE, ofPageMachines)));
     }
 
-    @ParameterizedTest
-    @CsvSource({"FAILED, 2026-11-19T09:00:00Z", "INSTALLED, 2026-11-20T02:10:00Z", "NOT_INSTALLED, "})
-    void encodeCursor_sortByDate_failTimeOfAFailedRowAndInstallTimeOfTheOthers(OsUpdateOnDeviceStatus status,
-                                                                              Instant expectedDate) {
+    @Test
+    void findPage_sortByLastScanWithACursorOfAScannedState_statesScannedEarlierOrAtTheSameTimeWithALowerId() {
         // setup
-        OsUpdateOnDevice row = OsUpdateOnDevice.builder()
-                .id(ROW_ID)
-                .status(status)
-                .installedAt(status == OsUpdateOnDeviceStatus.NOT_INSTALLED ? null : INSTALLED_AT)
-                .lastInstallFailedAt(Instant.parse("2026-11-19T09:00:00Z"))
-                .build();
+        OsUpdateSort latestScanFirst = new OsUpdateSort("lastScanAt", false);
+        String cursor = OsUpdateKeysetCursor.encode(INSTALLED_AT, ROW_ID);
+        ObjectId stateId = new ObjectId(ROW_ID);
+        when(mongoTemplate.findDistinct(any(Query.class), eq("machineId"), eq(OsUpdateOnDevice.class),
+                eq(String.class))).thenReturn(List.of("machine-1"));
+        ArgumentCaptor<Query> stateQueryCaptor = ArgumentCaptor.forClass(Query.class);
+        when(mongoTemplate.find(stateQueryCaptor.capture(), eq(DeviceOsState.class))).thenReturn(List.of());
+        Document earlier = new Document("lastScanAt", new Document("$lt", INSTALLED_AT));
+        Document togetherLowerId = new Document("lastScanAt", INSTALLED_AT).append("_id", new Document("$lt", stateId));
+
+        // execution
+        List<OsUpdateOnDevice> page =
+                repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, latestScanFirst, cursor, 1);
+
+        // verifications
+        assertThat(page).isEmpty();
+        assertThat(stateQueryCaptor.getAllValues().get(0).getQueryObject().get("$and", List.class).get(2))
+                .isEqualTo(new Document("$or", List.of(earlier, togetherLowerId)));
+        verify(mongoTemplate, never()).find(any(Query.class), eq(OsUpdateOnDevice.class));
+    }
+
+    @Test
+    void findPage_sortByLastScanOfAnUpdateOnNoDevice_emptyAndNoStateRead() {
+        // setup
+        when(mongoTemplate.findDistinct(any(Query.class), eq("machineId"), eq(OsUpdateOnDevice.class),
+                eq(String.class))).thenReturn(List.of());
+
+        // execution
+        List<OsUpdateOnDevice> page = repository.findPage(
+                osUpdate, OsUpdateDeviceFilter.NONE, new OsUpdateSort("lastScanAt", true), null, 20);
+
+        // verifications
+        assertThat(page).isEmpty();
+        verify(mongoTemplate, never()).find(any(Query.class), eq(DeviceOsState.class));
+    }
+
+    @Test
+    void encodeCursor_sortByDate_statusTimeOfTheRowWithItsId() {
+        // setup
+        OsUpdateOnDevice row = OsUpdateOnDevice.builder().id(ROW_ID).statusAt(INSTALLED_AT).build();
 
         // execution
         String cursor = repository.encodeCursor(row, new OsUpdateSort("date", false));
 
         // verifications
-        assertThat(cursor).isEqualTo(OsUpdateKeysetCursor.encode(expectedDate, ROW_ID));
+        assertThat(cursor).isEqualTo(OsUpdateKeysetCursor.encode(INSTALLED_AT, ROW_ID));
     }
 
     @Test
-    void encodeCursor_sortByStabilityOrByScanTime_thatValueOfTheRowWithItsId() {
+    void encodeCursor_sortByStability_scoreOfTheRowWithItsId() {
         // setup
-        Instant lastScanAt = Instant.parse("2026-11-21T08:44:00Z");
-        OsUpdateOnDevice row = OsUpdateOnDevice.builder().id(ROW_ID).stabilityScore(4.0).lastScanAt(lastScanAt).build();
+        OsUpdateOnDevice row = OsUpdateOnDevice.builder().id(ROW_ID).stabilityScore(4.0).build();
 
         // execution
         String stabilityCursor = repository.encodeCursor(row, new OsUpdateSort("stability", false));
-        String scanCursor = repository.encodeCursor(row, new OsUpdateSort("lastScanAt", false));
 
         // verifications
         assertThat(stabilityCursor).isEqualTo(OsUpdateKeysetCursor.encode(4.0, ROW_ID));
-        assertThat(scanCursor).isEqualTo(OsUpdateKeysetCursor.encode(lastScanAt, ROW_ID));
+    }
+
+    @Test
+    void encodeCursorWithState_sortByLastScan_scanTimeOfTheStateWithTheStateId() {
+        // setup
+        OsUpdateOnDevice row = OsUpdateOnDevice.builder().id(ROW_ID).build();
+        DeviceOsState deviceOsState = DeviceOsState.builder().id("6aff19c07ce86a3f0386ff99")
+                .lastScanAt(INSTALLED_AT).build();
+
+        // execution
+        String cursor = repository.encodeCursor(row, deviceOsState, new OsUpdateSort("lastScanAt", false));
+
+        // verifications
+        assertThat(cursor).isEqualTo(OsUpdateKeysetCursor.encode(INSTALLED_AT, "6aff19c07ce86a3f0386ff99"));
+    }
+
+    @Test
+    void encodeCursorWithState_sortOfTheRow_cursorOfTheRowAsWithoutTheState() {
+        // setup
+        DeviceOsState deviceOsState = DeviceOsState.builder().id("6aff19c07ce86a3f0386ff99")
+                .lastScanAt(INSTALLED_AT).build();
+
+        // execution
+        String cursor = repository.encodeCursor(pendingRow, deviceOsState, NEWEST_PENDING_FIRST);
+
+        // verifications
+        assertThat(cursor).isEqualTo(OsUpdateKeysetCursor.encode(PENDING_SINCE, ROW_ID));
     }
 
     @ParameterizedTest
