@@ -17,6 +17,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -126,7 +127,7 @@ public class OsUpdateUnstableSpec implements NotificationTypeSpec<OsUpdateUnstab
     }
 
     private static String programsText(List<String> programs) {
-        if (programs == null || programs.isEmpty()) {
+        if (CollectionUtils.isEmpty(programs)) {
             return "";
         }
         return ", most by " + String.join(", ", programs);

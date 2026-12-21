@@ -89,6 +89,8 @@ public class OsUpdateStabilityService {
         List<OsUpdateStability> newlyUnstable = refreshedStabilities.stream()
                 .filter(this::isNewlyUnstable)
                 .toList();
+        // WARNING: marked and saved before the notification goes out: the versioned save lets only one of two
+        // concurrent reports of the device tell the owners. Telling first would send it twice.
         newlyUnstable.forEach(stability -> stability.setUnstableNotifiedAt(receivedAt));
         osUpdateStabilityRepository.saveAll(refreshedStabilities);
         return newlyUnstable;
