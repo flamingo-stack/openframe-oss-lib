@@ -74,6 +74,9 @@ public class OsUpdateOnDeviceService {
     private static final String EXCLUSION_ERROR_CODE_PREFIX = "EXCLUDED_";
     private static final List<String> UNREADABLE_ONLY = List.of("UNREADABLE");
 
+    // "Fails twice": a single failed install is only sent again, by the policy's next window or a Retry.
+    private static final int TOLD_FAILED_INSTALL_COUNT = 2;
+
     private static final int PAGE_SIZE = 500;
     private static final Limit PAGE_LIMIT = Limit.of(PAGE_SIZE);
 
@@ -174,7 +177,9 @@ public class OsUpdateOnDeviceService {
         for (OsUpdateOnDevice osUpdateOnDevice : newOrChanged) {
             OsUpdateOnDevice storedOsUpdateOnDevice = storedByIdentifier.get(osUpdateOnDevice.getIdentifier());
             boolean failedBefore = storedOsUpdateOnDevice != null && isFailed(storedOsUpdateOnDevice);
-            handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
+            int failedInstallCountBefore =
+                    storedOsUpdateOnDevice == null ? 0 : storedOsUpdateOnDevice.getFailedInstallCount();
+            handleOutcome(failedBefore, failedInstallCountBefore, osUpdateOnDevice, receivedAt, null);
         }
         // A failed update the device no longer lists was replaced or withdrawn: its failure is over.
         noLongerListed.stream()
@@ -328,13 +333,17 @@ public class OsUpdateOnDeviceService {
         return notMarkedYet || isInstallingBy(osUpdateOnDevice, requestId);
     }
 
+    // WARNING: a wrong clock is told at once, not at the second failure: no install is tried, and the update is not
+    // sent again until the technician's Retry.
     private void saveClockWrong(OsUpdateOnDevice osUpdateOnDevice, Instant receivedAt) {
         boolean failedBefore = isFailed(osUpdateOnDevice);
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
         osUpdateOnDevice.setLastInstallErrorCode(OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG);
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
-        handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
+        if (!failedBefore) {
+            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, receivedAt);
+        }
     }
 
     private static boolean isClockWrong(OsUpdateOnDevice osUpdateOnDevice) {
@@ -366,6 +375,7 @@ public class OsUpdateOnDeviceService {
     private void saveInstallResult(OsUpdateOnDevice osUpdateOnDevice,
                                    OsUpdateInstallResultMessage osUpdateInstallResultMessage, Instant receivedAt) {
         boolean failedBefore = isFailed(osUpdateOnDevice);
+        int failedInstallCountBefore = osUpdateOnDevice.getFailedInstallCount();
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
         switch (outcome) {
             case INSTALLED -> markInstalled(osUpdateOnDevice, receivedAt);
@@ -374,20 +384,34 @@ public class OsUpdateOnDeviceService {
         }
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
-        handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
-        if (outcome == OsUpdateInstallResultMessage.Outcome.FAILED) {
-            notifyFailed(osUpdateOnDevice, osUpdateInstallResultMessage.getRequestId());
+        String requestId = osUpdateInstallResultMessage.getRequestId();
+        handleOutcome(failedBefore, failedInstallCountBefore, osUpdateOnDevice, receivedAt, requestId);
+    }
+
+    // failedBefore, failedInstallCountBefore: of the update before the change, osUpdateOnDevice: as saved with it.
+    // requestId: of the command whose answer made the change. Null = a report of the device made it.
+    // WARNING: a recovery is told after any failure, also one never told: the incident may have been opened by a
+    // single failure before the count, and a recovery with no incident open changes nothing.
+    private void handleOutcome(boolean failedBefore, int failedInstallCountBefore, OsUpdateOnDevice osUpdateOnDevice,
+                               Instant at, String requestId) {
+        boolean installed = INSTALLED_STATUSES.contains(osUpdateOnDevice.getStatus());
+        if (failedBefore && installed) {
+            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.RECOVERED, at);
+            return;
+        }
+        boolean toldBefore = failedBefore && failedInstallCountBefore >= TOLD_FAILED_INSTALL_COUNT;
+        boolean failedTwice = isFailed(osUpdateOnDevice)
+                && osUpdateOnDevice.getFailedInstallCount() >= TOLD_FAILED_INSTALL_COUNT;
+        if (failedTwice && !toldBefore) {
+            tellFailed(osUpdateOnDevice, at, requestId);
         }
     }
 
-    // failedBefore: isFailed of the update before the change, osUpdateOnDevice: the update as saved with it.
-    private void handleOutcome(boolean failedBefore, OsUpdateOnDevice osUpdateOnDevice, Instant at) {
-        boolean failed = isFailed(osUpdateOnDevice);
-        boolean installed = INSTALLED_STATUSES.contains(osUpdateOnDevice.getStatus());
-        if (!failedBefore && failed) {
-            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, at);
-        } else if (failedBefore && installed) {
-            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.RECOVERED, at);
+    // The policy form: an incident, or with incidents off the notification instead.
+    private void tellFailed(OsUpdateOnDevice osUpdateOnDevice, Instant at, String requestId) {
+        osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, at);
+        if (!osUpdateInstallOutcomeService.opensIncident(osUpdateOnDevice)) {
+            notifyFailed(osUpdateOnDevice, requestId);
         }
     }
 
@@ -404,9 +428,11 @@ public class OsUpdateOnDeviceService {
         return osUpdateOnDevice.getLastInstallFailedAt() != null || isClockWrong(osUpdateOnDevice);
     }
 
+    // requestId null = no command: the owners are told.
     private void notifyFailed(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
         String machineId = osUpdateOnDevice.getMachineId();
-        String requestedBy = osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+        String requestedBy = requestId == null ? null : osUpdateInstallRequestDeviceRepository
+                .findByRequestIdAndMachineId(requestId, machineId)
                 .map(OsUpdateInstallRequestDevice::getRequestedBy)
                 .orElse(null);
         String deviceName = machineRepository.findByMachineId(machineId)
@@ -443,9 +469,12 @@ public class OsUpdateOnDeviceService {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.INSTALLED);
         osUpdateOnDevice.setInstalledAt(installedAt);
         osUpdateOnDevice.setPendingSince(null);
+        osUpdateOnDevice.setFailedInstallCount(0);
         clearLastFailedInstall(osUpdateOnDevice);
     }
 
+    // WARNING: the failed installs stay counted until the restart: Windows may roll the update back during it, and
+    // an update that rolls back at every restart would never fail twice.
     private static void markRestartPending(OsUpdateOnDevice osUpdateOnDevice) {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.RESTART_PENDING);
         clearLastFailedInstall(osUpdateOnDevice);
@@ -462,6 +491,7 @@ public class OsUpdateOnDeviceService {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
         osUpdateOnDevice.setLastInstallFailedAt(failedAt);
         osUpdateOnDevice.setLastInstallErrorCode(errorCode);
+        osUpdateOnDevice.setFailedInstallCount(osUpdateOnDevice.getFailedInstallCount() + 1);
     }
 
     private int closeSentCommandsOfPage(List<OsUpdateInstallRequestDevice> sentCommands) {
@@ -730,6 +760,7 @@ public class OsUpdateOnDeviceService {
         Instant installingSince = statusKept ? storedOsUpdateOnDevice.getInstallingSince() : null;
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
+        int failedInstallCount = toFailedInstallCount(storedOsUpdateOnDevice, status);
         return OsUpdateOnDevice.builder()
                 .id(id)
                 .version(version)
@@ -744,10 +775,25 @@ public class OsUpdateOnDeviceService {
                 .installedAt(installedAt)
                 .lastInstallFailedAt(keptOrReportedFailedAt)
                 .lastInstallErrorCode(lastInstallErrorCode)
+                .failedInstallCount(failedInstallCount)
                 .installRequestId(installRequestId)
                 .installingSince(installingSince)
                 .installStartBefore(installStartBefore)
                 .build();
+    }
+
+    // WARNING: a failure a report shows of an update that was INSTALLING or FAILED is not counted: the answer of the
+    // command counts it, and a failure Windows dates later may still be the same one, by the device's clock.
+    private static int toFailedInstallCount(OsUpdateOnDevice storedOsUpdateOnDevice, OsUpdateOnDeviceStatus status) {
+        if (status == OsUpdateOnDeviceStatus.INSTALLED) {
+            return 0;
+        }
+        int storedCount = storedOsUpdateOnDevice == null ? 0 : storedOsUpdateOnDevice.getFailedInstallCount();
+        boolean countedByTheAnswer = storedOsUpdateOnDevice != null
+                && (storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING
+                || storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.FAILED);
+        boolean newFailure = status == OsUpdateOnDeviceStatus.FAILED && !countedByTheAnswer;
+        return newFailure ? storedCount + 1 : storedCount;
     }
 
     // WARNING: a report keeps the status the backend set while it shows nothing new of the update: INSTALLING until
