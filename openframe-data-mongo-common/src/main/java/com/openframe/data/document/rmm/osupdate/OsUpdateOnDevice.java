@@ -34,6 +34,12 @@ import java.time.Instant;
         name = "tenant_platform_identifier_installed",
         def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'installedAt': -1, '_id': -1}")
 @CompoundIndex(
+        name = "tenant_platform_identifier_scan",
+        def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'lastScanAt': -1, '_id': -1}")
+@CompoundIndex(
+        name = "tenant_platform_identifier_stability",
+        def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'stabilityScore': -1, '_id': -1}")
+@CompoundIndex(
         name = "tenant_platform_identifier_status",
         def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'status': 1, 'organizationId': 1}")
 @CompoundIndex(
@@ -69,6 +75,14 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     private String osProductName;
 
     private String identifier;
+
+    // WARNING: DeviceOsState.lastScanAt as of the device's last report, kept here only to sort the devices of an
+    // update by it. A row written before this field has none until its device reports again.
+    private Instant lastScanAt;
+
+    // WARNING: OsUpdateStability.score of the device's latest install of the update, kept here only to sort the
+    // devices of an update by it; refreshed after the stability of each report. Null = not rated.
+    private Double stabilityScore;
 
     private OsUpdateOnDeviceStatus status;
 

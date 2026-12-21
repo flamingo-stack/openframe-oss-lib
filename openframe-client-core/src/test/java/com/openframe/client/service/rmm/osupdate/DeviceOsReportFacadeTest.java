@@ -28,6 +28,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
@@ -145,6 +147,39 @@ class DeviceOsReportFacadeTest {
     }
 
     @Test
+    void applyReport_stabilitiesRated_scoresCopiedToTheRowsRightAfterTheStabilityIsSavedBeforeTheUnstableStep() {
+        // setup
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        InOrder inOrder = inOrder(osUpdateStabilityService, osUpdateOnDeviceService, osUpdateUnstableEpisodeService);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+        inOrder.verify(osUpdateOnDeviceService).refreshStabilityScores(machine);
+        inOrder.verify(osUpdateUnstableEpisodeService).markUnstable(any(), eq(RECEIVED_AT));
+    }
+
+    @Test
+    void applyReport_unstableStepBreaks_scoresStillCopied() {
+        // setup
+        stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        doThrow(new IllegalStateException("notification down"))
+                .when(osUpdateUnstableEpisodeService).markUnstable(any(), eq(RECEIVED_AT));
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceService).refreshStabilityScores(machine);
+    }
+
+    @Test
     void applyReport_stabilityRefreshBreaks_reportStillAppliedAndFailureCounted() {
         // setup
         DeviceOsReport deviceOsReport = stubParsedReport(true);
@@ -159,6 +194,23 @@ class DeviceOsReportFacadeTest {
         // verifications
         assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
         verify(deviceOsReportMetrics).recordStabilityFailed(stabilityFailure);
+    }
+
+    @Test
+    void applyReport_scoreCopyBreaks_reportStillAppliedAndFailureCounted() {
+        // setup
+        stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        IllegalStateException copyFailure = new IllegalStateException("row changed meanwhile");
+        doThrow(copyFailure).when(osUpdateOnDeviceService).refreshStabilityScores(machine);
+
+        // execution
+        DeviceOsReportOutcome outcome = facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
+        verify(deviceOsReportMetrics).recordStabilityFailed(copyFailure);
     }
 
     @Test

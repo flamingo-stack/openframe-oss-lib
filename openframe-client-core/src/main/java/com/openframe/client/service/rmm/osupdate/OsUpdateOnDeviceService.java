@@ -19,11 +19,13 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -43,6 +45,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BinaryOperator;
@@ -89,6 +92,7 @@ public class OsUpdateOnDeviceService {
     private final OsUpdateRepository osUpdateRepository;
     private final NotificationEmitter notificationEmitter;
     private final OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
+    private final OsUpdateStabilityRepository osUpdateStabilityRepository;
 
     // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
     // that is offline gets the command when it is back.
@@ -106,6 +110,7 @@ public class OsUpdateOnDeviceService {
             OsUpdateRepository osUpdateRepository,
             NotificationEmitter notificationEmitter,
             OsUpdateInstallOutcomeService osUpdateInstallOutcomeService,
+            OsUpdateStabilityRepository osUpdateStabilityRepository,
             @Value("${openframe.rmm.os-update.install.answer-timeout:PT5H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
@@ -116,6 +121,7 @@ public class OsUpdateOnDeviceService {
         this.osUpdateRepository = osUpdateRepository;
         this.notificationEmitter = notificationEmitter;
         this.osUpdateInstallOutcomeService = osUpdateInstallOutcomeService;
+        this.osUpdateStabilityRepository = osUpdateStabilityRepository;
         this.installAnswerTimeout = installAnswerTimeout;
     }
 
@@ -186,6 +192,36 @@ public class OsUpdateOnDeviceService {
                 .filter(OsUpdateOnDeviceService::isFailed)
                 .forEach(osUpdateOnDevice -> osUpdateInstallOutcomeService.handle(osUpdateOnDevice,
                         OsUpdateInstallOutcome.Outcome.RECOVERED, receivedAt));
+    }
+
+    // Each row of the device gets the score of the device's latest install of its update. A row is saved only when
+    // its score changed.
+    public void refreshStabilityScores(Machine machine) {
+        String tenantId = machine.getTenantId();
+        String machineId = machine.getMachineId();
+        List<OsUpdateOnDevice> osUpdateOnDevices =
+                osUpdateOnDeviceRepository.findByTenantIdAndMachineId(tenantId, machineId);
+        if (osUpdateOnDevices.isEmpty()) {
+            return;
+        }
+        List<String> identifiers = osUpdateOnDevices.stream()
+                .map(OsUpdateOnDevice::getIdentifier)
+                .toList();
+        List<OsUpdateStability> stabilities = osUpdateStabilityRepository
+                .findByTenantIdAndMachineIdInAndIdentifierIn(tenantId, List.of(machineId), identifiers);
+        Map<String, OsUpdateStability> latestStabilityByIdentifier = stabilities.stream()
+                .collect(Collectors.toMap(OsUpdateStability::getIdentifier, Function.identity(),
+                        BinaryOperator.maxBy(Comparator.comparing(OsUpdateStability::getInstalledAt))));
+        List<OsUpdateOnDevice> changed = new ArrayList<>();
+        for (OsUpdateOnDevice osUpdateOnDevice : osUpdateOnDevices) {
+            OsUpdateStability latestStability = latestStabilityByIdentifier.get(osUpdateOnDevice.getIdentifier());
+            Double stabilityScore = latestStability == null ? null : latestStability.getScore();
+            if (!Objects.equals(stabilityScore, osUpdateOnDevice.getStabilityScore())) {
+                osUpdateOnDevice.setStabilityScore(stabilityScore);
+                changed.add(osUpdateOnDevice);
+            }
+        }
+        osUpdateOnDeviceRepository.saveAll(changed);
     }
 
     // Returns the number of install commands that stopped being SENT, each by what became of its delivery.
@@ -761,6 +797,7 @@ public class OsUpdateOnDeviceService {
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
         int failedInstallCount = toFailedInstallCount(storedOsUpdateOnDevice, status);
+        Double stabilityScore = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getStabilityScore();
         return OsUpdateOnDevice.builder()
                 .id(id)
                 .version(version)
@@ -770,6 +807,8 @@ public class OsUpdateOnDeviceService {
                 .platform(deviceOsState.getPlatform())
                 .osProductName(deviceOsState.getOsProductName())
                 .identifier(identifier)
+                .lastScanAt(deviceOsState.getLastScanAt())
+                .stabilityScore(stabilityScore)
                 .status(status)
                 .pendingSince(pendingSince)
                 .installedAt(installedAt)

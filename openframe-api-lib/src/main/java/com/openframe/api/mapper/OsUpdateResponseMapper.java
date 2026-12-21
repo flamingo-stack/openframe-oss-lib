@@ -1,5 +1,6 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
@@ -9,10 +10,13 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
+import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
@@ -30,6 +34,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -38,6 +43,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static java.util.Objects.requireNonNullElse;
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -131,8 +137,10 @@ public class OsUpdateResponseMapper {
 
     // osUpdateResponse null = the updates of the tenant do not have it. The title is the name of the tenant's
     // update, else the one the install history of the device gives.
+    // cursor null = the update is not of a page.
     public DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateOnDevice osUpdateOnDevice,
-                                                         OsUpdateResponse osUpdateResponse, String historyTitle) {
+                                                         OsUpdateResponse osUpdateResponse, String historyTitle,
+                                                         String cursor) {
         String displayName = osUpdateResponse == null ? null : osUpdateResponse.getDisplayName();
         String title = isBlank(displayName) ? historyTitle : displayName;
         return DeviceOsUpdateResponse.builder()
@@ -145,6 +153,7 @@ public class OsUpdateResponseMapper {
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
+                .cursor(cursor)
                 .build();
     }
 
@@ -211,24 +220,82 @@ public class OsUpdateResponseMapper {
     // Every status, the ones no device has too. filteredCount = the devices in the statuses of the filter.
     public OsUpdateDeviceFilters toOsUpdateDeviceFilters(List<OsUpdateOnDeviceStatusCount> statusCounts,
                                                          OsUpdateDeviceFilter osUpdateDeviceFilter,
-                                                         long notManageableDeviceCount) {
+                                                         long notManageableDeviceCount,
+                                                         List<OsUpdateFilterOption> organizationIds) {
         Map<OsUpdateOnDeviceStatus, Long> deviceCountByStatus = toDeviceCountByStatus(statusCounts);
-        List<OsUpdateFilterOption> statuses = Arrays.stream(OsUpdateOnDeviceStatus.values())
-                .map(status -> toFilterOption(status.name(), deviceCountByStatus.get(status)))
-                .toList();
-        List<OsUpdateOnDeviceStatus> requestedStatuses = osUpdateDeviceFilter.getStatuses();
-        List<OsUpdateOnDeviceStatus> filteredStatuses = isEmpty(requestedStatuses)
-                ? Arrays.asList(OsUpdateOnDeviceStatus.values())
-                : requestedStatuses;
-        long filteredDeviceCount = filteredStatuses.stream()
-                .distinct()
-                .mapToLong(status -> deviceCountByStatus.getOrDefault(status, 0L))
-                .sum();
+        List<OsUpdateFilterOption> statuses = toStatusOptions(deviceCountByStatus);
+        long filteredDeviceCount = countInStatuses(deviceCountByStatus, osUpdateDeviceFilter.getStatuses());
         return OsUpdateDeviceFilters.builder()
                 .statuses(statuses)
+                .organizationIds(organizationIds)
                 .filteredCount(Math.toIntExact(filteredDeviceCount))
                 .notManageableDeviceCount(Math.toIntExact(notManageableDeviceCount))
                 .build();
+    }
+
+    // Every status, the ones no update of the device has too. filteredCount = the updates in the requested
+    // statuses; none requested = every status.
+    public DeviceOsUpdateFilters toDeviceOsUpdateFilters(Map<OsUpdateOnDeviceStatus, Long> updateCountByStatus,
+                                                         List<OsUpdateOnDeviceStatus> requestedStatuses) {
+        List<OsUpdateFilterOption> statuses = toStatusOptions(updateCountByStatus);
+        long filteredUpdateCount = countInStatuses(updateCountByStatus, requestedStatuses);
+        return DeviceOsUpdateFilters.builder()
+                .statuses(statuses)
+                .filteredCount(Math.toIntExact(filteredUpdateCount))
+                .build();
+    }
+
+    // Every product type, the ones no policy has too. A policy with no product type is in no option.
+    public OsUpdatePolicyFilters toOsUpdatePolicyFilters(Map<OsProductType, Long> policyCountByOsProductType,
+                                                         List<OsUpdateFilterOption> organizationIds,
+                                                         long filteredCount) {
+        List<OsUpdateFilterOption> osProductTypes = Arrays.stream(OsProductType.values())
+                .map(osProductType -> toFilterOption(osProductType.name(),
+                        policyCountByOsProductType.get(osProductType)))
+                .toList();
+        return OsUpdatePolicyFilters.builder()
+                .osProductTypes(osProductTypes)
+                .organizationIds(organizationIds)
+                .filteredCount(Math.toIntExact(filteredCount))
+                .build();
+    }
+
+    // One option per organization of the counts, labelled with its name, by name. An organization that is gone is
+    // labelled with its id.
+    public List<OsUpdateFilterOption> toOrganizationOptions(Map<String, Long> countByOrganizationId,
+                                                            List<Organization> organizations) {
+        Map<String, String> nameByOrganizationId = organizations.stream()
+                .filter(organization -> organization.getName() != null)
+                .collect(Collectors.toMap(Organization::getOrganizationId, Organization::getName,
+                        (first, second) -> first));
+        return countByOrganizationId.entrySet().stream()
+                .map(countOfOrganization -> OsUpdateFilterOption.builder()
+                        .value(countOfOrganization.getKey())
+                        .label(nameByOrganizationId.getOrDefault(countOfOrganization.getKey(),
+                                countOfOrganization.getKey()))
+                        .count(Math.toIntExact(countOfOrganization.getValue()))
+                        .build())
+                .sorted(Comparator.comparing(OsUpdateFilterOption::getLabel, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(OsUpdateFilterOption::getValue))
+                .toList();
+    }
+
+    private static List<OsUpdateFilterOption> toStatusOptions(Map<OsUpdateOnDeviceStatus, Long> countByStatus) {
+        return Arrays.stream(OsUpdateOnDeviceStatus.values())
+                .map(status -> toFilterOption(status.name(), countByStatus.get(status)))
+                .toList();
+    }
+
+    // requestedStatuses null or empty = every status.
+    private static long countInStatuses(Map<OsUpdateOnDeviceStatus, Long> countByStatus,
+                                        List<OsUpdateOnDeviceStatus> requestedStatuses) {
+        List<OsUpdateOnDeviceStatus> filteredStatuses = isEmpty(requestedStatuses)
+                ? Arrays.asList(OsUpdateOnDeviceStatus.values())
+                : requestedStatuses;
+        return filteredStatuses.stream()
+                .distinct()
+                .mapToLong(status -> countByStatus.getOrDefault(status, 0L))
+                .sum();
     }
 
     // The status counts of one update. Pending = every status but INSTALLED.

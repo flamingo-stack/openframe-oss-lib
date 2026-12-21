@@ -16,6 +16,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRe
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -77,6 +78,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
             .withBean(NotificationEmitter.class, () -> mock(NotificationEmitter.class))
             .withBean(OsUpdateInstallOutcomeService.class, () -> mock(OsUpdateInstallOutcomeService.class))
+            .withBean(OsUpdateStabilityRepository.class, () -> mock(OsUpdateStabilityRepository.class))
             .withUserConfiguration(OsUpdateOnDeviceService.class);
 
     private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()

@@ -4,6 +4,7 @@ import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +29,20 @@ public class DeviceOsGraphQLMapper {
         return GenericConnection.<GenericEdge<DeviceOsUpdateHistoryEntryResponse>>builder()
                 .edges(edges)
                 .pageInfo(updateHistory.getPageInfo())
+                .build();
+    }
+
+    public GenericConnection<GenericEdge<DeviceOsUpdateResponse>> toDeviceOsUpdateConnection(
+            GenericQueryResult<DeviceOsUpdateResponse> deviceOsUpdates) {
+        List<GenericEdge<DeviceOsUpdateResponse>> edges = deviceOsUpdates.getItems().stream()
+                .map(deviceOsUpdate -> GenericEdge.<DeviceOsUpdateResponse>builder()
+                        .node(deviceOsUpdate)
+                        .cursor(deviceOsUpdate.getCursor())
+                        .build())
+                .toList();
+        return GenericConnection.<GenericEdge<DeviceOsUpdateResponse>>builder()
+                .edges(edges)
+                .pageInfo(deviceOsUpdates.getPageInfo())
                 .build();
     }
 

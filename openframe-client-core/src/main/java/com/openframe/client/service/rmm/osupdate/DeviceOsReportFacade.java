@@ -80,6 +80,7 @@ public class DeviceOsReportFacade {
         String machineId = machine.getMachineId();
         try {
             List<OsUpdateStability> ratedStabilities = osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
+            osUpdateOnDeviceService.refreshStabilityScores(machine);
             List<OsUpdateStability> unstableBatch =
                     osUpdateUnstableEpisodeService.markUnstable(ratedStabilities, receivedAt);
             osUpdateUnstableNotificationService.notifyUnstable(machine, unstableBatch);

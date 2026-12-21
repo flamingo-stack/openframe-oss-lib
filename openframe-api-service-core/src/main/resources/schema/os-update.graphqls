@@ -44,6 +44,19 @@ extend type Query {
     Not the install history: `deviceOsUpdateHistory` has every install attempt. Unknown machineId →
     DEVICE_NOT_FOUND."""
     deviceOsUpdates(machineId: String!): [DeviceOsUpdate!]!
+        @deprecated(reason: "Use deviceOsUpdatesConnection: filtered, sorted and paged by the backend.")
+
+    """The updates of `deviceOsUpdates`, filtered, sorted and paged. Sortable field: date, the time of
+    `lastInstallFailedAt` of a FAILED update and of `installedAt` of the others; default date DESC. Updates that
+    have no date come last, whatever the direction. A cursor belongs to the sort it was given with. `first`:
+    1-100, default 20. Unknown machineId → DEVICE_NOT_FOUND."""
+    deviceOsUpdatesConnection(machineId: String!, filter: DeviceOsUpdateFilterInput, sort: SortInput, first: Int,
+        after: String): DeviceOsUpdateConnection!
+
+    """The options of the Status filter of `deviceOsUpdatesConnection` with the number of updates behind each. The
+    options count the updates of the device without the statuses of the filter, so the dropdown keeps every status
+    it can switch to. Unknown machineId → DEVICE_NOT_FOUND."""
+    deviceOsUpdateFilters(machineId: String!, filter: DeviceOsUpdateFilterInput): DeviceOsUpdateFilters!
 
     """OS updates the device installed or failed to install, newest first. Windows only: a Mac reports no history.
     `first`: 1-100, default 20. Unknown machineId → DEVICE_NOT_FOUND."""
@@ -63,14 +76,15 @@ extend type Query {
     osUpdate(id: ID!): OsUpdate
 
     """Devices the OS update is pending on or installed on, one row per device. Sortable fields: pendingSince,
-    installedAt; default pendingSince DESC. Devices that have no value in the sort field come last, whatever the
-    direction. `first`: 1-100, default 20. Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
+    installedAt, lastScanAt, stability (by `stability.score`); default pendingSince DESC. Devices that have no value
+    in the sort field come last, whatever the direction: by stability the ones not rated. A cursor belongs to the
+    sort it was given with. `first`: 1-100, default 20. Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
     osUpdateDevices(osUpdateId: ID!, filter: OsUpdateDeviceFilterInput, sort: SortInput, first: Int,
         after: String): OsUpdateOnDeviceConnection!
 
-    """The options of the Status filter of `osUpdateDevices` with the number of devices behind each. The options
-    count the devices of the filter without its statuses, so the dropdown keeps every status it can switch to.
-    Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
+    """The options of the Status and Customer filters of `osUpdateDevices` with the number of devices behind each.
+    The options of a field count the devices of the filter without that field, so the dropdown keeps every value it
+    can switch to. Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
     osUpdateDeviceFilters(osUpdateId: ID!, filter: OsUpdateDeviceFilterInput): OsUpdateDeviceFilters!
 }
 
@@ -84,6 +98,9 @@ input OsUpdateDeviceFilterInput {
 type OsUpdateDeviceFilters {
     """Every OsUpdateOnDeviceStatus, the ones no device has too."""
     statuses: [OsUpdateFilterOption!]!
+    """The organizations that have a device of the update and the ones of the filter, labelled with their names,
+    by name."""
+    organizationIds: [OsUpdateFilterOption!]!
     """The devices of the whole filter."""
     filteredCount: Int!
     """Devices of the update's platform whose updates we cannot manage (WSUS, group policy and the like), in the
@@ -114,8 +131,30 @@ type OsUpdateFilters {
     filteredCount: Int!
 }
 
+input DeviceOsUpdateFilterInput {
+    """Any of these. Omitted or empty = every status."""
+    statuses: [OsUpdateOnDeviceStatus!]
+}
+
+type DeviceOsUpdateFilters {
+    """Every OsUpdateOnDeviceStatus, the ones no update of the device has too."""
+    statuses: [OsUpdateFilterOption!]!
+    """The updates of the whole filter."""
+    filteredCount: Int!
+}
+
+type DeviceOsUpdateConnection {
+    edges: [DeviceOsUpdateEdge!]!
+    pageInfo: PageInfo!
+}
+
+type DeviceOsUpdateEdge {
+    node: DeviceOsUpdate!
+    cursor: String!
+}
+
 type OsUpdateFilterOption {
-    """What the filter takes back in `classifications` or `severities`."""
+    """What the filter takes back in the field of the same name."""
     value: String!
     label: String!
     count: Int!

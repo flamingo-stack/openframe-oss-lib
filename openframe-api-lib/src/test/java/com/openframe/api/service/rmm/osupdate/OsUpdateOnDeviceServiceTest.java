@@ -23,7 +23,13 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateScanState;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOrganizationDeviceCount;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilterInput;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
@@ -40,6 +46,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsReportResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceWithHostnameResponse;
@@ -48,6 +55,11 @@ import com.openframe.data.document.device.Machine;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -80,6 +92,7 @@ class OsUpdateOnDeviceServiceTest {
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeviceService deviceService;
     @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private OrganizationRepository organizationRepository;
     @Spy private CursorPageAssembler cursorPageAssembler = new CursorPageAssembler();
     @Spy private OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
 
@@ -238,6 +251,10 @@ class OsUpdateOnDeviceServiceTest {
         when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, identifiers, organizationIds))
                 .thenReturn(statusCounts);
         when(deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds)).thenReturn(3L);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.countDevicesByOrganizationInStatuses(
+                OsPlatform.WINDOWS, IDENTIFIER, List.of("FAILED"), TENANT_ID)).thenReturn(List.of());
+        when(organizationRepository.findByOrganizationIdIn(Set.of("org-1"))).thenReturn(List.of());
 
         // execution
         OsUpdateDeviceFilters filters = osUpdateOnDeviceService.getDeviceFilters(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION);
@@ -246,6 +263,237 @@ class OsUpdateOnDeviceServiceTest {
         assertThat(filters.getFilteredCount()).isEqualTo(2);
         assertThat(filters.getNotManageableDeviceCount()).isEqualTo(3);
         assertThat(filters.getStatuses()).hasSize(5);
+    }
+
+    @Test
+    void getDeviceFilters_devicesOfTwoOrganizationsAndSomeOfNone_organizationOptionsWithoutTheOrganizationFilter() {
+        // setup
+        OsUpdateDeviceFilter filter = OsUpdateDeviceFilter.builder().organizationIds(List.of("org-1")).build();
+        when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
+        when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of("org-1")))
+                .thenReturn(List.of());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, IDENTIFIER, TENANT_ID))
+                .thenReturn(List.of(
+                        new OsUpdateOrganizationDeviceCount("org-1", 4L),
+                        new OsUpdateOrganizationDeviceCount("org-2", 9L),
+                        new OsUpdateOrganizationDeviceCount(null, 2L)));
+        when(organizationRepository.findByOrganizationIdIn(Set.of("org-1", "org-2"))).thenReturn(List.of(
+                Organization.builder().organizationId("org-1").name("Globex").build(),
+                Organization.builder().organizationId("org-2").name("Acme").build()));
+
+        // execution
+        OsUpdateDeviceFilters filters = osUpdateOnDeviceService.getDeviceFilters(OS_UPDATE_ID, filter);
+
+        // verifications
+        assertThat(filters.getOrganizationIds())
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getLabel,
+                        OsUpdateFilterOption::getCount)
+                .containsExactly(tuple("org-2", "Acme", 9), tuple("org-1", "Globex", 4));
+    }
+
+    @Test
+    void getDeviceFilters_organizationOfTheFilterWithoutDevicesOfTheUpdate_stillAnOptionWithNoDevice() {
+        // setup
+        OsUpdateDeviceFilter filter = OsUpdateDeviceFilter.builder().organizationIds(List.of("org-3")).build();
+        when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
+        when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of("org-3")))
+                .thenReturn(List.of());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, IDENTIFIER, TENANT_ID))
+                .thenReturn(List.of());
+        when(organizationRepository.findByOrganizationIdIn(Set.of("org-3"))).thenReturn(List.of());
+
+        // execution
+        OsUpdateDeviceFilters filters = osUpdateOnDeviceService.getDeviceFilters(OS_UPDATE_ID, filter);
+
+        // verifications
+        assertThat(filters.getOrganizationIds())
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
+                .containsExactly(tuple("org-3", 0));
+    }
+
+    @Test
+    void getDeviceFilters_noDeviceInAnyOrganization_noOrganizationOptionAndNoOrganizationRead() {
+        // setup
+        when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
+        when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, List.of(IDENTIFIER), null))
+                .thenReturn(List.of());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.countDevicesByOrganization(OsPlatform.WINDOWS, IDENTIFIER, TENANT_ID))
+                .thenReturn(List.of(new OsUpdateOrganizationDeviceCount(null, 2L)));
+
+        // execution
+        OsUpdateDeviceFilters filters =
+                osUpdateOnDeviceService.getDeviceFilters(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE);
+
+        // verifications
+        assertThat(filters.getOrganizationIds()).isEmpty();
+        verifyNoInteractions(organizationRepository);
+    }
+
+    @Test
+    void listDeviceUpdatesPage_moreUpdatesThanThePage_pageOfTheLimitByTheSortWithCursorsAndANextPage() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(1).cursor("raw-0").build();
+        SortInput oldestFirst = SortInput.builder().field("date").direction(SortDirection.ASC).build();
+        OsUpdateSort expectedSort = new OsUpdateSort("date", true);
+        List<OsUpdateOnDeviceStatus> failedOrInstalled =
+                List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.INSTALLED);
+        DeviceOsUpdateFilterInput filterInput = DeviceOsUpdateFilterInput.builder().statuses(failedOrInstalled).build();
+        OsUpdateOnDevice installed = deviceRow(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        OsUpdateOnDevice beyondThePage =
+                deviceRow(INSTALLED_IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.isSortableFieldOfDevice("date")).thenReturn(true);
+        when(osUpdateOnDeviceRepository.findPageOfDevice(
+                TENANT_ID, MACHINE_ID, failedOrInstalled, expectedSort, "raw-0", 2))
+                .thenReturn(List.of(installed, beyondThePage));
+        when(osUpdateService.findOsUpdateResponsesByIdentifier(
+                OsPlatform.WINDOWS, List.of(IDENTIFIER, INSTALLED_IDENTIFIER))).thenReturn(Map.of());
+        when(deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, List.of(IDENTIFIER, INSTALLED_IDENTIFIER)))
+                .thenReturn(Map.of(IDENTIFIER, "Security Intelligence Update (KB2267602)"));
+        when(osUpdateOnDeviceRepository.encodeCursor(installed, expectedSort)).thenReturn("raw-1");
+        when(osUpdateOnDeviceRepository.encodeCursor(beyondThePage, expectedSort)).thenReturn("raw-2");
+        DeviceOsUpdateResponse expectedInstalled = DeviceOsUpdateResponse.builder()
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .title("Security Intelligence Update (KB2267602)")
+                .status(OsUpdateOnDeviceStatus.INSTALLED)
+                .installedAt(INSTALLED_AT)
+                .cursor(CursorCodec.encode("raw-1"))
+                .build();
+
+        // execution
+        GenericQueryResult<DeviceOsUpdateResponse> deviceUpdates =
+                osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID, filterInput, oldestFirst, pagination);
+
+        // verifications
+        assertThat(deviceUpdates.getItems()).containsExactly(expectedInstalled);
+        assertThat(deviceUpdates.getPageInfo().isHasNextPage()).isTrue();
+        assertThat(deviceUpdates.getPageInfo().getEndCursor()).isEqualTo(CursorCodec.encode("raw-1"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {" ", "installedAt"})
+    void listDeviceUpdatesPage_noSortFieldOrOneTheListCannotSortBy_defaultSortAndEveryStatus(String field) {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(20).build();
+        SortInput sortInput = SortInput.builder().field(field).direction(SortDirection.ASC).build();
+        OsUpdateSort latestFirst = new OsUpdateSort("date", false);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.getDefaultSortOfDevice()).thenReturn(latestFirst);
+        when(osUpdateOnDeviceRepository.findPageOfDevice(
+                TENANT_ID, MACHINE_ID, List.of(OsUpdateOnDeviceStatus.values()), latestFirst, null, 21))
+                .thenReturn(List.of());
+
+        // execution
+        GenericQueryResult<DeviceOsUpdateResponse> deviceUpdates =
+                osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID, null, sortInput, pagination);
+
+        // verifications
+        assertThat(deviceUpdates.getItems()).isEmpty();
+        assertThat(deviceUpdates.getPageInfo().isHasNextPage()).isFalse();
+    }
+
+    @Test
+    void listDeviceUpdatesPage_deviceThatIsNotManageable_onlyItsInstalledUpdatesRead() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(20).build();
+        OsUpdateSort latestFirst = new OsUpdateSort("date", false);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateService.isNotManageable(MACHINE_ID)).thenReturn(true);
+        when(osUpdateOnDeviceRepository.getDefaultSortOfDevice()).thenReturn(latestFirst);
+        when(osUpdateOnDeviceRepository.findPageOfDevice(
+                TENANT_ID, MACHINE_ID, List.of(OsUpdateOnDeviceStatus.INSTALLED), latestFirst, null, 21))
+                .thenReturn(List.of());
+
+        // execution
+        GenericQueryResult<DeviceOsUpdateResponse> deviceUpdates =
+                osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID, null, null, pagination);
+
+        // verifications
+        assertThat(deviceUpdates.getItems()).isEmpty();
+    }
+
+    @Test
+    void listDeviceUpdatesPage_deviceThatIsNotManageableAndOnlyPendingStatusesAsked_emptyPageWithoutReadingRows() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(20).build();
+        DeviceOsUpdateFilterInput failedOnly =
+                DeviceOsUpdateFilterInput.builder().statuses(List.of(OsUpdateOnDeviceStatus.FAILED)).build();
+        when(deviceOsStateService.isNotManageable(MACHINE_ID)).thenReturn(true);
+        when(osUpdateOnDeviceRepository.getDefaultSortOfDevice()).thenReturn(new OsUpdateSort("date", false));
+
+        // execution
+        GenericQueryResult<DeviceOsUpdateResponse> deviceUpdates =
+                osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID, failedOnly, null, pagination);
+
+        // verifications
+        assertThat(deviceUpdates.getItems()).isEmpty();
+        assertThat(deviceUpdates.getPageInfo().isHasNextPage()).isFalse();
+        verify(osUpdateOnDeviceRepository, never()).findPageOfDevice(any(), any(), any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void listDeviceUpdatesPage_unknownDevice_deviceNotFoundPassedOnWithoutReadingItsUpdates() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(20).build();
+        doThrow(new DeviceNotFoundException("Device not found: " + MACHINE_ID))
+                .when(deviceService).verifyExists(MACHINE_ID);
+
+        // execution
+        assertThrows(DeviceNotFoundException.class,
+                () -> osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID, null, null, pagination));
+
+        // verifications
+        verifyNoInteractions(osUpdateOnDeviceRepository);
+    }
+
+    @Test
+    void getDeviceUpdateFilters_updatesInTwoStatuses_everyStatusCountedAndTheFilteredCountOfTheAskedOnes() {
+        // setup
+        OsUpdateOnDevice failed = deviceRow(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, PENDING_SINCE, null);
+        OsUpdateOnDevice installed =
+                deviceRow(INSTALLED_IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        OsUpdateOnDevice otherInstalled = deviceRow("other:1", OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        DeviceOsUpdateFilterInput failedOnly =
+                DeviceOsUpdateFilterInput.builder().statuses(List.of(OsUpdateOnDeviceStatus.FAILED)).build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+                TENANT_ID, MACHINE_ID)).thenReturn(List.of(failed, installed, otherInstalled));
+
+        // execution
+        DeviceOsUpdateFilters filters = osUpdateOnDeviceService.getDeviceUpdateFilters(MACHINE_ID, failedOnly);
+
+        // verifications
+        assertThat(filters.getStatuses())
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
+                .containsExactly(
+                        tuple("NOT_INSTALLED", 0), tuple("INSTALLING", 0), tuple("FAILED", 1),
+                        tuple("RESTART_PENDING", 0), tuple("INSTALLED", 2));
+        assertThat(filters.getFilteredCount()).isEqualTo(1);
+    }
+
+    @Test
+    void getDeviceUpdateFilters_deviceThatIsNotManageable_onlyItsInstalledUpdatesCounted() {
+        // setup
+        OsUpdateOnDevice stalePending =
+                deviceRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, PENDING_SINCE, null);
+        OsUpdateOnDevice installed =
+                deviceRow(INSTALLED_IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+                TENANT_ID, MACHINE_ID)).thenReturn(List.of(stalePending, installed));
+        when(deviceOsStateService.isNotManageable(MACHINE_ID)).thenReturn(true);
+
+        // execution
+        DeviceOsUpdateFilters filters = osUpdateOnDeviceService.getDeviceUpdateFilters(MACHINE_ID, null);
+
+        // verifications
+        assertThat(filters.getStatuses()).extracting(OsUpdateFilterOption::getCount).containsExactly(0, 0, 0, 0, 1);
+        assertThat(filters.getFilteredCount()).isEqualTo(1);
     }
 
     @Test

@@ -10,16 +10,18 @@ import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
+import org.springframework.data.mongodb.core.aggregation.ComparisonOperators;
+import org.springframework.data.mongodb.core.aggregation.ConditionalOperators;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.springframework.util.CollectionUtils.isEmpty;
@@ -36,34 +38,47 @@ public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDev
     private static final String FIELD_ORGANIZATION_ID = "organizationId";
     private static final String FIELD_PENDING_SINCE = "pendingSince";
     private static final String FIELD_INSTALLED_AT = "installedAt";
+    private static final String FIELD_LAST_INSTALL_FAILED_AT = "lastInstallFailedAt";
+    private static final String FIELD_LAST_SCAN_AT = "lastScanAt";
+    private static final String FIELD_STABILITY_SCORE = "stabilityScore";
+    private static final String FIELD_MACHINE_ID = "machineId";
     private static final String FIELD_OS_PRODUCT_NAME = "osProductName";
     private static final String OS_PRODUCT_NAMES = "osProductNames";
 
-    private static final Set<String> SORTABLE_FIELDS = Set.of(FIELD_PENDING_SINCE, FIELD_INSTALLED_AT);
+    private static final String SORT_STABILITY = "stability";
+    // "date" of the updates of a device: when a FAILED update last failed, when the others were installed.
+    private static final String SORT_DATE = "date";
+
+    // The sort field of the devices of an update and the field of the row it sorts on.
+    private static final Map<String, String> STORED_FIELD_BY_SORT_FIELD = Map.of(
+            FIELD_PENDING_SINCE, FIELD_PENDING_SINCE,
+            FIELD_INSTALLED_AT, FIELD_INSTALLED_AT,
+            FIELD_LAST_SCAN_AT, FIELD_LAST_SCAN_AT,
+            SORT_STABILITY, FIELD_STABILITY_SCORE);
     private static final OsUpdateSort NEWEST_PENDING_FIRST = new OsUpdateSort(FIELD_PENDING_SINCE, false);
+    private static final OsUpdateSort LATEST_DATE_FIRST = new OsUpdateSort(SORT_DATE, false);
 
     private final MongoTemplate mongoTemplate;
 
-    // The rows that have a value in the sort field first, then the rows that have none, by id.
     @Override
     public List<OsUpdateOnDevice> findPage(OsUpdate osUpdate, OsUpdateDeviceFilter filter, OsUpdateSort sort,
                                          String cursor, int limit) {
         List<Criteria> matching = matching(osUpdate, filter);
-        OsUpdateKeysetCursor keysetCursor =
-                isBlank(cursor) ? null : OsUpdateKeysetCursor.parseWithOptionalInstant(cursor);
-        boolean cursorAmongRowsWithoutValue = keysetCursor != null && keysetCursor.getInstant() == null;
-        List<OsUpdateOnDevice> page = new ArrayList<>();
-        if (!cursorAmongRowsWithoutValue) {
-            List<OsUpdateOnDevice> rowsWithValue = findRowsWithValue(matching, sort, keysetCursor, limit);
-            page.addAll(rowsWithValue);
+        String storedField = STORED_FIELD_BY_SORT_FIELD.get(sort.getField());
+        return findPageWithoutValueLast(storedField, sort, cursor, limit,
+                (conditions, order, rowLimit) -> findRows(matching, conditions, order, rowLimit));
+    }
+
+    @Override
+    public List<OsUpdateOnDevice> findPageOfDevice(String tenantId, String machineId,
+                                                   Collection<OsUpdateOnDeviceStatus> statuses, OsUpdateSort sort,
+                                                   String cursor, int limit) {
+        Criteria ofDevice = Criteria.where(FIELD_TENANT_ID).is(tenantId).and(FIELD_MACHINE_ID).is(machineId);
+        if (!isEmpty(statuses)) {
+            ofDevice.and(FIELD_STATUS).in(statuses);
         }
-        int missing = limit - page.size();
-        if (missing > 0) {
-            ObjectId afterId = cursorAmongRowsWithoutValue ? toId(keysetCursor) : null;
-            List<OsUpdateOnDevice> rowsWithoutValue = findRowsWithoutValue(matching, sort, afterId, missing);
-            page.addAll(rowsWithoutValue);
-        }
-        return page;
+        return findPageWithoutValueLast(SORT_DATE, sort, cursor, limit,
+                (conditions, order, rowLimit) -> findRowsOfDevice(ofDevice, conditions, order, rowLimit));
     }
 
     // WARNING: every field the match and the group read is in the index tenant_platform_identifier_product: one more
@@ -89,17 +104,30 @@ public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDev
 
     @Override
     public String encodeCursor(OsUpdateOnDevice osUpdateOnDevice, OsUpdateSort sort) {
-        Instant sortValue = toSortValue(osUpdateOnDevice, sort);
+        Object sortValue = toSortValue(osUpdateOnDevice, sort);
         String id = osUpdateOnDevice.getId();
         return OsUpdateKeysetCursor.encode(sortValue, id);
     }
 
-    private static Instant toSortValue(OsUpdateOnDevice osUpdateOnDevice, OsUpdateSort sort) {
-        String sortField = sort.getField();
-        if (FIELD_INSTALLED_AT.equals(sortField)) {
-            return osUpdateOnDevice.getInstalledAt();
+    private static Object toSortValue(OsUpdateOnDevice osUpdateOnDevice, OsUpdateSort sort) {
+        return switch (sort.getField()) {
+            case FIELD_INSTALLED_AT -> osUpdateOnDevice.getInstalledAt();
+            case FIELD_LAST_SCAN_AT -> osUpdateOnDevice.getLastScanAt();
+            case SORT_STABILITY -> osUpdateOnDevice.getStabilityScore();
+            case SORT_DATE -> osUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.FAILED
+                    ? osUpdateOnDevice.getLastInstallFailedAt()
+                    : osUpdateOnDevice.getInstalledAt();
+            default -> osUpdateOnDevice.getPendingSince();
+        };
+    }
+
+    private static OsUpdateKeysetCursor parseCursor(String cursor, String storedField) {
+        if (isBlank(cursor)) {
+            return null;
         }
-        return osUpdateOnDevice.getPendingSince();
+        return FIELD_STABILITY_SCORE.equals(storedField)
+                ? OsUpdateKeysetCursor.parseWithOptionalNumber(cursor)
+                : OsUpdateKeysetCursor.parseWithOptionalInstant(cursor);
     }
 
     private static ObjectId toId(OsUpdateKeysetCursor keysetCursor) {
@@ -109,12 +137,22 @@ public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDev
 
     @Override
     public boolean isSortableField(String field) {
-        return field != null && SORTABLE_FIELDS.contains(field);
+        return field != null && STORED_FIELD_BY_SORT_FIELD.containsKey(field);
     }
 
     @Override
     public OsUpdateSort getDefaultSort() {
         return NEWEST_PENDING_FIRST;
+    }
+
+    @Override
+    public boolean isSortableFieldOfDevice(String field) {
+        return SORT_DATE.equals(field);
+    }
+
+    @Override
+    public OsUpdateSort getDefaultSortOfDevice() {
+        return LATEST_DATE_FIRST;
     }
 
     private static List<Criteria> matching(OsUpdate osUpdate, OsUpdateDeviceFilter filter) {
@@ -139,45 +177,70 @@ public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDev
         return conditions;
     }
 
-    private List<OsUpdateOnDevice> findRowsWithValue(List<Criteria> matching, OsUpdateSort sort,
-                                                   OsUpdateKeysetCursor keysetCursor, int limit) {
-        String sortField = sort.getField();
-        Criteria withValue = Criteria.where(sortField).ne(null);
-        List<Criteria> conditions = new ArrayList<>(matching);
-        conditions.add(withValue);
-        if (keysetCursor != null) {
-            Criteria afterCursor = after(keysetCursor, sort);
-            conditions.add(afterCursor);
-        }
-        Criteria rowsWithValue = new Criteria().andOperator(conditions);
+    // The rows that have a value in the sort field first, then the rows that have none, by id.
+    private static List<OsUpdateOnDevice> findPageWithoutValueLast(String storedField, OsUpdateSort sort,
+                                                                   String cursor, int limit, RowReader rowReader) {
+        OsUpdateKeysetCursor keysetCursor = parseCursor(cursor, storedField);
+        boolean cursorAmongRowsWithoutValue = keysetCursor != null && keysetCursor.getValue() == null;
         Sort.Direction direction = directionOf(sort);
-        Sort byValueThenId = Sort.by(direction, sortField, FIELD_ID);
-        Query query = Query.query(rowsWithValue).with(byValueThenId).limit(limit);
+        List<OsUpdateOnDevice> page = new ArrayList<>();
+        if (!cursorAmongRowsWithoutValue) {
+            List<Criteria> withValue = new ArrayList<>();
+            withValue.add(Criteria.where(storedField).ne(null));
+            if (keysetCursor != null) {
+                withValue.add(after(keysetCursor, storedField, sort));
+            }
+            Sort byValueThenId = Sort.by(direction, storedField, FIELD_ID);
+            page.addAll(rowReader.read(withValue, byValueThenId, limit));
+        }
+        int missing = limit - page.size();
+        if (missing > 0) {
+            List<Criteria> withoutValue = new ArrayList<>();
+            withoutValue.add(Criteria.where(storedField).is(null));
+            if (cursorAmongRowsWithoutValue) {
+                withoutValue.add(afterId(toId(keysetCursor), sort));
+            }
+            Sort byId = Sort.by(direction, FIELD_ID);
+            page.addAll(rowReader.read(withoutValue, byId, missing));
+        }
+        return page;
+    }
+
+    private List<OsUpdateOnDevice> findRows(List<Criteria> matching, List<Criteria> conditions, Sort sort,
+                                            int limit) {
+        List<Criteria> allConditions = new ArrayList<>(matching);
+        allConditions.addAll(conditions);
+        Criteria rows = new Criteria().andOperator(allConditions);
+        Query query = Query.query(rows).with(sort).limit(limit);
         return mongoTemplate.find(query, OsUpdateOnDevice.class);
     }
 
-    // afterId null = from the first of them.
-    private List<OsUpdateOnDevice> findRowsWithoutValue(List<Criteria> matching, OsUpdateSort sort, ObjectId afterId,
-                                                      int limit) {
-        Criteria withoutValue = Criteria.where(sort.getField()).is(null);
-        List<Criteria> conditions = new ArrayList<>(matching);
-        conditions.add(withoutValue);
-        if (afterId != null) {
-            Criteria afterCursor = sort.isAscending()
-                    ? Criteria.where(FIELD_ID).gt(afterId)
-                    : Criteria.where(FIELD_ID).lt(afterId);
-            conditions.add(afterCursor);
-        }
-        Criteria rowsWithoutValue = new Criteria().andOperator(conditions);
-        Sort.Direction direction = directionOf(sort);
-        Sort byId = Sort.by(direction, FIELD_ID);
-        Query query = Query.query(rowsWithoutValue).with(byId).limit(limit);
-        return mongoTemplate.find(query, OsUpdateOnDevice.class);
+    // WARNING: an aggregation bypasses tenant scoping: ofDevice carries the tenantId.
+    private List<OsUpdateOnDevice> findRowsOfDevice(Criteria ofDevice, List<Criteria> conditions, Sort sort,
+                                                    int limit) {
+        ConditionalOperators.Cond date = ConditionalOperators
+                .when(ComparisonOperators.valueOf(FIELD_STATUS).equalToValue(OsUpdateOnDeviceStatus.FAILED.name()))
+                .thenValueOf(FIELD_LAST_INSTALL_FAILED_AT)
+                .otherwiseValueOf(FIELD_INSTALLED_AT);
+        List<AggregationOperation> operations = List.of(
+                Aggregation.match(ofDevice),
+                Aggregation.addFields().addField(SORT_DATE).withValue(date).build(),
+                Aggregation.match(new Criteria().andOperator(conditions)),
+                Aggregation.sort(sort),
+                Aggregation.limit(limit));
+        Aggregation aggregation = Aggregation.newAggregation(operations);
+        return mongoTemplate.aggregate(aggregation, OsUpdateOnDevice.class, OsUpdateOnDevice.class)
+                .getMappedResults();
     }
 
-    private static Criteria after(OsUpdateKeysetCursor keysetCursor, OsUpdateSort sort) {
-        String sortField = sort.getField();
-        Instant sortValue = keysetCursor.getInstant();
+    private static Criteria afterId(ObjectId id, OsUpdateSort sort) {
+        return sort.isAscending()
+                ? Criteria.where(FIELD_ID).gt(id)
+                : Criteria.where(FIELD_ID).lt(id);
+    }
+
+    private static Criteria after(OsUpdateKeysetCursor keysetCursor, String sortField, OsUpdateSort sort) {
+        Object sortValue = keysetCursor.getValue();
         ObjectId id = parseId(keysetCursor.getKey());
         if (sort.isAscending()) {
             Criteria later = Criteria.where(sortField).gt(sortValue);
@@ -187,6 +250,11 @@ public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDev
         Criteria earlier = Criteria.where(sortField).lt(sortValue);
         Criteria togetherLowerId = Criteria.where(sortField).is(sortValue).and(FIELD_ID).lt(id);
         return new Criteria().orOperator(earlier, togetherLowerId);
+    }
+
+    @FunctionalInterface
+    private interface RowReader {
+        List<OsUpdateOnDevice> read(List<Criteria> conditions, Sort sort, int limit);
     }
 
     private static Sort.Direction directionOf(OsUpdateSort sort) {

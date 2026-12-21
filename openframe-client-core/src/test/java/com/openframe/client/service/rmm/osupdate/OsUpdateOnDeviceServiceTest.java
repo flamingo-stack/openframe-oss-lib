@@ -20,11 +20,13 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -116,6 +118,7 @@ class OsUpdateOnDeviceServiceTest {
     @Mock private OsUpdateRepository osUpdateRepository;
     @Mock private NotificationEmitter notificationEmitter;
     @Mock private OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
+    @Mock private OsUpdateStabilityRepository osUpdateStabilityRepository;
 
     @Captor private ArgumentCaptor<List<OsUpdateOnDevice>> osUpdateOnDevicesCaptor;
     @Captor private ArgumentCaptor<Instant> oldestWaitedCaptor;
@@ -134,7 +137,8 @@ class OsUpdateOnDeviceServiceTest {
     void setUp() {
         service = new OsUpdateOnDeviceService(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository,
                 deviceOsUpdateHistoryService, deliveryTracker, deliveryProperties, machineRepository, osUpdateRepository,
-                notificationEmitter, osUpdateInstallOutcomeService, INSTALL_ANSWER_TIMEOUT);
+                notificationEmitter, osUpdateInstallOutcomeService, osUpdateStabilityRepository,
+                INSTALL_ANSWER_TIMEOUT);
         machine = new Machine();
         machine.setTenantId(TENANT_ID);
         machine.setMachineId(MACHINE_ID);
@@ -205,6 +209,94 @@ class OsUpdateOnDeviceServiceTest {
         verify(osUpdateOnDeviceRepository).deleteAll(NOTHING_REMOVED);
         verify(osUpdateOnDeviceRepository).saveAll(expectedSaved);
         verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_storedRowWithAScoreAndANewScanOfTheDevice_savedWithTheScanAndTheScoreKept() {
+        // setup
+        Instant lastScanAt = Instant.parse("2026-12-20T06:00:00Z");
+        OsUpdateOnDevice stored = row("id-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        stored.setStabilityScore(6.5);
+        stubStored(List.of(stored));
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        manageableState.setLastScanAt(lastScanAt);
+        OsUpdateOnDevice expected = row("id-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        expected.setStabilityScore(6.5);
+        expected.setLastScanAt(lastScanAt);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pending(null));
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(List.of(expected));
+    }
+
+    @Test
+    void refreshStabilityScores_twoInstallsOfTheUpdate_rowGetsTheScoreOfTheLatest() {
+        // setup
+        OsUpdateOnDevice stored = row("id-1", OsUpdateOnDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+        stubStored(List.of(stored));
+        OsUpdateStability earlier = stability(EARLIER_INSTALL, 9.0);
+        OsUpdateStability latest = stability(LATER_INSTALL, 4.0);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdInAndIdentifierIn(
+                TENANT_ID, MACHINE_IDS, List.of(IDENTIFIER))).thenReturn(List.of(latest, earlier));
+        OsUpdateOnDevice expected = row("id-1", OsUpdateOnDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+        expected.setStabilityScore(4.0);
+
+        // execution
+        service.refreshStabilityScores(machine);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(List.of(expected));
+    }
+
+    @Test
+    void refreshStabilityScores_latestInstallNotRatedYet_scoreOfTheRowCleared() {
+        // setup
+        OsUpdateOnDevice stored = row("id-1", OsUpdateOnDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+        stored.setStabilityScore(8.0);
+        stubStored(List.of(stored));
+        OsUpdateStability earlier = stability(EARLIER_INSTALL, 8.0);
+        OsUpdateStability collecting = stability(LATER_INSTALL, null);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdInAndIdentifierIn(
+                TENANT_ID, MACHINE_IDS, List.of(IDENTIFIER))).thenReturn(List.of(earlier, collecting));
+        OsUpdateOnDevice expected = row("id-1", OsUpdateOnDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+
+        // execution
+        service.refreshStabilityScores(machine);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(List.of(expected));
+    }
+
+    @Test
+    void refreshStabilityScores_scoreOfTheRowUnchanged_nothingSaved() {
+        // setup
+        OsUpdateOnDevice stored = row("id-1", OsUpdateOnDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+        stored.setStabilityScore(7.0);
+        stubStored(List.of(stored));
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdInAndIdentifierIn(
+                TENANT_ID, MACHINE_IDS, List.of(IDENTIFIER))).thenReturn(List.of(stability(LATER_INSTALL, 7.0)));
+
+        // execution
+        service.refreshStabilityScores(machine);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
+    }
+
+    @Test
+    void refreshStabilityScores_deviceWithoutRows_stabilitiesNotRead() {
+        // setup
+        stubStored(NOTHING_STORED);
+
+        // execution
+        service.refreshStabilityScores(machine);
+
+        // verifications
+        verifyNoInteractions(osUpdateStabilityRepository);
+        verify(osUpdateOnDeviceRepository, never()).saveAll(any());
     }
 
     @Test
@@ -2365,6 +2457,16 @@ class OsUpdateOnDeviceServiceTest {
                 .installedAt(installedAt)
                 .lastInstallFailedAt(lastInstallFailedAt)
                 .lastInstallErrorCode(lastInstallErrorCode)
+                .build();
+    }
+
+    private static OsUpdateStability stability(Instant installedAt, Double score) {
+        return OsUpdateStability.builder()
+                .tenantId(TENANT_ID)
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .installedAt(installedAt)
+                .score(score)
                 .build();
     }
 
