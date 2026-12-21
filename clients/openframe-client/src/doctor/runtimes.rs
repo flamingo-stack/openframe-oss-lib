@@ -6,9 +6,8 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
-use super::checks::{check_dotnet_framework, check_webview2_runtime};
 use super::healing::{self, HealOutcome, HealResult};
-use super::{CheckResult, Remediation};
+use super::{CheckCategory, CheckResult, Remediation};
 use crate::models::Feature;
 use crate::platform::DirectoryManager;
 use crate::services::feature_flags_service::FeatureFlagsService;
@@ -255,6 +254,63 @@ fn start_delay() -> Duration {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| u64::from(elapsed.subsec_nanos()));
     Duration::from_secs(nanos % (MAX_START_DELAY_SECS + 1))
+}
+
+// Detect the Edge WebView2 Runtime (required by the Tauri chat window) via its EdgeUpdate registry version.
+#[cfg(windows)]
+fn check_webview2_runtime() -> Option<CheckResult> {
+    use crate::platform::webview2::webview2_version;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    Some(match (webview2_version(HKEY_LOCAL_MACHINE), webview2_version(HKEY_CURRENT_USER)) {
+        (Some(v), _) => CheckResult::pass(
+            CheckCategory::Runtime,
+            &format!("Runtime: WebView2 Runtime {} installed machine-wide", v),
+        ),
+        (None, Some(v)) => CheckResult::warn(
+            CheckCategory::Runtime,
+            &format!("Runtime: WebView2 Runtime {} installed per-user only", v),
+            "A per-user WebView2 install is unavailable to other accounts on this machine and cannot be \
+             verified by the OpenFrame agent, so the chat window may fail to launch. \
+             A machine-wide install is required.",
+        )
+        .with_remediation(Remediation::InstallWebview2),
+        (None, None) => CheckResult::warn(
+            CheckCategory::Runtime,
+            "Runtime: WebView2 Runtime not installed",
+            "The OpenFrame chat window requires the Microsoft Edge WebView2 Runtime and will not launch without it. \
+             Install the Evergreen WebView2 Runtime from \
+             https://developer.microsoft.com/microsoft-edge/webview2/.",
+        )
+        .with_remediation(Remediation::InstallWebview2),
+    })
+}
+
+#[cfg(not(windows))]
+fn check_webview2_runtime() -> Option<CheckResult> {
+    None
+}
+
+fn check_dotnet_framework() -> Option<CheckResult> {
+    crate::platform::dotnet_framework::dotnet_release().map(dotnet_framework_result)
+}
+
+fn dotnet_framework_result(release: u32) -> CheckResult {
+    use crate::platform::dotnet_framework::DOTNET_4_8_RELEASE;
+
+    if release >= DOTNET_4_8_RELEASE {
+        return CheckResult::pass(
+            CheckCategory::Runtime,
+            "Runtime: .NET Framework 4.8 or later installed",
+        );
+    }
+    CheckResult::warn(
+        CheckCategory::Runtime,
+        &format!("Runtime: .NET Framework older than 4.8 (release {})", release),
+        "Chocolatey, which OpenFrame uses to install and update apps on Windows, needs .NET Framework 4.8. \
+         Install it from https://dotnet.microsoft.com/download/dotnet-framework/net48.",
+    )
+    .with_remediation(Remediation::InstallDotnet48)
 }
 
 #[cfg(test)]

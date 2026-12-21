@@ -1,4 +1,6 @@
 use super::*;
+use crate::doctor::CheckStatus;
+use crate::platform::dotnet_framework::DOTNET_4_8_RELEASE;
 
 const LAST: u64 = 1_000_000;
 
@@ -121,4 +123,15 @@ async fn without_the_chocolatey_flag_the_agent_start_does_nothing() {
 
     assert!(!path.exists());
     assert!(!path.with_extension("lock").exists());
+}
+
+#[test]
+fn dotnet_framework_below_4_8_is_offered_the_install() {
+    let older = dotnet_framework_result(DOTNET_4_8_RELEASE - 1);
+    assert_eq!(older.status, CheckStatus::Warn);
+    assert_eq!(older.remediation, Some(Remediation::InstallDotnet48));
+
+    let current = dotnet_framework_result(DOTNET_4_8_RELEASE);
+    assert_eq!(current.status, CheckStatus::Pass);
+    assert_eq!(current.remediation, None);
 }

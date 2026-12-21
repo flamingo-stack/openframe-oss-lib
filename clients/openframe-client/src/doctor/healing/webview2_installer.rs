@@ -83,10 +83,11 @@ async fn try_install() -> anyhow::Result<()> {
 /// Polls the registry check so registration landing shortly after the installer finishes still counts.
 #[cfg(windows)]
 async fn wait_for_machine_wide() -> bool {
-    use crate::doctor::{checks::check_webview2_runtime, CheckStatus};
+    use crate::platform::webview2::webview2_version;
+    use winreg::enums::HKEY_LOCAL_MACHINE;
 
     for attempt in 0..VERIFY_ATTEMPTS {
-        if check_webview2_runtime().is_some_and(|r| r.status == CheckStatus::Pass) {
+        if webview2_version(HKEY_LOCAL_MACHINE).is_some() {
             return true;
         }
         if attempt + 1 < VERIFY_ATTEMPTS {
