@@ -28,7 +28,6 @@ import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -51,8 +50,8 @@ class DeviceSoftwareHandlerIT {
     private static final String TENANT = "t1";
     private static final String MACHINE = "m1";
     private static final long HOST = 4644L;
-    private static final long OTHER_HOST = 4645L;
     private static final long CHROME = 101L;
+    private static final long SEVEN_ZIP = 102L;
 
     private static MongoClient client;
     private static MongoTemplate mongoTemplate;
@@ -62,6 +61,7 @@ class DeviceSoftwareHandlerIT {
     private FleetHostSoftwareCache fleetHostSoftwareCache;
     private DeviceSoftwareRepository repository;
     private DeviceSoftwareHandler handler;
+    private DeviceSoftwareHandler otherPod;
 
     @BeforeAll
     static void startMongo() {
@@ -89,45 +89,26 @@ class DeviceSoftwareHandlerIT {
         repository = mock(DeviceSoftwareRepository.class, delegatesTo(realRepository));
         handler = new DeviceSoftwareHandler(fleetHostResolver, membership, fleetHostSoftwareCache, repository,
                 mock(SoftwareProjectionTrigger.class), Set.of());
+        otherPod = new DeviceSoftwareHandler(fleetHostResolver, membership, fleetHostSoftwareCache, realRepository,
+                mock(SoftwareProjectionTrigger.class), Set.of());
         hostOfMachine(HOST);
-        hostOfMachine(OTHER_HOST);
     }
 
     @Test
-    void sameTitleTwiceInOneFleetAnswer_keepsOneRowForTheTitle() {
-        softwareOf(HOST, title(CHROME, "Google Chrome", "131.0"), title(CHROME, "Google Chrome", "132.0"));
-
-        handler.handle(insert(HOST), null);
-
-        assertThat(rows()).extracting(DeviceSoftware::getSoftwareTitleId).containsExactly(CHROME);
-    }
-
-    @Test
-    void twoFleetHostsOfOneMachineWriteTheSameTitleAtOnce_keepsOneRowForTheTitle() {
-        softwareOf(HOST, title(CHROME, "Google Chrome", "131.0"));
-        softwareOf(OTHER_HOST, title(CHROME, "Google Chrome", "131.0"));
-        AtomicBoolean otherHostRan = new AtomicBoolean();
+    void twoPodsReconcileOneHostAtOnce_keepOneRowPerTitle() {
+        softwareOf(HOST, title(CHROME, "Google Chrome", "131.0"), title(SEVEN_ZIP, "7-Zip", "24.08"));
+        AtomicBoolean otherPodRan = new AtomicBoolean();
         doAnswer(invocation -> {
             List<DeviceSoftware> existing = realRepository.findByTenantIdAndMachineId(TENANT, MACHINE);
-            if (otherHostRan.compareAndSet(false, true)) {
-                handler.handle(insert(OTHER_HOST), null);
+            if (otherPodRan.compareAndSet(false, true)) {
+                otherPod.handle(insertAt(HOST, 1), null);
             }
             return existing;
         }).when(repository).findByTenantIdAndMachineId(TENANT, MACHINE);
 
-        handler.handle(insert(HOST), null);
+        handler.handle(insertAt(HOST, 1), null);
 
-        assertThat(rows()).extracting(DeviceSoftware::getSoftwareTitleId).containsExactly(CHROME);
-    }
-
-    @Test
-    void sameTitleTwiceInOneFleetAnswer_keepsTheVersionsOfBoth() {
-        softwareOf(HOST, title(CHROME, "Google Chrome", "131.0"), title(CHROME, "Google Chrome", "132.0"));
-
-        handler.handle(insert(HOST), null);
-
-        assertThat(rows()).singleElement().extracting(DeviceSoftware::getVersions).asList()
-                .containsExactlyInAnyOrder("131.0", "132.0");
+        assertThat(rows()).extracting(DeviceSoftware::getSoftwareTitleId).containsExactlyInAnyOrder(CHROME, SEVEN_ZIP);
     }
 
     @Test
@@ -159,15 +140,12 @@ class DeviceSoftwareHandlerIT {
     }
 
     private void softwareOf(long hostId, HostSoftwareTitle... titles) {
-        when(fleetHostSoftwareCache.hostSoftware(eq(TENANT), eq(hostId), anyString())).thenReturn(Arrays.asList(titles));
+        when(fleetHostSoftwareCache.hostSoftware(eq(TENANT), eq(hostId), anyString()))
+                .thenReturn(new FleetHostSoftware(List.of(titles), true));
     }
 
     private List<DeviceSoftware> rows() {
         return realRepository.findByTenantIdAndMachineId(TENANT, MACHINE);
-    }
-
-    private static DeserializedDebeziumMessage insert(long hostId) {
-        return insertAt(hostId, hostId);
     }
 
     private static DeserializedDebeziumMessage insertAt(long hostId, long transaction) {

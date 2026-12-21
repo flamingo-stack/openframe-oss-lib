@@ -30,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -178,7 +177,7 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
     private void reconcile(FleetHostRef host, Long hostId, String commit) {
         String tenantId = host.tenantId();
         String machineId = host.machineId();
-        List<HostSoftwareTitle> titles = fleetHostSoftwareCache.hostSoftware(tenantId, hostId, commit);
+        FleetHostSoftware software = fleetHostSoftwareCache.hostSoftware(tenantId, hostId, commit);
         List<DeviceSoftware> existingRows = deviceSoftwareRepository.findByTenantIdAndMachineId(tenantId, machineId);
         Map<Long, DeviceSoftware> existingByTitle = new HashMap<>();
         for (DeviceSoftware existing : existingRows) {
@@ -189,7 +188,7 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         Set<Long> affectedTitles = new HashSet<>();
         Set<String> affectedCves = new HashSet<>();
 
-        for (HostSoftwareTitle title : distinctTitles(titles)) {
+        for (HostSoftwareTitle title : software.titles()) {
             Long titleId = title.getId();
             DeviceSoftware existing = existingByTitle.remove(titleId);
             DeviceSoftware reported = reportedRow(host, titleId, title);
@@ -209,7 +208,8 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         }
 
         List<String> staleIds = new ArrayList<>();
-        for (DeviceSoftware stale : existingByTitle.values()) {
+        Collection<DeviceSoftware> staleRows = software.complete() ? existingByTitle.values() : List.of();
+        for (DeviceSoftware stale : staleRows) {
             staleIds.add(stale.getId());
             affectedTitles.add(stale.getSoftwareTitleId());
             List<String> staleCves = vulnerabilitiesOf(stale);
@@ -225,30 +225,6 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
 
         projectionTrigger.titlesChanged(tenantId, affectedTitles);
         projectionTrigger.cvesChanged(tenantId, affectedCves);
-    }
-
-    private static Collection<HostSoftwareTitle> distinctTitles(List<HostSoftwareTitle> titles) {
-        Map<Long, HostSoftwareTitle> byId = new LinkedHashMap<>();
-        for (HostSoftwareTitle title : titles) {
-            Long titleId = title.getId();
-            if (titleId != null) {
-                byId.merge(titleId, title, DeviceSoftwareHandler::mergedTitle);
-            }
-        }
-        return byId.values();
-    }
-
-    private static HostSoftwareTitle mergedTitle(HostSoftwareTitle first, HostSoftwareTitle second) {
-        List<HostSoftwareInstalledVersion> installedVersions = new ArrayList<>(installedVersionsOf(first));
-        installedVersions.addAll(installedVersionsOf(second));
-        HostSoftwareTitle merged = new HostSoftwareTitle();
-        merged.setId(first.getId());
-        merged.setName(first.getName());
-        merged.setBundleIdentifier(first.getBundleIdentifier());
-        merged.setSource(first.getSource());
-        merged.setUpgradeCode(first.getUpgradeCode());
-        merged.setInstalledVersions(installedVersions);
-        return merged;
     }
 
     private static DeviceSoftware reportedRow(FleetHostRef host, Long titleId, HostSoftwareTitle title) {
