@@ -43,8 +43,11 @@ fn resume_after(
 
 fn take_over() -> io::Result<()> {
     if !auto_update::taken_over()? {
-        auto_update::take_over()?;
-        info!("Windows' own automatic updates are off: OpenFrame installs them");
+        let mark = auto_update::take_over()?;
+        info!(
+            mark,
+            "Windows' own automatic updates are off: OpenFrame installs them"
+        );
     }
     Ok(())
 }

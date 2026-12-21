@@ -22,7 +22,7 @@ use super::history_walk::{row_kind, walk_history, HistoryKeep, Kind, Row};
 use super::model::{
     ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, ReadError,
     Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType, WindowsUpdate,
-    HISTORY_WINDOW,
+    HISTORY_WINDOW, TIMED_OUT,
 };
 use crate::utils::in_progress::InProgress;
 
@@ -154,7 +154,7 @@ fn on_reader_thread<T: Send + 'static>(
         if waited_from.elapsed() >= limit {
             return failed(ReadError {
                 step: "WUA",
-                hresult: None,
+                hresult: Some(TIMED_OUT),
                 message: "the previous read has not finished".to_string(),
             });
         }
@@ -174,7 +174,7 @@ fn on_reader_thread<T: Send + 'static>(
         Ok(read) => return read,
         Err(RecvTimeoutError::Timeout) => ReadError {
             step: "WUA",
-            hresult: None,
+            hresult: Some(TIMED_OUT),
             message: format!("no answer within {limit:?}"),
         },
         // A reader that broke off is a fault of the agent, not a busy Windows Update.

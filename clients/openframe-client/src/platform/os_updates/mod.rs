@@ -65,7 +65,7 @@ pub fn read_stability() -> Option<StabilitySignals> {
 /// first that the device is manageable.
 #[cfg(target_os = "windows")]
 pub fn take_over_auto_update() -> std::io::Result<()> {
-    windows::take_over()
+    windows::take_over().map(drop)
 }
 
 /// Windows stops installing updates by itself, then a pause the user set in Settings ends;
