@@ -489,6 +489,71 @@ class OsUpdateStabilityServiceTest {
     }
 
     @Test
+    void applyReport_firstRatedBelowSeven_returnedAndMarkedAsTold() {
+        // setup
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT),
+                historyEntry(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT.plus(Duration.ofMinutes(20)),
+                        OsUpdateOperation.UNINSTALL));
+        DeviceOsReport report = report(history, stabilityReport(List.of(), List.of()));
+        Instant receivedAt = INSTALLED_AT.plus(Duration.ofMinutes(30));
+
+        // execution
+        List<OsUpdateStability> newlyUnstable = osUpdateStabilityService.applyReport(report, receivedAt);
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(newlyUnstable).containsExactly(stability);
+        assertThat(stability.getUnstableNotifiedAt()).isEqualTo(receivedAt);
+    }
+
+    @Test
+    void applyReport_belowSevenAndAlreadyTold_notReturnedAgain() {
+        // setup
+        OsUpdateStability stored = storedStabilityWithABlueScreen();
+        Instant toldAt = INSTALLED_AT.plus(Duration.ofDays(2));
+        stored.setUnstableNotifiedAt(toldAt);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT),
+                historyEntry(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT.plus(Duration.ofDays(5)),
+                        OsUpdateOperation.UNINSTALL));
+        DeviceOsReport report = report(history, stabilityReport(List.of(), List.of()));
+
+        // execution
+        List<OsUpdateStability> newlyUnstable =
+                osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofDays(6)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability.getScore()).isLessThan(7.0);
+        assertThat(newlyUnstable).isEmpty();
+        assertThat(stability.getUnstableNotifiedAt()).isEqualTo(toldAt);
+    }
+
+    @Test
+    void applyReport_ratedSevenOrMore_nothingToTell() {
+        // setup
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.PRELIMINARY, 150, 6,
+                INSTALLED_AT.plus(Duration.ofDays(6)));
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                stabilityReport(List.of(), List.of()));
+
+        // execution
+        List<OsUpdateStability> newlyUnstable =
+                osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofDays(6)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability.getScore()).isEqualTo(10.0);
+        assertThat(newlyUnstable).isEmpty();
+        assertThat(stability.getUnstableNotifiedAt()).isNull();
+    }
+
+    @Test
     void applyReport_manyAppCrashesAfterTheInstall_penaltyCappedAtTwo() {
         // setup
         OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.PRELIMINARY, 30, 2,
@@ -647,10 +712,12 @@ class OsUpdateStabilityServiceTest {
                 null);
 
         // execution
-        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(5)));
+        List<OsUpdateStability> newlyUnstable =
+                osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(5)));
 
         // verifications
         verifyNoInteractions(osUpdateStabilityRepository);
+        assertThat(newlyUnstable).isEmpty();
     }
 
     private DeviceOsReport report(List<DeviceOsUpdateHistoryEntry> history, DeviceOsStabilityReport stabilityReport) {

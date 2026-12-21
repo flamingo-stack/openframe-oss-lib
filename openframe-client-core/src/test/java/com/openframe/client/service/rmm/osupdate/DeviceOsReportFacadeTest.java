@@ -9,6 +9,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.repository.device.MachineRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,7 @@ class DeviceOsReportFacadeTest {
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
     @Mock private OsUpdateStabilityService osUpdateStabilityService;
+    @Mock private OsUpdateUnstableNotificationService osUpdateUnstableNotificationService;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
 
     @InjectMocks private DeviceOsReportFacade facade;
@@ -117,6 +119,22 @@ class DeviceOsReportFacadeTest {
         // verifications
         inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+    }
+
+    @Test
+    void applyReport_updateFirstRatedUnstable_ownersToldWithTheDevice() {
+        // setup
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        List<OsUpdateStability> newlyUnstable = List.of(OsUpdateStability.builder().score(2.0).build());
+        when(osUpdateStabilityService.applyReport(deviceOsReport, RECEIVED_AT)).thenReturn(newlyUnstable);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateUnstableNotificationService).notifyUnstable(machine, newlyUnstable);
     }
 
     @Test

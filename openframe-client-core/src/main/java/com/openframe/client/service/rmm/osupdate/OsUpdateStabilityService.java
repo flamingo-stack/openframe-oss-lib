@@ -63,10 +63,10 @@ public class OsUpdateStabilityService {
     private final OsUpdateStabilityProperties osUpdateStabilityProperties;
 
     // Opens the stability of each new install of the report and refreshes the open ones. A report without a stability
-    // block changes nothing.
-    public void applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
+    // block changes nothing. Returns the ones first rated unstable now, marked as told.
+    public List<OsUpdateStability> applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
         if (deviceOsReport.getStabilityReport() == null) {
-            return;
+            return List.of();
         }
         List<InstallBatch> installBatches = findInstallBatches(deviceOsReport.getHistoryEntries());
         Map<InstallKey, OsUpdateStability> stabilityByInstall =
@@ -86,7 +86,20 @@ public class OsUpdateStabilityService {
         List<OsUpdateStability> refreshedStabilities = Stream.concat(openStabilities.stream(), newStabilities.stream())
                 .toList();
         refreshedStabilities.forEach(stability -> refresh(stability, deviceOsReport, installBatches, receivedAt));
+        List<OsUpdateStability> newlyUnstable = refreshedStabilities.stream()
+                .filter(this::isNewlyUnstable)
+                .toList();
+        newlyUnstable.forEach(stability -> stability.setUnstableNotifiedAt(receivedAt));
         osUpdateStabilityRepository.saveAll(refreshedStabilities);
+        return newlyUnstable;
+    }
+
+    // Rated below worseThanScore and not told yet: a later score above it does not take the notification back.
+    private boolean isNewlyUnstable(OsUpdateStability stability) {
+        Double score = stability.getScore();
+        return score != null
+                && score < osUpdateStabilityProperties.getWorseThanScore()
+                && stability.getUnstableNotifiedAt() == null;
     }
 
 
