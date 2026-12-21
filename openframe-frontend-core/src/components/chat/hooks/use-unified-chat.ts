@@ -108,6 +108,8 @@ export function useUnifiedChat(hubOptions?: UseSseChatAdapterOptions): UnifiedCh
       renameDialog,
       archiveDialog,
       isDialogsLoading: activeState.isDialogsLoading,
+      isCreatingDialog: activeState.isCreatingDialog,
+      isFirstTurnPending: activeState.isFirstTurnPending,
       dialogsError: activeState.dialogsError,
       reloadDialogs,
       isMessagesLoading: activeState.isMessagesLoading,

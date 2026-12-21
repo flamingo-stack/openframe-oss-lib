@@ -70,6 +70,7 @@ import { useChatAttachments } from './hooks/use-chat-attachments';
 import { useChatDialogManager } from './hooks/use-chat-dialog-manager';
 import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
+import { useComposerScope } from './hooks/use-composer-scope';
 import { type EmptyStateIcon, type EmptyStateQuickAction, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
 import {
@@ -1025,6 +1026,8 @@ function EmbeddableChatInner({
     renameDialog,
     archiveDialog,
     isDialogsLoading,
+    isCreatingDialog = false,
+    isFirstTurnPending = false,
     dialogsError,
     reloadDialogs,
     isMessagesLoading,
@@ -1134,48 +1137,36 @@ function EmbeddableChatInner({
   // Source of truth = the input text — deleting a token's chip drops its item.
   const mentionKeysRef = useRef<Set<string>>(new Set());
 
-  // The composer belongs to the conversation on screen. Leaving it — another
-  // dialog opened from the list, a notification or a link, back to the list, a
-  // new chat drops everything unsent: the draft
-  // text (and with it the slash-command menu that text keeps open), the staged
-  // context chips and the `@` / `+` picker, and the staged uploads. Nothing
-  // typed for one conversation may bleed into another, or into a hub send,
-  // where the SSE transport silently drops `contextItems`. Mirrors the
-  // post-send reset in `handleSend`.
-  // The draft lives in an UNCONTROLLED contenteditable, so it is dropped the
-  // React way: `composerKey` remounts the composer subtree, in the same commit
-  // the new conversation renders in. An effect-time `clear()` painted one frame
-  // of the old draft — menu open — under the new conversation, and so did
-  // clearing the chips from an effect. So the STATE halves are adjusted while
-  // rendering (React's documented pattern for a reset the render already has
-  // the answer to); the ref and attachment bookkeeping stays in an effect: a ref
-  // must not be written during render, and aborting uploads is a side effect.
-  // The one id change that is NOT a switch: `null → id` while a send from the
-  // new-chat surface is naming it (`namingNewChat` above).
+  // What is unsent goes with the composer when the panel leaves its conversation (`useComposerScope`): the draft text,
+  // which `composerKey` drops, the staged context chips and the `@` / `+` picker, and the staged uploads. A hub send
+  // would silently drop `contextItems`. Mirrors the post-send reset in `handleSend`. The STATE halves are adjusted
+  // while rendering, in the commit that shows the new conversation; the ref and attachment bookkeeping stays in an
+  // effect: a ref must not be written during render, and aborting uploads is a side effect.
   const scopeDialogId = activeDialogId ?? null;
-  const [composerScope, setComposerScope] = useState(scopeDialogId);
-  const [composerKey, setComposerKey] = useState(0);
-  // The dialog a send of this panel created (`onDialogCreated`) — exactly the
-  // `named` transition below, kept for the effect that tells the host.
-  const [createdDialogId, setCreatedDialogId] = useState<string | null>(null);
+  const {
+    composerKey,
+    composerKeyRef,
+    move: composerMove,
+    onDraftChange,
+  } = useComposerScope({
+    dialogId: scopeDialogId,
+    isCreatingDialog,
+    isNaming: namingNewChat,
+    hasStaged: contextItems.length > 0 || stagedAttachments.length > 0 || (openframeAttachments?.items.length ?? 0) > 0,
+    onDialogCreated,
+  });
   // A host prefill (`prefillDraft`, see the draft section below) and the draft
   // already seeded into the new chat. Declared here: a switch to another chat
   // while the draft still waits for the new one drops it.
   const [pendingDraft, setPendingDraft] = useState<Required<ChatPrefillDraft> | null>(null);
   const [seededDraft, setSeededDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  if (composerScope !== scopeDialogId) {
-    const named = namingNewChat && composerScope == null && scopeDialogId != null;
-    setComposerScope(scopeDialogId);
-    if (named) {
-      setCreatedDialogId(scopeDialogId);
-    } else {
-      setComposerKey(k => k + 1);
-      setContextItems(NO_CONTEXT_ITEMS);
-      setContextPickerOpen(false);
-      setMentionQuery(null);
-      if (scopeDialogId !== null && pendingDraft !== null && seededDraft !== pendingDraft) setPendingDraft(null);
-    }
+  if (composerMove === 'left') {
+    setContextItems(NO_CONTEXT_ITEMS);
+    setContextPickerOpen(false);
+    setMentionQuery(null);
   }
+  const opensAnother = scopeDialogId !== null && (composerMove === 'left' || composerMove === 'created');
+  if (opensAnother && seededDraft !== pendingDraft) setPendingDraft(null);
   useEffect(() => {
     mentionKeysRef.current.clear();
     clearAttachments();
@@ -1185,21 +1176,6 @@ function EmbeddableChatInner({
   useEffect(() => {
     if (composerKey !== 0) onComposerResetRef.current?.();
   }, [composerKey]);
-  // The composer on screen, for a failed send to give its context back only to the composer it left (`handleSend`).
-  const composerKeyRef = useRef(composerKey);
-  useEffect(() => {
-    composerKeyRef.current = composerKey;
-  }, [composerKey]);
-  // Told after the commit that shows the new dialog: the host typically
-  // navigates on it, which must not happen while this panel renders. Keyed on
-  // the id alone, so a host callback that changes identity is not re-told.
-  const onDialogCreatedRef = useRef(onDialogCreated);
-  useEffect(() => {
-    onDialogCreatedRef.current = onDialogCreated;
-  });
-  useEffect(() => {
-    if (createdDialogId != null) onDialogCreatedRef.current?.(createdDialogId);
-  }, [createdDialogId]);
 
   // Map each entity type to its backend marker (host-declared on the entity
   // type): the type of the committed record link; missing markers fall back to
@@ -1307,6 +1283,7 @@ function EmbeddableChatInner({
   // (multi-mention). `+`-added items have no token in the text and are untouched.
   const handleContextValueChange = useCallback(
     (value: string) => {
+      onDraftChange(value);
       for (const key of Array.from(mentionKeysRef.current)) {
         if (!value.includes(`(${mentionTokenOf(key, mentionMarkerByType)})`)) {
           mentionKeysRef.current.delete(key);
@@ -1314,7 +1291,7 @@ function EmbeddableChatInner({
         }
       }
     },
-    [mentionMarkerByType],
+    [mentionMarkerByType, onDraftChange],
   );
 
   const openContextPicker = useCallback(() => {
@@ -1366,13 +1343,13 @@ function EmbeddableChatInner({
   // cards now match. New-tab clicks never invoke `closeChat`.
   // `sendPrompt` goes through a ref: what it sends with is declared further
   // down (`sendPromptRef.current` is set next to `handleSend`).
-  const sendPromptRef = useRef<(text: string, playbook?: PlaybookRequest) => void>(() => {});
+  const sendPromptRef = useRef<(text: string, options?: UnifiedSendMessageOptions) => void>(() => {});
   // "What to ask?" as of the last render, for the handle (`showWhatToAsk`).
   const whatToAskEntryRef = useRef<() => void>(() => {});
   const chatPanelHandle = useMemo<ChatPanelHandle>(
     () => ({
       closeChat: handleNavigationClose,
-      sendPrompt: (text, playbook) => sendPromptRef.current(text, playbook),
+      sendPrompt: (text, playbook) => sendPromptRef.current(text, playbook ? { playbook } : undefined),
     }),
     [handleNavigationClose],
   );
@@ -1451,7 +1428,8 @@ function EmbeddableChatInner({
       // Locked: the disabled editor cannot submit, but a queued Enter or a
       // stale ref call still lands here — refused at the seam, not by luck.
       // `false` keeps the draft (`ChatInputProps.onSend`): nothing went out.
-      if (composerLock) return false;
+      // The new chat's first message is on its way: this one waits in the box for its answer.
+      if (composerLock || isFirstTurnPending) return false;
       // The OpenFrame tray is the host's: it moves its ready files into the message (and clears its tray) before the
       // send, so the bubble and the publish carry them. A quick action's canned prompt leaves the tray alone
       // (`takesTray: false`): it passes none of Send's gates, and taking the tray cancels the uploads still running.
@@ -1525,6 +1503,8 @@ function EmbeddableChatInner({
     },
     [
       composerLock,
+      isFirstTurnPending,
+      composerKeyRef,
       sendMessage,
       readyAttachments,
       clearAttachments,
@@ -1549,7 +1529,7 @@ function EmbeddableChatInner({
     (label: string) => {
       // Card click, so no composer promise carries the rejection — see the
       // note in `handleSend`; the Mingo/NATS adapter rejects on publish failure.
-      void sendMessage(label).catch((err: unknown) => {
+      void sendMessage(label, { inOpenDialog: true }).catch((err: unknown) => {
         console.error('[EmbeddableChat] handleAskSelect send failed:', err);
       });
     },
@@ -1564,8 +1544,12 @@ function EmbeddableChatInner({
       ...chatActions,
       selectAsk: chatLoading || previewMode ? undefined : handleAskSelect,
       pickSuggestion: chatPanelHandle.sendPrompt,
-      // A playbook's form and its waiting step: like an ask card, not while a turn is in flight.
-      continuePlaybook: chatLoading || previewMode ? undefined : chatPanelHandle.sendPrompt,
+      // A playbook's form and its waiting step: like an ask card, not while a turn is in flight, and into its own chat.
+      continuePlaybook:
+        chatLoading || previewMode
+          ? undefined
+          : (text: string, playbook?: PlaybookRequest) =>
+              sendPromptRef.current(text, { ...(playbook ? { playbook } : {}), inOpenDialog: true }),
     }),
     [chatActions, chatLoading, previewMode, handleAskSelect, chatPanelHandle],
   );
@@ -2013,9 +1997,9 @@ function EmbeddableChatInner({
   // A suggestion chip: its prompt goes out on its own, like a quick action (whatever is staged in the composer stays
   // staged), into the chat the chip sits in - not while that chat is blocked.
   useEffect(() => {
-    sendPromptRef.current = (text, playbook) => {
+    sendPromptRef.current = (text, options) => {
       if (isChatBlocked) return;
-      void sendMessage(text, playbook ? { playbook } : undefined).catch((err: unknown) => {
+      void sendMessage(text, options).catch((err: unknown) => {
         console.error('[EmbeddableChat] sendPrompt failed:', err);
       });
     };
@@ -2467,8 +2451,8 @@ function EmbeddableChatInner({
       inputRef={attachChatInput}
       onSend={handleSend}
       maxLength={composerMaxLength}
-      onStop={stopMessage}
-      sending={chatLoading || hasInflightUploads}
+      onStop={isFirstTurnPending && !chatLoading ? undefined : stopMessage}
+      sending={chatLoading || isFirstTurnPending || hasInflightUploads}
       placeholder={
         hasInflightUploads ? 'Waiting for uploads to finish…' : (composerPlaceholder ?? 'Enter your Request...')
       }
