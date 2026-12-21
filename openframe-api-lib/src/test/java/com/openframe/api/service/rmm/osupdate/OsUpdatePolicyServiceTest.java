@@ -1170,8 +1170,9 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
-    void turnOnForAll_storedPolicyTarget_addedDevicesAssignedAndThePolicyIsNotSaved() {
+    void turnOnForAll_enabledStoredPolicyTarget_addedDevicesAssignedAndThePolicyIsNotSaved() {
         // setup
+        laptopsPolicy.setEnabled(true);
         List<String> addedMachineIds = List.of("machine-5", "machine-7");
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = turnOnPlan(turnOnTarget(laptopsPolicy, addedMachineIds));
         stubTurnOnPlan(tenantDeviceOsStates, osUpdatePolicyTurnOnPlan);
@@ -1183,6 +1184,25 @@ class OsUpdatePolicyServiceTest {
         verify(osUpdatePolicyDeviceAssigner).assignDevices("policy-laptops", addedMachineIds);
         verify(osUpdatePolicyRepository, never()).save(any());
         assertThat(laptopsPolicy.getUpdatedAt()).isEqualTo(CREATED_AT);
+    }
+
+    @Test
+    void turnOnForAll_disabledStoredPolicyTarget_turnedOnAndSavedBeforeTheAddedDevicesAreAssigned() {
+        // setup
+        List<String> addedMachineIds = List.of("machine-5");
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = turnOnPlan(turnOnTarget(laptopsPolicy, addedMachineIds));
+        stubTurnOnPlan(tenantDeviceOsStates, osUpdatePolicyTurnOnPlan);
+
+        // execution
+        List<OsUpdatePolicyResponse> joinedPolicies = osUpdatePolicyService.turnOnForAll(EVERY_ORGANIZATION);
+
+        // verifications
+        InOrder policyThenDevices = inOrder(osUpdatePolicyRepository, osUpdatePolicyDeviceAssigner);
+        policyThenDevices.verify(osUpdatePolicyRepository).save(laptopsPolicy);
+        policyThenDevices.verify(osUpdatePolicyDeviceAssigner).assignDevices("policy-laptops", addedMachineIds);
+        assertThat(laptopsPolicy.isEnabled()).isTrue();
+        assertThat(laptopsPolicy.getUpdatedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+        assertThat(joinedPolicies).extracting(OsUpdatePolicyResponse::isEnabled).containsExactly(true);
     }
 
     @Test

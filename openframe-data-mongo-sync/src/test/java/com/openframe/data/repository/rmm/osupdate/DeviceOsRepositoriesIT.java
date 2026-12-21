@@ -6,6 +6,8 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
@@ -190,6 +192,27 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
         // verifications
         assertThat(Stream.concat(firstPage.stream(), nextPage.stream()).map(DeviceOsState::getId))
                 .containsExactlyElementsOf(installableIds);
+    }
+
+    @Test
+    void findByTenantIdAndPlatform_notManageableDevice_itsStateAndReasonsLoaded() {
+        // setup
+        DeviceOsState deviceOsState = state(TENANT_ID, RECEIVED_AT, "26100.4061");
+        deviceOsState.setOrganizationId(ORGANIZATION_ID);
+        deviceOsState.setManageability(notManageable());
+        deviceOsStateRepository.save(deviceOsState);
+        List<String> organizationIds = List.of(ORGANIZATION_ID);
+
+        // execution
+        List<DeviceOsState> ofTheTenant = deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID,
+                OsPlatform.WINDOWS);
+        List<DeviceOsState> ofTheOrganizations = deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
+                TENANT_ID, OsPlatform.WINDOWS, organizationIds);
+
+        // verifications
+        assertThat(Stream.concat(ofTheTenant.stream(), ofTheOrganizations.stream()))
+                .extracting(DeviceOsState::getManageability)
+                .containsExactly(notManageable(), notManageable());
     }
 
     @Test
@@ -595,6 +618,13 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
                 .identifier(identifier)
                 .status(OsUpdateOnDeviceStatus.NOT_INSTALLED)
                 .pendingSince(RECEIVED_AT)
+                .build();
+    }
+
+    private static OsUpdateManageability notManageable() {
+        return OsUpdateManageability.builder()
+                .state(OsUpdateManageabilityState.NOT_MANAGEABLE)
+                .reasons(List.of("WSUS", "GROUP_POLICY"))
                 .build();
     }
 
