@@ -1,6 +1,7 @@
 use super::binary_writer::set_executable_permissions;
 use super::process_command::tokio_command;
 use crate::utils::version_comparator;
+use anyhow::{bail, Result};
 use semver::Version;
 use std::path::Path;
 use std::process::Stdio;
@@ -8,11 +9,11 @@ use std::time::Duration;
 use tokio::time::timeout;
 use tracing::warn;
 
-/// Runs `<binary> --version`; None when it cannot be run, hangs past `limit`, fails or prints no client version.
-pub async fn reported_version(binary: &Path, limit: Duration) -> Option<Version> {
+/// Runs `<binary> --version`; an error when it crashes or exits with a failure, None when it cannot be started, hangs past `limit` or prints no client version.
+pub async fn reported_version(binary: &Path, limit: Duration) -> Result<Option<Version>> {
     if let Err(e) = set_executable_permissions(binary).await {
         warn!("{} cannot be made executable: {:#}", binary.display(), e);
-        return None;
+        return Ok(None);
     }
 
     // a scan still holding the freshly written exe would make the start fail
@@ -26,11 +27,11 @@ pub async fn reported_version(binary: &Path, limit: Duration) -> Option<Version>
     let mut cmd = tokio_command(binary);
     cmd.arg("--version").stdin(Stdio::null()).kill_on_drop(true);
 
-    let (status, out) = match timeout(limit, cmd.output()).await {
-        Ok(Ok(output)) => (output.status, output.stdout),
+    let output = match timeout(limit, cmd.output()).await {
+        Ok(Ok(output)) => output,
         Ok(Err(e)) => {
             warn!("Failed to run {} --version: {}", binary.display(), e);
-            return None;
+            return Ok(None);
         }
         Err(_) => {
             warn!(
@@ -38,29 +39,29 @@ pub async fn reported_version(binary: &Path, limit: Duration) -> Option<Version>
                 binary.display(),
                 limit
             );
-            return None;
+            return Ok(None);
         }
     };
 
-    let output = String::from_utf8_lossy(&out);
-    if !status.success() {
-        warn!(
-            "{} --version exited with {}: {:?}",
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() {
+        bail!(
+            "{} --version failed with {}: stdout {:?}, stderr {:?}",
             binary.display(),
-            status,
-            output.trim()
+            output.status,
+            stdout.trim(),
+            String::from_utf8_lossy(&output.stderr).trim()
         );
-        return None;
     }
-    let version = parse_reported_version(&output);
+    let version = parse_reported_version(&stdout);
     if version.is_none() {
         warn!(
             "{} --version printed no client version: {:?}",
             binary.display(),
-            output.trim()
+            stdout.trim()
         );
     }
-    version
+    Ok(version)
 }
 
 /// Reads the `openframe-client <version>` line clap prints for `--version`.

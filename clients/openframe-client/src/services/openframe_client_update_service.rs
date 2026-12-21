@@ -528,10 +528,13 @@ impl OpenFrameClientUpdateService {
             .with_context(|| format!("Failed to parse version: {}", version))
     }
 
-    /// Refuses the staged binary only when it clearly reports another version; one that cannot tell is installed unverified
+    /// Refuses the staged binary when it crashes on `--version` or clearly reports another version; one that cannot tell is installed unverified
     async fn verify_staged_version(staged_path: &Path, expected: &Version) -> Result<()> {
         let limit = Duration::from_secs(STAGED_VERSION_PROBE_TIMEOUT_SECS);
-        let Some(reported) = binary_version::reported_version(staged_path, limit).await else {
+        let Some(reported) = binary_version::reported_version(staged_path, limit)
+            .await
+            .context("Downloaded binary does not run; not installing it")?
+        else {
             warn!(
                 "Could not read the version of the staged binary, installing it unverified as {}",
                 expected
