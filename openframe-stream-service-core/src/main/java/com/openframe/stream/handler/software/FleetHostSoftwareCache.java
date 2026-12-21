@@ -54,12 +54,12 @@ public class FleetHostSoftwareCache {
         FleetMdmClient client = clientFor(tenantId);
         FleetHostSoftware software = readAll(client, hostId);
         if (!software.complete()) {
-            log.warn("[software-cdc] Fleet host {} (tenant {}) listed a title on two pages, reading its software again",
+            log.warn("[software-cdc] Fleet host {} (tenant {}) returned an incomplete software list, reading it again",
                     hostId, tenantId);
             software = readAll(client, hostId);
         }
         if (!software.complete()) {
-            log.warn("[software-cdc] Fleet host {} (tenant {}) listed a title on two pages again, keeping titles it did not list",
+            log.warn("[software-cdc] Fleet host {} (tenant {}) returned an incomplete software list again, keeping titles it did not list",
                     hostId, tenantId);
         }
         log.debug("[software-cdc] fetched {} software title(s) for Fleet host {} (tenant {})",
