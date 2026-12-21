@@ -148,7 +148,8 @@ impl ToolInstallationService {
             .get_by_tool_agent_id(tool_agent_id)
             .await?;
         // Without a record nothing in the tool folder is ours; on Windows users could write there before the lock.
-        let wipe = reinstall || (cfg!(windows) && installed_tool.is_none());
+        let unrecorded = cfg!(windows) && installed_tool.is_none();
+        let wipe = reinstall || unrecorded;
         // A repeated install of a present, fully installed tool is a no-op and needs no download config
         if let Some(installed_tool) = installed_tool.as_ref().filter(|_| !reinstall) {
             if installed_tool.state == ToolRecordState::Installing {
@@ -480,7 +481,7 @@ impl ToolInstallationService {
 
         // Reinstall or first install whose dir is not cleared yet (no registry record, or still locked above): wipe it
         // now that the holder is stopped and the service confirmed clear, to drop stale on-disk state.
-        // A dir that stays locked is installed over: what could be deleted is gone, and
+        // A reinstall's dir that stays locked is installed over: what could be deleted is gone, and
         // write_executable moves a locked file aside.
         if wipe && !reinstall_dir_cleared && tool_folder_path.exists() {
             info!(
@@ -489,6 +490,16 @@ impl ToolInstallationService {
             );
             if let Err(e) = crate::platform::remove_directory_with_retry(&tool_folder_path, 5).await
             {
+                // What is left there is not ours and the tool would run as SYSTEM next to it; the backend re-runs the install.
+                if unrecorded {
+                    return Err(e).with_context(|| {
+                        format!(
+                            "Not installing {} over files left in {}",
+                            tool_agent_id,
+                            tool_folder_path.display()
+                        )
+                    });
+                }
                 warn!(
                     "Failed to remove tool directory {}, installing over it: {:#}",
                     tool_folder_path.display(),
