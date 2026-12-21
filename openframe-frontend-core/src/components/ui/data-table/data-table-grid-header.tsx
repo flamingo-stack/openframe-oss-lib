@@ -34,6 +34,7 @@ import { DataTableExpandAllToggle } from './data-table-row-tree';
 import { DataTableSortButton } from './data-table-sort-button';
 import { DataTableSortStatus } from './data-table-sort-status';
 import type { DataTableSortDirection } from './types';
+import { columnFilterKey, getColumnFilterValueByKey } from './utils';
 
 type AnyHeader = Header<unknown, unknown>;
 
@@ -206,13 +207,48 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
   }
 
   const meta = header.column.columnDef.meta;
-  // One control per header: the date menu (it sorts and filters), else the filter, else the sort.
+  // The date menu is its header's one control (it sorts and filters). A filter and a sort share a header: the label
+  // sorts and the funnel beside it opens the filter.
   const dateFilter = meta?.dateFilter;
   const filter = dateFilter ? undefined : meta?.filter;
-  const canSort = meta?.sortable === true && !filter && !dateFilter;
+  const canSort = meta?.sortable === true && !dateFilter;
   const sortDir: DataTableSortDirection = sort?.id === column.id ? (sort.desc ? 'desc' : 'asc') : false;
   const label = resolveHeaderLabel(header);
   const hint = meta?.hint ? <InfoHint label={label}>{meta.hint}</InfoHint> : null;
+  // A header that only sorts sorts from anywhere in its cell. Beside a funnel only its label and arrows sort: the
+  // funnel, and the filter's panel (a portal, whose clicks still bubble through this cell in React), must not.
+  const sortsCell = canSort && !filter;
+  const filterTrigger = filter ? (
+    <DataTableColumnFilter
+      variant="grid"
+      column={header.column}
+      // The table's fresh handle (`useDataTable`): a filter stored under another key is read through it.
+      storedAs={filter.id ? { table, id: filter.id } : undefined}
+      title={filter.title}
+      options={filter.options}
+      extraSections={filter.sections}
+      placement={filter.placement}
+      pending={filter.pending}
+      // Its panel fields (`loadOnOpen`, `loading`, `onOpenChange`, `search`, `single`) go as they are.
+      panel={filter}
+      label={label}
+      align={column.align}
+      funnelOnly={canSort}
+    />
+  ) : null;
+  // The label turns primary once either of its controls is applied.
+  const filtered =
+    filter != null &&
+    ((getColumnFilterValueByKey(table, columnFilterKey(header.column)) as string[] | undefined)?.length ?? 0) > 0;
+  const applied = sortDir !== false || filtered;
+  const headerLabel = canSort ? (
+    // The label is the keyboard's way to sort; the click handler around it does the sorting for it.
+    <DataTableSortButton sorted={sortDir} align={column.align}>
+      <GridHeaderLabel header={header} applied={applied} />
+    </DataTableSortButton>
+  ) : (
+    <GridHeaderLabel header={header} applied={applied} />
+  );
 
   return (
     <div
@@ -224,12 +260,12 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
         // right is `sticky` always; the pinned-left one only on a desktop with room for it (`GRID_LEFT_PIN_CLASS`,
         // which wins there), and on a tablet, a phone and in a narrow content column it is `relative` like the rest.
         column.pin !== 'right' && 'relative',
-        canSort && 'cursor-pointer select-none',
+        sortsCell && 'cursor-pointer select-none',
       )}
       style={style}
       data-grid-header-cell
       data-grid-col={column.id}
-      onClick={canSort ? () => onSortChange?.(column.id) : undefined}
+      onClick={sortsCell ? () => onSortChange?.(column.id) : undefined}
     >
       {leading && <DataTableExpandAllToggle table={table} />}
       {dateFilter ? (
@@ -237,35 +273,27 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
           <DataTableDateFilterHeader filter={dateFilter} label={label} align={column.align} />
           {hint}
         </>
+      ) : filter && canSort ? (
+        <>
+          {/* Label, hint, arrows, as a header that only sorts draws them; the hint stops its own clicks. */}
+          <div
+            className="flex min-w-0 cursor-pointer select-none items-center gap-[var(--spacing-system-xsf)]"
+            onClick={() => onSortChange?.(column.id)}
+          >
+            {headerLabel}
+            {hint}
+            <SortIcon sorted={sortDir} />
+          </div>
+          {filterTrigger}
+        </>
       ) : filter ? (
         <>
-          <DataTableColumnFilter
-            variant="grid"
-            column={header.column}
-            // The table's fresh handle (`useDataTable`): a filter stored under another key is read through it.
-            storedAs={filter.id ? { table, id: filter.id } : undefined}
-            title={filter.title}
-            options={filter.options}
-            extraSections={filter.sections}
-            placement={filter.placement}
-            pending={filter.pending}
-            // Its panel fields (`loadOnOpen`, `loading`, `onOpenChange`, `search`, `single`) go as they are.
-            panel={filter}
-            label={label}
-            align={column.align}
-          />
+          {filterTrigger}
           {hint}
         </>
       ) : (
         <>
-          {canSort ? (
-            // The label is the keyboard's way to sort; the cell's click handler above does the sorting for it.
-            <DataTableSortButton sorted={sortDir} align={column.align}>
-              <GridHeaderLabel header={header} applied={sortDir !== false} />
-            </DataTableSortButton>
-          ) : (
-            <GridHeaderLabel header={header} applied={sortDir !== false} />
-          )}
+          {headerLabel}
           {hint}
           {canSort && <SortIcon sorted={sortDir} />}
         </>
