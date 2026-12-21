@@ -214,9 +214,63 @@ fn a_servers_stock_value_beside_automatic_updates_that_were_off_comes_back() {
     assert_eq!(policies.read(AU), stock_off);
 
     let cut_short = Policies::new();
-    cut_short.set(AU, &[("OpenFrameAutoUpdate", 4), ("NoAutoUpdate", 1)]);
+    cut_short.set(
+        AU,
+        &[
+            ("OpenFrameAutoUpdate", 4),
+            ("NoAutoUpdate", 1),
+            ("AUOptions", 3),
+        ],
+    );
     assert!(cut_short.give_back());
     assert_eq!(cut_short.read(AU), stock_off);
+}
+
+#[test]
+fn automatic_updates_turned_off_after_a_take_over_are_taken_over_again_and_left_off() {
+    let nothing: &[(&str, u32)] = &[];
+    let off: &[(&str, u64)] = &[("NoAutoUpdate", 1)];
+    let stock_off: &[(&str, u64)] = &[("AUOptions", 3), ("NoAutoUpdate", 1)];
+    for (before, given_back) in [
+        (nothing, off),
+        (&[("NoAutoUpdate", 1)], off),
+        (&[("AUOptions", 3)], stock_off),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 3)], stock_off),
+    ] {
+        let policies = Policies::new();
+        policies.set(AU, before);
+        policies.take_over();
+        policies.set(AU, &[("NoAutoUpdate", 1)]);
+        assert!(!policies.taken_over(), "{before:?}");
+
+        policies.take_over();
+        assert!(policies.taken_over(), "{before:?}");
+
+        assert!(policies.give_back());
+        assert_eq!(policies.read(AU), sorted(given_back), "{before:?}");
+    }
+}
+
+#[test]
+fn automatic_updates_no_longer_turned_off_by_anyone_are_not_off_after_giving_back() {
+    let off: &[(&str, u32)] = &[("NoAutoUpdate", 1)];
+    let stock_off: &[(&str, u32)] = &[("NoAutoUpdate", 1), ("AUOptions", 3)];
+    for (before, given_back) in [(off, None), (stock_off, sorted(&[("AUOptions", 3)]))] {
+        let policies = Policies::new();
+        policies.set(AU, before);
+        policies.take_over();
+        let key = policies
+            .root
+            .open_subkey_with_flags(AU, KEY_READ | KEY_WRITE)
+            .unwrap();
+        key.delete_value("NoAutoUpdate").unwrap();
+
+        policies.take_over();
+        assert!(policies.taken_over());
+
+        assert!(policies.give_back());
+        assert_eq!(policies.read(AU), given_back, "{before:?}");
+    }
 }
 
 #[test]

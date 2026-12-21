@@ -646,8 +646,9 @@ pub type RegValues = BTreeMap<String, RegValue>;
 pub const AUTO_UPDATE_MARK: &str = "OpenFrameAutoUpdate";
 /// What the agent writes in the AU policy key, after the mark, to take Windows' automatic updates
 /// over: Windows keeps scanning and downloads, but installs nothing by itself except Defender
-/// definitions.
-pub const OUR_AU_VALUES: [(&str, u32); 2] = [("NoAutoUpdate", 0), ("AUOptions", 3)];
+/// definitions. In this order a take-over cut short over automatic updates that were off still
+/// reads as one.
+pub const OUR_AU_VALUES: [(&str, u32); 2] = [("AUOptions", 3), ("NoAutoUpdate", 0)];
 /// The mark's data when no policy was there before the agent.
 pub const MARK_OVER_NOTHING: u32 = 1;
 /// The mark's data when Windows Server's stock policy was there before the agent: giving back
@@ -672,9 +673,6 @@ pub const STOCK_SERVER_AU: (&str, u32) = ("AUOptions", 3);
 
 /// The AU policy key holds the agent's mark and nothing but the agent's own values.
 pub fn ours_au(values: &RegValues) -> bool {
-    let mark = |name: &str, value: &RegValue| {
-        name.eq_ignore_ascii_case(AUTO_UPDATE_MARK) && MARKS.iter().any(|data| dword(value, *data))
-    };
     let ours = |name: &str, value: &RegValue| {
         mark(name, value)
             || OUR_AU_VALUES
@@ -703,21 +701,23 @@ pub fn stock_server_au_off(values: &RegValues) -> bool {
 }
 
 /// The AU policy key only turns Windows' automatic updates off, as a tool that patched the device
-/// before leaves it; `AUOptions` 0 or 1 beside it says nothing more. With the agent's mark alone
-/// beside it a take-over or a giving back was cut short.
+/// before leaves it; `AUOptions` 0 or 1 beside it says nothing more. With the agent's mark they
+/// were turned off again after a take-over, or one was cut short: the agent's `AUOptions` may
+/// stand beside it then.
 pub fn auto_update_off(values: &RegValues) -> bool {
     let (off_name, off_data) = AUTO_UPDATE_OFF;
+    let marked = values.iter().any(|(name, value)| mark(name, value));
     holds(values, off_name, off_data)
-        && match values.len() {
-            1 => true,
-            2 => {
-                holds(values, "AUOptions", 0)
-                    || holds(values, "AUOptions", 1)
-                    || holds(values, AUTO_UPDATE_MARK, MARK_OVER_OFF)
-                    || holds(values, AUTO_UPDATE_MARK, MARK_OVER_STOCK_OFF)
-            }
-            _ => false,
-        }
+        && values.iter().all(|(name, value)| {
+            name.eq_ignore_ascii_case(off_name)
+                || mark(name, value)
+                || name.eq_ignore_ascii_case("AUOptions")
+                    && (dword(value, 0) || dword(value, 1) || marked && dword(value, 3))
+        })
+}
+
+fn mark(name: &str, value: &RegValue) -> bool {
+    name.eq_ignore_ascii_case(AUTO_UPDATE_MARK) && MARKS.iter().any(|data| dword(value, *data))
 }
 
 fn holds(values: &RegValues, name: &str, data: u32) -> bool {

@@ -3,7 +3,8 @@ use crate::platform::os_updates::windows::fixtures::{
     manageable, unreadable, update_service, values,
 };
 use crate::platform::os_updates::windows::model::{
-    Architecture, BitLockerFacts, MdmEnrollment, RegValues, WriteFilterFacts,
+    Architecture, BitLockerFacts, MdmEnrollment, RegValues, WriteFilterFacts, AUTO_UPDATE_MARK,
+    MARK_OVER_OFF, OUR_AU_VALUES,
 };
 use NotManageableReason::*;
 
@@ -287,7 +288,7 @@ fn automatic_updates_only_turned_off_do_not_close_the_gate() {
                 ("NoAutoUpdate", 1),
                 ("AUOptions", 1),
             ],
-            vec![GroupPolicy],
+            vec![],
         ),
         (&[("noautoupdate", 1)], vec![]),
         (&[("NoAutoUpdate", 1), ("AUOptions", 0)], vec![]),
@@ -308,6 +309,26 @@ fn automatic_updates_only_turned_off_do_not_close_the_gate() {
         let reasons =
             reasons_after(|inventory| inventory.management.wu_au_policy = values(entries));
         assert_eq!(reasons, expected, "{entries:?}");
+    }
+}
+
+#[test]
+fn a_take_over_of_automatic_updates_that_were_off_is_manageable_after_every_write() {
+    for before in [None, Some(0), Some(1)] {
+        let mut on_disk = RegValues::from([("NoAutoUpdate".into(), RegValue::Number(1))]);
+        if let Some(options) = before {
+            on_disk.insert("AUOptions".into(), RegValue::Number(options));
+        }
+        for (name, data) in [(AUTO_UPDATE_MARK, MARK_OVER_OFF)]
+            .into_iter()
+            .chain(OUR_AU_VALUES)
+        {
+            on_disk.insert(name.into(), RegValue::Number(data.into()));
+            let reasons = reasons_after(|inventory| {
+                inventory.management.wu_au_policy = Ok(Some(on_disk.clone()))
+            });
+            assert_eq!(reasons, [], "{on_disk:?}");
+        }
     }
 }
 
@@ -337,6 +358,18 @@ fn automatic_updates_turned_off_leave_every_other_reason() {
         "a domain's group policy may have turned them off"
     );
     assert_eq!(
+        turned_off(|i| {
+            i.management.wu_au_policy = values(&[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ]);
+            i.management.domain_joined = Ok(true);
+        }),
+        [GroupPolicy],
+        "and turned them off again after the agent took over"
+    );
+    assert_eq!(
         turned_off(|i| i.management.domain_joined = unreadable()),
         [Unreadable]
     );
@@ -349,7 +382,7 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
         Vec<NotManageableReason>,
         &'static str,
     );
-    let cases: [Case; 13] = [
+    let cases: [Case; 14] = [
         (
             &[
                 ("OpenFrameAutoUpdate", 1),
@@ -374,8 +407,17 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
                 ("NoAutoUpdate", 1),
                 ("AUOptions", 3),
             ],
+            vec![],
+            "turned off again after the agent took over",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 4),
+            ],
             vec![GroupPolicy],
-            "turned off again after the agent took over: someone manages them",
+            "set to install by itself after the agent took over",
         ),
         (
             &[
@@ -425,8 +467,8 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
                 ("NoAutoUpdate", 1),
                 ("AUOptions", 3),
             ],
-            vec![GroupPolicy],
-            "a GPO turned automatic updates off",
+            vec![],
+            "turned off after the agent took a clean device over",
         ),
         (
             &[
@@ -488,7 +530,7 @@ fn windows_servers_stock_au_policy_alone_keeps_a_server_manageable() {
                 ("NoAutoUpdate", 1),
                 ("AUOptions", 3),
             ],
-            vec![GroupPolicy],
+            vec![],
             "turned off again after the agent took over",
         ),
         (

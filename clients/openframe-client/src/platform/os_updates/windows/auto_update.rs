@@ -36,25 +36,22 @@ pub fn taken_over() -> io::Result<bool> {
 
 fn take_over_in(root: &RegKey, au: &'static str) -> io::Result<u32> {
     let (key, _) = root.create_subkey(au)?;
+    let found = values(&key, au)?;
+    let off = auto_update_off(&found);
+    let absent = key.get_raw_value(AUTO_UPDATE_OFF.0).is_err();
     let mark = match key.get_value::<u32, _>(AUTO_UPDATE_MARK) {
+        // Turned off since the agent took over: giving back leaves them off.
+        Ok(MARK_OVER_NOTHING) if off => MARK_OVER_OFF,
+        Ok(MARK_OVER_STOCK) if off => MARK_OVER_STOCK_OFF,
+        // Whoever had turned them off took that back; no write of ours cut short leaves this.
+        Ok(MARK_OVER_OFF) if absent => MARK_OVER_NOTHING,
+        Ok(MARK_OVER_STOCK_OFF) if absent => MARK_OVER_STOCK,
         Ok(data) if MARKS.contains(&data) => data,
         Ok(_) => MARK_OVER_NOTHING,
-        Err(_) => match values(&key, au)? {
-            found if stock_server_au(&found) => MARK_OVER_STOCK,
-            found if stock_server_au_off(&found) => {
-                key.delete_value(STOCK_SERVER_AU.0)?;
-                MARK_OVER_STOCK_OFF
-            }
-            found if auto_update_off(&found) => {
-                // A take-over cut short leaves the mark alone beside it then, which
-                // `auto_update_off` knows.
-                if found.len() > 1 {
-                    key.delete_value("AUOptions")?;
-                }
-                MARK_OVER_OFF
-            }
-            _ => MARK_OVER_NOTHING,
-        },
+        Err(_) if stock_server_au(&found) => MARK_OVER_STOCK,
+        Err(_) if stock_server_au_off(&found) => MARK_OVER_STOCK_OFF,
+        Err(_) if off => MARK_OVER_OFF,
+        Err(_) => MARK_OVER_NOTHING,
     };
     key.set_value(AUTO_UPDATE_MARK, &mark)?;
     for (name, data) in OUR_AU_VALUES {
@@ -73,8 +70,7 @@ fn give_back_in(root: &RegKey, au: &'static str, wu: &'static str) -> io::Result
         Some(data) if MARKS.contains(&data) => data,
         _ => return Ok(false),
     };
-    let found = values(&key, au)?;
-    let untouched = ours_au(&found);
+    let untouched = ours_au(&values(&key, au)?);
     let (off_name, off_data) = AUTO_UPDATE_OFF;
     for (name, data) in OUR_AU_VALUES.iter().rev() {
         if key.get_value::<u32, _>(name).ok() != Some(*data) {
@@ -89,11 +85,6 @@ fn give_back_in(root: &RegKey, au: &'static str, wu: &'static str) -> io::Result
             }
             _ => key.delete_value(name)?,
         }
-    }
-    // A take-over cut short had removed it already.
-    if mark == MARK_OVER_STOCK_OFF && (untouched || auto_update_off(&found)) {
-        let (stock_name, stock_data) = STOCK_SERVER_AU;
-        key.set_value(stock_name, &stock_data)?;
     }
     key.delete_value(AUTO_UPDATE_MARK)?;
     drop(key);
