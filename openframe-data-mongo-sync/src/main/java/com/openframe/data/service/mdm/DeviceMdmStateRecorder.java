@@ -108,7 +108,6 @@ public class DeviceMdmStateRecorder {
         if (!isPathNotViable(failure)) {
             throw failure;
         }
-        // Older device deletions stored a BSON null parent, which MongoDB cannot update through dotted paths.
         Criteria nullDiskEncryption = Criteria.expr(valueOf(typeOf(DISK_ENCRYPTION.path())).equalToValue(BSON_NULL_TYPE));
         Criteria repairable = new Criteria().andOperator(guard, nullDiskEncryption);
         machineWriter.update(machineId, repairable, machineUpdate().unset(DISK_ENCRYPTION));
