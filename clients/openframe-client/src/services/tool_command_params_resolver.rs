@@ -26,6 +26,7 @@ impl ToolCommandParamsResolver {
     const OPENFRAME_TOKEN_PATH_PLACEHOLDER: &'static str = "${client.openframeTokenPath}";
     const MACHINE_ID_PLACEHOLDER: &'static str = "${client.machineId}";
     pub const OPENFRAME_SECRET_FLAG: &'static str = "--openframe-secret";
+    pub(crate) const ENROLL_SECRET_EXTENSION: &'static str = "enroll_secret";
 
     pub fn new(
         directory_manager: DirectoryManager,
@@ -116,7 +117,7 @@ impl ToolCommandParamsResolver {
     pub fn enroll_secret_path(&self, tool_agent_id: &str) -> PathBuf {
         self.directory_manager
             .secured_dir()
-            .join(format!("{tool_agent_id}.enroll_secret"))
+            .join(format!("{tool_agent_id}.{}", Self::ENROLL_SECRET_EXTENSION))
     }
 
     fn write_enroll_secret(&self, tool_agent_id: &str, secret: &str) -> Result<String> {

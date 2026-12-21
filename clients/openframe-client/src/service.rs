@@ -246,12 +246,27 @@ impl Service {
         {
             let entry = entry?;
             let path = entry.path();
-            if entry.file_type()?.is_dir() {
+            let file_type = entry.file_type()?;
+            let removed = if file_type.is_dir() {
                 std::fs::remove_dir_all(&path)
             } else {
                 std::fs::remove_file(&path)
+            };
+            // A tool process the old install left running may still hold the files the agent writes for tools, never its state.
+            let tool_input = entry.file_name() == openframe_common::auth::shared_token::FILE_NAME
+                || path.extension()
+                    == Some(
+                        crate::services::ToolCommandParamsResolver::ENROLL_SECRET_EXTENSION
+                            .as_ref(),
+                    );
+            match removed {
+                Err(e) if file_type.is_file() && tool_input => {
+                    warn!("Leaving {}, still in use: {:#}", path.display(), e)
+                }
+                removed => {
+                    removed.with_context(|| format!("Failed to empty {}", path.display()))?
+                }
             }
-            .with_context(|| format!("Failed to empty {}", path.display()))?;
         }
         Ok(())
     }
