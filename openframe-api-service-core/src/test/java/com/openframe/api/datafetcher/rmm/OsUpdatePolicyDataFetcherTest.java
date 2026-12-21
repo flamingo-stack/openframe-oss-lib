@@ -14,6 +14,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -29,8 +30,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
@@ -155,6 +158,49 @@ class OsUpdatePolicyDataFetcherTest {
 
         // verifications
         assertThat(found).isCompletedWithValue(machine);
+    }
+
+    @Test
+    void addedDevices_targetWithMoreDevicesThanAsked_theFirstAskedMachinesWithoutAGoneOne() {
+        // setup
+        OsUpdatePolicyTurnOnTargetResponse target = OsUpdatePolicyTurnOnTargetResponse.builder()
+                .addedDeviceCount(3)
+                .addedMachineIds(List.of("machine-1", "machine-2", "machine-3"))
+                .build();
+        Machine machine = new Machine();
+        when(dgsDataFetchingEnvironment.getSource()).thenReturn(target);
+        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
+                .thenReturn(machineDataLoader);
+        when(machineDataLoader.loadMany(List.of("machine-1", "machine-2")))
+                .thenReturn(CompletableFuture.completedFuture(Arrays.asList(machine, null)));
+
+        // execution
+        CompletableFuture<List<Machine>> found = osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 2);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(List.of(machine));
+    }
+
+    @Test
+    void addedDevices_moreAskedThanTheCap_atMostTheCap() {
+        // setup
+        List<String> addedMachineIds = IntStream.range(0, 150).mapToObj(index -> "machine-" + index).toList();
+        OsUpdatePolicyTurnOnTargetResponse target = OsUpdatePolicyTurnOnTargetResponse.builder()
+                .addedDeviceCount(150)
+                .addedMachineIds(addedMachineIds)
+                .build();
+        when(dgsDataFetchingEnvironment.getSource()).thenReturn(target);
+        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
+                .thenReturn(machineDataLoader);
+        when(machineDataLoader.loadMany(addedMachineIds.subList(0, 100)))
+                .thenReturn(CompletableFuture.completedFuture(List.of()));
+
+        // execution
+        CompletableFuture<List<Machine>> found =
+                osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 500);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(List.of());
     }
 
     @Test

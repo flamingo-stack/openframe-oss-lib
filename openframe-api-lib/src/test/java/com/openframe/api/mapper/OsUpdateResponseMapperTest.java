@@ -12,12 +12,14 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRebootBehavior;
+import com.openframe.data.document.rmm.osupdate.OsUpdateScanState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReason;
@@ -118,6 +120,7 @@ class OsUpdateResponseMapperTest {
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
                 .exploited(true)
+                .cvssScore(8.8)
                 .enrichedAt(FIRST_SEEN_AT)
                 .firstSeenAt(FIRST_SEEN_AT)
                 .skippedAt(SKIPPED_AT)
@@ -142,6 +145,7 @@ class OsUpdateResponseMapperTest {
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
                 .exploited(true)
+                .cvssScore(8.8)
                 .enrichedAt(FIRST_SEEN_AT)
                 .firstSeenAt(FIRST_SEEN_AT)
                 .skippedAt(SKIPPED_AT)
@@ -179,11 +183,12 @@ class OsUpdateResponseMapperTest {
     }
 
     @Test
-    void toDeviceResponse_deviceWhoseInstallFailed_everyValueOfTheRowWithTheLastScanAndTheCursor() {
+    void toDeviceResponse_deviceWhoseInstallFailed_everyValueOfTheRowWithTheScanOfTheDeviceAndTheCursor() {
         // setup
         OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
                 .id("row-1")
                 .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
                 .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(FIRST_SEEN_AT)
                 .installedAt(null)
@@ -191,21 +196,46 @@ class OsUpdateResponseMapperTest {
                 .lastInstallErrorCode("0x80070002")
                 .build();
         Instant lastScanAt = Instant.parse("2026-11-21T08:44:00Z");
+        DeviceOsState deviceOsState = DeviceOsState.builder()
+                .machineId(MACHINE_ID)
+                .lastScanAt(lastScanAt)
+                .scanState(OsUpdateScanState.STALE)
+                .build();
         OsUpdateOnDeviceResponse expected = OsUpdateOnDeviceResponse.builder()
                 .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
                 .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
                 .lastScanAt(lastScanAt)
+                .scanState(OsUpdateScanState.STALE)
                 .cursor(CURSOR)
                 .build();
 
         // execution
-        OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, lastScanAt, CURSOR);
+        OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, deviceOsState, CURSOR);
 
         // verifications
         assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toDeviceResponse_deviceWithoutOsReport_noScan() {
+        // setup
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateOnDeviceStatus.NOT_INSTALLED)
+                .build();
+
+        // execution
+        OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, null, CURSOR);
+
+        // verifications
+        assertThat(response)
+                .extracting(OsUpdateOnDeviceResponse::getLastScanAt, OsUpdateOnDeviceResponse::getScanState)
+                .containsOnlyNulls();
     }
 
     @Test

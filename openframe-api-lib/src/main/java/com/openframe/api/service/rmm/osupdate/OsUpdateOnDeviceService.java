@@ -31,7 +31,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -206,9 +205,8 @@ public class OsUpdateOnDeviceService {
                                               Map<String, DeviceOsState> deviceOsStateByMachineId,
                                               OsUpdateSort osUpdateSort) {
         DeviceOsState deviceOsState = deviceOsStateByMachineId.get(osUpdateOnDevice.getMachineId());
-        Instant lastScanAt = deviceOsState == null ? null : deviceOsState.getLastScanAt();
         String rawCursor = osUpdateOnDeviceRepository.encodeCursor(osUpdateOnDevice, osUpdateSort);
-        return osUpdateResponseMapper.toDeviceResponse(osUpdateOnDevice, lastScanAt, CursorCodec.encode(rawCursor));
+        return osUpdateResponseMapper.toDeviceResponse(osUpdateOnDevice, deviceOsState, CursorCodec.encode(rawCursor));
     }
 
     private Map<String, String> findHostnamesByMachineId(List<OsUpdateOnDeviceResponse> osUpdateOnDeviceResponses) {

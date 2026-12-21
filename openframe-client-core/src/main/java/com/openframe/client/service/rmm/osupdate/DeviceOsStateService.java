@@ -66,6 +66,9 @@ public class DeviceOsStateService {
         reportedState.setRebootPendingSince(rebootPendingSince);
         reportedState.setRestartPrompt(promptEnds ? null : restartPrompt);
         reportedState.setLastScanAt(latestOf(storedState.getLastScanAt(), reportedState.getLastScanAt()));
+        if (reportedState.getWindowsStabilityIndex() == null) {
+            reportedState.setWindowsStabilityIndex(storedState.getWindowsStabilityIndex());
+        }
         if (restartPrompt != null && !promptEnds) {
             osUpdateRestartPromptService.holdDeadlineRestartAgainIfOver(reportedState);
         }

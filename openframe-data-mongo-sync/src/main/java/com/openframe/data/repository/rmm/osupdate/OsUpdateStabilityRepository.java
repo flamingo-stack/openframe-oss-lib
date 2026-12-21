@@ -74,8 +74,8 @@ public interface OsUpdateStabilityRepository extends MongoRepository<OsUpdateSta
     })
     List<OsUpdateStability> findTitles(String tenantId, Collection<String> identifiers);
 
-    List<OsUpdateStability> findByTenantIdAndMachineIdAndIdentifierIn(
-            String tenantId, String machineId, Collection<String> identifiers);
+    List<OsUpdateStability> findByTenantIdAndMachineIdInAndIdentifierIn(
+            String tenantId, Collection<String> machineIds, Collection<String> identifiers);
 
     // The usual failure rates of the devices of one OS version, from their own logs only, the latest baseline of each
     // device once, over the newest `limit` installs: a few hundred devices give the same average as all of them.
