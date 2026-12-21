@@ -26,6 +26,8 @@ public class MachineOsUpdatesMessage {
     private String rebootPending;
     private String osUpdateAuthorization;
     private Manageability manageability;
+    // Null = an agent from before it could install OS updates.
+    private Boolean osUpdateInstall;
 
     private String patchState;
     private String scanState;

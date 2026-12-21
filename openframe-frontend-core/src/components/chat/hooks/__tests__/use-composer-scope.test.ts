@@ -15,12 +15,10 @@ import {
 
 const scopeOf = (dialogId: string | null, creating: ComposerScope['creating'] = null): ComposerScope => ({
   dialogId,
-  mode: 'mingo',
   creating,
 });
 const around = (dialogId: string | null, rest: Partial<ComposerSurroundings> = {}): ComposerSurroundings => ({
   dialogId,
-  mode: 'mingo',
   isCreatingDialog: false,
   isNaming: false,
   isEmpty: true,
@@ -40,7 +38,6 @@ describe('nextComposerScope', () => {
     ['another dialog', scopeOf('d-1'), around('d-2'), 'left'],
     ['back to the new-chat surface', scopeOf('d-1'), around(null), 'left'],
     ['a dialog opened from the list, from the new-chat surface', scopeOf(null), around('d-1'), 'left'],
-    ['the other mode', scopeOf('d-1'), around('d-1', { mode: 'guide' }), 'left'],
     ["this panel's send naming the new chat", scopeOf(null), around('d-1', { isNaming: true }), 'named'],
     ['another dialog while a send is on its way', scopeOf('d-1'), around('d-2', { isNaming: true }), 'left'],
     ['the created dialog, over an open one', scopeOf('d-1', fromOpen), around('d-new'), 'created'],
@@ -49,11 +46,10 @@ describe('nextComposerScope', () => {
     ['the created dialog, from another one', scopeOf('d-2', fromOpen), around('d-new'), 'left'],
     ['another dialog mid-create', scopeOf('d-1', fromOpen), around('d-2', { isCreatingDialog: true }), 'left'],
     ['the new-chat surface as a create ends', scopeOf('d-1', fromOpen), around(null), 'left'],
-    ['the other mode as a create ends', scopeOf('d-1', fromOpen), around('d-new', { mode: 'guide' }), 'left'],
   ])('%s', (_name, scope, now, move) => {
     const next = nextComposerScope(scope, now);
     expect(next.move).toBe(move);
-    expect(next.scope).toMatchObject({ dialogId: now.dialogId, mode: now.mode });
+    expect(next.scope).toMatchObject({ dialogId: now.dialogId });
   });
 
   it.each([
@@ -80,7 +76,6 @@ describe('useComposerScope', () => {
       ({ dialogId, isNaming }: { dialogId: string | null; isNaming: boolean }) =>
         useComposerScope({
           dialogId,
-          mode: 'mingo',
           isCreatingDialog: false,
           isNaming,
           hasStaged: false,
@@ -106,7 +101,7 @@ describe('useComposerScope', () => {
   ])('with %s in an open dialog at the click', (_name, { hasStaged, text }, key) => {
     const { result, rerender } = renderHook(
       ({ dialogId, isCreatingDialog }: { dialogId: string; isCreatingDialog: boolean }) =>
-        useComposerScope({ dialogId, mode: 'mingo', isCreatingDialog, isNaming: false, hasStaged }),
+        useComposerScope({ dialogId, isCreatingDialog, isNaming: false, hasStaged }),
       { initialProps: { dialogId: 'd-1', isCreatingDialog: false } },
     );
     act(() => result.current.onDraftChange(text));

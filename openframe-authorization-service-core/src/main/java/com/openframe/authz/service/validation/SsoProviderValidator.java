@@ -1,6 +1,7 @@
 package com.openframe.authz.service.validation;
 
 import com.openframe.authz.service.sso.SSOConfigService;
+import com.openframe.core.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -21,7 +22,7 @@ public class SsoProviderValidator {
         var effective = ssoConfigService.getEffectiveProvidersForTenant(tenantId);
         boolean configured = effective.stream().anyMatch(p -> p.equals(provider));
         if (!configured) {
-            throw new IllegalArgumentException("SSO provider not configured");
+            throw new BadRequestException("SSO provider not configured");
         }
     }
 

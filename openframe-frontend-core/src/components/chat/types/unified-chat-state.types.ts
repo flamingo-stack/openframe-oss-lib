@@ -4,20 +4,21 @@
  * UnifiedChatState — the return shape that BOTH transport hooks must satisfy.
  *
  * Two transport implementations live behind this contract:
- *   - SSE (Guide mode) — talks to the hub backend
- *   - NATS (Mingo mode) — talks to the OpenFrame backend
+ *   - SSE: talks to the hub backend
+ *   - NATS: talks to the OpenFrame backend
  *
- * The public `useUnifiedChat` hook picks one based on the mode's `transport` and
- * returns this shape regardless. Consumers (MingoChat shell, advanced custom
+ * The public `useUnifiedChat` hook hands the panel the host's engine, else the hub's, in
+ * this shape. Consumers (`EmbeddableChat`, advanced custom
  * embedders) work against this contract and never see which transport is live.
  *
  * Fields that only one transport can populate are typed as nullable (per-turn
- * LLM metadata is SSE-only). In the off-mode they're null.
+ * LLM metadata is SSE-only). Where there is none they're null.
  */
 
 import type { ChatAttachment } from '../../../chat-protocol/attachment';
 import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
 import type { ChatRef } from '../chat-ref.types';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
 import type { DialogItem } from './component.types';
@@ -101,7 +102,7 @@ export const EMPTY_DIALOG_CAPABILITIES: ChatDialogCapabilities = Object.freeze({
  * `fetchDialogMessages` without re-mapping.
  *
  * Null when no Mingo dialog is active, when the backend hasn't reported
- * usage yet, or when the active mode is Guide (SSE telemetry surfaces via
+ * usage yet, or on the hub's chat (SSE telemetry surfaces via
  * `currentInputTokens`/`currentOutputTokens` instead).
  */
 export interface DialogTokenUsage extends TokenUsageCacheSplit {
@@ -123,8 +124,8 @@ export interface DialogTokenUsage extends TokenUsageCacheSplit {
 
 /**
  * High-level transport connection status. Drives any UI affordance that
- * needs to communicate "live tail is/isn't healthy" to the user. SSE/Guide
- * adapter currently reports `'connected'` whenever a turn isn't streaming
+ * needs to communicate "live tail is/isn't healthy" to the user. The hub's
+ * chat (SSE) reports `'connected'` whenever a turn isn't streaming
  * — the SSE side is request-response and has no long-lived socket.
  */
 export type ChatConnectionState = 'connected' | 'connecting' | 'disconnected';
@@ -139,7 +140,7 @@ export type ChatConnectionState = 'connected' | 'connecting' | 'disconnected';
  * - 'thinking'  → request fired; no streamed text yet
  * - 'streaming' → the turn's stream opened; output in progress
  *
- * Common to both Guide (SSE) and Mingo (NATS) modes — the phase
+ * Common to the hub's chat (SSE) and an agent's chat (NATS) — the phase
  * machine fires identically in either transport, just driven by
  * different chunk boundaries.
  */
@@ -153,7 +154,7 @@ export type StreamingPhase = 'idle' | 'thinking' | 'streaming';
  * pipeline plus the routing decision for the main answer.
  *
  * Lives on `UnifiedChatState.currentUsageBreakdown` as `null` until the
- * server's `finish` chunk lands. Always `null` in Mingo mode — NATS
+ * server's `finish` chunk lands. Always `null` on an agent's chat: NATS
  * agent doesn't surface this telemetry.
  */
 export interface UnifiedUsageBreakdown {
@@ -173,6 +174,8 @@ export interface ChatNewDialogOptions {
   intent?: string;
   /** A first message sent into it once it is open. */
   prompt?: string;
+  /** The playbook that first message starts. */
+  playbook?: PlaybookRequest;
 }
 
 // ─── sendMessage options ─────────────────────────────────────────────────────
@@ -195,8 +198,8 @@ export interface UnifiedSendMessageOptions {
    * Image attachments uploaded via `useChatAttachments` to ride alongside
    * the user message, as `file` parts of it.
    *
-   * Guide/SSE mode: forwarded to the hub's `/api/docs/chat` endpoint.
-   * Mingo/NATS mode: ignored (agent backend does not currently accept
+   * The hub's chat (SSE): forwarded to the hub's `/api/docs/chat` endpoint.
+   * An agent's chat (NATS): ignored (agent backend does not currently accept
    * image attachments — adapter will silently drop).
    */
   attachments?: ChatAttachment[];
@@ -218,6 +221,13 @@ export interface UnifiedSendMessageOptions {
   openframeAttachments?: readonly OpenFrameMessageAttachment[];
 
   /**
+   * The playbook this message starts: its address, how it was started and the form card's answers. The message's text
+   * stays what the person sees. The hub's chat sends it beside the message; a live tail's host folds it into its own
+   * request, or leaves it out (its agent reads the command in the text).
+   */
+  playbook?: PlaybookRequest;
+
+  /**
    * Told why the send failed (the transport's error) before `sendMessage` resolves `false`, so the composer can hand
    * it to the host with the files it puts back (`OpenFrameChatAttachments.onMessageSendFailed`). The chat engine calls
    * it; an adapter that settles its own failures may not.
@@ -235,10 +245,10 @@ export interface UnifiedSendMessageOptions {
 
 /**
  * The contract every transport hook returns. Stable across SSE and NATS —
- * consumers depend on this shape and never branch on `mode` themselves.
+ * consumers depend on this shape and never branch on the transport themselves.
  *
- * Mode-specific telemetry (provider, token counts, cache-hit %) is SSE-only.
- * In Mingo mode those fields are `null` because NATS-agent doesn't surface
+ * Per-turn LLM telemetry (provider, token counts, cache-hit %) is SSE-only.
+ * On an agent's chat those fields are `null` because NATS-agent doesn't surface
  * per-turn LLM metadata the same way.
  */
 export interface UnifiedChatState {
@@ -276,7 +286,7 @@ export interface UnifiedChatState {
   writingMessageId?: string | null;
 
   /** True while the adapter is rebuilding the message list from the
-   *  server-side transcript store (SSE/Guide mount-time hydration). Optional —
+   *  server-side transcript store (the hub's chat mount-time hydration). Optional —
    *  transports without server hydration (NATS manages its own dialog
    *  loading) never set it. */
   isHydratingHistory?: boolean;
@@ -295,14 +305,14 @@ export interface UnifiedChatState {
 
   /**
    * Trigger the chat's "Discuss this row" affordance — opens a focused
-   * thread scoped to a specific RAG entity. Guide-mode only; in Mingo mode
+   * thread scoped to a specific RAG entity. The hub's chat only; on an agent's chat
    * this is a no-op (the agent has no entity-id-filtered retrieval).
    */
   discussRef: (ref: ChatRef) => void;
 
   /**
    * Trigger the chat's "Display this row" affordance — same as `discussRef`
-   * but for read-only card display rather than a question. Guide-mode only:
+   * but for read-only card display rather than a question. The hub's chat only:
    * it dispatches a `/<cmd> display "<x>"` slash command, and only the SSE
    * transport has a slash-command registry.
    *
@@ -313,22 +323,22 @@ export interface UnifiedChatState {
    */
   displayRef?: (ref: ChatRef) => void;
 
-  // ─── Per-turn LLM metadata (Guide/SSE only) ───────────────────────────────
+  // ─── Per-turn LLM metadata (the hub's chat only) ──────────────────────────
   /**
    * Provider key recognised by `<ModelDisplay>` for icon selection.
    * Values: 'anthropic' | 'openai' | 'google' (case-insensitive).
-   * Null in Mingo mode and during the brief window before the server's
+   * Null on an agent's chat and during the brief window before the server's
    * first `message-metadata` chunk arrives.
    */
   currentProvider: string | null;
 
-  /** Display label for the active model, e.g. "Sonnet 4.6". Null in Mingo. */
+  /** Display label for the active model, e.g. "Sonnet 4.6". Null on an agent's chat. */
   currentModelLabel: string | null;
 
-  /** Model's context-window cap in tokens. Null in Mingo. */
+  /** Model's context-window cap in tokens. Null on an agent's chat. */
   currentContextWindowMaxTokens: number | null;
 
-  /** Input tokens for the current turn (from the first usage chunk). Null in Mingo. */
+  /** Input tokens for the current turn (from the first usage chunk). Null on an agent's chat. */
   currentInputTokens: number | null;
 
   /** Output tokens for the current turn (only known after stream end). */
@@ -346,30 +356,30 @@ export interface UnifiedChatState {
   /**
    * Cross-call token-usage breakdown (Haiku rewriter/classifier/summarizer
    * + routed-answer telemetry). Null until the `finish` chunk's usage
-   * arrives. Always null in Mingo mode.
+   * arrives. Always null on an agent's chat.
    */
   currentUsageBreakdown: UnifiedUsageBreakdown | null;
 
   /**
-   * The Usage panel behind the composer's token counter (Mingo). Set, the counter opens it on click; unset or null,
-   * the counter is plain text as before (Fae, Guide). The counter's own figures (`currentContextTokens`,
+   * The Usage panel behind the composer's token counter (an agent's chat, e.g. Mingo). Set, the counter opens it on
+   * click; unset or null, the counter is plain text as before (Fae, the hub's chat). The counter's own figures (`currentContextTokens`,
    * `currentContextWindowMaxTokens`) are the panel's Chat Context.
    */
   usagePanel?: ChatUsagePanelData | null;
 
-  // ─── Dialog management (Mingo: backend; Guide: localStorage) ──────────────
+  // ─── Dialog management (an agent's chat: its backend; the hub's chat: its server) ───
   //
   // All fields below are optional in practice: a transport adapter that
   // doesn't manage multi-dialog history (older `useNatsChatAdapter`
-  // configs, the Guide adapter with localStorage disabled) returns the
+  // configs, the hub's chat without `chatConversationsUrl`) returns the
   // empty/null defaults so existing consumers keep working unchanged.
   // Callers gate UI on `dialogs.length > 0` or `activeDialogId != null`.
 
   /**
-   * History of dialogs available for the active mode. Mingo: paginated
-   * from the openframe backend. Guide: list of recent threads from
-   * localStorage. Empty when the active adapter doesn't expose dialog
-   * management.
+   * History of dialogs available to this chat. An agent's chat: paginated
+   * from the openframe backend. The hub's chat: the server's conversation
+   * list (`chatConversationsUrl`). Empty when the active adapter doesn't
+   * expose dialog management.
    */
   dialogs: DialogItem[];
 
@@ -394,8 +404,7 @@ export interface UnifiedChatState {
    *  active id is a no-op. Pass `null` to drop back to draft state. */
   selectDialog: (id: string | null) => void;
 
-  /** Allocate a fresh dialog on the backend (Mingo) or in localStorage
-   *  (Guide) and switch to it. Returns the new dialog id. When the
+  /** Allocate a fresh dialog and switch to it. Returns the new dialog id. When the
    *  adapter doesn't support creation, resolves to `null`. `options` names it, opens it for an intent, or sends a
    *  first message into it (a launcher's "Ask about X"); an adapter that has no use for one ignores it. */
   startNewDialog: (options?: ChatNewDialogOptions) => Promise<string | null>;
@@ -465,7 +474,7 @@ export interface UnifiedChatState {
   /** True while message history for the active dialog is being fetched. */
   isMessagesLoading: boolean;
 
-  /** Whether more dialogs remain on the server (Mingo cursor pagination). */
+  /** Whether more dialogs remain on the server (server cursor pagination). */
   hasMoreDialogs: boolean;
 
   /** Fetch the next page of dialogs. No-op when `hasMoreDialogs` is false. */
@@ -501,10 +510,10 @@ export interface UnifiedChatState {
    */
   dialogCapabilities?: ChatDialogCapabilities;
 
-  // ─── Per-dialog token usage (Mingo only) ──────────────────────────────────
+  // ─── Per-dialog token usage (an agent's chat only) ────────────────────────
 
-  /** Cumulative token usage for the active Mingo dialog. Null in Guide
-   *  mode or when the backend hasn't reported usage yet. Per-turn
+  /** Cumulative token usage for the active agent dialog. Null on the hub's
+   *  chat or when the backend hasn't reported usage yet. Per-turn
    *  metadata (`currentInputTokens` etc.) is orthogonal — that fires on
    *  every SSE usage chunk, while this hydrates from the dialog
    *  fetch + live `TOKEN_USAGE` events. */
@@ -512,8 +521,8 @@ export interface UnifiedChatState {
 
   // ─── Connection state ─────────────────────────────────────────────────────
 
-  /** High-level transport connection state. Drives reconnect UI in
-   *  Mingo mode; always `'connected'` in Guide mode (SSE is request-
+  /** High-level transport connection state. Drives reconnect UI on
+   *  an agent's chat; always `'connected'` on the hub's chat (SSE is request-
    *  response and has no persistent socket to monitor). */
   connectionState: ChatConnectionState;
 }

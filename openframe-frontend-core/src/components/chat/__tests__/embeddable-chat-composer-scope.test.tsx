@@ -136,7 +136,6 @@ function Harness({ state, handleRef, onDialogCreated }: HarnessProps) {
             onDialogCreated={onDialogCreated}
             shell="none"
             defaultOpen
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
           />
         </ChatEngineProvider>
@@ -167,7 +166,7 @@ function renderPanel(
   };
 }
 
-const editor = () => screen.getByRole('textbox', { name: 'Ask a question...' });
+const editor = () => screen.getByRole('textbox', { name: 'Enter your Request...' });
 
 /** Type into the uncontrolled editor the way the browser does: mutate the DOM,
  *  then fire `input` so the component reads it back. */

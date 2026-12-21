@@ -179,7 +179,7 @@ class OsUpdatePolicyInstallServiceTest {
         OsUpdatePolicy broken = policy(POLICY_ID, true, null);
         OsUpdatePolicy working = policy(OTHER_POLICY_ID, true, null);
         stubPolicies(broken, working);
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdOrderByIdAsc(POLICY_ID, PAGE_LIMIT))
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(POLICY_ID, PAGE_LIMIT))
                 .thenThrow(new IllegalStateException("mongo away"));
         stubDevicesOfPolicy(OTHER_POLICY_ID, OTHER_MACHINE_ID);
         List<OsUpdateIdentifiersOfMachine> waiting = stubNotInstalled(List.of(OTHER_MACHINE_ID));
@@ -202,8 +202,10 @@ class OsUpdatePolicyInstallServiceTest {
                 .mapToObj(index -> deviceOsState("state-" + index, "machine-p" + index))
                 .toList();
         String lastId = fullPage.getLast().getId();
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdOrderByIdAsc(POLICY_ID, PAGE_LIMIT)).thenReturn(fullPage);
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndIdGreaterThanOrderByIdAsc(POLICY_ID, lastId, PAGE_LIMIT))
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(POLICY_ID, PAGE_LIMIT))
+                .thenReturn(fullPage);
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueAndIdGreaterThanOrderByIdAsc(
+                POLICY_ID, lastId, PAGE_LIMIT))
                 .thenReturn(List.of());
         when(osUpdateOnDeviceRepository.findByMachineIdInAndStatus(anyList(), eq(OsUpdateOnDeviceStatus.NOT_INSTALLED)))
                 .thenReturn(List.of());
@@ -214,7 +216,8 @@ class OsUpdatePolicyInstallServiceTest {
 
         // verifications
         verify(deviceOsStateRepository)
-                .findByOsUpdatePolicyIdAndIdGreaterThanOrderByIdAsc(POLICY_ID, lastId, PAGE_LIMIT);
+                .findByOsUpdatePolicyIdAndOsUpdateInstallTrueAndIdGreaterThanOrderByIdAsc(
+                        POLICY_ID, lastId, PAGE_LIMIT);
     }
 
     private void stubPolicies(OsUpdatePolicy... osUpdatePolicies) {
@@ -226,7 +229,8 @@ class OsUpdatePolicyInstallServiceTest {
         List<DeviceOsState> deviceOsStates = IntStream.range(0, machineIds.length)
                 .mapToObj(index -> deviceOsState("state-" + index, machineIds[index]))
                 .toList();
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdOrderByIdAsc(osUpdatePolicyId, PAGE_LIMIT))
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(
+                osUpdatePolicyId, PAGE_LIMIT))
                 .thenReturn(deviceOsStates);
     }
 

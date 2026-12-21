@@ -16,10 +16,11 @@ import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
 import { Button } from './button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu';
+import { SCROLL_FADE_PX, edgeFadeMask } from './edge-fade-mask';
 import { InertWhileLoading, useLoadingScope } from './loading-scope';
 import { useReportOverlayOpen } from './overlay-open-registry';
 import { COLLISION_PADDING_PX, useCollisionBoundary, usePortalContainer } from './portal-container';
-import { scrollFadeMask, useScrollFade } from './scroll-fade';
+import { useScrollFade } from './scroll-fade';
 
 /** Trigger movement (px) that counts as "the user scrolled away" rather than
  *  touch-momentum jitter or the sub-pixel settle right after opening. */
@@ -42,6 +43,8 @@ export interface ActionsMenuItemIconAction {
 export interface ActionsMenuItem {
   id: string;
   label: string;
+  /** The label on one line, cut with an ellipsis (the whole of it on hover): a long list of names to pick from. */
+  oneLine?: boolean;
   /**
    * Secondary text under the label: information about the item, not part of its name (e.g. "last poked 2h ago" on a
    * Poke item). Drawn in the secondary colour, smaller than the label; never fold it into `label`.
@@ -413,6 +416,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   const subTriggerClasses = cn(itemClasses, skin.rowOpen, comparisonSubmenu && 'data-[state=open]:bg-ods-bg-surface');
   const labelClasses = cn(
     mobileDrillDown ? 'min-w-0 flex-1 text-shell-body' : skin.label,
+    item.oneLine && 'min-w-0 flex-1 truncate',
     item.disabled
       ? mobileDrillDown
         ? 'text-ods-text-panel-secondary'
@@ -448,7 +452,9 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
           <span className="text-ods-text-secondary text-h6">{item.description}</span>
         </span>
       ) : (
-        <span className={labelClasses}>{item.label}</span>
+        <span className={labelClasses} title={item.oneLine ? item.label : undefined}>
+          {item.label}
+        </span>
       )}
 
       {item.type === 'radio' && customContent ? (
@@ -802,7 +808,11 @@ function ActionsMenuFrame({
           data-fade-top={fadeTop || undefined}
           data-fade-bottom={fadeBottom || undefined}
           className="min-h-0 flex-1 scroll-py-10 overflow-y-auto overscroll-y-contain"
-          style={scrollFade ? scrollFadeMask('vertical', fadeTop, fadeBottom) : undefined}
+          style={
+            scrollFade
+              ? edgeFadeMask({ top: fadeTop && SCROLL_FADE_PX, bottom: fadeBottom && SCROLL_FADE_PX })
+              : undefined
+          }
         >
           {children}
         </div>

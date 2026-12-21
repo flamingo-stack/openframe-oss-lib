@@ -114,7 +114,6 @@ function Layout({ withChats, withThread }: { withChats: boolean; withThread: boo
               messages={THREAD}
               assistantType="fae"
               approvalVariant="client"
-              appearance="v2"
               fullWidth
               contentClassName="px-0"
               autoScroll={false}
@@ -129,7 +128,7 @@ function Layout({ withChats, withThread }: { withChats: boolean; withThread: boo
               </div>
             </div>
           )}
-          <ChatInput fullWidth appearance="v2" placeholder="Enter your request here..." />
+          <ChatInput fullWidth placeholder="Enter your request here..." />
         </main>
       </div>
     </div>

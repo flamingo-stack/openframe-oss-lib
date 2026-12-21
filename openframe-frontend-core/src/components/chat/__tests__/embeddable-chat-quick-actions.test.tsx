@@ -84,9 +84,7 @@ function renderChat({ onClick, state }: { onClick?: () => void; state?: Partial<
           <EmbeddableChat
             ref={handle}
             shell="inline"
-            appearance="v2"
             defaultOpen
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
             mingoWelcome={{
               quickActions: [{ id: 'qa-1', label: 'Patching', prompt: PROMPT, onClick }],

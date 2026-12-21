@@ -243,4 +243,16 @@ describe('useChatEngine: a send while a dialog is being created', () => {
     expect(published(publish)).toEqual([['Windows only', 'old1']]);
     expect(publish.mock.calls[0]?.[1]).not.toHaveProperty('inOpenDialog');
   });
+
+  it("a playbook form's answer stays in the dialog it sits in, with its playbook", async () => {
+    const { result, publish, open, succeed } = setup();
+    const playbook = { ref: '/disk-cleanup', inputs: { scope: 'all devices' } };
+    await open('old1');
+    act(() => void result.current.startNewDialog({ intent: 'CREATE_POLICY' }));
+    act(() => result.current.actions.continuePlaybook?.('Start', playbook));
+    await succeed(0, 'intent1');
+    expect(published(publish)).toEqual([['Start', 'old1']]);
+    expect(publish.mock.calls[0]?.[1]).toMatchObject({ playbook });
+    expect(publish.mock.calls[0]?.[1]).not.toHaveProperty('inOpenDialog');
+  });
 });

@@ -58,11 +58,13 @@ import type {
   UnifiedSendMessageOptions,
   UnifiedUsageBreakdown,
 } from '../types/unified-chat-state.types';
+import { DISPLAY_ACTION_ID, writeCommandArgument } from '../utils/command-argument';
+import { withCommandRecords } from '../utils/command-record';
 import { buildDiscussPrompt } from '../utils/discuss-ref-prompt';
 import { extractIncompleteTailState, isCompactingTail } from '../utils/extract-incomplete-message-state';
 import { refetchedFirstPageThread, rowsDrawnDuringRead } from '../utils/history-merge';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
-import { formatSingularLookupInvocation, sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
+import { sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
 import {
   findLatestPendingId,
   pendingApprovalIdOf,
@@ -241,9 +243,6 @@ const NO_COMMANDS: readonly SlashCommandSummary[] = [];
 /** A one-thread chat selects nothing. */
 const NO_SELECTION = (_id: string | null): void => undefined;
 
-/** The slash-command action that shows a row's body in the chat verbatim. */
-const DISPLAY_ACTION_ID = 'display';
-
 function supportsDisplay(command: SlashCommandSummary): boolean {
   return command.actions.some(action => action.id === DISPLAY_ACTION_ID);
 }
@@ -266,7 +265,7 @@ export function displayCommandFor(
   // The slug is what the backend resolves fastest; the title the fallback and the id the last resort.
   const slug = typeof reference.metadata?.slug === 'string' ? reference.metadata.slug : '';
   const value = slug || sanitizeTitleForChat(reference.title) || reference.id;
-  return formatSingularLookupInvocation(`${command.id} ${DISPLAY_ACTION_ID}`, value);
+  return writeCommandArgument('display', command.id, value);
 }
 
 /** A context budget, or null when there is none to show (absent, 0 for "not reported"). */
@@ -1493,7 +1492,13 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
           }
         }
         const { onSendFailed: _onSendFailed, inOpenDialog: _inOpenDialog, ...publishOptions } = sendOptions;
-        const sent = await port.publish(text, { ...publishOptions, dialogId: targetDialogId });
+        // A command's record goes with it, whether it was picked, came with a chip or was pasted.
+        const contextItems = withCommandRecords(text, publishOptions.contextItems);
+        const sent = await port.publish(text, {
+          ...publishOptions,
+          ...(contextItems ? { contextItems } : {}),
+          dialogId: targetDialogId,
+        });
         return sent !== false;
       } catch (err) {
         sendOptions.onSendFailed?.(err);
@@ -1612,7 +1617,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (isCreatingDialog) return null;
       const { history: backend } = portsRef.current;
       if (!backend.createDialog) return null;
-      const { prompt } = start;
+      const { prompt, playbook } = start;
       if (!prompt && !start.title && !start.intent) {
         openDialog(null);
         return null;
@@ -1629,7 +1634,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (prompt) {
         const newKey = keyOfDialogRef.current(newId);
         const userRowId = store.pushOptimisticSend(newKey, prompt);
-        await publishInto(newKey, newId, prompt, { hidden: false }, userRowId);
+        await publishInto(newKey, newId, prompt, { hidden: false, ...(playbook ? { playbook } : {}) }, userRowId);
       }
       return newId;
     },
@@ -1660,7 +1665,11 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   const asks = useMemo<ChatMessageActions>(
     () => ({
       selectAsk: label => void sendMessage(label, { inOpenDialog: true }).catch(logSendFailure),
-      pickSuggestion: prompt => void sendMessage(prompt).catch(logSendFailure),
+      pickSuggestion: (prompt, playbook) =>
+        void sendMessage(prompt, playbook ? { playbook } : undefined).catch(logSendFailure),
+      // A playbook's form sits in its chat's thread like an ask card, and so does its answer.
+      continuePlaybook: (text, playbook) =>
+        void sendMessage(text, { ...(playbook ? { playbook } : {}), inOpenDialog: true }).catch(logSendFailure),
     }),
     [sendMessage, logSendFailure],
   );

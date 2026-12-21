@@ -93,10 +93,11 @@ public class OsUpdateRestartPromptService {
         if (!failedOnTheAgent && (!isDeadlineRestartOver(restartPrompt, reportedAt) || taken)) {
             return;
         }
-        followPolicy(deviceOsState, restartPrompt, reportedAt);
-        if (failedOnTheAgent && restartPrompt.getDeadlineAt() != null) {
-            restartPrompt.setDeadlineAt(reportedAt);
+        if (failedOnTheAgent) {
+            holdDeadlineRestartAt(deviceOsState, restartPrompt, reportedAt);
+            return;
         }
+        followPolicy(deviceOsState, restartPrompt, reportedAt);
         restartPrompt.setDeadlineRequestId(null);
         holdDeadlineRestart(deviceOsState, restartPrompt);
     }
@@ -133,6 +134,10 @@ public class OsUpdateRestartPromptService {
     private void applyRestartStatus(DeviceOsState deviceOsState,
                                     OsUpdateRestartStatusMessage osUpdateRestartStatusMessage, Instant receivedAt) {
         OsUpdateRestartPrompt storedPrompt = deviceOsState.getRestartPrompt();
+        if (osUpdateRestartStatusMessage.getState() == OsUpdateRestartStatusMessage.State.DROPPED) {
+            applyDropped(deviceOsState, storedPrompt, osUpdateRestartStatusMessage.getRequestId(), receivedAt);
+            return;
+        }
         if (storedPrompt == null) {
             openPrompt(deviceOsState, osUpdateRestartStatusMessage, receivedAt);
             return;
@@ -144,6 +149,36 @@ public class OsUpdateRestartPromptService {
         }
         OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
         applyToPrompt(deviceOsState, storedPrompt, state, receivedAt);
+    }
+
+    // Only the deadline restart is held again: a dropped Restart now or a technician's restart is not the prompt's.
+    // WARNING: a DROPPED delivered again is not newer than the stored status and holds nothing: the restart held
+    // again after it may have been taken already.
+    private void applyDropped(DeviceOsState deviceOsState, OsUpdateRestartPrompt storedPrompt, String requestId,
+                              Instant receivedAt) {
+        String machineId = deviceOsState.getMachineId();
+        boolean deadlineRestart = storedPrompt != null && requestId.equals(storedPrompt.getDeadlineRequestId());
+        if (!deadlineRestart || !receivedAt.isAfter(storedPrompt.getLastStatusAt())) {
+            log.info("OS update restart dropped by the agent, nothing held again requestId={} machineId={}",
+                    requestId, machineId);
+            return;
+        }
+        storedPrompt.setLastStatusAt(receivedAt);
+        holdDeadlineRestartAt(deviceOsState, storedPrompt, receivedAt);
+        deviceOsStateRepository.save(deviceOsState);
+        log.info("OS update deadline restart dropped by the agent, held again requestId={} machineId={}",
+                requestId, machineId);
+    }
+
+    // The deadline of the device's policy is over already: its restart is held again for at, unless the policy has
+    // no deadline any more.
+    private void holdDeadlineRestartAt(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt, Instant at) {
+        followPolicy(deviceOsState, restartPrompt, at);
+        if (restartPrompt.getDeadlineAt() != null) {
+            restartPrompt.setDeadlineAt(at);
+        }
+        restartPrompt.setDeadlineRequestId(null);
+        holdDeadlineRestart(deviceOsState, restartPrompt);
     }
 
     // The first status of a prompt may be any state: an ASKED that arrived late or was lost still opens it. The

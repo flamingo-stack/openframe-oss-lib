@@ -9,6 +9,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.repository.device.MachineRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,8 @@ class DeviceOsReportFacadeTest {
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
     @Mock private OsUpdateStabilityService osUpdateStabilityService;
+    @Mock private OsUpdateUnstableEpisodeService osUpdateUnstableEpisodeService;
+    @Mock private OsUpdateUnstableNotificationService osUpdateUnstableNotificationService;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
 
     @InjectMocks private DeviceOsReportFacade facade;
@@ -117,6 +120,28 @@ class DeviceOsReportFacadeTest {
         // verifications
         inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+    }
+
+    @Test
+    void applyReport_stabilitiesRated_episodeDecidesThenTheBatchIsTold() {
+        // setup
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        List<OsUpdateStability> rated = List.of(OsUpdateStability.builder().score(2.0).build());
+        List<OsUpdateStability> batch = List.of(OsUpdateStability.builder().score(2.0).build());
+        when(osUpdateStabilityService.applyReport(deviceOsReport, RECEIVED_AT)).thenReturn(rated);
+        when(osUpdateUnstableEpisodeService.markUnstable(rated, RECEIVED_AT)).thenReturn(batch);
+        InOrder inOrder = inOrder(osUpdateStabilityService, osUpdateUnstableEpisodeService,
+                osUpdateUnstableNotificationService);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+        inOrder.verify(osUpdateUnstableEpisodeService).markUnstable(rated, RECEIVED_AT);
+        inOrder.verify(osUpdateUnstableNotificationService).notifyUnstable(machine, batch);
     }
 
     @Test

@@ -38,7 +38,10 @@ public class OsUpdateSettingsService {
         if (osUpdateSettings.getCreatedAt() == null) {
             osUpdateSettings.setCreatedAt(now);
         }
-        osUpdateSettings.setAddNewDevicesAutomatically(osUpdateSettingsInput.getAddNewDevicesAutomatically());
+        Boolean addNewDevicesAutomatically = osUpdateSettingsInput.getAddNewDevicesAutomatically();
+        if (addNewDevicesAutomatically != null) {
+            osUpdateSettings.setAddNewDevicesAutomatically(addNewDevicesAutomatically);
+        }
         if (incidentDefaults != null) {
             osUpdateSettings.setIncidentDefaults(incidentDefaults);
         }

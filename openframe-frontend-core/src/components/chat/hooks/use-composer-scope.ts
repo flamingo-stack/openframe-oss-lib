@@ -4,8 +4,8 @@
  * Which conversation the composer on screen belongs to, and what becomes of the composer when that changes.
  *
  * The composer belongs to the conversation on screen: leaving it (another dialog opened from the list, a notification
- * or a link, back to the list, a new chat, the Mingo ⇄ Guide toggle) drops everything unsent, and nothing typed for one
- * conversation may bleed into another. Two id changes are NOT a switch:
+ * or a link, back to the list, a new chat) drops everything unsent, and nothing typed for one conversation may bleed
+ * into another. Two id changes are NOT a switch:
  * - `null → id` while a send from the new-chat surface is naming it (`isNaming`);
  * - the dialog a launcher asked for opening over the surface it was asked from: what is typed between the click and the
  *   new dialog is for that dialog. From the new-chat surface the whole composer comes along; from an open dialog only if
@@ -13,11 +13,9 @@
  */
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import type { ChatMode } from './use-unified-chat';
 
 export interface ComposerScope {
   dialogId: string | null;
-  mode: ChatMode;
   /** A dialog being created: the one open when that began, and whether the composer goes along to the new one. */
   creating: { from: string | null; keepsDraft: boolean } | null;
 }
@@ -25,7 +23,6 @@ export interface ComposerScope {
 /** What the render knows. */
 export interface ComposerSurroundings {
   dialogId: string | null;
-  mode: ChatMode;
   isCreatingDialog: boolean;
   /** A send from the new-chat surface is on its way: the id that lands is this conversation's. */
   isNaming: boolean;
@@ -42,17 +39,17 @@ export type ComposerMove = 'named' | 'created' | 'left';
 /** The scope for this render (the same object when nothing changed), and the move that led to it. */
 export function nextComposerScope(
   scope: ComposerScope,
-  { dialogId, mode, isCreatingDialog, isNaming, isEmpty }: ComposerSurroundings,
+  { dialogId, isCreatingDialog, isNaming, isEmpty }: ComposerSurroundings,
 ): { scope: ComposerScope; move: ComposerMove | null } {
   const { creating } = scope;
-  const changed = scope.dialogId !== dialogId || scope.mode !== mode;
+  const changed = scope.dialogId !== dialogId;
   if (!changed && (creating !== null) === isCreatingDialog) return { scope, move: null };
 
   const begun = creating ?? { from: dialogId, keepsDraft: changed || dialogId === null || isEmpty };
-  const next: ComposerScope = { dialogId, mode, creating: isCreatingDialog ? begun : null };
+  const next: ComposerScope = { dialogId, creating: isCreatingDialog ? begun : null };
   if (!changed) return { scope: next, move: null };
 
-  const opens = dialogId !== null && scope.mode === mode;
+  const opens = dialogId !== null;
   if (opens && isNaming && scope.dialogId === null) return { scope: next, move: 'named' };
   // The render that opens a created dialog is the one its create ends in.
   const opensCreated = opens && !isCreatingDialog && creating?.keepsDraft === true && creating.from === scope.dialogId;
@@ -80,13 +77,12 @@ export interface UseComposerScopeResult {
 
 export function useComposerScope({
   dialogId,
-  mode,
   isCreatingDialog,
   isNaming,
   hasStaged,
   onDialogCreated,
 }: UseComposerScopeOptions): UseComposerScopeResult {
-  const [scope, setScope] = useState<ComposerScope>({ dialogId, mode, creating: null });
+  const [scope, setScope] = useState<ComposerScope>({ dialogId, creating: null });
   const [isDraftEmpty, setIsDraftEmpty] = useState(true);
   const [composerKey, setComposerKey] = useState(0);
   const [createdDialogId, setCreatedDialogId] = useState<string | null>(null);
@@ -94,7 +90,6 @@ export function useComposerScope({
   // Adjusted while rendering: React's documented pattern for a reset the render already has the answer to.
   const { scope: nextScope, move } = nextComposerScope(scope, {
     dialogId,
-    mode,
     isCreatingDialog,
     isNaming,
     isEmpty: isDraftEmpty && !hasStaged,

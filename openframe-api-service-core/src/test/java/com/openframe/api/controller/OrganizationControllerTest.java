@@ -3,6 +3,7 @@ package com.openframe.api.controller;
 import com.openframe.api.dto.organization.OrganizationResponse;
 import com.openframe.api.mapper.OrganizationMapper;
 import com.openframe.api.service.organization.OrganizationCommandService;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.BaseGlobalExceptionHandler;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.organization.Organization;
@@ -134,7 +135,7 @@ class OrganizationControllerTest {
     @Test
     void statusChangeRefusedByTheDomainIsStill400() throws Exception {
         when(organizationService.getOrganizationByOrganizationId(ORG_ID)).thenReturn(Optional.of(new Organization()));
-        doThrow(new IllegalArgumentException("Organization is already in status ARCHIVED"))
+        doThrow(new BadRequestException("Organization is already in status ARCHIVED"))
                 .when(organizationCommandService).updateOrganizationStatus(eq(ORG_ID), any());
 
         mockMvc.perform(patch("/organizations/" + ORG_ID + "/status")

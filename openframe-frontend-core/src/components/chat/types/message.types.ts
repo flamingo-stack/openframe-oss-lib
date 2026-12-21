@@ -4,6 +4,7 @@ import type { ChatApprovalToolCallInput } from '../../../chat-protocol/chat-mess
  * wire and in a stored row. What is here: the Mingo wire's vocabulary, what a persisted Mingo row holds, and the shapes a
  * card draws.
  */
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
 import type { ApprovalLevel } from '../../../types/permissions';
 import type { MessageOwner } from './chat.types';
 
@@ -292,8 +293,13 @@ export interface ChatMessageActions {
   reject?: (id: string, reason?: string) => void | boolean | Promise<void | boolean>;
   approveEscalation?: (id: string) => void | Promise<void>;
   rejectEscalation?: (id: string) => void | Promise<void>;
-  /** Send a suggestion chip's prompt. */
-  pickSuggestion?: (prompt: string) => void;
+  /** Send a suggestion chip's prompt, and say which playbook it starts when it starts one. */
+  pickSuggestion?: (prompt: string, playbook?: PlaybookRequest) => void;
+  /**
+   * Go on with a playbook from its own card: the form's Start, a waiting step's answer. Like an ask card it is offered
+   * only until the person says anything after it.
+   */
+  continuePlaybook?: (text: string, playbook?: PlaybookRequest) => void;
   /** Send an ask card's option, by its label verbatim: the backend resolves the reply against the labels it offered. */
   selectAsk?: (label: string) => void;
 }
@@ -311,6 +317,8 @@ export interface TextMessageData extends MessageDataBase {
    *  `[{ type, id }]`; rows missing `id` are dropped by the history
    *  processor, so `id` is optional here. */
   contextItems?: Array<{ type?: string; id?: string }>;
+  /** The playbook a quick action started with the message (`/slow-laptop`). */
+  playbookCommand?: string | null;
 }
 
 export interface ThinkingMessageData extends MessageDataBase {

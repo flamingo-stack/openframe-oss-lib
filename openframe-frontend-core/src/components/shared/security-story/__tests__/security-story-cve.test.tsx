@@ -122,11 +122,11 @@ describe('a CVE page in words', () => {
     expect(cveSoftware(CVE_PAGE)).toBe('Microsoft SharePoint');
     expect(cvePageTitle(CVE_PAGE)).toBe('CVE-2025-53770 in Microsoft SharePoint: what it means for your business');
     expect(cvePageSubtitle(CVE_PAGE)).toBe(
-      'A critical security flaw in Microsoft SharePoint that criminals are using in attacks. Our story says whether it affects you and what to do.',
+      'A critical security flaw in Microsoft SharePoint that is being used in attacks. Our story says whether it affects you and what to do.',
     );
   });
 
-  it("names the stories' software when no list names the flaw, and never says criminals use it", () => {
+  it("names the stories' software when no list names the flaw, and never says it is used in attacks", () => {
     const page = {
       cveId: 'CVE-2026-1234',
       listings: [],
@@ -141,7 +141,7 @@ describe('a CVE page in words', () => {
     const uncovered = { cveId: 'CVE-2026-1', listings: [], storyCount: 0, stories: [], record: RECORD };
     expect(cveSoftware(uncovered)).toBe('Microsoft SharePoint Server Subscription Edition');
     expect(cvePageSubtitle(uncovered)).toBe(
-      'A critical security flaw in Microsoft SharePoint Server Subscription Edition that criminals are using in attacks. We have not written a story about it yet.',
+      'A critical security flaw in Microsoft SharePoint Server Subscription Edition that is being used in attacks. We have not written a story about it yet.',
     );
     expect(cvePageSubtitle({ listings: [], storyCount: 1 })).toBe(
       'A security flaw. Our story says whether it affects you and what to do.',

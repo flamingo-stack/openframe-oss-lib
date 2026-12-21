@@ -1,113 +1,22 @@
 'use client';
 
 /**
- * useUnifiedChat — the single public entry point for the unified chat
- * surface. Both modes run the one chat engine (`useChatEngine`): Guide over
- * the hub's stream transport (`useSseChatAdapter`), Mingo over a live tail,
- * or the engine a host provided above (`ChatEngineProvider`), which then
- * stands for the Mingo mode and this hook runs no second one. Always calls
- * both underlying hooks (React rules of hooks) but only one is "live": the
- * inactive one stays idle (no streams, no subscriptions) while preserving its
- * local message buffer so a mode-flip restores the user to exactly
- * where they left off.
- *
- * Consumers that only need one mode pass a single `modes` entry —
- * the inactive adapter's config slot stays empty and the hook
- * supplies a no-op default so React-hooks-rules are satisfied
- * without forcing consumers to write throwaway stubs.
- *
- * The mode-toggle UI affordance lives in the `<MingoChat>` shell that
- * consumes this hook, NOT here. This module is pure state plumbing.
+ * useUnifiedChat: the chat a panel shows. The engine a host runs for its session (`ChatEngineProvider`: OpenFrame's
+ * agent), else the hub's own chat (`useSseChatAdapter`), which this hook then runs. Both are the one chat engine, so the
+ * panel never asks which it has; it reads `dialogCapabilities` for what the conversation list can do.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useChatEngineContext } from '../engine/chat-engine-context';
-import { natsWsLiveTail } from '../engine/chat-transport';
-import { useChatEngine, type UseChatEngineConfig } from '../engine/use-chat-engine';
 import type { UnifiedChatState } from '../types/unified-chat-state.types';
 import { useSseChatAdapter, type UseSseChatAdapterOptions } from './use-sse-chat-adapter';
 
-// =============================================================================
-// Modes
-// =============================================================================
-
-/** Discriminator for the active transport mode. */
-export type ChatMode = 'guide' | 'mingo';
-
-/**
- * Per-mode configuration. Each slot is optional — consumers that only
- * need one mode leave the other undefined. The active mode MUST have
- * its config populated; passing `activeMode: 'mingo'` while `modes.mingo`
- * is undefined is a programming error and surfaces as a thrown
- * `sendMessage`.
- */
-export interface UseUnifiedChatModes {
-  /**
-   * Guide mode (SSE → hub). Currently `useSseChatAdapter` reads its
-   * config from the ambient `ChatRuntimeContext` rather than props,
-   * so this slot is just an opt-in flag plus its adapter options.
-   * The presence of the key signals "guide mode is configured".
-   */
-  guide?: UseSseChatAdapterOptions;
-
-  /**
-   * Mingo mode: the chat engine over the host's transport and history
-   * (`UseChatEngineConfig`). A callback config for the plain NATS WebSocket
-   * is `natsWsEngineConfig(config)`.
-   */
-  mingo?: UseChatEngineConfig;
-}
-
-export interface UseUnifiedChatOptions {
-  modes: UseUnifiedChatModes;
-  activeMode: ChatMode;
-}
-
-// =============================================================================
-// Defaults — fill the inactive slot so both hooks run safely
-// =============================================================================
-
-const EMPTY_SSE_OPTIONS: UseSseChatAdapterOptions = {};
-
-function createDisabledEngineConfig(): UseChatEngineConfig {
-  return {
-    dialogId: null,
-    transport: {
-      useLiveTail: natsWsLiveTail({ getNatsWsUrl: () => null }),
-      publish: () => {
-        throw new Error(
-          '[useUnifiedChat] a message was sent but mingo mode is not configured. ' +
-            'Pass `modes.mingo` to enable the Mingo transport.',
-        );
-      },
-    },
-  };
-}
-
-// =============================================================================
-// Hook
-// =============================================================================
-
-export function useUnifiedChat(options: UseUnifiedChatOptions): UnifiedChatState {
-  const { modes, activeMode } = options;
-  // The engine a host runs once for its session: it is the Mingo mode, and none is run here beside it.
+/** `hubOptions`: the hub chat's, unused under a host's engine. */
+export function useUnifiedChat(hubOptions?: UseSseChatAdapterOptions): UnifiedChatState {
   const hostEngine = useChatEngineContext();
-
-  // The disabled fallback is built once, so a guide-only consumer doesn't churn the engine's state every render.
-  const [disabledEngineConfig] = useState<UseChatEngineConfig>(createDisabledEngineConfig);
-
-  // Each adapter receives the user's config OR the disabled fallback,
-  // plus an `active` flag that gates its live network work. Both
-  // hooks are always called — only one is doing real work.
-  const sseActive = activeMode === 'guide' && modes.guide !== undefined;
-  const natsActive = activeMode === 'mingo' && modes.mingo !== undefined && hostEngine === null;
-
-  const sseState = useSseChatAdapter(modes.guide ?? EMPTY_SSE_OPTIONS, {
-    active: sseActive,
-  });
-  const natsState = useChatEngine(modes.mingo ?? disabledEngineConfig, { active: natsActive });
-
-  const activeState = activeMode === 'guide' ? sseState : (hostEngine ?? natsState);
+  // Always called (the rules of hooks); under a host's engine it stays idle.
+  const hubChat = useSseChatAdapter(hubOptions, { active: hostEngine === null });
+  const activeState = hostEngine ?? hubChat;
   const { dialogCapabilities } = activeState;
 
   // Live ref to the active state. The engines hand back a NEW state object on EVERY streaming chunk

@@ -200,6 +200,25 @@ class OsUpdateSettingsServiceTest {
     }
 
     @Test
+    void updateSettings_noSwitchInTheInput_storedSwitchKept() {
+        // setup
+        stubStoredSettings(storedSettings(false));
+        when(osUpdateSettingsRepository.save(any(OsUpdateSettings.class))).thenAnswer(returnsFirstArg());
+        OsUpdateSettingsInput incidentDefaultsOnly = OsUpdateSettingsInput.builder()
+                .incidentDefaults(highIncident)
+                .build();
+
+        // execution
+        osUpdateSettingsService.updateSettings(incidentDefaultsOnly);
+
+        // verifications
+        verify(osUpdateSettingsRepository).save(osUpdateSettingsCaptor.capture());
+        assertThat(osUpdateSettingsCaptor.getValue())
+                .returns(false, OsUpdateSettings::isAddNewDevicesAutomatically)
+                .returns(highIncident, OsUpdateSettings::getIncidentDefaults);
+    }
+
+    @Test
     void updateSettings_incidentDefaultsRefused_nothingSaved() {
         // setup
         OsUpdateIncidentSettings ticketWithoutIncident = OsUpdateIncidentSettings.builder().createTicket(true).build();

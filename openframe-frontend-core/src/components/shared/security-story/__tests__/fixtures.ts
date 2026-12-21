@@ -4,7 +4,7 @@ export const STORY: SecurityStory = {
   id: 'st-1',
   slug: 'sharepoint-toolshell',
   url: 'https://www.opensec.ai/stories/sharepoint-toolshell',
-  title: 'Criminals are taking over company SharePoint servers',
+  title: 'Attackers are taking over company SharePoint servers',
   subtitle: 'If your company runs its own SharePoint server, attackers can get in without a password.',
   urgency: 'act_today',
   trend: 'steady',
@@ -38,7 +38,7 @@ export const STORY: SecurityStory = {
   withdrawn: false,
   whoAffected: 'companies that host SharePoint on their own servers.',
   notAffected: 'SharePoint in Microsoft 365.',
-  whatHappened: 'In July 2025, criminals found a way into those servers without a password.',
+  whatHappened: 'In July 2025, attackers found a way into those servers without a password.',
   whyHere: 'Servers that were never updated are still being broken into.',
   questions: [
     { id: 'a', question: 'Does your company run SharePoint on its own servers?', howToFind: 'Ask IT.', showIf: null },
@@ -93,7 +93,7 @@ export const STORY: SecurityStory = {
     refs: [1],
   },
   script: {
-    name: 'sharepoint-toolshell-check',
+    command: '/opensec sharepoint-toolshell',
     prompt: 'Check every Windows server for SharePoint.',
     asksFor: 'Which computers',
     steps: [
@@ -102,7 +102,7 @@ export const STORY: SecurityStory = {
     ],
     example: null,
   },
-  software: [{ vendorId: 1, name: 'SharePoint Server', url: null, alternatives: [{ name: 'Nextcloud', url: null }] }],
+  software: [{ vendorId: 1, name: 'SharePoint Server', url: null }],
   helps: [],
   evidence: [
     {

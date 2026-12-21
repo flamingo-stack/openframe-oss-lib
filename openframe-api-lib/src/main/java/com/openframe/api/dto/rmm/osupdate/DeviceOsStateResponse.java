@@ -34,6 +34,7 @@ public class DeviceOsStateResponse {
     private OsUpdateManageability manageability;
     private OsUpdateAuthorization osUpdateAuthorization;
     private LastOsInstall lastOsInstall;
+    private Boolean osUpdateInstall;
     private Instant reportedAt;
     private Instant receivedAt;
 }

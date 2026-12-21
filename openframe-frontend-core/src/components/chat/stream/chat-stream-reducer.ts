@@ -877,6 +877,13 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     return true;
   }
 
+  /** The server's word on which playbook a send started, put on the row the send drew: its echo draws none of its own. */
+  function keepPlaybookCommand(key: string, playbookCommand: string): void {
+    const sent = [...messages].reverse().find(m => m.role === 'user' && openFrameRowContentKey(m) === key);
+    if (!sent) return;
+    setMessagesInternal(messages.map(m => (m === sent ? { ...m, metadata: { ...m.metadata, playbookCommand } } : m)));
+  }
+
   function applyUserMessage(data: ChatParticipantChunk['data'], seq: number | undefined, at: number | undefined): void {
     const { text, attachments } = data;
     const key = openFrameMessageContentKey(text, attachments);
@@ -908,7 +915,10 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     // send's own echo, so the entry goes first, as before.
     const dated = typeof seq === 'number' && at !== undefined;
     if (dated && isReplayOfTrailingPrompt(key, authorType, seq, at)) return;
-    if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) return;
+    if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) {
+      if (data.playbookCommand) keepPlaybookCommand(key, data.playbookCommand);
+      return;
+    }
     if (typeof seq === 'number' && !dated && isReplayOfTrailingPrompt(key, authorType, seq, undefined)) return;
     if (
       typeof seq !== 'number' &&
@@ -936,6 +946,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
           ...(typeof seq === 'number' ? { streamSeq: seq } : {}),
           author: { ...(data.displayName ? { name: data.displayName } : {}), authorType },
           ...(data.contextItems && data.contextItems.length > 0 ? { contextItems: data.contextItems } : {}),
+          ...(data.playbookCommand ? { playbookCommand: data.playbookCommand } : {}),
           ...files,
         },
         parts,
@@ -1042,12 +1053,12 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
   }
 
   function applyParticipant(chunk: ChatParticipantChunk, seq: number | undefined, at: number | undefined): void {
-    const before = messages;
+    const rows = messages.length;
     if (chunk.data.kind === 'message-request') applyUserMessage(chunk.data, seq, at);
     else if (chunk.data.kind === 'direct-message') applyDirectMessage(chunk.data, seq);
     else applySystemMessage(chunk.data, seq);
     // A row that lands between turns ends what a standalone chunk had gathered: the next one starts below it.
-    if (messages !== before && !isInStream) wire.setMessageId(null);
+    if (messages.length !== rows && !isInStream) wire.setMessageId(null);
   }
 
   // ===========================================================================
