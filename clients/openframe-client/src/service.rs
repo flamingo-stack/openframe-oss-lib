@@ -311,6 +311,12 @@ impl Service {
                 tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             }
 
+            // Still registered when the binary was missing or the uninstall failed; creating it again would fail.
+            if let Err(e) = crate::platform::system_service::remove_service(FULL_SERVICE_NAME).await
+            {
+                warn!("Failed to remove the existing service: {:#}", e);
+            }
+
             info!("Continuing with new installation...\n");
         }
 
@@ -339,6 +345,9 @@ impl Service {
 
         // Determine the standard installation location for the binary
         let install_path = Self::get_install_location();
+
+        #[cfg(target_os = "windows")]
+        crate::platform::windows_cleanup::stop_binary_cleanup_scripts(&install_path).await;
 
         // Copy the binary to the installation location if it's not already there
         if current_exe_path != install_path {
