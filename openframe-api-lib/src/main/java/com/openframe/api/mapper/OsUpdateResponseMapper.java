@@ -12,10 +12,12 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateScanState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReason;
@@ -73,6 +75,7 @@ public class OsUpdateResponseMapper {
                 .rebootBehavior(osUpdate.getRebootBehavior())
                 .browseOnly(osUpdate.getBrowseOnly())
                 .exploited(osUpdate.getExploited())
+                .cvssScore(osUpdate.getCvssScore())
                 .enrichedAt(osUpdate.getEnrichedAt())
                 .firstSeenAt(osUpdate.getFirstSeenAt())
                 .skippedAt(osUpdate.getSkippedAt())
@@ -107,16 +110,21 @@ public class OsUpdateResponseMapper {
                 .build();
     }
 
-    // lastScanAt null = the device has no OS state or never scanned.
-    public OsUpdateOnDeviceResponse toDeviceResponse(OsUpdateOnDevice osUpdateOnDevice, Instant lastScanAt, String cursor) {
+    // deviceOsState null = the device sent no OS report.
+    public OsUpdateOnDeviceResponse toDeviceResponse(OsUpdateOnDevice osUpdateOnDevice, DeviceOsState deviceOsState,
+                                                     String cursor) {
+        Instant lastScanAt = deviceOsState == null ? null : deviceOsState.getLastScanAt();
+        OsUpdateScanState scanState = deviceOsState == null ? null : deviceOsState.getScanState();
         return OsUpdateOnDeviceResponse.builder()
                 .machineId(osUpdateOnDevice.getMachineId())
+                .identifier(osUpdateOnDevice.getIdentifier())
                 .status(osUpdateOnDevice.getStatus())
                 .pendingSince(osUpdateOnDevice.getPendingSince())
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
                 .lastScanAt(lastScanAt)
+                .scanState(scanState)
                 .cursor(cursor)
                 .build();
     }

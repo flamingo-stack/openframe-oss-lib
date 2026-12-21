@@ -6,6 +6,7 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.DeviceOsUpdateStabilityKey;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
@@ -18,6 +19,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -47,6 +49,7 @@ import java.util.concurrent.CompletableFuture;
 public class OsUpdateDataFetcher {
 
     private static final String DEVICE_COUNTS_DATA_LOADER = "osUpdateDeviceCountsDataLoader";
+    private static final String DEVICE_STABILITY_DATA_LOADER = "deviceOsUpdateStabilityDataLoader";
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
     private static final String OS_PRODUCT_NAMES_DATA_LOADER = "osUpdateOsProductNamesDataLoader";
     private static final String TENANT_STABILITY_DATA_LOADER = "osUpdateTenantStabilityDataLoader";
@@ -148,6 +151,18 @@ public class OsUpdateDataFetcher {
         OsUpdateOnDeviceResponse device = dfe.getSource();
         DataLoader<String, Machine> machineDataLoader = dfe.getDataLoader(MACHINE_DATA_LOADER);
         return machineDataLoader.load(device.getMachineId());
+    }
+
+    @DgsData(parentType = "OsUpdateOnDevice", field = "stability")
+    public CompletableFuture<OsUpdateStabilityResponse> deviceStability(DgsDataFetchingEnvironment dfe) {
+        OsUpdateOnDeviceResponse device = dfe.getSource();
+        DeviceOsUpdateStabilityKey key = DeviceOsUpdateStabilityKey.builder()
+                .machineId(device.getMachineId())
+                .identifier(device.getIdentifier())
+                .build();
+        DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader =
+                dfe.getDataLoader(DEVICE_STABILITY_DATA_LOADER);
+        return deviceStabilityDataLoader.load(key);
     }
 
     // Asking for several counts of one update loads them once: the loader keeps what it loaded for the request.

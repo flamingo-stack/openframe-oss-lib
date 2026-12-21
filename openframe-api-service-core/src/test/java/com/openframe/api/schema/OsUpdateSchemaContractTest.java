@@ -197,6 +197,8 @@ class OsUpdateSchemaContractTest {
                 "lastInstallFailedAt", "Instant",
                 "lastInstallErrorCode", "String",
                 "lastScanAt", "Instant",
+                "scanState", "OsUpdateScanState",
+                "stability", "OsUpdateStability",
                 "machine", "Machine"));
     }
 
@@ -240,6 +242,7 @@ class OsUpdateSchemaContractTest {
         expected.put("rebootBehavior", "OsUpdateRebootBehavior");
         expected.put("browseOnly", "Boolean");
         expected.put("exploited", "Boolean");
+        expected.put("cvssScore", "Float");
         expected.put("enrichedAt", "Instant");
         expected.put("firstSeenAt", "Instant!");
         expected.put("skippedAt", "Instant");
@@ -406,6 +409,7 @@ class OsUpdateSchemaContractTest {
         expected.put("osUpdateAuthorization", "OsUpdateAuthorization");
         expected.put("lastOsInstall", "LastOsInstall");
         expected.put("osUpdateInstall", "Boolean");
+        expected.put("windowsStabilityIndex", "Float");
         expected.put("endOfSupportAt", "Date");
         expected.put("supportEnded", "Boolean");
         expected.put("reportedAt", "Instant");
@@ -711,7 +715,8 @@ class OsUpdateSchemaContractTest {
         Map<String, String> expectedTargetFields = Map.of(
                 "osUpdatePolicy", "OsUpdatePolicy",
                 "newPolicy", "OsUpdateNewPolicy",
-                "addedDeviceCount", "Int!");
+                "addedDeviceCount", "Int!",
+                "addedDevices", "[Machine!]!");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdatePolicyTurnOnPreview");
@@ -722,6 +727,9 @@ class OsUpdateSchemaContractTest {
         assertThat(print(query.get().getType())).isEqualTo("OsUpdatePolicyTurnOnPreview!");
         assertThat(fields("OsUpdatePolicyTurnOnPreview")).containsExactlyInAnyOrderEntriesOf(expectedPreviewFields);
         assertThat(fields("OsUpdatePolicyTurnOnTarget")).containsExactlyInAnyOrderEntriesOf(expectedTargetFields);
+        ObjectTypeDefinition target = schema.getType("OsUpdatePolicyTurnOnTarget", ObjectTypeDefinition.class).get();
+        assertThat(arguments(field(target, "addedDevices").get()))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("first", "Int"));
         assertThat(fields("OsUpdateNotManageableDevice"))
                 .containsExactlyInAnyOrderEntriesOf(expectedNotManageableDeviceFields);
         assertThat(schema.getType("OsUpdatePolicyTurnOnLeftOutDevice")).isEmpty();

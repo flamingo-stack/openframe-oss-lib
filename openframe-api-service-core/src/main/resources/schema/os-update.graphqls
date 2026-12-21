@@ -212,6 +212,9 @@ type OsUpdate {
     """A CVE of the update is known to be exploited, by Microsoft's bulletin or the CISA KEV catalog. Null = no CVE
     of the update is known."""
     exploited: Boolean
+    """The highest CVSS base score of the update's CVEs (0 to 10) for the products the update fixes, from
+    Microsoft's bulletin. Null = the bulletin gives none."""
+    cvssScore: Float
     """When the update was last checked against the vendor's bulletin, with or without data. Null = not checked yet."""
     enrichedAt: Instant
     """When a technician skipped the update: no install command names it until it is unskipped. Null = not
@@ -398,6 +401,11 @@ type OsUpdateOnDevice {
     lastInstallErrorCode: String
     """When the device last looked for updates. Null = it never did or sent no OS report."""
     lastScanAt: Instant
+    """`DeviceOsState.scanState` of the device. Null = it sent no OS report."""
+    scanState: OsUpdateScanState
+    """The device's rating of its latest install of the update, as `DeviceOsUpdate.stability`. Null = the device
+    has none."""
+    stability: OsUpdateStability
     """Null = the device is no longer in the tenant."""
     machine: Machine
 }
@@ -450,6 +458,9 @@ type DeviceOsState {
     """Whether the agent can install OS updates. Null = an agent from before it could: it cannot. A device that
     cannot gets no install from a policy, joins no policy and is refused Restart Now."""
     osUpdateInstall: Boolean
+    """Windows Reliability Monitor's index of the device now, 1 to 10, from its latest report that has one. Null =
+    the device never reported one (servers keep none)."""
+    windowsStabilityIndex: Float
 
     """End of support of the device's Windows version for its edition, the same date as
     `OsVersionDevice.endOfSupportAt`. Read apart from the rest of the state, only when asked for. Null = not a

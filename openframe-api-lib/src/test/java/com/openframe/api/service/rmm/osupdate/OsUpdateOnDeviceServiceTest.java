@@ -20,6 +20,7 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateScanState;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
@@ -92,14 +93,15 @@ class OsUpdateOnDeviceServiceTest {
             .build();
 
     @Test
-    void listDevices_moreDevicesThanThePage_pageOfTheLimitEachWithItsLastScanAndCursorAndANextPage() {
+    void listDevices_moreDevicesThanThePage_pageOfTheLimitEachWithItsScanAndCursorAndANextPage() {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).cursor("raw-0").build();
         OsUpdateOnDevice failed = row("machine-3", OsUpdateOnDeviceStatus.FAILED, PENDING_SINCE, null);
         OsUpdateOnDevice installed = row("machine-2", OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
         OsUpdateOnDevice beyondThePage = row("machine-1", OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
         List<OsUpdateOnDevice> fetched = List.of(failed, installed, beyondThePage);
-        DeviceOsState scannedState = DeviceOsState.builder().machineId("machine-3").lastScanAt(LAST_SCAN_AT).build();
+        DeviceOsState scannedState = DeviceOsState.builder().machineId("machine-3").lastScanAt(LAST_SCAN_AT)
+                .scanState(OsUpdateScanState.AGING).build();
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
         when(osUpdateOnDeviceRepository.getDefaultSort()).thenReturn(NEWEST_PENDING_FIRST);
         when(osUpdateOnDeviceRepository.findPage(
@@ -113,6 +115,7 @@ class OsUpdateOnDeviceServiceTest {
                 .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(PENDING_SINCE)
                 .lastScanAt(LAST_SCAN_AT)
+                .scanState(OsUpdateScanState.AGING)
                 .cursor(CursorCodec.encode("raw-3"))
                 .build();
         OsUpdateOnDeviceResponse expectedInstalled = OsUpdateOnDeviceResponse.builder()
