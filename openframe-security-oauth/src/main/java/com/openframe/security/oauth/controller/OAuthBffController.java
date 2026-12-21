@@ -2,6 +2,7 @@ package com.openframe.security.oauth.controller;
 
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.security.cookie.CookieService;
 import com.openframe.security.oauth.dto.OAuthCallbackResult;
 import com.openframe.security.oauth.dto.TokenResponse;
@@ -241,7 +242,7 @@ public class OAuthBffController {
                                 tenantId, body.identityToken(), body.authorizationCode(),
                                 body.nonce(), body.firstName(), body.lastName(), request)
                         .map(tokens -> asObjectResponse(buildNoContentWithCookies(tokens, true))))
-                .onErrorResume(IllegalArgumentException.class, e ->
+                .onErrorResume(BadRequestException.class, e ->
                         Mono.just(ResponseEntity.badRequest().body(Map.of("error", e.getMessage()))))
                 .onErrorResume(e -> {
                     log.warn("Apple native registration failed: {}", e.getMessage());
@@ -329,7 +330,7 @@ public class OAuthBffController {
                         body.ticket(), body.tenantName(), body.tenantDomain(), body.attribution(), request)
                 .flatMap(tokens -> devTicketStore.createTicket(tokens)
                         .map(devTicket -> asObjectResponse(ResponseEntity.ok(Map.of("devTicket", devTicket)))))
-                .onErrorResume(IllegalArgumentException.class, e ->
+                .onErrorResume(BadRequestException.class, e ->
                         Mono.just(asObjectResponse(ResponseEntity.badRequest().body(Map.of("error", e.getMessage())))))
                 .onErrorResume(e -> {
                     log.warn("Mobile signup completion failed: {}", e.getMessage());

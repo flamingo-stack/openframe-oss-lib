@@ -1,6 +1,7 @@
 package com.openframe.api.service;
 
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.api.dto.force.request.ForceClientFeatureFlagsRequest;
@@ -128,7 +129,7 @@ class ForceClientFeatureFlagsServiceTest {
         request.setMachineIds(List.of());
 
         // execution + verifications
-        assertThatThrownBy(() -> service.process(request)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.process(request)).isInstanceOf(BadRequestException.class);
     }
 
     private void sendsThroughTheRouter() {

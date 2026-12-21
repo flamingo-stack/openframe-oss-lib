@@ -77,6 +77,7 @@ class DeviceOsResponseMapperTest {
                 .manageability(manageability)
                 .osUpdateAuthorization(OsUpdateAuthorization.NOT_REQUIRED)
                 .lastOsInstall(lastOsInstall)
+                .osUpdateInstall(true)
                 .reportedAt(REPORTED_AT)
                 .receivedAt(RECEIVED_AT)
                 .build();
@@ -95,6 +96,7 @@ class DeviceOsResponseMapperTest {
                 .manageability(manageability)
                 .osUpdateAuthorization(OsUpdateAuthorization.NOT_REQUIRED)
                 .lastOsInstall(lastOsInstall)
+                .osUpdateInstall(true)
                 .reportedAt(REPORTED_AT)
                 .receivedAt(RECEIVED_AT)
                 .build();

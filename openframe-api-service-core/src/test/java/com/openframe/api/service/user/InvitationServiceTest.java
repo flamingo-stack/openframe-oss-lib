@@ -11,6 +11,7 @@ import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.InvitationProcessor;
 import com.openframe.api.service.user.InvitationService.InviteUsersResult;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.repository.user.InvitationRepository;
@@ -57,7 +58,7 @@ class InvitationServiceTest {
 
         assertThatThrownBy(() -> invitationService.createInvitation(
                 CreateInvitationRequest.builder().email("Bob@Acme.com").build()))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessage("User with email bob@acme.com already exists in tenant");
     }
 

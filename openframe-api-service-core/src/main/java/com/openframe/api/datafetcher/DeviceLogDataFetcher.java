@@ -12,6 +12,7 @@ import com.openframe.api.mapper.GraphQLDeviceLogMapper;
 import com.openframe.api.service.device.DeviceLogService;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
+import com.openframe.core.exception.BadRequestException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,7 +62,7 @@ public class DeviceLogDataFetcher {
             return machineIds;
         }
         if (!StringUtils.hasText(machineId)) {
-            throw new IllegalArgumentException("machineId must not be blank");
+            throw new BadRequestException("machineId must not be blank");
         }
         if (machineIds == null) {
             return List.of(machineId);

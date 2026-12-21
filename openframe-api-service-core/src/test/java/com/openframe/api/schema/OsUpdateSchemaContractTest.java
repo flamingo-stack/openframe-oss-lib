@@ -405,6 +405,7 @@ class OsUpdateSchemaContractTest {
         expected.put("manageability", "OsUpdateManageability");
         expected.put("osUpdateAuthorization", "OsUpdateAuthorization");
         expected.put("lastOsInstall", "LastOsInstall");
+        expected.put("osUpdateInstall", "Boolean");
         expected.put("endOfSupportAt", "Date");
         expected.put("supportEnded", "Boolean");
         expected.put("reportedAt", "Instant");
@@ -678,10 +679,10 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
-    void updateOsUpdateSettings_takesTheSettingsInputWithARequiredSwitchAndReturnsTheSettings() {
+    void updateOsUpdateSettings_takesTheSettingsInputWithAnOptionalSwitchAndReturnsTheSettings() {
         // setup
         Map<String, String> expectedArguments = Map.of("input", "OsUpdateSettingsInput!");
-        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!",
+        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean",
                 "incidentDefaults", "OsUpdateIncidentSettingsInput");
 
         // execution

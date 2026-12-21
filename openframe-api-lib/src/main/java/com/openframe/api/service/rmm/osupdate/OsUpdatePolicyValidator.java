@@ -5,11 +5,13 @@ import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -21,6 +23,7 @@ import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -45,10 +48,13 @@ public class OsUpdatePolicyValidator {
     private static final String INSTALL_WINDOW_TO_TIME = "installWindow.toTime";
     private static final String NOT_TIME_OF_DAY = "must be a time as HH:mm";
     private static final String DAYS_AFTER_RELEASE_OUT_OF_RANGE = "must be from 0 up to " + MAX_DAYS_AFTER_RELEASE;
+    private static final String POLICY_NOT_VALID = "OS update policy is not valid: ";
+    private static final String SETTINGS_NOT_VALID = "OS update settings are not valid: ";
 
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
     private final WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator;
     private final TenantIdProvider tenantIdProvider;
+    private final OrganizationRepository organizationRepository;
 
     public void validate(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
         OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
@@ -60,6 +66,7 @@ public class OsUpdatePolicyValidator {
         validateDaysAfterRelease(osUpdatePolicyInput, fieldErrors);
         validateIncidentSettings(INCIDENT_SETTINGS, osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
+        validateOrganizationIds(osUpdatePolicyInput, fieldErrors);
         throwIfNotValid(fieldErrors);
         validateTicket(osUpdatePolicyInput.getIncidentSettings());
         verifyNoPolicyOfTheSameDevices(osUpdatePolicyInput, otherOsUpdatePolicies);
@@ -70,7 +77,7 @@ public class OsUpdatePolicyValidator {
     public void validateIncidentDefaults(OsUpdateIncidentSettings incidentDefaults) {
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         validateIncidentSettings(INCIDENT_DEFAULTS, incidentDefaults, fieldErrors);
-        throwIfNotValid(fieldErrors);
+        throwIfNotValid(SETTINGS_NOT_VALID, fieldErrors);
         validateTicket(incidentDefaults);
     }
 
@@ -137,7 +144,7 @@ public class OsUpdatePolicyValidator {
         if (refusedMachineIds.isEmpty()) {
             return;
         }
-        String message = "names devices a policy cannot take: " + describeDevices(refusedMachineIds);
+        String message = "names devices a policy cannot take: " + describeIds(refusedMachineIds);
         ValidationException.FieldError fieldError = new ValidationException.FieldError("machineIds", message);
         throwIfNotValid(List.of(fieldError));
     }
@@ -152,20 +159,44 @@ public class OsUpdatePolicyValidator {
         if (unnamedMachineIds.isEmpty()) {
             return;
         }
-        String message = "names devices the policy does not name: " + describeDevices(unnamedMachineIds);
+        String message = "names devices the policy does not name: " + describeIds(unnamedMachineIds);
         ValidationException.FieldError fieldError = new ValidationException.FieldError("removeMachineIds", message);
         throwIfNotValid(List.of(fieldError));
     }
 
-    // GraphQL answers with the message alone, so the message lists what is wrong.
     private void throwIfNotValid(List<ValidationException.FieldError> fieldErrors) {
+        throwIfNotValid(POLICY_NOT_VALID, fieldErrors);
+    }
+
+    // GraphQL answers with the message alone, so the message lists what is wrong.
+    private void throwIfNotValid(String notValid, List<ValidationException.FieldError> fieldErrors) {
         if (fieldErrors.isEmpty()) {
             return;
         }
         String reasons = fieldErrors.stream()
                 .map(fieldError -> fieldError.field() + " " + fieldError.message())
                 .collect(Collectors.joining("; "));
-        throw new ValidationException("OS update policy is not valid: " + reasons, fieldErrors);
+        throw new ValidationException(notValid + reasons, fieldErrors);
+    }
+
+    // An organization the tenant does not have would make the policy take no device of it, silently.
+    private void validateOrganizationIds(OsUpdatePolicyInput osUpdatePolicyInput,
+                                         List<ValidationException.FieldError> fieldErrors) {
+        List<String> organizationIds = organizationIdsOf(osUpdatePolicyInput.getOrganizationIds());
+        if (organizationIds.isEmpty()) {
+            return;
+        }
+        Set<String> foundOrganizationIds = organizationRepository
+                .findByOrganizationIdIn(new LinkedHashSet<>(organizationIds)).stream()
+                .map(Organization::getOrganizationId)
+                .collect(Collectors.toSet());
+        List<String> unknownOrganizationIds = organizationIds.stream()
+                .filter(organizationId -> !foundOrganizationIds.contains(organizationId))
+                .toList();
+        if (!unknownOrganizationIds.isEmpty()) {
+            fieldErrors.add(new ValidationException.FieldError("organizationIds",
+                    "names unknown organizations: " + describeIds(unknownOrganizationIds)));
+        }
     }
 
     private void validateName(OsUpdatePolicyInput osUpdatePolicyInput,
@@ -293,12 +324,12 @@ public class OsUpdatePolicyValidator {
         return sharedMachineIds.isEmpty()
                 ? Optional.empty()
                 : Optional.of("The policy '%s' already names the devices %s"
-                        .formatted(other.getName(), describeDevices(sharedMachineIds)));
+                        .formatted(other.getName(), describeIds(sharedMachineIds)));
     }
 
-    private String describeDevices(List<String> machineIds) {
-        String namedMachineIds = machineIds.stream().limit(NAMED_DEVICES_LIMIT).collect(Collectors.joining(", "));
-        int notNamedCount = machineIds.size() - NAMED_DEVICES_LIMIT;
-        return notNamedCount > 0 ? "%s and %d more".formatted(namedMachineIds, notNamedCount) : namedMachineIds;
+    private String describeIds(List<String> ids) {
+        String namedIds = ids.stream().limit(NAMED_DEVICES_LIMIT).collect(Collectors.joining(", "));
+        int notNamedCount = ids.size() - NAMED_DEVICES_LIMIT;
+        return notNamedCount > 0 ? "%s and %d more".formatted(namedIds, notNamedCount) : namedIds;
     }
 }

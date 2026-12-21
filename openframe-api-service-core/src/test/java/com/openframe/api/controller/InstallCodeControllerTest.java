@@ -58,7 +58,7 @@ class InstallCodeControllerTest {
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "admin-1";
     private static final String EMAIL = "client@example.com";
-    private static final String LINK = "https://acme.openframe.ai/install/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
+    private static final String LINK = "https://acme.openframe.ai/install/?token=Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
     private static final String LONGEST_EMAIL = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "."
             + "d".repeat(61);
     private static final String TOO_LONG_EMAIL = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "."

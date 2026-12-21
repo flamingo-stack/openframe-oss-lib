@@ -14,6 +14,8 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -50,8 +53,18 @@ class OsUpdatePolicyValidatorTest {
 
     private final WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator =
             mock(WindowsProfileTicketRuleValidator.class);
+    private static final String UNKNOWN_ORGANIZATION_ID = "org-unknown";
+
+    // Every organization the tenant has, except UNKNOWN_ORGANIZATION_ID.
+    private final OrganizationRepository organizationRepository = mock(OrganizationRepository.class,
+            invocation -> ((Set<?>) invocation.getArgument(0)).stream()
+                    .map(String.class::cast)
+                    .filter(organizationId -> !UNKNOWN_ORGANIZATION_ID.equals(organizationId))
+                    .map(organizationId -> Organization.builder().organizationId(organizationId).build())
+                    .toList());
     private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(
-            new OsUpdatePolicyDeviceChecker(), windowsProfileTicketRuleValidator, () -> TENANT_ID);
+            new OsUpdatePolicyDeviceChecker(), windowsProfileTicketRuleValidator, () -> TENANT_ID,
+            organizationRepository);
 
     private final Map<String, String> osUpdatePolicyIdByMachineId = new HashMap<>();
 
@@ -312,6 +325,30 @@ class OsUpdatePolicyValidatorTest {
                 .satisfies(fieldErrors -> assertThat(fieldErrors)
                         .extracting(ValidationException.FieldError::field)
                         .containsExactly("incidentDefaults.severity"));
+    }
+
+    @Test
+    void validateIncidentDefaults_notValid_messageNamesTheSettingsNotAPolicy() {
+        // setup
+        OsUpdateIncidentSettings noSeverity = OsUpdateIncidentSettings.builder().createIncident(true).build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(noSeverity))
+                .hasMessageStartingWith("OS update settings are not valid: incidentDefaults.severity");
+    }
+
+    @Test
+    void validate_organizationTheTenantDoesNotHave_refusedNamingIt() {
+        // setup
+        osUpdatePolicyInput.organizationIds(List.of("org-1", UNKNOWN_ORGANIZATION_ID));
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of()))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field, ValidationException.FieldError::message)
+                        .containsExactly(tuple("organizationIds", "names unknown organizations: org-unknown")));
     }
 
     @Test
@@ -644,7 +681,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdateManageability osUpdateManageability =
                 OsUpdateManageability.builder().state(osUpdateManageabilityState).build();
         return DeviceOsState.builder()
-                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability)
+                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability).osUpdateInstall(true)
                 .build();
     }
 

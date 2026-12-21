@@ -4,6 +4,7 @@ import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponse;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponseItem;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.BaseException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -88,7 +89,7 @@ public class ForceClientUninstallService {
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 

@@ -9,6 +9,7 @@ import com.openframe.authz.service.processor.RegistrationProcessor;
 import com.openframe.authz.service.user.MemberAccess;
 import com.openframe.authz.service.user.NewMemberAccess;
 import com.openframe.authz.service.user.UserService;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.SSOPerTenantConfig;
 import com.openframe.data.document.user.UserRole;
@@ -134,7 +135,7 @@ class SsoOidcUserServiceTest {
         when(userService.hasActiveAccountInAnotherTenant("new@acme.com", TENANT)).thenReturn(true);
 
         assertThatThrownBy(() -> service.autoProvisionByGlobalDomain("google", newcomer))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(AuthFlowException.class)
                 .hasMessageContaining("different organization");
         verify(userService, never()).registerOrReactivateMemberFromSso(any(), any(), any(), any(), any(MemberAccess.class), any());
     }

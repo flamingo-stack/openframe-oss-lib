@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
@@ -142,7 +143,7 @@ class ForceToolAgentUpdateServiceTest {
         request.setToolAgentId(" ");
 
         // execution + verifications
-        assertThatThrownBy(() -> service.process(request)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.process(request)).isInstanceOf(BadRequestException.class);
     }
 
     @Test

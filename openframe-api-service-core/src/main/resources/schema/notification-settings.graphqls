@@ -20,6 +20,7 @@ enum NotificationSettingGroup {
     INSIGHTS
     EMAIL_TO_TICKET
     OS_UPDATE_INSTALL_FAILED
+    DEVICE_LOCKED_OR_WIPED
 }
 
 type NotificationTypeSetting {

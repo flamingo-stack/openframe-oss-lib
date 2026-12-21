@@ -4,6 +4,7 @@ import com.openframe.api.dto.force.request.ForceToolInstallationRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceToolAgentInstallationResponse;
 import com.openframe.api.dto.force.response.ForceToolAgentInstallationResponseItem;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.repository.device.MachineRepository;
@@ -162,7 +163,7 @@ class ForceToolInstallationServiceTest {
     }
 
     @Test
-    void process_blankToolAgentId_throwsIllegalArgument() {
+    void process_blankToolAgentId_throwsBadRequest() {
         // setup
         ForceToolInstallationRequest blankAgent = ForceToolInstallationRequest.builder()
                 .toolAgentId(" ")
@@ -170,14 +171,14 @@ class ForceToolInstallationServiceTest {
                 .build();
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.process(blankAgent));
+        BadRequestException ex = assertThrows(BadRequestException.class, () -> service.process(blankAgent));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("No tool agent id provided");
     }
 
     @Test
-    void process_noMachineIds_throwsIllegalArgument() {
+    void process_noMachineIds_throwsBadRequest() {
         // setup
         ForceToolInstallationRequest noMachines = ForceToolInstallationRequest.builder()
                 .toolAgentId(AGENT_KEY)
@@ -185,7 +186,7 @@ class ForceToolInstallationServiceTest {
                 .build();
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.process(noMachines));
+        BadRequestException ex = assertThrows(BadRequestException.class, () -> service.process(noMachines));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("No machine ids provided");

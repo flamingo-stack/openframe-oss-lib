@@ -31,6 +31,7 @@ public class PreEnrichedDataEnrichmentService implements DataEnrichmentService<D
         enriched.setOrganizationId(message.getOrganizationId());
         enriched.setOrganizationName(message.getOrganizationName());
         enriched.setUserId(message.getUserId());
+        enriched.setMachineId(message.getMachineId());
 
         String tenantId = StringUtils.isNotBlank(message.getTenantId())
                 ? message.getTenantId()

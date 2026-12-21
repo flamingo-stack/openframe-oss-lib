@@ -265,12 +265,21 @@ const APP_TAILWIND_CONFIG = Symbol.for('next-styles.app-tailwind-config');
  * built with no utilities (its tokens, preflight and the app's own rules), because each route's utilities arrive
  * in a sheet of their own. Anywhere else (`next dev`, any other build, the route step itself) it is `config`.
  *
+ * `config.content` is never READ here, so an app states it as a getter and the import walk runs only where its list is
+ * used: `get content() { return appStyleSources(…) }`. Every CSS worker of the bundler loads this config, and a list
+ * computed up front was walked by each of them and dropped: ten walks at once held 10 GB of a 16 GB build machine.
+ *
  * It lives here, beside `appStyleSources`, because Turbopack traces what a Tailwind config imports: imported from
  * `next-styles` it pulled esbuild's package into the trace and failed the build.
  */
 function withRouteStylesTailwind(config) {
   if (process.env.NEXT_STYLES !== 'routes') return config;
-  return { ...config, content: [{ raw: '', extension: 'html' }], safelist: [], [APP_TAILWIND_CONFIG]: config };
+  const kept = Object.fromEntries(
+    Object.keys(config)
+      .filter(key => key !== 'content')
+      .map(key => [key, config[key]]),
+  );
+  return { ...kept, content: [{ raw: '', extension: 'html' }], safelist: [], [APP_TAILWIND_CONFIG]: config };
 }
 
 module.exports = {

@@ -13,6 +13,7 @@ import com.openframe.security.authentication.AuthPrincipal;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.openframe.api.mapper.OrganizationMapper;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.service.OrganizationService;
@@ -154,12 +155,12 @@ class OrganizationCommandServiceTest {
     }
 
     @Test
-    void updateOrganization_unknownId_throwsIllegalArgument() {
+    void updateOrganization_unknownId_throwsNotFound() {
         // setup
         when(organizationService.getOrganizationByOrganizationId("missing")).thenReturn(Optional.empty());
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        NotFoundException ex = assertThrows(NotFoundException.class,
                 () -> service.updateOrganization("missing", request));
 
         // verifications

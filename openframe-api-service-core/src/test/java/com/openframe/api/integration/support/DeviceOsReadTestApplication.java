@@ -10,6 +10,7 @@ import com.openframe.api.dataloader.MachineDataLoader;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
@@ -135,6 +136,11 @@ public class DeviceOsReadTestApplication {
     @Bean
     MachinePackageManagerService machinePackageManagerService() {
         return Mockito.mock(MachinePackageManagerService.class);
+    }
+
+    @Bean
+    ApiAudit apiAudit() {
+        return Mockito.mock(ApiAudit.class);
     }
 
     @Bean
