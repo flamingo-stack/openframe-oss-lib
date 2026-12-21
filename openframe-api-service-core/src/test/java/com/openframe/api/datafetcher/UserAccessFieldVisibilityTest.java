@@ -6,7 +6,6 @@ import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.security.GrantRules;
 import com.openframe.api.service.access.AccessSettingsService;
-import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.UserAccessService;
@@ -38,11 +37,10 @@ import static org.mockito.Mockito.when;
  */
 class UserAccessFieldVisibilityTest {
 
-    private final CustomerScopeService customerScopeService = mock(CustomerScopeService.class);
     private final GraphQLAccessMapper mapper = mock(GraphQLAccessMapper.class);
     private final UserAccessDataFetcher fetcher = new UserAccessDataFetcher(mock(UserAccessService.class),
             mock(UserService.class), mock(AccessSettingsService.class), mock(RoleService.class),
-            mock(RolesFeature.class), customerScopeService, mock(GrantRules.class), mapper,
+            mock(RolesFeature.class), mock(GrantRules.class), mapper,
             new AccessCheck(AccessRoleHierarchy.create()));
 
     private final UserResponse author = UserResponse.builder().id("author-1").roles(List.of())
@@ -58,26 +56,26 @@ class UserAccessFieldVisibilityTest {
         signIn("caller-1", Map.of(Area.SCRIPT_LIBRARY, Level.VIEW));
 
         assertThat(fetcher.userRole(environmentOf(author)).get()).isNull();
-        assertThat(fetcher.userCustomers(environmentOf(author))).isEqualTo(new CustomersView(false, List.of()));
-        verifyNoInteractions(customerScopeService, mapper);
+        assertThat(fetcher.userCustomers(environmentOf(author)).get()).isEqualTo(new CustomersView(false, List.of()));
+        verifyNoInteractions(mapper);
     }
 
     @Test
-    void usersAndRolesView_seesTheCustomers() {
+    void usersAndRolesView_seesTheCustomers() throws Exception {
         signIn("caller-1", Map.of(Area.USERS_AND_ROLES, Level.VIEW));
         CustomersView all = new CustomersView(true, List.of());
         when(mapper.toCustomers(CustomerScope.allCustomers(), List.of())).thenReturn(all);
 
-        assertThat(fetcher.userCustomers(environmentOf(author))).isEqualTo(all);
+        assertThat(fetcher.userCustomers(environmentOf(author)).get()).isEqualTo(all);
     }
 
     @Test
-    void thePersonThemselves_seesTheirOwnCustomers() {
+    void thePersonThemselves_seesTheirOwnCustomers() throws Exception {
         signIn("author-1", Map.of(Area.SCRIPT_LIBRARY, Level.VIEW));
         CustomersView all = new CustomersView(true, List.of());
         when(mapper.toCustomers(CustomerScope.allCustomers(), List.of())).thenReturn(all);
 
-        assertThat(fetcher.userCustomers(environmentOf(author))).isEqualTo(all);
+        assertThat(fetcher.userCustomers(environmentOf(author)).get()).isEqualTo(all);
     }
 
     private static void signIn(String userId, Map<Area, Level> levels) {
