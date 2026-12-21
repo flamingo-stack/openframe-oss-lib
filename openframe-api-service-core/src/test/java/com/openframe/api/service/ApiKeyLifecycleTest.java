@@ -9,7 +9,9 @@ import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.UserAccessService;
+import com.openframe.core.exception.BaseException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
@@ -93,6 +95,7 @@ class ApiKeyLifecycleTest {
             Throwable refused = catchThrowable(() -> service.createApiKey(OWNER, new CreateApiKeyRequest("ci", null, null)));
 
             assertThat(refused).isInstanceOf(ValidationException.class).hasMessageContaining("expiry");
+            assertThat(((BaseException) refused).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
             verify(apiKeyRepository, never()).save(any());
         }
 
@@ -180,7 +183,8 @@ class ApiKeyLifecycleTest {
                     new UpdateApiKeyRequest(null, null, true, null)))).as(reason.name())
                     .isInstanceOf(ConflictException.class);
             assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER))).as(reason.name())
-                    .isInstanceOf(ConflictException.class);
+                    .isInstanceOf(ConflictException.class)
+                    .extracting(refused -> ((BaseException) refused).getErrorCode()).isEqualTo(ErrorCode.ILLEGAL_STATE);
             assertThat(key.isEnabled()).isFalse();
         }
         verify(apiKeyRepository, never()).delete(any());
