@@ -84,11 +84,11 @@ async fn try_new_binary(
     target: &Path,
     swap: Option<&mut BinarySwap>,
 ) -> Result<()> {
-    // A client update still running would swap its own binary in; without the state file it does not roll back
+    let update_stopped = stop_updater(target).await?;
+    // Only once the updater is gone: if it cannot be stopped, the old agent still sees its update
     UpdateStateService::new(dir_manager.clone())?
         .clear()
         .await?;
-    let update_stopped = stop_updater(target).await?;
     stop_service(FULL_SERVICE_NAME, false).await?;
     // An updater that died after moving the binary aside left only `.prev`
     if update_stopped || !target.exists() {
