@@ -83,7 +83,7 @@ class OsUpdateUnstableNotificationServiceTest {
         OsUpdateStability third = stability("(KB3)", List.of(), Instant.parse("2026-12-01T03:10:00Z"), 2.0);
 
         // execution
-        osUpdateUnstableNotificationService.notifyUnstable(machine, List.of(second, first, third));
+        osUpdateUnstableNotificationService.notifyUnstable(machine, List.of(first, second, third));
 
         // verifications
         verify(notificationEmitter).notify(requestCaptor.capture());
