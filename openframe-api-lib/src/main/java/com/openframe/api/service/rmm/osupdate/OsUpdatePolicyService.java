@@ -86,6 +86,10 @@ public class OsUpdatePolicyService {
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final OrganizationRepository organizationRepository;
 
+    public List<OsUpdatePolicyResponse> listPolicies() {
+        return listPolicies(null, null);
+    }
+
     // filterInput null = every policy. Sortable field: deviceCount. No sort, or another field = the earliest created
     // first, which also orders the policies of the same device count.
     public List<OsUpdatePolicyResponse> listPolicies(OsUpdatePolicyFilterInput filterInput, SortInput sortInput) {

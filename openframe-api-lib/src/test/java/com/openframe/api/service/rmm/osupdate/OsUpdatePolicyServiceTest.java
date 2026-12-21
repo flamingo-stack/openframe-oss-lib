@@ -1057,7 +1057,7 @@ class OsUpdatePolicyServiceTest {
                 .thenReturn(List.of(laptopsPolicy, kiosksPolicy, policyWithoutDevices));
 
         // execution
-        List<OsUpdatePolicyResponse> listed = osUpdatePolicyService.listPolicies(null, null);
+        List<OsUpdatePolicyResponse> listed = osUpdatePolicyService.listPolicies();
 
         // verifications
         assertThat(listed)

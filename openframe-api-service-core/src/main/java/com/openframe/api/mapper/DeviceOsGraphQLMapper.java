@@ -35,10 +35,7 @@ public class DeviceOsGraphQLMapper {
     public GenericConnection<GenericEdge<DeviceOsUpdateResponse>> toDeviceOsUpdateConnection(
             GenericQueryResult<DeviceOsUpdateResponse> deviceOsUpdates) {
         List<GenericEdge<DeviceOsUpdateResponse>> edges = deviceOsUpdates.getItems().stream()
-                .map(deviceOsUpdate -> GenericEdge.<DeviceOsUpdateResponse>builder()
-                        .node(deviceOsUpdate)
-                        .cursor(deviceOsUpdate.getCursor())
-                        .build())
+                .map(DeviceOsGraphQLMapper::toEdge)
                 .toList();
         return GenericConnection.<GenericEdge<DeviceOsUpdateResponse>>builder()
                 .edges(edges)
@@ -51,6 +48,13 @@ public class DeviceOsGraphQLMapper {
         return GenericEdge.<DeviceOsUpdateHistoryEntryResponse>builder()
                 .node(historyEntry)
                 .cursor(historyEntry.getCursor())
+                .build();
+    }
+
+    private static GenericEdge<DeviceOsUpdateResponse> toEdge(DeviceOsUpdateResponse deviceOsUpdate) {
+        return GenericEdge.<DeviceOsUpdateResponse>builder()
+                .node(deviceOsUpdate)
+                .cursor(deviceOsUpdate.getCursor())
                 .build();
     }
 }
