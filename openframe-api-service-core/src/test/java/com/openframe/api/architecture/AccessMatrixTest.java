@@ -4,6 +4,7 @@ import java.util.Optional;
 import com.openframe.data.document.apikey.ApiKey;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
+import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.document.user.UserRole;
@@ -120,6 +121,8 @@ class AccessMatrixTest {
             Map.entry("@nodeAccess.canManageItem(#itemId, authentication)", caller -> caller.has(Area.TICKETS, Level.MANAGE)
                     && caller.has(Area.KNOWLEDGE_BASE, Level.MANAGE) && caller.has(Area.INCIDENTS, Level.MANAGE)),
             Map.entry("@tagAccess.canView(#entityType, authentication)", caller -> caller.has(Area.DEVICES, Level.VIEW)),
+            Map.entry("@tagAccess.canManage(#entityType, authentication)", Caller::isStaff),
+            Map.entry("@tagAccess.canManageTag(#id, authentication)", Caller::isStaff),
             Map.entry("@userAccess.canChange(#input.id, authentication)",
                     caller -> caller.has(Area.USERS_AND_ROLES, Level.MANAGE)),
             Map.entry("@userAccess.canChange(#id, authentication)",
@@ -184,6 +187,13 @@ class AccessMatrixTest {
             ApiKeyRepository keys = mock(ApiKeyRepository.class);
             when(keys.findByIdAndUserId(anyString(), anyString())).thenReturn(Optional.of(new ApiKey()));
             return keys;
+        }
+
+        /** No tag is stored: a tag operation on a raw id falls back to its unknown-tag rule. */
+        @Bean
+        TagRepository tagRepository() {
+            return mock(TagRepository.class, invocation -> invocation.getMethod().getReturnType() == Optional.class
+                    ? Optional.empty() : null);
         }
 
         @Bean
