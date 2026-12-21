@@ -139,9 +139,12 @@ public class OsUpdateService {
         OsUpdate osUpdate = getOsUpdate(osUpdateId);
         List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
         Instant skippedAt = Instant.now();
+        // An update skipped already keeps when and by whom it was skipped first.
         for (OsUpdate skippedOsUpdate : withOthers(osUpdate, otherOsUpdatesOfTheKb)) {
-            skippedOsUpdate.setSkippedAt(skippedAt);
-            skippedOsUpdate.setSkippedBy(skippedBy);
+            if (skippedOsUpdate.getSkippedAt() == null) {
+                skippedOsUpdate.setSkippedAt(skippedAt);
+                skippedOsUpdate.setSkippedBy(skippedBy);
+            }
         }
         osUpdateRepository.saveAll(otherOsUpdatesOfTheKb);
         return saveAndRespond(osUpdate);

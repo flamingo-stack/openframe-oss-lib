@@ -1,6 +1,7 @@
 package com.openframe.client.service.auth;
 
 import com.openframe.client.dto.AgentTokenResponse;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +37,7 @@ public class ClientCredentialsHandler {
         OAuthClient client = clientRepository.findByClientId(clientId)
                 .orElseThrow(() -> {
                     log.error("Client not found: {}", clientId);
-                    return new IllegalArgumentException("Client not found");
+                    return new BadRequestException("Client not found");
                 });
 
         validateClientSecret(client, clientSecret);
@@ -56,9 +57,10 @@ public class ClientCredentialsHandler {
 
     private void validateClientSecret(OAuthClient client, String clientSecret) {
         String clientId = client.getClientId();
-        if (!passwordEncoder.matches(clientSecret, client.getClientSecret())) {
+        boolean secretMatches = clientSecret != null && passwordEncoder.matches(clientSecret, client.getClientSecret());
+        if (!secretMatches) {
             log.debug("Client secret validation failed for client: {} ", clientId);
-            throw new IllegalArgumentException("Invalid client secret");
+            throw new BadRequestException("Invalid client secret");
         }
         log.debug("Client secret validation passed for client: {}", clientId);
     }

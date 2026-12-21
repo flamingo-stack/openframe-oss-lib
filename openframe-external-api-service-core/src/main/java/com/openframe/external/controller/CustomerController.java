@@ -6,6 +6,7 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.service.organization.OrganizationCommandService;
 import com.openframe.api.service.organization.OrganizationQueryService;
 import com.openframe.core.dto.ErrorResponse;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.service.OrganizationService;
 import com.openframe.external.web.ApiCaller;
@@ -162,7 +163,7 @@ public class CustomerController {
         try {
             var updated = organizationCommandService.updateOrganization(id, customerMapper.toUpdateRequest(request));
             return customerMapper.toResponse(updated);
-        } catch (IllegalArgumentException e) {
+        } catch (NotFoundException e) {
             throw new CustomerNotFoundException(id);
         }
     }

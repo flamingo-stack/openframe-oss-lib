@@ -7,8 +7,9 @@ import { GridDotsBlankIcon } from '../icons-v2-generated';
 import { ActionsMenu, ActionsMenuDropdown, type ActionsMenuItem } from '../ui/actions-menu';
 import { Button } from '../ui/button';
 import { Drawer, DrawerContent, DrawerTitle } from '../ui/drawer';
+import { SCROLL_FADE_PX, edgeFadeMask } from '../ui/edge-fade-mask';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
-import { scrollFadeMask, useScrollFade } from '../ui/scroll-fade';
+import { useScrollFade } from '../ui/scroll-fade';
 import { Tag } from '../ui/tag';
 import {
   QuickActionChipButton,
@@ -35,9 +36,8 @@ const ALL_MENU_CLASS =
 export interface QuickActionRowProps {
   /** The actions, in the order to show them (the host puts the page topic's own first). */
   chips: ReadonlyArray<QuickActionChip>;
-  /** Tags pinned before the actions that are NOT actions (a mode switch such as "Start Guide Chat"): drawn first in
-   *  the row, never listed under All, and shown also while there is no action. */
-  leading?: ReadonlyArray<QuickActionChip>;
+  /** Every action, for the "All" list, where the row draws only some of them. Default: the row's own. */
+  all?: ReadonlyArray<QuickActionChip>;
   /** Default theme for chips without their own (the agent's accent). */
   theme?: QuickActionThemeSpec;
   /** The tint of the row's own glyph, the "All" tag's (OpenFrame: `'grey'`, as its chips' icons). Omitted, All takes
@@ -63,7 +63,7 @@ export interface QuickActionRowProps {
  */
 export function QuickActionRow(props: QuickActionRowProps) {
   const loading = useLoadingScope() || !!props.loading;
-  if (!loading && props.chips.length === 0 && !props.leading?.length) return null;
+  if (!loading && props.chips.length === 0) return null;
   return <QuickActionRowBody {...props} />;
 }
 
@@ -74,7 +74,7 @@ export function QuickActionRow(props: QuickActionRowProps) {
  */
 function QuickActionRowBody({
   chips,
-  leading = [],
+  all = chips,
   theme,
   accent,
   loading: loadingProp = false,
@@ -112,11 +112,10 @@ function QuickActionRowBody({
             'scroll-px-10 overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             loading ? 'overflow-x-hidden' : 'overflow-x-auto',
           )}
-          style={loading ? undefined : scrollFadeMask('horizontal', fadeLeft, fadeRight)}
+          style={
+            loading ? undefined : edgeFadeMask({ left: fadeLeft && SCROLL_FADE_PX, right: fadeRight && SCROLL_FADE_PX })
+          }
         >
-          {leading.map(chip => (
-            <QuickActionChipFromData key={chip.id} chip={chip} defaultTheme={theme} size="compact" />
-          ))}
           {loading ? (
             <LoadingItems count={QUICK_ACTION_ROW_SKELETON_COUNT}>
               {i => (
@@ -145,7 +144,7 @@ function QuickActionRowBody({
         </div>
       </div>
       {!loading && chips.length > 0 && (
-        <AllQuickActions chips={chips} theme={theme} accent={accent ?? sharedChipAccent(chips, theme)} title={label} />
+        <AllQuickActions chips={all} theme={theme} accent={accent ?? sharedChipAccent(all, theme)} title={label} />
       )}
     </div>
   );
@@ -283,6 +282,8 @@ function AllQuickActions({
       return {
         id: chip.id,
         label: chip.label,
+        // A list of names to pick from: one line each, never a paragraph.
+        oneLine: true,
         // A row without an icon keeps the icon's place when its neighbours have one, so the names line up.
         icon: icon ?? (anyIcon ? <span aria-hidden /> : undefined),
         onClick: chip.onSelect,

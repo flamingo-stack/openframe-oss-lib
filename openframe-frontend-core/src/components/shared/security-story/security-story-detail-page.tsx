@@ -22,8 +22,10 @@
 
 import type { ReactNode } from 'react';
 
+import { recordHref } from '../../../chat-protocol/record-link';
+import { PageRecord } from '../../../contexts/page-record';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
-import type { SecurityStory } from '../../../types/security-story';
+import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
 import { EmptyState } from '../../empty-state';
 import { ArticleDetailLayout } from '../../layout/article-detail-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
@@ -96,5 +98,12 @@ export function SecurityStoryDetailPage({
       relatedContent={relatedContent}
     />
   );
-  return renderShell(loading ? <LoadingFallback label="Loading the story">{page}</LoadingFallback> : page);
+  if (loading) return renderShell(<LoadingFallback label="Loading the story">{page}</LoadingFallback>);
+  return renderShell(
+    <>
+      {/* The chat beside the page offers what can be run for this story. The desk's preview is about no page. */}
+      {shell && story && <PageRecord uri={recordHref(SECURITY_STORY_DOCUMENT_TYPE, story.id)} />}
+      {page}
+    </>,
+  );
 }

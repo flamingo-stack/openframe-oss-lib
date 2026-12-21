@@ -5,9 +5,10 @@ import { useClippedLabelTooltip } from '../../hooks/ui/use-clipped-label-tooltip
 import { cn } from '../../utils/cn';
 import { MediaSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from '../ui/button';
+import { LIST_FADE_PX, edgeFadeMask } from '../ui/edge-fade-mask';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { LoadingItems, loadingItemProps, useLoadingScope } from '../ui/loading-scope';
-import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
+import { useScrollFade } from '../ui/scroll-fade';
 
 export interface ChatNavSidebarItem {
   id: string;
@@ -17,6 +18,8 @@ export interface ChatNavSidebarItem {
   /** The view this item opens is the one on screen. */
   active?: boolean;
   onClick?: () => void;
+  /** Still read (its label comes from the server): the row keeps its place and draws its label as a bar. */
+  loading?: boolean;
 }
 
 export interface ChatNavSidebarProps extends HTMLAttributes<HTMLElement> {
@@ -58,8 +61,17 @@ const ChatNavSidebar = forwardRef<HTMLElement, ChatNavSidebarProps>(
 
           <nav className="flex shrink-0 flex-col gap-[var(--spacing-system-xxs)]">
             {items.map(item => (
-              <ChatNavSidebarButton key={item.id} icon={item.icon} active={item.active} onClick={item.onClick}>
-                {item.label}
+              <ChatNavSidebarButton
+                key={item.id}
+                icon={item.icon}
+                active={item.active}
+                onClick={item.onClick}
+                disabled={item.loading}
+                // The skeleton is hidden from screen readers, so a loading row keeps its name here.
+                aria-label={item.loading ? item.label : undefined}
+                aria-busy={item.loading || undefined}
+              >
+                {item.loading ? <TextLineSkeleton as="span" type="h4" className="w-36" /> : item.label}
               </ChatNavSidebarButton>
             ))}
           </nav>
@@ -77,11 +89,10 @@ const ChatNavSidebar = forwardRef<HTMLElement, ChatNavSidebarProps>(
                 ref={scrollRef}
                 onScroll={updateFade}
                 className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-system-xxs)] overflow-y-auto overscroll-contain pb-[var(--spacing-system-mf)]"
+                style={edgeFadeMask({ top: fadeTop && LIST_FADE_PX, bottom: fadeBottom && LIST_FADE_PX })}
               >
                 {children}
               </div>
-              <ScrollFadeOverlay edge="top" visible={fadeTop} />
-              <ScrollFadeOverlay edge="bottom" visible={fadeBottom} />
             </div>
           </div>
         </div>

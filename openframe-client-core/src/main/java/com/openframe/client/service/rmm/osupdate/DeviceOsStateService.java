@@ -65,6 +65,7 @@ public class DeviceOsStateService {
         reportedState.setOsUpdatePolicyId(storedState.getOsUpdatePolicyId());
         reportedState.setRebootPendingSince(rebootPendingSince);
         reportedState.setRestartPrompt(promptEnds ? null : restartPrompt);
+        reportedState.setLastScanAt(latestOf(storedState.getLastScanAt(), reportedState.getLastScanAt()));
         if (restartPrompt != null && !promptEnds) {
             osUpdateRestartPromptService.holdDeadlineRestartAgainIfOver(reportedState);
         }
@@ -74,6 +75,15 @@ public class DeviceOsStateService {
         }
         deviceOsReportMetrics.recordReportInterval(
                 reportedState.getPlatform(), storedState.getReceivedAt(), reportedState.getReceivedAt());
+    }
+
+    // WARNING: after a restart Windows may report its own last search, older than the scan the agent ran: the scan
+    // time would go back.
+    private static Instant latestOf(Instant storedLastScanAt, Instant reportedLastScanAt) {
+        if (storedLastScanAt == null || reportedLastScanAt == null) {
+            return reportedLastScanAt == null ? storedLastScanAt : reportedLastScanAt;
+        }
+        return reportedLastScanAt.isBefore(storedLastScanAt) ? storedLastScanAt : reportedLastScanAt;
     }
 
     // null = the prompt goes on.

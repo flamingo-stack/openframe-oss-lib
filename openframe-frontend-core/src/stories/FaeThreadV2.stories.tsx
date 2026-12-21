@@ -3,7 +3,6 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import type { ChatMessage } from '../chat-protocol/chat-message';
 import { ChatInput } from '../components/chat/chat-input';
 import { ChatMessageList } from '../components/chat/chat-message-list';
-import type { ChatAppearance } from '../components/chat/types/chat.types';
 import { approvalPart, type StoryRow, storyMessage, textPart } from './__fixtures__/chat-messages';
 import { withFaeBrand } from './fae-brand-decorator';
 
@@ -106,31 +105,15 @@ const APPROVAL_THREAD_ROWS: StoryRow[] = [
 ];
 const APPROVAL_THREAD = APPROVAL_THREAD_ROWS.map(storyMessage);
 
-function Thread({
-  messages,
-  appearance,
-  handedOff,
-}: {
-  messages: ChatMessage[];
-  appearance: ChatAppearance;
-  handedOff?: boolean;
-}) {
+function Thread({ messages, handedOff }: { messages: ChatMessage[]; handedOff?: boolean }) {
   return (
     <div className="flex h-[720px] w-[728px] flex-col bg-ods-bg">
-      <ChatMessageList
-        messages={messages}
-        assistantType="fae"
-        approvalVariant="client"
-        appearance={appearance}
-        fullWidth
-        autoScroll={false}
-      />
+      <ChatMessageList messages={messages} assistantType="fae" approvalVariant="client" fullWidth autoScroll={false} />
       <div className="px-[var(--spacing-system-m)] pb-[var(--spacing-system-m)]">
         <ChatInput
           fullWidth
           placeholder="Enter your request here..."
           awaitingResponse={handedOff}
-          appearance={appearance}
           awaitingTeam={[
             { key: '1', name: 'Roman Smith' },
             { key: '2', name: 'Ada Lin' },
@@ -152,11 +135,7 @@ const meta: Meta<typeof Thread> = {
 export default meta;
 type Story = StoryObj<typeof Thread>;
 
-export const EscalationV2: Story = { args: { messages: ESCALATION_THREAD, appearance: 'v2', handedOff: true } };
-export const EscalationClassic: Story = {
-  args: { messages: ESCALATION_THREAD, appearance: 'classic', handedOff: true },
-};
-
+export const EscalationV2: Story = { args: { messages: ESCALATION_THREAD, handedOff: true } };
 const approvalCard = (requestId: string, status: 'approved' | 'rejected' | 'cancelled', resolvedByName?: string) =>
   approvalPart({
     id: requestId,
@@ -183,6 +162,6 @@ const APPROVAL_STATES_ROWS: StoryRow[] = [
 
 const APPROVAL_STATES_THREAD = APPROVAL_STATES_ROWS.map(storyMessage);
 
-export const ApprovalV2: Story = { args: { messages: APPROVAL_THREAD, appearance: 'v2' } };
+export const ApprovalV2: Story = { args: { messages: APPROVAL_THREAD } };
 
-export const ApprovalStatesV2: Story = { args: { messages: APPROVAL_STATES_THREAD, appearance: 'v2' } };
+export const ApprovalStatesV2: Story = { args: { messages: APPROVAL_STATES_THREAD } };

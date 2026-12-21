@@ -19,13 +19,11 @@ import {
  * one (`SecurityStoryMingoFrame`): its fixed height, or the host's whole box with `fill`.
  */
 export function SecurityStorySelfPlayingRun({
-  slug,
   script,
   mcp,
   fill,
   className,
 }: {
-  slug: string;
   script: SecurityStoryScript;
   mcp?: SecurityStoryMingoMcp;
   fill?: boolean;
@@ -43,7 +41,7 @@ export function SecurityStorySelfPlayingRun({
   return (
     <div ref={ref} {...live.holdProps} className={cn(fill && MINGO_RUN_FILL_HOST_CLASS, className)}>
       <SecurityStoryMingoFrame fill={fill}>
-        <SecurityStoryMingoRunBody slug={slug} script={script} step={live.step} mcp={mcp} />
+        <SecurityStoryMingoRunBody script={script} step={live.step} mcp={mcp} />
       </SecurityStoryMingoFrame>
     </div>
   );

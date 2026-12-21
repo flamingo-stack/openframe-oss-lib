@@ -99,11 +99,9 @@ function Host({ initialDialogId }: { initialDialogId: string | null }) {
         <ChatEngineProvider engine={state}>
           <EmbeddableChat
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
             chatMenuExtraItems={[{ id: 'extra', label: 'Reset Onboarding', onClick: noop }]}
           />

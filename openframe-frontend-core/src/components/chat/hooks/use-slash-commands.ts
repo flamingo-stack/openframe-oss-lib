@@ -48,10 +48,13 @@ export async function fetchSlashCommands(
   prefix: string,
   signal: AbortSignal | undefined,
   commandsUrl: string,
+  /** The page's topic: the commands offered on this page come first. */
+  topic?: string,
 ): Promise<SlashCommandSummary[]> {
   try {
     const url = new URL(commandsUrl, window.location.origin);
     if (prefix) url.searchParams.set('q', prefix);
+    if (topic) url.searchParams.set('topic', topic);
     // `headers: {}` opts out of the default `Content-Type: application/json`
     // — this is a bare GET with no body, so no content-type is needed.
     const res = await embedAuthedFetch(url.toString(), { signal, headers: {} });
@@ -138,17 +141,13 @@ export function useSlashCommands(
  *
  * Keyed on `commandsUrl` ALONE — the request sends no `source` param (the
  * hub resolves source server-side), so the URL fully determines the
- * response. Both the onboarding-card list in `<EmbeddableChat>` and the
- * SSE adapter's `displayRef` table lookup read from this one cache entry
- * instead of each firing their own `fetchSlashCommands('')`.
+ * response, and every reader shares the one cache entry.
  *
- * `staleTime`/`gcTime: Infinity` → static per session, so toggling modes
- * or remounting the (close-on-unmount) drawer reads from cache, never
+ * `staleTime`/`gcTime: Infinity` → static per session, so remounting the (close-on-unmount) drawer reads from cache, never
  * refetches.
  *
- * `enabled` gates the live fetch: pass `activeMode === 'guide'` (or the
- * SSE adapter's `active` flag) so opening the panel in Mingo mode does
- * NOT hit the commands endpoint at all.
+ * `enabled` gates the live fetch: an idle hub chat (`useSseChatAdapter`'s `active`)
+ * never hits the commands endpoint.
  */
 export function useSlashCommandRegistry(
   commandsUrl: string,
