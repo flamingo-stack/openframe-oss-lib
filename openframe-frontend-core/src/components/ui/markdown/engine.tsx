@@ -33,7 +33,6 @@ import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import type { ResolveLinkResult } from '../../../types/doc-source';
-import { readAppOrigins, SERVER_APP_ORIGINS, subscribeAppOrigins } from '../../../utils/app-origins';
 import { cn } from '../../../utils/cn';
 import {
   TextLineSkeleton,
@@ -54,6 +53,7 @@ import {
 } from './sanitize';
 import { completeStreamingTail, splitStreamingBlocks } from './streaming';
 import { resolveTextSizeConfig, type TextSizeConfig } from './text-size';
+import { useMediaOrigins } from './use-media-origins';
 
 /**
  * Module-scope empty default for `brokenLinks`.
@@ -326,9 +326,7 @@ const MarkdownEngineImpl: React.FC<MarkdownEngineProps> = ({
     [additionalRemarkPlugins],
   );
 
-  // What "from the app" means for media: the server's answer while hydrating (only relative URLs), the page's own and
-  // the host's sanctioned origins after that, and again whenever a host registers its auth adapter later.
-  const appOrigins = useSyncExternalStore(subscribeAppOrigins, readAppOrigins, () => SERVER_APP_ORIGINS);
+  const appOrigins = useMediaOrigins();
 
   const rehypeHighlight = useHighlightPlugin(processedContent);
   const { rehypePlugins, liveRehypePlugins } = useMemo(() => {

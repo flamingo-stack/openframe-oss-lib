@@ -37,7 +37,7 @@ function usageOf(engine: UnifiedChatState) {
         createElement(ChatEngineProvider, { engine }, children),
       ),
     );
-  const { result } = renderHook(() => useUnifiedChat({ modes: {}, activeMode: 'mingo' }), { wrapper });
+  const { result } = renderHook(() => useUnifiedChat(), { wrapper });
   return result.current.usagePanel;
 }
 

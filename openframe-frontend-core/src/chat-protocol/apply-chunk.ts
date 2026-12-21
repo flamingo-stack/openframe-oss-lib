@@ -29,6 +29,7 @@
 
 import {
   approvalBatchIdOf,
+  breakBetween,
   isSourcePart,
   isToolPart,
   rebaseCitation,
@@ -58,6 +59,9 @@ import { isRecord } from './wire-narrow';
 export interface WireState {
   /** Where each wire text id started, in the text part it continues. */
   textOffsets: Map<string, number>;
+  /** A card above the text was updated where it stands, so the text that follows is a new paragraph, not the same sentence. */
+  startsParagraph: boolean;
+  setStartsParagraph: (starts: boolean) => void;
   /** The message being built. Null between turns: then a chunk goes to the trailing assistant message, else a new one. */
   messageId: string | null;
   /** Names the message being built: a card's, before it resolves the card, so the answer continues there. */
@@ -75,6 +79,10 @@ function defaultMessageId(): string {
 export function createWireState(options: Partial<Pick<WireState, 'onTransient' | 'newMessageId'>> = {}): WireState {
   const wire: WireState = {
     textOffsets: new Map(),
+    startsParagraph: false,
+    setStartsParagraph(starts) {
+      wire.startsParagraph = starts;
+    },
     messageId: null,
     setMessageId(id) {
       wire.messageId = id;
@@ -172,9 +180,13 @@ function rebasedCitations(citations: readonly ChatCitation[], offset: number, le
 function applyTextDelta(parts: ChatPart[], id: string, delta: string, wire: WireState): ChatPart[] {
   if (delta === '') return parts;
   const last = parts[parts.length - 1];
+  const paragraph = wire.startsParagraph;
+  wire.setStartsParagraph(false);
   if (last?.type === 'text') {
-    if (!wire.textOffsets.has(id)) wire.textOffsets.set(id, last.text.length);
-    return replaceAt<ChatPart>(parts, parts.length - 1, { ...last, text: last.text + delta, state: 'streaming' });
+    const begins = !wire.textOffsets.has(id);
+    const before = paragraph && begins ? last.text + breakBetween(last.text, delta) : last.text;
+    if (begins) wire.textOffsets.set(id, before.length);
+    return replaceAt<ChatPart>(parts, parts.length - 1, { ...last, text: before + delta, state: 'streaming' });
   }
   // A new part. An id already writing (reasoning came between) keeps counting from where it began: that many characters
   // are behind this part, in the text part before it.
@@ -279,6 +291,12 @@ function openCompactionIndex(parts: readonly ChatPart[]): number {
     if (part.type === 'data-context-compaction' && part.data.status === 'started') return i;
   }
   return -1;
+}
+
+/** True when a data part with this id is already in the message, behind the text it ends with (the AI SDK replaces such a part where it stands). */
+function updatesAboveText(parts: readonly ChatPart[], chunk: UiDataPartChunk): boolean {
+  if (chunk.id === undefined || parts[parts.length - 1]?.type !== 'text') return false;
+  return parts.some(part => part.type === chunk.type && 'id' in part && part.id === chunk.id);
 }
 
 function applyData(parts: ChatPart[], received: UiDataPartChunk): ChatPart[] {
@@ -596,6 +614,7 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
     case 'finish':
     case 'abort':
       wire.textOffsets.clear();
+      wire.setStartsParagraph(false);
       return closeStreaming(parts);
     case 'error':
       wire.textOffsets.clear();
@@ -608,6 +627,8 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
         wire.onTransient?.(chunk);
         return parts;
       }
+      // A card updated where it stands, above the text being written: what follows it is a new paragraph.
+      if (updatesAboveText(parts, chunk)) wire.setStartsParagraph(true);
       return applyData(parts, chunk);
   }
 }

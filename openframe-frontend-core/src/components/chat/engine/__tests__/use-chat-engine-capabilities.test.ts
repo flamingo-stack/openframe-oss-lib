@@ -172,11 +172,11 @@ describe('useChatEngine: a dialog this chat creates', () => {
     const createDialog = vi.fn(() => Promise.resolve({ dialogId: 'prompted' }));
     const { result, transport, history } = setup({ history: { createDialog } });
     await act(async () => {
-      await result.current.startNewDialog({ prompt: 'check disk space' });
+      await result.current.startNewDialog({ prompt: 'check disk space', playbook: { ref: '/disk-space' } });
     });
     expect(transport.publish).toHaveBeenCalledWith(
       'check disk space',
-      expect.objectContaining({ dialogId: 'prompted' }),
+      expect.objectContaining({ dialogId: 'prompted', playbook: { ref: '/disk-space' } }),
     );
     await waitFor(() => expect(texts(result.current.messages)).toEqual([['user', 'check disk space']]));
     expect(history.fetchDialogMessages).not.toHaveBeenCalled();

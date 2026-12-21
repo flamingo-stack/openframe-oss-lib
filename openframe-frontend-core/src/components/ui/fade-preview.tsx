@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
 import { cn } from '../../utils/cn';
 import { Button } from './button';
+import { edgeFadeMask } from './edge-fade-mask';
 
 /**
  * FadePreview — the single shared progressive-disclosure primitive for
@@ -77,17 +78,8 @@ export interface FadePreviewProps {
   children: React.ReactNode;
 }
 
-/**
- * The preview fade every fading surface shares: the content itself goes from opaque to
- * fully transparent towards the bottom of its box, from `from` (a CSS length or
- * percentage) down, so whatever lies behind it shows through - no colour of its own.
- * `FadePreview` fades from `30%`; the layout's floating composer dock fades the page
- * under it over the dock's height.
- */
-export function previewFadeMask(from: string): Pick<React.CSSProperties, 'maskImage' | 'WebkitMaskImage'> {
-  const mask = `linear-gradient(to bottom, black ${from}, transparent 100%)`;
-  return { maskImage: mask, WebkitMaskImage: mask };
-}
+/** How far a clipped preview fades, from its bottom: the bottom 70% of the box (the fade starts 30% down). */
+const PREVIEW_FADE_REACH = '70%';
 
 /** The content's box in fill mode, per breakpoint (spelled out: Tailwind only emits classes it can read). */
 const FILL_CLASSES: Record<string, string> = {
@@ -269,7 +261,7 @@ export function FadePreview({
           ...(!fixed
             ? { maxHeight: expanded && openHeight != null ? `${openHeight}px` : cssLength(collapsedHeight) }
             : {}),
-          ...(!expanded && needsFade ? previewFadeMask('30%') : {}),
+          ...(!expanded && needsFade ? edgeFadeMask({ bottom: PREVIEW_FADE_REACH }) : {}),
         }}
       >
         {children}

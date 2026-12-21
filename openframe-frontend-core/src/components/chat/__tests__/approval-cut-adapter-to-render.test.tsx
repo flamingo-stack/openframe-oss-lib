@@ -42,7 +42,7 @@ function Host({ onState }: { onState: (state: UnifiedChatState) => void }) {
   return (
     <DialogPrimitive.Root open>
       <ChatEngineProvider engine={state}>
-        <EmbeddableChat shell="none" defaultOpen defaultActiveMode="mingo" showInternalTrigger={false} />
+        <EmbeddableChat shell="none" defaultOpen showInternalTrigger={false} />
       </ChatEngineProvider>
     </DialogPrimitive.Root>
   );

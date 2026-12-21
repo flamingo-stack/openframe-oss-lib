@@ -79,6 +79,11 @@ export interface MingoGraphqlHistoryOptions {
   appliedRules?: boolean | (() => boolean);
   /** Pending approval capabilities for compatible backends. */
   approvalRuleScopes?: boolean | (() => boolean);
+  /**
+   * The playbook a quick action started is read with its message (`TextData.playbookCommand`), drawn beside the
+   * message's time. Only for an operator's chat on a backend with playbooks. A function is asked on every page.
+   */
+  playbookCommand?: boolean | (() => boolean);
 }
 
 const asked = (option: boolean | (() => boolean)): boolean => (typeof option === 'function' ? option() : option);
@@ -91,6 +96,7 @@ export function createMingoGraphqlHistory(
     attachments = false,
     appliedRules = false,
     approvalRuleScopes = false,
+    playbookCommand = false,
   }: MingoGraphqlHistoryOptions = {},
 ): (params: FetchDialogMessagesParams) => Promise<FetchDialogMessagesResult> {
   return async ({ dialogId, cursor, limit = 50 }) => {
@@ -100,6 +106,7 @@ export function createMingoGraphqlHistory(
         attachments: asked(attachments),
         appliedRules: asked(appliedRules),
         approvalRuleScopes: asked(approvalRuleScopes),
+        playbookCommand: asked(playbookCommand),
       }),
       mingoMessagesVariables({ dialogId, chatType, cursor, limit }),
     );

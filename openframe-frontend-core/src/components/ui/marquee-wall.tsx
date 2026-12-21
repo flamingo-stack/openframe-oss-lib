@@ -21,6 +21,7 @@ import { useResetOnPageHidden } from '../../hooks/ui/use-reset-on-page-hidden';
 import { useSuppressCloneFocus } from '../../hooks/ui/use-suppress-clone-focus';
 import { NEAR_VIEWPORT_ROOT_MARGIN } from '../../hooks/use-near-viewport';
 import { cn } from '../../utils/cn';
+import { type FadeEdges, edgeFadeMask } from './edge-fade-mask';
 
 // =============================================================================
 // Types
@@ -260,12 +261,10 @@ export interface MarqueeWallProps {
    *  default (decorative walls stay auto-only); enabled on the embeddable-chat
    *  quick-action walls so users can browse the actions by hand. */
   dragScroll?: boolean;
-  /** Edge fade(s) — the "there's more" affordance. ONE spelling of the
-   *  clip-and-fade across every wall surface. */
+  /** Edge fade(s) — the "there's more" affordance: the wall's content fades
+   *  out toward each edge (the shared `edgeFadeMask`), so it reads right on any
+   *  surface. ONE spelling of the clip-and-fade across every wall surface. */
   fade?: MarqueeWallFadeEdge | ReadonlyArray<MarqueeWallFadeEdge>;
-  /** The color the fades blend INTO — must match the surface behind the wall
-   *  or the gradient paints a visible box. Default the page background. */
-  fadeColor?: string;
   /** Fade thickness: one value for all edges or a per-edge map. Defaults:
    *  40px vertical edges, 112px horizontal edges (the shipped hero-wall
    *  geometry). */
@@ -312,51 +311,20 @@ const DEFAULT_FADE_SIZE: Record<MarqueeWallFadeEdge, string> = {
   right: '112px',
 };
 
-const FADE_POSITION: Record<MarqueeWallFadeEdge, string> = {
-  top: 'inset-x-0 top-0',
-  bottom: 'inset-x-0 bottom-0',
-  left: 'inset-y-0 left-0',
-  right: 'inset-y-0 right-0',
-};
-
-/** The wall's edge-fade overlays — exported so composite walls (stacked row
- *  marquees) can draw ONE set of fades over the whole stack instead of
- *  per-row copies. Parent must be `relative`. Overlays sit at z-1, ABOVE
- *  FLIP flight ghosts (z-0 by contract): an in-flight chip dissolves under
- *  the blur exactly like a resting chip. */
-export function MarqueeWallFades({
-  fade,
-  fadeColor = 'var(--color-bg)',
-  fadeSize,
-}: {
-  fade?: MarqueeWallFadeEdge | ReadonlyArray<MarqueeWallFadeEdge>;
-  fadeColor?: string;
-  fadeSize?: MarqueeWallProps['fadeSize'];
-}) {
-  return (
-    <>
-      {normalizeFades(fade).map(edge => {
-        const size =
-          (typeof fadeSize === 'object' && fadeSize !== null ? fadeSize[edge] : fadeSize) ?? DEFAULT_FADE_SIZE[edge];
-        const px = typeof size === 'number' ? `${size}px` : size;
-        const isY = edge === 'top' || edge === 'bottom';
-        return (
-          <div
-            key={edge}
-            aria-hidden
-            // Edge marker: lets morph engines measure the fade bands when
-            // they need band-aware behavior.
-            data-marquee-fade={edge}
-            className={cn('pointer-events-none absolute z-[1]', FADE_POSITION[edge])}
-            style={{
-              [isY ? 'height' : 'width']: px,
-              backgroundImage: `linear-gradient(to ${edge}, transparent, ${fadeColor})`,
-            }}
-          />
-        );
-      })}
-    </>
-  );
+/** The mask that fades a wall's content toward each `fade` edge (the shared
+ *  `edgeFadeMask`) - exported so composite walls (stacked row marquees) fade the
+ *  whole stack once instead of every row. Spread it into the clipping element's
+ *  style; FLIP flight ghosts inside it dissolve at the edge like resting chips. */
+export function marqueeWallFadeMask(
+  fade: MarqueeWallFadeEdge | ReadonlyArray<MarqueeWallFadeEdge> | undefined,
+  fadeSize?: MarqueeWallProps['fadeSize'],
+): CSSProperties | undefined {
+  const edges: FadeEdges = {};
+  for (const edge of normalizeFades(fade)) {
+    edges[edge] =
+      (typeof fadeSize === 'object' && fadeSize !== null ? fadeSize[edge] : fadeSize) ?? DEFAULT_FADE_SIZE[edge];
+  }
+  return edgeFadeMask(edges);
 }
 
 /** Clone track copy — aria-hidden with focusable descendants suppressed (but
@@ -395,7 +363,6 @@ export function MarqueeWall({
   pauseOnHover = true,
   dragScroll = false,
   fade,
-  fadeColor = 'var(--color-bg)',
   fadeSize,
   copyGap = 8,
   className,
@@ -778,7 +745,12 @@ export function MarqueeWall({
       )}
       // x-walls let vertical page-scroll pass (`pan-y`) and own horizontal
       // drags; y-walls the reverse. Only when drag is actually live.
-      style={dragScroll && marqueeMounted ? { touchAction: axis === 'y' ? 'pan-x' : 'pan-y' } : undefined}
+      style={{
+        ...(dragScroll && marqueeMounted ? { touchAction: axis === 'y' ? 'pan-x' : 'pan-y' } : {}),
+        // A fade means "there's more": only while the content overflows. A wall
+        // taller than its content shows every chip crisp; plain mode never fades.
+        ...(mode === 'animated' && overflows ? marqueeWallFadeMask(fade, fadeSize) : {}),
+      }}
       data-marquee-track={trackId}
       onPointerEnter={onPointerEnter}
       onPointerLeave={dragScroll ? onDragPointerLeave : onPointerLeave}
@@ -813,12 +785,6 @@ export function MarqueeWall({
           </CloneCopy>
         )}
       </div>
-      {/* A fade means "there's more": it only paints while the content
-          actually overflows the container. A wall taller than its content
-          (e.g. a flex-filled panel) must show every chip crisp — a veil over
-          real rows and empty surface reads as a rendering bug. Plain mode
-          skips fades entirely (the consumer opted out of blur + marquee). */}
-      {mode === 'animated' && overflows && <MarqueeWallFades fade={fade} fadeColor={fadeColor} fadeSize={fadeSize} />}
     </div>
   );
 }

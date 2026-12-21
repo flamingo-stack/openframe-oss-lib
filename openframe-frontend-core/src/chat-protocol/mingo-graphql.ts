@@ -86,6 +86,11 @@ export interface MingoMessagesQueryOptions {
    * (`ApprovalResultData.ruleScope`). Only on the compatible Mingo backend.
    */
   approvalRuleScopes?: boolean;
+  /**
+   * The playbook a quick action started with the message (`TextData.playbookCommand`). Only for a backend with
+   * playbooks; it answers operators alone, so an end user's app never asks.
+   */
+  playbookCommand?: boolean;
 }
 
 /** The document, with the optional selections in their places (empty strings without them). */
@@ -97,6 +102,7 @@ const messagesQuery = (
   appliedRules: string,
   approvalRuleScopes: string,
   approvalResultRuleScope: string,
+  playbookCommand: string,
 ) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
@@ -142,7 +148,7 @@ const messagesQuery = (
               contextItems {
                 type
                 id
-              }
+              }${playbookCommand}
             }
             ... on ThinkingData {
               text
@@ -282,6 +288,7 @@ export function mingoMessagesQuery({
   attachments = false,
   appliedRules = false,
   approvalRuleScopes = false,
+  playbookCommand = false,
 }: MingoMessagesQueryOptions = {}): string {
   return messagesQuery(
     email ? EMAIL_OWNER_SELECTION : '',
@@ -291,6 +298,7 @@ export function mingoMessagesQuery({
     appliedRules ? MINGO_APPLIED_RULES_SELECTION : '',
     approvalRuleScopes ? '\n                allowedApprovalRuleScopes' : '',
     approvalRuleScopes ? '\n              ruleScope' : '',
+    playbookCommand ? '\n              playbookCommand' : '',
   );
 }
 
@@ -593,6 +601,15 @@ export interface MingoSendMessageInput {
    * Only for a backend with chat attachments: leave it out otherwise, so a send without files is the same request.
    */
   attachmentIds?: string[];
+  /** The playbook this message starts. Only for a backend that knows playbooks: an older one refuses the message. */
+  playbook?: MingoPlaybookInput;
+}
+
+export interface MingoPlaybookInput {
+  /** Its address: `/name`, or `/name <record>`. */
+  ref: string;
+  /** The form card's answers, by input name. */
+  inputs?: { name: string; value: string }[];
 }
 
 export interface MingoStopDialogGenerationInput {
