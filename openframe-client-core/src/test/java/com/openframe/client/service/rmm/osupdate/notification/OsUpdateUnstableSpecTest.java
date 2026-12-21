@@ -129,7 +129,7 @@ class OsUpdateUnstableSpecTest {
     }
 
     @Test
-    void categoryEntityAndSeverity_seed_deviceWarning() {
+    void categoryEntityAndSeverity_seed_softwareDeviceWarning() {
         // setup
         OsUpdateUnstableSpec.Seed seed = seed(List.of(appCrashes()));
 
@@ -139,7 +139,7 @@ class OsUpdateUnstableSpecTest {
         NotificationSeverity severity = spec.severity(seed);
 
         // verifications
-        assertThat(category).isEqualTo(NotificationCategory.DEVICES);
+        assertThat(category).isEqualTo(NotificationCategory.SOFTWARE);
         assertThat(entity).isPresent();
         assertThat(entity.get().getType()).isEqualTo(NotificationEntityType.DEVICE);
         assertThat(entity.get().getId()).isEqualTo(DEVICE_ID);

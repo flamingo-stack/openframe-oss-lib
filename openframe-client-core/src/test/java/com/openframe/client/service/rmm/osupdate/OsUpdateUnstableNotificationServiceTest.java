@@ -15,10 +15,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -75,19 +75,21 @@ class OsUpdateUnstableNotificationServiceTest {
     }
 
     @Test
-    void notifyUnstable_twoUpdates_oneNotificationEach() {
+    void notifyUnstable_batchOfThree_oneNotificationNamingTheFirstAndTheWorstScore() {
         // setup
         Machine machine = machine(null);
-        List<OsUpdateStability> stabilities = List.of(stability("(KB1)", List.of()), stability("(KB2)", List.of()));
+        OsUpdateStability second = stability("(KB2)", List.of(), Instant.parse("2026-12-01T03:05:00Z"), 1.5);
+        OsUpdateStability first = stability("(KB1)", List.of(), Instant.parse("2026-12-01T03:00:00Z"), 2.0);
+        OsUpdateStability third = stability("(KB3)", List.of(), Instant.parse("2026-12-01T03:10:00Z"), 2.0);
 
         // execution
-        osUpdateUnstableNotificationService.notifyUnstable(machine, stabilities);
+        osUpdateUnstableNotificationService.notifyUnstable(machine, List.of(second, first, third));
 
         // verifications
-        verify(notificationEmitter, times(2)).notify(requestCaptor.capture());
-        assertThat(requestCaptor.getAllValues())
-                .extracting(request -> ((OsUpdateUnstableSpec.Seed) request.getSeed()).getOsUpdateName())
-                .containsExactly("KB1", "KB2");
+        verify(notificationEmitter).notify(requestCaptor.capture());
+        OsUpdateUnstableSpec.Seed seed = (OsUpdateUnstableSpec.Seed) requestCaptor.getValue().getSeed();
+        assertThat(seed.getOsUpdateName()).isEqualTo("KB1 and 2 more");
+        assertThat(seed.getScore()).isEqualTo(1.5);
     }
 
     @Test
@@ -108,11 +110,17 @@ class OsUpdateUnstableNotificationServiceTest {
     }
 
     private static OsUpdateStability stability(String title, List<OsUpdateStabilityReason> reasons) {
+        return stability(title, reasons, Instant.parse("2026-12-01T03:00:00Z"), 2.4);
+    }
+
+    private static OsUpdateStability stability(String title, List<OsUpdateStabilityReason> reasons,
+                                               Instant installedAt, double score) {
         return OsUpdateStability.builder()
                 .machineId(MACHINE_ID)
-                .identifier("cu-1:200")
+                .identifier(title)
                 .title(title)
-                .score(2.4)
+                .installedAt(installedAt)
+                .score(score)
                 .reasons(reasons)
                 .build();
     }

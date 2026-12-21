@@ -508,6 +508,62 @@ class OsUpdateStabilityServiceTest {
     }
 
     @Test
+    void applyReport_batchRatedBelowSevenAtOnce_allReturnedTogetherAndMarked() {
+        // setup
+        Instant dotnetAt = INSTALLED_AT.plus(Duration.ofMinutes(5));
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT),
+                install(DOTNET_IDENTIFIER, DOTNET_TITLE, dotnetAt),
+                historyEntry(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT.plus(Duration.ofMinutes(20)),
+                        OsUpdateOperation.UNINSTALL),
+                historyEntry(DOTNET_IDENTIFIER, DOTNET_TITLE, INSTALLED_AT.plus(Duration.ofMinutes(21)),
+                        OsUpdateOperation.UNINSTALL));
+        DeviceOsReport report = report(history, stabilityReport(List.of(), List.of()));
+        Instant receivedAt = INSTALLED_AT.plus(Duration.ofMinutes(30));
+
+        // execution
+        List<OsUpdateStability> newlyUnstable = osUpdateStabilityService.applyReport(report, receivedAt);
+
+        // verifications
+        assertThat(newlyUnstable)
+                .extracting(OsUpdateStability::getIdentifier, OsUpdateStability::getUnstableNotifiedAt)
+                .containsExactlyInAnyOrder(tuple(CUMULATIVE_IDENTIFIER, receivedAt),
+                        tuple(DOTNET_IDENTIFIER, receivedAt));
+    }
+
+    @Test
+    void applyReport_deviceStillUnstableFromAToldInstall_nothingReturnedButTheNewOneMarked() {
+        // setup
+        OsUpdateStability told = toldStability(3.0);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndUnstableNotifiedAtIsNotNullAndInstalledAtAfter(
+                TENANT_ID, MACHINE_ID, INSTALLED_AT.minus(Duration.ofDays(14)))).thenReturn(List.of(told));
+        Instant receivedAt = INSTALLED_AT.plus(Duration.ofMinutes(30));
+
+        // execution
+        List<OsUpdateStability> newlyUnstable = osUpdateStabilityService.applyReport(rolledBackReport(), receivedAt);
+
+        // verifications
+        assertThat(newlyUnstable).isEmpty();
+        assertThat(savedOne().getUnstableNotifiedAt()).isEqualTo(receivedAt);
+    }
+
+    @Test
+    void applyReport_toldInstallScoredBackUp_deviceStableAgainAndTheNewOneReturned() {
+        // setup
+        OsUpdateStability told = toldStability(8.0);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndUnstableNotifiedAtIsNotNullAndInstalledAtAfter(
+                TENANT_ID, MACHINE_ID, INSTALLED_AT.minus(Duration.ofDays(14)))).thenReturn(List.of(told));
+        Instant receivedAt = INSTALLED_AT.plus(Duration.ofMinutes(30));
+
+        // execution
+        List<OsUpdateStability> newlyUnstable = osUpdateStabilityService.applyReport(rolledBackReport(), receivedAt);
+
+        // verifications
+        assertThat(newlyUnstable).containsExactly(savedOne());
+        assertThat(newlyUnstable.getFirst().getUnstableNotifiedAt()).isEqualTo(receivedAt);
+    }
+
+    @Test
     void applyReport_belowSevenAndAlreadyTold_notReturnedAgain() {
         // setup
         OsUpdateStability stored = storedStabilityWithABlueScreen();
@@ -816,6 +872,29 @@ class OsUpdateStabilityServiceTest {
                 .firstDayUnexpectedShutdowns(0)
                 .build());
         return stored;
+    }
+
+    // An install of an earlier update a week before, told as unstable, scoring `score` now.
+    private static OsUpdateStability toldStability(double score) {
+        return OsUpdateStability.builder()
+                .id("told-1")
+                .tenantId(TENANT_ID)
+                .machineId(MACHINE_ID)
+                .identifier("earlier:1")
+                .installedAt(INSTALLED_AT.minus(Duration.ofDays(7)))
+                .status(OsUpdateStabilityStatus.FINAL)
+                .score(score)
+                .unstableNotifiedAt(INSTALLED_AT.minus(Duration.ofDays(6)))
+                .build();
+    }
+
+    // The cumulative update installed and uninstalled 20 minutes later: rated 2 at once.
+    private DeviceOsReport rolledBackReport() {
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT),
+                historyEntry(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT.plus(Duration.ofMinutes(20)),
+                        OsUpdateOperation.UNINSTALL));
+        return report(history, stabilityReport(List.of(), List.of()));
     }
 
     private List<OsUpdateStability> saved() {

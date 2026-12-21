@@ -76,7 +76,7 @@ public class OsUpdateUnstableSpec implements NotificationTypeSpec<OsUpdateUnstab
 
     @Override
     public NotificationCategory category(Seed seed) {
-        return NotificationCategory.DEVICES;
+        return NotificationCategory.SOFTWARE;
     }
 
     @Override

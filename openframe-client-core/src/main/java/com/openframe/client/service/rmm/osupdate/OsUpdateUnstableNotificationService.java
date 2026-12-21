@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,15 +24,28 @@ public class OsUpdateUnstableNotificationService {
 
     private final NotificationEmitter notificationEmitter;
 
+    // One notification for all the installs: they are one device going unstable, often one restart of a batch.
     public void notifyUnstable(Machine machine, List<OsUpdateStability> unstableStabilities) {
-        String deviceName = machine.preferredName();
-        unstableStabilities.forEach(stability -> notifyUnstable(machine.getMachineId(), deviceName, stability));
+        if (unstableStabilities.isEmpty()) {
+            return;
+        }
+        List<OsUpdateStability> byInstall = unstableStabilities.stream()
+                .sorted(Comparator.comparing(OsUpdateStability::getInstalledAt)
+                        .thenComparing(OsUpdateStability::getIdentifier))
+                .toList();
+        OsUpdateStability worst = byInstall.stream()
+                .min(Comparator.comparing(OsUpdateStability::getScore))
+                .orElseThrow();
+        OsUpdateUnstableSpec.Seed seed = new OsUpdateUnstableSpec.Seed(machine.getMachineId(), machine.preferredName(),
+                nameOf(byInstall), worst.getScore(), worst.getReasons());
+        notificationEmitter.notify(NotificationRequest.of(seed));
     }
 
-    private void notifyUnstable(String machineId, String deviceName, OsUpdateStability stability) {
-        OsUpdateUnstableSpec.Seed seed = new OsUpdateUnstableSpec.Seed(machineId, deviceName, nameOf(stability),
-                stability.getScore(), stability.getReasons());
-        notificationEmitter.notify(NotificationRequest.of(seed));
+    // The first update, then how many more were installed with it.
+    private static String nameOf(List<OsUpdateStability> byInstall) {
+        String first = nameOf(byInstall.getFirst());
+        int more = byInstall.size() - 1;
+        return more == 0 ? first : first + " and " + more + " more";
     }
 
     private static String nameOf(OsUpdateStability stability) {
