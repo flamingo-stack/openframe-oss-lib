@@ -16,8 +16,9 @@ const CHECKERS_CLASS = 'ml-auto';
 
 /**
  * THE first line of a story, above its title on a card and on its page: the software's directory logo (when the
- * directory lists it), the urgency, the facts line and, at its end, the editors who checked it (`SecurityStoryCheckers`).
- * Its loading form (`loading`, or a loading scope) is the badge's box, the facts' bar and the checkers' stack.
+ * directory lists it), the urgency, the facts line and, on a card (`compact`), at its end the mark of who fact checked it
+ * (`SecurityStoryCheckers`; a story's page says it in its byline). Its loading form (`loading`, or a loading scope) is
+ * the badge's box, the facts' bar and, on a card, the checkers' stack.
  */
 export function SecurityStoryMetaRow({
   story,
@@ -48,7 +49,7 @@ export function SecurityStoryMetaRow({
       <div className={META_ROW_CLASS}>
         <UrgencyBadge urgency="watch" loading />
         <TextLineSkeleton type="h6" as="span" className={compact ? 'w-36' : 'w-56'} />
-        <SecurityStoryCheckers loading className={CHECKERS_CLASS} />
+        {compact && <SecurityStoryCheckers loading className={CHECKERS_CLASS} />}
       </div>
     );
   }
@@ -72,7 +73,7 @@ export function SecurityStoryMetaRow({
           ))}
         </Span>
       )}
-      <SecurityStoryCheckers checkers={story.checkers} className={CHECKERS_CLASS} />
+      {compact && <SecurityStoryCheckers checkers={story.checkers} className={CHECKERS_CLASS} />}
     </div>
   );
 }

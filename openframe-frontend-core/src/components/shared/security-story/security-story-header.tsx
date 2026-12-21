@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { DownloadButton } from '../../ui/download-button';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
+import { SecurityStoryFactCheckByline } from './security-story-checkers';
 import { SecurityStoryCover } from './security-story-cover';
 import { storyDate } from './security-story-figures';
 import {
@@ -24,17 +25,20 @@ const TITLE_LINES = { phone: 4, md: 3, lg: 2 } as const;
 /**
  * The top of a story page: the common back control (to the list the visitor came from), a withdrawn or archived
  * story's notice (the lib's `Alert`), the meta row every card leads with (`metaRef`: where the phone's bottom bar
- * starts) beside the quiet PDF download, the title, its lead and the cover.
+ * starts) beside the quiet PDF download, the title, its lead, the fact check byline and the cover.
  */
 export function SecurityStoryHeader({
   story,
   backButton,
   pdfUrl,
+  factCheckPolicyHref,
   metaRef,
 }: {
   story: SecurityStory;
   backButton?: SecurityStoryBackButton;
   pdfUrl?: string;
+  /** The host's page on how stories are fact checked, linked from the byline. */
+  factCheckPolicyHref?: string;
   metaRef: RefObject<HTMLDivElement | null>;
 }) {
   const loading = useLoadingScope();
@@ -83,6 +87,8 @@ export function SecurityStoryHeader({
             </P>
           )
         )}
+        {/* The byline under the title and its lead, as a publisher states who reviewed a piece. */}
+        <SecurityStoryFactCheckByline story={loading ? undefined : story} policyHref={factCheckPolicyHref} />
         <SecurityStoryCover story={loading ? null : story} loading={loading} />
       </header>
     </>

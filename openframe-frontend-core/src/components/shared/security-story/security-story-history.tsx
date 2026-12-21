@@ -5,7 +5,7 @@ import { P } from '../../ui/typography';
 /**
  * How the story was made, who checked it, and what changed since it was published, on THE timeline every history draws
  * (a person's activity on their profile, the desk's history of the same story): each correction as an event, newest
- * first, then each editor who checked it (the one who approved it first), with their photo and a link to their page.
+ * first, then each editor who fact checked it (the one who approved it first), with their photo and a link to their page.
  */
 export function StoryHistory({
   story,
@@ -19,7 +19,7 @@ export function StoryHistory({
     id: `checked-${i}`,
     at: story.publishedAt,
     actor: { name: editor.name, avatarUrl: editor.avatarUrl, href: editor.href },
-    title: 'checked this story',
+    title: 'fact checked this story',
   }));
   const events = [...changes, ...checked];
   return (
