@@ -122,6 +122,21 @@ class ForceClientUninstallServiceTest {
     }
 
     @Test
+    void process_noRouteReachesTheMachineAndDisconnectFails_stillProcessed() {
+        // setup
+        when(deliveryRouter.dispatch(any())).thenReturn(false);
+        doThrow(new DataAccessResourceFailureException("mongo down"))
+                .when(toolConnectionService).disconnectAll(MACHINE_ID);
+
+        // execution
+        ForceClientUninstallResponse response = service.process(request);
+
+        // verifications
+        verify(deviceService).updateStatusByMachineId(MACHINE_ID, DeviceStatus.DELETED);
+        assertThat(response.getItems().get(0).getStatus()).isEqualTo(ForceAgentStatus.PROCESSED);
+    }
+
+    @Test
     void process_routeCarriesIt_notDeletedUntilTheClientReports() {
         // setup
         when(deliveryRouter.dispatch(any())).thenReturn(true);

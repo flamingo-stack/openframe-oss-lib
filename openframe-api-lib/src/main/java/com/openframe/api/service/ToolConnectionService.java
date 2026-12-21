@@ -54,12 +54,14 @@ public class ToolConnectionService {
     public void disconnectAll(String machineId) {
         List<ToolConnection> connections = excludeDisconnected(toolConnectionRepository.findByMachineId(machineId));
         Instant disconnectedAt = Instant.now();
-        connections.forEach(connection -> {
-            connection.setStatus(ConnectionStatus.DISCONNECTED);
-            connection.setDisconnectedAt(disconnectedAt);
-        });
+        connections.forEach(connection -> markDisconnected(connection, disconnectedAt));
         toolConnectionRepository.saveAll(connections);
         log.info("Marked {} tool connections DISCONNECTED for machine {}", connections.size(), machineId);
+    }
+
+    private void markDisconnected(ToolConnection connection, Instant disconnectedAt) {
+        connection.setStatus(ConnectionStatus.DISCONNECTED);
+        connection.setDisconnectedAt(disconnectedAt);
     }
 
     private List<ToolConnection> excludeDisconnected(List<ToolConnection> connections) {

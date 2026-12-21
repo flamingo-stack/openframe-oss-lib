@@ -93,9 +93,22 @@ public class ForceClientUninstallService {
      */
     private void deleteUnreachable(String machineId) {
         deviceService.updateStatusByMachineId(machineId, DELETED);
-        toolConnectionService.disconnectAll(machineId);
-        installedAgentService.disconnectAll(machineId);
+        disconnectDeleted(machineId);
         log.info("Machine {} deleted without a client uninstall: its agent cannot receive the command", machineId);
+    }
+
+    /**
+     * Runs after the delete has been stored, so a failure here cannot undo it, and a repeated request stops at
+     * "already deleted" before it gets here. The failure is logged and the delete is still reported as processed.
+     */
+    private void disconnectDeleted(String machineId) {
+        try {
+            toolConnectionService.disconnectAll(machineId);
+            installedAgentService.disconnectAll(machineId);
+        } catch (RuntimeException e) {
+            log.error("Machine {} deleted, but its tool connections or installed agents were not disconnected",
+                    machineId, e);
+        }
     }
 
     private void markPendingDeletion(Machine machine) {
