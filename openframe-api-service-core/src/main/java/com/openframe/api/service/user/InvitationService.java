@@ -20,6 +20,8 @@ import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.BaseException;
+import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.core.validation.ValidEmail;
 import com.openframe.data.document.user.Invitation;
@@ -73,7 +75,7 @@ public class InvitationService {
 
         String email = request.getEmail().toLowerCase(Locale.ROOT);
         if (userService.existsActiveUserByEmail(email)) {
-            throw new IllegalStateException("User with email " + email + " already exists in tenant");
+            throw new ConflictException("User with email " + email + " already exists in tenant");
         }
 
         // The email is the only place the token goes: the response and the list carry the id, which accepts nothing.
@@ -127,7 +129,7 @@ public class InvitationService {
                 CreateInvitationRequest request = CreateInvitationRequest.builder().email(email).build();
                 try {
                     invitations.add(apiServiceAudit.inviteUser(email, () -> createInvitation(request)));
-                } catch (IllegalArgumentException | IllegalStateException | BaseException e) {
+                } catch (BaseException e) {
                     problem = e.getMessage();
                 } catch (RuntimeException e) {
                     log.error("Failed to invite {}", email, e);
@@ -247,10 +249,10 @@ public class InvitationService {
     @Audited(action = INVITATION_REVOKE, targetId = "#id")
     public void revokeInvitation(String id) {
         Invitation invitation = invitationRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+                .orElseThrow(() -> new NotFoundException("Invitation not found"));
 
         if (!InvitationStatus.PENDING.equals(invitation.getStatus())) {
-            throw new IllegalStateException("Only pending invitations can be revoked");
+            throw new ConflictException("Only pending invitations can be revoked");
         }
 
         invitation.setStatus(InvitationStatus.REVOKED);
@@ -263,14 +265,14 @@ public class InvitationService {
             details = @AuditDetail(key = INVITATION_IDS, value = "{T(com.openframe.core.util.Sha256).hex(#result.id)}"))
     public InvitationResponse renewInvitation(String expiredInvitationId) {
         Invitation old = invitationRepository.findById(expiredInvitationId)
-                .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+                .orElseThrow(() -> new NotFoundException("Invitation not found"));
 
         // Validate status and time-based expiration to avoid inconsistent states
         if (!InvitationStatus.PENDING.equals(old.getStatus())) {
-            throw new IllegalStateException("Only pending invitations can be resent");
+            throw new ConflictException("Only pending invitations can be resent");
         }
         if (old.getExpiresAt() == null || !old.getExpiresAt().isBefore(Instant.now())) {
-            throw new IllegalStateException("Only expired invitations can be resent");
+            throw new ConflictException("Only expired invitations can be resent");
         }
 
         CreateInvitationRequest req = CreateInvitationRequest.builder()
