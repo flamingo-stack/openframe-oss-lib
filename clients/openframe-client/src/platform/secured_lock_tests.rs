@@ -33,102 +33,190 @@ async fn secured_becomes_owner_only_without_following_links() {
 }
 
 #[cfg(windows)]
-fn run(command: &mut std::process::Command) {
-    assert!(command.status().unwrap().success(), "{command:?}");
-}
+mod windows {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
 
-#[cfg(windows)]
-fn icacls(path: &std::path::Path, args: &[&str]) {
-    run(std::process::Command::new("icacls").arg(path).args(args));
-}
-
-#[cfg(windows)]
-fn sddl(path: &std::path::Path) -> String {
-    let script = format!("(Get-Acl -LiteralPath '{}').Sddl", path.display());
-    let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
-        .output()
-        .unwrap();
-    String::from_utf8_lossy(&output.stdout).trim().to_string()
-}
-
-#[cfg(windows)]
-#[tokio::test]
-async fn lock_leaves_junction_targets_alone() {
     use crate::platform::DirectoryManager;
 
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("root");
-    let secured = root.join("secured");
-    let outside = dir.path().join("outside");
-    let victim = outside.join("victim.txt");
-    std::fs::create_dir_all(root.join("tool")).unwrap();
-    std::fs::create_dir_all(&secured).unwrap();
-    std::fs::create_dir_all(&outside).unwrap();
-    std::fs::write(&victim, "x").unwrap();
-    icacls(
-        &outside,
-        &["/inheritance:r", "/grant:r", "*S-1-1-0:(OI)(CI)F"],
-    );
-    icacls(&victim, &["/inheritance:r", "/grant:r", "*S-1-1-0:F"]);
-    for link in [
-        root.join("link"),
-        root.join("tool").join("link"),
-        secured.join("link"),
-    ] {
-        run(std::process::Command::new("cmd")
-            .args(["/c", "mklink", "/J"])
+    const ROOT_TOP: &str = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+    const ROOT_DIR: &str = "O:BAD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)";
+    const ROOT_FILE: &str = "O:BAD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)";
+    const SECURED_TOP: &str = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+    const SECURED_FILE: &str = "O:BAD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)";
+    const USERS: &str = "*S-1-5-32-545";
+
+    fn run(command: &mut Command) {
+        assert!(command.status().unwrap().success(), "{command:?}");
+    }
+
+    fn icacls(path: &Path, args: &[&str]) {
+        run(Command::new("icacls").arg(path).args(args));
+    }
+
+    fn mklink(args: &[&str], link: &Path, target: &Path) {
+        run(Command::new("cmd")
+            .args(["/c", "mklink"])
+            .args(args)
             .arg(link)
-            .arg(&outside));
+            .arg(target));
     }
-    let directories =
-        DirectoryManager::with_custom_dirs(dir.path().join("logs"), root.clone(), secured.clone());
-    let before = [sddl(&outside), sddl(&victim)];
 
-    // Unelevated, the setowner calls fail; the target must stay untouched either way.
-    let _ = super::apply(&directories).await;
-
-    assert_eq!([sddl(&outside), sddl(&victim)], before);
-}
-
-#[cfg(windows)]
-#[tokio::test]
-async fn lock_resets_planted_items_even_those_that_deny_everyone() {
-    use crate::platform::DirectoryManager;
-
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("root");
-    let secured = root.join("secured");
-    let denied = root.join("tool").join("denied");
-    let planted = root.join("tool").join("planted");
-    let hidden = planted.join("hidden.dll");
-    for folder in [&secured, &denied, &planted] {
-        std::fs::create_dir_all(folder).unwrap();
+    fn sddl(path: &Path) -> String {
+        let script = format!("(Get-Acl -LiteralPath '{}').Sddl", path.display());
+        let output = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
     }
-    std::fs::write(&hidden, "").unwrap();
-    std::fs::write(denied.join("inside.dll"), "").unwrap();
-    icacls(
-        &planted,
-        &["/inheritance:r", "/grant:r", "*S-1-1-0:(OI)(CI)F"],
-    );
-    icacls(&hidden, &["/inheritance:r", "/grant:r", "*S-1-1-0:F"]);
-    run(std::process::Command::new("attrib")
-        .args(["+h", "+s"])
-        .arg(&hidden));
-    icacls(&denied, &["/deny", "*S-1-1-0:(OI)(CI)F"]);
-    let directories =
-        DirectoryManager::with_custom_dirs(dir.path().join("logs"), root.clone(), secured.clone());
 
-    // Needs elevation, as the service and CI have.
-    super::apply(&directories).await.unwrap();
+    // Owner and DACL only: the lock leaves the group alone.
+    fn acl(path: &Path) -> String {
+        let sddl = sddl(path);
+        let owner = sddl.split("G:").next().unwrap();
+        format!("{owner}{}", &sddl[sddl.find("D:").unwrap()..])
+    }
 
-    for path in [&planted, &hidden, &denied, &denied.join("inside.dll")] {
-        let acl = sddl(path);
-        assert!(
-            !acl.contains(";;;WD)") && acl.contains("ID;0x1200a9;;;BU)"),
-            "{}: {acl}",
-            path.display()
+    fn dacl(acl: &str) -> &str {
+        &acl[acl.find("D:").unwrap()..]
+    }
+
+    fn data_folder(dir: &Path, root: &Path) -> DirectoryManager {
+        DirectoryManager::with_custom_dirs(
+            dir.join("logs"),
+            root.to_path_buf(),
+            root.join("secured"),
+        )
+    }
+
+    // Inherited ACEs and a non-admin owner, so any change the lock makes to it shows.
+    fn outside(dir: &Path) -> (PathBuf, PathBuf) {
+        let outside = dir.join("outside");
+        let victim = outside.join("victim.txt");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(&victim, "x").unwrap();
+        for path in [&outside, &victim] {
+            icacls(path, &["/setowner", USERS]);
+        }
+        (outside, victim)
+    }
+
+    #[tokio::test]
+    async fn lock_removes_links_and_leaves_their_targets_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let secured = root.join("secured");
+        std::fs::create_dir_all(root.join("tool")).unwrap();
+        std::fs::create_dir_all(&secured).unwrap();
+        let (outside, victim) = outside(dir.path());
+        let junctions = [
+            root.join("link"),
+            root.join("tool").join("link"),
+            secured.join("link"),
+        ];
+        for link in &junctions {
+            mklink(&["/J"], link, &outside);
+        }
+        let file_link = root.join("tool").join("file-link");
+        mklink(&[], &file_link, &victim);
+        let before = [acl(&outside), acl(&victim)];
+
+        super::super::apply(&data_folder(dir.path(), &root))
+            .await
+            .unwrap();
+
+        for link in junctions.iter().chain([&file_link]) {
+            assert!(
+                std::fs::symlink_metadata(link).is_err(),
+                "{}",
+                link.display()
+            );
+        }
+        assert_eq!([acl(&outside), acl(&victim)], before);
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "x");
+    }
+
+    #[tokio::test]
+    async fn lock_resets_planted_items_even_those_that_deny_everyone() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let denied = root.join("tool").join("denied");
+        let planted = root.join("tool").join("planted");
+        let hidden = planted.join("hidden.dll");
+        for folder in [&root.join("secured"), &denied, &planted] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::fs::write(&hidden, "").unwrap();
+        std::fs::write(denied.join("inside.dll"), "").unwrap();
+        icacls(
+            &planted,
+            &["/inheritance:r", "/grant:r", "*S-1-1-0:(OI)(CI)F"],
         );
+        icacls(&hidden, &["/inheritance:r", "/grant:r", "*S-1-1-0:F"]);
+        run(Command::new("attrib").args(["+h", "+s"]).arg(&hidden));
+        for path in [&planted, &hidden, &denied] {
+            icacls(path, &["/setowner", USERS]);
+        }
+        icacls(&denied, &["/deny", "*S-1-1-0:(OI)(CI)F"]);
+
+        // Needs elevation, as the service and CI have.
+        super::super::apply(&data_folder(dir.path(), &root))
+            .await
+            .unwrap();
+
+        assert_eq!(acl(&planted), ROOT_DIR);
+        assert_eq!(acl(&denied), ROOT_DIR);
+        assert_eq!(acl(&hidden), ROOT_FILE);
+        assert_eq!(acl(&denied.join("inside.dll")), ROOT_FILE);
     }
-    assert!(!sddl(&secured).contains(";BU)"));
+
+    #[tokio::test]
+    async fn lock_replaces_a_pre_created_acl_and_keeps_secured_admin_only_in_any_spelling() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let secured = root.join("SECURED");
+        std::fs::create_dir_all(root.join("tool")).unwrap();
+        std::fs::create_dir_all(&secured).unwrap();
+        std::fs::write(secured.join("agent_config.json"), "{}").unwrap();
+        icacls(&root, &["/grant", &format!("{USERS}:(OI)(CI)F")]);
+        icacls(&secured, &["/grant", &format!("{USERS}:(OI)(CI)F")]);
+
+        super::super::apply(&data_folder(dir.path(), &root))
+            .await
+            .unwrap();
+
+        assert_eq!(acl(&root), ROOT_TOP);
+        assert_eq!(acl(&root.join("tool")), ROOT_DIR);
+        assert_eq!(acl(&secured), SECURED_TOP);
+        assert_eq!(acl(&secured.join("agent_config.json")), SECURED_FILE);
+        // What the agent writes after the lock inherits the same.
+        std::fs::write(root.join("tool").join("later.dll"), "").unwrap();
+        std::fs::write(secured.join("later.json"), "").unwrap();
+        assert_eq!(
+            dacl(&acl(&root.join("tool").join("later.dll"))),
+            dacl(ROOT_FILE)
+        );
+        assert_eq!(dacl(&acl(&secured.join("later.json"))), dacl(SECURED_FILE));
+    }
+
+    #[tokio::test]
+    async fn lock_replaces_a_root_junction_with_a_real_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let (outside, victim) = outside(dir.path());
+        mklink(&["/J"], &root, &outside);
+        let before = [acl(&outside), acl(&victim)];
+
+        super::super::apply(&data_folder(dir.path(), &root))
+            .await
+            .unwrap();
+
+        let root_type = std::fs::symlink_metadata(&root).unwrap().file_type();
+        assert!(root_type.is_dir() && !root_type.is_symlink());
+        assert_eq!(acl(&root), ROOT_TOP);
+        assert_eq!(acl(&root.join("secured")), SECURED_TOP);
+        assert_eq!([acl(&outside), acl(&victim)], before);
+        assert!(victim.exists() && !outside.join("secured").exists());
+    }
 }
