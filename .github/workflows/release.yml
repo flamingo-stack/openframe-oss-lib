@@ -211,13 +211,19 @@ jobs:
           npm exec --no -- pkg-pr-new publish --no-compact --no-template --comment=off --json pkg-pr-new.json "$PACKAGE_TARBALL"
           jq -r '.packages[0].url' pkg-pr-new.json >> "$GITHUB_STEP_SUMMARY"
 
-      # pkg.pr.new names a build after its run's git ref, so the run on tag <x.y.z> serves .../<package>@<x.y.z>.
+      # pkg.pr.new names a build after its run's git ref, so the run on tag <x.y.z> serves .../<package>@<x.y.z>. It also
+      # stores one build per commit, and the push of this commit already made one, so the tag goes on a commit of its own
+      # on top of it: the version bump alone, never pushed to a branch.
       - name: Publish the version address for ${{ env.NEW_VERSION }}
         if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git tag "$NEW_VERSION" "$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package.json package-lock.json
+          git commit -q -m "release: openframe-frontend-core $NEW_VERSION" -m "Version bump only, on top of $GITHUB_SHA, for the tag run."
+          git tag "$NEW_VERSION" HEAD
           git push origin "refs/tags/$NEW_VERSION"
           gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$NEW_VERSION" -f target=node
           echo "Tagged \`$NEW_VERSION\`; https://pkg.pr.new/$GITHUB_REPOSITORY/$(jq -r '.name' package.json)@$NEW_VERSION is live when the run on that tag finishes." | tee -a "$GITHUB_STEP_SUMMARY"
