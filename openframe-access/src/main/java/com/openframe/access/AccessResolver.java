@@ -18,8 +18,10 @@ import lombok.Getter;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -40,8 +42,14 @@ public class AccessResolver implements RoleLookup, AccessCache {
     private final Clock clock;
     private final Cache<CacheKey, Entry> cache;
 
-    /** Counts evictions, so a load that an eviction overlapped is not kept (it may hold what was evicted). */
-    private final AtomicLong evictions = new AtomicLong();
+    /** Orders loads and evictions: a load is stamped with the value at its start, an eviction takes the next one. */
+    private final AtomicLong sequence = new AtomicLong();
+
+    /**
+     * The stamp of the last eviction per scope (a tenant, a person of it, the tenant's API keys); an entry whose load
+     * started before an eviction of its scope may hold what was evicted.
+     */
+    private final Map<String, Long> evictedAt = new ConcurrentHashMap<>();
 
     public AccessResolver(UserRepository users, ApiKeyRepository apiKeys, RoleRepository roles) {
         this(users, apiKeys, roles, Clock.systemUTC(), Ticker.systemTicker());
@@ -80,21 +88,55 @@ public class AccessResolver implements RoleLookup, AccessCache {
     }
 
     /**
-     * The cached entry, or a fresh load. When an eviction ran while this call was reading, the entry may predate
-     * it, so it is answered once but not kept: the next request reads the store again.
+     * The cached entry, or a fresh load. An entry whose load started before the last eviction that reached it may
+     * hold what was evicted, whether this call loaded it, waited for another call's load or found it cached, so it is
+     * dropped.
+     * A call that itself started before that eviction may still answer it; a later one reads the store again and
+     * answers that read without keeping it, so an eviction always wins over a load it overlapped.
      */
     private Entry cached(CacheKey key, Supplier<Entry> load) {
-        long before = evictions.get();
-        Entry entry = cache.get(key, k -> lookup(load));
-        if (evictions.get() != before) {
-            cache.asMap().remove(key, entry);
+        long calledAt = sequence.get();
+        Entry entry = cache.get(key, k -> stamped(load));
+        long lastEviction = evictedAt(key);
+        if (entry.getLoadedAt() >= lastEviction) {
+            return entry;
         }
-        return entry;
+        cache.asMap().remove(key, entry);
+        return calledAt < lastEviction ? entry : stamped(load);
+    }
+
+    /** A load, stamped before it reads the store. */
+    private Entry stamped(Supplier<Entry> load) {
+        long startedAt = sequence.get();
+        return lookup(load).loadedAt(startedAt);
+    }
+
+    /** The stamp of the last eviction that reached the key: of its tenant, or of its person or the tenant's keys. */
+    private long evictedAt(CacheKey key) {
+        String tenantId = key.getTenantId();
+        String own = key.getType() == PrincipalType.API_KEY ? keysScope(tenantId) : personScope(tenantId, key.getId());
+        return Math.max(evictedAt.getOrDefault(tenantId, 0L), evictedAt.getOrDefault(own, 0L));
+    }
+
+    /** Marks the scopes evicted now: every entry in them loaded before is stale from here on. */
+    private void markEvicted(String... scopes) {
+        long stamp = sequence.incrementAndGet();
+        for (String scope : scopes) {
+            evictedAt.merge(scope, stamp, Math::max);
+        }
+    }
+
+    private static String personScope(String tenantId, String userId) {
+        return tenantId + "/person/" + userId;
+    }
+
+    private static String keysScope(String tenantId) {
+        return tenantId + "/keys";
     }
 
     private Entry userEntry(PrincipalType type, String tenantId, String userId) {
         Access.WithRole access = AccessMapper.forUser(type, user(tenantId, userId), this);
-        return new Entry(access, userId, null);
+        return new Entry(access, userId, null, 0);
     }
 
     /** The key, its owner and the key's access, read from the store. */
@@ -102,20 +144,20 @@ public class AccessResolver implements RoleLookup, AccessCache {
         ApiKey apiKey = apiKey(tenantId, keyId);
         User owner = user(tenantId, apiKey.getUserId());
         Access.WithRole access = AccessMapper.forApiKey(apiKey, owner, this);
-        return new Entry(access, owner.getId(), apiKey.getExpiresAt());
+        return new Entry(access, owner.getId(), apiKey.getExpiresAt(), 0);
     }
 
     /** Drops a person and the tenant's keys (one may be theirs). */
     @Override
     public void evictUser(String tenantId, String userId) {
-        evictions.incrementAndGet();
+        markEvicted(personScope(tenantId, userId), keysScope(tenantId));
         cache.asMap().keySet().removeIf(key -> key.isUserOrKeyOf(tenantId, userId));
     }
 
     /** Drops everything cached for a tenant. */
     @Override
     public void evictTenant(String tenantId) {
-        evictions.incrementAndGet();
+        markEvicted(tenantId);
         cache.asMap().keySet().removeIf(key -> key.getTenantId().equals(tenantId));
     }
 
@@ -161,7 +203,10 @@ public class AccessResolver implements RoleLookup, AccessCache {
         private final Access.WithRole access;
     }
 
-    /** One cached access, with the owner (the person themselves for a person) and a key's own expiry. */
+    /**
+     * One cached access, with the owner (the person themselves for a person), a key's own expiry and the stamp of
+     * the load that read it.
+     */
     @Getter
     @AllArgsConstructor
     static final class Entry {
@@ -169,6 +214,13 @@ public class AccessResolver implements RoleLookup, AccessCache {
         private final String ownerId;
         /** Null when the entry has no expiry of its own. */
         private final Instant expiresAt;
+        /** The sequence value when the load started. */
+        private final long loadedAt;
+
+        /** This entry, stamped with the start of the load that read it. */
+        Entry loadedAt(long startedAt) {
+            return new Entry(access, ownerId, expiresAt, startedAt);
+        }
     }
 
     /** One cached access: who, in which tenant. */
