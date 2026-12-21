@@ -39,13 +39,17 @@ public class OsUpdateDeviceStabilityService {
                     .merge(stability.getIdentifier(), stability, OsUpdateDeviceStabilityService::later);
         }
         Map<String, Map<String, OsUpdateStabilityResponse>> stabilityByMachineId = new HashMap<>();
-        latestByMachineId.forEach((machineId, latestByIdentifier) -> {
-            Map<String, OsUpdateStabilityResponse> stabilityByIdentifier = new HashMap<>();
-            latestByIdentifier.forEach((identifier, latest) ->
-                    stabilityByIdentifier.put(identifier, osUpdateResponseMapper.toStabilityResponse(latest)));
-            stabilityByMachineId.put(machineId, stabilityByIdentifier);
-        });
+        latestByMachineId.forEach((machineId, latestByIdentifier) ->
+                stabilityByMachineId.put(machineId, toStabilityResponses(latestByIdentifier)));
         return stabilityByMachineId;
+    }
+
+    private Map<String, OsUpdateStabilityResponse> toStabilityResponses(
+            Map<String, OsUpdateStability> latestByIdentifier) {
+        Map<String, OsUpdateStabilityResponse> stabilityByIdentifier = new HashMap<>();
+        latestByIdentifier.forEach((identifier, latest) ->
+                stabilityByIdentifier.put(identifier, osUpdateResponseMapper.toStabilityResponse(latest)));
+        return stabilityByIdentifier;
     }
 
     private static OsUpdateStability later(OsUpdateStability first, OsUpdateStability second) {

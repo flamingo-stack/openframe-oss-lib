@@ -99,20 +99,16 @@ public class MsrcCvrfDocumentParser {
     private static Optional<OsUpdateSeverity> maxSeverity(List<MsrcCvrfEntry> threats, Set<String> productIds) {
         return threats.stream()
                 .filter(threat -> isOfType(threat, THREAT_SEVERITY))
-                .filter(threat -> appliesTo(threat, productIds))
+                .filter(threat -> appliesTo(threat.getProductIds(), productIds))
                 .map(threat -> toSeverity(descriptionOf(threat)))
                 .flatMap(Optional::stream)
                 .reduce(MsrcCvrfDocumentParser::moreSevere);
     }
 
-    // No product list = the score is for every product of the CVE.
     private static Optional<Double> maxCvssScore(List<MsrcCvrfScoreSet> msrcCvrfScoreSets, Set<String> productIds) {
         return msrcCvrfScoreSets.stream()
                 .filter(msrcCvrfScoreSet -> msrcCvrfScoreSet.getBaseScore() != null)
-                .filter(msrcCvrfScoreSet -> {
-                    List<String> scoreProductIds = orEmpty(msrcCvrfScoreSet.getProductIds());
-                    return scoreProductIds.isEmpty() || scoreProductIds.stream().anyMatch(productIds::contains);
-                })
+                .filter(msrcCvrfScoreSet -> appliesTo(msrcCvrfScoreSet.getProductIds(), productIds))
                 .map(MsrcCvrfScoreSet::getBaseScore)
                 .max(Double::compare);
     }
@@ -131,9 +127,9 @@ public class MsrcCvrfDocumentParser {
     }
 
     // No product list = the entry is about every product of the CVE.
-    private static boolean appliesTo(MsrcCvrfEntry msrcCvrfEntry, Set<String> productIds) {
-        Set<String> entryProductIds = productIdsOf(msrcCvrfEntry);
-        return entryProductIds.isEmpty() || entryProductIds.stream().anyMatch(productIds::contains);
+    private static boolean appliesTo(List<String> entryProductIds, Set<String> productIds) {
+        List<String> knownEntryProductIds = orEmpty(entryProductIds);
+        return knownEntryProductIds.isEmpty() || knownEntryProductIds.stream().anyMatch(productIds::contains);
     }
 
     private static boolean isOfType(MsrcCvrfEntry msrcCvrfEntry, int type) {
