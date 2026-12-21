@@ -102,8 +102,13 @@ public class AccessAutoConfiguration {
         return new AccessCacheInvalidation(resolver, publisher.getIfAvailable(() -> AccessChangePublisher.LOCAL_ONLY));
     }
 
-    /** Eviction across pods over Redis. */
+    /**
+     * Eviction across pods over Redis. Carries the mode condition itself: a service that component-scans
+     * {@code com.openframe} registers this nested class on its own, outside the outer class's conditions, and with
+     * the mode off the invalidation it needs does not exist.
+     */
     @Configuration(proxyBeanMethods = false)
+    @Conditional(AccessModeOnCondition.class)
     @ConditionalOnClass(StringRedisTemplate.class)
     @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
     static class RedisInvalidation {
