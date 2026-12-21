@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 use tracing::{debug, error, info, warn};
 
@@ -39,6 +40,9 @@ const FIRST_RESTART_SERVICE_SECS: u64 = 10;
 const SECOND_RESTART_SERVICE_SECS: u64 = 60;
 const SUBSEQUENT_RESTART_SERVICE_SECS: u64 = 300;
 const RECOVERY_RESET_PERIOD_DAYS: u32 = 1;
+
+/// How long a reinstall waits for another program to let go of the old service.
+const OLD_SERVICE_REMOVAL_TIMEOUT: Duration = Duration::from_secs(60);
 
 // Full service identifier used by all platforms
 // Format: "com.openframe.{SERVICE_NAME}" -> "com.openframe.client"
@@ -311,6 +315,19 @@ impl Service {
                 tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             }
 
+            // Still registered when the binary was missing, the uninstall failed or another program holds the service
+            // open; creating it again would fail.
+            let deadline = Instant::now() + OLD_SERVICE_REMOVAL_TIMEOUT;
+            while let Err(e) =
+                crate::platform::system_service::remove_service(FULL_SERVICE_NAME).await
+            {
+                warn!("Failed to remove the existing service: {:#}", e);
+                if Instant::now() >= deadline {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+
             info!("Continuing with new installation...\n");
         }
 
@@ -339,6 +356,9 @@ impl Service {
 
         // Determine the standard installation location for the binary
         let install_path = Self::get_install_location();
+
+        #[cfg(target_os = "windows")]
+        crate::platform::windows_cleanup::stop_binary_cleanup_scripts(&install_path).await;
 
         // Copy the binary to the installation location if it's not already there
         if current_exe_path != install_path {
