@@ -17,6 +17,8 @@ use crate::utils::fs::{atomic_write, read_json_or_quarantine, JsonFile};
 const RECORD_FILE: &str = "runtime_installs.json";
 const FAILURES_BEFORE_DAILY: u32 = 3;
 const DAILY_SECS: u64 = 24 * 60 * 60;
+// Longer than the day a failing install rests, so a clock that lost a few seconds cannot skip the retry.
+const RETRY_SECS: u64 = DAILY_SECS + 5 * 60;
 const MAX_START_DELAY_SECS: u64 = 15 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,7 +90,33 @@ pub(crate) async fn heal_on_start(path: PathBuf, chocolatey_enabled: bool) {
         "Runtimes missing, installing them after a random delay"
     );
     tokio::time::sleep(delay).await;
-    heal_recorded(&path, &healing::pending(&checks_for(true)), Caller::Agent).await;
+    let path = &path;
+    retry_daily(
+        || healing::pending(&checks_for(true)),
+        |remediations| async move { heal_recorded(path, &remediations, Caller::Agent).await },
+    )
+    .await;
+}
+
+async fn retry_daily<H: std::future::Future<Output = Vec<HealResult>>>(
+    missing: impl Fn() -> Vec<Remediation>,
+    heal: impl Fn(Vec<Remediation>) -> H,
+) {
+    // A runtime that waits for a Windows restart is left alone: the restart starts the agent again.
+    let mut awaiting_restart = Vec::new();
+    loop {
+        let mut remediations = missing();
+        remediations.retain(|remediation| !awaiting_restart.contains(remediation));
+        if remediations.is_empty() {
+            return;
+        }
+        for result in heal(remediations).await {
+            if matches!(result.outcome, HealOutcome::RestartRequired) {
+                awaiting_restart.push(result.remediation);
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(RETRY_SECS)).await;
+    }
 }
 
 fn checks_for(chocolatey_enabled: bool) -> Vec<CheckResult> {

@@ -24,6 +24,14 @@ fn three_failures_in_a_row_wait_a_day() {
 }
 
 #[test]
+fn the_daily_retry_comes_after_the_rest_when_the_clock_lost_a_minute() {
+    assert!(!resting(
+        failures(FAILURES_BEFORE_DAILY),
+        LAST + RETRY_SECS - 60
+    ));
+}
+
+#[test]
 fn a_clock_set_back_never_waits() {
     assert!(!resting(failures(FAILURES_BEFORE_DAILY), LAST - 1));
 }
@@ -134,4 +142,42 @@ fn dotnet_framework_below_4_8_is_offered_the_install() {
     let current = dotnet_framework_result(DOTNET_4_8_RELEASE);
     assert_eq!(current.status, CheckStatus::Pass);
     assert_eq!(current.remediation, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_missing_runtime_is_tried_again_every_day_unless_it_waits_for_a_restart() {
+    let failed = || HealOutcome::Failed("exited with 1603".to_string());
+    assert_eq!(attempts_over_three_days(failed).await, 3);
+    assert_eq!(
+        attempts_over_three_days(|| HealOutcome::RestartRequired).await,
+        1
+    );
+}
+
+async fn attempts_over_three_days(outcome: fn() -> HealOutcome) -> u32 {
+    let checks = std::cell::Cell::new(0);
+    let attempts = std::cell::Cell::new(0);
+    let started = tokio::time::Instant::now();
+
+    retry_daily(
+        || {
+            checks.set(checks.get() + 1);
+            if checks.get() <= 3 {
+                vec![Remediation::InstallDotnet48]
+            } else {
+                Vec::new()
+            }
+        },
+        |remediations| {
+            attempts.set(attempts.get() + 1);
+            async move { each(&remediations, outcome) }
+        },
+    )
+    .await;
+
+    assert_eq!(
+        started.elapsed(),
+        Duration::from_secs(u64::from(attempts.get()) * RETRY_SECS)
+    );
+    attempts.get()
 }
