@@ -138,6 +138,7 @@ public enum AuditAction {
     CUSTOMER_USER_DELETE("customer_user.delete", "End user deleted", CHANGE, CUSTOMER_USER),
     DEVICE_REGISTER("device.register", "Device registered", CHANGE, DEVICE),
     DEVICE_REINSTALL("device.reinstall", "Device re-registered", CHANGE, DEVICE),
+    DEVICE_CLIENT_SECRET_REPLACE("device.client_secret.replace", "Device client secret replaced", CHANGE, DEVICE),
     DEVICE_ORGANIZATION_CHANGE("device.organization.change", "Device moved to another customer", CHANGE, DEVICE),
     DEVICE_REGISTER_FAIL("device.register.fail", "Device registration failed", LOGIN, DEVICE),
     INSTALL_CODE_CREATE("install_code.create", "Installer file created", CHANGE, INSTALL_CODE),

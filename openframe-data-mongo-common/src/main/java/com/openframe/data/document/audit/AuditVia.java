@@ -29,6 +29,7 @@ public enum AuditVia {
     RATING("rating"),
     REGISTER("register"),
     REINSTALL("reinstall"),
+    SECRET_REPLACE("secret-replace"),
     SIGNUP("signup"),
     TEST_ACCOUNT("test-account"),
     TICKET_ARCHIVE("ticket-archive"),
