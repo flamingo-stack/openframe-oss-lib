@@ -420,6 +420,8 @@ impl ToolRunManager {
             })
             .await?;
         }
+        #[cfg(target_os = "linux")]
+        let _ = chat;
         Ok(())
     }
 
