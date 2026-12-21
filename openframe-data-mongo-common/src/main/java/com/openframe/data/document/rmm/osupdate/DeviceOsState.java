@@ -25,6 +25,7 @@ import java.time.Instant;
         name = "tenant_organization",
         def = "{'tenantId': 1, 'organizationId': 1}")
 @CompoundIndex(name = "tenant_policy_id", def = "{'tenantId': 1, 'osUpdatePolicyId': 1, '_id': 1}")
+@CompoundIndex(name = "tenant_scan_id", def = "{'tenantId': 1, 'lastScanAt': 1, '_id': 1}")
 public class DeviceOsState implements TenantScoped {
 
     @Id

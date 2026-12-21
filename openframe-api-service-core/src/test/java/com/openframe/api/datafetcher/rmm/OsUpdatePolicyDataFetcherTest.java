@@ -11,6 +11,8 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilterInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
@@ -30,10 +32,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
@@ -161,46 +161,61 @@ class OsUpdatePolicyDataFetcherTest {
     }
 
     @Test
-    void addedDevices_targetWithMoreDevicesThanAsked_theFirstAskedMachinesWithoutAGoneOne() {
+    void addedDevices_target_itsAddedDevicesPagedAsDevices() {
         // setup
+        List<String> addedMachineIds = List.of("machine-1", "machine-2", "machine-3");
         OsUpdatePolicyTurnOnTargetResponse target = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .addedDeviceCount(3)
-                .addedMachineIds(List.of("machine-1", "machine-2", "machine-3"))
+                .addedMachineIds(addedMachineIds)
                 .build();
-        Machine machine = new Machine();
+        ConnectionArgs connectionArgs = ConnectionArgs.builder().first(2).after("cursor-1").build();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(2).build();
+        CountedGenericQueryResult<Machine> addedDevices = CountedGenericQueryResult.<Machine>builder().build();
+        CountedGenericConnection<GenericEdge<Machine>> deviceConnection =
+                CountedGenericConnection.<GenericEdge<Machine>>builder().edges(List.of()).build();
         when(dgsDataFetchingEnvironment.getSource()).thenReturn(target);
-        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
-                .thenReturn(machineDataLoader);
-        when(machineDataLoader.loadMany(List.of("machine-1", "machine-2")))
-                .thenReturn(CompletableFuture.completedFuture(Arrays.asList(machine, null)));
+        when(graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs)).thenReturn(cursorPaginationCriteria);
+        when(deviceService.queryDevicesAmong(addedMachineIds, null, cursorPaginationCriteria, null, null))
+                .thenReturn(addedDevices);
+        when(graphQLDeviceMapper.toDeviceConnection(addedDevices)).thenReturn(deviceConnection);
 
         // execution
-        CompletableFuture<List<Machine>> found = osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 2);
+        CountedGenericConnection<GenericEdge<Machine>> returned =
+                osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 2, "cursor-1");
 
         // verifications
-        assertThat(found).isCompletedWithValue(List.of(machine));
+        assertThat(returned).isSameAs(deviceConnection);
     }
 
     @Test
-    void addedDevices_moreAskedThanTheCap_atMostTheCap() {
+    void osUpdatePolicies_filterAndSort_policiesTheServiceListsForThem() {
         // setup
-        List<String> addedMachineIds = IntStream.range(0, 150).mapToObj(index -> "machine-" + index).toList();
-        OsUpdatePolicyTurnOnTargetResponse target = OsUpdatePolicyTurnOnTargetResponse.builder()
-                .addedDeviceCount(150)
-                .addedMachineIds(addedMachineIds)
-                .build();
-        when(dgsDataFetchingEnvironment.getSource()).thenReturn(target);
-        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
-                .thenReturn(machineDataLoader);
-        when(machineDataLoader.loadMany(addedMachineIds.subList(0, 100)))
-                .thenReturn(CompletableFuture.completedFuture(List.of()));
+        OsUpdatePolicyFilterInput filter =
+                OsUpdatePolicyFilterInput.builder().organizationIds(List.of("org-1")).build();
+        SortInput sort = SortInput.builder().field("deviceCount").build();
+        List<OsUpdatePolicyResponse> policies = List.of(OsUpdatePolicyResponse.builder().id("policy-1").build());
+        when(osUpdatePolicyService.listPolicies(filter, sort)).thenReturn(policies);
 
         // execution
-        CompletableFuture<List<Machine>> found =
-                osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 500);
+        List<OsUpdatePolicyResponse> returned = osUpdatePolicyDataFetcher.osUpdatePolicies(filter, sort);
 
         // verifications
-        assertThat(found).isCompletedWithValue(List.of());
+        assertThat(returned).isSameAs(policies);
+    }
+
+    @Test
+    void osUpdatePolicyFilters_filter_optionsTheServiceCountsForIt() {
+        // setup
+        OsUpdatePolicyFilterInput filter =
+                OsUpdatePolicyFilterInput.builder().organizationIds(List.of("org-1")).build();
+        OsUpdatePolicyFilters filters = OsUpdatePolicyFilters.builder().filteredCount(1).build();
+        when(osUpdatePolicyService.getPolicyFilters(filter)).thenReturn(filters);
+
+        // execution
+        OsUpdatePolicyFilters returned = osUpdatePolicyDataFetcher.osUpdatePolicyFilters(filter);
+
+        // verifications
+        assertThat(returned).isSameAs(filters);
     }
 
     @Test

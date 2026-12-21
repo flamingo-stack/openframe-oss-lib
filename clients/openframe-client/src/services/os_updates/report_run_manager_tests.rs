@@ -64,8 +64,8 @@ fn the_cadence_is_the_agreed_one() {
     assert_eq!(TIMING.retry, Duration::from_secs(900));
     assert_eq!(TIMING.unread_retry, Duration::from_secs(120));
     assert_eq!(TIMING.unread_reads, 20);
-    assert_eq!(TIMING.read_limit, Duration::from_secs(300));
-    assert_eq!(TIMING.scan_limit, Duration::from_secs(1200));
+    assert_eq!(TIMING.read_limit, Duration::from_secs(660));
+    assert_eq!(TIMING.scan_limit, Duration::from_secs(1800));
     assert_eq!(TIMING.stability_limit, Duration::from_secs(60));
 }
 

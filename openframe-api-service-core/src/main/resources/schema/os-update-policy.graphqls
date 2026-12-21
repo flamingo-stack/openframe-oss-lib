@@ -1,6 +1,12 @@
 extend type Query {
-    """The OS update policies of the tenant, the earliest created first."""
-    osUpdatePolicies: [OsUpdatePolicy!]!
+    """The OS update policies of the tenant of the filter. Sortable field: deviceCount. No sort, or a field the list
+    cannot sort by = the earliest created first, which also orders the policies of the same device count."""
+    osUpdatePolicies(filter: OsUpdatePolicyFilterInput, sort: SortInput): [OsUpdatePolicy!]!
+
+    """The options of the Type and Customer filters of `osUpdatePolicies` with the number of policies behind each.
+    The options of a field count the policies of the filter without that field, so the dropdown keeps every value
+    it can switch to."""
+    osUpdatePolicyFilters(filter: OsUpdatePolicyFilterInput): OsUpdatePolicyFilters!
 
     """Null = the tenant has no such policy."""
     osUpdatePolicy(id: ID!): OsUpdatePolicy
@@ -30,6 +36,29 @@ extend type Query {
     """OS Auto-Update, "Turn On for All": what `turnOnOsUpdatePolicies` would do now with the Windows devices no
     policy names. `organizationIds`: only devices of these organizations; omitted or empty = every organization."""
     osUpdatePolicyTurnOnPreview(organizationIds: [String!]): OsUpdatePolicyTurnOnPreview!
+}
+
+input OsUpdatePolicyFilterInput {
+    """Any of these. Omitted or empty = every policy; a policy with no `osProductType` matches no value."""
+    osProductTypes: [OsProductType!]
+    """true: the policies with no `osProductType` (manual devices only), together with those of `osProductTypes`
+    when given."""
+    withoutOsProductType: Boolean
+    """Policies that take devices of any of these organizations: the ones naming one of them in
+    `organizationIds` and the ones of every organization. Omitted or empty = every policy."""
+    organizationIds: [String!]
+}
+
+type OsUpdatePolicyFilters {
+    """Every OsProductType, the ones no policy has too. A policy with no `osProductType` is in no option."""
+    osProductTypes: [OsUpdateFilterOption!]!
+    """The policies with no `osProductType`, next to the product types in the same list."""
+    withoutOsProductTypeCount: Int!
+    """The organizations a policy names and the ones of the filter, labelled with their names, by name. A policy of
+    every organization is counted in each."""
+    organizationIds: [OsUpdateFilterOption!]!
+    """The policies of the whole filter."""
+    filteredCount: Int!
 }
 
 """A device is in one of the four device counts only, so they add up to `deviceCount`."""
@@ -259,8 +288,9 @@ type OsUpdatePolicyTurnOnTarget {
     """The policy that would be made with the defaults. Null = they join `osUpdatePolicy`."""
     newPolicy: OsUpdateNewPolicy
     addedDeviceCount: Int!
-    """The first `first` devices of `addedDeviceCount`, 0 to 100. A device no longer in the tenant is left out."""
-    addedDevices(first: Int = 10): [Machine!]!
+    """The devices of `addedDeviceCount`, paged as devices: `first` 1-100. A device no longer in the tenant is left
+    out."""
+    addedDevices(first: Int = 10, after: String): DeviceConnection!
 }
 
 """A policy that is not stored yet. The fields are those of OsUpdatePolicy."""

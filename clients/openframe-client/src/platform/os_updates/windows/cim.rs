@@ -11,7 +11,8 @@ use super::model::{BitLockerFacts, ReadError, Reading, WriteFilterFacts, TIMED_O
 use crate::platform::powershell::get_powershell_path;
 use crate::platform::process_command::std_command;
 
-const TIMEOUT: Duration = Duration::from_secs(30);
+const BITLOCKER_TIMEOUT: Duration = Duration::from_secs(90);
+const WRITE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
 /// Two reads share the stability's limit with the event logs; one that hangs must not cost the rest.
 const STABILITY_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -53,11 +54,11 @@ const LAST_BOOT_SCRIPT: &str = concat!(
 );
 
 pub(super) fn bitlocker() -> Reading<Option<BitLockerFacts>> {
-    run("BitLocker", BITLOCKER_SCRIPT, TIMEOUT)
+    run("BitLocker", BITLOCKER_SCRIPT, BITLOCKER_TIMEOUT)
 }
 
 pub(super) fn write_filter() -> Reading<WriteFilterFacts> {
-    run("UWF_Filter", WRITE_FILTER_SCRIPT, TIMEOUT)
+    run("UWF_Filter", WRITE_FILTER_SCRIPT, WRITE_FILTER_TIMEOUT)
 }
 
 /// Windows keeps it on workstations; a server has it only when a policy turns it on. `None` too when

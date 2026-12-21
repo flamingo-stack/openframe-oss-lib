@@ -28,4 +28,6 @@ public class DeviceOsUpdateResponse {
     private Instant installedAt;
     private Instant lastInstallFailedAt;
     private String lastInstallErrorCode;
+    // Null = not of a page.
+    private String cursor;
 }
