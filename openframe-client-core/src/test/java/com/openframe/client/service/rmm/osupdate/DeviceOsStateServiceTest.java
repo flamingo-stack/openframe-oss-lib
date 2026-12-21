@@ -160,6 +160,41 @@ class DeviceOsStateServiceTest {
     }
 
     @Test
+    void saveIfNotOlder_reportedScanOlderThanTheStoredOne_storedScanTimeKept() {
+        // setup
+        Instant scannedByTheAgent = Instant.parse("2026-12-20T22:01:00Z");
+        Instant windowsOwnLastSearch = Instant.parse("2026-12-20T20:20:00Z");
+        storedState.setLastScanAt(scannedByTheAgent);
+        reportedState.setLastScanAt(windowsOwnLastSearch);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        assertThat(reportedState.getLastScanAt()).isEqualTo(scannedByTheAgent);
+    }
+
+    @Test
+    void saveIfNotOlder_reportedScanLaterThanTheStoredOne_reportedScanTimeSaved() {
+        // setup
+        Instant earlierScan = Instant.parse("2026-12-20T20:20:00Z");
+        Instant laterScan = Instant.parse("2026-12-20T22:01:00Z");
+        storedState.setLastScanAt(earlierScan);
+        reportedState.setLastScanAt(laterScan);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getLastScanAt()).isEqualTo(laterScan);
+    }
+
+    @Test
     void saveIfNotOlder_storedStateOfAPolicy_reportedStateSavedWithThatPolicy() {
         // setup
         storedState.setOsUpdatePolicyId("policy-laptops");
