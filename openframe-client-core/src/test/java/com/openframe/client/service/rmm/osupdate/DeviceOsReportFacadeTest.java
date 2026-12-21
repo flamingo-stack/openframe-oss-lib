@@ -52,6 +52,7 @@ class DeviceOsReportFacadeTest {
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
     @Mock private OsUpdateStabilityService osUpdateStabilityService;
+    @Mock private OsUpdateUnstableEpisodeService osUpdateUnstableEpisodeService;
     @Mock private OsUpdateUnstableNotificationService osUpdateUnstableNotificationService;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
 
@@ -122,19 +123,25 @@ class DeviceOsReportFacadeTest {
     }
 
     @Test
-    void applyReport_updateFirstRatedUnstable_ownersToldWithTheDevice() {
+    void applyReport_stabilitiesRated_episodeDecidesThenTheBatchIsTold() {
         // setup
         DeviceOsReport deviceOsReport = stubParsedReport(true);
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
-        List<OsUpdateStability> newlyUnstable = List.of(OsUpdateStability.builder().score(2.0).build());
-        when(osUpdateStabilityService.applyReport(deviceOsReport, RECEIVED_AT)).thenReturn(newlyUnstable);
+        List<OsUpdateStability> rated = List.of(OsUpdateStability.builder().score(2.0).build());
+        List<OsUpdateStability> batch = List.of(OsUpdateStability.builder().score(2.0).build());
+        when(osUpdateStabilityService.applyReport(deviceOsReport, RECEIVED_AT)).thenReturn(rated);
+        when(osUpdateUnstableEpisodeService.markUnstable(rated, RECEIVED_AT)).thenReturn(batch);
+        InOrder inOrder = inOrder(osUpdateStabilityService, osUpdateUnstableEpisodeService,
+                osUpdateUnstableNotificationService);
 
         // execution
         facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
 
         // verifications
-        verify(osUpdateUnstableNotificationService).notifyUnstable(machine, newlyUnstable);
+        inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+        inOrder.verify(osUpdateUnstableEpisodeService).markUnstable(rated, RECEIVED_AT);
+        inOrder.verify(osUpdateUnstableNotificationService).notifyUnstable(machine, batch);
     }
 
     @Test

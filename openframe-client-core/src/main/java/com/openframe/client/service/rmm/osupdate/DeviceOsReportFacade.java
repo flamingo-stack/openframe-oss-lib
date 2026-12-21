@@ -31,6 +31,7 @@ public class DeviceOsReportFacade {
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
     private final OsUpdateStabilityService osUpdateStabilityService;
+    private final OsUpdateUnstableEpisodeService osUpdateUnstableEpisodeService;
     private final OsUpdateUnstableNotificationService osUpdateUnstableNotificationService;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
 
@@ -78,8 +79,10 @@ public class DeviceOsReportFacade {
     private void refreshStability(Machine machine, DeviceOsReport deviceOsReport, Instant receivedAt) {
         String machineId = machine.getMachineId();
         try {
-            List<OsUpdateStability> newlyUnstable = osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
-            osUpdateUnstableNotificationService.notifyUnstable(machine, newlyUnstable);
+            List<OsUpdateStability> ratedStabilities = osUpdateStabilityService.applyReport(deviceOsReport, receivedAt);
+            List<OsUpdateStability> unstableBatch =
+                    osUpdateUnstableEpisodeService.markUnstable(ratedStabilities, receivedAt);
+            osUpdateUnstableNotificationService.notifyUnstable(machine, unstableBatch);
         } catch (Exception stabilityFailure) {
             log.error("OS update stability of machineId={} not refreshed", machineId, stabilityFailure);
             deviceOsReportMetrics.recordStabilityFailed(stabilityFailure);
