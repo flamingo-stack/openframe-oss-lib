@@ -7,8 +7,9 @@ import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { ActionsMenuDropdown } from '../ui/actions-menu';
 import { Button } from '../ui/button';
+import { CHAT_LIST_FADE_PX, edgeFadeMask } from '../ui/edge-fade-mask';
 import { LoadingItems, loadingItemProps, useLoadingScope } from '../ui/loading-scope';
-import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
+import { useScrollFade } from '../ui/scroll-fade';
 import { SquareAvatar } from '../ui/square-avatar';
 import { chatDialogMenuItems } from './chat-dialog-menu-items';
 import { ChatListEmptyState } from './chat-list-empty-state';
@@ -398,6 +399,7 @@ export function MingoChatHistory({
           ref={scrollRef}
           onScroll={updateFade}
           className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-system-m)] overflow-y-auto overscroll-contain"
+          style={edgeFadeMask({ top: fadeTop && CHAT_LIST_FADE_PX, bottom: fadeBottom && CHAT_LIST_FADE_PX })}
         >
           {noSearchResults ? (
             // No search matches — same centred glyph + title + caption layout as
@@ -444,10 +446,6 @@ export function MingoChatHistory({
             </Button>
           ) : null}
         </div>
-
-        {/* Scroll-fade — only while content is hidden in that direction. */}
-        <ScrollFadeOverlay edge="top" visible={fadeTop} color="var(--color-bg-card)" className="h-12" />
-        <ScrollFadeOverlay edge="bottom" visible={fadeBottom} color="var(--color-bg-card)" className="h-12" />
       </div>
     </div>
   );

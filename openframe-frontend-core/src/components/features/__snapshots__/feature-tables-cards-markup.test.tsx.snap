@@ -1386,7 +1386,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                 >
                   <span
                     aria-hidden="true"
-                    class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 shrink-0 w-min"
+                    class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] shrink-0 w-min"
                   />
                 </div>
                 <div
@@ -1551,7 +1551,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                 >
                   <span
                     aria-hidden="true"
-                    class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 shrink-0 w-min"
+                    class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] shrink-0 w-min"
                   />
                 </div>
                 <div
@@ -3292,7 +3292,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] w-16 shrink-0 max-w-full"
               />
             </div>
           </div>
@@ -3520,7 +3520,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] w-16 shrink-0 max-w-full"
               />
             </div>
           </div>
@@ -4284,13 +4284,52 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 self-start"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] w-16 shrink-0 self-start"
               />
             </div>
           </div>
           <div
             class="flex flex-col overflow-hidden justify-end text-right w-12 content-md:w-auto content-md:min-w-[100px] flex-none"
-          />
+          >
+            <div
+              class="pointer-events-auto flex items-center justify-end gap-2"
+              data-no-row-click="true"
+            >
+              <span
+                aria-hidden="true"
+                class="inline-flex shrink-0"
+                inert=""
+              >
+                <button
+                  aria-expanded="false"
+                  aria-haspopup="menu"
+                  aria-label="More actions"
+                  class="relative gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 text-ods-text-primary active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 w-11 p-[var(--spacing-system-sf)] md:h-12 md:w-12 [&_svg]:h-4 [&_svg]:w-4 md:[&_svg]:h-6 md:[&_svg]:w-6 flex items-center justify-center border-ods-border bg-ods-card hover:bg-ods-bg-hover"
+                  data-state="closed"
+                  id="radix-_r_f_"
+                  type="button"
+                >
+                  <span
+                    class="contents"
+                  >
+                    <svg
+                      class="text-ods-text-primary"
+                      fill="none"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      width="24"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M19.217 9.885a2.126 2.126 0 1 1-2.332 2.332l-.01-.216.01-.219A2.126 2.126 0 0 1 19 9.875zm-14 0a2.126 2.126 0 1 1-2.332 2.332l-.01-.216.01-.219A2.126 2.126 0 0 1 5 9.875zm7 0a2.126 2.126 0 0 1-.218 4.24c-1.1 0-2.004-.836-2.113-1.908l-.01-.216.01-.219A2.126 2.126 0 0 1 12 9.875z"
+                        fill="currentColor"
+                      />
+                    </svg>
+                  </span>
+                </button>
+              </span>
+            </div>
+          </div>
           <div
             class="flex-col overflow-hidden justify-end text-right w-12 flex-none hidden content-md:flex"
           >
@@ -4384,13 +4423,52 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 self-start"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] w-16 shrink-0 self-start"
               />
             </div>
           </div>
           <div
             class="flex flex-col overflow-hidden justify-end text-right w-12 content-md:w-auto content-md:min-w-[100px] flex-none"
-          />
+          >
+            <div
+              class="pointer-events-auto flex items-center justify-end gap-2"
+              data-no-row-click="true"
+            >
+              <span
+                aria-hidden="true"
+                class="inline-flex shrink-0"
+                inert=""
+              >
+                <button
+                  aria-expanded="false"
+                  aria-haspopup="menu"
+                  aria-label="More actions"
+                  class="relative gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 text-ods-text-primary active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 w-11 p-[var(--spacing-system-sf)] md:h-12 md:w-12 [&_svg]:h-4 [&_svg]:w-4 md:[&_svg]:h-6 md:[&_svg]:w-6 flex items-center justify-center border-ods-border bg-ods-card hover:bg-ods-bg-hover"
+                  data-state="closed"
+                  id="radix-_r_h_"
+                  type="button"
+                >
+                  <span
+                    class="contents"
+                  >
+                    <svg
+                      class="text-ods-text-primary"
+                      fill="none"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      width="24"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M19.217 9.885a2.126 2.126 0 1 1-2.332 2.332l-.01-.216.01-.219A2.126 2.126 0 0 1 19 9.875zm-14 0a2.126 2.126 0 1 1-2.332 2.332l-.01-.216.01-.219A2.126 2.126 0 0 1 5 9.875zm7 0a2.126 2.126 0 0 1-.218 4.24c-1.1 0-2.004-.836-2.113-1.908l-.01-.216.01-.219A2.126 2.126 0 0 1 12 9.875z"
+                        fill="currentColor"
+                      />
+                    </svg>
+                  </span>
+                </button>
+              </span>
+            </div>
+          </div>
           <div
             class="flex-col overflow-hidden justify-end text-right w-12 flex-none hidden content-md:flex"
           >
@@ -5163,7 +5241,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] w-16 shrink-0 max-w-full"
               />
             </div>
           </div>
@@ -5368,7 +5446,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx'] w-16 shrink-0 max-w-full"
               />
             </div>
           </div>

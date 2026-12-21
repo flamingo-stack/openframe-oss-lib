@@ -262,6 +262,7 @@ export function processHistoricalMessages(
               createdAt: isoOf(row.createdAt),
               author: { name: getOwnerDisplayName(row.owner), authorType, ...(avatar !== undefined ? { avatar } : {}) },
               ...(contextItems.length > 0 ? { contextItems } : {}),
+              ...(data.playbookCommand ? { playbookCommand: data.playbookCommand } : {}),
               // The row's files belong to the message once: on its last body.
               ...(files && bodyIndex === bodies.length - 1 ? { openframeAttachments: files } : {}),
               ...(typeof row.lastChunkStreamSeq === 'number' ? { streamSeq: row.lastChunkStreamSeq } : {}),

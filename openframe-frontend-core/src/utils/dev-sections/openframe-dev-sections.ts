@@ -73,9 +73,10 @@ export interface OpenframeDevSection {
     description: string;
   };
   /**
-   * The section's records are mirrored from another system (ClickUp, HubSpot), so its list states where they are
-   * synced from: the page's sync line is drawn, loading and loaded. `false` for records the host authors itself
-   * (releases, onboarding guides): no line is drawn while loading, so a page that states none never loses a row.
+   * The section's records are mirrored from another system (ClickUp) and its list states where they are synced from
+   * (`usePageDataSync`): the page's sync line is drawn, loading and loaded. `false` for records the host authors
+   * itself (releases, onboarding guides) and for a list that states no sync (tickets): no line is drawn while loading,
+   * so a page that states none never loses a row.
    */
   mirrored: boolean;
   /** Inline search bar configuration. */
@@ -193,7 +194,8 @@ export const OPENFRAME_DEV_SECTIONS = {
     filter: null,
   },
   tickets: {
-    mirrored: true,
+    // HubSpot's records, but the page's list (`HelpCenterList`) does not state it.
+    mirrored: false,
     href: '/tickets',
     icon: LifeBuoy,
     navigator: {

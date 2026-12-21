@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DataTable, type ColumnDef, type DataTableSortState } from '../components/ui/data-table';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
@@ -7,6 +7,9 @@ import { useDataTable } from '../components/ui/data-table/use-data-table';
  * A sortable header is reachable and usable from the keyboard in both layouts (CU-17tkuw6d8n8): its label is a
  * button (Tab stops on it, Enter and Space press it), a press sorts once, the button says the sort state, a status
  * line announces a change, and the mouse sorts as it did. A column's hint and the sort arrows keep their places.
+ *
+ * A column that filters and sorts draws both in the grid (CU-17tkuw6ggcx): the label sorts, the funnel beside it opens
+ * the filter. The card rows still draw its filter alone, and a date header is its one control in both.
  */
 
 interface Invoice {
@@ -32,11 +35,17 @@ function Table({
   sort = null,
   onSortChange = vi.fn(),
   loading = false,
+  statusOptions = STATUS_OPTIONS,
+  statusFilter,
 }: {
   layout: Layout;
   sort?: DataTableSortState | null;
   onSortChange?: (columnId: string) => void;
   loading?: boolean;
+  /** The Status funnel's options; none draws no funnel. */
+  statusOptions?: typeof STATUS_OPTIONS;
+  /** The Status filter already applied. */
+  statusFilter?: string[];
 }) {
   const columns: ColumnDef<Invoice>[] = [
     { id: 'invoice', accessorKey: 'invoice', header: 'Invoice', size: 160 },
@@ -53,8 +62,8 @@ function Table({
       accessorKey: 'status',
       header: 'Status',
       size: 160,
-      // A filter header is the column's one control, even when the column also says it sorts.
-      meta: { filter: { options: STATUS_OPTIONS }, sortable: true },
+      // Filters and sorts: both in the grid, the filter alone in the card rows.
+      meta: { filter: { options: statusOptions }, sortable: true },
     },
     ...(layout === 'grid'
       ? [
@@ -71,7 +80,12 @@ function Table({
         ]
       : []),
   ];
-  const table = useDataTable<Invoice>({ data: loading ? [] : INVOICES, columns, getRowId: invoice => invoice.id });
+  const table = useDataTable<Invoice>({
+    data: loading ? [] : INVOICES,
+    columns,
+    getRowId: invoice => invoice.id,
+    initialState: statusFilter ? { columnFilters: [{ id: 'status', value: statusFilter }] } : undefined,
+  });
   return (
     <DataTable table={table} layout={layout}>
       <DataTable.Header sort={sort} onSortChange={onSortChange} loading={loading} />
@@ -161,10 +175,77 @@ describe.each<Layout>(['grid', 'cards'])('DataTable %s header: a sortable column
     expect(onSortChange).not.toHaveBeenCalled();
   });
 
-  it('draws no sort button for a column that does not sort, or whose header is a filter or a date menu', () => {
+  it('draws no sort button for a column that does not sort, or whose header is a date menu', () => {
     render(<Table layout={layout} />);
-    expect(sortButtons()).toHaveLength(2);
+    // Amount and Due date in both; Status, which also filters, in the grid only.
+    expect(sortButtons()).toHaveLength(layout === 'grid' ? 3 : 2);
     expect(screen.queryByRole('button', { name: /^Invoice/ })).toBeNull();
+    expect(sortButtons().some(button => button.textContent?.startsWith('Created'))).toBe(false);
+  });
+});
+
+describe('DataTable grid header: a column that filters and sorts', () => {
+  const statusSort = () => screen.getByRole('button', { name: /^Status, / });
+  const statusFunnel = () => screen.getByRole('button', { name: 'Filter by Status' });
+
+  it('draws the label as the sort button and the funnel as a button of its own after the arrows', () => {
+    const { container } = render(<Table layout="grid" sort={{ id: 'status', desc: true }} />);
+    const sort = statusSort();
+    const funnel = statusFunnel();
+    expect(sort).toHaveAccessibleName('Status, sorted descending');
+    expect(sort).not.toContainElement(funnel);
+    expect(funnel).not.toHaveTextContent('Status');
+    expect(sort.compareDocumentPosition(funnel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The arrows (no role to query them by; accent while sorted) come between the label and the funnel.
+    const markup = container.innerHTML;
+    const labelAt = markup.indexOf('>Status<');
+    const arrowsAt = markup.indexOf(`${ARROWS_SIZE_CLASS} shrink-0 text-ods-accent`, labelAt);
+    expect(labelAt).toBeGreaterThan(-1);
+    expect(arrowsAt).toBeGreaterThan(labelAt);
+    expect(arrowsAt).toBeLessThan(markup.indexOf('aria-label="Filter by Status"', labelAt));
+  });
+
+  it('sorts once from the label, and not from the funnel or anything in its panel', () => {
+    const onSortChange = vi.fn();
+    render(<Table layout="grid" onSortChange={onSortChange} />);
+    fireEvent.click(statusSort());
+    expect(onSortChange).toHaveBeenCalledTimes(1);
+    expect(onSortChange).toHaveBeenCalledWith('status');
+
+    onSortChange.mockClear();
+    fireEvent.click(statusFunnel());
+    // The panel is open (a portal: its clicks bubble through the header cell in React).
+    const option = screen.getByText('Paid');
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole('button', { name: /apply/i }));
+    expect(onSortChange).not.toHaveBeenCalled();
+  });
+
+  it('turns the label primary while either control is applied', () => {
+    const label = () => within(statusSort()).getByText('Status');
+    const { rerender, unmount } = render(<Table layout="grid" />);
+    expect(label()).toHaveClass('text-ods-text-secondary');
+    expect(statusFunnel().innerHTML).not.toContain('text-ods-accent');
+    rerender(<Table layout="grid" sort={{ id: 'status', desc: false }} />);
+    expect(label()).toHaveClass('text-ods-text-primary');
+    unmount();
+    render(<Table layout="grid" statusFilter={['paid']} />);
+    expect(label()).toHaveClass('text-ods-text-primary');
+    expect(statusFunnel().innerHTML).toContain('text-ods-accent');
+  });
+
+  it('keeps the sort when the filter has nothing to offer, and draws no funnel', () => {
+    const onSortChange = vi.fn();
+    render(<Table layout="grid" statusOptions={[]} onSortChange={onSortChange} />);
+    expect(screen.queryByRole('button', { name: 'Filter by Status' })).toBeNull();
+    fireEvent.click(statusSort());
+    expect(onSortChange).toHaveBeenCalledWith('status');
+  });
+
+  it('draws the filter alone in the card rows', () => {
+    render(<Table layout="cards" />);
+    expect(screen.queryByRole('button', { name: /^Status, / })).toBeNull();
+    expect(statusFunnel()).toHaveTextContent('Status');
   });
 });
 

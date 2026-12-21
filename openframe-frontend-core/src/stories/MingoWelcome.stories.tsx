@@ -1,22 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
-import { MingoChatHistory } from '../components/chat/mingo-chat-history';
+import { AgentMark } from '../components/agent-mark';
 import { MingoWelcome } from '../components/chat/mingo-welcome';
 
-const SAMPLE_HISTORY = (
-  <MingoChatHistory
-    dialogs={[
-      { id: 'd1', title: 'PowerShell script for bulk user creation', unreadMessagesCount: 1 },
-      { id: 'd2', title: 'Setting up automated backup verification', unreadMessagesCount: 1 },
-      { id: 'd3', title: 'Network segmentation best practices for client' },
-      { id: 'd4', title: 'Creating GPO for software deployment' },
-      { id: 'd5', title: 'WSUS patching strategy optimization' },
-      { id: 'd6', title: 'Analyzing unusual network traffic patterns' },
-    ]}
-    onSelectDialog={id => console.log('select', id)}
-    onRequestRename={d => console.log('request rename', d.id)}
-    onRequestArchive={d => console.log('request archive', d.id)}
-  />
-);
+const QUICK_ACTIONS = [
+  { id: 'weekly', label: 'Weekly log summary', prompt: 'Summarize last week of device logs' },
+  { id: 'patches', label: 'Pending patches', description: 'Lists the devices that still miss an update' },
+  { id: 'disk', label: 'Free up disk space', description: 'Finds what fills a disk and clears what is safe to delete' },
+  {
+    id: 'story',
+    label: 'Fix a security story',
+    description: 'Checks your devices for a published threat and fixes them',
+  },
+  { id: 'ticket', label: 'Open a ticket', description: 'Files a ticket for a customer' },
+  { id: 'offline', label: 'Offline devices', description: 'Lists devices that stopped reporting' },
+];
 
 const meta: Meta<typeof MingoWelcome> = {
   title: 'Chat/MingoWelcome',
@@ -26,85 +23,39 @@ const meta: Meta<typeof MingoWelcome> = {
     docs: {
       description: {
         component:
-          'Figma node `113:69208`. Default (Mingo-mode) chat empty state — a vertically-centred greeting, an optional "New to OpenFrame?" Guide-chat promo, and a quick-action chip row. Content is configurable with OpenFrame defaults; the only wired action is "Start Guide Chat" (`onStartGuideChat`).',
+          'Figma node `113:69208`. A new chat, on every host: the assistant, its greeting, what to start with on this page, and the other quick actions in one row over the composer.',
       },
     },
   },
-  argTypes: {
-    title: { control: false },
-    subtitle: { control: false },
-    promo: { control: false },
-    quickActions: { control: false },
-    onStartGuideChat: { control: false },
-    hasExistingChats: { control: 'boolean' },
-  },
   decorators: [
-    Story => (
-      // Mimic the narrow drawer panel the empty state lives in: fixed height so
-      // the greeting's `flex-1` centring and the pinned grid/chips read
-      // correctly.
-      <div className="flex h-[760px] w-[440px] flex-col overflow-hidden rounded-md border border-ods-border bg-ods-bg px-5 py-4">
+    (Story, { parameters }) => (
+      <div
+        style={{ width: parameters.panelWidth ?? 440 }}
+        className="flex h-[760px] flex-col overflow-hidden rounded-md border border-ods-border bg-ods-bg px-5 py-4"
+      >
         <Story />
       </div>
     ),
   ],
+  args: { quickActions: QUICK_ACTIONS },
 };
 
 export default meta;
 type Story = StoryObj<typeof MingoWelcome>;
 
-/** Full default state with the Guide CTA wired (promo card + yellow chip). */
-export const Default: Story = {
-  args: {
-    onStartGuideChat: () => console.log('switch to guide mode'),
-  },
-};
+export const Default: Story = {};
 
-/** Guide mode not configured → the promo card and "Start Guide Chat" chip are
- *  suppressed (no dead-end CTA). */
-export const WithoutGuide: Story = {
-  args: {},
-};
+/** Two columns where each has room for a sentence. */
+export const Wide: Story = { parameters: { panelWidth: 820 } };
 
-/** Extra quick-action chips appended after the built-in Guide chip. */
-export const WithQuickActions: Story = {
-  args: {
-    onStartGuideChat: () => console.log('switch to guide mode'),
-    quickActions: [
-      { id: 'weekly', label: 'Weekly Log Summary' },
-      { id: 'more', label: '…' },
-    ],
-  },
-};
+/** The assistant and its quick actions are still read. */
+export const Loading: Story = { args: { loading: true, quickActions: [], quickActionsLoading: true } };
 
-/** Returning user (`hasExistingChats`) — the "New to OpenFrame?" notification
- *  is hidden and the "Start Guide Chat" chip drops to the muted outline style. */
-export const ReturningUser: Story = {
+/** Another assistant's own name, icon and greeting. */
+export const OwnIdentity: Story = {
   args: {
-    onStartGuideChat: () => console.log('switch to guide mode'),
-    hasExistingChats: true,
-    dialogHistory: SAMPLE_HISTORY,
-    quickActions: [
-      { id: 'weekly', label: 'Weekly Log Summary' },
-      { id: 'more', label: '…' },
-    ],
+    title: "Hey, I'm Fae",
+    mark: <AgentMark agent="fae" className="h-12 w-12" />,
+    subtitle: 'Ask me about your computer.',
   },
-};
-
-/** Wide panel (e.g. in-layout / desktop). */
-export const Wide: Story = {
-  args: {
-    onStartGuideChat: () => console.log('switch to guide mode'),
-    quickActions: [
-      { id: 'weekly', label: 'Weekly Log Summary' },
-      { id: 'more', label: '…' },
-    ],
-  },
-  decorators: [
-    Story => (
-      <div className="flex h-[760px] w-[960px] flex-col overflow-hidden rounded-md border border-ods-border bg-ods-bg px-5 py-4">
-        <Story />
-      </div>
-    ),
-  ],
 };

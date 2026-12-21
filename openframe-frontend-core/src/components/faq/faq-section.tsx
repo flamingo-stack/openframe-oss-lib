@@ -139,6 +139,8 @@ export interface FaqSkeletonGroup {
   heading?: boolean;
   /** Question rows the group draws: the group's count. Default `FAQ_SECTION_SKELETON_QUESTIONS`, a typical count. */
   rows?: number;
+  /** The rows' lines on a phone, a repeating pattern (`FaqAccordion`'s `skeletonPhoneLines`). */
+  phoneLines?: readonly number[];
 }
 
 /**
@@ -718,6 +720,7 @@ function FaqSectionSkeleton({
               loading
               items={[]}
               skeletonCount={Math.max(1, group.rows ?? FAQ_SECTION_SKELETON_QUESTIONS)}
+              skeletonPhoneLines={group.phoneLines}
             />
           </section>
         );

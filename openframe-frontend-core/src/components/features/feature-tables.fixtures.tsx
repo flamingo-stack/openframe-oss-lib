@@ -47,7 +47,7 @@ export class IdleIntersectionObserver {
 }
 
 /** How many rows a loading fixture table draws. */
-const FIXTURE_SKELETON_ROWS = 2;
+export const FIXTURE_SKELETON_ROWS = 2;
 
 const NOW = new Date('2026-11-11T12:00:00Z');
 const noop = () => {};

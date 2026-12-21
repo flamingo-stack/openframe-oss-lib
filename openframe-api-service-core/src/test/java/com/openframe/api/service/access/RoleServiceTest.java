@@ -10,6 +10,7 @@ import com.openframe.api.exception.RoleConflictException;
 import com.openframe.api.exception.RoleNotFoundException;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.access.Role;
 import com.openframe.data.repository.access.RoleHolderCount;
 import com.openframe.data.repository.access.RoleRepository;
@@ -241,11 +242,21 @@ class RoleServiceTest {
         }
 
         @Test
-        void ownerAsTemplate_refused() {
-            Throwable refused = catchThrowableOfType(IllegalArgumentException.class,
+        void ownerAsTemplate_refusedAsAValidationError() {
+            ValidationException refused = catchThrowableOfType(ValidationException.class,
                     () -> service.createRole(command("Boss", "OWNER", AccessLevels.none())));
 
             assertThat(refused).hasMessageContaining("template");
+            assertThat(refused.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        }
+
+        @Test
+        void blankName_refusedAsAValidationError() {
+            ValidationException refused = catchThrowableOfType(ValidationException.class,
+                    () -> service.createRole(command("  ", null, AccessLevels.none())));
+
+            assertThat(refused).hasMessageContaining("needs a name");
+            assertThat(refused.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
         }
     }
 

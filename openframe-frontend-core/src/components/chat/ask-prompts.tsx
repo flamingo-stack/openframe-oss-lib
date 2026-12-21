@@ -46,8 +46,6 @@ export interface AskPromptsProps {
   onOpen?: (request: { prompt?: string }) => void;
   /** After the chat was asked (analytics). */
   onAsk?: (prompt: AskPrompt) => void;
-  /** The surface the row sits on, as a CSS colour: what its edge fade dissolves into. Default: the page background. */
-  fadeColor?: string;
   className?: string;
 }
 
@@ -156,7 +154,6 @@ export function AskPrompts({
   icon,
   onOpen,
   onAsk,
-  fadeColor,
   className,
 }: AskPromptsProps) {
   // ONE switch: in a page's loading state (or while the host reads the questions) the slots hold chip skeletons.
@@ -167,7 +164,6 @@ export function AskPrompts({
   return (
     <ScrollShadow
       axis="horizontal"
-      color={fadeColor}
       className="w-full min-w-0 content-md:w-auto"
       scrollClassName={cn(ASK_PROMPTS_ROW_CLASS, end ? 'content-md:items-end' : 'content-md:items-start', className)}
     >

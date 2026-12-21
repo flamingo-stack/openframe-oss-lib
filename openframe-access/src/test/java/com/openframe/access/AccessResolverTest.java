@@ -249,7 +249,7 @@ class AccessResolverTest {
     void untilKeyExpiry_anAlreadyExpiredEntryIsNotKept() {
         AccessResolver.UntilKeyExpiry expiry = new AccessResolver.UntilKeyExpiry(new MutableClock(NOW));
         AccessResolver.Entry expired =
-                new AccessResolver.Entry(Access.staff(BuiltInRole.ADMIN), "u-1", NOW.minusSeconds(1));
+                new AccessResolver.Entry(Access.staff(BuiltInRole.ADMIN), "u-1", NOW.minusSeconds(1), 0);
 
         assertThat(expiry.expireAfterCreate(null, expired, 0)).isZero();
         assertThat(expiry.expireAfterUpdate(null, expired, 0, 5)).isZero();
@@ -283,6 +283,49 @@ class AccessResolverTest {
         }
 
         verify(users, times(2)).findById("u-1");
+    }
+
+    @Test
+    void aRequestAfterAnEviction_neverAnswersTheLoadTheEvictionOverlapped() throws Exception {
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch evicted = new CountDownLatch(1);
+        when(users.findById("u-1"))
+                .thenAnswer(invocation -> {
+                    loading.countDown();
+                    evicted.await(5, TimeUnit.SECONDS);
+                    return Optional.of(user("u-1", TENANT, UserRole.ADMIN));
+                })
+                .thenReturn(Optional.of(user("u-1", TENANT, UserRole.OWNER)));
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Access.WithRole> beforeEviction =
+                    executor.submit(() -> resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1"));
+            assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+            resolver.evictUser(TENANT, "u-1");
+            // waits for the slow load already in flight for the same person
+            Future<Access.WithRole> afterEviction =
+                    executor.submit(() -> resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1"));
+            Thread.sleep(100);
+            evicted.countDown();
+
+            assertThat(beforeEviction.get(5, TimeUnit.SECONDS)).isEqualTo(Access.staff(BuiltInRole.ADMIN));
+            assertThat(afterEviction.get(5, TimeUnit.SECONDS)).isEqualTo(Access.staff(BuiltInRole.OWNER));
+            assertThat(resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1"))
+                    .isEqualTo(Access.staff(BuiltInRole.OWNER));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void anEvictionOfAnotherTenant_keepsThisTenantCached() {
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+
+        resolver.evictTenant("tenant-b");
+        resolver.resolveUser(PrincipalType.STAFF, TENANT, "u-1");
+
+        verify(users, times(1)).findById("u-1");
     }
 
     private static void advance(AtomicLong nanos, MutableClock clock, Duration by) {

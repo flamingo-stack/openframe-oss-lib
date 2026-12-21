@@ -8,6 +8,7 @@ export * from './use-nats-dialog-subscription';
 
 // Chat hooks migrated from hub `hooks/*` (Task #7).
 export * from './use-slash-commands';
+export * from './use-playbook-records';
 export * from './use-empty-state-config';
 export * from './use-chat-attachments';
 export * from './use-chat-attachment-image-gallery';
@@ -20,10 +21,7 @@ export * from './use-chat-identity';
 export * from './use-chat-card-item';
 export * from './use-close-on-navigation';
 
-// Unified chat surface — single public hook + two transport adapters.
-// Consumers typically use `useUnifiedChat({ modes, activeMode })`; the
-// adapter hooks are exposed for advanced cases where direct transport
-// access is needed..
+// The panel's chat (`useUnifiedChat`) and the two engine configurations behind it.
 export * from './use-sse-chat-adapter';
 export * from './use-nats-chat-adapter';
 // Shared dialog-list state machine behind both adapters' managed modes.

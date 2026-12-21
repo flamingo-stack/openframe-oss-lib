@@ -411,6 +411,8 @@ export interface QuickActionChip {
   /** Stable React key + menu-item id. */
   id: string;
   label: string;
+  /** One line under the label in the row's list of every action; the tag itself shows the label alone. */
+  description?: string;
   /** Pre-rendered node OR a declarative {@link QuickActionIconSpec} (resolved
    *  via the unified `<EntityIcon>` path). */
   icon?: ReactNode | QuickActionIconSpec;

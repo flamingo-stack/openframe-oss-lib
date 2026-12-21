@@ -34,6 +34,9 @@ import java.time.Instant;
         name = "tenant_platform_identifier_installed",
         def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'installedAt': -1, '_id': -1}")
 @CompoundIndex(
+        name = "tenant_platform_identifier_stability",
+        def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'stabilityScore': -1, '_id': -1}")
+@CompoundIndex(
         name = "tenant_platform_identifier_status",
         def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'status': 1, 'organizationId': 1}")
 @CompoundIndex(
@@ -42,6 +45,9 @@ import java.time.Instant;
 @CompoundIndex(
         name = "tenant_platform_identifier_product",
         def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'osProductName': 1, 'organizationId': 1}")
+@CompoundIndex(
+        name = "tenant_machine_status_at",
+        def = "{'tenantId': 1, 'machineId': 1, 'statusAt': -1, '_id': -1}")
 @CompoundIndex(
         name = "tenant_status_id",
         def = "{'tenantId': 1, 'status': 1, '_id': 1}")
@@ -70,7 +76,16 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
 
     private String identifier;
 
+    // WARNING: OsUpdateStability.score of the device's latest install of the update, kept here only to sort the
+    // devices of an update by it: set by each report from the ratings it made. Null = not rated.
+    private Double stabilityScore;
+
     private OsUpdateOnDeviceStatus status;
+
+    // WARNING: lastInstallFailedAt of a FAILED update, installedAt of the others, kept here only to sort the updates
+    // of a device by it: set again with every change of status, installedAt or lastInstallFailedAt. A row written
+    // before this field has none until it changes.
+    private Instant statusAt;
 
     // Null = the device does not list the update as pending.
     private Instant pendingSince;
@@ -85,6 +100,10 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // Null with a failed install = the device gave no code. DEVICE_CLOCK_WRONG is the backend's: the device refused
     // the install for its clock, which Windows does not know of, so lastInstallFailedAt stays Windows' own.
     private String lastInstallErrorCode;
+
+    // Failed installs of the update on the device since it last installed: the second one is told.
+    // WARNING: a row stored before this field has 0, even a FAILED one.
+    private int failedInstallCount;
 
     // requestId of the command the device is installing the update by. Null = status is not INSTALLING.
     private String installRequestId;

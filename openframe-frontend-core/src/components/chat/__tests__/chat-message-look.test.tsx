@@ -1,12 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AiAssistantInfo } from '../ai-assistant-info';
-import { ChatAppearanceContext } from '../chat-appearance-context';
 import { ChatInput } from '../chat-input';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import { ErrorMessageDisplay } from '../error-message-display';
 
-describe('chat appearance', () => {
+describe('a chat message', () => {
   it('an assistant turn is plain text under the agent mark, with no written name', () => {
     render(
       <ChatMessageEnhanced role="assistant" assistantType="fae" name="Fae" parts={[{ type: 'text', text: 'Hi' }]} />,
@@ -17,26 +16,8 @@ describe('chat appearance', () => {
     expect(screen.queryByText('Fae:')).toBeNull();
   });
 
-  it('v2 draws the same, with no written name', () => {
-    render(
-      <ChatMessageEnhanced
-        role="assistant"
-        assistantType="fae"
-        name="Fae"
-        parts={[{ type: 'text', text: 'Hi' }]}
-        appearance="v2"
-      />,
-    );
-    expect(screen.getByText('Hi')).toBeTruthy();
-    expect(screen.queryByText('Fae')).toBeNull();
-  });
-
-  it('a user turn is a bubble under their face, with no written name, in a v2 thread too', () => {
-    render(
-      <ChatAppearanceContext.Provider value="v2">
-        <ChatMessageEnhanced role="user" name="John Smith" parts={[{ type: 'text', text: 'Hi' }]} />
-      </ChatAppearanceContext.Provider>,
-    );
+  it('a user turn is a bubble under their face, with no written name', () => {
+    render(<ChatMessageEnhanced role="user" name="John Smith" parts={[{ type: 'text', text: 'Hi' }]} />);
     expect(screen.getByText('Hi')).toBeTruthy();
     expect(screen.getByTitle('John Smith')).toBeTruthy();
     expect(screen.queryByText('John Smith')).toBeNull();
@@ -44,15 +25,13 @@ describe('chat appearance', () => {
 
   it("an admin's own turn in Mingo is a bubble under their face, with no written name", () => {
     render(
-      <ChatAppearanceContext.Provider value="v2">
-        <ChatMessageEnhanced
-          role="user"
-          authorType="admin"
-          assistantType="mingo"
-          name="Roman Smith"
-          parts={[{ type: 'text', text: 'Hi' }]}
-        />
-      </ChatAppearanceContext.Provider>,
+      <ChatMessageEnhanced
+        role="user"
+        authorType="admin"
+        assistantType="mingo"
+        name="Roman Smith"
+        parts={[{ type: 'text', text: 'Hi' }]}
+      />,
     );
     expect(screen.getByTitle('Roman Smith')).toBeTruthy();
     expect(screen.queryByText('Roman Smith')).toBeNull();
@@ -61,17 +40,15 @@ describe('chat appearance', () => {
 
   it("a technician's reply in the end user's thread is an incoming turn: named, no bubble, not on the right", () => {
     render(
-      <ChatAppearanceContext.Provider value="v2">
-        <ChatMessageEnhanced
-          role="user"
-          authorType="admin"
-          selfAuthorType="user"
-          assistantType="fae"
-          name="Test Owner"
-          parts={[{ type: 'text', text: 'On it' }]}
-          timestamp={new Date(2026, 9, 13, 12, 26)}
-        />
-      </ChatAppearanceContext.Provider>,
+      <ChatMessageEnhanced
+        role="user"
+        authorType="admin"
+        selfAuthorType="user"
+        assistantType="fae"
+        name="Test Owner"
+        parts={[{ type: 'text', text: 'On it' }]}
+        timestamp={new Date(2026, 9, 13, 12, 26)}
+      />,
     );
     expect(screen.getByText('Test Owner')).toBeTruthy();
     expect(document.body).not.toContainHTML('bg-ods-bg-active');
@@ -99,17 +76,15 @@ describe('chat appearance', () => {
 
   it("a technician's own turn in a ticket thread is a bubble on the right that names its author", () => {
     render(
-      <ChatAppearanceContext.Provider value="v2">
-        <ChatMessageEnhanced
-          role="user"
-          authorType="admin"
-          selfAuthorType="admin"
-          nameEveryTurn
-          name="Test Owner"
-          parts={[{ type: 'text', text: 'On it' }]}
-          timestamp={new Date(2026, 9, 13, 12, 26)}
-        />
-      </ChatAppearanceContext.Provider>,
+      <ChatMessageEnhanced
+        role="user"
+        authorType="admin"
+        selfAuthorType="admin"
+        nameEveryTurn
+        name="Test Owner"
+        parts={[{ type: 'text', text: 'On it' }]}
+        timestamp={new Date(2026, 9, 13, 12, 26)}
+      />,
     );
     expect(screen.getByText('Test Owner')).toBeTruthy();
     expect(screen.getByTitle('Test Owner')).toBeTruthy();
@@ -183,12 +158,12 @@ describe('chat appearance', () => {
     expect(screen.getByText('Roman Smith')).toBeTruthy();
   });
 
-  it('v2 blocks sit on the page surface', () => {
+  it('blocks sit on the page surface', () => {
     render(
-      <ChatAppearanceContext.Provider value="v2">
+      <>
         <ErrorMessageDisplay data-testid="error" title="AI response error" details="Something went wrong." />
         <AiAssistantInfo data-testid="info" title="Handed Off to a Technician" />
-      </ChatAppearanceContext.Provider>,
+      </>,
     );
     const error = screen.getByTestId('error');
     const info = screen.getByTestId('info');
@@ -198,31 +173,16 @@ describe('chat appearance', () => {
     expect(info.className).toContain('items-center');
   });
 
-  it('v2 turns a technician joining into a receipt card', () => {
-    render(
-      <ChatMessageEnhanced
-        role="user"
-        authorType="system"
-        name="Roman Smith joined the chat"
-        parts={[]}
-        appearance="v2"
-      />,
-    );
+  it('turns a technician joining into a receipt card', () => {
+    render(<ChatMessageEnhanced role="user" authorType="system" name="Roman Smith joined the chat" parts={[]} />);
     expect(screen.getByText('Technician Joined')).toBeTruthy();
     expect(screen.getByText("You're now chatting with Roman Smith.")).toBeTruthy();
-  });
-
-  it('classic keeps the system line as an author row', () => {
-    render(<ChatMessageEnhanced role="user" authorType="system" name="Roman Smith joined the chat" parts={[]} />);
-    expect(screen.getByText('Roman Smith joined the chat')).toBeTruthy();
-    expect(screen.queryByText('Technician Joined')).toBeNull();
   });
 
   it('hand-off bar names the team and shows their faces', () => {
     render(
       <ChatInput
         awaitingResponse
-        appearance="v2"
         awaitingTeam={[
           { key: '1', name: 'Roman Smith' },
           { key: '2', name: 'Ada Lin' },

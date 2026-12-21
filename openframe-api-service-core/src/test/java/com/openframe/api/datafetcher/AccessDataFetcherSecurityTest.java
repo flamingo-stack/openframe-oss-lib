@@ -15,6 +15,7 @@ import com.openframe.api.service.access.AccessSettingsService;
 import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.service.access.RolesFeature;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.AccessSecurityConfiguration;
 import com.openframe.security.access.Area;
@@ -160,7 +161,7 @@ class AccessDataFetcherSecurityTest {
     }
 
     @Test
-    void createRole_malformedLevels_badRequestFromTheResolverNotAnAuthorizationFailure() {
+    void createRole_malformedLevels_validationErrorFromTheResolverNotAnAuthorizationFailure() {
         signIn(enforce("u1", "manager", AccessLevels.of(Map.of(
                 Area.USERS_AND_ROLES, Level.MANAGE, Area.DEVICES, Level.VIEW)), CustomerScope.allCustomers()));
         CreateRoleInput twice = CreateRoleInput.builder().name("Role")
@@ -168,7 +169,7 @@ class AccessDataFetcherSecurityTest {
 
         Throwable thrown = catchThrowable(() -> fetcher.createRole(twice));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("listed twice");
+        assertThat(thrown).isInstanceOf(ValidationException.class).hasMessageContaining("listed twice");
         verify(roleService, never()).createRole(any());
     }
 

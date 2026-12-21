@@ -82,4 +82,7 @@ public class OsUpdateStability implements TenantScoped {
     private OsUpdateStabilityStatus status;
 
     private List<OsUpdateStabilityReason> reasons;
+
+    // When the owners were told the device runs worse after the update. Null = not told.
+    private Instant unstableNotifiedAt;
 }

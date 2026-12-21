@@ -19,7 +19,7 @@ import {
   useDataTable,
 } from '../../ui/data-table';
 import { DATA_TABLE_SKELETON_ROWS } from '../../ui/data-table/utils';
-import { useLoadingScope } from '../../ui/loading-scope';
+import { InertWhileLoading, useLoadingScope } from '../../ui/loading-scope';
 import { MoreActionsMenu } from '../../ui/more-actions-menu';
 import type { NoDataProps } from '../../ui/no-data';
 import { Tag } from '../../ui/tag';
@@ -85,23 +85,28 @@ function OpenPolicyButton({ href, name, grid = false }: { href: string; name: st
   );
 }
 
-/** The row's menu in the grid: the same items behind a bare 40px button. Nothing for a row with no action. */
-function PolicyActionsGridCell({ row }: { row: PolicyTableRow }) {
-  if (!row.actions || row.actions.length === 0) return null;
+/**
+ * The row's menu: in the grid the same items behind a bare 40px button. Nothing for a row with no action. While the row
+ * is read its actions are not known, and the button is static chrome: drawn real and inert, like the open button.
+ */
+function PolicyActionsCell({ row, grid = false }: { row: PolicyTableRow; grid?: boolean }) {
+  const loading = useLoadingScope();
+  const items = row.actions ?? [];
+  if (!loading && items.length === 0) return null;
+  const trigger = grid ? (
+    <Button
+      variant="transparent"
+      size="icon"
+      leftIcon={<Ellipsis01Icon className="h-5 w-5" />}
+      aria-label="More actions"
+      className={GRID_ACTION_BUTTON_CLASS}
+    />
+  ) : undefined;
   return (
-    <div data-no-row-click className="pointer-events-auto flex items-center justify-end">
-      <MoreActionsMenu
-        items={row.actions}
-        trigger={
-          <Button
-            variant="transparent"
-            size="icon"
-            leftIcon={<Ellipsis01Icon className="h-5 w-5" />}
-            aria-label="More actions"
-            className={GRID_ACTION_BUTTON_CLASS}
-          />
-        }
-      />
+    <div data-no-row-click className="pointer-events-auto flex items-center justify-end gap-2">
+      <InertWhileLoading loading={loading}>
+        <MoreActionsMenu items={items} trigger={trigger} />
+      </InertWhileLoading>
     </div>
   );
 }
@@ -284,19 +289,14 @@ export function PoliciesTable({
       cols.push({
         id: 'actions',
         header: '',
-        cell: ({ row }: { row: Row<PolicyTableRow> }) =>
-          row.original.actions && row.original.actions.length > 0 ? (
-            <div data-no-row-click className="pointer-events-auto flex items-center justify-end gap-2">
-              <MoreActionsMenu items={row.original.actions} />
-            </div>
-          ) : null,
+        cell: ({ row }: { row: Row<PolicyTableRow> }) => <PolicyActionsCell row={row.original} />,
         enableSorting: false,
         size: GRID_ACTION_COLUMN_SIZE,
         meta: {
           width: 'w-12 content-md:w-auto content-md:min-w-[100px] shrink-0 flex-none',
           align: 'right',
           gridKind: 'action',
-          gridCell: ({ row }) => <PolicyActionsGridCell row={row.original} />,
+          gridCell: ({ row }) => <PolicyActionsCell row={row.original} grid />,
         },
       });
     }

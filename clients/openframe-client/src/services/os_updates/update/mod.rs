@@ -18,7 +18,7 @@ use crate::services::agent_work::{AgentWork, RestartSignals};
 use crate::utils::in_progress::{InProgress, InProgressGuard, InProgressView};
 
 const LIMITS: Limits = Limits {
-    states: Duration::from_secs(10 * 60),
+    states: Duration::from_secs(15 * 60),
     install: Duration::from_secs(10 * 60 * 60),
     install_hold: Duration::from_secs(10 * 60 * 60 + 30 * 60),
 };

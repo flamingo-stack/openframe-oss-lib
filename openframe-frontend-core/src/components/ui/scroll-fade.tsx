@@ -1,15 +1,8 @@
 'use client';
 
-import {
-  type CSSProperties,
-  type HTMLAttributes,
-  type ReactNode,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type HTMLAttributes, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../utils/cn';
+import { SCROLL_FADE_PX, edgeFadeMask } from './edge-fade-mask';
 
 export type ScrollFadeAxis = 'vertical' | 'horizontal' | 'both';
 
@@ -77,100 +70,21 @@ export function useScrollFade<T extends HTMLElement = HTMLDivElement>(axis: Scro
   };
 }
 
-/** The ODS "scroll gradient": how far an edge fade reaches into the scroller, in px. */
-export const SCROLL_FADE_PX = 40;
-
-/**
- * An edge fade drawn as a MASK on the scroller itself: the content fades out towards an edge it continues past, so
- * the fade needs no colour of the surface under it and reads right on any ground (a gradient, a menu, a light theme).
- * `start` / `end` are `useScrollFade`'s answers for the axis (left / right, or top / bottom). No style when neither
- * edge fades. Use it where the surface's colour is not known to the scroller; `ScrollFadeOverlay` paints one instead.
- */
-export function scrollFadeMask(
-  axis: 'horizontal' | 'vertical',
-  start: boolean,
-  end: boolean,
-  size: number = SCROLL_FADE_PX,
-): CSSProperties | undefined {
-  if (!start && !end) return undefined;
-  const direction = axis === 'horizontal' ? 'to right' : 'to bottom';
-  const mask = `linear-gradient(${direction}, ${start ? 'transparent' : 'black'} 0, black ${size}px, black calc(100% - ${size}px), ${end ? 'transparent' : 'black'} 100%)`;
-  return { maskImage: mask, WebkitMaskImage: mask };
-}
-
-export type ScrollFadeEdge = 'top' | 'bottom' | 'left' | 'right';
-
-export interface ScrollFadeOverlayProps {
-  /** Which edge of the scroll container the fade sits on. */
-  edge: ScrollFadeEdge;
-  /** Whether the fade is currently shown (content continues past this edge). */
-  visible: boolean;
-  /**
-   * CSS color the content fades into — should match the surface behind the
-   * list. Defaults to the page background token, which is theme-aware (the
-   * light theme redefines the token, so the fade flips with it).
-   */
-  color?: string;
-  className?: string;
-}
-
-const EDGE_GRADIENT_ANGLE: Record<ScrollFadeEdge, string> = {
-  top: '0deg',
-  bottom: '180deg',
-  left: '270deg',
-  right: '90deg',
-};
-
-/**
- * Edge overlay that fades scrollable content into the surface behind it.
- * Render inside a `relative` wrapper around the scrollable element.
- * Vertical fades are 64px tall (legacy chat/FilterModal size); horizontal
- * fades are 40px wide per the ODS "scroll gradient" spec.
- */
-export function ScrollFadeOverlay({ edge, visible, color = 'var(--color-bg)', className }: ScrollFadeOverlayProps) {
-  const isVertical = edge === 'top' || edge === 'bottom';
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        'pointer-events-none absolute transition-opacity duration-150',
-        isVertical ? 'inset-x-0 h-16' : 'inset-y-0 w-10',
-        edge === 'top' && 'top-0',
-        edge === 'bottom' && 'bottom-0',
-        edge === 'left' && 'left-0',
-        edge === 'right' && 'right-0',
-        visible ? 'opacity-100' : 'opacity-0',
-        className,
-      )}
-      style={{
-        background: `linear-gradient(${EDGE_GRADIENT_ANGLE[edge]}, transparent 0%, ${color} 100%)`,
-      }}
-    />
-  );
-}
-
 export interface ScrollShadowProps extends HTMLAttributes<HTMLDivElement> {
   /** Which scroll direction(s) to track and fade. */
   axis?: ScrollFadeAxis;
-  /**
-   * CSS color of the fade — the surface the content visually sits on.
-   * Defaults to the page background token; pass e.g. `var(--color-bg-card)`
-   * when the scrollable sits on a card. Tokens are theme-aware, so the same
-   * component works in light and dark themes (dark by default).
-   */
-  color?: string;
+  /** How far each fade reaches into the scroller, in px. */
+  fadeSize?: number;
   /** Classes for the inner scrollable element (heights, paddings, etc.). */
   scrollClassName?: string;
-  /** Extra classes for every fade overlay (e.g. custom size). */
-  overlayClassName?: string;
   children: ReactNode;
 }
 
 /**
- * Drop-in wrapper that makes its child scrollable and fades the edges where
- * more content exists — right/left for horizontal overflow (wide tables),
- * top/bottom for vertical (long lists). Fades appear and hide automatically
- * as the user scrolls or the content resizes.
+ * Drop-in wrapper that makes its child scrollable and fades the edges where more content exists - right/left for
+ * horizontal overflow (wide tables), top/bottom for vertical (long lists). The fades are the shared mask
+ * (`edgeFadeMask`): the content fades out, so they read right on any surface. They appear and hide automatically as the
+ * user scrolls or the content resizes.
  *
  * ```tsx
  * <ScrollShadow axis="horizontal">
@@ -180,30 +94,33 @@ export interface ScrollShadowProps extends HTMLAttributes<HTMLDivElement> {
  */
 export function ScrollShadow({
   axis = 'vertical',
-  color = 'var(--color-bg)',
+  fadeSize = SCROLL_FADE_PX,
   className,
   scrollClassName,
-  overlayClassName,
   children,
+  style,
   ...rest
 }: ScrollShadowProps) {
   const { scrollRef, fadeTop, fadeBottom, fadeLeft, fadeRight, update } = useScrollFade<HTMLDivElement>(axis);
-  const vertical = axis !== 'horizontal';
-  const horizontal = axis !== 'vertical';
-
   return (
-    <div className={cn('relative', className)} {...rest}>
+    <div className={cn('relative', className)} style={style} {...rest}>
       <div
         ref={scrollRef}
         onScroll={update}
-        className={cn(horizontal && 'overflow-x-auto', vertical && 'overflow-y-auto', scrollClassName)}
+        className={cn(
+          axis !== 'vertical' && 'overflow-x-auto',
+          axis !== 'horizontal' && 'overflow-y-auto',
+          scrollClassName,
+        )}
+        style={edgeFadeMask({
+          top: fadeTop && fadeSize,
+          bottom: fadeBottom && fadeSize,
+          left: fadeLeft && fadeSize,
+          right: fadeRight && fadeSize,
+        })}
       >
         {children}
       </div>
-      {vertical && <ScrollFadeOverlay edge="top" visible={fadeTop} color={color} className={overlayClassName} />}
-      {vertical && <ScrollFadeOverlay edge="bottom" visible={fadeBottom} color={color} className={overlayClassName} />}
-      {horizontal && <ScrollFadeOverlay edge="left" visible={fadeLeft} color={color} className={overlayClassName} />}
-      {horizontal && <ScrollFadeOverlay edge="right" visible={fadeRight} color={color} className={overlayClassName} />}
     </div>
   );
 }

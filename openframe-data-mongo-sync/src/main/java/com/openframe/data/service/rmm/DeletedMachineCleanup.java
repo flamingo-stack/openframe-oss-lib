@@ -133,7 +133,7 @@ public class DeletedMachineCleanup {
         MachineUpdate deletion = machineUpdate()
                 .set(STATUS, DeviceStatus.DELETED)
                 .set(MDM_ENROLLMENT, null)
-                .set(DISK_ENCRYPTION, null)
+                .unset(DISK_ENCRYPTION)
                 .set(LOCK, null)
                 .set(WIPE, null);
         LifecycleChange deleted = writeAndClearSchedules(expected, deletion);
