@@ -460,8 +460,14 @@ fn one_reading_that_failed_on_a_shutdown_is_enough() {
     assert!(after(|inventory, error| inventory.bitlocker = Err(error)));
     assert!(!after(|_, _| {}));
 
-    let (domain, _) = without_domain(readable(), Some(SHUTTING_DOWN)).unwrap();
+    let (mut domain, _) = without_domain(readable(), Some(SHUTTING_DOWN)).unwrap();
     assert!(domain.shutting_down());
+    let au_policy = domain.management.wu_au_policy.as_mut().unwrap();
+    au_policy
+        .as_mut()
+        .unwrap()
+        .insert("AUOptions".into(), RegValue::Number(3));
+    assert!(domain.shutting_down(), "beside a server's stock value");
 }
 
 #[test]
