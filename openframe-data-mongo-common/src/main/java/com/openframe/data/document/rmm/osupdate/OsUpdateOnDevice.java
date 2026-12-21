@@ -86,6 +86,10 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // the install for its clock, which Windows does not know of, so lastInstallFailedAt stays Windows' own.
     private String lastInstallErrorCode;
 
+    // Failed installs of the update on the device since it last installed: the second one is told.
+    // WARNING: a row stored before this field has 0, even a FAILED one.
+    private int failedInstallCount;
+
     // requestId of the command the device is installing the update by. Null = status is not INSTALLING.
     private String installRequestId;
 

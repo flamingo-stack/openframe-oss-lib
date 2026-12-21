@@ -129,6 +129,9 @@ pub struct Restarts {
     pub owed_until: Option<DateTime<Utc>>,
     #[serde(default)]
     pub last: Option<DateTime<Utc>>,
+    /// Made since Windows last installed without waiting for one first.
+    #[serde(default)]
+    pub in_a_row: u32,
 }
 
 struct State {

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 
-use super::model::{BitLockerFacts, ReadError, Reading, WriteFilterFacts};
+use super::model::{BitLockerFacts, ReadError, Reading, WriteFilterFacts, TIMED_OUT};
 use crate::platform::powershell::get_powershell_path;
 use crate::platform::process_command::std_command;
 
@@ -105,7 +105,10 @@ fn run<T: DeserializeOwned>(step: &'static str, script: &str, limit: Duration) -
             Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() >= limit => {
                 let _ = child.kill();
-                return Err(failure(format!("timed out after {limit:?}")));
+                return Err(ReadError {
+                    hresult: Some(TIMED_OUT),
+                    ..failure(format!("timed out after {limit:?}"))
+                });
             }
             Ok(None) => thread::sleep(POLL_INTERVAL),
             Err(error) => {

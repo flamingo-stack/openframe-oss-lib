@@ -22,6 +22,9 @@ public interface OsUpdateStabilityRepository extends MongoRepository<OsUpdateSta
     List<OsUpdateStability> findByTenantIdAndMachineIdAndInstalledAtIn(
             String tenantId, String machineId, Collection<Instant> installedAts);
 
+    List<OsUpdateStability> findByTenantIdAndMachineIdAndUnstableNotifiedAtIsNotNullAndInstalledAtAfter(
+            String tenantId, String machineId, Instant installedAfter);
+
     // Each update across the tenant's devices, each device by its latest install of it. An update no device installed
     // has no entry.
     // WARNING: an aggregation bypasses tenant scoping: tenantId must stay in the match.

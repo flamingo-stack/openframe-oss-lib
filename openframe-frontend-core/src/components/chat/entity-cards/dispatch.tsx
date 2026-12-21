@@ -93,6 +93,7 @@ import { Button } from '../../ui/button';
 import { FloatingTooltip } from '../../ui/floating-tooltip';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { ExternalMediaNotice } from '../../ui/markdown/external-media-notice';
+import { useMediaOrigins } from '../../ui/markdown/use-media-origins';
 import { tagVariantForBadgeColor } from '../../ui/tag';
 import { Span } from '../../ui/typography';
 import { VendorIcon } from '../../vendor-icon';
@@ -2492,6 +2493,18 @@ export function ChatCardLoader({ chatRef, onDiscuss, onDisplay, held, extras }: 
 // =============================================================================
 
 /**
+ * A video a reply embeds by its id alone. The player fetches `externalUrl` on mount, so from outside the app and the
+ * host's own storage it is not played: a notice stands in its place, like a markdown image.
+ */
+function EmbeddedVideo({ chatRef, externalUrl }: { chatRef: ChatRef; externalUrl: string | null }) {
+  const origins = useMediaOrigins();
+  if (externalUrl && !isAppMediaUrl(externalUrl, origins)) {
+    return <ExternalMediaNotice url={blockedMediaUrl(externalUrl, origins)} kind="video" label={chatRef.title} />;
+  }
+  return <ChatCardDisclosureRow kind={CHAT_CARD_DISCLOSURE.VIDEO} chatRef={chatRef} />;
+}
+
+/**
  * Render the chat-inline card for a record link (`record://<type>/<id>`).
  *
  * Single dispatch through `CHAT_CARD_REGISTRY`. The function mirrors the
@@ -2535,18 +2548,12 @@ export function renderChatInlineEntityCard(
           (decoded.youtubeUrl ? `https://www.youtube.com/watch?v=${decoded.youtubeUrl}` : null),
         metadata: { ...(chatRef.metadata ?? {}), ...decoded },
       };
-      // An `mp4-` id carries any https URL the reply put in it, and the
-      // player fetches it on mount: from outside the app it is not played,
-      // like a markdown image (`ExternalMediaNotice`). `mux-` and YouTube ids
-      // only ever reach their own fixed hosts.
+      // An `mp4-` id carries any https URL the reply put in it; `mux-` and
+      // YouTube ids only ever reach their own fixed hosts.
       const externalUrl = chatRef.id.startsWith('mp4-') && decoded.videoUrl;
       return (
         <BlockCard inline={<ChatInlineVideoPill chatRef={displayRef} />}>
-          {externalUrl && !isAppMediaUrl(externalUrl) ? (
-            <ExternalMediaNotice url={blockedMediaUrl(externalUrl)} kind="video" label={displayRef.title} />
-          ) : (
-            <ChatCardDisclosureRow kind={CHAT_CARD_DISCLOSURE.VIDEO} chatRef={displayRef} />
-          )}
+          <EmbeddedVideo chatRef={displayRef} externalUrl={externalUrl || null} />
         </BlockCard>
       );
     }

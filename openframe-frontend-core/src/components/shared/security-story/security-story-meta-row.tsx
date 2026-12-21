@@ -29,6 +29,7 @@ export function SecurityStoryMetaRow({
     | 'title'
     | 'urgency'
     | 'firstReportedAt'
+    | 'publishedAt'
     | 'checkedAt'
     | 'postCount'
     | 'linkCount'

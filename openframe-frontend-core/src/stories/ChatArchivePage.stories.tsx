@@ -21,7 +21,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The archived chats, grouped by day. `embedded` drops its own header (a host page provides one). `loadError` + `onRetry`: a failed first page shows the shared "Couldn’t load your chats" block instead of the empty state.',
+          'The archived chats, grouped by day. The host page brings the title. `loadError` + `onRetry`: a failed first page shows the shared "Couldn’t load your chats" block instead of the empty state.',
       },
     },
   },
@@ -32,14 +32,14 @@ const meta = {
       </div>
     ),
   ],
-  args: { embedded: true, dialogs: ARCHIVED, onSelectDialog: fn() },
+  args: { dialogs: ARCHIVED, onSelectDialog: fn() },
 } satisfies Meta<typeof ChatArchivePage>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Archived chats, embedded in a host page. */
-export const Embedded: Story = {};
+/** Archived chats, under a host page's title. */
+export const Default: Story = {};
 
 /** Nothing archived. */
 export const Empty: Story = { args: { dialogs: [] } };

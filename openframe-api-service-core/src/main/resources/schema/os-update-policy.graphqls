@@ -89,7 +89,7 @@ extend type Mutation {
     2. none: the policy of its product type that takes every organization;
     3. none: a new policy made with the defaults for its product type and every organization, "Workstations"
        (restart within 7 days, 5-minute countdown) or "Servers" (restart when the user does).
-    Several fit = the policy created first. A disabled policy is chosen as an enabled one and stays disabled.
+    Several fit = the policy created first. A disabled policy is chosen as an enabled one and is turned on.
     Not manageable devices and devices whose agent does not report the product type are left out.
     Returns the policies the devices joined, the new ones too; empty = no device to place. Fails with
     OS_UPDATE_POLICY_CONFLICT when a device changed meanwhile: the devices placed before it keep their policies,
@@ -115,8 +115,8 @@ type OsUpdatePolicy {
     installWindow: OsUpdateInstallWindow
     """Days an update waits after its release before it is installed."""
     daysAfterRelease: Int!
-    """What happens when an update goes wrong on a device of the policy. Stored and returned only: no incident
-    and no ticket is created yet."""
+    """What happens when an update fails twice in a row on a device of the policy: an incident (and a ticket), or
+    the "OS update failed" notification when the policy opens no incidents."""
     incidentSettings: OsUpdateIncidentSettings!
     """The devices the policy names. A device is named by one policy at most."""
     machineIds: [String!]!

@@ -27,7 +27,7 @@ class InstallerLinkMailerTest {
 
     private static final String TEMPLATE_ID = "123456789";
     private static final String EMAIL = "client@example.com";
-    private static final String LINK = "https://acme.openframe.ai/install/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
+    private static final String LINK = "https://acme.openframe.ai/install/?token=Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
     private static final String MSP_NAME = "Acme IT";
     private static final String SUBJECT = "Acme IT wants to install OpenFrame on your computer";
     private static final Map<String, Object> PROPERTIES = Map.of("link", LINK, "msp_name", MSP_NAME);

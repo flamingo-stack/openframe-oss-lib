@@ -93,7 +93,7 @@ export const STORY: SecurityStory = {
     refs: [1],
   },
   script: {
-    name: 'sharepoint-toolshell-check',
+    command: '/opensec sharepoint-toolshell',
     prompt: 'Check every Windows server for SharePoint.',
     asksFor: 'Which computers',
     steps: [

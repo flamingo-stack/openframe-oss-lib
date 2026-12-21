@@ -57,6 +57,8 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsUpdateHistoryLogService.class, () -> mock(DeviceOsUpdateHistoryLogService.class))
             .withBean(DeviceOsReportMetrics.class, () -> mock(DeviceOsReportMetrics.class))
             .withBean(OsUpdateStabilityService.class, () -> mock(OsUpdateStabilityService.class))
+            .withBean(OsUpdateUnstableEpisodeService.class, () -> mock(OsUpdateUnstableEpisodeService.class))
+            .withBean(OsUpdateUnstableNotificationService.class, () -> mock(OsUpdateUnstableNotificationService.class))
             .withUserConfiguration(MachineOsUpdatesListener.class, DeviceOsReportFacade.class,
                     OsUpdateInstallScheduler.class, OsUpdateInstallResultListener.class,
                     OsUpdateRestartStatusListener.class);
@@ -165,11 +167,11 @@ class DeviceOsWiringTest {
     }
 
     @Test
-    void osUpdateOnDeviceService_noAnswerTimeoutKey_waitsThreeHoursForTheAnswerOfTheDevice() {
+    void osUpdateOnDeviceService_noAnswerTimeoutKey_waitsFiveHoursForTheAnswerOfTheDevice() {
         installRunner.run(context -> assertThat(context)
                 .hasNotFailed()
                 .getBean(OsUpdateOnDeviceService.class)
-                .hasFieldOrPropertyWithValue("installAnswerTimeout", Duration.ofHours(3)));
+                .hasFieldOrPropertyWithValue("installAnswerTimeout", Duration.ofHours(5)));
     }
 
     @Test

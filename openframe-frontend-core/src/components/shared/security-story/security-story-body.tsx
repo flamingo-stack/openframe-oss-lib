@@ -10,7 +10,6 @@ import {
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
-import { securityStoryMingoCommand } from '../../../utils/security-story-url';
 import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
 import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -99,9 +98,8 @@ export function SecurityStoryBody({
           }
         >
           <SecurityStoryMingoRun
-            slug={story.slug}
             script={story.script}
-            mcp={host.mcpUrl ? { storyId: story.id, url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
+            mcp={host.mcpUrl ? { url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
             loading={loading}
           />
           {story.script && story.fixDisruption && (
@@ -109,8 +107,8 @@ export function SecurityStoryBody({
           )}
           {story.script && (
             <P data-loading-optional tone="secondary">
-              {agentName ? `${agentActsLine(agentName)} ` : null}The same prompt runs as{' '}
-              {securityStoryMingoCommand(story.slug)} in <AgentNameText agent={MINGO} />
+              {agentName ? `${agentActsLine(agentName)} ` : null}The same playbook runs as {story.script.command} in{' '}
+              <AgentNameText agent={MINGO} />
               {host.mcpLine ? `, ${host.mcpLine}` : ''}.
             </P>
           )}

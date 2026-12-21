@@ -10,6 +10,11 @@ export interface AppOrigins {
   /** The page's root URL (`https://host/`, `capacitor://localhost/`); `null` on the server, where there is no page. */
   readonly pageUrl: string | null;
   readonly allowedOrigins: readonly string[];
+  /**
+   * The host's own storage (`ChatRuntime.endpoints.supabaseStorageOrigin`): untrusted markdown may also load what
+   * anyone can read there. Never a place the bearer is sent to, so it is apart from `allowedOrigins`.
+   */
+  readonly storageOrigin?: string;
 }
 
 /** The server's answer, and the first one a hydrating client gives: only relative URLs belong to the app. */
@@ -104,15 +109,30 @@ function isUrlFetcherPath(pathname: string): boolean {
   return URL_FETCHER_PATH_RE.test(decoded.replace(/[\\/]+/g, '/'));
 }
 
+/** The folder of a storage origin anyone can read: its files, and nothing that runs or answers for someone. */
+const PUBLIC_STORAGE_PATH = '/storage/v1/object/public/';
+
+/** Whether `url` is a public file of the host's own storage. The URL is resolved first, so `..` cannot leave the folder. */
+function isPublicStorageUrl(url: string, { storageOrigin }: AppOrigins): boolean {
+  if (!storageOrigin) return false;
+  try {
+    const target = new URL(url);
+    return target.origin === new URL(storageOrigin).origin && target.pathname.startsWith(PUBLIC_STORAGE_PATH);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Whether untrusted markdown may load media from `url`: it is the app's, and not one of the app's URL fetchers.
+ * Whether untrusted markdown may load media from `url`: it is the app's, and not one of the app's URL fetchers, or it
+ * is a public file of the host's own storage.
  * A third-party `<img src>` is a request the content's author receives, with whatever the URL carries, and so is a
  * fetcher's. Pass `origins` to decide against a snapshot (a render that must give the server's answer while it
  * hydrates); it defaults to the app's origins now.
  */
-export function isAppMediaUrl(url: string, origins?: AppOrigins): boolean {
+export function isAppMediaUrl(url: string, origins: AppOrigins = readAppOrigins()): boolean {
   const target = resolveAppOriginUrl(url, origins);
-  return target !== null && !isUrlFetcherPath(target.pathname);
+  return target !== null ? !isUrlFetcherPath(target.pathname) : isPublicStorageUrl(url, origins);
 }
 
 /**

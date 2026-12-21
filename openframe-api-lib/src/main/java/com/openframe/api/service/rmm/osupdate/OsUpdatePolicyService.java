@@ -271,15 +271,24 @@ public class OsUpdatePolicyService {
     }
 
     // A policy without an id is new: made with the defaults, it is saved before the added devices get its id.
-    // A stored policy is not saved: only the added devices are.
+    // A stored policy is saved only when it is disabled: Turn On for All turns it on.
     private OsUpdatePolicy saveWithAddedDevices(OsUpdatePolicyTurnOnTarget osUpdatePolicyTurnOnTarget, Instant now) {
         OsUpdatePolicy osUpdatePolicy = osUpdatePolicyTurnOnTarget.getOsUpdatePolicy();
         List<String> addedMachineIds = osUpdatePolicyTurnOnTarget.getAddedMachineIds();
         boolean stored = osUpdatePolicy.getId() != null;
-        OsUpdatePolicy storedOsUpdatePolicy = stored ? osUpdatePolicy : saveNewPolicy(osUpdatePolicy, now);
+        OsUpdatePolicy storedOsUpdatePolicy = stored ? enable(osUpdatePolicy, now) : saveNewPolicy(osUpdatePolicy, now);
         String id = storedOsUpdatePolicy.getId();
         osUpdatePolicyDeviceAssigner.assignDevices(id, addedMachineIds);
         return storedOsUpdatePolicy;
+    }
+
+    private OsUpdatePolicy enable(OsUpdatePolicy osUpdatePolicy, Instant now) {
+        if (osUpdatePolicy.isEnabled()) {
+            return osUpdatePolicy;
+        }
+        osUpdatePolicy.setEnabled(true);
+        osUpdatePolicy.setUpdatedAt(now);
+        return osUpdatePolicyRepository.save(osUpdatePolicy);
     }
 
     private OsUpdatePolicy saveNewPolicy(OsUpdatePolicy osUpdatePolicy, Instant now) {

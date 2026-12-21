@@ -33,9 +33,9 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       // resolve to (the /debug page's key and act-as email).
       chatConversationsUrl: EP.chatConversations,
       commandsUrl: EP.commands,
-      // Guide-mode empty-state config (greeting + enabled RAG tables + quick-action
+      // The chat's empty-state config (greeting + enabled RAG tables + quick-action
       // chips WITH icons). Injected at SSR in the host; the embedder fetches it here
-      // (see EP.emptyState). Without this, Guide mode renders no quick actions.
+      // (see EP.emptyState). Without this, the chat shows no quick actions.
       emptyStateUrl: EP.emptyState,
       // OpenFrame agent-mode: EmbeddableChat fetches the per-agent display config
       // (greeting + suggested prompts + source chips) from here when an

@@ -131,6 +131,149 @@ fn over_windows_servers_stock_policy_giving_back_leaves_the_stock_value() {
 }
 
 #[test]
+fn automatic_updates_that_were_off_are_off_again_after_giving_back() {
+    for off in [
+        &[("NoAutoUpdate", 1)][..],
+        &[("NoAutoUpdate", 1), ("AUOptions", 0)],
+        &[("NoAutoUpdate", 1), ("AUOptions", 1)],
+    ] {
+        let policies = Policies::new();
+        policies.set(AU, off);
+
+        policies.take_over();
+        policies.take_over();
+        assert_eq!(
+            policies.read(AU),
+            sorted(&[
+                ("AUOptions", 3),
+                ("NoAutoUpdate", 0),
+                ("OpenFrameAutoUpdate", 3)
+            ])
+        );
+        assert!(policies.taken_over());
+
+        assert!(policies.give_back());
+        assert_eq!(policies.read(AU), sorted(&[("NoAutoUpdate", 1)]), "{off:?}");
+        assert!(!policies.taken_over());
+    }
+}
+
+#[test]
+fn a_take_over_of_automatic_updates_that_were_off_cut_short_is_finished_or_undone() {
+    let cut_short = || {
+        let policies = Policies::new();
+        policies.set(AU, &[("OpenFrameAutoUpdate", 3), ("NoAutoUpdate", 1)]);
+        policies
+    };
+
+    let finished = cut_short();
+    finished.take_over();
+    assert!(finished.taken_over());
+    assert!(finished.give_back());
+    assert_eq!(finished.read(AU), sorted(&[("NoAutoUpdate", 1)]));
+
+    let undone = cut_short();
+    assert!(undone.give_back());
+    assert_eq!(undone.read(AU), sorted(&[("NoAutoUpdate", 1)]));
+}
+
+#[test]
+fn over_automatic_updates_that_were_off_a_value_someone_changed_stays() {
+    let policies = Policies::new();
+    policies.set(AU, &[("NoAutoUpdate", 1)]);
+    policies.take_over();
+    policies.set(AU, &[("AUOptions", 4)]);
+
+    assert!(policies.give_back());
+
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[("AUOptions", 4), ("NoAutoUpdate", 0)]),
+        "automatic updates someone set since are not turned off"
+    );
+}
+
+#[test]
+fn a_servers_stock_value_beside_automatic_updates_that_were_off_comes_back() {
+    let stock_off = sorted(&[("AUOptions", 3), ("NoAutoUpdate", 1)]);
+    let policies = Policies::new();
+    policies.set(AU, &[("NoAutoUpdate", 1), ("AUOptions", 3)]);
+
+    policies.take_over();
+    policies.take_over();
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[
+            ("AUOptions", 3),
+            ("NoAutoUpdate", 0),
+            ("OpenFrameAutoUpdate", 4)
+        ])
+    );
+    assert!(policies.taken_over());
+    assert!(policies.give_back());
+    assert_eq!(policies.read(AU), stock_off);
+
+    let cut_short = Policies::new();
+    cut_short.set(
+        AU,
+        &[
+            ("OpenFrameAutoUpdate", 4),
+            ("NoAutoUpdate", 1),
+            ("AUOptions", 3),
+        ],
+    );
+    assert!(cut_short.give_back());
+    assert_eq!(cut_short.read(AU), stock_off);
+}
+
+#[test]
+fn automatic_updates_turned_off_after_a_take_over_are_taken_over_again_and_left_off() {
+    let nothing: &[(&str, u32)] = &[];
+    let off: &[(&str, u64)] = &[("NoAutoUpdate", 1)];
+    let stock_off: &[(&str, u64)] = &[("AUOptions", 3), ("NoAutoUpdate", 1)];
+    for (before, given_back) in [
+        (nothing, off),
+        (&[("NoAutoUpdate", 1)], off),
+        (&[("AUOptions", 3)], stock_off),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 3)], stock_off),
+    ] {
+        let policies = Policies::new();
+        policies.set(AU, before);
+        policies.take_over();
+        policies.set(AU, &[("NoAutoUpdate", 1)]);
+        assert!(!policies.taken_over(), "{before:?}");
+
+        policies.take_over();
+        assert!(policies.taken_over(), "{before:?}");
+
+        assert!(policies.give_back());
+        assert_eq!(policies.read(AU), sorted(given_back), "{before:?}");
+    }
+}
+
+#[test]
+fn automatic_updates_no_longer_turned_off_by_anyone_are_not_off_after_giving_back() {
+    let off: &[(&str, u32)] = &[("NoAutoUpdate", 1)];
+    let stock_off: &[(&str, u32)] = &[("NoAutoUpdate", 1), ("AUOptions", 3)];
+    for (before, given_back) in [(off, None), (stock_off, sorted(&[("AUOptions", 3)]))] {
+        let policies = Policies::new();
+        policies.set(AU, before);
+        policies.take_over();
+        let key = policies
+            .root
+            .open_subkey_with_flags(AU, KEY_READ | KEY_WRITE)
+            .unwrap();
+        key.delete_value("NoAutoUpdate").unwrap();
+
+        policies.take_over();
+        assert!(policies.taken_over());
+
+        assert!(policies.give_back());
+        assert_eq!(policies.read(AU), given_back, "{before:?}");
+    }
+}
+
+#[test]
 fn a_value_someone_changed_stays_and_ours_go() {
     let policies = Policies::new();
     policies.take_over();
@@ -189,7 +332,7 @@ fn nothing_to_give_back_without_a_policy() {
 #[test]
 fn a_take_over_cut_short_is_not_one() {
     let policies = Policies::new();
-    policies.set(AU, &OUR_AU_VALUES[..1]);
+    policies.set(AU, &[(AUTO_UPDATE_MARK, MARK_OVER_NOTHING)]);
 
     assert!(!policies.taken_over());
     policies.take_over();
