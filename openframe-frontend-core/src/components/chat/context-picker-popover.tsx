@@ -28,10 +28,10 @@ export interface ContextPickerPopoverProps {
   children: ReactNode;
 }
 
-const FOCUSABLE = 'input, textarea, button, a[href], [tabindex]';
+const TEXT_FIELD = 'input, textarea';
 
-function keepFocusOnChrome(event: ReactMouseEvent<HTMLDivElement>) {
-  if (!(event.target as Element).closest(FOCUSABLE)) event.preventDefault();
+function keepFocusOnPress(event: ReactMouseEvent<HTMLDivElement>) {
+  if (!(event.target as Element).closest(TEXT_FIELD)) event.preventDefault();
 }
 
 /** The popover above the composer's `+`, as tall as the space above it allows. Mounted only while it is open. */
@@ -107,9 +107,10 @@ export function ContextPickerPopover({
           className,
         )}
         onKeyDown={onKeyDown}
-        // A press on its chrome (padding, a heading, the scrollbar) leaves the focus where it is: moved to nothing, the
-        // composer would read it as left and close the picker. A row or the search still takes the focus.
-        onMouseDown={keepFocusOnChrome}
+        // A press anywhere but in the search leaves the focus where it is, a row's included: its click still runs. Moved
+        // to nothing, the composer would read the focus as left and unmount the picker before the click. WebKit (Safari,
+        // the macOS app) focuses no button on a press, so there a row's press moved it to nothing too.
+        onMouseDown={keepFocusOnPress}
       >
         {children}
       </div>

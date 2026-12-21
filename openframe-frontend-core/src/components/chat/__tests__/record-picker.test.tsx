@@ -3,7 +3,7 @@
  * OpenFrame form uses in its form. Both read the same lists: the host's for OpenFrame's records, the hub's for its own.
  */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -84,6 +84,18 @@ function composer(row: SlashCommandSummary, draft: string, picker?: ChatContextP
 
 const search = () => screen.findByPlaceholderText(/search/i);
 
+/**
+ * A mouse click on a button as WebKit runs it (Safari, the macOS desktop app). A press the page does not cancel focuses
+ * no button: the focus leaves `focused` for nothing, and React has re-rendered before the button comes up, so the click
+ * reaches the button only if it is still on the page.
+ */
+function clickButtonInWebKit(button: HTMLElement, focused: HTMLElement) {
+  const press = createEvent.mouseDown(button);
+  fireEvent(button, press);
+  if (!press.defaultPrevented) act(() => focused.blur());
+  if (button.isConnected) fireEvent.click(button);
+}
+
 describe('the record after a command', () => {
   it("lists the hub's records, and Enter in the search takes the first", async () => {
     const { ref, onSend } = composer(
@@ -119,6 +131,15 @@ describe('the record after a command', () => {
     expect(searched).toHaveBeenCalledWith('DEVICE', 'acme');
     expect(ref.current?.getValue()).toBe('/disk-cleanup [ACME-LT-043](record://device/d2)');
     expect(embedAuthedFetch).not.toHaveBeenCalled();
+  });
+
+  it('takes a row clicked with the mouse in WebKit, where a press focuses no button', async () => {
+    const { ref } = composer(command({ recordType: 'release', recordSource: 'product-releases' }), '/release-email ');
+    const field = await search();
+    const row = await screen.findByRole('option', { name: 'Version 1.8' });
+    await waitFor(() => expect(field).toHaveFocus());
+    clickButtonInWebKit(row, field);
+    expect(ref.current?.getValue()).toBe('/release-email v1.8.0');
   });
 
   it('closes on Esc and keeps what was typed as plain words', async () => {
