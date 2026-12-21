@@ -9,6 +9,9 @@ import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.core.exception.ApiKeyException;
+import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.apikey.ApiKeyDisabledReason;
@@ -168,7 +171,7 @@ public class ApiKeyService {
      * With roles on, a key lives at most a year and a new key must say when it ends; with them off, any expiry
      * or none, as before.
      *
-     * @throws IllegalArgumentException for a missing, past or too distant expiry
+     * @throws ValidationException for a missing, past or too distant expiry
      */
     private Instant requireExpiry(Instant expiresAt, boolean creating) {
         if (!rolesFeature.isEnabled()) {
@@ -176,16 +179,16 @@ public class ApiKeyService {
         }
         if (expiresAt == null) {
             if (creating) {
-                throw new IllegalArgumentException("An API key needs an expiry: 30, 90 or 180 days, or a year");
+                throw new ValidationException("An API key needs an expiry: 30, 90 or 180 days, or a year");
             }
             return null;
         }
         Instant now = Instant.now();
         if (!expiresAt.isAfter(now)) {
-            throw new IllegalArgumentException("An API key's expiry must be in the future");
+            throw new ValidationException("An API key's expiry must be in the future");
         }
         if (expiresAt.isAfter(now.plus(MAX_LIFETIME))) {
-            throw new IllegalArgumentException("An API key lives at most a year");
+            throw new ValidationException("An API key lives at most a year");
         }
         return expiresAt;
     }
@@ -202,7 +205,7 @@ public class ApiKeyService {
     /** A key the system disabled is never enabled or regenerated: the owner creates a new one (decision 14). */
     private static void requireNotDisabledBySystem(ApiKey apiKey) {
         if (apiKey.getDisabledReason() != null) {
-            throw new IllegalStateException("This key was disabled (" + apiKey.getDisabledReason()
+            throw new ConflictException(ErrorCode.ILLEGAL_STATE, "This key was disabled (" + apiKey.getDisabledReason()
                     + ") and cannot be enabled again; create a new key");
         }
     }

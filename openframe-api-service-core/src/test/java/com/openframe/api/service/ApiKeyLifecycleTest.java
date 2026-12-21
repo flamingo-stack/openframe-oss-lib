@@ -9,6 +9,8 @@ import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.UserAccessService;
+import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.apikey.ApiKey;
@@ -90,7 +92,7 @@ class ApiKeyLifecycleTest {
         void noExpiry_refused() {
             Throwable refused = catchThrowable(() -> service.createApiKey(OWNER, new CreateApiKeyRequest("ci", null, null)));
 
-            assertThat(refused).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("expiry");
+            assertThat(refused).isInstanceOf(ValidationException.class).hasMessageContaining("expiry");
             verify(apiKeyRepository, never()).save(any());
         }
 
@@ -98,10 +100,10 @@ class ApiKeyLifecycleTest {
         void pastOrBeyondAYear_refused() {
             assertThat(catchThrowable(() -> service.createApiKey(OWNER,
                     new CreateApiKeyRequest("ci", null, Instant.now().minusSeconds(1)))))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(ValidationException.class);
             assertThat(catchThrowable(() -> service.createApiKey(OWNER,
                     new CreateApiKeyRequest("ci", null, Instant.now().plus(Duration.ofDays(400))))))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(ValidationException.class);
         }
 
         @Test
@@ -134,7 +136,7 @@ class ApiKeyLifecycleTest {
             key.setEnabled(true);
 
             assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER)))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("expiry");
+                    .isInstanceOf(ValidationException.class).hasMessageContaining("expiry");
             verify(apiKeyRepository, never()).delete(any());
         }
 
@@ -145,7 +147,7 @@ class ApiKeyLifecycleTest {
             key.setExpiresAt(Instant.now().minusSeconds(60));
 
             assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER)))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(ValidationException.class);
             verify(apiKeyRepository, never()).delete(any());
         }
 
@@ -165,7 +167,7 @@ class ApiKeyLifecycleTest {
 
             assertThat(catchThrowable(() -> service.updateApiKey(key.getKeyId(), OWNER, new UpdateApiKeyRequest(
                     null, null, null, Instant.now().plus(Duration.ofDays(500))))))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(ValidationException.class);
         }
     }
 
@@ -176,9 +178,9 @@ class ApiKeyLifecycleTest {
 
             assertThat(catchThrowable(() -> service.updateApiKey(key.getKeyId(), OWNER,
                     new UpdateApiKeyRequest(null, null, true, null)))).as(reason.name())
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(ConflictException.class);
             assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER))).as(reason.name())
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(ConflictException.class);
             assertThat(key.isEnabled()).isFalse();
         }
         verify(apiKeyRepository, never()).delete(any());
@@ -203,11 +205,11 @@ class ApiKeyLifecycleTest {
         ApiKey expired = stored(ApiKeyDisabledReason.EXPIRED);
 
         assertThat(catchThrowable(() -> service.updateApiKey(expired.getKeyId(), OWNER,
-                new UpdateApiKeyRequest(null, null, true, null)))).isInstanceOf(IllegalStateException.class);
+                new UpdateApiKeyRequest(null, null, true, null)))).isInstanceOf(ConflictException.class);
         ApiKey removed = stored(ApiKeyDisabledReason.OWNER_REMOVED);
         assertThat(catchThrowable(() -> service.updateApiKey(removed.getKeyId(), OWNER,
                 new UpdateApiKeyRequest(null, null, true, Instant.now().plus(30, ChronoUnit.DAYS)))))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(ConflictException.class);
         assertThat(removed.isEnabled()).isFalse();
     }
 
