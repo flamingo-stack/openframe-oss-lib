@@ -128,9 +128,11 @@ fn checks_for(chocolatey_enabled: bool) -> Vec<CheckResult> {
 }
 
 fn saved_chocolatey_flag() -> bool {
-    FeatureFlagsService::load_saved(&DirectoryManager::new())
-        .flags()
-        .is_enabled(Feature::Chocolatey)
+    // Neither runtime exists off Windows, so the flags file is not read there.
+    cfg!(windows)
+        && FeatureFlagsService::load_saved(&DirectoryManager::new())
+            .flags()
+            .is_enabled(Feature::Chocolatey)
 }
 
 async fn heal_recorded(
