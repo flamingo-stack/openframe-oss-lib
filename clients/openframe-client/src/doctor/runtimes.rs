@@ -15,7 +15,7 @@ use crate::services::feature_flags_service::FeatureFlagsService;
 use crate::services::result_store::now_secs;
 use crate::utils::fs::{atomic_write, read_json_or_quarantine, JsonFile};
 
-const RECORD_FILE: &str = "runtime_prerequisites.json";
+const RECORD_FILE: &str = "runtime_installs.json";
 const FAILURES_BEFORE_DAILY: u32 = 3;
 const DAILY_SECS: u64 = 24 * 60 * 60;
 const MAX_START_DELAY_SECS: u64 = 15 * 60;
@@ -86,7 +86,7 @@ pub(crate) async fn heal_on_start(path: PathBuf, chocolatey_enabled: bool) {
     let delay = start_delay();
     info!(
         delay_secs = delay.as_secs(),
-        "Runtime prerequisites missing, installing them after a random delay"
+        "Runtimes missing, installing them after a random delay"
     );
     tokio::time::sleep(delay).await;
     heal_recorded(&path, &healing::pending(&checks_for(true)), Caller::Agent).await;
@@ -258,5 +258,5 @@ fn start_delay() -> Duration {
 }
 
 #[cfg(test)]
-#[path = "prerequisites_tests.rs"]
+#[path = "runtimes_tests.rs"]
 mod tests;

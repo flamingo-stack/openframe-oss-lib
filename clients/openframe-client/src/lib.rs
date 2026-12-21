@@ -1147,8 +1147,8 @@ impl Client {
             os_update_install.worker.start();
         }
         self.package_adopt.runner.start();
-        tokio::spawn(crate::doctor::prerequisites::heal_on_start(
-            crate::doctor::prerequisites::record_path(&self.directory_manager),
+        tokio::spawn(crate::doctor::runtimes::heal_on_start(
+            crate::doctor::runtimes::record_path(&self.directory_manager),
             self.feature_flags.is_enabled(Feature::Chocolatey),
         ));
 

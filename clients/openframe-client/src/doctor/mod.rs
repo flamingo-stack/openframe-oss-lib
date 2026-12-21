@@ -1,6 +1,6 @@
 pub mod checks;
 pub mod healing;
-pub mod prerequisites;
+pub mod runtimes;
 
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::DirectoryManager;
@@ -149,7 +149,7 @@ pub async fn run_preinstall(params: &InstallConfigParams) -> DoctorReport {
         };
     }
 
-    results.extend(prerequisites::checks());
+    results.extend(runtimes::checks());
 
     let dir_manager = DirectoryManager::new();
     let disk_targets: Vec<(&std::path::Path, &str)> = vec![
@@ -262,7 +262,7 @@ pub async fn run_auth(params: &InstallConfigParams) -> DoctorReport {
 
     // The chat tool arrives right after registration, so its runtime is checked (and
     // healed) here rather than at install time, where no tools are provisioned yet.
-    results.extend(prerequisites::checks());
+    results.extend(runtimes::checks());
 
     // Install may lie far in the past (golden image, pre-provisioned package), and tool
     // provisioning starts as soon as this succeeds.
@@ -291,7 +291,7 @@ pub async fn run_healthcheck() -> DoctorReport {
         };
     }
 
-    results.extend(prerequisites::checks());
+    results.extend(runtimes::checks());
 
     let dir_manager = DirectoryManager::new();
     let config_path = dir_manager.secured_dir().join("initial_config.json");

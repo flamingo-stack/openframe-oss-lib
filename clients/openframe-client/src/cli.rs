@@ -138,7 +138,7 @@ fn heal_if_needed(results: &[CheckResult], rt: &Runtime) {
         "
 Attempting automatic fixes (this may take a few minutes)..."
     );
-    let heals = rt.block_on(crate::doctor::prerequisites::heal(results));
+    let heals = rt.block_on(crate::doctor::runtimes::heal(results));
     print_heal_outcomes(&heals);
 }
 
