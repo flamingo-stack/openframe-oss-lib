@@ -34,8 +34,13 @@ async fn secured_becomes_owner_only_without_following_links() {
 
 #[cfg(windows)]
 mod windows {
+    use std::os::windows::fs::OpenOptionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
+
+    use windows::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_MODE, FILE_SHARE_NONE,
+    };
 
     use crate::platform::DirectoryManager;
 
@@ -80,6 +85,16 @@ mod windows {
 
     fn dacl(acl: &str) -> &str {
         &acl[acl.find("D:").unwrap()..]
+    }
+
+    // Held the way a user can hold a folder or link they opened before the lock.
+    fn hold(path: &Path, share: FILE_SHARE_MODE) -> std::fs::File {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(share.0)
+            .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+            .open(path)
+            .unwrap()
     }
 
     fn data_folder(dir: &Path, root: &Path) -> DirectoryManager {
@@ -218,5 +233,38 @@ mod windows {
         assert_eq!(acl(&root.join("secured")), SECURED_TOP);
         assert_eq!([acl(&outside), acl(&victim)], before);
         assert!(victim.exists() && !outside.join("secured").exists());
+    }
+
+    #[tokio::test]
+    async fn lock_sets_folders_a_handle_holds_with_no_sharing() {
+        for held in ["root", "secured", "tool"] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("root");
+            let secured = root.join("secured");
+            let tool = root.join("tool");
+            std::fs::create_dir_all(&tool).unwrap();
+            std::fs::create_dir_all(&secured).unwrap();
+            std::fs::write(secured.join("agent_config.json"), "{}").unwrap();
+            icacls(&root, &["/grant", &format!("{USERS}:(OI)(CI)F")]);
+            let held_path = if held == "root" {
+                root.clone()
+            } else {
+                root.join(held)
+            };
+            let _held = hold(&held_path, FILE_SHARE_NONE);
+
+            // What lies in the held folder cannot be listed, so it is left for the next start.
+            let _ = super::super::apply(&data_folder(dir.path(), &root)).await;
+
+            assert_eq!(acl(&root), ROOT_TOP, "{held}");
+            assert_eq!(acl(&secured), SECURED_TOP, "{held}");
+            if held != "root" {
+                assert_eq!(acl(&tool), ROOT_DIR, "{held}");
+            }
+            if held != "secured" {
+                let file = acl(&secured.join("agent_config.json"));
+                assert_eq!(file, SECURED_FILE, "{held}");
+            }
+        }
     }
 }

@@ -99,6 +99,7 @@ mod windows {
 
     use crate::utils::windows_helpers::SecurityDescriptor;
 
+    // No data access, so no share mode another handle holds can refuse the open.
     const FILE_ACCESS: u32 = FILE_READ_ATTRIBUTES.0 | WRITE_DAC.0 | WRITE_OWNER.0 | SYNCHRONIZE.0;
     const DIR_ACCESS: u32 = FILE_ACCESS | FILE_LIST_DIRECTORY.0;
     const DELETE_ACCESS: u32 = FILE_READ_ATTRIBUTES.0 | DELETE.0 | SYNCHRONIZE.0;
@@ -146,10 +147,14 @@ mod windows {
         let root_dir = real_dir(root)?;
         set(&root_dir, &root_acl.top).with_context(|| format!("cannot lock {}", root.display()))?;
         // Only now: with the root locked, users can no longer add or swap its entries.
-        let secured_id = file_id(&real_dir(secured)?)?;
+        let secured_dir = real_dir(secured)?;
+        set(&secured_dir, &secured_acl.top)
+            .with_context(|| format!("cannot lock {}", secured.display()))?;
+        let secured_id = file_id(&secured_dir)?;
 
         let mut results = vec![];
-        let mut dirs = vec![(file_id(&root_dir)?, &root_acl)];
+        // `secured` is walked on its own, so a root that cannot be listed still leaves it locked.
+        let mut dirs = vec![(file_id(&root_dir)?, &root_acl), (secured_id, &secured_acl)];
         while let Some((dir_id, region)) = dirs.pop() {
             let listed =
                 open_id(&root_dir, dir_id, DIR_ACCESS).and_then(|dir| Ok((list(&dir)?, dir)));
@@ -160,12 +165,8 @@ mod windows {
                     continue;
                 }
             };
-            for (id, is_dir, name) in entries {
-                let (region, acl) = match (id == secured_id, is_dir) {
-                    (true, _) => (&secured_acl, &secured_acl.top),
-                    (false, true) => (region, &region.dir),
-                    (false, false) => (region, &region.file),
-                };
+            for (id, is_dir, name) in entries.into_iter().filter(|(id, ..)| *id != secured_id) {
+                let acl = if is_dir { &region.dir } else { &region.file };
                 match lock(&root_dir, &dir, id, is_dir, &name, acl) {
                     Ok(true) => dirs.push((id, region)),
                     Ok(false) => {}
@@ -185,7 +186,7 @@ mod windows {
         name: &OsStr,
         acl: &SecurityDescriptor,
     ) -> Result<bool> {
-        let entry = open_id(volume, id, if is_dir { DIR_ACCESS } else { FILE_ACCESS })?;
+        let entry = open_id(volume, id, FILE_ACCESS)?;
         if !is_link(&entry)? {
             set(&entry, acl)?;
             return Ok(is_dir);
@@ -205,7 +206,7 @@ mod windows {
     fn real_dir(path: &Path) -> Result<File> {
         let mut replaced = false;
         loop {
-            match open_path(path, DIR_ACCESS) {
+            match open_path(path, FILE_ACCESS) {
                 Ok(dir) if !is_link(&dir)? => return Ok(dir),
                 Ok(_) if replaced => bail!("{} is a link again", path.display()),
                 Ok(link) => {
