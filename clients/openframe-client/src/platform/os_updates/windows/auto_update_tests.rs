@@ -131,6 +131,68 @@ fn over_windows_servers_stock_policy_giving_back_leaves_the_stock_value() {
 }
 
 #[test]
+fn automatic_updates_that_were_off_are_off_again_after_giving_back() {
+    for off in [
+        &[("NoAutoUpdate", 1)][..],
+        &[("NoAutoUpdate", 1), ("AUOptions", 0)],
+        &[("NoAutoUpdate", 1), ("AUOptions", 1)],
+    ] {
+        let policies = Policies::new();
+        policies.set(AU, off);
+
+        policies.take_over();
+        policies.take_over();
+        assert_eq!(
+            policies.read(AU),
+            sorted(&[
+                ("AUOptions", 3),
+                ("NoAutoUpdate", 0),
+                ("OpenFrameAutoUpdate", 3)
+            ])
+        );
+        assert!(policies.taken_over());
+
+        assert!(policies.give_back());
+        assert_eq!(policies.read(AU), sorted(&[("NoAutoUpdate", 1)]), "{off:?}");
+        assert!(!policies.taken_over());
+    }
+}
+
+#[test]
+fn a_take_over_of_automatic_updates_that_were_off_cut_short_is_finished_or_undone() {
+    let cut_short = || {
+        let policies = Policies::new();
+        policies.set(AU, &[("OpenFrameAutoUpdate", 3), ("NoAutoUpdate", 1)]);
+        policies
+    };
+
+    let finished = cut_short();
+    finished.take_over();
+    assert!(finished.taken_over());
+    assert!(finished.give_back());
+    assert_eq!(finished.read(AU), sorted(&[("NoAutoUpdate", 1)]));
+
+    let undone = cut_short();
+    assert!(undone.give_back());
+    assert_eq!(undone.read(AU), sorted(&[("NoAutoUpdate", 1)]));
+}
+
+#[test]
+fn over_automatic_updates_that_were_off_a_value_someone_changed_stays() {
+    let policies = Policies::new();
+    policies.set(AU, &[("NoAutoUpdate", 1)]);
+    policies.take_over();
+    policies.set(AU, &[("AUOptions", 4)]);
+
+    assert!(policies.give_back());
+
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[("AUOptions", 4), ("NoAutoUpdate", 1)])
+    );
+}
+
+#[test]
 fn a_value_someone_changed_stays_and_ours_go() {
     let policies = Policies::new();
     policies.take_over();

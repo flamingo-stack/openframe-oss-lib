@@ -259,14 +259,12 @@ fn a_write_filter_that_is_or_will_be_on_closes_the_gate() {
 #[test]
 fn any_update_policy_value_closes_the_gate_except_au_options_zero() {
     type Case = (&'static [(&'static str, u64)], Vec<NotManageableReason>);
-    let cases: [Case; 8] = [
+    let cases: [Case; 6] = [
         (&[], vec![]),
         (&[("AUOptions", 0)], vec![]),
         (&[("AUOptions", 1)], vec![GroupPolicy]),
         (&[("AUOptions", 4)], vec![GroupPolicy]),
         (&[("NoAutoUpdate", 0)], vec![GroupPolicy]),
-        (&[("NoAutoUpdate", 1)], vec![GroupPolicy]),
-        (&[("AUOptions", 0), ("NoAutoUpdate", 1)], vec![GroupPolicy]),
         (&[("UseWUServer", 0)], vec![GroupPolicy]),
     ];
     for (entries, expected) in cases {
@@ -278,13 +276,80 @@ fn any_update_policy_value_closes_the_gate_except_au_options_zero() {
 }
 
 #[test]
+fn automatic_updates_only_turned_off_do_not_close_the_gate() {
+    type Case = (&'static [(&'static str, u64)], Vec<NotManageableReason>);
+    let cases: [Case; 11] = [
+        (&[("NoAutoUpdate", 1)], vec![]),
+        (&[("OpenFrameAutoUpdate", 3), ("NoAutoUpdate", 1)], vec![]),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 1),
+            ],
+            vec![GroupPolicy],
+        ),
+        (&[("noautoupdate", 1)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 0)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 1)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 2)], vec![GroupPolicy]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 4)], vec![GroupPolicy]),
+        (
+            &[("NoAutoUpdate", 1), ("NoAutoRebootWithLoggedOnUsers", 1)],
+            vec![GroupPolicy],
+        ),
+        (
+            &[("NoAutoUpdate", 1), ("UseWUServer", 1)],
+            vec![Wsus, GroupPolicy],
+        ),
+        (&[("NoAutoUpdate", 2)], vec![GroupPolicy]),
+    ];
+    for (entries, expected) in cases {
+        let reasons =
+            reasons_after(|inventory| inventory.management.wu_au_policy = values(entries));
+        assert_eq!(reasons, expected, "{entries:?}");
+    }
+}
+
+#[test]
+fn automatic_updates_turned_off_leave_every_other_reason() {
+    let turned_off = |change: fn(&mut WindowsInventory)| {
+        reasons_after(|inventory| {
+            inventory.management.wu_au_policy = values(&[("NoAutoUpdate", 1)]);
+            change(inventory);
+        })
+    };
+    assert_eq!(
+        turned_off(|i| i.management.mdm_enrollments = Ok(vec![enrollment()])),
+        [Mdm]
+    );
+    assert_eq!(
+        turned_off(|i| i.management.wu_policy = values(&[("TargetReleaseVersion", 1)])),
+        [GroupPolicy]
+    );
+    assert_eq!(
+        turned_off(|i| i.management.wu_policy = values(&[("NoAutoUpdate", 1)])),
+        [GroupPolicy]
+    );
+    assert_eq!(
+        turned_off(|i| i.management.domain_joined = Ok(true)),
+        [GroupPolicy],
+        "a domain's group policy may have turned them off"
+    );
+    assert_eq!(
+        turned_off(|i| i.management.domain_joined = unreadable()),
+        [GroupPolicy]
+    );
+}
+
+#[test]
 fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_does_not() {
     type Case = (
         &'static [(&'static str, u64)],
         Vec<NotManageableReason>,
         &'static str,
     );
-    let cases: [Case; 11] = [
+    let cases: [Case; 13] = [
         (
             &[
                 ("OpenFrameAutoUpdate", 1),
@@ -293,6 +358,24 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
             ],
             vec![],
             "taken over",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "taken over from automatic updates that were off",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ],
+            vec![GroupPolicy],
+            "turned off again after the agent took over: someone manages them",
         ),
         (
             &[
@@ -364,7 +447,7 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
             "taken over from Windows Server's stock policy",
         ),
         (
-            &[("OpenFrameAutoUpdate", 3), ("AUOptions", 3)],
+            &[("OpenFrameAutoUpdate", 4), ("AUOptions", 3)],
             vec![GroupPolicy],
             "a mark with other data",
         ),

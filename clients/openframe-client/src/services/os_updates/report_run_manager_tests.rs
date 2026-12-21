@@ -9,7 +9,7 @@ use super::super::defender::tests::stale;
 use super::super::report_publisher::tests::Backend;
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{manageable, stable};
-use crate::platform::os_updates::windows::ReadError;
+use crate::platform::os_updates::windows::{ReadError, TIMED_OUT};
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::test_support::{connection_manager, directories, registered_agent};
 
@@ -430,7 +430,7 @@ fn silent() -> Option<OsUpdates> {
 }
 
 #[test]
-fn only_a_windows_update_that_gives_no_answer_holds_the_report_back() {
+fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
     use NotManageableReason::{Mdm, Unreadable};
     let com_error = ReadError {
         hresult: Some(0x8007_0422_u32 as i32),
@@ -441,7 +441,21 @@ fn only_a_windows_update_that_gives_no_answer_holds_the_report_back() {
         hresult: None,
         message: String::new(),
     };
+    let bitlocker = |hresult| {
+        let mut inventory = manageable();
+        inventory.bitlocker = Err(ReadError {
+            step: "BitLocker",
+            hresult,
+            message: String::new(),
+        });
+        let manageability = Manageability::NotManageable {
+            reasons: vec![Unreadable],
+        };
+        Some((inventory, manageability))
+    };
     let cases = [
+        (bitlocker(Some(TIMED_OUT)), true),
+        (bitlocker(None), false),
         (closed(NO_ANSWER, &[Unreadable]), true),
         (closed(NO_ANSWER, &[Unreadable, Mdm]), false),
         (closed(com_error, &[Unreadable]), false),
@@ -460,7 +474,7 @@ fn only_a_windows_update_that_gives_no_answer_holds_the_report_back() {
     for (read, silent) in cases {
         let (inventory, manageability) = read.unwrap();
         assert_eq!(
-            update_service_silent(&inventory, &manageability),
+            windows_silent(&inventory, &manageability),
             silent,
             "{manageability:?} {:?}",
             inventory.unread()

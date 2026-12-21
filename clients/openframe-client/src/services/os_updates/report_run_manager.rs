@@ -37,9 +37,9 @@ struct ReportTiming {
     first: Duration,
     interval: Duration,
     retry: Duration,
-    /// After a read Windows Update did not answer, all else read and open.
+    /// After a read Windows did not answer in time, all else read and open.
     unread_retry: Duration,
-    /// So many of them in a row are not reported: a busy Windows Update does not answer for a while,
+    /// So many of them in a row are not reported: a busy Windows does not answer for a while,
     /// and the report of a device that cannot be read takes its updates off the backend. Those
     /// during the agent's own install are not counted and always held back.
     unread_reads: u32,
@@ -158,9 +158,12 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
             logged_manageability = Some(manageability.clone());
         }
 
-        if update_service_silent(&inventory, &manageability) {
+        if windows_silent(&inventory, &manageability) {
             if silent_since.is_none() {
-                info!("Windows Update does not answer now: the report waits, the last one stands");
+                info!(
+                    unread = ?inventory.unread(),
+                    "Windows does not answer now: the report waits, the last one stands"
+                );
                 silent_since = Some(Instant::now());
             }
             let own_install = installing();
@@ -183,7 +186,7 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
             if unread_reads == timing.unread_reads + 1 {
                 warn!(
                     reads = unread_reads,
-                    "Windows Update has not answered so many reads in a row: the device is reported unread"
+                    "Windows has not answered so many reads in a row: the device is reported unread"
                 );
             }
         } else {
@@ -192,7 +195,7 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                 if let Some(since) = silent_since.take() {
                     info!(
                         waited = ?since.elapsed(),
-                        "Windows Update answers again"
+                        "Windows answers again"
                     );
                 }
                 scan_asked = false;
@@ -288,8 +291,8 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     }
 }
 
-/// Windows Update gave no answer, and nothing else that was read closes the device or failed.
-fn update_service_silent(inventory: &WindowsInventory, manageability: &Manageability) -> bool {
+/// Windows gave no answer in time, and nothing else that was read closes the device or failed.
+fn windows_silent(inventory: &WindowsInventory, manageability: &Manageability) -> bool {
     let only_unread = matches!(
         manageability,
         Manageability::NotManageable { reasons }
@@ -353,7 +356,7 @@ fn scanned(
 
 /// `read`, after who manages the device is settled: a pause is lifted before Microsoft is asked, so
 /// one search is enough. Read again when that changed what Windows offers. A device read whole as
-/// ours keeps counting as ours while only Windows Update is silent: something may have removed the
+/// ours keeps counting as ours while Windows is only silent: something may have removed the
 /// agent's hold on the automatic updates, and Windows installs by itself until it is set again.
 fn settled(
     patching: bool,
@@ -363,7 +366,7 @@ fn settled(
     let read_manageable = Arc::new(AtomicBool::new(false));
     move |from| {
         let found = read(Source::Cache)?;
-        let silent = update_service_silent(&found.0, &found.1);
+        let silent = windows_silent(&found.0, &found.1);
         if !silent {
             read_manageable.store(found.1 == Manageability::Manageable, Ordering::Relaxed);
         }

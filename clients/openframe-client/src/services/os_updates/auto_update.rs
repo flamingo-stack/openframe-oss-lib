@@ -27,7 +27,7 @@ pub(super) fn settle(install_enabled: bool, manageability: &Manageability) -> bo
 /// Windows has its own automatic updates back, if the agent had taken them. Blocking.
 pub fn give_back() {
     match os_updates::give_back_auto_update() {
-        Ok(true) => info!("Windows' own automatic updates are on again"),
+        Ok(true) => info!("Windows' own automatic updates are as they were before the agent"),
         Ok(false) => {}
         Err(e) => warn!("Windows' own automatic updates could not be turned on again: {e}"),
     }

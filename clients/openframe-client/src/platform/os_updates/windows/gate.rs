@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    ours_au, stock_server_au, windows_own_mdm_policies, Manageability, NotManageableReason,
-    Reading, RegValue, SystemFacts, WindowsInventory, DOMAIN_CONTROLLER, SERVER,
-    WINDOWS_11_FIRST_BUILD, WORKSTATION,
+    auto_update_off, ours_au, stock_server_au, windows_own_mdm_policies, Manageability,
+    NotManageableReason, Reading, RegValue, SystemFacts, WindowsInventory, DOMAIN_CONTROLLER,
+    SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
 use crate::platform::mdm_enrollment::{built_in, ours};
 
@@ -73,10 +73,16 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
         }
     }
 
+    // In a domain a live group policy may be what turned them off.
+    let outside_a_domain = matches!(management.domain_joined, Ok(false));
     let wu_policy = known(&management.wu_policy, &mut reasons).and_then(Option::as_ref);
     let wu_au_policy = known(&management.wu_au_policy, &mut reasons)
         .and_then(Option::as_ref)
-        .filter(|values| !(ours_au(values) || server && stock_server_au(values)));
+        .filter(|values| {
+            !(ours_au(values)
+                || server && stock_server_au(values)
+                || outside_a_domain && auto_update_off(values))
+        });
     if matches!(
         wu_au_policy.and_then(|values| values.get("UseWUServer")),
         Some(RegValue::Number(1))

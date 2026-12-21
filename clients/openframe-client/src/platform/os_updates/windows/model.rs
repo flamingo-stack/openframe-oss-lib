@@ -145,10 +145,13 @@ pub struct ReadError {
     pub message: String,
 }
 
+/// `HRESULT_FROM_WIN32(WAIT_TIMEOUT)`: a read the agent gave up on.
+pub const TIMED_OUT: i32 = 0x8007_0102_u32 as i32;
+
 impl ReadError {
-    /// Windows Update gave no answer in time, or not to the agent's previous read either.
+    /// Windows gave no answer in time, or Windows Update not to the agent's previous read either.
     pub fn unanswered(&self) -> bool {
-        self.step == "WUA" && self.hresult.is_none()
+        self.step == "WUA" && self.hresult.is_none() || self.hresult == Some(TIMED_OUT)
     }
 }
 
@@ -627,6 +630,10 @@ pub const OUR_AU_VALUES: [(&str, u32); 3] =
 /// The mark's data when Windows Server's stock policy was there before the agent: giving back
 /// leaves it.
 pub const MARK_OVER_STOCK: u32 = 2;
+/// The mark's data when someone had only turned Windows' automatic updates off before the agent:
+/// giving back turns them off again.
+pub const MARK_OVER_OFF: u32 = 3;
+pub const AUTO_UPDATE_OFF: (&str, u32) = ("NoAutoUpdate", 1);
 /// Windows Server ships the AU policy key with this value alone (sconfig "Download only"): the
 /// same mode the agent sets.
 pub const STOCK_SERVER_AU: (&str, u32) = ("AUOptions", 3);
@@ -635,7 +642,9 @@ pub const STOCK_SERVER_AU: (&str, u32) = ("AUOptions", 3);
 pub fn ours_au(values: &RegValues) -> bool {
     let mark = |name: &str, value: &RegValue| {
         name.eq_ignore_ascii_case(AUTO_UPDATE_MARK)
-            && (dword(value, OUR_AU_VALUES[0].1) || dword(value, MARK_OVER_STOCK))
+            && [OUR_AU_VALUES[0].1, MARK_OVER_STOCK, MARK_OVER_OFF]
+                .iter()
+                .any(|data| dword(value, *data))
     };
     let ours = |name: &str, value: &RegValue| {
         mark(name, value)
@@ -654,6 +663,28 @@ pub fn stock_server_au(values: &RegValues) -> bool {
         && values
             .iter()
             .all(|(name, value)| name.eq_ignore_ascii_case(stock_name) && dword(value, stock_data))
+}
+
+/// The AU policy key only turns Windows' automatic updates off, as a tool that patched the device
+/// before leaves it; `AUOptions` 0 or 1 beside it says nothing more. With the agent's mark alone
+/// beside it a take-over or a giving back was cut short.
+pub fn auto_update_off(values: &RegValues) -> bool {
+    let holds = |name: &str, data: u32| {
+        values
+            .iter()
+            .any(|(found, value)| found.eq_ignore_ascii_case(name) && dword(value, data))
+    };
+    let (off_name, off_data) = AUTO_UPDATE_OFF;
+    holds(off_name, off_data)
+        && match values.len() {
+            1 => true,
+            2 => {
+                holds("AUOptions", 0)
+                    || holds("AUOptions", 1)
+                    || holds(AUTO_UPDATE_MARK, MARK_OVER_OFF)
+            }
+            _ => false,
+        }
 }
 
 /// Windows' own provider of MDM update policies, there without an MDM too.
