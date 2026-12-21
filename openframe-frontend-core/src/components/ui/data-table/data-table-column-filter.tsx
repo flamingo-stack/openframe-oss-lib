@@ -66,13 +66,10 @@ export interface DataTableColumnFilterProps {
   /**
    * The trigger's look. `grid` is the grid layout's header cell: the label stays on one line and stays grey on hover
    * (the cell's fill is what changes), and an applied filter turns the label primary and the glyph accent.
+   * `grid-funnel` is the grid's trigger for a column that also sorts: the funnel alone. The header's label is its sort
+   * control, drawn beside the funnel by the header; with no option to offer (and none pending) nothing is drawn.
    */
-  variant?: 'cards' | 'grid';
-  /**
-   * Grid only: the trigger is the funnel alone, for a column that also sorts. The header's label is its sort control,
-   * drawn beside the funnel by the header; with no option to offer (and none pending) nothing is drawn.
-   */
-  funnelOnly?: boolean;
+  variant?: 'cards' | 'grid' | 'grid-funnel';
 }
 
 /** Filter dropdown wrapper that reads/writes TanStack column filter state. */
@@ -88,8 +85,9 @@ export function DataTableColumnFilter({
   pending = false,
   panel,
   variant = 'cards',
-  funnelOnly = false,
 }: DataTableColumnFilterProps) {
+  const grid = variant !== 'cards';
+  const funnelOnly = variant === 'grid-funnel';
   // Field by field: a host that rebuilds its `meta.filter` every render rebuilds no sections.
   const { loadOnOpen = false, loading = false, onOpenChange, search, single = false } = panel ?? {};
   // A filter stored under another key than the column's id is read and written through the table, under that key
@@ -236,17 +234,16 @@ export function DataTableColumnFilter({
     </>
   );
 
-  const box = variant === 'grid' ? gridBox : cardsBox;
-  const content = variant === 'grid' ? gridContent : cardsContent;
-  // The label is the header's (its sort control): a funnel alone draws nothing until it has something to offer.
-  const bareFunnel = variant === 'grid' && funnelOnly;
+  const box = grid ? gridBox : cardsBox;
+  const content = grid ? gridContent : cardsContent;
 
   // Same box, no dropdown: opening onto an empty list would be a worse answer
   // than not opening at all. Only a real control announces itself as one: with
   // no options this box is the plain header label the non-filterable columns
   // beside it render, with no tab stop.
   if (isEmpty) {
-    if (bareFunnel) return pending ? <div className={box}>{content}</div> : null;
+    // The label is the header's (its sort control): a funnel alone draws nothing until it has something to offer.
+    if (funnelOnly) return pending ? <div className={box}>{content}</div> : null;
     return (
       <div className="block w-full">
         <div className={box}>{content}</div>
@@ -256,7 +253,7 @@ export function DataTableColumnFilter({
 
   return (
     <FiltersDropdown
-      className={bareFunnel ? 'shrink-0' : '!block w-full'}
+      className={funnelOnly ? 'shrink-0' : '!block w-full'}
       triggerElement={
         // A real button, as the date header beside it is: Tab reaches it, Enter and Space open it (CU-17tkuw69x1n).
         // The ring is inset: the grid's header cell clips what is drawn outside it.
@@ -278,7 +275,7 @@ export function DataTableColumnFilter({
       placement={placement}
       dropdownClassName="min-w-60"
       // The grid header is its own clipping viewport: the panel must leave it.
-      floating={variant === 'grid'}
+      floating={grid}
       onOpenChange={onOpenChange}
     />
   );

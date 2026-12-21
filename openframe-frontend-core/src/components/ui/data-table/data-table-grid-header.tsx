@@ -220,7 +220,7 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
   const sortsCell = canSort && !filter;
   const filterTrigger = filter ? (
     <DataTableColumnFilter
-      variant="grid"
+      variant={canSort ? 'grid-funnel' : 'grid'}
       column={header.column}
       // The table's fresh handle (`useDataTable`): a filter stored under another key is read through it.
       storedAs={filter.id ? { table, id: filter.id } : undefined}
@@ -233,7 +233,6 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
       panel={filter}
       label={label}
       align={column.align}
-      funnelOnly={canSort}
     />
   ) : null;
   // The label turns primary once either of its controls is applied.
