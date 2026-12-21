@@ -1,7 +1,10 @@
 package com.openframe.gateway.security.access;
 
 import com.openframe.gateway.security.GatewaySecurityConfig;
+import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessMode;
+import com.openframe.security.access.HasAccess;
+import com.openframe.security.access.LegacyRoles;
 import com.openframe.security.access.Permissions;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -9,6 +12,7 @@ import org.springframework.security.authorization.AuthorityReactiveAuthorization
 import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.authorization.ReactiveAuthorizationManager;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.server.authorization.AuthorizationContext;
 import org.springframework.util.StringUtils;
 import reactor.core.publisher.Mono;
@@ -24,8 +28,10 @@ import java.util.Set;
  * adds later, since the list is deny-by-default. The one exception is the control channel ({@code control.ashx}): it
  * opens no session itself (a session needs one of the gated relays), the gateway already bounds its commands
  * ({@code MeshControlCommandProperties}), and device actions such as reboot use it. Agents connect under
- * {@code /ws/tools/agent/} and are not matched. {@code shadow} logs who the permission would refuse; {@code off} is
- * today's rule alone.
+ * {@code /ws/tools/agent/} and are not matched. {@code shadow} answers with today's rule and logs whom enforce would
+ * refuse: it resolves the caller's access as enforce would (today's token carries no catalogue permission, so it
+ * cannot be read from the token), bounded by {@link AccessAwareJwtConverter#SHADOW_TIMEOUT}; {@code off} is today's
+ * rule alone.
  */
 @Slf4j
 public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<AuthorizationContext> {
@@ -42,8 +48,18 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     private final ReactiveAuthorizationManager<AuthorizationContext> sessions =
             AuthorityReactiveAuthorizationManager.hasAuthority(Permissions.REMOTE_SESSIONS_MANAGE);
 
+    /** The resolver shadow compares against; none with the mode off or enforce, where it is never read. */
+    private final ReactiveTokenAccess tokenAccess;
+
+    /** Off or enforce, or shadow without anything to compare against (it then logs nothing). */
     public MeshCentralSessionAccess(AccessMode mode) {
+        this(mode, null);
+    }
+
+    /** @param tokenAccess the access resolver, read only in shadow; may be null with the mode off or enforce */
+    public MeshCentralSessionAccess(AccessMode mode, ReactiveTokenAccess tokenAccess) {
         this.mode = mode;
+        this.tokenAccess = tokenAccess;
     }
 
     @Override
@@ -55,7 +71,9 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
             return admin;
         }
         if (mode == AccessMode.SHADOW) {
-            return admin.flatMap(decision -> logWouldRefuse(authentication, context, path).thenReturn(decision));
+            return admin.flatMap(decision -> decision.isGranted()
+                    ? logWouldRefuse(authentication, path).thenReturn(decision)
+                    : Mono.just(decision));
         }
         return admin.flatMap(decision -> decision.isGranted()
                 ? sessions.authorize(authentication, context)
@@ -78,16 +96,37 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
         return decodedPath == null ? null : StringUtils.cleanPath(decodedPath);
     }
 
-    /** Logs a caller today's rule admits that the session permission would refuse; never changes the answer. */
-    private Mono<Void> logWouldRefuse(Mono<Authentication> authentication, AuthorizationContext context,
-                                      String path) {
-        return sessions.authorize(authentication, context)
-                .filter(decision -> !decision.isGranted())
-                .flatMap(refused -> authentication)
+    /**
+     * Logs a caller today's rule admits whom enforce would refuse: the resolved access holds no {@code ADMIN}
+     * (Admin and Owner only) or no {@link Permissions#REMOTE_SESSIONS_MANAGE}. Never changes the answer and never
+     * waits longer than the converter's shadow lookup.
+     */
+    private Mono<Void> logWouldRefuse(Mono<Authentication> authentication, String path) {
+        return authentication
+                .flatMap(caller -> accessOf(caller)
+                        .filter(access -> !wouldEnforceAdmit(access))
+                        .map(refused -> caller))
                 .doOnNext(caller -> log.warn("Access shadow: would refuse MeshCentral session {} for {}: no {}",
                         path, caller.getName(), Permissions.REMOTE_SESSIONS_MANAGE))
                 .then()
                 .onErrorResume(failure -> ignoreShadowFailure(path, failure));
+    }
+
+    /** The caller's access as enforce would see it; empty when there is nothing to resolve it with. */
+    private Mono<Access> accessOf(Authentication caller) {
+        if (caller instanceof HasAccess withAccess) {
+            return Mono.just(withAccess.getAccess());
+        }
+        if (tokenAccess == null || !(caller instanceof JwtAuthenticationToken token)) {
+            return Mono.empty();
+        }
+        return tokenAccess.resolve(token.getToken()).timeout(AccessAwareJwtConverter.SHADOW_TIMEOUT);
+    }
+
+    /** What enforce asks of a session: today's {@code ADMIN}, derived from the access, and the session permission. */
+    private static boolean wouldEnforceAdmit(Access access) {
+        return LegacyRoles.of(access).contains(LegacyRoles.ADMIN)
+                && access.authorities().contains(Permissions.REMOTE_SESSIONS_MANAGE);
     }
 
     /** Logs that the session check could not run, once, and leaves today's answer in place. */
