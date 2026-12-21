@@ -142,6 +142,17 @@ class GatewayAccessModeRouteTest {
         assertThat(GatewaySecurityConfig.jwtConverter(mode, LEGACY, store())).isInstanceOf(AccessAwareJwtConverter.class);
     }
 
+    @ParameterizedTest(name = "\"{0}\" -> {1}")
+    @CsvSource({"<missing>, OFF", "'', OFF", "off, OFF", "Shadow, SHADOW", "enforce, ENFORCE"})
+    void theModeIsReadAsEveryServiceReadsIt(String value, AccessMode mode) {
+        org.springframework.mock.env.MockEnvironment environment = new org.springframework.mock.env.MockEnvironment();
+        if (!"<missing>".equals(value)) {
+            environment.setProperty("openframe.access.mode", value);
+        }
+
+        assertThat(GatewaySecurityConfig.modeOf(environment)).isEqualTo(mode);
+    }
+
     @org.junit.jupiter.api.Test
     void off_isTodaysConverterInstanceItself() {
         ObjectProvider<ReactiveTokenAccess> none = new StaticListableBeanFactory().getBeanProvider(ReactiveTokenAccess.class);

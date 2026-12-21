@@ -38,6 +38,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
@@ -94,9 +95,9 @@ public class GatewaySecurityConfig {
     @Bean(JWT_CONVERTER)
     public Converter<Jwt, Mono<AbstractAuthenticationToken>> gatewayJwtConverter(
             ReactiveJwtAuthenticationConverter reactiveJwtAuthenticationConverter,
-            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+            Environment environment,
             ObjectProvider<ReactiveTokenAccess> tokenAccess) {
-        return jwtConverter(AccessMode.parse(mode), reactiveJwtAuthenticationConverter, tokenAccess);
+        return jwtConverter(modeOf(environment), reactiveJwtAuthenticationConverter, tokenAccess);
     }
 
     static Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtConverter(
@@ -114,9 +115,9 @@ public class GatewaySecurityConfig {
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
-            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+            Environment environment,
             ObjectProvider<ReactiveTokenAccess> tokenAccess) {
-        return new MeshCentralSessionAccess(AccessMode.parse(mode), tokenAccess.getIfAvailable());
+        return new MeshCentralSessionAccess(modeOf(environment), tokenAccess.getIfAvailable());
     }
 
     /**
@@ -127,11 +128,19 @@ public class GatewaySecurityConfig {
      * shared NATS user unfiltered. A gateway without the filter's properties counts as not enforcing.
      */
     @Bean
-    public StaffRouteAccess staffRouteAccess(@Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+    public StaffRouteAccess staffRouteAccess(Environment environment,
                                              ObjectProvider<NatsSubjectFilterProperties> natsSubjectFilterProperties) {
         NatsSubjectFilterProperties natsFilter = natsSubjectFilterProperties.getIfAvailable();
         boolean natsFilterEnforcing = natsFilter != null && natsFilter.isEnabled() && natsFilter.isEnforce();
-        return new StaffRouteAccess(AccessMode.parse(mode), natsFilterEnforcing);
+        return new StaffRouteAccess(modeOf(environment), natsFilterEnforcing);
+    }
+
+    /**
+     * {@code openframe.access.mode} as every service reads it: {@link AccessMode#parse}, where a missing or blank value
+     * is off, so no bean repeats a default of its own.
+     */
+    static AccessMode modeOf(Environment environment) {
+        return AccessMode.parse(environment.getProperty(AccessModeOnCondition.MODE_PROPERTY));
     }
 
     @Bean

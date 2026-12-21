@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -90,7 +91,8 @@ class StaffRouteAccessTest {
         Authentication person = new TestingAuthenticationToken("person", null, StaffRouteAccess.STAFF);
         person.setAuthenticated(true);
 
-        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess("enforce",
+        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess(
+                new MockEnvironment().withProperty("openframe.access.mode", "enforce"),
                 beans.getBeanProvider(NatsSubjectFilterProperties.class));
 
         assertThat(granted(access.nats(), person)).isEqualTo(reaches);
@@ -102,7 +104,8 @@ class StaffRouteAccessTest {
         Authentication person = new TestingAuthenticationToken("person", null, StaffRouteAccess.STAFF);
         person.setAuthenticated(true);
 
-        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess("enforce",
+        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess(
+                new MockEnvironment().withProperty("openframe.access.mode", "enforce"),
                 new StaticListableBeanFactory().getBeanProvider(NatsSubjectFilterProperties.class));
 
         assertThat(granted(access.nats(), person)).isFalse();
