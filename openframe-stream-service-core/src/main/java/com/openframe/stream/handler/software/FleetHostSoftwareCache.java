@@ -75,7 +75,8 @@ public class FleetHostSoftwareCache {
         do {
             response = client.listHostSoftware(hostId, page, PER_PAGE);
             if (response == null) {
-                break;
+                boolean goneAfterFirstPage = page > 0;
+                return new FleetHostSoftware(List.copyOf(byId.values()), !goneAfterFirstPage);
             }
             for (HostSoftwareTitle title : titlesOf(response)) {
                 Long titleId = title.getId();

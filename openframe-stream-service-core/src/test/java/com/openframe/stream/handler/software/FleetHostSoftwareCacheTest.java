@@ -111,6 +111,27 @@ class FleetHostSoftwareCacheTest {
         assertThat(ids(software)).containsExactly(1L);
     }
 
+    @Test
+    void hostSoftware_hostGoneBeforeTheFirstPage_isACompleteEmptyAnswer() {
+        when(client.listHostSoftware(HOST, 0, 100)).thenReturn(null);
+
+        FleetHostSoftware software = readerFor("t-1").hostSoftware("t-1", HOST, "c1");
+
+        assertThat(software.complete()).isTrue();
+        assertThat(software.titles()).isEmpty();
+    }
+
+    @Test
+    void hostSoftware_hostGoneAfterTheFirstPage_isAnIncompleteAnswer() {
+        when(client.listHostSoftware(HOST, 0, 100)).thenReturn(page(true, title(1L)));
+        when(client.listHostSoftware(HOST, 1, 100)).thenReturn(null);
+
+        FleetHostSoftware software = readerFor("t-1").hostSoftware("t-1", HOST, "c1");
+
+        assertThat(software.complete()).isFalse();
+        assertThat(ids(software)).containsExactly(1L);
+    }
+
     private FleetHostSoftwareCache readerFor(String tenantId) {
         FleetHostSoftwareCache reader = spy(new FleetHostSoftwareCache(integratedToolRepository, fleetBaseUrlResolver));
         doReturn(client).when(reader).clientFor(tenantId);
