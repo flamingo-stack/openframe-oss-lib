@@ -16,6 +16,12 @@ import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,6 +53,41 @@ class CustomDeviceSoftwareRepositoryImplIT extends BaseMongoIntegrationTest {
 
         assertThat(repository.findByTenantIdAndMachineId(TENANT, "m1"))
                 .extracting(DeviceSoftware::getSoftwareTitleId).containsExactlyInAnyOrder(CHROME, SLACK);
+    }
+
+    @Test
+    void upsertByTitle_secondPodWritesATitleTheFirstPodJustWrote_keepsOneRow() {
+        repository.upsertByTitle(List.of(row(TENANT, "m1", CHROME, "131.0"), row(TENANT, "m1", SLACK, "4.0")));
+
+        repository.upsertByTitle(List.of(row(TENANT, "m1", CHROME, "131.0"), row(TENANT, "m1", SLACK, "4.0")));
+
+        assertThat(repository.findByTenantIdAndMachineId(TENANT, "m1"))
+                .extracting(DeviceSoftware::getSoftwareTitleId).containsExactlyInAnyOrder(CHROME, SLACK);
+    }
+
+    @Test
+    void upsertByTitle_twoPodsWriteTheSameTitlesAtOnce_keepOneRowPerTitle() throws Exception {
+        List<DeviceSoftware> titles = LongStream.rangeClosed(1, 50)
+                .mapToObj(titleId -> row(TENANT, "m1", titleId, "1.0"))
+                .toList();
+        CyclicBarrier start = new CyclicBarrier(2);
+        Callable<Void> pod = () -> {
+            start.await();
+            repository.upsertByTitle(titles);
+            return null;
+        };
+        ExecutorService pods = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Void>> writes = pods.invokeAll(List.of(pod, pod));
+            for (Future<Void> write : writes) {
+                write.get();
+            }
+        } finally {
+            pods.shutdownNow();
+        }
+
+        assertThat(repository.findByTenantIdAndMachineId(TENANT, "m1")).hasSize(50)
+                .extracting(DeviceSoftware::getSoftwareTitleId).doesNotHaveDuplicates();
     }
 
     @Test
