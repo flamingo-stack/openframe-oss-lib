@@ -69,7 +69,7 @@ import static org.mockito.Mockito.mock;
  *   <li>off and shadow: exactly today's chain (compared, path by path and caller by caller, with a copy of the chain
  *   as it was before the change), so a person below Admin is refused everywhere a role is needed;</li>
  *   <li>enforce: every person passes {@code /api}, {@code /chat} and {@code /content}, and NATS while the subject
- *   filter is on (Admin and devices only while it is off); the tools stay Admin only; devices, API keys and anonymous
+ *   filter is enabled and enforcing (Admin and devices only otherwise); the tools stay Admin only; devices, API keys and anonymous
  *   callers answer as today.</li>
  * </ul>
  */
@@ -167,16 +167,16 @@ class GatewayStaffRouteMatrixTest {
     static Stream<Arguments> matrix() {
         List<Arguments> rows = new ArrayList<>();
         for (AccessMode mode : AccessMode.values()) {
-            for (boolean natsFilter : new boolean[]{true, false}) {
+            for (boolean natsFilterEnforcing : new boolean[]{true, false}) {
                 for (String route : ROUTES) {
-                    rows.add(Arguments.of(mode, natsFilter, "owner", route, ADMIN_PASSES.contains(route) ? 200 : 403));
-                    rows.add(Arguments.of(mode, natsFilter, "admin", route, ADMIN_PASSES.contains(route) ? 200 : 403));
-                    rows.add(Arguments.of(mode, natsFilter, "device", route, DEVICE_PASSES.contains(route) ? 200 : 403));
+                    rows.add(Arguments.of(mode, natsFilterEnforcing, "owner", route, ADMIN_PASSES.contains(route) ? 200 : 403));
+                    rows.add(Arguments.of(mode, natsFilterEnforcing, "admin", route, ADMIN_PASSES.contains(route) ? 200 : 403));
+                    rows.add(Arguments.of(mode, natsFilterEnforcing, "device", route, DEVICE_PASSES.contains(route) ? 200 : 403));
                     for (String person : BELOW_ADMIN) {
-                        rows.add(Arguments.of(mode, natsFilter, person, route, belowAdmin(mode, natsFilter, route)));
+                        rows.add(Arguments.of(mode, natsFilterEnforcing, person, route, belowAdmin(mode, natsFilterEnforcing, route)));
                     }
                     for (String caller : NO_BEARER) {
-                        rows.add(Arguments.of(mode, natsFilter, caller, route, OPEN.contains(route) ? 200 : 401));
+                        rows.add(Arguments.of(mode, natsFilterEnforcing, caller, route, OPEN.contains(route) ? 200 : 401));
                     }
                 }
             }
@@ -184,24 +184,24 @@ class GatewayStaffRouteMatrixTest {
         return rows.stream();
     }
 
-    private static int belowAdmin(AccessMode mode, boolean natsFilter, String route) {
+    private static int belowAdmin(AccessMode mode, boolean natsFilterEnforcing, String route) {
         if (mode != AccessMode.ENFORCE) {
             return OPEN.contains(route) ? 200 : 403;
         }
-        boolean passes = STAFF_PASSES_IN_ENFORCE.contains(route) || (natsFilter && NATS.contains(route));
+        boolean passes = STAFF_PASSES_IN_ENFORCE.contains(route) || (natsFilterEnforcing && NATS.contains(route));
         return passes ? 200 : 403;
     }
 
-    @ParameterizedTest(name = "{0} natsFilter={1} {2} {3} -> {4}")
+    @ParameterizedTest(name = "{0} natsFilterEnforcing={1} {2} {3} -> {4}")
     @MethodSource("matrix")
-    void eachCallerOnEachRoute(AccessMode mode, boolean natsFilter, String caller, String route, int expected) {
-        assertThat(call(chain(mode, natsFilter), route, caller)).isEqualTo(expected);
+    void eachCallerOnEachRoute(AccessMode mode, boolean natsFilterEnforcing, String caller, String route, int expected) {
+        assertThat(call(chain(mode, natsFilterEnforcing), route, caller)).isEqualTo(expected);
     }
 
-    @ParameterizedTest(name = "{0} natsFilter={1}")
+    @ParameterizedTest(name = "{0} natsFilterEnforcing={1}")
     @CsvSource({"OFF, true", "OFF, false", "SHADOW, true", "SHADOW, false"})
-    void offAndShadow_answerEveryCallerOnEveryRouteAsTodaysChain(AccessMode mode, boolean natsFilter) {
-        WebFilterChainProxy changed = chain(mode, natsFilter);
+    void offAndShadow_answerEveryCallerOnEveryRouteAsTodaysChain(AccessMode mode, boolean natsFilterEnforcing) {
+        WebFilterChainProxy changed = chain(mode, natsFilterEnforcing);
         WebFilterChainProxy today = todaysChain(mode);
         List<String> callers = new ArrayList<>(ROLES_CLAIM.keySet());
         callers.addAll(NO_BEARER);
@@ -225,10 +225,10 @@ class GatewayStaffRouteMatrixTest {
         assertThat(call(off, NATS_WS_ENDPOINT_PATH, "forged-staff-claim")).isEqualTo(403);
     }
 
-    private static WebFilterChainProxy chain(AccessMode mode, boolean natsFilter) {
+    private static WebFilterChainProxy chain(AccessMode mode, boolean natsFilterEnforcing) {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver(mode), addAuthorizationHeaderFilter(), entryPoint(), new MeshCentralSessionAccess(mode),
-                new StaffRouteAccess(mode, natsFilter)));
+                new StaffRouteAccess(mode, natsFilterEnforcing)));
     }
 
     /** The chain as it was before {@link StaffRouteAccess}: the reference for off and shadow. */

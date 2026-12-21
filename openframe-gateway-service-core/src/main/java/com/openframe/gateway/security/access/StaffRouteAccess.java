@@ -18,9 +18,10 @@ import java.util.Objects;
  *   <li>{@code enforce}: every person ({@code STAFF}, which the resolved access grants Owner, Admin, Technician,
  *   Read-only and custom roles alike), plus a device where one is let in today. The services behind the gateway
  *   check the permission of each operation, so the gateway no longer stands in for them with {@code ROLE_ADMIN}.</li>
- *   <li>NATS in {@code enforce}: every person only while the NATS subject filter is on, so a person below Admin gets
- *   the user policy ({@code user.<own id>.*}, inboxes, the product's chat patterns) and never a raw relay to the
- *   shared NATS user; with the filter off it stays Admin and devices, as today.</li>
+ *   <li>NATS in {@code enforce}: every person only while the NATS subject filter is enabled and enforcing, so a person
+ *   below Admin is held to the user policy ({@code user.<own id>.*}, inboxes, the product's chat rules) and never
+ *   relayed to the shared NATS user unchecked. A filter that only observes relays what it would refuse, so with it
+ *   observing or off NATS stays Admin and devices, as today.</li>
  * </ul>
  * {@code shadow} logs nothing here: on these paths {@code enforce} only admits people below Admin, whom today's rule
  * refuses because their token carries no {@code ADMIN}, and never refuses anyone today's rule admits. A token whose
@@ -40,17 +41,18 @@ public final class StaffRouteAccess {
     private final ReactiveAuthorizationManager<AuthorizationContext> nats;
 
     /**
-     * @param natsSubjectFilterOn whether the NATS subject filter vets every session
-     *                            ({@code openframe.gateway.websocket.nats-subject-filter.enabled})
+     * @param natsSubjectFilterEnforcing whether the NATS subject filter vets every session and refuses what its policy
+     *                                   does not allow ({@code openframe.gateway.websocket.nats-subject-filter.enabled}
+     *                                   and {@code .enforce} both true)
      */
-    public StaffRouteAccess(AccessMode mode, boolean natsSubjectFilterOn) {
+    public StaffRouteAccess(AccessMode mode, boolean natsSubjectFilterEnforcing) {
         Objects.requireNonNull(mode, "mode");
         ReactiveAuthorizationManager<AuthorizationContext> today =
                 AuthorityReactiveAuthorizationManager.hasAnyRole(GatewaySecurityConfig.AGENT, GatewaySecurityConfig.ADMIN);
         if (mode == AccessMode.ENFORCE) {
             this.staff = AuthorityReactiveAuthorizationManager.hasAuthority(STAFF);
             this.staffOrDevice = AuthorityReactiveAuthorizationManager.hasAnyAuthority(STAFF, ROLE_AGENT);
-            this.nats = natsSubjectFilterOn
+            this.nats = natsSubjectFilterEnforcing
                     ? staffOrDevice
                     : AuthorityReactiveAuthorizationManager.hasAnyAuthority(ROLE_AGENT, ROLE_ADMIN);
         } else {
@@ -72,7 +74,7 @@ public final class StaffRouteAccess {
 
     /**
      * {@code /ws/nats} and {@code /ws/nats-api}: Admin, Owner and devices today; in enforce every person too, but only
-     * while the subject filter is on.
+     * while the subject filter is enabled and enforcing.
      */
     public ReactiveAuthorizationManager<AuthorizationContext> nats() {
         return nats;

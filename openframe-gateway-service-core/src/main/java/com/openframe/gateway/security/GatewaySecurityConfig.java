@@ -120,14 +120,16 @@ public class GatewaySecurityConfig {
     /**
      * {@code /api/**}, {@code /chat/**}, {@code /content/**} and NATS: Admin and Owner (and devices where they go
      * today) with the mode off or shadow; in enforce every person, since the services check each operation's
-     * permission and the NATS subject filter scopes a person to their own subjects (NATS only while it is on; a
-     * gateway without the filter's properties counts as off).
+     * permission and the NATS subject filter scopes a person to their own subjects. NATS opens to every person only
+     * while that filter is enabled and enforcing: observing, it relays what it would refuse, so a person would get the
+     * shared NATS user unfiltered. A gateway without the filter's properties counts as not enforcing.
      */
     @Bean
     public StaffRouteAccess staffRouteAccess(@Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
                                              ObjectProvider<NatsSubjectFilterProperties> natsSubjectFilterProperties) {
         NatsSubjectFilterProperties natsFilter = natsSubjectFilterProperties.getIfAvailable();
-        return new StaffRouteAccess(AccessMode.parse(mode), natsFilter != null && natsFilter.isEnabled());
+        boolean natsFilterEnforcing = natsFilter != null && natsFilter.isEnabled() && natsFilter.isEnforce();
+        return new StaffRouteAccess(AccessMode.parse(mode), natsFilterEnforcing);
     }
 
     @Bean

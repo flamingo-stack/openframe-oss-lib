@@ -49,7 +49,7 @@ import static org.mockito.Mockito.mock;
 /**
  * The gateway's path rules with each {@code openframe.access.mode}, through real token conversion: off and shadow
  * answer exactly as today; enforce answers Admin, Owner and devices as today, lets a Technician whose token still
- * says {@code ADMIN} through on the service paths and NATS (as every person, the subject filter on) and refuses them
+ * says {@code ADMIN} through on the service paths and NATS (as every person, the subject filter enforcing) and refuses them
  * the tools.
  */
 class GatewayAccessModeRouteTest {
