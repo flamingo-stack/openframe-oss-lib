@@ -147,6 +147,8 @@ impl ToolInstallationService {
             .installed_tools_service
             .get_by_tool_agent_id(tool_agent_id)
             .await?;
+        // Without a record nothing in the tool folder is ours; on Windows users could write there before the lock.
+        let wipe = reinstall || (cfg!(windows) && installed_tool.is_none());
         // A repeated install of a present, fully installed tool is a no-op and needs no download config
         if let Some(installed_tool) = installed_tool.as_ref().filter(|_| !reinstall) {
             if installed_tool.state == ToolRecordState::Installing {
@@ -234,7 +236,7 @@ impl ToolInstallationService {
             .check_archive(&archive, &resolved_config)
             .with_context(|| format!("Downloaded archive of {} is not usable", tool_agent_id))?;
         let prefetched_assets = self
-            .prefetch_assets(&tool_installation_message, reinstall)
+            .prefetch_assets(&tool_installation_message, wipe)
             .await?;
 
         if let Some(installed_tool) = installed_tool {
@@ -476,13 +478,13 @@ impl ToolInstallationService {
             }
         }
 
-        // Reinstall whose dir is not cleared yet (no registry record, or still locked above): wipe it
+        // Reinstall or first install whose dir is not cleared yet (no registry record, or still locked above): wipe it
         // now that the holder is stopped and the service confirmed clear, to drop stale on-disk state.
         // A dir that stays locked is installed over: what could be deleted is gone, and
         // write_executable moves a locked file aside.
-        if reinstall && !reinstall_dir_cleared && tool_folder_path.exists() {
+        if wipe && !reinstall_dir_cleared && tool_folder_path.exists() {
             info!(
-                "Removing stale tool directory before reinstall: {}",
+                "Removing stale tool directory before install: {}",
                 tool_folder_path.display()
             );
             if let Err(e) = crate::platform::remove_directory_with_retry(&tool_folder_path, 5).await
@@ -832,11 +834,11 @@ impl ToolInstallationService {
     }
 
     /// Each asset with its path and, when it must be written, its bytes, fetched before any destructive step.
-    /// A reinstall wipes the tool folder, so it fetches every asset (and refreshes server-generated ones like the mesh .msh).
+    /// A wiped tool folder needs every asset fetched (and refreshes server-generated ones like the mesh .msh).
     async fn prefetch_assets<'a>(
         &self,
         tool_installation_message: &'a ToolInstallationMessage,
-        reinstall: bool,
+        wipe: bool,
     ) -> Result<Vec<(&'a Asset, PathBuf, Option<Bytes>)>> {
         let tool_agent_id = &tool_installation_message.tool_agent_id;
         let mut prefetched = Vec::new();
@@ -856,7 +858,7 @@ impl ToolInstallationService {
                 &local_filename_config.filename,
                 asset.executable,
             );
-            if !reinstall
+            if !wipe
                 && self
                     .directory_manager
                     .tool_artifact_present(&asset_path, false)
