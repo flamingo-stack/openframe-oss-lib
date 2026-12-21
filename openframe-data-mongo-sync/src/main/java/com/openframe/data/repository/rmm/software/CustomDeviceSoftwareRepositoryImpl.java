@@ -16,8 +16,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CustomDeviceSoftwareRepositoryImpl implements CustomDeviceSoftwareRepository {
 
-    private static final String ID = "_id";
-
     private final MongoTemplate mongoTemplate;
 
     @Override
@@ -29,7 +27,7 @@ public class CustomDeviceSoftwareRepositoryImpl implements CustomDeviceSoftwareR
         FindAndReplaceOptions upsert = FindAndReplaceOptions.options().upsert();
         for (DeviceSoftware row : rows) {
             Query key = keyOf(row);
-            Document replacement = replacementOf(row);
+            Document replacement = MongoReplacements.withoutId(mongoTemplate, row);
             bulk.replaceOne(key, replacement, upsert);
         }
         bulk.execute();
@@ -40,12 +38,5 @@ public class CustomDeviceSoftwareRepositoryImpl implements CustomDeviceSoftwareR
                 .and("machineId").is(row.getMachineId())
                 .and("softwareTitleId").is(row.getSoftwareTitleId());
         return Query.query(key);
-    }
-
-    private Document replacementOf(DeviceSoftware row) {
-        Document replacement = new Document();
-        mongoTemplate.getConverter().write(row, replacement);
-        replacement.remove(ID);
-        return replacement;
     }
 }
