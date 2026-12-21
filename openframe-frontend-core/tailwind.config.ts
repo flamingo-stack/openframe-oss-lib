@@ -3,7 +3,7 @@ import type { Config } from 'tailwindcss';
 import tailwindcssAnimate from 'tailwindcss-animate';
 import plugin from 'tailwindcss/plugin';
 import { SKELETON_SURFACE_MARKER, SKELETON_SURFACE_UTILITIES } from './src/components/ui/skeleton-surface';
-import { LAYOUT_STEPS } from './src/styles/layout-steps';
+import { DRAG_AND_DROP_MEDIA, LAYOUT_STEPS } from './src/styles/layout-steps';
 
 const odsTypographyPlugin = plugin(({ addUtilities }) => {
   addUtilities({
@@ -124,6 +124,16 @@ const odsContentAreaPlugin = plugin(({ addVariant }) => {
       `@media (min-width: ${viewport}px) { ${byViewport} }`,
     ]);
   }
+});
+
+/**
+ * `can-drag:` applies where a list reorders by dragging, `no-drag:` everywhere else: the CSS side of
+ * `useDragAndDropEnabled`. The server cannot know the pointer, so a row it renders carries both reorder controls and
+ * these pick the one to show before the app starts (`useReorderControls`).
+ */
+const odsDragAndDropPlugin = plugin(({ addVariant }) => {
+  addVariant('no-drag', `@media not all and ${DRAG_AND_DROP_MEDIA}`);
+  addVariant('can-drag', `@media ${DRAG_AND_DROP_MEDIA}`);
 });
 
 /**
@@ -548,7 +558,14 @@ const config: Config = {
       },
     },
   },
-  plugins: [tailwindcssAnimate, odsTypographyPlugin, odsContentAreaPlugin, odsSkeletonPlugin, containerQueries],
+  plugins: [
+    tailwindcssAnimate,
+    odsTypographyPlugin,
+    odsContentAreaPlugin,
+    odsDragAndDropPlugin,
+    odsSkeletonPlugin,
+    containerQueries,
+  ],
 };
 
 export default config;

@@ -73,11 +73,11 @@ function Picture({ src, alt, loading }: { src?: string | null; alt: string; load
 
 interface FormProps extends LinkShareCard {
   domain: string;
-  loading: boolean;
   className?: string;
 }
 
-function SlackForm({ title, description, imageUrl, siteName, siteIcon, loading, className }: FormProps) {
+function SlackForm({ title, description, imageUrl, siteName, siteIcon, className }: FormProps) {
+  const loading = useLoadingScope();
   return (
     <div
       className={cn('flex max-w-[640px] overflow-hidden rounded-lg border border-ods-border bg-ods-card', className)}
@@ -111,7 +111,8 @@ function SlackForm({ title, description, imageUrl, siteName, siteIcon, loading, 
   );
 }
 
-function LinkedInForm({ title, imageUrl, domain, loading, className }: FormProps) {
+function LinkedInForm({ title, imageUrl, domain, className }: FormProps) {
+  const loading = useLoadingScope();
   return (
     <div className={cn('max-w-[552px] overflow-hidden rounded-lg border border-ods-border bg-ods-card', className)}>
       {(loading || imageUrl) && (
@@ -136,7 +137,8 @@ function LinkedInForm({ title, imageUrl, domain, loading, className }: FormProps
   );
 }
 
-function XForm({ title, imageUrl, domain, loading, className }: FormProps) {
+function XForm({ title, imageUrl, domain, className }: FormProps) {
+  const loading = useLoadingScope();
   return (
     <div className={cn('flex max-w-[516px] flex-col gap-[var(--spacing-system-xxs)]', className)}>
       <div className="relative aspect-[1.91/1] w-full overflow-hidden rounded-2xl border border-ods-border bg-ods-card">
@@ -162,10 +164,14 @@ const NETWORK_FORMS: Record<LinkShareNetwork, (props: FormProps) => ReactNode> =
 };
 
 /** One network's preview of the link. */
-export function LinkSharePreview({ network, loading: loadingProp = false, ...card }: LinkSharePreviewProps) {
-  const loading = useLoadingScope() || loadingProp;
+export function LinkSharePreview({ network, loading = false, ...card }: LinkSharePreviewProps) {
   const Form = NETWORK_FORMS[network];
-  return <Form {...card} domain={linkShareDomain(card.url)} loading={loading} />;
+  // Each form reads the scope itself, so it is its loading form inside any outer scope too.
+  return (
+    <LoadingWhen loading={loading}>
+      <Form {...card} domain={linkShareDomain(card.url)} />
+    </LoadingWhen>
+  );
 }
 
 export interface LinkSharePreviewsProps extends LinkShareCard {
@@ -175,8 +181,7 @@ export interface LinkSharePreviewsProps extends LinkShareCard {
 }
 
 /** The link as every network draws it, each under its network's name. */
-export function LinkSharePreviews({ loading: loadingProp = false, className, ...card }: LinkSharePreviewsProps) {
-  const loading = useLoadingScope() || loadingProp;
+export function LinkSharePreviews({ loading = false, className, ...card }: LinkSharePreviewsProps) {
   return (
     <div className={cn('flex flex-col gap-[var(--spacing-system-mf)]', className)}>
       {LINK_SHARE_NETWORKS.map(({ network, label }) => (

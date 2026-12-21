@@ -687,7 +687,8 @@ function TrustPanelSkeleton({
             }
           />
         ),
-        value: <TextLineSkeleton type="inherit" as="span" className="w-1/3" />,
+        // A width of its own: the value's box is as wide as its text, so a share of it would be nothing.
+        value: <TextLineSkeleton type="inherit" as="span" className="w-40" />,
         label: (
           <>
             <TextLineSkeleton type="inherit" as="span" lines={shape.lines.phone} className="w-full content-md:hidden" />

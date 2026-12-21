@@ -268,6 +268,13 @@ export function tagVariantForBadgeColor(
 export { Tag, tagVariants };
 
 /**
+ * The label's line, held by unseen letters. A tag stands in a line of text by its label's baseline, but an empty box by
+ * its bottom edge, which made that line (and the card around it) 3px taller while the label was read. The letters also
+ * are a label's width for a tag its caller sizes to its text (`w-fit`), and give way to a narrower box.
+ */
+const TAG_HELD_LABEL_CLASS = "before:invisible before:min-w-0 before:overflow-hidden before:content-['xxxxx']";
+
+/**
  * A tag while its label is read: one skeleton box of the tag's own frame and size (its height and padding), a fixed
  * width standing for the label. Its `data-*` props (the list's `data-loading-item`) are forwarded, like the tag's.
  */
@@ -283,7 +290,7 @@ function TagSkeleton({
   return (
     <UnifiedSkeleton
       as="span"
-      className={cn(TAG_FRAME_CLASS, TAG_SIZE_CLASS[size], 'w-16 shrink-0', className)}
+      className={cn(TAG_FRAME_CLASS, TAG_SIZE_CLASS[size], TAG_HELD_LABEL_CLASS, 'w-16 shrink-0', className)}
       {...loadingItemProps(props)}
     />
   );
