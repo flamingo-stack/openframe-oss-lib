@@ -382,6 +382,8 @@ impl Service {
             }
             service.install().context("Failed to install service")?;
         }
+        #[cfg(target_os = "linux")]
+        service.install().context("Failed to install service")?;
 
         #[cfg(target_os = "windows")]
         if let Err(e) = crate::platform::apps_entry::register(&Self::get_install_location()) {
