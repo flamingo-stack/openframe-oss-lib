@@ -231,6 +231,31 @@ impl Service {
         }
     }
 
+    /// The data folder before initial_config.json lands in secured: checked, locked and, on Windows, `secured` emptied.
+    async fn prepare_data_folder(dir_manager: &DirectoryManager) -> Result<()> {
+        dir_manager
+            .perform_health_check()
+            .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
+        if let Err(e) = crate::platform::secured_lock::apply(dir_manager).await {
+            error!("Failed to lock the secured directory: {:#}", e);
+        }
+        // Users could write there before the lock, and agent state they planted would run as SYSTEM.
+        #[cfg(windows)]
+        for entry in std::fs::read_dir(dir_manager.secured_dir())
+            .with_context(|| format!("Failed to empty {}", dir_manager.secured_dir().display()))?
+        {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            }
+            .with_context(|| format!("Failed to empty {}", path.display()))?;
+        }
+        Ok(())
+    }
+
     /// Install the service on the current platform
     pub async fn install(params: InstallConfigParams) -> Result<()> {
         if Self::is_installed() {
@@ -333,13 +358,7 @@ impl Service {
 
         info!("Installing OpenFrame service");
         let dir_manager = DirectoryManager::new();
-        dir_manager
-            .perform_health_check()
-            .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
-        // Before initial_config.json lands in secured.
-        if let Err(e) = crate::platform::secured_lock::apply(&dir_manager).await {
-            error!("Failed to lock the secured directory: {:#}", e);
-        }
+        Self::prepare_data_folder(&dir_manager).await?;
 
         // Build and persist initial configuration before registering OS service
         let installation_initial_config_service =
