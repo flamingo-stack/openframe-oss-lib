@@ -68,27 +68,29 @@ public class NodeAccess {
     }
 
     /**
-     * The level on the item type's area; a raw id, or a Relay id of a type no assignment hangs on, needs it on every
-     * assignable area (the operation then reports the bad id). Assignments are keyed by the raw id, so a Relay id
-     * whose type is not the one its raw id is stored as (a knowledge base article labelled as a ticket) is refused,
-     * and so is an item a person limited to some customers cannot see.
+     * The level on the area of the type the item is stored as. Assignments are keyed by the raw id, so a Relay id whose
+     * type is not the stored one (a knowledge base article labelled as a ticket) is refused, and so is an item a person
+     * limited to some customers cannot see. When the stored type is not known (a raw id, a type no assignment hangs on,
+     * or a raw id no registered lookup recognises, such as an insight where the insight lookup is absent) the level is
+     * needed on every assignable area: the check fails closed.
      */
     private boolean holdsForItem(String itemId, Authentication authentication, Level level) {
         Optional<ParsedRelayId> parsed = relayIdCodec.parse(itemId);
         Optional<NodeType> claimed = parsed.flatMap(NodeAccess::typeOf).filter(ASSIGNABLE_ITEM_TYPES::contains);
-        if (claimed.isEmpty()) {
-            return ASSIGNABLE_ITEM_AREAS.stream().allMatch(area -> holds(authentication, area, level));
+        Optional<NodeType> stored = claimed.flatMap(type -> storedItems.typeOf(parsed.get().getRawId()));
+        if (stored.isEmpty()) {
+            // nothing to check the customer on either, so a person limited to some customers is refused too
+            return CallerCustomers.restriction().isEmpty()
+                    && ASSIGNABLE_ITEM_AREAS.stream().allMatch(area -> holds(authentication, area, level));
         }
-        Optional<NodeType> stored = storedItems.typeOf(parsed.get().getRawId());
-        if (stored.isPresent() && stored.get() != claimed.get()) {
+        if (stored.get() != claimed.get()) {
             return false;
         }
         // assignments carry no customer: a person limited to some customers reaches only an item they can see
-        if (stored.isPresent() && CallerCustomers.restriction().isPresent()
-                && !storedItems.isVisible(parsed.get().getRawId())) {
+        if (CallerCustomers.restriction().isPresent() && !storedItems.isVisible(parsed.get().getRawId())) {
             return false;
         }
-        return NodeAreas.of(claimed.get()).map(area -> holds(authentication, area, level)).orElse(false);
+        return NodeAreas.of(stored.get()).map(area -> holds(authentication, area, level)).orElse(false);
     }
 
     /** The area of the id's type; empty for an id that is not a Relay id or a type without an area. */

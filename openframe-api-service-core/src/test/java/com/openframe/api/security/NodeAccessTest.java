@@ -71,6 +71,7 @@ class NodeAccessTest {
 
     @Test
     void items_needTheLevelOnTheItemsArea_orOnEveryAssignableAreaForARawId() {
+        when(storedItems.typeOf("a-1")).thenReturn(Optional.of(NodeType.KNOWLEDGE_BASE_ITEM));
         String article = codec.encode(NodeType.KNOWLEDGE_BASE_ITEM, "a-1");
 
         assertThat(access.canViewItem(article, person(Permissions.KNOWLEDGE_BASE_VIEW))).isTrue();
@@ -107,6 +108,19 @@ class NodeAccessTest {
 
         assertThat(access.canManageItem(ticket, person(Permissions.TICKETS_MANAGE))).isTrue();
         assertThat(access.canManageItem(ticket, person(Permissions.KNOWLEDGE_BASE_MANAGE))).isFalse();
+    }
+
+    @Test
+    void items_aRawIdNoLookupRecognises_needsManageOnEveryAssignableArea() {
+        // an insight where the insight lookup is not registered, relabelled as a ticket
+        when(storedItems.typeOf("insight-1")).thenReturn(Optional.empty());
+        String insightAsTicket = codec.encode(NodeType.TICKET, "insight-1");
+
+        assertThat(access.canViewItem(insightAsTicket, person(Permissions.TICKETS_MANAGE))).isFalse();
+        assertThat(access.canManageItem(insightAsTicket, person(Permissions.TICKETS_MANAGE))).isFalse();
+        assertThat(access.canManageItem(insightAsTicket, person(Permissions.TICKETS_MANAGE,
+                Permissions.KNOWLEDGE_BASE_MANAGE, Permissions.INCIDENTS_MANAGE))).isTrue();
+        assertThat(access.canManageItem(insightAsTicket, person("ADMIN"))).isTrue();
     }
 
     @Test
