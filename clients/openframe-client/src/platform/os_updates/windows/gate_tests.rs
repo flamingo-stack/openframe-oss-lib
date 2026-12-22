@@ -341,7 +341,12 @@ fn automatic_updates_turned_off_leave_every_other_reason() {
         })
     };
     assert_eq!(
-        turned_off(|i| i.management.mdm_enrollments = Ok(vec![enrollment()])),
+        turned_off(
+            |i| i.management.mdm_update_policies = Ok(Some(policies_set_by(
+                "11111111-2222-3333-4444-555555555555",
+                &[("AllowAutoUpdate", 1)],
+            )))
+        ),
         [Mdm]
     );
     assert_eq!(
@@ -659,128 +664,25 @@ fn a_wsus_is_seen_by_policy_or_by_its_service() {
 }
 
 #[test]
-fn mdm_closes_the_gate_by_enrollment_or_by_update_policy() {
-    let by_enrollment = reasons_after(|inventory| {
+fn an_mdm_closes_the_gate_only_with_update_policies() {
+    let after = |enrollments: Vec<MdmEnrollment>, policies: &[(&str, u64)]| {
+        reasons_after(|inventory| {
+            inventory.management.mdm_enrollments = Ok(enrollments);
+            inventory.management.mdm_update_policies = Ok(Some(policies_set_by(
+                "11111111-2222-3333-4444-555555555555",
+                policies,
+            )));
+        })
+    };
+    assert_eq!(after(vec![enrollment()], &[]), []);
+    assert_eq!(after(vec![], &[]), []);
+    assert_eq!(after(vec![enrollment()], &[("AllowAutoUpdate", 1)]), [Mdm]);
+    assert_eq!(after(vec![], &[("AllowAutoUpdate", 1)]), [Mdm]);
+
+    let no_policy_key = reasons_after(|inventory| {
         inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
     });
-    let by_policy = reasons_after(|inventory| {
-        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
-    });
-    let by_both = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
-        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
-    });
-    let empty_key = reasons_after(|inventory| {
-        inventory.management.mdm_update_policies = values(&[]);
-    });
-    assert_eq!(by_enrollment, [Mdm]);
-    assert_eq!(by_policy, [Mdm]);
-    assert_eq!(by_both, [Mdm]);
-    assert_eq!(empty_key, []);
-}
-
-fn enrolled(provider_id: &str, enrollment_type: Option<u32>) -> MdmEnrollment {
-    MdmEnrollment {
-        provider_id: provider_id.into(),
-        discovery_url: None,
-        enrollment_type,
-        enrollment_state: Some(1),
-    }
-}
-
-fn windows_11_built_in() -> Vec<MdmEnrollment> {
-    vec![
-        enrolled("Local Authority", Some(28)),
-        enrolled("Cloud Authority", Some(31)),
-        enrolled("Deploy Authority", Some(30)),
-        enrolled("WMI_Bridge_SCCM_Server", Some(12)),
-    ]
-}
-
-#[test]
-fn the_enrollments_windows_11_creates_for_itself_are_not_mdm() {
-    let reasons = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(windows_11_built_in());
-    });
-    assert_eq!(reasons, []);
-}
-
-#[test]
-fn a_real_enrollment_among_the_built_in_ones_is_mdm() {
-    let reasons = reasons_after(|inventory| {
-        let mut enrollments = windows_11_built_in();
-        enrollments.push(enrollment());
-        inventory.management.mdm_enrollments = Ok(enrollments);
-    });
-    assert_eq!(reasons, [Mdm]);
-}
-
-#[test]
-fn a_built_in_enrollment_needs_both_its_name_and_its_type() {
-    for (provider_id, enrollment_type) in [
-        ("Local Authority", Some(6)),
-        ("Local Authority", Some(31)),
-        ("Local Authority", None),
-        ("local authority", Some(28)),
-        ("Some MDM", Some(28)),
-        ("MS DM Server", Some(12)),
-    ] {
-        let reasons = reasons_after(|inventory| {
-            inventory.management.mdm_enrollments = Ok(vec![enrolled(provider_id, enrollment_type)]);
-        });
-        assert_eq!(reasons, [Mdm], "{provider_id} {enrollment_type:?}");
-    }
-}
-
-fn fleet_at(discovery_url: Option<&str>) -> MdmEnrollment {
-    MdmEnrollment {
-        discovery_url: discovery_url.map(str::to_string),
-        ..enrolled("Fleet", Some(0))
-    }
-}
-
-#[test]
-fn our_own_fleet_is_no_mdm_and_someone_elses_is() {
-    const OURS: &str = "https://acme.openframe.test/mdm/api/mdm/microsoft/discovery";
-    let cases = [
-        (Some(OURS), Some("acme.openframe.test"), true),
-        (Some(OURS), Some("ACME.openframe.test:443"), true),
-        (Some(OURS), Some("other.openframe.test"), false),
-        (Some(OURS), None, false),
-        (
-            Some("https://fleet.customer.test/api/mdm"),
-            Some("acme.openframe.test"),
-            false,
-        ),
-        (
-            Some("https://acme.openframe.test.evil.test/"),
-            Some("acme.openframe.test"),
-            false,
-        ),
-        (Some("not a url"), Some("acme.openframe.test"), false),
-        (None, Some("acme.openframe.test"), false),
-    ];
-    for (discovery_url, our_server, manageable) in cases {
-        let reasons = reasons_after(|inventory| {
-            inventory.management.mdm_enrollments = Ok(vec![fleet_at(discovery_url)]);
-            inventory.management.our_server = our_server.map(str::to_string);
-        });
-        assert_eq!(
-            reasons.is_empty(),
-            manageable,
-            "{discovery_url:?} {our_server:?}"
-        );
-    }
-
-    let beside_intune = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(vec![fleet_at(Some(OURS)), enrollment()]);
-    });
-    let with_update_policies = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(vec![fleet_at(Some(OURS))]);
-        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
-    });
-    assert_eq!(beside_intune, [Mdm]);
-    assert_eq!(with_update_policies, [Mdm]);
+    assert_eq!(no_policy_key, []);
 }
 
 fn policies_set_by(provider: &str, policies: &[(&str, u64)]) -> RegValues {
@@ -829,6 +731,29 @@ fn the_update_policies_windows_sets_itself_are_not_mdm() {
     );
     let cases = [
         (own(), vec![], "as read on a device without MDM"),
+        (
+            with(policies_set_by(WINDOWS, &[("AllowRebootlessUpdates", 1)])),
+            vec![],
+            "as read on devices in Intune that does not manage their updates",
+        ),
+        (
+            with(policies_set_by(WINDOWS, &[("AllowRebootlessUpdates", 2)])),
+            vec![Mdm],
+            "updates without a restart set to something unknown",
+        ),
+        (
+            with(policies_set_by(AN_MDM, &[("AllowRebootlessUpdates", 1)])),
+            vec![Mdm],
+            "updates without a restart allowed by an MDM itself",
+        ),
+        (
+            with(policies_set_by(
+                WINDOWS,
+                &[("AllowRebootlessUpdates", 1), ("QualityUpdateEnrolled", 1)],
+            )),
+            vec![Mdm],
+            "updates without a restart from a service that manages the updates",
+        ),
         (no_set, vec![Mdm], "one that names no provider set"),
         (unset, vec![Mdm], "one whose provider is not set"),
         (
@@ -851,31 +776,29 @@ fn the_update_policies_windows_sets_itself_are_not_mdm() {
             vec![Mdm],
             "another policy, where 0 forbids updates",
         ),
+        (
+            with(
+                [
+                    ("AllowAutoUpdate", 2),
+                    ("DeferQualityUpdatesPeriodInDays", 0),
+                    ("DeferQualityUpdatesPeriodInDays_LastWrite", 1),
+                ]
+                .map(|(name, data)| (name.to_string(), RegValue::Number(data)))
+                .into(),
+            ),
+            vec![],
+            "as read after an MDM removed its policies",
+        ),
         (no_provider, vec![Mdm], "nobody known set it"),
         (no_value, vec![Mdm], "set to nothing"),
     ];
     for (policies, expected, name) in cases {
         let reasons = reasons_after(|inventory| {
-            inventory.management.mdm_enrollments = Ok(windows_11_built_in());
+            inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
             inventory.management.mdm_update_policies = Ok(Some(policies));
         });
         assert_eq!(reasons, expected, "{name}");
     }
-
-    let beside_an_mdm = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
-        inventory.management.mdm_update_policies = Ok(Some(own()));
-    });
-    assert_eq!(beside_an_mdm, [Mdm]);
-}
-
-#[test]
-fn update_policies_from_mdm_close_the_gate_beside_the_built_in_enrollments() {
-    let reasons = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(windows_11_built_in());
-        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
-    });
-    assert_eq!(reasons, [Mdm]);
 }
 
 #[test]
@@ -956,7 +879,7 @@ fn bitlocker_closes_the_gate_only_when_boot_needs_a_person() {
 #[test]
 fn every_input_of_the_gate_closes_it_when_unreadable() {
     type Break = fn(&mut WindowsInventory);
-    let cases: [(&str, Break); 10] = [
+    let cases: [(&str, Break); 9] = [
         ("system", |i| i.system = unreadable()),
         ("write filter", |i| i.write_filter = unreadable()),
         ("bitlocker", |i| i.bitlocker = unreadable()),
@@ -967,9 +890,6 @@ fn every_input_of_the_gate_closes_it_when_unreadable() {
         }),
         ("mdm policies", |i| {
             i.management.mdm_update_policies = unreadable()
-        }),
-        ("mdm enrollments", |i| {
-            i.management.mdm_enrollments = unreadable()
         }),
         ("config mgr", |i| {
             i.management.config_mgr_client = unreadable()
@@ -986,7 +906,7 @@ fn every_input_of_the_gate_closes_it_when_unreadable() {
 #[test]
 fn readings_the_gate_does_not_use_never_close_it() {
     type Break = fn(&mut WindowsInventory);
-    let cases: [(&str, Break); 11] = [
+    let cases: [(&str, Break); 12] = [
         ("update search", |i| i.applicable = unreadable()),
         ("last scan", |i| i.last_scan = unreadable()),
         ("history", |i| i.history = unreadable()),
@@ -999,6 +919,9 @@ fn readings_the_gate_does_not_use_never_close_it() {
         }),
         ("ux settings", |i| {
             i.management.wu_ux_settings = unreadable()
+        }),
+        ("mdm enrollments", |i| {
+            i.management.mdm_enrollments = unreadable()
         }),
         ("domain", |i| i.management.domain_joined = Ok(true)),
         ("entra", |i| i.management.entra_joined = Ok(true)),
@@ -1021,7 +944,10 @@ fn all_reasons_are_reported_once_and_always_in_the_same_order() {
         inventory.bitlocker = Ok(bitlocker(1, &[4, 5, 6]));
         inventory.management.config_mgr_client = Ok(true);
         inventory.management.service_start_types = unreadable();
-        inventory.management.mdm_enrollments = Ok(vec![enrollment(), enrollment()]);
+        inventory.management.mdm_update_policies = Ok(Some(policies_set_by(
+            "11111111-2222-3333-4444-555555555555",
+            &[("AllowAutoUpdate", 1)],
+        )));
         inventory.management.update_services = unreadable();
         inventory.management.wu_policy = values(&[("DeferQualityUpdates", 1)]);
         inventory.management.wu_au_policy = values(&[("UseWUServer", 1), ("NoAutoUpdate", 1)]);

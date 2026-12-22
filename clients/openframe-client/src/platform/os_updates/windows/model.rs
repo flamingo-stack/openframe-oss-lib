@@ -739,8 +739,6 @@ pub struct ManagementSignals {
     pub update_policy_settings: Reading<Option<RegValues>>,
     pub mdm_update_policies: Reading<Option<RegValues>>,
     pub mdm_enrollments: Reading<Vec<MdmEnrollment>>,
-    /// The host of the agent's own server, where its Fleet is too.
-    pub our_server: Option<String>,
     pub domain_joined: Reading<bool>,
     pub entra_joined: Reading<bool>,
     pub config_mgr_client: Reading<bool>,
