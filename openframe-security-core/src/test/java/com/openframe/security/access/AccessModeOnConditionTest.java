@@ -1,5 +1,6 @@
 package com.openframe.security.access;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.annotation.ConditionContext;
@@ -23,6 +24,17 @@ class AccessModeOnConditionTest {
         when(context.getEnvironment()).thenReturn(environment);
 
         assertThat(new AccessModeOnCondition().matches(context, null)).isEqualTo(on);
+    }
+
+    /** The gateway's per-tenant map is the gateway's own: External API and the services stay off without the switch. */
+    @Test
+    void tenantModes_alone_doNotTurnItOn() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("openframe.access.tenant-modes.tenant-a", "enforce");
+        ConditionContext context = mock(ConditionContext.class);
+        when(context.getEnvironment()).thenReturn(environment);
+
+        assertThat(new AccessModeOnCondition().matches(context, null)).isFalse();
     }
 
     @ParameterizedTest

@@ -21,8 +21,9 @@ import java.util.stream.Collectors;
 /**
  * The gateway's token conversion with the resolved access logged ({@code SHADOW}) or applied ({@code ENFORCE}).
  * In enforce {@code ROLE_ADMIN}, {@code ROLE_OWNER} and {@code ROLE_AGENT} come from the access
- * ({@link LegacyRoles}), never from the token's {@code roles} claim, next to the catalogue authorities. With the
- * mode off this class is not used at all.
+ * ({@link LegacyRoles}), never from the token's {@code roles} claim, next to the catalogue authorities. The mode is
+ * read per request ({@link AccessModes}: the tenant's own mode, else the global one); a request whose mode is off gets
+ * today's conversion alone. With every request off this class is not used at all.
  */
 @Slf4j
 public class AccessAwareJwtConverter implements Converter<Jwt, Mono<AbstractAuthenticationToken>> {
@@ -43,22 +44,36 @@ public class AccessAwareJwtConverter implements Converter<Jwt, Mono<AbstractAuth
     static final Duration SHADOW_TIMEOUT = Duration.ofMillis(500);
 
     private final Converter<Jwt, Mono<AbstractAuthenticationToken>> legacy;
-    private final AccessMode mode;
+    private final AccessModes modes;
     private final ReactiveTokenAccess resolver;
 
+    /** One mode for every request. */
     public AccessAwareJwtConverter(Converter<Jwt, Mono<AbstractAuthenticationToken>> legacy, AccessMode mode,
                                    ReactiveTokenAccess resolver) {
-        if (mode == AccessMode.OFF) {
+        this(legacy, AccessModes.global(mode), resolver);
+    }
+
+    /** The mode of each request from {@code modes}. */
+    public AccessAwareJwtConverter(Converter<Jwt, Mono<AbstractAuthenticationToken>> legacy, AccessModes modes,
+                                   ReactiveTokenAccess resolver) {
+        if (modes.allOff()) {
             throw new IllegalArgumentException("With the access mode off the gateway uses today's converter");
         }
         this.legacy = Objects.requireNonNull(legacy, "legacy");
-        this.mode = mode;
+        this.modes = modes;
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }
 
     @Override
     public Mono<AbstractAuthenticationToken> convert(Jwt jwt) {
+        return modes.current().flatMap(mode -> convert(jwt, mode));
+    }
+
+    private Mono<AbstractAuthenticationToken> convert(Jwt jwt, AccessMode mode) {
         Mono<AbstractAuthenticationToken> today = Objects.requireNonNull(legacy.convert(jwt), "legacy conversion");
+        if (mode == AccessMode.OFF) {
+            return today;
+        }
         if (mode == AccessMode.SHADOW) {
             return today.flatMap(token -> shadow(jwt).thenReturn(token));
         }

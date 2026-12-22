@@ -178,6 +178,26 @@ class MeshCentralSessionAccessTest {
                 .verify(Duration.ofSeconds(5));
     }
 
+    /** A tenant in shadow under a global off: only that tenant's relays are compared. */
+    @Test
+    void perTenantShadow_comparesOnlyThatTenantsRequests(CapturedOutput output) {
+        AccessModes modes = AccessModes.of(new org.springframework.mock.env.MockEnvironment()
+                .withProperty("openframe.gateway.tenant-routing.enabled", "true")
+                .withProperty("openframe.access.tenant-modes.tenant-7-1", "shadow"));
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(modes, resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)));
+
+        assertThat(gate.authorize(Mono.just(adminToken()), contextIn(DESKTOP, "tenant-0")).block().isGranted()).isTrue();
+        assertThat(output).doesNotContain("would refuse");
+
+        assertThat(gate.authorize(Mono.just(adminToken()), contextIn(DESKTOP, "tenant-7-1")).block().isGranted()).isTrue();
+        assertThat(output).containsOnlyOnce("would refuse MeshCentral session");
+    }
+
+    private static AuthorizationContext contextIn(String path, String namespace) {
+        return new AuthorizationContext(MockServerWebExchange.from(
+                MockServerHttpRequest.get(path).header("X-Tenant-Ns", namespace)));
+    }
+
     @Test
     void shadow_withoutAResolver_logsNothing(CapturedOutput output) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW);
