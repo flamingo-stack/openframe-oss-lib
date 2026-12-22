@@ -1,5 +1,9 @@
 package com.openframe.api.service.user;
 
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.api.service.access.UserAccessService;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.service.access.AccessChangeEffects;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.invitation.InvitationFilterInput;
 import com.openframe.api.dto.invitation.InvitationFilters;
@@ -75,12 +79,13 @@ class UserListingTest {
 
     private UserService userService() {
         return new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(), userProcessor, emailService,
-                mock(ApiServiceAudit.class), mock(TenantRepository.class));
+                mock(ApiServiceAudit.class), mock(TenantRepository.class), mock(AccessChangeEffects.class));
     }
 
     private InvitationService invitationService() {
         return new InvitationService(invitationRepository, new InvitationMapper(), emailService, userService(),
-                invitationProcessor, emailDomainPolicy, mock(ApiServiceAudit.class));
+                invitationProcessor, emailDomainPolicy, mock(UserAccessService.class),
+                mock(AccessSettingsService.class), mock(TenantIdProvider.class), mock(ApiServiceAudit.class));
     }
 
     @Test

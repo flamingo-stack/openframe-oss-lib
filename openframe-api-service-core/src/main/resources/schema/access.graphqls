@@ -1,0 +1,328 @@
+extend type Query {
+    """
+    The permission catalogue for the role editor, generated from the code: the areas in their groups and order,
+    the levels each allows, and the dependencies between levels. Needs Users and roles View.
+    """
+    accessCatalogue: AccessCatalogue!
+
+    """
+    The tenant's roles: Owner, Admin, Technician and Read-only, then the custom roles by name. With the roles
+    flag off, only Owner and Admin. Needs Users and roles View.
+    """
+    roles: [Role!]!
+
+    "One role by id; ROLE_NOT_FOUND when unknown. Needs Users and roles View."
+    role(id: ID!): Role!
+
+    """
+    The roles you may give to a person, an invitation or an API key: never Owner, no level above your own, and
+    only Admin while the roles flag is off. Needs Users and roles Manage or API keys View.
+    """
+    grantableRoles: [Role!]!
+
+    """
+    The customers you may give: all of them, or the ones you have yourself.
+    Needs Users and roles Manage or API keys View.
+    """
+    grantableCustomers: Customers!
+
+    """
+    The access new people get when nobody chose one: invitations sent without a role, SSO first sign-in and SSO
+    join. Needs Users and roles View.
+    """
+    defaultAccess: DefaultAccess!
+}
+
+extend type Mutation {
+    """
+    A custom role, up to 50 per tenant. Needs Users and roles Manage, and no level above your own.
+    Errors: ROLES_NOT_ENABLED, ROLE_NAME_TAKEN, ROLE_LIMIT, LEVEL_DEPENDENCY, GRANT_NOT_ALLOWED.
+    """
+    createRole(input: CreateRoleInput!): RolePayload!
+
+    """
+    Edits a custom role, or the levels of Technician or Read-only; Owner and Admin are locked. Needs Users and
+    roles Manage, and neither the role nor its new levels above your own. People holding the role get the new
+    levels on their next request.
+    Errors: ROLES_NOT_ENABLED, ROLE_NOT_FOUND, ROLE_LOCKED, ROLE_NAME_TAKEN, LEVEL_DEPENDENCY, VERSION_CONFLICT,
+    GRANT_NOT_ALLOWED.
+    """
+    updateRole(input: UpdateRoleInput!): RolePayload!
+
+    """
+    Deletes a custom role that no person, open invitation or API key holds. Needs Users and roles Manage.
+    Errors: ROLES_NOT_ENABLED, ROLE_NOT_FOUND, ROLE_LOCKED, ROLE_IN_USE, GRANT_NOT_ALLOWED.
+    """
+    deleteRole(input: DeleteRoleInput!): DeleteRolePayload!
+
+    """
+    Gives a person a role and customers; Owner and Admin always get every customer. Needs Users and roles Manage,
+    and the grant rules: never yourself, never the Owner, an active person not above you, a role and customers
+    within yours. The person's sessions end and their API keys now wider than them are disabled.
+    Errors: GRANT_NOT_ALLOWED (extensions.reason), ROLES_NOT_ENABLED, CUSTOMER_SCOPE_NOT_ENABLED, ROLE_NOT_FOUND,
+    USER_NOT_FOUND, OPERATION_NOT_ALLOWED.
+    """
+    setUserAccess(input: SetUserAccessInput!): SetUserAccessPayload!
+
+    """
+    Sets the access new people get. Needs Users and roles Manage, and a preset within your own access.
+    Errors: ROLES_NOT_ENABLED, CUSTOMER_SCOPE_NOT_ENABLED, GRANT_NOT_ALLOWED.
+    """
+    setDefaultAccess(input: SetDefaultAccessInput!): DefaultAccess!
+}
+
+extend type User {
+    "When the person joined."
+    createdAt: Instant
+    "The person's role; null for a role that no longer exists, or when you may not see people's access (Users and roles View, or yourself)."
+    role: Role
+    "The person's customers; null when you may not see people's access (Users and roles View, or yourself)."
+    customers: Customers
+    "Whether you may change this person's role and customers."
+    canEdit: Boolean!
+    "Whether you may remove this person: your own account unless you are the Owner, anyone else as canEdit."
+    canRemove: Boolean!
+    "Why you may not change this person's role and customers; null when canEdit."
+    reason: AccessRefusal
+}
+
+extend type Invitation {
+    "The role the invitee gets; null for a role that no longer exists."
+    role: Role
+    "The customers the invitee gets."
+    customers: Customers!
+}
+
+extend input InviteUsersInput {
+    "The role and customers every invitee gets; omit for the tenant's default (Admin while roles are off)."
+    access: AccessAssignmentInput
+}
+
+"Why the grant rules refuse a change."
+enum AccessRefusal {
+    "You have no role that can grant access."
+    NO_ACCESS
+    "You do not have Users and roles Manage."
+    NO_PERMISSION
+    "Nobody changes their own access."
+    SELF
+    "The Owner is never changed or given."
+    OWNER
+    "Only an active person's access can be changed."
+    NOT_ACTIVE
+    "The person has access beyond yours."
+    ABOVE_YOUR_ACCESS
+    "The role allows more than your own role."
+    ROLE_ABOVE_YOURS
+    "A customer you do not have yourself."
+    CUSTOMERS_OUTSIDE_YOURS
+    "Roles below Admin are not enabled."
+    ROLES_NOT_ENABLED
+}
+
+"The four choices for new people's access."
+enum AccessPreset {
+    "Admin, every customer: today's behaviour."
+    ADMIN_ALL_CUSTOMERS
+    "Technician, every customer including ones added later. The default."
+    TECHNICIAN_ALL_CUSTOMERS
+    "Technician with no customers until an Admin adds some."
+    TECHNICIAN_NO_CUSTOMERS
+    "Read-only, every customer."
+    READ_ONLY_ALL_CUSTOMERS
+}
+
+type DefaultAccess {
+    preset: AccessPreset!
+    "Whether new people get it now; false while roles are off, when they get Admin."
+    applies: Boolean!
+    role: Role!
+    customers: Customers!
+}
+
+input SetDefaultAccessInput {
+    preset: AccessPreset!
+}
+
+input CustomersInput {
+    "Every customer, including ones added later."
+    all: Boolean!
+    "The customers' global ids when all is false; empty is no customers yet."
+    ids: [ID!]
+}
+
+input AccessAssignmentInput {
+    "OWNER is never given; ADMIN, TECHNICIAN, READ_ONLY or a custom role's id."
+    roleId: ID!
+    "Omit for every customer."
+    customers: CustomersInput
+}
+
+input SetUserAccessInput {
+    userId: ID!
+    roleId: ID!
+    "Omit for every customer."
+    customers: CustomersInput
+}
+
+type SetUserAccessPayload {
+    user: User!
+}
+
+"The parts of the product a role sets a level on."
+enum AccessArea {
+    DEVICES
+    REMOTE_SESSIONS
+    UNATTENDED_ACCESS
+    SOFTWARE
+    INCIDENTS
+    SCRIPT_LIBRARY
+    SCRIPT_RUNS
+    MONITORING
+    TICKETS
+    TIME_ENTRIES
+    KNOWLEDGE_BASE
+    CUSTOMERS
+    CLOUD_TENANTS
+    USERS_AND_ROLES
+    API_KEYS
+    SETTINGS
+    AUDIT_LOG
+    BILLING
+    MINGO
+}
+
+"How much a role may do on an area: NONE < VIEW < MANAGE."
+enum AccessLevel {
+    NONE
+    VIEW
+    MANAGE
+}
+
+"The sections of the role editor."
+enum AccessAreaGroup {
+    DEVICES_AND_REMOTE
+    AUTOMATION
+    SERVICE_DESK
+    COMPANY
+    MINGO
+}
+
+type AccessCatalogue {
+    "The editor sections, in order."
+    groups: [AccessCatalogueGroup!]!
+    "Levels that need another level; a role that breaks one is refused with LEVEL_DEPENDENCY."
+    dependencies: [AccessDependency!]!
+}
+
+type AccessCatalogueGroup {
+    group: AccessAreaGroup!
+    "The section's areas, in order."
+    areas: [AccessCatalogueArea!]!
+}
+
+type AccessCatalogueArea {
+    area: AccessArea!
+    "Position across all areas, from 0."
+    order: Int!
+    "The levels a role may set on it, lowest first; UNATTENDED_ACCESS has no VIEW."
+    levels: [AccessLevel!]!
+    "Kept in the catalogue but not shown in the editor yet (Audit log, until the audit trail ships)."
+    hiddenInEditor: Boolean!
+}
+
+"area at level or above needs requiredArea at requiredLevel or above."
+type AccessDependency {
+    area: AccessArea!
+    level: AccessLevel!
+    requiredArea: AccessArea!
+    requiredLevel: AccessLevel!
+}
+
+"A role: what its holders may do, per area."
+type Role {
+    "OWNER, ADMIN, TECHNICIAN, READ_ONLY, or a custom role's id."
+    id: ID!
+    name: String!
+    description: String
+    "One of the four roles every tenant has."
+    builtIn: Boolean!
+    "Owner and Admin: every area at Manage, never edited."
+    locked: Boolean!
+    "The built-in role a custom role was copied from."
+    template: ID
+    "Every area with its level, NONE included, in catalogue order."
+    levels: [AreaLevel!]!
+    "Send it back on updateRole; null for a built-in role never edited."
+    version: Long
+    updatedAt: Instant
+    "Who holds the role; a custom role can be deleted only when nobody does."
+    holders: RoleHolders!
+}
+
+type AreaLevel {
+    area: AccessArea!
+    level: AccessLevel!
+}
+
+type RoleHolders {
+    "Active people."
+    users: Int!
+    "Open invitations."
+    invitations: Int!
+    "API keys, enabled or not."
+    apiKeys: Int!
+}
+
+"Customers in someone's access: all of them (including ones added later), or the listed ones."
+type Customers {
+    all: Boolean!
+    "The named customers when all is false; empty when all is true."
+    items: [CustomerRef!]!
+}
+
+type CustomerRef {
+    "The customer's global id (an Organization id)."
+    id: ID!
+    name: String!
+}
+
+input AreaLevelInput {
+    area: AccessArea!
+    level: AccessLevel!
+}
+
+input CreateRoleInput {
+    "Unique in the tenant ignoring case, never a built-in role's name; up to 60 characters."
+    name: String!
+    "Up to 500 characters."
+    description: String
+    "ADMIN, TECHNICIAN or READ_ONLY: the role it was copied from."
+    template: ID
+    "The level per area; an area left out is NONE."
+    levels: [AreaLevelInput!]!
+}
+
+input UpdateRoleInput {
+    id: ID!
+    "The version the editor loaded; null for a built-in role never edited."
+    version: Long
+    "A custom role's new name; null keeps it."
+    name: String
+    "A custom role's new description; null keeps it."
+    description: String
+    "The new level per area, an area left out is NONE; null keeps the levels."
+    levels: [AreaLevelInput!]
+}
+
+type RolePayload {
+    role: Role!
+}
+
+input DeleteRoleInput {
+    id: ID!
+}
+
+type DeleteRolePayload {
+    deletedRoleId: ID!
+}

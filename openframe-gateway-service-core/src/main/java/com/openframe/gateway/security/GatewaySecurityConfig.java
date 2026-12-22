@@ -1,6 +1,16 @@
 package com.openframe.gateway.security;
 
+import com.openframe.gateway.security.access.AccessAwareJwtConverter;
+import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
+import com.openframe.security.access.AccessMode;
+import com.openframe.security.access.AccessModeOnCondition;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import reactor.core.publisher.Mono;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,7 +54,11 @@ import static com.openframe.gateway.security.PathConstants.*;
 @Slf4j
 public class GatewaySecurityConfig {
 
-    private static final String ADMIN = "ADMIN";
+    /** The converter every token authentication manager uses: today's, or today's with the resolved access. */
+    public static final String JWT_CONVERTER = "gatewayJwtConverter";
+
+    /** The role the console's paths need today ({@code hasRole}, so {@code ROLE_ADMIN}). */
+    public static final String ADMIN = "ADMIN";
     private static final String AGENT = "AGENT";
 
     @Bean
@@ -70,6 +84,38 @@ public class GatewaySecurityConfig {
         return jwtAuthenticationConverter;
     }
 
+    /**
+     * {@code openframe.access.mode}: off (default) is exactly {@link #reactiveJwtAuthenticationConverter()};
+     * shadow and enforce need the resolver, so a gateway without it fails at startup.
+     */
+    @Bean(JWT_CONVERTER)
+    public Converter<Jwt, Mono<AbstractAuthenticationToken>> gatewayJwtConverter(
+            ReactiveJwtAuthenticationConverter reactiveJwtAuthenticationConverter,
+            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+            ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        return jwtConverter(AccessMode.parse(mode), reactiveJwtAuthenticationConverter, tokenAccess);
+    }
+
+    static Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtConverter(
+            AccessMode mode, ReactiveJwtAuthenticationConverter legacy, ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        if (mode == AccessMode.OFF) {
+            return legacy;
+        }
+        return new AccessAwareJwtConverter(legacy, mode, tokenAccess.getObject());
+    }
+
+    /**
+     * {@code /ws/tools/**}: Admin and Owner as today; in enforce every MeshCentral socket but the control channel
+     * also needs Remote sessions Manage (design doc #55, section 5 "Gateway"). In shadow it resolves the caller's
+     * access to log whom enforce would refuse, so it takes the resolver when there is one.
+     */
+    @Bean
+    public MeshCentralSessionAccess meshCentralSessionAccess(
+            @Value("${" + AccessModeOnCondition.MODE_PROPERTY + ":off}") String mode,
+            ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        return new MeshCentralSessionAccess(AccessMode.parse(mode), tokenAccess.getIfAvailable());
+    }
+
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @ConditionalOnProperty(name = "openframe.gateway.security.auth-skip-paths")
@@ -93,7 +139,8 @@ public class GatewaySecurityConfig {
             ServerHttpSecurity http,
             ReactiveAuthenticationManagerResolver<ServerWebExchange> issuerResolver,
             AddAuthorizationHeaderFilter addAuthorizationHeaderFilter,
-            WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint
+            WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint,
+            MeshCentralSessionAccess meshCentralSessionAccess
     ) {
         return http
                 .csrf(CsrfSpec::disable)
@@ -127,7 +174,7 @@ public class GatewaySecurityConfig {
                         .pathMatchers(CONTENT_PREFIX + "/**").hasAnyRole(AGENT, ADMIN)
                         .pathMatchers(CLIENTS_PREFIX + "/**").hasRole(AGENT)
                         .pathMatchers(TOOLS_PREFIX + "/**").hasRole(ADMIN)
-                        .pathMatchers(WS_TOOLS_PREFIX + "/**").hasRole(ADMIN)
+                        .pathMatchers(WS_TOOLS_PREFIX + "/**").access(meshCentralSessionAccess)
                         .pathMatchers("/**").permitAll()
                 )
                 .build();

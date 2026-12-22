@@ -9,12 +9,14 @@ import com.openframe.api.dto.NotificationTypeSettingInput;
 import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.NotificationSettingsService;
 import com.openframe.api.support.CurrentPrincipalSupport;
+import com.openframe.security.access.StaffOnly;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.List;
 
+@StaffOnly
 @DgsComponent
 @RequiredArgsConstructor
 public class NotificationSettingsDataFetcher {

@@ -1,6 +1,7 @@
 package com.openframe.stream.handler.software;
 
 import com.openframe.data.document.rmm.software.DeviceSoftware;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.kafka.model.debezium.DebeziumMessage;
@@ -25,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -55,6 +57,7 @@ class DeviceSoftwareHandlerTest {
     @Mock private FleetHostSoftwareCache fleetHostSoftwareCache;
     @Mock private DeviceSoftwareRepository deviceSoftwareRepository;
     @Mock private SoftwareProjectionTrigger projectionTrigger;
+    @Mock private MachineRepository machineRepository;
 
     @Captor private ArgumentCaptor<List<DeviceSoftware>> savedCaptor;
 
@@ -63,7 +66,7 @@ class DeviceSoftwareHandlerTest {
     @BeforeEach
     void setUp() {
         handler = new DeviceSoftwareHandler(fleetHostResolver, machineFleetMembership, fleetHostSoftwareCache,
-                deviceSoftwareRepository, projectionTrigger, Set.of(SKIPPED_HOST));
+                deviceSoftwareRepository, machineRepository, projectionTrigger, Set.of(SKIPPED_HOST));
         lenient().when(machineFleetMembership.isInFleet(any())).thenReturn(true);
         lenient().when(fleetHostSoftwareCache.hostSoftware(anyString(), anyLong(), anyString())).thenReturn(answer());
     }
@@ -665,6 +668,87 @@ class DeviceSoftwareHandlerTest {
         verify(deviceSoftwareRepository, never()).deleteAllById(any());
         verify(projectionTrigger).titlesChanged("t1", Set.of());
         verify(projectionTrigger).cvesChanged("t1", Set.of());
+    }
+
+    @Test
+    void handle_reconcile_newRowCarriesTheCustomerOfTheDevice() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "1.0")));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of("m1", "org-a"));
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        assertThat(savedRow().getOrganizationId()).isEqualTo("org-a");
+    }
+
+    @Test
+    void handle_reconcile_unchangedRowOfAMovedDevice_isRestampedButNotProjected() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "1.0", "CVE-1")));
+        DeviceSoftware storedForOldCustomer = stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1");
+        storedForOldCustomer.setOrganizationId("org-old");
+        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(storedForOldCustomer));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of("m1", "org-new"));
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        DeviceSoftware saved = savedRow();
+        assertThat(saved.getId()).isEqualTo("ds-42");
+        assertThat(saved.getOrganizationId()).isEqualTo("org-new");
+        verify(projectionTrigger).titlesChanged("t1", Set.of());
+        verify(projectionTrigger).cvesChanged("t1", Set.of());
+    }
+
+    @Test
+    void handle_reconcile_newRowOfADeviceWithoutACustomer_isWrittenWithoutOne() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "1.0")));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of());
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        assertThat(savedRow().getOrganizationId()).isNull();
+    }
+
+    @Test
+    void handle_reconcile_unchangedRowOfADeviceWithoutACustomer_keepsItsCustomerAndIsNotWritten() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "1.0", "CVE-1")));
+        DeviceSoftware stamped = stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1");
+        stamped.setOrganizationId("org-a");
+        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(stamped));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of());
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        verify(deviceSoftwareRepository, never()).saveAll(any());
+        assertThat(stamped.getOrganizationId()).isEqualTo("org-a");
+    }
+
+    @Test
+    void handle_reconcile_changedRowOfADeviceWithoutACustomer_keepsItsStoredCustomer() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+                titleWithCves(42L, "Google Chrome", "2.0")));
+        DeviceSoftware stamped = stored("ds-42", 42L, "Google Chrome", "1.0");
+        stamped.setOrganizationId("org-a");
+        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(stamped));
+        when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of());
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        DeviceSoftware saved = savedRow();
+        assertThat(saved.getVersions()).containsExactly("2.0");
+        assertThat(saved.getOrganizationId()).isEqualTo("org-a");
     }
 
     @Test

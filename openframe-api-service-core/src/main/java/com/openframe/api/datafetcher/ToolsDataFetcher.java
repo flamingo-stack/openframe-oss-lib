@@ -11,6 +11,8 @@ import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.ToolService;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolCredentials;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ public class ToolsDataFetcher {
     private final ApiServiceAudit apiServiceAudit;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SETTINGS_VIEW)
     public ToolList integratedTools(
             @InputArgument @Valid ToolFilterInput filter,
             @InputArgument String search,
@@ -47,6 +50,7 @@ public class ToolsDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SETTINGS_VIEW)
     public ToolFilters toolFilters() {
         log.debug("Getting available tool filters");
         return toolService.getToolFilters();
