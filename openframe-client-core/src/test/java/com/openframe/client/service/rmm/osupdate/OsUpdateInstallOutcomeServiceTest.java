@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -10,6 +11,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +58,8 @@ class OsUpdateInstallOutcomeServiceTest {
 
     @Captor private ArgumentCaptor<OsUpdateInstallOutcome> osUpdateInstallOutcomeCaptor;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(meterRegistry);
     private OsUpdateOnDevice failed;
 
     @BeforeEach
@@ -120,6 +124,7 @@ class OsUpdateInstallOutcomeServiceTest {
                 .extracting(OsUpdateInstallOutcome::getOsUpdateId, OsUpdateInstallOutcome::getTitle,
                         OsUpdateInstallOutcome::getOsUpdatePolicyId, OsUpdateInstallOutcome::getIdentifier)
                 .containsExactly(null, null, null, IDENTIFIER);
+        assertThat(handedOver("failed", "success")).isEqualTo(1);
     }
 
     @Test
@@ -130,7 +135,7 @@ class OsUpdateInstallOutcomeServiceTest {
                 beanFactory.getBeanProvider(OsUpdateInstallOutcomeHandler.class);
         OsUpdateInstallOutcomeService service =
                 new OsUpdateInstallOutcomeService(noHandler, deviceOsStateRepository, osUpdateRepository,
-                        osUpdatePolicyRepository);
+                        osUpdatePolicyRepository, osUpdateInstallMetrics);
 
         // execution
         assertThatCode(() -> service.handle(failed, OsUpdateInstallOutcome.Outcome.FAILED, FAILED_AT))
@@ -156,6 +161,7 @@ class OsUpdateInstallOutcomeServiceTest {
 
         // verifications
         verify(osUpdateInstallOutcomeHandler).handle(any(OsUpdateInstallOutcome.class));
+        assertThat(handedOver("recovered", "failure")).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -195,7 +201,7 @@ class OsUpdateInstallOutcomeServiceTest {
         ObjectProvider<OsUpdateInstallOutcomeHandler> noHandler =
                 beanFactory.getBeanProvider(OsUpdateInstallOutcomeHandler.class);
         OsUpdateInstallOutcomeService service = new OsUpdateInstallOutcomeService(noHandler,
-                deviceOsStateRepository, osUpdateRepository, osUpdatePolicyRepository);
+                deviceOsStateRepository, osUpdateRepository, osUpdatePolicyRepository, osUpdateInstallMetrics);
 
         // execution
         boolean opensIncident = service.opensIncident(failed);
@@ -237,6 +243,13 @@ class OsUpdateInstallOutcomeServiceTest {
         ObjectProvider<OsUpdateInstallOutcomeHandler> handlerProvider =
                 beanFactory.getBeanProvider(OsUpdateInstallOutcomeHandler.class);
         return new OsUpdateInstallOutcomeService(handlerProvider, deviceOsStateRepository, osUpdateRepository,
-                osUpdatePolicyRepository);
+                osUpdatePolicyRepository, osUpdateInstallMetrics);
+    }
+
+    private double handedOver(String outcome, String result) {
+        return meterRegistry.get("openframe.rmm.os_update.outcome.handed_over")
+                .tags("outcome", outcome, "result", result)
+                .counter()
+                .count();
     }
 }

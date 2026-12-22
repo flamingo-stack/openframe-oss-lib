@@ -17,6 +17,7 @@ public class DeliverySweepScheduler {
     private static final String PASS_RETRY = "retry";
     private static final String PASS_FAST_RETRY = "fast_retry";
     private static final String PASS_WATCHDOG = "watchdog";
+    private static final String PASS_OFFLINE = "offline";
 
     private final DeliverySweepService sweepService;
     private final DeliveryWatchdogService watchdogService;
@@ -36,6 +37,13 @@ public class DeliverySweepScheduler {
     @SchedulerLock(name = "deliveryFastSweep", lockAtMostFor = "${openframe.delivery.sweep.fast-lock-at-most-for}")
     public void fastTick() {
         runPass(PASS_FAST_RETRY, sweepService::retryPendingFast);
+    }
+
+    // the rows the regular pass does not select: a rare pass closes the ones whose rule says so
+    @Scheduled(fixedDelayString = "${openframe.delivery.sweep.offline-interval:300000}")
+    @SchedulerLock(name = "deliveryOfflineSweep", lockAtMostFor = "${openframe.delivery.sweep.lock-at-most-for}")
+    public void offlineTick() {
+        runPass(PASS_OFFLINE, sweepService::closeOffline);
     }
 
     private void runPass(String pass, Runnable body) {

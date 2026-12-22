@@ -1,5 +1,7 @@
 package com.openframe.client.scheduler;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
+import com.openframe.client.metrics.OsUpdateJob;
 import com.openframe.client.service.rmm.osupdate.OsUpdatePolicyInstallService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +20,7 @@ import java.time.Instant;
 public class OsUpdatePolicyInstallScheduler {
 
     private final OsUpdatePolicyInstallService osUpdatePolicyInstallService;
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics;
 
     @Scheduled(fixedDelayString = "${openframe.rmm.os-update.auto-update.interval:PT15M}",
             initialDelayString = "${openframe.rmm.os-update.auto-update.initial-delay:PT2M}")
@@ -27,7 +30,8 @@ public class OsUpdatePolicyInstallScheduler {
     public void run() {
         try {
             Instant now = Instant.now();
-            int sentCount = osUpdatePolicyInstallService.sendDueInstalls(now);
+            int sentCount = osUpdateInstallMetrics.timeJob(
+                    OsUpdateJob.AUTO_UPDATE, () -> osUpdatePolicyInstallService.sendDueInstalls(now));
             if (sentCount > 0) {
                 log.info("OS update auto-update sent commands to {} devices", sentCount);
             }
