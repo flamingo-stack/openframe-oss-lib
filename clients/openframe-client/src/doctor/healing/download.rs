@@ -1,11 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{bail, Context};
+use anyhow::{anyhow, bail, Context};
 use tracing::info;
 
 /// Guards the PowerShell signature probe against hanging.
 const SIGNATURE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A download that sends nothing for this long is over; a slow one that keeps sending runs up to its own limit.
+const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Downloads a Microsoft-signed installer into the secured dir and returns its path.
 pub(super) async fn microsoft_installer(
@@ -26,7 +29,19 @@ pub(super) async fn microsoft_installer(
     }
 
     info!("Downloading {} from {}", what, url);
-    if let Err(e) = download(url, &path, what, max_bytes, timeout).await {
+    let downloaded = tokio::time::timeout(
+        timeout,
+        download(url, &path, what, max_bytes, STALL_TIMEOUT),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        Err(anyhow!(
+            "{} download took longer than {}s",
+            what,
+            timeout.as_secs()
+        ))
+    });
+    if let Err(e) = downloaded {
         let _ = tokio::fs::remove_file(&path).await;
         return Err(e);
     }
@@ -82,17 +97,19 @@ async fn download(
     path: &Path,
     what: &str,
     max_bytes: u64,
-    timeout: Duration,
+    stall: Duration,
 ) -> anyhow::Result<()> {
     use tokio::io::AsyncWriteExt;
 
-    let mut response = reqwest::Client::builder()
-        .timeout(timeout)
+    let stalled = || format!("{} download sent nothing for {}s", what, stall.as_secs());
+    let request = reqwest::Client::builder()
         .build()
         .context("Failed to create HTTP client")?
         .get(url)
-        .send()
+        .send();
+    let mut response = tokio::time::timeout(stall, request)
         .await
+        .with_context(stalled)?
         .with_context(|| format!("Failed to download {}", what))?
         .error_for_status()
         .with_context(|| format!("{} download failed", what))?;
@@ -101,9 +118,9 @@ async fn download(
         .await
         .with_context(|| format!("Failed to create {}", path.display()))?;
     let mut written: u64 = 0;
-    while let Some(chunk) = response
-        .chunk()
+    while let Some(chunk) = tokio::time::timeout(stall, response.chunk())
         .await
+        .with_context(stalled)?
         .with_context(|| format!("Failed to read {} body", what))?
     {
         written += chunk.len() as u64;

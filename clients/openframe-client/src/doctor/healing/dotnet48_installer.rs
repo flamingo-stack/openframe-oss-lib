@@ -6,8 +6,9 @@ const INSTALLER_URL: &str = "https://go.microsoft.com/fwlink/?linkid=2088631";
 #[cfg(windows)]
 pub(super) const INSTALLER_PREFIX: &str = "ndp48-x86-x64-allos-enu";
 
+/// For the whole 121 MB, so a link of 270 kbit/s still gets it; a download that stalls ends much earlier.
 #[cfg(windows)]
-const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 #[cfg(windows)]
 const MAX_INSTALLER_BYTES: u64 = 256 * 1024 * 1024;
