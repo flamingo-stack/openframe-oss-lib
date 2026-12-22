@@ -100,10 +100,8 @@ public class MeshAuditEvents {
                             MeshCentral.DESKTOP_SESSION_STARTED, MeshCentral.DESKTOP_SESSION_ENDED),
                     keysOf(MeshCentral.NODE_AGENT_LOG, MeshCentral.AGENT_LOG_CLIPBOARD_GET,
                             MeshCentral.AGENT_LOG_CLIPBOARD_SET, MeshCentral.DESKTOP_INPUT_LOCKED,
-                            MeshCentral.DESKTOP_ACCEPTED, MeshCentral.DESKTOP_REJECTED,
-                            MeshCentral.DESKTOP_CLOSED_BY_DEVICE_USER, MeshCentral.DESKTOP_CONNECTION_BAR_SHOWN,
-                            MeshCentral.DESKTOP_CONNECTION_BAR_FAILED, MeshCentral.DESKTOP_STARTED_WITH_TOAST,
-                            MeshCentral.DESKTOP_STARTED_WITHOUT_NOTICE))
+                            MeshCentral.DESKTOP_CONNECTION_BAR_SHOWN, MeshCentral.DESKTOP_CONNECTION_BAR_FAILED,
+                            MeshCentral.DESKTOP_STARTED_WITH_TOAST, MeshCentral.DESKTOP_STARTED_WITHOUT_NOTICE))
             .flatMap(Collection::stream)
             .collect(Collectors.toUnmodifiableSet());
     private static final Set<AuditAction> CLIPBOARD_ACTIONS = Set.of(REMOTE_CLIPBOARD_VIEW, REMOTE_CLIPBOARD_SET);
@@ -117,6 +115,7 @@ public class MeshAuditEvents {
             Map.entry(MeshCentral.DESKTOP_REJECTED, "rejected"),
             Map.entry(MeshCentral.FILES_REJECTED, "rejected"),
             Map.entry(MeshCentral.DESKTOP_CLOSED_BY_DEVICE_USER, "closed_by_end_user"));
+    private static final String FILES_TUNNEL = "files";
     private static final Map<Integer, String> TUNNEL_KINDS = Map.ofEntries(
             Map.entry(MeshCentral.RELAY_SESSION_STARTED, "relay"),
             Map.entry(MeshCentral.RELAY_SESSION_ENDED, "relay"),
@@ -124,8 +123,8 @@ public class MeshAuditEvents {
             Map.entry(MeshCentral.TERMINAL_SESSION_ENDED, "terminal"),
             Map.entry(MeshCentral.DESKTOP_SESSION_STARTED, "desktop"),
             Map.entry(MeshCentral.DESKTOP_SESSION_ENDED, "desktop"),
-            Map.entry(MeshCentral.FILES_SESSION_STARTED, "files"),
-            Map.entry(MeshCentral.FILES_SESSION_ENDED, "files"),
+            Map.entry(MeshCentral.FILES_SESSION_STARTED, FILES_TUNNEL),
+            Map.entry(MeshCentral.FILES_SESSION_ENDED, FILES_TUNNEL),
             Map.entry(MeshCentral.LOCAL_RELAY_SESSION_STARTED, "local_relay"),
             Map.entry(MeshCentral.LOCAL_RELAY_SESSION_ENDED, "local_relay"),
             Map.entry(MeshCentral.WEB_SSH_SESSION_STARTED, "web_ssh"),
@@ -328,10 +327,19 @@ public class MeshAuditEvents {
         return REMOTE_DESKTOP_MESSAGES.contains(keyOf(row.type(), row.msgId())) && text(row.row(), USER_ID) != null;
     }
 
+    private static boolean isAnsweredByDeviceUser(MeshRow row) {
+        return row.action() == MESH_CONSENT_CHANGE && CONSENT_ANSWERS.containsKey(row.msgId());
+    }
+
     private static AuditActor actorOf(MeshRow row) {
         String key = keyOf(row.type(), row.msgId());
         if (USER_IS_TARGET.contains(key)) {
             return AuditActor.system(MESHCENTRAL);
+        }
+        if (isAnsweredByDeviceUser(row)) {
+            return row.machineId() == null
+                    ? AuditActor.system(MESHCENTRAL)
+                    : AuditActor.endUser(row.machineId(), List.of(), row.tenantId());
         }
         JsonNode raw = row.row();
         String userId = USER_ID_IS_TARGET.equals(key)
@@ -360,9 +368,13 @@ public class MeshAuditEvents {
             case MESH_DEVICE_COMMAND_RUN -> List.of("cmds", "cmdType", "runAsUser")
                     .forEach(field -> details.put(field, ToolRows.plain(raw.path(field))));
             case MESH_CONSENT_CHANGE -> details.put(ANSWER.getKey(), CONSENT_ANSWERS.get(row.msgId()));
-            case REMOTE_TUNNEL_START, REMOTE_TUNNEL_END -> details.put(KIND.getKey(), TUNNEL_KINDS.get(row.msgId()));
+            case REMOTE_TUNNEL_START, REMOTE_TUNNEL_END -> details.put(KIND.getKey(), tunnelKindOf(row));
         }
         return details;
+    }
+
+    private static String tunnelKindOf(MeshRow row) {
+        return row.msgId() == null ? FILES_TUNNEL : TUNNEL_KINDS.get(row.msgId());
     }
 
     private static String keyOf(String type, Integer msgId) {
@@ -387,7 +399,7 @@ public class MeshAuditEvents {
                 MeshCentral.FILES_SESSION_STARTED, MeshCentral.LOCAL_RELAY_SESSION_STARTED,
                 MeshCentral.WEB_SSH_SESSION_STARTED, MeshCentral.WEB_SFTP_SESSION_STARTED,
                 MeshCentral.WEB_RDP_SESSION_STARTED, MeshCentral.WEB_VNC_SESSION_STARTED,
-                MeshCentral.MESSENGER_SESSION_STARTED);
+                MeshCentral.MESSENGER_SESSION_STARTED, null);
         put(actions, REMOTE_TUNNEL_END, MeshCentral.RELAY_LOG, MeshCentral.RELAY_SESSION_ENDED,
                 MeshCentral.TERMINAL_SESSION_ENDED, MeshCentral.DESKTOP_SESSION_ENDED, MeshCentral.FILES_SESSION_ENDED,
                 MeshCentral.MESSENGER_SESSION_ENDED, MeshCentral.LOCAL_RELAY_SESSION_ENDED,
@@ -416,7 +428,7 @@ public class MeshAuditEvents {
         put(actions, MESH_USER_SESSION_END, MeshCentral.NODE_AGENT_LOG, MeshCentral.DESKTOP_SESSION_DISCONNECTED,
                 MeshCentral.TERMINAL_SESSION_DISCONNECTED, MeshCentral.FILES_SESSION_DISCONNECTED,
                 MeshCentral.ROUTING_SESSION_DISCONNECTED);
-        put(actions, MESH_DEVICE_DELETE, MeshCentral.NODE_REMOVE, MeshCentral.DEVICE_REMOVED);
+        put(actions, MESH_DEVICE_DELETE, MeshCentral.NODE_REMOVE, MeshCentral.DEVICE_REMOVED, null);
         put(actions, REMOTE_POWER_CHANGE, MeshCentral.NODE_AGENT_LOG, MeshCentral.POWER_ACTION_RUN);
         put(actions, REMOTE_POWER_CHANGE, MeshCentral.NODE_TURN_ON, MeshCentral.DEVICE_TURNED_ON);
         put(actions, REMOTE_POWER_CHANGE, MeshCentral.NODE_TURN_OFF, MeshCentral.DEVICE_TURNED_OFF);
@@ -462,7 +474,7 @@ public class MeshAuditEvents {
                 MeshCentral.DEVICE_GROUP_CHANGED);
         put(actions, MESH_DEVICE_GROUP_DELETE, MeshCentral.MESH_DELETE, MeshCentral.DEVICE_GROUP_DELETED);
         put(actions, MESH_DEVICE_ADD, MeshCentral.NODE_ADD, MeshCentral.DEVICE_ADDED_BY_AGENT,
-                MeshCentral.DEVICE_ADDED);
+                MeshCentral.DEVICE_ADDED, null);
         put(actions, MESH_DEVICE_MOVE, MeshCentral.NODE_MESH_CHANGE, MeshCentral.DEVICE_MOVED);
         put(actions, MESH_DEVICE_UPDATE, MeshCentral.NODE_CHANGE, MeshCentral.DEVICE_CHANGED,
                 MeshCentral.DEVICE_RELAY_REMOVED, MeshCentral.DEVICE_RELAY_SET, null);

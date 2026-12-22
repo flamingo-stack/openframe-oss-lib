@@ -418,9 +418,8 @@ class MeshAuditEventsTest {
 
     @ParameterizedTest
     @CsvSource({"relay.relaylog, 15", "relay.relaylog, 11", "relay.relaylog, 143", "relay.relaylog, 144",
-            "relay.relaylog, 145", "node.agentlog, 21", "node.agentlog, 22", "node.agentlog, 29", "node.agentlog, 30",
-            "node.agentlog, 31", "node.agentlog, 32", "node.agentlog, 34", "node.agentlog, 35", "node.agentlog, 36",
-            "node.agentlog, 53"})
+            "relay.relaylog, 145", "node.agentlog, 21", "node.agentlog, 22", "node.agentlog, 31", "node.agentlog, 32",
+            "node.agentlog, 35", "node.agentlog, 36", "node.agentlog, 53"})
     void eventsOf_remoteDesktopRowInsideASession_actorIsTheTechnicianOfTheSession(String type, int msgId) {
         // setup
         DeserializedDebeziumMessage message = deviceMessage(type, rowOfTheAdmin(msgId));
@@ -434,8 +433,7 @@ class MeshAuditEventsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"relay.relaylog, 14", "relay.relaylog, 16", "node.agentlog, 27", "node.agentlog, 40",
-            "node.agentlog, 45", "node.agentlog, 49", "node.agentlog, 25"})
+    @CsvSource({"relay.relaylog, 14", "relay.relaylog, 16", "node.agentlog, 45", "node.agentlog, 49", "node.agentlog, 25"})
     void eventsOf_filesTerminalOrPowerRowInsideASession_actorIsTheAccount(String type, int msgId) {
         // setup
         DeserializedDebeziumMessage message = deviceMessage(type, rowOfTheAdmin(msgId));
@@ -447,6 +445,67 @@ class MeshAuditEventsTest {
         // verifications
         assertThat(events).extracting(ToolAuditEvent::actor)
                 .containsExactly(AuditActor.toolAccount(ADMIN_ID, ADMIN_NAME, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {27, 28, 29, 30, 34, 40, 41})
+    void eventsOf_consentAnsweredInsideASession_actorIsTheDeviceUser(int msgId) {
+        // setup
+        DeserializedDebeziumMessage message = deviceMessage("node.agentlog", rowOfTheAdmin(msgId));
+        givenSessionByTime(Optional.of(SESSION));
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, onDevice());
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::actor)
+                .containsExactly(AuditActor.endUser(MACHINE_ID, List.of(), TENANT_ID));
+    }
+
+    @Test
+    void eventsOf_consentAnsweredOnAnUnknownDevice_actorIsSystem() {
+        // setup
+        DeserializedDebeziumMessage message = deviceMessage("node.agentlog", rowOfTheAdmin(30));
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, withoutDevice());
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::actor).containsExactly(AuditActor.system("MeshCentral"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"node.addnode, MESH_DEVICE_ADD", "node.removenode, MESH_DEVICE_DELETE"})
+    void eventsOf_deviceRowWithoutMessageId_hasItsOwnAction(String type, AuditAction action) {
+        // setup
+        DeserializedDebeziumMessage message = message(type, """
+                {"msg": "Migrated device WIN-3A3KP1QG4VP"}
+                """);
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, withoutDevice());
+
+        // verifications
+        assertThat(events).extracting(event -> event.entry().getAction()).containsExactly(action);
+    }
+
+    @Test
+    void eventsOf_fileTransferWithoutMessageId_isAStartedFilesTunnel() {
+        // setup
+        DeserializedDebeziumMessage message = deviceMessage("relay.relaylog", """
+                {"userid": "user/01f5414a-79b3-438d-a721-93e69066ce38/mesh@openframe.io",
+                 "username": "mesh@openframe.io",
+                 "msg": "Started file transfer session"}
+                """);
+        givenSessionByTime(Optional.empty());
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, onDevice());
+
+        // verifications
+        assertThat(events).extracting(event -> event.entry().getAction(),
+                        event -> event.entry().getDetails().get("kind"))
+                .containsExactly(tuple(AuditAction.REMOTE_TUNNEL_START, "files"));
     }
 
     @Test

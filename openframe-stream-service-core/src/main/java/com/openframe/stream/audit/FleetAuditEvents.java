@@ -189,9 +189,15 @@ public class FleetAuditEvents {
         String status = text(fields, "status");
         boolean failed = row.type().startsWith(FAILED_PREFIX) || status != null && status.startsWith(FAILED_PREFIX);
         if (failed) {
-            String reason = firstNonNull(text(fields, "failure_reason"), text(fields, "detail"));
+            String reason = firstNonNull(text(fields, "failure_reason"), text(fields, "detail"),
+                    exitCodeReasonOf(fields));
             entry.outcome(FAILURE).reason(reason);
         }
+    }
+
+    private static String exitCodeReasonOf(JsonNode fields) {
+        String exitCode = text(fields, "exit_code");
+        return exitCode == null ? null : "Exit code " + exitCode;
     }
 
     private static AuditActor actorOf(FleetRow row, String machineId) {

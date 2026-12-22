@@ -248,8 +248,10 @@ class FleetAuditEventsTest {
     @CsvSource(delimiter = '|', textBlock = """
             installed_app_store_app | {"status":"failed_install","failure_reason":"No IdP username"} | No IdP username
             installed_certificate   | {"status":"failed_install","detail":"SCEP was rejected"}       | SCEP was rejected
+            failed_lock             | {"host_id":1523,"exit_code":5}                                 | Exit code 5
+            failed_unlock           | {"host_id":1523,"exit_code":1}                                 | Exit code 1
             """)
-    void eventsOf_statusStartingWithFailed_isFailureWithFleetsReason(String type, String details, String reason) {
+    void eventsOf_failedRow_isFailureWithFleetsReason(String type, String details, String reason) {
         // setup
         DeserializedDebeziumMessage message = message(type, rowOfJane(details));
 
