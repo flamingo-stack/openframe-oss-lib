@@ -189,6 +189,35 @@ class ApiKeyLifecycleTest {
         }
 
         @Test
+        void expiredKey_renamedWithItsUnchangedExpiry_asTheConsoleSendsIt() {
+            ApiKey key = stored(ApiKeyDisabledReason.EXPIRED);
+            Instant expired = Instant.now().minus(Duration.ofDays(3));
+            key.setExpiresAt(expired);
+
+            service.updateApiKey(key.getKeyId(), OWNER, new UpdateApiKeyRequest("renamed", "ci runner", null,
+                    Instant.parse(expired.toString())));
+
+            assertThat(key.getName()).isEqualTo("renamed");
+            assertThat(key.getDescription()).isEqualTo("ci runner");
+            assertThat(key.getExpiresAt()).isEqualTo(expired);
+            assertThat(key.isEnabled()).isFalse();
+        }
+
+        @Test
+        void expiredKey_withADifferentExpiry_refused() {
+            ApiKey key = stored(ApiKeyDisabledReason.EXPIRED);
+            Instant expired = Instant.now().minus(Duration.ofDays(3));
+            key.setExpiresAt(expired);
+
+            assertThat(catchThrowable(() -> service.updateApiKey(key.getKeyId(), OWNER, new UpdateApiKeyRequest(
+                    "renamed", null, null, Instant.now().plus(Duration.ofDays(30))))))
+                    .isInstanceOf(ConflictException.class);
+            assertThat(key.getName()).isEqualTo("ci");
+            assertThat(key.getExpiresAt()).isEqualTo(expired);
+            verify(apiKeyRepository, never()).save(any());
+        }
+
+        @Test
         void extendingBeyondAYear_refused() {
             ApiKey key = stored(null);
 
