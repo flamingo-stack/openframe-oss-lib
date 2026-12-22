@@ -29,6 +29,8 @@ import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import graphql.execution.DataFetcherResult;
 import lombok.RequiredArgsConstructor;
@@ -59,6 +61,7 @@ public class OsUpdateDataFetcher {
     private final OsUpdateGraphQLMapper osUpdateGraphQLMapper;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     // The organizations of the filter go down as the local context to the device counts.
     public DataFetcherResult<GenericConnection<GenericEdge<OsUpdateResponse>>> osUpdates(
             @InputArgument OsUpdateFilterInput filter, @InputArgument SortInput sort,
@@ -75,6 +78,7 @@ public class OsUpdateDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdateFilters osUpdateFilters(@InputArgument OsUpdateFilterInput filter) {
         OsUpdateFilter osUpdateFilter = osUpdateGraphQLMapper.toOsUpdateFilter(filter);
         OsUpdateDeviceScope osUpdateDeviceScope = osUpdateGraphQLMapper.toOsUpdateDeviceScope(filter);
@@ -82,23 +86,27 @@ public class OsUpdateDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdateResponse osUpdate(@InputArgument String id) {
         Optional<OsUpdateResponse> osUpdate = osUpdateService.findOsUpdate(id);
         return osUpdate.orElse(null);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public OsUpdateResponse skipOsUpdate(@InputArgument String id) {
         String userId = getCurrentUserId();
         return osUpdateService.skipOsUpdate(id, userId);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public OsUpdateResponse unskipOsUpdate(@InputArgument String id) {
         return osUpdateService.unskipOsUpdate(id);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> osUpdateDevices(
             @InputArgument String osUpdateId, @InputArgument OsUpdateDeviceFilterInput filter,
             @InputArgument SortInput sort, @InputArgument Integer first, @InputArgument String after) {
@@ -110,6 +118,7 @@ public class OsUpdateDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdateDeviceFilters osUpdateDeviceFilters(@InputArgument String osUpdateId,
                                                        @InputArgument OsUpdateDeviceFilterInput filter) {
         OsUpdateDeviceFilter osUpdateDeviceFilter = osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filter);

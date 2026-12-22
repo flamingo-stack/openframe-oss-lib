@@ -43,6 +43,8 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceCriteria;
 import com.openframe.data.document.rmm.schedule.ScheduledScriptCustomParams;
 import com.openframe.data.document.rmm.script.ScriptEnvVar;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -98,12 +100,14 @@ public class ScriptScheduleDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptScheduleResponse scriptSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SCRIPT_SCHEDULE);
         return scheduleService.get(scheduleId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptScheduleResponse>> scriptSchedules(
             @InputArgument @Valid ScriptScheduleFilterInput filter,
             @InputArgument String search,
@@ -124,6 +128,7 @@ public class ScriptScheduleDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptScheduleFilters scriptScheduleFilters(@InputArgument @Valid ScriptScheduleFilterInput filter) {
         decodeAuthorIds(filter);
         ScriptScheduleFilters filters = scheduleFilterService.getScriptScheduleFilters(filter);
@@ -135,6 +140,7 @@ public class ScriptScheduleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse createScriptSchedule(@InputArgument @Valid CreateScriptScheduleInput input,
                                                        @AuthenticationPrincipal AuthPrincipal principal) {
         List<String> scriptGlobalIds = input.getScriptIds();
@@ -147,6 +153,7 @@ public class ScriptScheduleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse updateScriptSchedule(@InputArgument @Valid UpdateScriptScheduleInput input) {
         String scheduleGlobalId = input.getId();
         List<String> scriptGlobalIds = input.getScriptIds();
@@ -160,6 +167,7 @@ public class ScriptScheduleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public String deleteScriptSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SCRIPT_SCHEDULE);
         return scheduleService.delete(scheduleId);
@@ -167,6 +175,7 @@ public class ScriptScheduleDataFetcher {
 
     @DgsMutation
     @Audited(action = SCRIPT_SCHEDULE_ARCHIVE, targetId = "rawId(#id)")
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse archiveScriptSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SCRIPT_SCHEDULE);
         return scheduleService.archive(scheduleId);
@@ -174,6 +183,7 @@ public class ScriptScheduleDataFetcher {
 
     @DgsMutation
     @Audited(action = SCRIPT_SCHEDULE_UNARCHIVE, targetId = "rawId(#id)")
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse unarchiveScriptSchedule(@InputArgument @NotBlank String id) {
         String scheduleId = relayIdCodec.decode(id, SCRIPT_SCHEDULE);
         return scheduleService.unarchive(scheduleId);
@@ -183,6 +193,7 @@ public class ScriptScheduleDataFetcher {
      * Replace the devices assigned to a schedule.
      */
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse setScriptScheduleDevices(@InputArgument @NotBlank String scheduleId,
                                                            @InputArgument List<String> machineIds,
                                                            @AuthenticationPrincipal AuthPrincipal principal) {
@@ -195,6 +206,7 @@ public class ScriptScheduleDataFetcher {
 
     /** Incrementally assign the given devices (the "+"/"Add selected" actions). Idempotent. */
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse addDevicesToSchedule(@InputArgument @NotBlank String scheduleId,
                                                        @InputArgument List<String> machineIds,
                                                        @AuthenticationPrincipal AuthPrincipal principal) {
@@ -207,6 +219,7 @@ public class ScriptScheduleDataFetcher {
 
     /** Incrementally unassign the given devices (the trash / "Remove selected" actions). */
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse removeDevicesFromSchedule(@InputArgument @NotBlank String scheduleId,
                                                             @InputArgument List<String> machineIds,
                                                             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -219,6 +232,7 @@ public class ScriptScheduleDataFetcher {
 
     /** Assign ALL devices matching the current Available-Devices filter/search (the "Add N Devices" action). */
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse addAllDevicesToSchedule(@InputArgument @NotBlank String scheduleId,
                                                           @InputArgument @Valid DeviceFilterInput filter,
                                                           @InputArgument String search,
@@ -236,6 +250,7 @@ public class ScriptScheduleDataFetcher {
      * "Remove N Devices" action). With no filter this clears the whole assignment.
      */
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse removeAllDevicesFromSchedule(@InputArgument @NotBlank String scheduleId,
                                                                @InputArgument @Valid DeviceFilterInput filter,
                                                                @InputArgument String search,
@@ -259,6 +274,7 @@ public class ScriptScheduleDataFetcher {
                     @AuditDetail(key = ORGANIZATION_IDS, value = "#criteria?.organizationIds"),
                     @AuditDetail(key = DEVICE_TYPES, value = "#criteria?.deviceTypes"),
                     @AuditDetail(key = OS_TYPES, value = "#criteria?.osTypes")})
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public ScriptScheduleResponse setScheduleDeviceCriteria(@InputArgument @NotBlank String scheduleId,
                                                             @InputArgument @Valid ScheduleDeviceCriteriaInput criteria,
                                                             @AuthenticationPrincipal AuthPrincipal principal) {
@@ -276,6 +292,7 @@ public class ScriptScheduleDataFetcher {
      * Ad-hoc "run now" of a schedule.
      */
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public DispatchResponse runScheduleJobNow(@InputArgument @NotBlank String scheduleId) {
         String rawScheduleId = relayIdCodec.decode(scheduleId, SCRIPT_SCHEDULE);
         String userId = getCurrentUserId();

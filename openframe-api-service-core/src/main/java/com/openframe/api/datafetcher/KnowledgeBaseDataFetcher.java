@@ -34,6 +34,8 @@ import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.ticket.TempAttachment;
 import com.openframe.api.dto.user.UserResponse;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -67,6 +69,7 @@ public class KnowledgeBaseDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
     public CountedGenericConnection<GenericEdge<KnowledgeBaseItem>> knowledgeBaseItems(
             @InputArgument @Valid KnowledgeBaseFilterInput filter,
             @InputArgument String search,
@@ -87,6 +90,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
     public KnowledgeBaseItem knowledgeBaseItem(@InputArgument @NotBlank String id) {
         String rawId = relayIdCodec.decode(id, KNOWLEDGE_BASE_ITEM);
         log.debug("Fetching KB item by global ID: {}, rawId: {}", id, rawId);
@@ -94,6 +98,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
     public List<Tag> knowledgeBaseTags(@InputArgument String folderId,
                                        @InputArgument Boolean archived,
                                        @InputArgument AssignmentTargetInput assignedTo) {
@@ -110,18 +115,21 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
     public List<KnowledgeBaseItem> knowledgeBaseFolderTree() {
         log.debug("Fetching all KB folders for tree picker");
         return knowledgeBaseService.getAllFolders();
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
     public List<KnowledgeBaseItem> knowledgeBaseArticleTree() {
         log.debug("Fetching all KB articles for picker");
         return knowledgeBaseService.getAllArticles();
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
     public CountedGenericConnection<GenericEdge<KnowledgeBaseItem>> archivedArticles(
             @InputArgument String search,
             @InputArgument List<String> tagIds,
@@ -141,6 +149,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem createFolder(
             @InputArgument @NotBlank String name,
             @InputArgument String parentId) {
@@ -150,6 +159,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem renameFolder(
             @InputArgument @NotBlank String id,
             @InputArgument @NotBlank String name) {
@@ -159,6 +169,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem createArticle(@InputArgument @Valid CreateArticleInput input) {
         String currentUserId = getCurrentUserId();
         log.info("Creating article: {} by user: {}", input.getName(), currentUserId);
@@ -166,6 +177,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem updateArticle(@InputArgument @Valid UpdateArticleInput input) {
         String currentUserId = getCurrentUserId();
         log.info("Updating article: {} by user: {}", input.getId(), currentUserId);
@@ -173,6 +185,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem publishArticle(@InputArgument @NotBlank String id) {
         String rawId = relayIdCodec.decode(id, KNOWLEDGE_BASE_ITEM);
         log.info("Publishing article: {}", rawId);
@@ -180,6 +193,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem unpublishArticle(@InputArgument @NotBlank String id) {
         String rawId = relayIdCodec.decode(id, KNOWLEDGE_BASE_ITEM);
         log.info("Unpublishing article: {}", rawId);
@@ -187,6 +201,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem moveToFolder(
             @InputArgument @NotBlank String id,
             @InputArgument String parentId) {
@@ -197,6 +212,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem archiveArticle(@InputArgument @NotBlank String id) {
         String rawId = relayIdCodec.decode(id, KNOWLEDGE_BASE_ITEM);
         log.info("Archiving article: {}", rawId);
@@ -204,6 +220,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem unarchiveArticle(
             @InputArgument @NotBlank String id,
             @InputArgument String parentId) {
@@ -214,6 +231,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public boolean deleteFolder(@InputArgument @Valid DeleteFolderInput input) {
         String folderId = input.getId();
         String moveTargetFolderId = input.getMoveTargetFolderId();
@@ -226,6 +244,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem addTagToKnowledgeBaseItem(
             @InputArgument @NotBlank String itemId,
             @InputArgument @NotBlank String tagId) {
@@ -237,6 +256,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseItem removeTagFromKnowledgeBaseItem(
             @InputArgument @NotBlank String itemId,
             @InputArgument @NotBlank String tagId) {
@@ -248,6 +268,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
     public String knowledgeBaseAttachmentDownloadUrl(@InputArgument @NotBlank String attachmentId) {
         log.info("Generating download URL for Knowledge Base attachment: {}", attachmentId);
         return knowledgeBaseAttachmentService.generateDownloadUrl(attachmentId,
@@ -255,6 +276,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseTempAttachmentPayload createKnowledgeBaseTempAttachmentUploadUrl(@InputArgument @Valid CreateKnowledgeBaseTempAttachmentInput input) {
         String currentUserId = getCurrentUserId();
         log.info("Creating Knowledge Base temp attachment upload URL: file={}, size={} by user: {}",
@@ -267,6 +289,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public MutationDeletePayload deleteKnowledgeBaseTempAttachment(@InputArgument @Valid MutationDeleteInput input) {
         String currentUserId = getCurrentUserId();
         log.info("Deleting Knowledge Base temp attachment: {} by user: {}", input.getId(), currentUserId);
@@ -280,6 +303,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public List<KnowledgeBaseItemAttachment> linkKnowledgeBaseTempAttachmentsToArticle(@InputArgument @Valid LinkKnowledgeBaseTempAttachmentsInput input) {
         String currentUserId = getCurrentUserId();
         String articleId = input.getArticleId();
@@ -290,6 +314,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseAttachmentUploadPayload createKnowledgeBaseAttachmentUploadUrl(@InputArgument @Valid CreateKnowledgeBaseAttachmentInput input) {
         String currentUserId = getCurrentUserId();
         String articleId = input.getArticleId();
@@ -303,6 +328,7 @@ public class KnowledgeBaseDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public MutationDeletePayload deleteKnowledgeBaseAttachment(@InputArgument @Valid MutationDeleteInput input) {
         log.info("Deleting Knowledge Base attachment: {}", input.getId());
         return executeMutation(

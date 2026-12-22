@@ -8,6 +8,8 @@ import com.openframe.api.dto.command.CancelExecutionInput;
 import com.openframe.api.dto.command.RunCommandInput;
 import com.openframe.api.dto.rmm.DispatchResponse;
 import com.openframe.api.service.rmm.command.CommandDispatchService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,7 @@ import org.springframework.validation.annotation.Validated;
 /**
  * GraphQL resolver for RMM ad-hoc command dispatch.
  */
+@RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
 @DgsComponent
 @RequiredArgsConstructor
 @Slf4j

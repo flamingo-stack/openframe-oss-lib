@@ -8,7 +8,10 @@ import com.openframe.security.jwt.AgentTokenIssuers;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
-import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -24,7 +27,8 @@ public class TenantKeyAuthentication {
 
     public TenantKeyAuthentication(AgentTokenIssuers agentTokenIssuers,
                                    AgentTokenKeys agentTokenKeys,
-                                   ReactiveJwtAuthenticationConverter converter) {
+                                   @Qualifier(GatewaySecurityConfig.JWT_CONVERTER)
+                                   Converter<Jwt, Mono<AbstractAuthenticationToken>> converter) {
         this.agentTokenIssuers = agentTokenIssuers;
         this.agentTokenKeys = agentTokenKeys;
         NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder

@@ -5,6 +5,8 @@ import com.openframe.api.dto.knowledgebase.KnowledgeBaseImageUploadResponse;
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseImageUpload;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseImageService;
 import com.openframe.data.service.GcsPresignedUrlService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ import java.util.concurrent.TimeUnit;
  * expires while image bytes stream directly from storage. Upload is likewise direct:
  * POST returns a signed PUT URL the client uploads the file to.
  */
+@RequiresPermission(Permissions.KNOWLEDGE_BASE_VIEW)
 @RestController
 @RequestMapping("/knowledge-base/images")
 @RequiredArgsConstructor
@@ -41,6 +44,7 @@ public class KnowledgeBaseImageController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @RequiresPermission(Permissions.KNOWLEDGE_BASE_MANAGE)
     public KnowledgeBaseImageUploadResponse createUpload(
             @AuthenticationPrincipal AuthPrincipal principal,
             @Valid @RequestBody KnowledgeBaseImageUploadRequest request) {
