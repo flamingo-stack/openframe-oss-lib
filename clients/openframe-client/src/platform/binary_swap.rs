@@ -27,7 +27,8 @@ pub(crate) struct BinarySwap {
     staged: PathBuf,
     /// The last binary that worked; it exists only until the new one passes its check.
     old: PathBuf,
-    had_old: bool,
+    /// Set by `apply`: a `.replaced` left by an interrupted reinstall is not ours to put back.
+    had_old: Option<bool>,
 }
 
 impl BinarySwap {
@@ -36,7 +37,7 @@ impl BinarySwap {
             target: target.to_path_buf(),
             staged: beside(target, ".new"),
             old: beside(target, ".replaced"),
-            had_old: true,
+            had_old: None,
         };
         let bytes = std::fs::read(new_exe)
             .with_context(|| format!("Failed to read {}", new_exe.display()))?;
@@ -54,12 +55,12 @@ impl BinarySwap {
 
     pub(crate) fn apply(&mut self) -> Result<()> {
         info!("Installing OpenFrame binary to: {}", self.target.display());
-        self.had_old = self.target.exists() || self.old.exists();
+        self.had_old = Some(self.target.exists() || self.old.exists());
         // Never overwrite a running binary: Windows refuses, macOS kills the new one at each start
         if self.target.exists() {
             if self.old.exists() {
                 // An interrupted reinstall left the target unchecked
-                self.discard(&self.target)?;
+                discard(&self.target)?;
             } else {
                 std::fs::rename(&self.target, &self.old)
                     .with_context(|| format!("Failed to move {} aside", self.target.display()))?;
@@ -71,12 +72,14 @@ impl BinarySwap {
 
     /// Also works after an `apply` that failed halfway.
     pub(crate) fn restore(&self) -> Result<()> {
-        if !self.had_old {
-            bail!("The old binary was already missing");
+        match self.had_old {
+            None => return Ok(()),
+            Some(false) => bail!("The old binary was already missing"),
+            Some(true) => {}
         }
         if self.old.exists() {
             if self.target.exists() {
-                self.discard(&self.target)?;
+                discard(&self.target)?;
             }
             std::fs::rename(&self.old, &self.target)
                 .with_context(|| format!("Failed to restore {}", self.target.display()))?;
@@ -84,25 +87,30 @@ impl BinarySwap {
         Ok(())
     }
 
+    /// The last working binary, kept until `confirm`.
+    pub(crate) fn old(&self) -> &Path {
+        &self.old
+    }
+
     /// The new binary works, so the old one is not needed.
     pub(crate) fn confirm(&self) {
         if self.old.exists() {
-            if let Err(e) = self.discard(&self.old) {
+            if let Err(e) = discard(&self.old) {
                 warn!("Failed to remove the old binary: {:#}", e);
             }
         }
     }
+}
 
-    /// Windows can rename a running binary but not delete it, so its name is freed first.
-    fn discard(&self, binary: &Path) -> Result<()> {
-        let unused = beside(&self.target, &format!(".{}.old", Uuid::new_v4()));
-        std::fs::rename(binary, &unused)
-            .with_context(|| format!("Failed to move {} aside", binary.display()))?;
-        if let Err(e) = std::fs::remove_file(&unused) {
-            warn!("Failed to remove {}: {}", unused.display(), e);
-        }
-        Ok(())
+/// Windows can rename a running binary but not delete it, so its name is freed first.
+pub(crate) fn discard(binary: &Path) -> Result<()> {
+    let unused = beside(binary, &format!(".{}.old", Uuid::new_v4()));
+    std::fs::rename(binary, &unused)
+        .with_context(|| format!("Failed to move {} aside", binary.display()))?;
+    if let Err(e) = std::fs::remove_file(&unused) {
+        warn!("Failed to remove {}: {}", unused.display(), e);
     }
+    Ok(())
 }
 
 pub(crate) fn beside(binary: &Path, suffix: &str) -> PathBuf {

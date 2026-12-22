@@ -26,9 +26,9 @@ const UNINSTALL_SUBCOMMAND: &str = "uninstall";
 /// `<exe>.prev`, `<exe>.old`, `<exe>.bad`, `<exe>.bak`, `<exe>.backup.<ts>`.
 /// Matched by prefix on purpose: every sibling written next to the binary is
 /// an update artefact, and an enumerated list would leave the next suffix
-/// behind on uninstall again.
+/// behind on uninstall again. `keep` survives.
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-fn remove_binary_siblings(install_path: &Path) {
+fn remove_binary_siblings(install_path: &Path, keep: Option<&Path>) {
     let Some(dir) = install_path.parent() else {
         return;
     };
@@ -47,6 +47,9 @@ fn remove_binary_siblings(install_path: &Path) {
             continue;
         }
         let path = entry.path();
+        if Some(path.as_path()) == keep {
+            continue;
+        }
         match std::fs::remove_file(&path) {
             Ok(()) => info!("Removed update leftover: {}", path.display()),
             Err(e) => warn!("Failed to remove update leftover {}: {}", path.display(), e),
@@ -470,11 +473,12 @@ async fn remove_agent_directories(dir_manager: &DirectoryManager) {
 }
 
 /// Uninstall for a reinstall: keeps the service, the binary, MDM and, on Windows, PATH and the Apps & Features entry.
-/// Call after the service stop.
+/// Call after the service stop. `keep`: the old binary, still needed until the new agent runs.
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) async fn remove_agent_for_reinstall(
     dir_manager: &DirectoryManager,
     install_path: &Path,
+    keep: Option<&Path>,
 ) {
     #[cfg(target_os = "windows")]
     give_back_auto_update();
@@ -482,7 +486,7 @@ pub(crate) async fn remove_agent_for_reinstall(
         warn!("Tools uninstall warning: {:#} (continuing with cleanup)", e);
     }
     remove_agent_directories(dir_manager).await;
-    remove_binary_siblings(install_path);
+    remove_binary_siblings(install_path, keep);
     remove_update_temp_files();
 }
 
@@ -543,7 +547,7 @@ pub async fn uninstall_windows(
         deregistration_service.retry_if_unreported().await;
     }
 
-    remove_binary_siblings(install_path);
+    remove_binary_siblings(install_path, None);
     remove_update_temp_files();
 
     if let Err(e) = crate::platform::apps_entry::unregister() {
@@ -655,7 +659,7 @@ pub async fn uninstall_macos(
         }
     }
 
-    remove_binary_siblings(install_path);
+    remove_binary_siblings(install_path, None);
     remove_update_temp_files();
 
     // Final chance to report the uninstall now that the wipe is done.

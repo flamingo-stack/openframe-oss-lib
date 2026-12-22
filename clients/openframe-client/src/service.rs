@@ -53,6 +53,8 @@ pub(crate) const TRIAL_START_ARG: &str = "--trial-start";
 /// Older installers set it on the uninstall they launch, so a reinstall keeps the machine registered.
 pub const REINSTALL_ENV: &str = "OPENFRAME_REINSTALL";
 
+const DIRECTORY_ATTEMPTS: u32 = 5;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct UninstallPlan {
     pub deregister: bool,
@@ -312,91 +314,124 @@ impl Service {
             };
 
         #[cfg(target_os = "linux")]
-        let replaced = false;
+        let replaced = None::<()>;
         #[cfg(any(target_os = "windows", target_os = "macos"))]
-        let replaced = reinstall
-            && crate::platform::reinstall::replace_agent(&service, &dir_manager, &current_exe_path)
-                .await?;
-        if reinstall {
-            // Removed with the old agent; launchd needs the working directory
-            dir_manager.ensure_directories()?;
-        }
-
-        if let Some(config) = config {
-            InitialConfigurationService::new(dir_manager.clone())
-                .and_then(|service| service.save(&config))
-                .context("Failed to save initial configuration")?;
-        }
-
-        #[cfg(target_os = "windows")]
-        crate::platform::windows_cleanup::stop_binary_cleanup_scripts(&install_path).await;
-
-        // Copy the binary to the installation location if it's not already there
-        if !replaced && current_exe_path != install_path {
-            // Left by an agent whose service is gone
-            #[cfg(target_os = "windows")]
-            Self::kill_processes_running_from(&install_path).await;
-            crate::platform::binary_swap::place_binary(&current_exe_path, &install_path).await?;
-
-            info!(
-                "Binary installed successfully. You can now use 'openframe-client' command from anywhere."
-            );
+        let replaced = if reinstall {
+            crate::platform::reinstall::replace_agent(&service, &dir_manager, &current_exe_path)
+                .await?
         } else {
-            info!(
-                "Binary is already in the standard location: {}",
-                install_path.display()
-            );
-        }
+            None
+        };
+        let installed: Result<()> = async {
+            if reinstall {
+                // Removed with the old agent; launchd needs the working directory
+                Self::recreate_directories(&dir_manager).await?;
+            }
 
-        #[cfg(target_os = "windows")]
-        {
-            if let Some(bin_dir) = install_path.parent() {
-                info!("Adding {} to system PATH", bin_dir.display());
-                match Self::add_to_windows_path(bin_dir) {
-                    Ok(()) => {
-                        info!("⚠️  Please restart your terminal to use 'openframe-client' command")
-                    }
-                    // The old agent is gone, so the new one must start anyway
-                    Err(e) if reinstall => warn!("Failed to add to PATH: {:#}", e),
-                    Err(e) => return Err(e).context("Failed to add to PATH"),
+            if let Some(config) = config {
+                InitialConfigurationService::new(dir_manager.clone())
+                    .and_then(|service| service.save(&config))
+                    .context("Failed to save initial configuration")?;
+            }
+
+            if replaced.is_none() {
+                #[cfg(target_os = "windows")]
+                crate::platform::windows_cleanup::stop_binary_cleanup_scripts(&install_path).await;
+                if current_exe_path != install_path {
+                    // Left by an agent whose service is gone
+                    #[cfg(target_os = "windows")]
+                    crate::platform::process_kill::kill_processes_running_from(&install_path).await;
+                    crate::platform::binary_swap::place_binary(&current_exe_path, &install_path)
+                        .await?;
+                    info!(
+                        "Binary installed successfully. You can now use 'openframe-client' command from anywhere."
+                    );
+                } else {
+                    info!(
+                        "Binary is already in the standard location: {}",
+                        install_path.display()
+                    );
                 }
             }
-        }
 
-        if replaced {
-            // Something may have started it during the removal, and a running agent does not read the new settings
-            system_service::stop_service(FULL_SERVICE_NAME, false).await?;
-        }
-        #[cfg(target_os = "windows")]
-        if replaced {
-            system_service::start_service(FULL_SERVICE_NAME)
-                .await
-                .context("Failed to start the new agent")?;
-        } else {
-            service.install().context("Failed to install service")?;
-        }
-        #[cfg(target_os = "macos")]
-        {
-            if let Err(e) = system_service::enable_if_disabled(FULL_SERVICE_NAME).await {
-                warn!("Failed to check whether the service is disabled: {:#}", e);
+            #[cfg(target_os = "windows")]
+            {
+                if let Some(bin_dir) = install_path.parent() {
+                    info!("Adding {} to system PATH", bin_dir.display());
+                    match Self::add_to_windows_path(bin_dir) {
+                        Ok(()) => {
+                            info!("⚠️  Please restart your terminal to use 'openframe-client' command")
+                        }
+                        // The old agent is gone, so the new one must start anyway
+                        Err(e) if reinstall => warn!("Failed to add to PATH: {:#}", e),
+                        Err(e) => return Err(e).context("Failed to add to PATH"),
+                    }
+                }
             }
+
+            if replaced.is_some() {
+                // Something may have started it during the removal, and a running agent does not read the new settings
+                if let Err(e) = system_service::stop_service(FULL_SERVICE_NAME, false).await {
+                    warn!("Failed to stop the service before its start: {:#}", e);
+                }
+            }
+            #[cfg(target_os = "windows")]
+            if replaced.is_some() {
+                system_service::start_service(FULL_SERVICE_NAME)
+                    .await
+                    .context("Failed to start the new agent")?;
+            } else {
+                service.install().context("Failed to install service")?;
+            }
+            #[cfg(target_os = "macos")]
+            {
+                if let Err(e) = system_service::enable_if_disabled(FULL_SERVICE_NAME).await {
+                    warn!("Failed to check whether the service is disabled: {:#}", e);
+                }
+                service.install().context("Failed to install service")?;
+            }
+            #[cfg(target_os = "linux")]
             service.install().context("Failed to install service")?;
-        }
-        #[cfg(target_os = "linux")]
-        service.install().context("Failed to install service")?;
 
-        #[cfg(target_os = "windows")]
-        if let Err(e) = crate::platform::apps_entry::register(&Self::get_install_location()) {
-            warn!("Failed to register Apps & Features entry: {:#}", e);
-        }
+            #[cfg(target_os = "windows")]
+            if let Err(e) = crate::platform::apps_entry::register(&Self::get_install_location()) {
+                warn!("Failed to register Apps & Features entry: {:#}", e);
+            }
 
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            system_service::verify_keeps_running(FULL_SERVICE_NAME)
+                .await
+                .context("The new agent was installed but does not run")?;
+            Ok(())
+        }
+        .await;
         #[cfg(any(target_os = "windows", target_os = "macos"))]
-        system_service::verify_keeps_running(FULL_SERVICE_NAME)
-            .await
-            .context("The new agent was installed but does not run")?;
+        let installed = match replaced {
+            Some(replaced) => replaced.settle(&dir_manager, installed).await,
+            None => installed,
+        };
+        installed?;
 
         info!("OpenFrame service installed successfully");
         Ok(())
+    }
+
+    /// Antivirus can briefly hold a folder the uninstall just removed.
+    async fn recreate_directories(dir_manager: &DirectoryManager) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            match dir_manager.ensure_directories() {
+                Err(e) if attempt < DIRECTORY_ATTEMPTS => {
+                    warn!(
+                        "Failed to create the agent directories (attempt {attempt}): {:#}",
+                        e
+                    );
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                }
+                created => return created.map_err(Into::into),
+            }
+        }
     }
 
     fn service_manager(
@@ -438,55 +473,6 @@ impl Service {
             }),
             ..ServiceConfig::default()
         })
-    }
-
-    #[cfg(target_os = "windows")]
-    async fn kill_processes_running_from(target: &std::path::Path) {
-        use crate::platform::process_kill;
-        use sysinfo::{ProcessRefreshKind, System, UpdateKind};
-
-        let target = target.to_string_lossy().to_lowercase();
-        let own_pid = std::process::id();
-
-        let killed = tokio::task::spawn_blocking(move || {
-            let mut sys = System::new();
-            sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::Always));
-
-            let mut killed = 0usize;
-            for (pid, process) in sys.processes() {
-                if pid.as_u32() == own_pid {
-                    continue;
-                }
-                let exe = process
-                    .exe()
-                    .map(|p| p.to_string_lossy().to_lowercase())
-                    .unwrap_or_default();
-                if exe != target {
-                    continue;
-                }
-                warn!(
-                    "Killing leftover process {} running from target binary",
-                    pid
-                );
-                match process_kill::terminate(pid.as_u32()) {
-                    Ok(()) => killed += 1,
-                    Err(e) => warn!("Failed to kill leftover process {}: {}", pid, e),
-                }
-            }
-            killed
-        })
-        .await
-        .unwrap_or(0);
-
-        if killed > 0 {
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            info!(
-                "Killed {} leftover process(es) holding the target binary",
-                killed
-            );
-        } else {
-            info!("No leftover processes found holding the target binary");
-        }
     }
 
     /// Uninstall the service on the current platform

@@ -117,6 +117,15 @@ async fn an_only_copy_left_by_an_interrupted_reinstall_is_put_back() {
 }
 
 #[tokio::test]
+async fn a_swap_that_never_ran_keeps_the_installed_binary() {
+    let install = Install::new(Some("newer"));
+    fs::write(beside(&install.target, ".replaced"), "older").unwrap();
+    let swap = install.stage().await;
+    swap.restore().unwrap();
+    assert_eq!(install.installed().as_deref(), Some("newer"));
+}
+
+#[tokio::test]
 async fn a_placed_binary_leaves_nothing_else_behind() {
     let install = Install::new(Some("old"));
     place_binary(&install.new_exe, &install.target)

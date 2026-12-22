@@ -563,12 +563,21 @@ fn launchd_job_disabled(print_disabled: &str, label: &str) -> bool {
 /// Waits until the service keeps one PID for 3 s: a start can succeed even when the agent stops right after it.
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) async fn verify_keeps_running(service_name: &str) -> Result<()> {
+    keeps_running(service_name, || running_pid(service_name)).await
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+async fn keeps_running<F, P>(service_name: &str, mut running_pid: F) -> Result<()>
+where
+    F: FnMut() -> P,
+    P: std::future::Future<Output = Result<Option<u32>>>,
+{
     // The client may restart itself once, and the system waits 10 s between starts
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     let mut last = None;
     let mut seen = 0;
     loop {
-        let pid = running_pid(service_name).await.unwrap_or_else(|e| {
+        let pid = running_pid().await.unwrap_or_else(|e| {
             warn!("Failed to check service {}: {:#}", service_name, e);
             None
         });

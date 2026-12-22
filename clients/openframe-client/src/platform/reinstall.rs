@@ -1,13 +1,13 @@
 //! Reinstall: the old agent is removed only after the new binary has run.
 
 use anyhow::{bail, Context, Result};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 #[cfg(windows)]
 use std::time::Instant;
 use tracing::warn;
 
-use super::binary_swap::{beside, BinarySwap};
+use super::binary_swap::{beside, discard, BinarySwap};
 #[cfg(target_os = "macos")]
 use super::binary_version;
 #[cfg(windows)]
@@ -31,24 +31,60 @@ const TRIAL_RUN: Duration = Duration::from_secs(3);
 /// macOS scans a new binary at its first start.
 #[cfg(target_os = "macos")]
 const VERSION_LIMIT: Duration = Duration::from_secs(30);
+/// Antivirus can hold the new binary for a while after its check.
+const RESTORE_ATTEMPTS: u32 = 5;
+
+/// Nothing was swapped, so there is nothing to put back.
+#[derive(Debug, thiserror::Error)]
+#[error("The old agent did not stop")]
+struct StopFailed;
+
+/// The old agent was replaced; its binary is kept until the new agent keeps running.
+pub(crate) struct Replaced {
+    target: PathBuf,
+    swap: Option<BinarySwap>,
+}
+
+impl Replaced {
+    /// `installed`: the rest of the install, up to the new agent running.
+    pub(crate) async fn settle(
+        self,
+        dir_manager: &DirectoryManager,
+        installed: Result<()>,
+    ) -> Result<()> {
+        self.settle_with(&Os { dir_manager }, installed).await
+    }
+
+    async fn settle_with(self, agent: &impl Agent, installed: Result<()>) -> Result<()> {
+        let Err(e) = installed else {
+            if let Some(swap) = &self.swap {
+                swap.confirm();
+            }
+            return Ok(());
+        };
+        let put_back = put_old_agent_back(agent, &self.target, self.swap.as_ref()).await;
+        Err(put_back_error(e, put_back))
+    }
+}
 
 /// Replaces the installed agent with `new_exe`; if the new binary does not run, puts the old agent back.
-/// True: replaced, the service is kept but stopped.
-/// False: there was no service to keep, install from scratch.
+/// Some: replaced, the service is kept but stopped.
+/// None: there was no service to keep, install from scratch.
 pub(crate) async fn replace_agent(
     service: &CrossPlatformServiceManager,
     dir_manager: &DirectoryManager,
     new_exe: &Path,
-) -> Result<bool> {
+) -> Result<Option<Replaced>> {
     let target = &service.config.exec_path;
+    // The binary running this install is the new one, so it is known to start
     #[cfg(windows)]
     if !service
         .update_registration()
         .context("Failed to update the existing service")?
     {
         wait_until_service_removed().await?;
-        uninstall::remove_agent_for_reinstall(dir_manager, target).await;
-        return Ok(false);
+        uninstall::remove_agent_for_reinstall(dir_manager, target, None).await;
+        return Ok(None);
     }
 
     #[cfg(windows)]
@@ -61,44 +97,106 @@ pub(crate) async fn replace_agent(
 
     // The system must not start the service until the old agent is removed
     let restart = suspend_restart(FULL_SERVICE_NAME).await;
-    if let Err(e) = try_new_binary(dir_manager, target, swap.as_mut()).await {
-        let put_back = put_old_agent_back(swap.as_ref()).await;
+    if let Err(e) = take_over(&Os { dir_manager }, target, &mut swap).await {
+        // Stuck in StopPending: only deleting the service frees it
+        #[cfg(windows)]
+        if e.downcast_ref::<StopFailed>().is_some() {
+            warn!("{:#}, creating the service again", e);
+            super::process_kill::kill_processes_running_from(target).await;
+            let removed = wait_until_service_removed().await;
+            restart.restore().await;
+            removed?;
+            uninstall::remove_agent_for_reinstall(dir_manager, target, None).await;
+            return Ok(None);
+        }
         restart.restore().await;
-        return Err(match put_back {
-            Ok(()) => e.context("The new agent could not take over, the old one was put back"),
-            Err(back) => e.context(format!(
-                "The new agent could not take over and the old one could not be put back ({back:#})"
-            )),
-        });
+        return Err(e);
     }
-    if let Some(swap) = &swap {
-        swap.confirm();
-    }
-    uninstall::remove_agent_for_reinstall(dir_manager, target).await;
+    uninstall::remove_agent_for_reinstall(dir_manager, target, swap.as_ref().map(BinarySwap::old))
+        .await;
     restart.restore().await;
-    Ok(true)
+    Ok(Some(Replaced {
+        target: target.clone(),
+        swap,
+    }))
+}
+
+/// What a reinstall does to the service, apart from the files.
+trait Agent {
+    /// True when an update was running.
+    async fn stop_updater(&self, target: &Path) -> Result<bool>;
+    async fn forget_update(&self) -> Result<()>;
+    async fn stop(&self) -> Result<()>;
+    async fn check(&self, target: &Path) -> Result<()>;
+    /// Starts the agent and waits until it keeps running.
+    async fn start(&self) -> Result<()>;
+}
+
+struct Os<'a> {
+    dir_manager: &'a DirectoryManager,
+}
+
+impl Agent for Os<'_> {
+    async fn stop_updater(&self, target: &Path) -> Result<bool> {
+        stop_updater(target).await
+    }
+
+    async fn forget_update(&self) -> Result<()> {
+        UpdateStateService::new(self.dir_manager.clone())?
+            .clear()
+            .await
+    }
+
+    async fn stop(&self) -> Result<()> {
+        stop_service(FULL_SERVICE_NAME, false).await
+    }
+
+    async fn check(&self, target: &Path) -> Result<()> {
+        check_new_binary(target, TRIAL_RUN).await
+    }
+
+    async fn start(&self) -> Result<()> {
+        start_service(FULL_SERVICE_NAME).await?;
+        verify_keeps_running(FULL_SERVICE_NAME).await
+    }
+}
+
+/// On failure the old agent is put back and started, unless it never stopped.
+async fn take_over(agent: &impl Agent, target: &Path, swap: &mut Option<BinarySwap>) -> Result<()> {
+    let Err(e) = try_new_binary(agent, target, swap.as_mut()).await else {
+        return Ok(());
+    };
+    if e.downcast_ref::<StopFailed>().is_some() {
+        return Err(e);
+    }
+    let put_back = put_old_agent_back(agent, target, swap.as_ref()).await;
+    Err(put_back_error(e, put_back))
 }
 
 async fn try_new_binary(
-    dir_manager: &DirectoryManager,
+    agent: &impl Agent,
     target: &Path,
     swap: Option<&mut BinarySwap>,
 ) -> Result<()> {
-    let update_stopped = stop_updater(target).await?;
+    stop_update(agent, target).await?;
+    agent.stop().await.context(StopFailed)?;
+    // It may have launched an updater before it stopped
+    stop_update(agent, target).await?;
     // Only once the updater is gone: if it cannot be stopped, the old agent still sees its update
-    UpdateStateService::new(dir_manager.clone())?
-        .clear()
-        .await?;
-    stop_service(FULL_SERVICE_NAME, false).await?;
-    // An updater that died after moving the binary aside left only `.prev`
-    if update_stopped || !target.exists() {
-        undo_update(target)?;
-    }
+    agent.forget_update().await?;
     let Some(swap) = swap else {
         return Ok(());
     };
     swap.apply()?;
-    check_new_binary(target, TRIAL_RUN).await
+    agent.check(target).await
+}
+
+async fn stop_update(agent: &impl Agent, target: &Path) -> Result<()> {
+    // An updater that died after moving the binary aside left only `.prev`
+    if agent.stop_updater(target).await? || !target.exists() {
+        undo_update(target)?;
+    }
+    Ok(())
 }
 
 /// The service only idles, so broken old settings cannot fail the check.
@@ -128,15 +226,51 @@ async fn check_new_binary(target: &Path, gap: Duration) -> Result<()> {
     Ok(())
 }
 
-async fn put_old_agent_back(swap: Option<&BinarySwap>) -> Result<()> {
-    if let Err(e) = stop_service(FULL_SERVICE_NAME, false).await {
+async fn put_old_agent_back(
+    agent: &impl Agent,
+    target: &Path,
+    swap: Option<&BinarySwap>,
+) -> Result<()> {
+    // The new agent may have launched an updater that works on the same files
+    if let Err(e) = stop_update(agent, target).await {
+        warn!("Failed to stop the updater of the new agent: {:#}", e);
+    }
+    if let Err(e) = agent.stop().await {
         warn!("Failed to stop the new agent: {:#}", e);
     }
-    if let Some(swap) = swap {
-        swap.restore()?;
+    let restored = match swap {
+        Some(swap) => restore(swap).await,
+        None => Ok(()),
+    };
+    // Whatever binary is there beats a stopped agent
+    let started = agent.start().await;
+    restored.and(started)
+}
+
+async fn restore(swap: &BinarySwap) -> Result<()> {
+    let mut attempt = 1;
+    loop {
+        match swap.restore() {
+            Err(e) if attempt < RESTORE_ATTEMPTS => {
+                warn!(
+                    "Failed to put the old binary back (attempt {attempt}): {:#}",
+                    e
+                );
+                attempt += 1;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            restored => return restored,
+        }
     }
-    start_service(FULL_SERVICE_NAME).await?;
-    verify_keeps_running(FULL_SERVICE_NAME).await
+}
+
+fn put_back_error(e: anyhow::Error, put_back: Result<()>) -> anyhow::Error {
+    match put_back {
+        Ok(()) => e.context("The new agent could not take over, the old one was put back"),
+        Err(back) => e.context(format!(
+            "The new agent could not take over and the old one could not be put back ({back:#})"
+        )),
+    }
 }
 
 #[cfg(windows)]
@@ -158,6 +292,10 @@ async fn wait_until_service_removed() -> Result<()> {
 fn undo_update(target: &Path) -> Result<()> {
     let previous = beside(target, ".prev");
     if previous.exists() {
+        // Windows cannot rename over an image that is still exiting
+        if target.exists() {
+            discard(target)?;
+        }
         std::fs::rename(&previous, target)
             .with_context(|| format!("Failed to restore {}", target.display()))?;
     }

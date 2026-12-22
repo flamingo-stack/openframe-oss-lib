@@ -210,3 +210,23 @@ fn a_launchd_job_is_disabled_only_by_its_own_override() {
         "meshagent"
     ));
 }
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[tokio::test(start_paused = true)]
+async fn only_a_service_that_keeps_one_pid_counts_as_running() {
+    for (case, pids, runs) in [
+        ("stable", vec![Some(7)], true),
+        ("restarted once", vec![Some(7), Some(8)], true),
+        ("restarting", (1..).take(40).map(Some).collect(), false),
+        ("stopped", vec![None], false),
+    ] {
+        let mut calls = 0;
+        let checked = keeps_running("test", || {
+            let pid = pids[calls.min(pids.len() - 1)];
+            calls += 1;
+            async move { Ok(pid) }
+        })
+        .await;
+        assert_eq!(checked.is_ok(), runs, "{case}: {checked:?}");
+    }
+}
