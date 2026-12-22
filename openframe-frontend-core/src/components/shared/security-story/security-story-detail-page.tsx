@@ -101,8 +101,9 @@ export function SecurityStoryDetailPage({
   if (loading) return renderShell(<LoadingFallback label="Loading the story">{page}</LoadingFallback>);
   return renderShell(
     <>
-      {/* The chat beside the page offers what can be run for this story. The desk's preview is about no page. */}
-      {shell && story && <PageRecord uri={recordHref(SECURITY_STORY_DOCUMENT_TYPE, story.id)} />}
+      {/* The chat beside the page offers what can be run for this story: on a site's own page, and in a host with its
+          own Mingo, whose layout is the shell. The desk's preview is about no page. */}
+      {(shell || host.runInMingo) && story && <PageRecord uri={recordHref(SECURITY_STORY_DOCUMENT_TYPE, story.id)} />}
       {page}
     </>,
   );

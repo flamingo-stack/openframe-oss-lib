@@ -39,7 +39,7 @@ import { useSecurityStoryPhoneBar } from './use-security-story-phone-bar';
  * carries the stage's one action while neither the meta row nor the fix card is on screen.
  */
 export function SecurityStoryBody({
-  story,
+  story: givenStory,
   backButton,
   host,
   relatedContent,
@@ -50,6 +50,11 @@ export function SecurityStoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
+  // On a host without the checkers' pages nobody has an address: the byline and the timeline then name them in plain text.
+  const story =
+    host.checkerPages === false
+      ? { ...givenStory, checkers: givenStory.checkers?.map(checker => ({ ...checker, href: null })) }
+      : givenStory;
   const agentName = useAgentIdentityName(MINGO);
   // The phone's bottom bar: between the meta row and the fix card.
   const metaRef = useRef<HTMLDivElement>(null);
@@ -152,7 +157,7 @@ export function SecurityStoryBody({
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
         <PageSection title={SECURITY_STORY_SECTION_TITLES.itDetails}>
           <div data-loading-optional>
-            <StoryItDetails story={story} cveBasePath={host.cveBasePath} />
+            <StoryItDetails story={story} cveBasePath={host.cveBasePath} cveHref={host.cveHref} />
           </div>
         </PageSection>
       )}

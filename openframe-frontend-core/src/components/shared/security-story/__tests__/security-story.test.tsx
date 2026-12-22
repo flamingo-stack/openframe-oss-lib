@@ -92,6 +92,35 @@ describe('SecurityStoryDetailPage', () => {
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
   });
 
+  it('hands the command to a host with its own Mingo, with no window, download or trial', () => {
+    const runInMingo = vi.fn();
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={{ runInMingo }} shell={false} />
+      </AgentIdentityProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' }));
+    expect(runInMingo).toHaveBeenCalledExactlyOnceWith(STORY.script?.command);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Try OpenFrame free')).not.toBeInTheDocument();
+  });
+
+  it('names the checkers without a link on a host that has no pages of theirs', () => {
+    render(<SecurityStoryDetailPage initialData={STORY} host={{ ...HOST, checkerPages: false }} />);
+    expect(screen.getAllByText(/Ada Lovelace/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).not.toBeInTheDocument();
+  });
+
+  it('opens the window on a site, whose reader may not have the app', () => {
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </AgentIdentityProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' }));
+    expect(within(screen.getByRole('dialog')).getByText('Try OpenFrame free')).toBeInTheDocument();
+  });
+
   it('states who fact checked it in a byline under the title, and on its timeline', () => {
     render(
       <SecurityStoryDetailPage initialData={STORY} host={{ ...HOST, factCheckPolicyHref: '/editorial-guidelines' }} />,

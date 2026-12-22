@@ -10,7 +10,7 @@ import { P, Span } from '../../ui/typography';
 import { FixWithMingoButton } from './fix-with-mingo-button';
 import { FixWithMingoNote } from './fix-with-mingo-note';
 import { SecurityStoryEmailStepsButton } from './security-story-email-steps-button';
-import type { SecurityStoryHostFacts } from './security-story-host-facts';
+import type { SecurityStoryFixHost, SecurityStoryHostFacts } from './security-story-host-facts';
 
 /**
  * The fix card after "What to do": the fix in one sentence and its two actions, a pair of equal secondaries (the
@@ -21,7 +21,7 @@ export function SecurityStoryActionRail({
   host,
 }: {
   story: SecurityStory;
-  host: Pick<SecurityStoryHostFacts, 'downloadUrl' | 'sourceTag' | 'priceLine' | 'disclosure'>;
+  host: SecurityStoryFixHost & Pick<SecurityStoryHostFacts, 'disclosure'>;
 }) {
   const loading = useLoadingScope();
   return (
@@ -54,9 +54,9 @@ export function SecurityStoryActionRail({
             <SecurityStoryEmailStepsButton story={story} />
             <FixWithMingoButton
               story={story}
-              priceLine={host.priceLine}
-              downloadUrl={host.downloadUrl}
-              sourceTag={host.sourceTag}
+              {...(host.runInMingo
+                ? { runInMingo: host.runInMingo }
+                : { priceLine: host.priceLine, downloadUrl: host.downloadUrl, sourceTag: host.sourceTag })}
               className={PHONE_FULL_WIDTH_CLASS}
             />
           </>

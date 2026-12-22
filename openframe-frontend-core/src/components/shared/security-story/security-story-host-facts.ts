@@ -14,16 +14,33 @@ export function securityStoryBackLabel(backButton: SecurityStoryBackButton | und
 }
 
 /**
+ * What the Fix button does on this host. A site's reader may not have OpenFrame: the button opens a window that starts
+ * the app or offers it. A host that has Mingo itself (the OpenFrame app) runs the story's command there, with no window,
+ * no download and no price.
+ */
+export type SecurityStoryFixHost =
+  | {
+      /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
+      downloadUrl: string;
+      /** The host's source tag (the site the reader came from), on every Fix and try-free link. */
+      sourceTag: string;
+      /** The host's price line for the Fix button ("Free for 30 days, then …"); the lib types no number. */
+      priceLine?: string | null;
+      runInMingo?: undefined;
+    }
+  | {
+      /** Hands the story's command (`/opensec <slug>`) to the host's own Mingo. */
+      runInMingo: (command: string) => void;
+      downloadUrl?: undefined;
+      sourceTag?: undefined;
+      priceLine?: undefined;
+    };
+
+/**
  * What only the host knows about a story page: where its actions lead and the words it states about itself. The lib
  * names no site.
  */
-export interface SecurityStoryHostFacts {
-  /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
-  downloadUrl: string;
-  /** The host's source tag (the site the reader came from), on every Fix and try-free link. */
-  sourceTag: string;
-  /** The host's price line for the Fix button ("Free for 30 days, then …"); the lib types no number. */
-  priceLine?: string | null;
+export type SecurityStoryHostFacts = SecurityStoryFixHost & {
   /** The host's disclosure under the Fix button (who makes the site, and what it sells). */
   disclosure?: string;
   /** Where else the Mingo prompt runs, the host's words ("and in your AI tool through our MCP server"). */
@@ -39,6 +56,13 @@ export interface SecurityStoryHostFacts {
    * links to its page. Left out when the host has none.
    */
   cveBasePath?: string;
+  /** The address of a CVE's page on a host whose pages are not `<base>/<CVE id>`; wins over `cveBasePath`. */
+  cveHref?: (cveId: string) => string;
   /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the story's byline. */
   factCheckPolicyHref?: string;
-}
+  /**
+   * Whether the pages of the people who checked a story, whose addresses the story states, are on this host. Default
+   * true; without them (`false`, an embedding app) their names are plain text.
+   */
+  checkerPages?: boolean;
+};

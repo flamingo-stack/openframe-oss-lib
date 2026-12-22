@@ -2,9 +2,9 @@
 
 /**
  * `<FixWithMingoButton>`: THE Fix button of a story, wherever one is offered (a story page's rail, a home's lead story).
- * It owns its dialog (`FixWithMingoDialog`) and its open state, so a host passes the story and its own facts (the
- * price line, the download page, the source tag) and nothing else. A story with no Mingo prompt offers no button. The
- * line under it is `<FixWithMingoNote>`.
+ * It owns its dialog (`FixWithMingoDialog`) and its open state, so a host passes the story and its own facts
+ * (`SecurityStoryFixHost`) and nothing else. On a host with its own Mingo (`runInMingo`) it hands over the story's
+ * command and opens no dialog. A story with no Mingo prompt offers no button. The line under it is `<FixWithMingoNote>`.
  */
 
 import { useState } from 'react';
@@ -15,36 +15,30 @@ import { AgentAvatar } from '../../agent-mark';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
+import type { SecurityStoryFixHost } from './security-story-host-facts';
 import { MINGO } from './security-story-mingo-script';
 
-export interface FixWithMingoButtonProps {
+export type FixWithMingoButtonProps = SecurityStoryFixHost & {
   story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'> &
     Partial<Pick<SecurityStory, 'fixDisruption'>>;
-  /** The host's price line ("Free for 30 days, then …"); the lib types no number. */
-  priceLine?: string | null;
-  /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
-  downloadUrl: string;
-  /** The host's source tag (the site the reader came from). */
-  sourceTag: string;
   size?: 'default' | 'small';
   /** The button spans its container (a rail). */
   fullWidth?: boolean;
   className?: string;
-}
+};
 
 export function FixWithMingoButton({
   story,
-  priceLine,
-  downloadUrl,
-  sourceTag,
   size = 'default',
   fullWidth,
   className,
+  ...host
 }: FixWithMingoButtonProps) {
   const [open, setOpen] = useState(false);
   // The assistant's name is its identity's (`useAgentIdentityName`); until it is read, the label's skeleton.
   const agentName = useAgentIdentityName(MINGO);
-  if (!story.script) return null;
+  const { script } = story;
+  if (!script) return null;
   return (
     <>
       <Button
@@ -55,7 +49,7 @@ export function FixWithMingoButton({
         className={className}
         // Mingo's own avatar (its identity icon in avatar management), as everywhere Mingo is named.
         leftIcon={<AgentAvatar agent={MINGO} size={20} />}
-        onClick={() => setOpen(true)}
+        onClick={() => (host.runInMingo ? host.runInMingo(script.command) : setOpen(true))}
       >
         {agentName ? (
           fixWithAgentLabel(agentName)
@@ -63,14 +57,16 @@ export function FixWithMingoButton({
           <TextLineSkeleton type="h6" as="span" className="inline-block w-40" />
         )}
       </Button>
-      <FixWithMingoDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        story={story}
-        priceLine={priceLine}
-        downloadUrl={downloadUrl}
-        sourceTag={sourceTag}
-      />
+      {!host.runInMingo && (
+        <FixWithMingoDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          story={story}
+          priceLine={host.priceLine}
+          downloadUrl={host.downloadUrl}
+          sourceTag={host.sourceTag}
+        />
+      )}
     </>
   );
 }
