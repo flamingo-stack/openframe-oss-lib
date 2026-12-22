@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordHref } from '../../../../chat-protocol/record-link';
+import { currentPageRecord } from '../../../../contexts/page-record';
+import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../../types/security-story';
 import { AgentIdentityProvider } from '../../../agent-identity';
+import { SecurityStoriesListPage } from '../../../help-center-pages/security-stories-list-page';
 import { LoadingScope } from '../../../ui/loading-scope';
 import { SecurityStoryCard } from '../security-story-card';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
@@ -103,6 +108,29 @@ describe('SecurityStoryDetailPage', () => {
     expect(runInMingo).toHaveBeenCalledExactlyOnceWith(STORY.script?.command);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('Try OpenFrame free')).not.toBeInTheDocument();
+  });
+
+  it('tells the chat beside it which story is open: on a site, and in a host with its own Mingo, not in a preview', () => {
+    const uri = recordHref(SECURITY_STORY_DOCUMENT_TYPE, STORY.id);
+    const statedBy = (page: ReactElement) => {
+      const { unmount } = render(page);
+      const record = currentPageRecord()?.uri ?? null;
+      unmount();
+      return record;
+    };
+    expect(statedBy(<SecurityStoryDetailPage initialData={STORY} host={HOST} />)).toBe(uri);
+    expect(
+      statedBy(<SecurityStoryDetailPage initialData={STORY} host={{ runInMingo: () => {} }} shell={false} />),
+    ).toBe(uri);
+    expect(statedBy(<SecurityStoryDetailPage initialData={STORY} host={HOST} shell={false} />)).toBeNull();
+  });
+
+  it('draws the list page with no <main> of its own inside a host page', () => {
+    const { rerender } = render(<SecurityStoriesListPage initialData={{ data: [], count: 0 }} />);
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    rerender(<SecurityStoriesListPage initialData={{ data: [], count: 0 }} shell={false} />);
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
   });
 
   it('names the checkers without a link on a host that has no pages of theirs', () => {
