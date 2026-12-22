@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use super::DirectoryManager;
 
-/// Leaves `secured` to root, SYSTEM and Administrators; on Windows also stops users writing anywhere in the data folder.
+/// Leaves `secured` to root, SYSTEM and Administrators; on Windows also stops users writing anywhere in the data folder and removes what they wrote there.
 pub async fn apply(directories: &DirectoryManager) -> Result<()> {
     // Dev mode keeps everything in the developer's own folder, which a lock would take from them.
     if directories.is_development_mode() {
@@ -77,13 +77,17 @@ mod windows {
         FILE_SYNCHRONOUS_IO_NONALERT,
     };
     use windows::Win32::Foundation::{
-        RtlNtStatusToDosError, BOOLEAN, ERROR_NO_MORE_FILES, HANDLE, UNICODE_STRING,
+        LocalFree, RtlNtStatusToDosError, BOOLEAN, ERROR_NO_MORE_FILES, HANDLE, HLOCAL,
+        UNICODE_STRING,
+    };
+    use windows::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
     };
     use windows::Win32::Security::{
-        AdjustTokenPrivileges, ImpersonateSelf, LookupPrivilegeValueW, RevertToSelf,
-        SecurityImpersonation, SetKernelObjectSecurity, DACL_SECURITY_INFORMATION,
-        OWNER_SECURITY_INFORMATION, SE_BACKUP_NAME, SE_PRIVILEGE_ENABLED, SE_RESTORE_NAME,
-        SE_TAKE_OWNERSHIP_NAME, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+        AdjustTokenPrivileges, GetKernelObjectSecurity, ImpersonateSelf, LookupPrivilegeValueW,
+        RevertToSelf, SecurityImpersonation, SetKernelObjectSecurity, DACL_SECURITY_INFORMATION,
+        OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SE_BACKUP_NAME, SE_PRIVILEGE_ENABLED,
+        SE_RESTORE_NAME, SE_TAKE_OWNERSHIP_NAME, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
     };
     use windows::Win32::Storage::FileSystem::{
         FileAttributeTagInfo, FileDispositionInfo, FileDispositionInfoEx, FileIdBothDirectoryInfo,
@@ -94,7 +98,8 @@ mod windows {
         FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS,
         FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_BOTH_DIR_INFO,
         FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, SYNCHRONIZE, WRITE_DAC, WRITE_OWNER,
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, READ_CONTROL, SYNCHRONIZE, WRITE_DAC,
+        WRITE_OWNER,
     };
     use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
     use windows::Win32::System::IO::IO_STATUS_BLOCK;
@@ -102,11 +107,18 @@ mod windows {
     use crate::utils::windows_helpers::SecurityDescriptor;
 
     // No data access, so no share mode another handle holds can refuse the open.
-    const FILE_ACCESS: u32 = FILE_READ_ATTRIBUTES.0 | WRITE_DAC.0 | WRITE_OWNER.0 | SYNCHRONIZE.0;
+    const FILE_ACCESS: u32 =
+        FILE_READ_ATTRIBUTES.0 | READ_CONTROL.0 | WRITE_DAC.0 | WRITE_OWNER.0 | SYNCHRONIZE.0;
     const DIR_ACCESS: u32 = FILE_ACCESS | FILE_LIST_DIRECTORY.0;
-    const DELETE_ACCESS: u32 = FILE_READ_ATTRIBUTES.0 | DELETE.0 | SYNCHRONIZE.0;
+    const DELETE_ACCESS: u32 = FILE_READ_ATTRIBUTES.0 | READ_CONTROL.0 | DELETE.0 | SYNCHRONIZE.0;
     // IsReparseTagNameSurrogate: junctions, symbolic links and the other tags that redirect a path.
     const NAME_SURROGATE: u32 = 0x2000_0000;
+    // SYSTEM, Administrators and TrustedInstaller: what the agent, an elevated installer and the tools write gets one of these.
+    const TRUSTED_OWNERS: [&str; 3] = [
+        "O:SY",
+        "O:BA",
+        "O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+    ];
 
     /// Owner and DACL for the top folder of a region and for what lies below it.
     struct Acl {
@@ -179,7 +191,7 @@ mod windows {
         results.into_iter().collect()
     }
 
-    /// Deletes the entry if it is a link; otherwise sets its owner and DACL. True for a folder to walk into.
+    /// Deletes the entry if it is a link or a user planted it; otherwise sets its owner and DACL. True for a folder to walk into.
     fn lock(
         volume: &File,
         parent: &File,
@@ -189,19 +201,57 @@ mod windows {
         acl: &SecurityDescriptor,
     ) -> Result<bool> {
         let entry = open_id(volume, id, FILE_ACCESS)?;
-        if !is_link(&entry)? {
+        if !is_planted(&entry)? {
             set(&entry, acl)?;
             return Ok(is_dir);
         }
         drop(entry);
-        // A handle opened by file id cannot delete, so the link is opened again by its name in the parent.
-        let link = open_child(parent, name, DELETE_ACCESS)?;
+        // A handle opened by file id cannot delete, so the entry is opened again by its name in the parent.
+        let entry = open_child(parent, name, delete_access(is_dir))?;
         ensure!(
-            file_id(&link)? == id && is_link(&link)?,
+            file_id(&entry)? == id && is_planted(&entry)?,
             "it changed while being locked"
         );
-        delete(&link)?;
+        remove(entry, is_dir)?;
         Ok(false)
+    }
+
+    fn is_planted(file: &File) -> Result<bool> {
+        Ok(is_link(file)? || !TRUSTED_OWNERS.contains(&owner(file)?.as_str()))
+    }
+
+    /// Deletes the entry, a folder after all it holds; each entry opens by name in its open parent, so no link is followed.
+    fn remove(entry: File, is_dir: bool) -> Result<()> {
+        // Folders wait on a stack with the names still to delete, so a deep planted tree cannot overflow the thread's stack.
+        let mut folders = vec![];
+        let mut next = Some((entry, is_dir));
+        while let Some((entry, is_dir)) = next.take() {
+            if is_dir {
+                let names = list(&entry)?;
+                folders.push((entry, names));
+            } else {
+                delete(entry)?;
+            }
+            while let Some((folder, mut names)) = folders.pop() {
+                if let Some((_, is_dir, name)) = names.pop() {
+                    let child = open_child(&folder, &name, delete_access(is_dir))
+                        .with_context(|| format!("cannot remove {name:?}"))?;
+                    folders.push((folder, names));
+                    next = Some((child, is_dir));
+                    break;
+                }
+                delete(folder)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn delete_access(is_dir: bool) -> u32 {
+        if is_dir {
+            DELETE_ACCESS | FILE_LIST_DIRECTORY.0
+        } else {
+            DELETE_ACCESS
+        }
     }
 
     /// Opens the folder at `path`, first replacing a link there with a real folder.
@@ -213,7 +263,7 @@ mod windows {
                 Ok(_) if replaced => bail!("{} is a link again", path.display()),
                 Ok(link) => {
                     drop(link);
-                    delete(&open_path(path, DELETE_ACCESS)?)
+                    delete(open_path(path, DELETE_ACCESS)?)
                         .with_context(|| format!("cannot remove the link {}", path.display()))?;
                 }
                 Err(e) if e.kind() == ErrorKind::NotFound && !replaced => {}
@@ -314,9 +364,40 @@ mod windows {
         Ok(((u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow)) as i64)
     }
 
-    // Deletes the link itself: the handle was opened without following it.
-    fn delete(file: &File) -> Result<()> {
-        // POSIX semantics drop the name at once, even while a user still holds the link open.
+    /// The entry's owner in SDDL, such as `O:BA`.
+    fn owner(file: &File) -> Result<String> {
+        // Room for the descriptor header and the longest SID.
+        let mut buffer = [0u64; 16];
+        let descriptor = PSECURITY_DESCRIPTOR(buffer.as_mut_ptr().cast());
+        let mut needed = 0;
+        unsafe {
+            GetKernelObjectSecurity(
+                raw(file),
+                OWNER_SECURITY_INFORMATION.0,
+                descriptor,
+                std::mem::size_of_val(&buffer) as u32,
+                &mut needed,
+            )
+        }?;
+        let mut sddl = PWSTR::null();
+        unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor,
+                SDDL_REVISION_1,
+                OWNER_SECURITY_INFORMATION,
+                &mut sddl,
+                None,
+            )
+        }?;
+        let owner = unsafe { sddl.to_string() };
+        // Nothing actionable on failure.
+        let _ = unsafe { LocalFree(HLOCAL(sddl.0.cast())) };
+        Ok(owner?)
+    }
+
+    // Deletes the entry itself, as the handle was opened without following a link; closing it drops the name.
+    fn delete(file: File) -> Result<()> {
+        // POSIX semantics drop the name as this handle closes, even while a user still holds the entry open.
         let flags = FILE_DISPOSITION_FLAG_DELETE.0
             | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0
             | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE.0;
@@ -328,7 +409,7 @@ mod windows {
         };
         unsafe {
             SetFileInformationByHandle(
-                raw(file),
+                raw(&file),
                 FileDispositionInfoEx,
                 std::ptr::addr_of!(ex).cast(),
                 std::mem::size_of_val(&ex) as u32,
@@ -337,7 +418,7 @@ mod windows {
         // Windows before 10 1809 and Server 2019 has no FileDispositionInfoEx.
         .or_else(|_| unsafe {
             SetFileInformationByHandle(
-                raw(file),
+                raw(&file),
                 FileDispositionInfo,
                 std::ptr::addr_of!(plain).cast(),
                 std::mem::size_of_val(&plain) as u32,

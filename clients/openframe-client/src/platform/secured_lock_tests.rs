@@ -51,6 +51,8 @@ mod windows {
     const SECURED_TOP: &str = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
     const SECURED_FILE: &str = "O:BAD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)";
     const USERS: &str = "*S-1-5-32-545";
+    const TRUSTED_INSTALLER: &str =
+        "*S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 
     fn run(command: &mut Command) {
         assert!(command.status().unwrap().success(), "{command:?}");
@@ -154,37 +156,82 @@ mod windows {
     }
 
     #[tokio::test]
-    async fn lock_resets_planted_items_even_those_that_deny_everyone() {
+    async fn lock_removes_what_users_planted_and_keeps_what_admins_and_system_wrote() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root");
-        let denied = root.join("tool").join("denied");
-        let planted = root.join("tool").join("planted");
-        let hidden = planted.join("hidden.dll");
-        for folder in [&root.join("secured"), &denied, &planted] {
-            std::fs::create_dir_all(folder).unwrap();
+        let secured = root.join("secured");
+        let tool = root.join("tool");
+        let (outside, victim) = outside(dir.path());
+        let mut planted = vec![];
+        let mut kept = vec![];
+        for (parent, file_acl) in [
+            (&root, ROOT_FILE),
+            (&tool, ROOT_FILE),
+            (&secured, SECURED_FILE),
+        ] {
+            let folder = parent.join("planted");
+            let denied = parent.join("denied");
+            let hidden = folder.join("hidden.dll");
+            for path in [&folder, &denied] {
+                std::fs::create_dir_all(path).unwrap();
+            }
+            for file in ["planted.txt", "version.dll"] {
+                std::fs::write(parent.join(file), "x").unwrap();
+                planted.push(parent.join(file));
+            }
+            std::fs::write(&hidden, "").unwrap();
+            std::fs::write(denied.join("inside.dll"), "").unwrap();
+            mklink(&["/J"], &folder.join("link"), &outside);
+            icacls(
+                &folder,
+                &["/inheritance:r", "/grant:r", "*S-1-1-0:(OI)(CI)F"],
+            );
+            icacls(&hidden, &["/inheritance:r", "/grant:r", "*S-1-1-0:F"]);
+            run(Command::new("attrib").args(["+h", "+s", "+r"]).arg(&hidden));
+            for path in [
+                &parent.join("planted.txt"),
+                &parent.join("version.dll"),
+                &folder,
+                &hidden,
+                &denied,
+            ] {
+                icacls(path, &["/setowner", USERS]);
+            }
+            icacls(&denied, &["/deny", "*S-1-1-0:(OI)(CI)F"]);
+            planted.extend([folder, denied]);
+            // Kept: what this elevated process writes, and what has any other trusted owner.
+            for (file, owner) in [
+                ("written.dll", None),
+                ("admin.dll", Some("*S-1-5-32-544")),
+                ("system.dll", Some("*S-1-5-18")),
+                ("installer.dll", Some(TRUSTED_INSTALLER)),
+            ] {
+                std::fs::write(parent.join(file), "x").unwrap();
+                if let Some(owner) = owner {
+                    icacls(&parent.join(file), &["/setowner", owner]);
+                }
+                kept.push((parent.join(file), file_acl));
+            }
         }
-        std::fs::write(&hidden, "").unwrap();
-        std::fs::write(denied.join("inside.dll"), "").unwrap();
-        icacls(
-            &planted,
-            &["/inheritance:r", "/grant:r", "*S-1-1-0:(OI)(CI)F"],
-        );
-        icacls(&hidden, &["/inheritance:r", "/grant:r", "*S-1-1-0:F"]);
-        run(Command::new("attrib").args(["+h", "+s"]).arg(&hidden));
-        for path in [&planted, &hidden, &denied] {
-            icacls(path, &["/setowner", USERS]);
-        }
-        icacls(&denied, &["/deny", "*S-1-1-0:(OI)(CI)F"]);
 
         // Needs elevation, as the service and CI have.
         super::super::apply(&data_folder(dir.path(), &root))
             .await
             .unwrap();
 
-        assert_eq!(acl(&planted), ROOT_DIR);
-        assert_eq!(acl(&denied), ROOT_DIR);
-        assert_eq!(acl(&hidden), ROOT_FILE);
-        assert_eq!(acl(&denied.join("inside.dll")), ROOT_FILE);
+        for path in &planted {
+            assert!(
+                std::fs::symlink_metadata(path).is_err(),
+                "{}",
+                path.display()
+            );
+        }
+        for (path, file_acl) in &kept {
+            assert_eq!(acl(path), *file_acl, "{}", path.display());
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "x");
+        }
+        assert_eq!(acl(&tool), ROOT_DIR);
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "x");
     }
 
     #[tokio::test]
