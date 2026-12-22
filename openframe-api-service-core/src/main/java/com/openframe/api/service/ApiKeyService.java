@@ -87,11 +87,14 @@ public class ApiKeyService {
 
     /**
      * Updates the caller's own key. A key the system disabled, an expired one included, is never enabled again and
-     * never gets a new expiry: the owner creates a new key.
+     * never gets a new expiry: the owner creates a new key, or regenerates an expired one with a new expiry. Its name
+     * and description still change: an {@code expiresAt} equal to the stored one, which the console's edit dialog
+     * always sends, is no expiry change.
      */
     public ApiKeyResponse updateApiKey(String keyId, String userId, UpdateApiKeyRequest request) {
         ApiKey apiKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
-        Instant newExpiry = request.expiresAt() == null ? null : requireExpiry(request.expiresAt(), false);
+        boolean expiryChanged = request.expiresAt() != null && !request.expiresAt().equals(apiKey.getExpiresAt());
+        Instant newExpiry = expiryChanged ? requireExpiry(request.expiresAt(), false) : null;
         if (Boolean.TRUE.equals(request.enabled()) || newExpiry != null) {
             requireNotDisabledBySystem(apiKey);
         }
@@ -191,8 +194,9 @@ public class ApiKeyService {
     }
 
     /**
-     * A key the system disabled, or one past its expiry before the expiry job marks it, is never enabled, extended or
-     * regenerated: the owner creates a new one (decision 14).
+     * A key the system disabled, or one past its expiry before the expiry job marks it, is never enabled or extended
+     * (decision 14): the owner creates a new one. Regenerating is refused only for a key disabled because its owner's
+     * access was reduced or the owner removed; an expired key may be regenerated with a new expiry.
      */
     private static void requireNotDisabledBySystem(ApiKey apiKey) {
         ApiKeyDisabledReason reason = disabledReasonOf(apiKey);
