@@ -107,8 +107,33 @@ describe('connectivity', () => {
       statuses: ['MANAGED'],
       connectivity: ['ONLINE'],
       agentVersion: [],
+      mdmStatuses: [],
     });
-    expect(splitStatusFilterValue(undefined)).toEqual({ statuses: [], connectivity: [], agentVersion: [] });
+    expect(splitStatusFilterValue(undefined)).toEqual({
+      statuses: [],
+      connectivity: [],
+      agentVersion: [],
+      mdmStatuses: [],
+    });
+  });
+});
+
+describe('MDM status', () => {
+  it('round-trips through the STATUS column filter value beside the other groups', () => {
+    const value = joinStatusFilterValue(['MANAGED'], ['ONLINE'], ['OUTDATED'], ['LOCKED', 'WIPED']);
+    expect(value).toEqual([
+      'MANAGED',
+      'connectivity:ONLINE',
+      'agentVersion:OUTDATED',
+      'mdmStatuses:LOCKED',
+      'mdmStatuses:WIPED',
+    ]);
+    expect(splitStatusFilterValue(value)).toEqual({
+      statuses: ['MANAGED'],
+      connectivity: ['ONLINE'],
+      agentVersion: ['OUTDATED'],
+      mdmStatuses: ['LOCKED', 'WIPED'],
+    });
   });
 });
 
@@ -120,6 +145,7 @@ describe('agent version', () => {
       statuses: ['MANAGED'],
       connectivity: ['ONLINE'],
       agentVersion: ['OUTDATED'],
+      mdmStatuses: [],
     });
   });
 
