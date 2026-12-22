@@ -62,6 +62,10 @@ public class TicketReadService {
                 .orElseThrow(() -> new TicketNoteNotFoundException(noteId));
     }
 
+    public TicketAttachment requireAttachment(String ticketId, String attachmentId) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
     public TicketResponse toResponse(AuthPrincipal principal, Ticket ticket) {
         return toResponses(principal, List.of(ticket), true).getFirst();
     }
