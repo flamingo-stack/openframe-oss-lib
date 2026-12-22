@@ -49,10 +49,13 @@ mod windows {
     const ROOT_DIR: &str = "O:BAD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)";
     const ROOT_FILE: &str = "O:BAD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)";
     const SECURED_TOP: &str = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+    const SECURED_DIR: &str = "O:BAD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)";
     const SECURED_FILE: &str = "O:BAD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)";
     const USERS: &str = "*S-1-5-32-545";
     const TRUSTED_INSTALLER: &str =
         "*S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    // An account, not a group, that is no administrator.
+    const LOCAL_SERVICE: &str = "*S-1-5-19";
 
     fn run(command: &mut Command) {
         assert!(command.status().unwrap().success(), "{command:?}");
@@ -163,134 +166,122 @@ mod windows {
     }
 
     #[tokio::test]
-    async fn lock_removes_what_users_planted_and_keeps_what_admins_and_system_wrote() {
+    async fn lock_keeps_what_users_planted_and_reports_each_entry_a_non_administrator_owned() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root");
         let secured = root.join("secured");
         let tool = root.join("tool");
         let (outside, victim) = outside(dir.path());
-        let mut removed = vec![];
-        let mut kept = vec![];
-        for (parent, file_acl) in [
-            (&root, ROOT_FILE),
-            (&tool, ROOT_FILE),
-            (&secured, SECURED_FILE),
+        let mut entries = vec![];
+        let mut links = vec![];
+        for (parent, dir_acl, file_acl) in [
+            (&root, ROOT_DIR, ROOT_FILE),
+            (&tool, ROOT_DIR, ROOT_FILE),
+            (&secured, SECURED_DIR, SECURED_FILE),
         ] {
             let folder = parent.join("planted");
             let denied = parent.join("denied");
             let hidden = folder.join("hidden.dll");
             let inside = denied.join("inside.dll");
+            let link = folder.join("link");
             for path in [&folder, &denied] {
                 std::fs::create_dir_all(path).unwrap();
             }
-            for file in ["planted.txt", "version.dll"] {
-                std::fs::write(parent.join(file), "x").unwrap();
-                removed.push((parent.join(file), "BU".to_string()));
-            }
             std::fs::write(&hidden, "").unwrap();
             std::fs::write(&inside, "").unwrap();
-            // A planted folder goes whole, whoever owns what it holds.
-            removed.push((inside.clone(), owner(&inside)));
-            mklink(&["/J"], &folder.join("link"), &outside);
+            mklink(&["/J"], &link, &outside);
             icacls(
                 &folder,
                 &["/inheritance:r", "/grant:r", "*S-1-1-0:(OI)(CI)F"],
             );
             icacls(&hidden, &["/inheritance:r", "/grant:r", "*S-1-1-0:F"]);
             run(Command::new("attrib").args(["+h", "+s", "+r"]).arg(&hidden));
-            for path in [
-                &parent.join("planted.txt"),
-                &parent.join("version.dll"),
-                &folder,
-                &hidden,
-                &denied,
-            ] {
+            for path in [&folder, &hidden, &denied] {
                 icacls(path, &["/setowner", USERS]);
             }
-            icacls(&denied, &["/deny", "*S-1-1-0:(OI)(CI)F"]);
-            removed.extend([
-                (hidden, "BU".to_string()),
-                (folder.join("link"), "link".to_string()),
-                (folder, "BU".to_string()),
-                (denied, "BU".to_string()),
-            ]);
-            // Kept: what this elevated process writes, and what has any other trusted owner.
+            let mut planted = vec![
+                (folder, dir_acl),
+                (hidden, file_acl),
+                (denied.clone(), dir_acl),
+                (inside, file_acl),
+            ];
             for (file, owner) in [
+                ("planted.txt", Some(USERS)),
+                ("service.dll", Some(LOCAL_SERVICE)),
                 ("written.dll", None),
                 ("admin.dll", Some("*S-1-5-32-544")),
                 ("system.dll", Some("*S-1-5-18")),
                 ("installer.dll", Some(TRUSTED_INSTALLER)),
             ] {
-                std::fs::write(parent.join(file), "x").unwrap();
+                let path = parent.join(file);
+                std::fs::write(&path, "x").unwrap();
                 if let Some(owner) = owner {
-                    icacls(&parent.join(file), &["/setowner", owner]);
+                    icacls(&path, &["/setowner", owner]);
                 }
-                kept.push((parent.join(file), file_acl));
+                planted.push((path, file_acl));
             }
+            // Read before the deny: what this process writes is owned by BA when elevated but by its own account on CI.
+            entries.extend(planted.into_iter().map(|(path, acl)| {
+                let owner = owner(&path);
+                (path, acl, owner)
+            }));
+            icacls(&denied, &["/deny", "*S-1-1-0:(OI)(CI)F"]);
+            links.push(link);
         }
+        entries.push((tool.clone(), ROOT_DIR, owner(&tool)));
+        let before = [acl(&outside), acl(&victim)];
 
         // Needs elevation, as the service and CI have.
-        let (mut reported, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
+        let (mut found, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
         result.unwrap();
 
-        for (path, _) in &removed {
+        for (path, entry_acl, _) in &entries {
+            assert_eq!(acl(path), *entry_acl, "{}", path.display());
+        }
+        for link in &links {
             assert!(
-                std::fs::symlink_metadata(path).is_err(),
+                std::fs::symlink_metadata(link).is_err(),
                 "{}",
-                path.display()
+                link.display()
             );
         }
-        reported.sort();
-        removed.sort();
-        assert_eq!(reported, removed);
-        for (path, file_acl) in &kept {
-            assert_eq!(acl(path), *file_acl, "{}", path.display());
-            assert_eq!(std::fs::read_to_string(path).unwrap(), "x");
-        }
-        assert_eq!(acl(&tool), ROOT_DIR);
-        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "x");
+        assert_eq!([acl(&outside), acl(&victim)], before);
+        let trusted = ["SY", "BA", &TRUSTED_INSTALLER[1..]];
+        let mut expected: Vec<_> = entries
+            .into_iter()
+            .filter(|(.., owner)| !trusted.contains(&owner.as_str()))
+            .map(|(path, _, owner)| (path, Some(owner)))
+            .chain(links.into_iter().map(|link| (link, None)))
+            .collect();
+        found.sort();
+        expected.sort();
+        assert_eq!(found, expected);
     }
 
     #[tokio::test]
-    async fn what_users_planted_and_the_lock_cannot_remove_stays_locked_and_is_reported() {
-        for held in ["held.dll", "planted\\held.dll"] {
-            let dir = tempfile::tempdir().unwrap();
-            let root = dir.path().join("root");
-            let folder = root.join("planted");
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::create_dir_all(root.join("secured")).unwrap();
-            let files = [
-                "held.dll",
-                "other.dll",
-                "planted\\held.dll",
-                "planted\\other.dll",
-            ]
-            .map(|file| root.join(file));
-            for path in &files {
-                std::fs::write(path, "x").unwrap();
-            }
-            for path in files.iter().chain([&folder]) {
-                icacls(path, &["/setowner", USERS]);
-            }
-            let held = root.join(held);
-            // No delete sharing, as a user's own process can open what it planted.
-            let _held = hold(&held, FILE_SHARE_READ | FILE_SHARE_WRITE);
+    async fn a_held_link_the_lock_cannot_remove_is_an_error_and_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let link = root.join("tool").join("link");
+        std::fs::create_dir_all(root.join("tool")).unwrap();
+        std::fs::create_dir_all(root.join("secured")).unwrap();
+        let (outside, victim) = outside(dir.path());
+        mklink(&["/J"], &link, &outside);
+        let before = [acl(&outside), acl(&victim)];
+        // No delete sharing, as a user's own process can open the link it planted.
+        let _held = hold(&link, FILE_SHARE_READ | FILE_SHARE_WRITE);
 
-            let (_, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
+        let (found, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
 
-            let error = format!("{:#}", result.unwrap_err());
-            assert!(error.contains(&held.display().to_string()), "{error}");
-            assert_eq!(acl(&held), ROOT_FILE, "{}", held.display());
-            let mut left = vec![&held];
-            if held.starts_with(&folder) {
-                assert_eq!(acl(&folder), ROOT_DIR);
-                left.push(&folder);
-            }
-            for path in files.iter().chain([&folder]) {
-                let exists = std::fs::symlink_metadata(path).is_ok();
-                assert_eq!(exists, left.contains(&path), "{}", path.display());
-            }
-        }
+        let error = format!("{:#}", result.unwrap_err());
+        assert!(error.contains(&link.display().to_string()), "{error}");
+        assert!(!found.iter().any(|(path, _)| *path == link), "{found:?}");
+        assert!(std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(acl(&root.join("tool")), ROOT_DIR);
+        assert_eq!([acl(&outside), acl(&victim)], before);
     }
 
     #[tokio::test]
@@ -334,7 +325,7 @@ mod windows {
         let (removed, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
         result.unwrap();
 
-        assert_eq!(removed, [(root.clone(), "link".to_string())]);
+        assert_eq!(removed, [(root.clone(), None)]);
         let root_type = std::fs::symlink_metadata(&root).unwrap().file_type();
         assert!(root_type.is_dir() && !root_type.is_symlink());
         assert_eq!(acl(&root), ROOT_TOP);

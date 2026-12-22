@@ -261,13 +261,19 @@ fn init_inner(
         // The lock runs before there is a log, so what it did is logged once there is one.
         let log_lock = || {
             #[cfg(windows)]
-            if let Some((removed, result)) = &locked {
-                for (path, owner) in removed {
-                    tracing::warn!(
-                        "Removed a link or a user's entry from the data folder: {} ({})",
-                        path.display(),
-                        owner
-                    );
+            if let Some((found, result)) = &locked {
+                for (path, owner) in found {
+                    match owner {
+                        Some(owner) => tracing::warn!(
+                            "Locked an entry a non-administrator owned in the data folder: {} ({})",
+                            path.display(),
+                            owner
+                        ),
+                        None => tracing::warn!(
+                            "Removed a link from the data folder: {}",
+                            path.display()
+                        ),
+                    }
                 }
                 if let Err(e) = result {
                     tracing::error!("Failed to lock the data folder: {:#}", e);
