@@ -47,6 +47,17 @@ describe('applyItemRequirement', () => {
     expect(applyItemRequirement(item).submenu?.[0]).toMatchObject({ disabled: true, description: NEEDS_MANAGE.reason });
   });
 
+  it("disables an unmet row's second target too: opening it in a new tab is the same action", () => {
+    const item: ActionsMenuItem = {
+      id: 'edit',
+      label: 'Edit',
+      requires: NEEDS_MANAGE,
+      iconAction: { icon: null, 'aria-label': 'Edit in a new tab', href: '/edit', openInNewTab: true },
+    };
+    expect(applyItemRequirement(item).iconAction).toMatchObject({ disabled: true, href: '/edit' });
+    expect(applyItemRequirement({ ...item, requires: MET }).iconAction?.disabled).toBeUndefined();
+  });
+
   it('applies a submenu row its own requirement under a met parent', () => {
     const item: ActionsMenuItem = {
       id: 'move',

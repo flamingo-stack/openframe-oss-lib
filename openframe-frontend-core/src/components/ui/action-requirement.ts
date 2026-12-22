@@ -20,6 +20,8 @@ interface RequirableItem {
   description?: string;
   requires?: ActionRequirement;
   submenu?: RequirableItem[];
+  /** The row's second target (open in a new tab, the Mingo half of a split button). */
+  iconAction?: { disabled?: boolean };
 }
 
 /** The first unmet requirement of the ones given, nearest first; `undefined` when every one is met or none is given. */
@@ -29,14 +31,22 @@ export function unmetRequirement(...requirements: Array<ActionRequirement | unde
 
 /**
  * A menu row with its requirement applied: unmet, it is disabled and its secondary line is the reason (in place of a
- * description of its own: why the row cannot be used is what the person needs to read there). A submenu's rows take
- * the row's requirement too: an action someone may not run has no part they may. `inherited` is a group's requirement.
+ * description of its own: why the row cannot be used is what the person needs to read there). A submenu's rows and the
+ * row's second target (`iconAction`) take the row's requirement too: an action someone may not run has no part they
+ * may. `inherited` is a group's requirement.
  */
 export function applyItemRequirement<T extends RequirableItem>(item: T, inherited?: ActionRequirement): T {
   const unmet = unmetRequirement(item.requires, inherited);
   const submenu = item.submenu?.map(child => applyItemRequirement(child, unmet));
   const submenuChanged = submenu?.some((child, index) => child !== item.submenu?.[index]) ?? false;
-  if (unmet) return { ...item, disabled: true, description: unmet.reason, ...(submenu ? { submenu } : {}) };
+  if (unmet)
+    return {
+      ...item,
+      disabled: true,
+      description: unmet.reason,
+      ...(submenu ? { submenu } : {}),
+      ...(item.iconAction ? { iconAction: { ...item.iconAction, disabled: true } } : {}),
+    };
   // Nothing to apply: the row itself, so a menu with every requirement met is the very groups it was given.
   return submenuChanged ? { ...item, submenu } : item;
 }
