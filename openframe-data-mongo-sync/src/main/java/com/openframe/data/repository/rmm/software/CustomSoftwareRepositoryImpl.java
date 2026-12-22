@@ -16,8 +16,10 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import static org.springframework.util.StringUtils.hasText;
@@ -56,6 +58,13 @@ public class CustomSoftwareRepositoryImpl implements CustomSoftwareRepository {
         Document replacement = MongoReplacements.withoutId(mongoTemplate, software);
         String collection = mongoTemplate.getCollectionName(Software.class);
         mongoTemplate.replace(Query.query(key), replacement, ReplaceOptions.replaceOptions().upsert(), collection);
+    }
+
+    @Override
+    public boolean writeSummaries(String tenantId, List<Long> keys,
+                   Map<Long, Instant> previous, Map<Long, Software> summaries) {
+        return new SummaryBatch<Long, Software>(mongoTemplate, Software.class, TITLE_ID, tenantId)
+                .write(keys, previous, summaries);
     }
 
     private static Criteria criteria(SoftwareTitleQuery titles) {

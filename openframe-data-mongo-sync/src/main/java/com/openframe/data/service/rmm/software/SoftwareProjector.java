@@ -1,5 +1,6 @@
 package com.openframe.data.service.rmm.software;
 
+import com.mongodb.MongoException;
 import com.openframe.core.util.SoftwareNames;
 import com.openframe.core.util.SoftwareVersions;
 import com.openframe.data.document.rmm.software.FleetSource;
@@ -14,15 +15,18 @@ import com.openframe.data.service.rmm.software.matching.SoftwarePackageMatcher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -30,6 +34,7 @@ import java.util.stream.Stream;
 @Slf4j
 public class SoftwareProjector {
 
+    private static final int FACET_SIZE_LIMIT = 4031700;
     static final Duration MATCH_TTL = Duration.ofDays(1);
 
     private final SoftwareRepository softwareRepository;
@@ -46,6 +51,35 @@ public class SoftwareProjector {
                 .orElseGet(() -> remove(tenantId, softwareTitleId));
     }
 
+    List<Integer> projectBatch(String tenantId, List<Long> titleIds) {
+        if (titleIds.size() == 1) {
+            return List.of(project(tenantId, titleIds.getFirst()));
+        }
+        try {
+            return refreshTitles(tenantId, titleIds);
+        } catch (DataAccessException failure) {
+            if (failure.getMostSpecificCause() instanceof MongoException mongo && mongo.getCode() == FACET_SIZE_LIMIT) {
+                return titleIds.stream().map(id -> project(tenantId, id)).toList();
+            }
+            throw failure;
+        }
+    }
+
+    private List<Integer> refreshTitles(String tenantId, List<Long> titleIds) {
+        Map<Long, Software> existing = softwareRepository.findByTenantIdAndSoftwareTitleIdIn(tenantId, titleIds)
+                .stream().collect(Collectors.toMap(Software::getSoftwareTitleId, software -> software));
+        Map<Long, Instant> previous = new HashMap<>();
+        existing.forEach((id, software) -> previous.put(id, software.getUpdatedAt()));
+        Map<Long, SoftwareTitleRollup> rollups = aggregationRepository.rollUpTitles(tenantId, titleIds);
+        Map<Long, Software> summaries = new HashMap<>();
+        rollups.forEach((id, rollup) -> summaries.put(id, summary(tenantId, id, rollup,
+                existing.computeIfAbsent(id, ignored -> new Software()))));
+        if (!softwareRepository.writeSummaries(tenantId, titleIds, previous, summaries)) {
+            return titleIds.stream().map(id -> project(tenantId, id)).toList();
+        }
+        return titleIds.stream().map(id -> rollups.containsKey(id) ? rollups.get(id).devicesCount() : 0).toList();
+    }
+
     private int remove(String tenantId, Long softwareTitleId) {
         softwareRepository.deleteByTenantIdAndSoftwareTitleId(tenantId, softwareTitleId);
         return 0;
@@ -54,6 +88,11 @@ public class SoftwareProjector {
     private int save(String tenantId, Long softwareTitleId, SoftwareTitleRollup rollup) {
         Software software = softwareRepository.findByTenantIdAndSoftwareTitleId(tenantId, softwareTitleId)
                 .orElseGet(Software::new);
+        softwareRepository.upsertByTitle(summary(tenantId, softwareTitleId, rollup, software));
+        return rollup.devicesCount();
+    }
+
+    private Software summary(String tenantId, Long softwareTitleId, SoftwareTitleRollup rollup, Software software) {
         software.setTenantId(tenantId);
         software.setSoftwareTitleId(softwareTitleId);
         InstalledProgram program = programOf(rollup);
@@ -74,8 +113,7 @@ public class SoftwareProjector {
         software.setDevicesCount(rollup.devicesCount());
         software.setCveCount(rollup.cveCount());
         software.setUpdatedAt(Instant.now());
-        softwareRepository.upsertByTitle(software);
-        return rollup.devicesCount();
+        return software;
     }
 
     private static void applyName(Software software, InstalledProgram program) {
