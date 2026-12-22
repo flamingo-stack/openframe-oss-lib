@@ -1,7 +1,7 @@
 /**
  * The v2 list's "What to ask?" is the `/what-can-you-do` slash command. The entry is the command catalog's: shown only
  * when the chat's commands list it, under the command's label. A click opens a new chat - never the open conversation -
- * and sends the command there; the server answers it as a turn. A suggestion chip in that answer sends its prompt through
+ * and starts the command there as a chip does, by its label with the command beside it; the server answers it as a turn. A suggestion chip in that answer sends its prompt through
  * the panel. The ⋯ menu takes the host's extra items after the chat's own.
  */
 
@@ -22,7 +22,8 @@ vi.mock('../../../utils/embed-authed-fetch', async importOriginal => ({
 }));
 
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
-import { WHAT_CAN_YOU_DO_COMMAND, WHAT_CAN_YOU_DO_MESSAGE } from '../../../chat-protocol/what-can-you-do';
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
+import { WHAT_CAN_YOU_DO_COMMAND } from '../../../chat-protocol/what-can-you-do';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { EmbeddableChat, type EmbeddableChatHandle } from '../embeddable-chat';
 import { ChatEngineProvider } from '../engine/chat-engine-context';
@@ -41,9 +42,12 @@ const runtime: ChatRuntime = {
   navigation: { mode: 'host' },
 };
 
+const ENTRY_LABEL = 'What can you do?';
+/** What goes beside the label: the command the entry starts. */
+const STARTS_COMMAND = { ref: `/${WHAT_CAN_YOU_DO_COMMAND}`, start: 'chip' };
 const COMMAND = {
   id: WHAT_CAN_YOU_DO_COMMAND,
-  label: 'What can you do?',
+  label: ENTRY_LABEL,
   description: 'Every quick action.',
   actions: [],
 };
@@ -83,7 +87,7 @@ function Host({
 }: {
   initialDialogId?: string | null;
   onReset?: () => void;
-  onSend?: (text: string) => void;
+  onSend?: (text: string, playbook?: PlaybookRequest) => void;
   /** The adapter's own `actions`: nothing in the panel may reach past the panel's send to them. */
   onAdapterSend?: (text: string) => void;
   /** The chat cannot take a message. */
@@ -107,8 +111,8 @@ function Host({
     messages: activeDialogId === 'd-1' ? openChat : activeDialogId === 'd-new' ? sent : [],
     isLoading: busy && activeDialogId === 'd-1',
     streamingPhase: 'idle',
-    sendMessage: text => {
-      onSend?.(text);
+    sendMessage: (text, options) => {
+      onSend?.(text, ...(options?.playbook ? [options.playbook] : []));
       setSent([{ id: 'sent', role: 'user', parts: [{ type: 'text', text: text }] }]);
       setActiveDialogId(current => current ?? 'd-new');
       return Promise.resolve();
@@ -201,7 +205,7 @@ describe('EmbeddableChat - What to ask', () => {
 
     fireEvent.click(await entry());
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(WHAT_CAN_YOU_DO_MESSAGE));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
   });
@@ -220,7 +224,7 @@ describe('EmbeddableChat - What to ask', () => {
 
     fireEvent.click(await entry());
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(WHAT_CAN_YOU_DO_MESSAGE));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
   });
 
   it('opens a new chat from the archive list, not into the chat open before it', async () => {
@@ -231,7 +235,7 @@ describe('EmbeddableChat - What to ask', () => {
     await screen.findAllByText(/archived/i);
     fireEvent.click(await entry());
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(WHAT_CAN_YOU_DO_MESSAGE));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
   });
 
@@ -286,7 +290,7 @@ describe('EmbeddableChat - What to ask', () => {
 
     act(() => handle.current?.showWhatToAsk());
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(WHAT_CAN_YOU_DO_MESSAGE));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
     expect(onWhatToAsk).not.toHaveBeenCalled();
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
     expect(currentRows()).not.toContain('First');

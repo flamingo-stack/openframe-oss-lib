@@ -102,7 +102,7 @@ describe('PlaybookInputsCard', () => {
         },
       ),
     ).toEqual({
-      text: 'T: sharepoint-toolshell\nWhich sites? A, B',
+      text: 'T\nWhich sites? A, B',
       request: { ref: '/opensec sharepoint-toolshell', start: 'record', inputs: { sites: 'a, b' } },
     });
   });

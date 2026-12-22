@@ -183,6 +183,6 @@ export function useWhatToAskCommand(commandsUrl: string | undefined): SlashComma
 }
 
 /** The entry's label: the command's own, as the server names it. */
-export function whatToAskLabelOf(command: SlashCommandSummary): string {
+export function whatToAskLabelOf(command: Pick<SlashCommandSummary, 'id' | 'label'>): string {
   return command.label ?? `/${command.id}`;
 }

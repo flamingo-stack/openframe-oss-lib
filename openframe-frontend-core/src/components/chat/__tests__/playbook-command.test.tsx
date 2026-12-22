@@ -77,56 +77,46 @@ describe('the playbook a quick action started with a message', () => {
     expect(reducer.state.messages.map(m => m.role)).toEqual(['user', 'assistant']);
   });
 
-  it('is written beside the time for an operator, by its name alone', () => {
-    render(row({ playbookCommand: `${COMMAND} ACME-LT-042` }));
-    expect(screen.getByText(/· \/slow-laptop$/)).toBeTruthy();
-  });
-
   it.each([
-    ['/devices disk-scan', '/devices disk-scan'],
-    ['/devices disk-scan [ACME-LT-042](record://device/d-1)', '/devices disk-scan'],
-    ['/slow-laptop [ACME-LT-042](record://device/d-1)', '/slow-laptop'],
-  ])('names a playbook of a command by both its names: %s', (playbookCommand, written) => {
+    ['a playbook', '/slow-laptop', '/slow-laptop'],
+    ['a playbook of a command', '/devices disk-scan', '/devices disk-scan'],
+    ['a record named after it', '/opensec sharepoint-toolshell', '/opensec sharepoint-toolshell'],
+    ['a record linked after it', '/devices disk-scan [ACME-LT-042](record://device/d-1)', '/devices disk-scan'],
+  ])('is written beside the time for an operator: %s', (_what, playbookCommand, written) => {
     render(row({ playbookCommand }));
     expect(screen.getByText(text => text.endsWith(` · ${written}`))).toBeTruthy();
   });
 
-  it('is written once: on the message that started it, not on the answers to its form', () => {
-    const asked = (ref: string): ChatMessage => ({
-      id: 'a1',
-      role: 'assistant',
-      parts: [{ type: 'data-playbook-inputs', data: { ref, title: 'Find old devices', fields: [] } }],
-    });
-    const said = (id: string, text: string, playbookCommand: string): ChatMessage => ({
+  describe('in a thread where a form was asked', () => {
+    const said = (id: string, playbookCommand: string): ChatMessage => ({
       id,
       role: 'user',
       metadata: { createdAt: '2026-12-19T20:00:00Z', playbookCommand },
-      parts: [{ type: 'text', text }],
+      parts: [{ type: 'text', text: WORDS }],
     });
-    const thread = (form: string, answered: string) => [
-      said('u1', 'Find old devices', '/customers find-old-devices'),
-      asked(form),
-      said('u2', 'Which operating system? Any', answered),
-    ];
-    // As it is sent, and as a hub reads it back.
-    for (const answered of ['/find-old-devices', '/customers find-old-devices']) {
-      const { unmount } = render(<ChatMessageList messages={thread('/find-old-devices', answered)} />);
-      expect(screen.getAllByText(/ · \//)).toHaveLength(1);
-      expect(screen.getByText(/ · \/customers find-old-devices$/)).toBeTruthy();
-      unmount();
-    }
-    // Picked from a command's own list: that one is named.
-    render(<ChatMessageList messages={thread('/customers', '/customers find-old-devices')} />);
-    expect(screen.getAllByText(/ · \/customers find-old-devices$/)).toHaveLength(2);
-  });
+    const drawn = (form: string, next: string) => {
+      const asked: ChatMessage = {
+        id: 'a1',
+        role: 'assistant',
+        parts: [{ type: 'data-playbook-inputs', data: { ref: form, title: 'Find old devices', fields: [] } }],
+      };
+      render(<ChatMessageList messages={[said('u1', '/customers find-old-devices'), asked, said('u2', next)]} />);
+      return screen.getAllByText(/ · \//).map(label => label.textContent?.split(' · ')[1]);
+    };
 
-  it('writes "What can you do?" in words, with its command beside the time', () => {
-    render(row({ parts: [{ type: 'text', text: '/what-can-you-do' }] }));
-    expect(screen.getByText('What can you do?')).toBeTruthy();
-    expect(screen.getByText(/ · \/what-can-you-do$/)).toBeTruthy();
-    render(row({ parts: [{ type: 'text', text: '/what-can-you-do disk' }], approvalVariant: 'client' }));
-    expect(screen.getByText('What can you do? disk')).toBeTruthy();
-    expect(screen.getAllByText(/ · \/what-can-you-do$/)).toHaveLength(1);
+    it.each([
+      ['its answers', '/find-old-devices'],
+      ['its answers, with the record picked in it', '/find-old-devices Acme'],
+    ])('is not written again on %s', (_what, answered) => {
+      expect(drawn('/find-old-devices', answered)).toEqual(['/customers find-old-devices']);
+    });
+
+    it('is written on another playbook started instead', () => {
+      expect(drawn('/find-old-devices', '/find-old-devices-by-site')).toEqual([
+        '/customers find-old-devices',
+        '/find-old-devices-by-site',
+      ]);
+    });
   });
 
   it('is never written to the end user, nor where the message is the command itself', () => {

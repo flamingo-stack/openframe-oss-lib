@@ -21,7 +21,7 @@ import {
   isToolPart,
   writingMessageIndex,
 } from '../../chat-protocol/chat-message';
-import { answersFormOf } from '../../chat-protocol/playbook';
+import { answersForm } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { DotsLoaderIcon, Arrow02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
@@ -140,12 +140,12 @@ function holdsOnlyCardsOfAnotherTier(
   );
 }
 
-/** The playbook a message is marked with: the one it started, on the message that started it. The answers to the form it
- *  asked with go out with it again, and are not marked twice. */
+/** The playbook a message started. A form's answers send the form's playbook again, which the message that asked for it
+ *  already named. */
 function startedByMessage(messages: readonly ChatMessage[], index: number): string | undefined {
   const started = messages[index]?.metadata?.playbookCommand;
   const form = messages[index - 1]?.parts.find(part => part.type === 'data-playbook-inputs');
-  return started && form && answersFormOf(form.data.ref, started) ? undefined : started;
+  return started && form && answersForm(form.data, started) ? undefined : started;
 }
 
 /**

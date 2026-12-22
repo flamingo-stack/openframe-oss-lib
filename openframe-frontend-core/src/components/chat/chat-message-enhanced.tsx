@@ -16,14 +16,19 @@ import {
 } from '../../chat-protocol/chat-message';
 import { parseCitationHref, textWithCitationChips } from '../../chat-protocol/citations';
 import { openFrameTicketFilesText } from '../../chat-protocol/openframe-ticket-files';
-import { startedCommand } from '../../chat-protocol/playbook';
-import { normalizeRecordUri, parseRecordHref, recordHref, recordLinksInParts } from '../../chat-protocol/record-link';
+import { readPlaybookCommand } from '../../chat-protocol/playbook';
+import {
+  normalizeRecordUri,
+  parseRecordHref,
+  recordHref,
+  recordLinksInParts,
+  replaceRecordLinks,
+} from '../../chat-protocol/record-link';
 import {
   CHAT_INTERRUPTED_AFTER_RUN_NOTICE,
   CHAT_INTERRUPTED_NOTICE,
   saysStreamEnded,
 } from '../../chat-protocol/ui-chunks';
-import { WHAT_CAN_YOU_DO_MESSAGE, whatCanYouDoWords } from '../../chat-protocol/what-can-you-do';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
 import Link from '../../embed-shims/next-link';
 import { cn } from '../../utils/cn';
@@ -96,12 +101,6 @@ function textOf(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(textOf).join('');
   if (React.isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
   return '';
-}
-
-/** A person's text as it is drawn: the command behind "What can you do?" in words, any other as it is. */
-function inWords(part: ChatPart): ChatPart {
-  const words = part.type === 'text' ? whatCanYouDoWords(part.text) : null;
-  return words === null ? part : { type: 'text', text: words };
 }
 
 /**
@@ -240,11 +239,10 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
 
     // What the renderer maps over: source parts are not drawn in the body, and a source arriving mid-answer (a cited
     // collection) must not shift an index and remount every part after it. A system row's words are its name line.
-    const bodyParts = useMemo(() => {
-      if (isSystemRow) return [];
-      const drawn = parts.filter(part => !isSourcePart(part));
-      return isHuman ? drawn.map(inWords) : drawn;
-    }, [isSystemRow, isHuman, parts]);
+    const bodyParts = useMemo(
+      () => (isSystemRow ? [] : parts.filter(part => !isSourcePart(part))),
+      [isSystemRow, parts],
+    );
 
     const citations = useMessageCitations(parts);
     const { sources, numbers } = citations;
@@ -466,14 +464,13 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // Which playbook the message started, for an operator: the words alone do not say it. Without the record it is
-    // about, and not where the message itself opens with the command.
-    const opensWith = (command: string) =>
-      textOfParts(parts).trimStart().split(/\s/, 1)[0] === command.split(' ', 1)[0];
-    const listsAll = isHuman && whatCanYouDoWords(textOfParts(parts)) !== null;
-    const command = listsAll ? WHAT_CAN_YOU_DO_MESSAGE : playbookCommand;
-    const started = command && approvalVariant !== 'client' ? startedCommand(command) : null;
-    const startedPlaybook = started && (listsAll || !opensWith(started)) ? started : undefined;
+    // The command behind the message, for an operator: the words tapped do not say it, a typed command is it already. The
+    // record linked in it is the message's or the page's own, and is not written again.
+    const wasTyped = readPlaybookCommand(textOfParts(parts).trim()) !== null;
+    const startedPlaybook =
+      playbookCommand && approvalVariant !== 'client' && !wasTyped
+        ? replaceRecordLinks(playbookCommand, () => '').trim()
+        : undefined;
     const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;

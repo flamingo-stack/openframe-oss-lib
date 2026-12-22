@@ -41,9 +41,9 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
-import { type PlaybookRequest, playbookStartedByChip, sentByChip } from '../../chat-protocol/playbook';
+import { type PlaybookRequest, playbookCommand, playbookStartedByChip, sentByChip } from '../../chat-protocol/playbook';
 import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
-import { WHAT_CAN_YOU_DO_MESSAGE } from '../../chat-protocol/what-can-you-do';
+import { WHAT_CAN_YOU_DO_COMMAND } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
 import { usePageTopic } from '../../contexts/page-topics-context';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
@@ -1981,23 +1981,29 @@ function EmbeddableChatInner({
     activeDialogStatus === 'approval' ||
     awaitsDecision(hostMessages, displayApprovalTypes);
 
-  // "What to ask?": a new chat that sends `/what-can-you-do`, never into the open conversation. From an open chat the
-  // send waits for the new chat (no dialog, no turn running), so it is the first message of a conversation of its own.
+  // "What to ask?": a new chat that starts its command as a tap on any chip does, by its label, never into the open
+  // conversation. The send waits for the new chat (no dialog, no turn running), so it is the first message of a
+  // conversation of its own, and for the catalog, which names it.
   const whatToAskQueuedRef = useRef(false);
   const sendWhatToAsk = useCallback(() => {
-    void sendMessage(WHAT_CAN_YOU_DO_MESSAGE).catch((err: unknown) => {
+    const command = whatToAskCommand ?? { id: WHAT_CAN_YOU_DO_COMMAND };
+    const { text, playbook } = sentByChip({
+      label: whatToAskLabelOf(command),
+      playbook: playbookCommand({ name: command.id }),
+    });
+    void sendMessage(text, { playbook }).catch((err: unknown) => {
       console.error('[EmbeddableChat] what to ask failed:', err);
     });
-  }, [sendMessage]);
+  }, [sendMessage, whatToAskCommand]);
   const runWhatToAsk = () => {
     const alreadyNew = activeDialogId == null && !chatLoading;
     resetToNewChat();
     setComposeOpen(true);
-    if (alreadyNew) sendWhatToAsk();
+    if (alreadyNew && !whatToAskLoading) sendWhatToAsk();
     else whatToAskQueuedRef.current = true;
   };
   useEffect(() => {
-    if (!whatToAskQueuedRef.current || chatLoading || activeDialogId != null) return;
+    if (!whatToAskQueuedRef.current || whatToAskLoading || chatLoading || activeDialogId != null) return;
     whatToAskQueuedRef.current = false;
     sendWhatToAsk();
   });

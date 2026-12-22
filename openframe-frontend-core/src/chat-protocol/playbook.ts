@@ -42,19 +42,10 @@ export function readPlaybookCommand(text: string): { name: string; typed: string
   return match && { name: match[1], typed: match[2] ?? null };
 }
 
-const STARTED = new RegExp(`^/${PLAYBOOK_NAME_PATTERN}(?:\\s+${PLAYBOOK_NAME_PATTERN}(?=\\s|$))?`);
-
-/** What a command starts, without the record it is about: `/slow-laptop`, or a playbook of a command by both its names
- *  (`/devices disk-scan`). Null for any other text. */
-export function startedCommand(ref: string): string | null {
-  return STARTED.exec(ref)?.[0].replace(/\s+/, ' ') ?? null;
-}
-
-/** Whether a message only answers the form its playbook asked with: the playbook was named on the message before the form,
- *  so it is not named twice. A form that offers a command's playbooks is answered with the one picked, which is named. */
-export function answersFormOf(formRef: string, started: string): boolean {
-  const asked = readPlaybookCommand(formRef)?.name;
-  return asked !== undefined && startedCommand(started)?.slice(1).split(' ').pop() === asked;
+/** Whether a started playbook is a form's own, sent again with its answers: `Start` repeats the address the form was asked
+ *  for, with the record picked in it when it asked for one. */
+export function answersForm(form: { ref: string }, started: string): boolean {
+  return started === form.ref || started.startsWith(`${form.ref} `);
 }
 
 /** How a run started, for its figures. */

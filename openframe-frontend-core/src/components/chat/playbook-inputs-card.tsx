@@ -4,8 +4,8 @@
  * A playbook's form (`data-playbook-inputs`): everything its command and the page did not fill, asked once, with one
  * Start. What is already known shows its value and where it came from, and can still be changed.
  *
- * Start sends the same command again: the text a person reads (`/release-email v1.9.0`, then one line per answer) and,
- * beside it, the answers by input name. Picking the command's own record puts it in the command. Like an ask card the
+ * Start sends the same playbook again: the text a person reads (its title, then one line per answer) and, beside it, its
+ * address and the answers by input name. Picking the command's own record puts it in the address. Like an ask card the
  * form is live only until the person says something after it (`ChatMessageList` withholds `onStart`), so a replayed
  * thread shows what was asked and starts nothing.
  */
@@ -35,40 +35,34 @@ function initialAnswers(fields: readonly ChatPlaybookField[]): Answers {
   return Object.fromEntries(fields.map(field => [field.name, field.value ? [field.value] : []]));
 }
 
-/** An answer as the message writes it: by its name, except a record of OpenFrame, whose link the chat draws. */
-const written = ({ value, label }: ChatPlaybookOption): string =>
+/** A picked answer in the message: by its name, or as the link the chat draws a record of OpenFrame with. */
+const inWords = ({ value, label }: ChatPlaybookOption): string =>
   extractRecordLinks(value).length > 0 ? value : label;
 
-/** What Start sends: the playbook's title and a line per answer, as the person's words, and the command with its record
- *  and the answers by name beside them. */
+/** What Start sends: the form in words, its title and a line per answer, and beside it the playbook with the answers. */
 export function playbookStartOf(
   data: ChatPlaybookInputsPart['data'],
   answers: Answers,
 ): { text: string; request: PlaybookRequest } {
+  const picked = data.fields.map(field => ({ field, chosen: answers[field.name] ?? [] }));
+  const answered = picked.filter(({ chosen }) => chosen.length > 0);
+  // The command's own record goes in its address; every other answer goes by its name.
   const command = readPlaybookCommand(data.ref);
-  // A form that asks for the record says it: cleared there, the command goes without the one it came with.
-  const asksRecord = data.fields.some(field => field.name === PLAYBOOK_RECORD_FIELD);
-  const record = asksRecord ? answers[PLAYBOOK_RECORD_FIELD]?.[0]?.value : command?.typed?.trim();
-  const ref = playbookCommand({ name: command?.name ?? null }, record ? { id: record } : null);
-  const inputs: Record<string, string> = {};
-  // A record that came with the command and is not asked for again is still said.
-  const lines: string[] = [!asksRecord && record ? `${data.title}: ${record}` : data.title];
-  for (const field of data.fields) {
-    const chosen = answers[field.name] ?? [];
-    if (field.name === PLAYBOOK_RECORD_FIELD) {
-      if (chosen[0]) lines.push(`${field.question} ${written(chosen[0])}`);
-      continue;
-    }
-    // One that came filled in and was cleared is said to be empty: left out, its default would be used again.
-    if (chosen.length === 0 && field.value) inputs[field.name] = '';
-    if (chosen.length === 0) continue;
-    inputs[field.name] = chosen.map(option => option.value).join(PICKS_SEPARATOR);
-    lines.push(`${field.question} ${chosen.map(option => option.label).join(PICKS_SEPARATOR)}`);
-  }
+  const recordField = picked.find(({ field }) => field.name === PLAYBOOK_RECORD_FIELD);
+  const record = recordField ? recordField.chosen[0]?.value : command?.typed?.trim();
+  const inputs = Object.fromEntries(
+    picked
+      // One that came filled in and was cleared is said to be empty: left out, its default would be used again.
+      .filter(({ field, chosen }) => field.name !== PLAYBOOK_RECORD_FIELD && (chosen.length > 0 || field.value))
+      .map(({ field, chosen }) => [field.name, chosen.map(option => option.value).join(PICKS_SEPARATOR)]),
+  );
   return {
-    text: lines.join('\n'),
+    text: [
+      data.title,
+      ...answered.map(({ field, chosen }) => `${field.question} ${chosen.map(inWords).join(PICKS_SEPARATOR)}`),
+    ].join('\n'),
     request: {
-      ref,
+      ref: playbookCommand({ name: command?.name ?? null }, record ? { id: record } : null),
       start: data.start ?? (record ? 'record' : 'command'),
       ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
     },
