@@ -1,7 +1,7 @@
 'use client';
 
 import { GridIcon, PlusCircleIcon, TableCellIcon, TrashIcon } from '../../icons-v2-generated';
-import type { PageActionButton } from '../../ui';
+import type { ActionRequirement, PageActionButton } from '../../ui';
 
 /**
  * The panel header's contents, declared once for both the loaded panel and its
@@ -42,6 +42,10 @@ export interface DevicePanelActionsOptions {
    * honour the click.
    */
   disabled?: boolean;
+  /** What Add Device needs (a role's permission): unmet, the button is drawn disabled with the reason. */
+  addDeviceRequires?: ActionRequirement;
+  /** What Add Customer needs: unmet, the button is drawn disabled with the reason. */
+  addCustomerRequires?: ActionRequirement;
 }
 
 /**
@@ -58,6 +62,8 @@ export function buildDevicePanelActions({
   accent = false,
   onAddDevice,
   disabled = false,
+  addDeviceRequires,
+  addCustomerRequires,
 }: DevicePanelActionsOptions): PageActionButton[] {
   const result: PageActionButton[] = [];
 
@@ -82,6 +88,7 @@ export function buildDevicePanelActions({
       ...(disabled || !addCustomerHref ? { disabled: true } : { href: addCustomerHref }),
       icon: <PlusCircleIcon className="h-5 w-5 text-ods-text-secondary" />,
       variant: 'outline',
+      requires: addCustomerRequires,
     });
   }
 
@@ -91,6 +98,7 @@ export function buildDevicePanelActions({
     disabled: disabled || noOrganizations || isCheckingOrganizations,
     icon: <PlusCircleIcon className={`h-5 w-5 ${accent ? 'text-ods-text-on-accent' : 'text-ods-text-secondary'}`} />,
     variant: accent ? 'accent' : 'outline',
+    requires: addDeviceRequires,
   });
 
   return result;
