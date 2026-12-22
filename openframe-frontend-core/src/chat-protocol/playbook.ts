@@ -42,6 +42,14 @@ export function readPlaybookCommand(text: string): { name: string; typed: string
   return match && { name: match[1], typed: match[2] ?? null };
 }
 
+const STARTED = new RegExp(`^/${PLAYBOOK_NAME_PATTERN}(?:\\s+${PLAYBOOK_NAME_PATTERN}(?=\\s|$))?`);
+
+/** What a command starts, without the record it is about: `/slow-laptop`, or a playbook of a command by both its names
+ *  (`/devices disk-scan`). Null for any other text. */
+export function startedCommand(ref: string): string | null {
+  return STARTED.exec(ref)?.[0].replace(/\s+/, ' ') ?? null;
+}
+
 /** How a run started, for its figures. */
 export const PLAYBOOK_STARTS = ['chip', 'command', 'record', 'typed', 'search', 'mcp'] as const;
 export type PlaybookStart = (typeof PLAYBOOK_STARTS)[number];

@@ -16,6 +16,7 @@ import {
 } from '../../chat-protocol/chat-message';
 import { parseCitationHref, textWithCitationChips } from '../../chat-protocol/citations';
 import { openFrameTicketFilesText } from '../../chat-protocol/openframe-ticket-files';
+import { startedCommand } from '../../chat-protocol/playbook';
 import { normalizeRecordUri, parseRecordHref, recordHref, recordLinksInParts } from '../../chat-protocol/record-link';
 import {
   CHAT_INTERRUPTED_AFTER_RUN_NOTICE,
@@ -446,13 +447,12 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // Which playbook the message started, for an operator: the words alone do not say it. Its name alone (what follows
-    // it is the record), and not where the message itself opens with it.
-    const playbookName = playbookCommand?.split(/\s/, 1)[0];
-    const startedPlaybook =
-      approvalVariant !== 'client' && textOfParts(parts).trimStart().split(/\s/, 1)[0] !== playbookName
-        ? playbookName
-        : undefined;
+    // Which playbook the message started, for an operator: the words alone do not say it. Without the record it is
+    // about, and not where the message itself opens with the command.
+    const opensWith = (command: string) =>
+      textOfParts(parts).trimStart().split(/\s/, 1)[0] === command.split(' ', 1)[0];
+    const started = playbookCommand && approvalVariant !== 'client' ? startedCommand(playbookCommand) : null;
+    const startedPlaybook = started && !opensWith(started) ? started : undefined;
     const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;

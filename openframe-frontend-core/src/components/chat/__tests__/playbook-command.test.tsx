@@ -80,6 +80,15 @@ describe('the playbook a quick action started with a message', () => {
     expect(screen.getByText(/· \/slow-laptop$/)).toBeTruthy();
   });
 
+  it.each([
+    ['/devices disk-scan', '/devices disk-scan'],
+    ['/devices disk-scan [ACME-LT-042](record://device/d-1)', '/devices disk-scan'],
+    ['/slow-laptop [ACME-LT-042](record://device/d-1)', '/slow-laptop'],
+  ])('names a playbook of a command by both its names: %s', (playbookCommand, written) => {
+    render(row({ playbookCommand }));
+    expect(screen.getByText(text => text.endsWith(` · ${written}`))).toBeTruthy();
+  });
+
   it('is never written to the end user, nor where the message is the command itself', () => {
     render(row({ playbookCommand: COMMAND, approvalVariant: 'client' }));
     render(row({ playbookCommand: COMMAND, parts: [{ type: 'text', text: `${COMMAND} ACME-LT-042` }] }));
