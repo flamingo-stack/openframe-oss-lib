@@ -674,7 +674,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_newRowCarriesTheCustomerOfTheDevice() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "1.0")));
         when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of("m1", "org-a"));
 
@@ -687,7 +687,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_unchangedRowOfAMovedDevice_isRestampedButNotProjected() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "1.0", "CVE-1")));
         DeviceSoftware storedForOldCustomer = stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1");
         storedForOldCustomer.setOrganizationId("org-old");
@@ -707,7 +707,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_newRowOfADeviceWithoutACustomer_isWrittenWithoutOne() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "1.0")));
         when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of());
 
@@ -720,7 +720,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_unchangedRowOfADeviceWithoutACustomer_keepsItsCustomerAndIsNotWritten() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "1.0", "CVE-1")));
         DeviceSoftware stamped = stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1");
         stamped.setOrganizationId("org-a");
@@ -729,7 +729,7 @@ class DeviceSoftwareHandlerTest {
 
         handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
 
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
         assertThat(stamped.getOrganizationId()).isEqualTo("org-a");
     }
 
@@ -737,7 +737,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_changedRowOfADeviceWithoutACustomer_keepsItsStoredCustomer() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "2.0")));
         DeviceSoftware stamped = stored("ds-42", 42L, "Google Chrome", "1.0");
         stamped.setOrganizationId("org-a");
