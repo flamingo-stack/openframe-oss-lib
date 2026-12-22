@@ -41,7 +41,7 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     /** The MeshCentral endpoints that are no session: matched exactly, any case, a trailing slash allowed. */
     private static final Set<String> NOT_A_SESSION = Set.of("control.ashx");
 
-    private final AccessMode mode;
+    private final AccessModes modes;
     private final ReactiveAuthorizationManager<AuthorizationContext> today =
             AuthorityReactiveAuthorizationManager.hasRole(GatewaySecurityConfig.ADMIN);
     /** Manage is the top level, so no role hierarchy is needed to read it. */
@@ -58,7 +58,12 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
 
     /** @param tokenAccess the access resolver, read only in shadow; may be null with the mode off or enforce */
     public MeshCentralSessionAccess(AccessMode mode, ReactiveTokenAccess tokenAccess) {
-        this.mode = mode;
+        this(AccessModes.global(mode), tokenAccess);
+    }
+
+    /** Each request in its own mode ({@link AccessModes}: the tenant's, else the global one). */
+    public MeshCentralSessionAccess(AccessModes modes, ReactiveTokenAccess tokenAccess) {
+        this.modes = modes;
         this.tokenAccess = tokenAccess;
     }
 
@@ -67,7 +72,8 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
         Mono<AuthorizationResult> admin = today.authorize(authentication, context);
         ServerHttpRequest request = context.getExchange().getRequest();
         String path = request.getPath().value();
-        if (!isGatedSession(path, request.getURI().getPath())) {
+        AccessMode mode = modes.modeFor(context.getExchange());
+        if (!isGatedSession(mode, path, request.getURI().getPath())) {
             return admin;
         }
         if (mode == AccessMode.SHADOW) {
@@ -86,7 +92,7 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
      * ({@code URI.getPath()}), so an encoded spelling such as {@code meshrelay%2Eashx} or {@code %6Deshcentral-server}
      * reaches the relay and must not skip the gate. Dot segments are resolved before the decoded path is matched.
      */
-    private boolean isGatedSession(String rawPath, String decodedPath) {
+    private static boolean isGatedSession(AccessMode mode, String rawPath, String decodedPath) {
         return mode != AccessMode.OFF
                 && (isMeshCentralSession(rawPath) || isMeshCentralSession(decodedOf(decodedPath)));
     }
