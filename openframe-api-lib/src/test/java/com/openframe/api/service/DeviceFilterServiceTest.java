@@ -461,6 +461,11 @@ class DeviceFilterServiceTest {
     }
 
     @Test
+    void organizationFacet_notRequestedByAPersonLimitedToSomeCustomers_staysWithoutOptions() {
+        assertThat(DeviceFilterService.onlyCallersCustomers(null, java.util.Optional.of(java.util.Set.of("org-a")))).isNull();
+    }
+
+    @Test
     void organizationFacet_keepsOnlyTheCallersCustomers_everyCustomerKeepsAll() {
         Map<String, Integer> options = new java.util.LinkedHashMap<>(Map.of("org-a", 2, "org-b", 3));
 

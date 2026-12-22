@@ -233,9 +233,13 @@ public class DeviceFilterService {
 
     /**
      * The customer facet leaves its own filter out so every option keeps its count, which also drops the narrowing
-     * to the caller's customers: a person limited to some customers sees only theirs among the options.
+     * to the caller's customers: a person limited to some customers sees only theirs among the options. A facet the
+     * request did not ask for has no options ({@code null}) and stays that way.
      */
     public static Map<String, Integer> onlyCallersCustomers(Map<String, Integer> options, Optional<Set<String>> callersCustomers) {
+        if (options == null) {
+            return null;
+        }
         return callersCustomers
                 .map(allowed -> options.entrySet().stream()
                         .filter(option -> allowed.contains(option.getKey()))
