@@ -199,7 +199,6 @@ Open devtools, then:
 | Send chat message | `POST <PROXY_PREFIX>/docs/chat` (streaming) |
 | Type `/` in chat input | `GET <PROXY_PREFIX>/docs/commands` |
 | Click source chip in chat | New tab opens at absolute `https://hub.openframe.ai/...` (or other source platform) |
-
 | Approval card → approve | `POST <PROXY_PREFIX>/docs/chat` (the card's message, `approval-responded` parts) |
 | Announcement bar visible | `GET <PROXY_PREFIX>/announcements/active` on mount |
 | Submit contact form | `POST <PROXY_PREFIX>/contact` |
