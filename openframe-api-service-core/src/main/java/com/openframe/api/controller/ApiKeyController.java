@@ -3,6 +3,7 @@ package com.openframe.api.controller;
 import com.openframe.api.dto.ApiKeyResponse;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.CreateApiKeyResponse;
+import com.openframe.api.dto.RegenerateApiKeyRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
 import com.openframe.api.service.ApiKeyService;
 import com.openframe.audit.AuditDetail;
@@ -109,8 +110,9 @@ public class ApiKeyController {
     @PreAuthorize("@apiKeyAccess.canUse(#keyId, authentication)")
     public CreateApiKeyResponse regenerateApiKey(
             @PathVariable String keyId,
+            @RequestBody(required = false) RegenerateApiKeyRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
         log.debug("Regenerating API key {} for user: {}", keyId, principal.getId());
-        return apiKeyService.regenerateApiKey(keyId, principal.getId());
+        return apiKeyService.regenerateApiKey(keyId, principal.getId(), request == null ? null : request.expiresAt());
     }
 } 

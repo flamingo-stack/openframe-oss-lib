@@ -138,7 +138,7 @@ class ApiKeyLifecycleTest {
             ApiKey key = stored(null);
             key.setEnabled(true);
 
-            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER)))
+            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER, null)))
                     .isInstanceOf(ValidationException.class).hasMessageContaining("expiry");
             verify(apiKeyRepository, never()).delete(any());
         }
@@ -149,9 +149,32 @@ class ApiKeyLifecycleTest {
             key.setEnabled(true);
             key.setExpiresAt(Instant.now().minusSeconds(60));
 
-            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER)))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting(refused -> ((BaseException) refused).getErrorCode()).isEqualTo(ErrorCode.ILLEGAL_STATE);
+            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER, null)))
+                    .isInstanceOf(ValidationException.class).hasMessageContaining("expiry");
+            verify(apiKeyRepository, never()).delete(any());
+        }
+
+        @Test
+        void regenerate_expiredKey_withANewExpiry_becomesANewWorkingKey() {
+            ApiKey key = stored(ApiKeyDisabledReason.EXPIRED);
+            key.setExpiresAt(Instant.now().minusSeconds(60));
+            Instant inThirtyDays = Instant.now().plus(Duration.ofDays(30));
+
+            CreateApiKeyResponse rotated = service.regenerateApiKey(key.getKeyId(), OWNER, inThirtyDays);
+
+            assertThat(rotated.apiKey().isEnabled()).isTrue();
+            assertThat(rotated.apiKey().getDisabledReason()).isNull();
+            assertThat(rotated.apiKey().getExpiresAt()).isEqualTo(inThirtyDays);
+            assertThat(rotated.apiKey().getId()).isNotEqualTo(key.getKeyId());
+            verify(apiKeyRepository).delete(key);
+        }
+
+        @Test
+        void regenerate_expiredKey_beyondAYear_refusedAndTheOldKeyKept() {
+            ApiKey key = stored(ApiKeyDisabledReason.EXPIRED);
+
+            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER,
+                    Instant.now().plus(Duration.ofDays(500))))).isInstanceOf(ValidationException.class);
             verify(apiKeyRepository, never()).delete(any());
         }
 
@@ -162,7 +185,7 @@ class ApiKeyLifecycleTest {
             Instant inNinetyDays = Instant.now().plus(Duration.ofDays(90));
             key.setExpiresAt(inNinetyDays);
 
-            assertThat(service.regenerateApiKey(key.getKeyId(), OWNER).apiKey().getExpiresAt()).isEqualTo(inNinetyDays);
+            assertThat(service.regenerateApiKey(key.getKeyId(), OWNER, null).apiKey().getExpiresAt()).isEqualTo(inNinetyDays);
         }
 
         @Test
@@ -176,14 +199,19 @@ class ApiKeyLifecycleTest {
     }
 
     @Test
-    void disabledBySystem_neverEnabledAgain_norRegenerated() {
+    void disabledBySystem_neverEnabledAgain_norRegenerated_unlessOnlyExpired() {
+        Instant inThirtyDays = Instant.now().plus(Duration.ofDays(30));
         for (ApiKeyDisabledReason reason : ApiKeyDisabledReason.values()) {
             ApiKey key = stored(reason);
 
             assertThat(catchThrowable(() -> service.updateApiKey(key.getKeyId(), OWNER,
                     new UpdateApiKeyRequest(null, null, true, null)))).as(reason.name())
                     .isInstanceOf(ConflictException.class);
-            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER))).as(reason.name())
+            if (reason == ApiKeyDisabledReason.EXPIRED) {
+                continue;
+            }
+            assertThat(catchThrowable(() -> service.regenerateApiKey(key.getKeyId(), OWNER, inThirtyDays)))
+                    .as(reason.name())
                     .isInstanceOf(ConflictException.class)
                     .extracting(refused -> ((BaseException) refused).getErrorCode()).isEqualTo(ErrorCode.ILLEGAL_STATE);
             assertThat(key.isEnabled()).isFalse();
@@ -241,8 +269,10 @@ class ApiKeyLifecycleTest {
         ApiKey key = stored(null);
         key.setEnabled(true);
         key.setAccess(AccessAssignment.builder().roleId("TECHNICIAN").scope(ScopeAssignment.allCustomers()).build());
+        when(userAccessService.requireAssignable("TECHNICIAN", CustomerScope.allCustomers()))
+                .thenReturn(new MemberAssignment("TECHNICIAN", CustomerScope.allCustomers()));
 
-        CreateApiKeyResponse regenerated = service.regenerateApiKey(key.getKeyId(), OWNER);
+        CreateApiKeyResponse regenerated = service.regenerateApiKey(key.getKeyId(), OWNER, null);
 
         assertThat(regenerated.apiKey().getRoleId()).isEqualTo("TECHNICIAN");
         assertThat(regenerated.apiKey().getCustomers()).isEqualTo(ApiKeyCustomers.allCustomers());
