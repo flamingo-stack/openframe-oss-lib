@@ -17,7 +17,7 @@ fn installer_exit_codes_map_to_heal_outcomes() {
     ));
     assert!(matches!(
         outcome(Some(5100), false),
-        HealOutcome::Failed(message) if message.contains("requirements")
+        HealOutcome::Unsupported
     ));
     assert!(matches!(
         outcome(Some(1603), false),

@@ -85,9 +85,7 @@ fn outcome(exit_code: Option<i32>, installed: bool) -> HealOutcome {
         Some(0) => HealOutcome::Failed(
             "Installer succeeded but .NET Framework 4.8 still not detected".to_string(),
         ),
-        Some(REQUIREMENTS_NOT_MET) => HealOutcome::Failed(
-            "This Windows version does not meet the .NET Framework 4.8 requirements".to_string(),
-        ),
+        Some(REQUIREMENTS_NOT_MET) => HealOutcome::Unsupported,
         Some(code) => {
             HealOutcome::Failed(format!(".NET Framework 4.8 installer exited with {}", code))
         }

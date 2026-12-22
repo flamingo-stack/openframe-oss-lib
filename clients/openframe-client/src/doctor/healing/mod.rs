@@ -3,6 +3,8 @@ mod dotnet48_installer;
 mod download;
 mod webview2_installer;
 
+use std::path::{Path, PathBuf};
+
 use tracing::{info, warn};
 
 use super::{CheckResult, Remediation};
@@ -13,6 +15,8 @@ pub enum HealOutcome {
     Healed,
     RestartRequired,
     StillRunning,
+    /// This Windows version cannot take the runtime; nothing changes until Windows does.
+    Unsupported,
     Failed(String),
 }
 
@@ -62,6 +66,10 @@ pub(super) async fn heal_one(remediation: Remediation) -> HealResult {
                 remediation
             )
         }
+        HealOutcome::Unsupported => warn!(
+            "Doctor healing: {:?} is not possible on this Windows version",
+            remediation
+        ),
         HealOutcome::Failed(e) => warn!("Doctor healing: {:?} failed: {}", remediation, e),
     }
     HealResult {
@@ -78,25 +86,28 @@ async fn run_action(remediation: Remediation) -> HealOutcome {
 }
 
 #[cfg(windows)]
-pub(super) fn installer_running(remediation: Remediation) -> bool {
-    download::staged_running(installer_prefix(remediation))
+pub(super) fn installer_running(remediation: Remediation, secured: &Path) -> bool {
+    download::staged_running(secured, installer_prefix(remediation))
 }
 
 #[cfg(not(windows))]
-pub(super) fn installer_running(_remediation: Remediation) -> bool {
+pub(super) fn installer_running(_remediation: Remediation, _secured: &Path) -> bool {
     false
 }
 
 #[cfg(windows)]
-pub(super) fn leftover_installers() -> Vec<std::path::PathBuf> {
-    download::staged(&[
-        installer_prefix(Remediation::InstallWebview2),
-        installer_prefix(Remediation::InstallDotnet48),
-    ])
+pub(super) fn leftover_installers(secured: &Path) -> Vec<PathBuf> {
+    download::staged(
+        secured,
+        &[
+            installer_prefix(Remediation::InstallWebview2),
+            installer_prefix(Remediation::InstallDotnet48),
+        ],
+    )
 }
 
 #[cfg(not(windows))]
-pub(super) fn leftover_installers() -> Vec<std::path::PathBuf> {
+pub(super) fn leftover_installers(_secured: &Path) -> Vec<PathBuf> {
     Vec::new()
 }
 

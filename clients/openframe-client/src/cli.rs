@@ -157,6 +157,10 @@ fn print_heal_outcomes(heals: &[HealResult]) {
                 "  [!] {} still running in the background; run 'openframe-client doctor' later to check",
                 label
             ),
+            HealOutcome::Unsupported => println!(
+                "  [x] {} not possible: this Windows version does not meet its requirements",
+                label
+            ),
             HealOutcome::Failed(e) => println!("  [x] {} failed: {}", label, e),
         }
     }

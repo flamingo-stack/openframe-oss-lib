@@ -53,16 +53,13 @@ pub(super) async fn microsoft_installer(
     Ok(path)
 }
 
-pub(super) fn staged_running(prefix: &str) -> bool {
-    let dir_manager = crate::platform::DirectoryManager::new();
+pub(super) fn staged_running(secured: &Path, prefix: &str) -> bool {
     crate::platform::process_snapshot::snapshot()
         .iter()
-        .any(|process| is_staged(&process.image, dir_manager.secured_dir(), prefix))
+        .any(|process| is_staged(&process.image, secured, prefix))
 }
 
-pub(super) fn staged(prefixes: &[&str]) -> Vec<PathBuf> {
-    let dir_manager = crate::platform::DirectoryManager::new();
-    let secured = dir_manager.secured_dir();
+pub(super) fn staged(secured: &Path, prefixes: &[&str]) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(secured) else {
         return Vec::new();
     };

@@ -1,5 +1,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
@@ -10,16 +12,19 @@ use super::healing::{self, HealOutcome, HealResult};
 use super::{CheckCategory, CheckResult, Remediation};
 use crate::models::Feature;
 use crate::platform::DirectoryManager;
+use crate::services::agent_work::RestartSignals;
 use crate::services::feature_flags_service::FeatureFlagsService;
 use crate::services::result_store::now_secs;
 use crate::utils::fs::{atomic_write, read_json_or_quarantine, JsonFile};
+use crate::utils::in_progress::{InProgress, InProgressGuard};
 
 const RECORD_FILE: &str = "runtime_installs.json";
 const FAILURES_BEFORE_DAILY: u32 = 3;
 const DAILY_SECS: u64 = 24 * 60 * 60;
-// Longer than the day a failing install rests, so a clock that lost a few seconds cannot skip the retry.
-const RETRY_SECS: u64 = DAILY_SECS + 5 * 60;
+const CHECK_SECS: u64 = 60 * 60;
 const MAX_START_DELAY_SECS: u64 = 15 * 60;
+// The boot time is read off the clock, so it moves a little between reads.
+const BOOT_DRIFT_SECS: u64 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Failures {
@@ -27,16 +32,25 @@ struct Failures {
     last_at: u64,
 }
 
+/// Why a missing runtime is not installed again yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Hold {
+    Failed(Failures),
+    AwaitingRestart { booted_at: u64 },
+    Unsupported { build: String },
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Record {
     #[serde(default)]
-    webview2: Option<Failures>,
+    webview2: Option<Hold>,
     #[serde(default)]
-    dotnet48: Option<Failures>,
+    dotnet48: Option<Hold>,
 }
 
 impl Record {
-    fn slot(&mut self, remediation: Remediation) -> &mut Option<Failures> {
+    fn slot(&mut self, remediation: Remediation) -> &mut Option<Hold> {
         match remediation {
             Remediation::InstallWebview2 => &mut self.webview2,
             Remediation::InstallDotnet48 => &mut self.dotnet48,
@@ -44,10 +58,41 @@ impl Record {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Caller {
+/// What changes only when Windows restarts; a hold taken under it stands until then.
+struct WindowsBoot {
+    at: u64,
+    build: String,
+}
+
+impl WindowsBoot {
+    fn current() -> Self {
+        Self {
+            at: sysinfo::System::boot_time(),
+            build: crate::platform::os_version::current().build.clone(),
+        }
+    }
+}
+
+/// What an install by the running agent yields to, and what it holds so that nothing cuts it off.
+#[derive(Clone)]
+pub(crate) struct AgentGates {
+    pub signals: RestartSignals,
+    pub package_upgrades: InProgress,
+    pub installs: InProgress,
+    pub suspended: Arc<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl AgentGates {
+    fn admit(&self) -> Option<(InProgressGuard, InProgressGuard)> {
+        let running = (self.package_upgrades.begin(), self.installs.begin());
+        (!self.signals.pending() && !(self.suspended)()).then_some(running)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Caller<'a> {
     Command,
-    Agent,
+    Agent(&'a AgentGates),
 }
 
 pub(crate) fn checks() -> Vec<CheckResult> {
@@ -59,63 +104,69 @@ pub(crate) async fn heal(results: &[CheckResult]) -> Vec<HealResult> {
         return healing::heal(results).await;
     }
     heal_recorded(
-        &record_path(&DirectoryManager::new()),
+        DirectoryManager::new().secured_dir(),
         &healing::pending(results),
         Caller::Command,
+        healing::heal_one,
     )
     .await
 }
 
-pub(crate) fn record_path(directory_manager: &DirectoryManager) -> PathBuf {
-    directory_manager.secured_dir().join(RECORD_FILE)
+pub(crate) async fn heal_on_start(secured: PathBuf, chocolatey_enabled: bool, gates: AgentGates) {
+    let (secured, gates) = (secured.as_path(), &gates);
+    on_start(
+        chocolatey_enabled,
+        start_delay(),
+        || remove_leftovers_unless_installing(secured),
+        || healing::pending(&checks_for(true)),
+        |remediations| async move {
+            heal_recorded(
+                secured,
+                &remediations,
+                Caller::Agent(gates),
+                healing::heal_one,
+            )
+            .await;
+        },
+    )
+    .await;
 }
 
-pub(crate) async fn heal_on_start(path: PathBuf, chocolatey_enabled: bool) {
-    if !chocolatey_enabled {
+/// Leftovers go whatever the flag says; with it on, a missing runtime is tried every hour.
+async fn on_start<H: Future<Output = ()>>(
+    enabled: bool,
+    delay: Duration,
+    remove_leftovers: impl FnOnce(),
+    missing: impl Fn() -> Vec<Remediation>,
+    heal: impl Fn(Vec<Remediation>) -> H,
+) {
+    remove_leftovers();
+    if !enabled || missing().is_empty() {
         return;
     }
-    if !healing::leftover_installers().is_empty() {
-        match lock(&path) {
-            Ok(Some(_lock)) => remove_leftover_installers(),
-            Ok(None) => {}
-            Err(e) => warn!("Cannot remove leftover runtime installers: {:#}", e),
-        }
-    }
-    if healing::pending(&checks_for(true)).is_empty() {
-        return;
-    }
-    let delay = start_delay();
     info!(
         delay_secs = delay.as_secs(),
         "Runtimes missing, installing them after a random delay"
     );
     tokio::time::sleep(delay).await;
-    let path = &path;
-    retry_daily(
-        || healing::pending(&checks_for(true)),
-        |remediations| async move { heal_recorded(path, &remediations, Caller::Agent).await },
-    )
-    .await;
-}
-
-async fn retry_daily<H: std::future::Future<Output = Vec<HealResult>>>(
-    missing: impl Fn() -> Vec<Remediation>,
-    heal: impl Fn(Vec<Remediation>) -> H,
-) {
-    // A runtime that waits for a Windows restart is left alone: the restart starts the agent again.
-    let mut awaiting_restart = Vec::new();
     loop {
-        let mut remediations = missing();
-        remediations.retain(|remediation| !awaiting_restart.contains(remediation));
+        let remediations = missing();
         if remediations.is_empty() {
             return;
         }
-        for result in heal(remediations).await {
-            if matches!(result.outcome, HealOutcome::RestartRequired) {
-                awaiting_restart.push(result.remediation);
-            }
-        }
-        tokio::time::sleep(Duration::from_secs(RETRY_SECS)).await;
+        heal(remediations).await;
+        tokio::time::sleep(Duration::from_secs(CHECK_SECS)).await;
+    }
+}
+
+fn remove_leftovers_unless_installing(secured: &Path) {
+    if healing::leftover_installers(secured).is_empty() {
+        return;
+    }
+    match lock(&secured.join(RECORD_FILE)) {
+        Ok(Some(_lock)) => remove_leftover_installers(secured),
+        Ok(None) => {}
+        Err(e) => warn!("Cannot remove leftover runtime installers: {:#}", e),
     }
 }
 
@@ -135,14 +186,16 @@ fn saved_chocolatey_flag() -> bool {
             .is_enabled(Feature::Chocolatey)
 }
 
-async fn heal_recorded(
-    path: &Path,
+async fn heal_recorded<F: Future<Output = HealResult>>(
+    secured: &Path,
     remediations: &[Remediation],
-    caller: Caller,
+    caller: Caller<'_>,
+    install: impl Fn(Remediation) -> F,
 ) -> Vec<HealResult> {
     if remediations.is_empty() {
         return Vec::new();
     }
+    let path = &secured.join(RECORD_FILE);
     let _lock = match lock(path) {
         Ok(Some(lock)) => lock,
         Ok(None) => {
@@ -154,11 +207,35 @@ async fn heal_recorded(
             return each(remediations, || HealOutcome::Failed(format!("{e:#}")));
         }
     };
-    remove_leftover_installers();
+    remove_leftover_installers(secured);
+    let boot = WindowsBoot::current();
 
     let mut heals = Vec::new();
     for &remediation in remediations {
-        if healing::installer_running(remediation) {
+        let hold = match load(path) {
+            Ok(mut record) => record.slot(remediation).take(),
+            Err(e) => {
+                warn!(?remediation, "Doctor healing: skipped: {:#}", e);
+                heals.push(HealResult {
+                    remediation,
+                    outcome: HealOutcome::Failed(format!("{e:#}")),
+                });
+                continue;
+            }
+        };
+        if let Some(outcome) = held(hold.as_ref(), &boot) {
+            info!(
+                ?remediation,
+                ?hold,
+                "Doctor healing: skipped, nothing changes before Windows restarts"
+            );
+            heals.push(HealResult {
+                remediation,
+                outcome,
+            });
+            continue;
+        }
+        if healing::installer_running(remediation, secured) {
             info!(
                 ?remediation,
                 "Doctor healing: skipped, its installer is still running"
@@ -169,31 +246,33 @@ async fn heal_recorded(
             });
             continue;
         }
-        let failures = match load(path) {
-            Ok(mut record) => *record.slot(remediation),
-            Err(e) => {
-                warn!(?remediation, "Doctor healing: skipped: {:#}", e);
-                heals.push(HealResult {
-                    remediation,
-                    outcome: HealOutcome::Failed(format!("{e:#}")),
-                });
+        let _running = match caller {
+            Caller::Command => None,
+            Caller::Agent(_) if resting(hold.as_ref(), now_secs()) => {
+                info!(
+                    ?remediation,
+                    ?hold,
+                    "Doctor healing: skipped, failed too often today"
+                );
                 continue;
             }
+            Caller::Agent(gates) => match gates.admit() {
+                Some(running) => Some(running),
+                None => {
+                    info!(
+                        ?remediation,
+                        "Doctor healing: skipped, the agent is suspended or about to restart, update or uninstall"
+                    );
+                    continue;
+                }
+            },
         };
-        if caller == Caller::Agent && resting(failures, now_secs()) {
-            info!(
-                ?remediation,
-                ?failures,
-                "Doctor healing: skipped, failed too often today"
-            );
-            continue;
-        }
 
-        let heal = healing::heal_one(remediation).await;
+        let heal = install(remediation).await;
         save(
             path,
             remediation,
-            settled(failures, &heal.outcome, now_secs()),
+            settled(hold, &heal.outcome, now_secs(), &boot),
         );
         heals.push(heal);
     }
@@ -231,8 +310,8 @@ fn lock(path: &Path) -> Result<Option<File>> {
     }
 }
 
-fn remove_leftover_installers() {
-    for leftover in healing::leftover_installers() {
+fn remove_leftover_installers(secured: &Path) {
+    for leftover in healing::leftover_installers(secured) {
         match std::fs::remove_file(&leftover) {
             Ok(()) => info!(path = %leftover.display(), "Removed a leftover runtime installer"),
             Err(e) => info!(path = %leftover.display(), "Leftover runtime installer kept: {}", e),
@@ -240,25 +319,48 @@ fn remove_leftover_installers() {
     }
 }
 
-fn resting(failures: Option<Failures>, now: u64) -> bool {
-    failures.is_some_and(|failures| {
-        failures.count >= FAILURES_BEFORE_DAILY
+fn resting(hold: Option<&Hold>, now: u64) -> bool {
+    matches!(hold, Some(Hold::Failed(failures))
+        if failures.count >= FAILURES_BEFORE_DAILY
             && now
                 .checked_sub(failures.last_at)
-                .is_some_and(|age| age < DAILY_SECS)
-    })
+                .is_some_and(|age| age < DAILY_SECS))
 }
 
-fn settled(failures: Option<Failures>, outcome: &HealOutcome, now: u64) -> Option<Failures> {
+/// The outcome an earlier try still stands for.
+fn held(hold: Option<&Hold>, boot: &WindowsBoot) -> Option<HealOutcome> {
+    match hold? {
+        Hold::AwaitingRestart { booted_at } if booted_at.abs_diff(boot.at) <= BOOT_DRIFT_SECS => {
+            Some(HealOutcome::RestartRequired)
+        }
+        Hold::Unsupported { build } if *build == boot.build => Some(HealOutcome::Unsupported),
+        _ => None,
+    }
+}
+
+fn settled(
+    hold: Option<Hold>,
+    outcome: &HealOutcome,
+    now: u64,
+    boot: &WindowsBoot,
+) -> Option<Hold> {
     match outcome {
-        HealOutcome::Healed | HealOutcome::RestartRequired => None,
-        HealOutcome::StillRunning => failures,
-        HealOutcome::Failed(_) => Some(Failures {
-            count: failures
-                .map_or(0, |failures| failures.count)
-                .saturating_add(1),
-            last_at: now,
+        HealOutcome::Healed => None,
+        HealOutcome::RestartRequired => Some(Hold::AwaitingRestart { booted_at: boot.at }),
+        HealOutcome::Unsupported => Some(Hold::Unsupported {
+            build: boot.build.clone(),
         }),
+        HealOutcome::StillRunning => hold,
+        HealOutcome::Failed(_) => {
+            let count = match hold {
+                Some(Hold::Failed(failures)) => failures.count,
+                _ => 0,
+            };
+            Some(Hold::Failed(Failures {
+                count: count.saturating_add(1),
+                last_at: now,
+            }))
+        }
     }
 }
 
@@ -269,9 +371,9 @@ fn load(path: &Path) -> Result<Record> {
     }
 }
 
-fn save(path: &Path, remediation: Remediation, failures: Option<Failures>) {
+fn save(path: &Path, remediation: Remediation, hold: Option<Hold>) {
     let saved = load(path).and_then(|mut record| {
-        *record.slot(remediation) = failures;
+        *record.slot(remediation) = hold;
         atomic_write(path, serde_json::to_vec_pretty(&record)?)
     });
     if let Err(e) = saved {
@@ -288,7 +390,7 @@ fn start_delay() -> Duration {
 
 // Detect the Edge WebView2 Runtime (required by the Tauri chat window) via its EdgeUpdate registry version.
 #[cfg(windows)]
-fn check_webview2_runtime() -> Option<CheckResult> {
+pub(crate) fn check_webview2_runtime() -> Option<CheckResult> {
     use crate::platform::webview2::webview2_version;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
@@ -317,7 +419,7 @@ fn check_webview2_runtime() -> Option<CheckResult> {
 }
 
 #[cfg(not(windows))]
-fn check_webview2_runtime() -> Option<CheckResult> {
+pub(crate) fn check_webview2_runtime() -> Option<CheckResult> {
     None
 }
 

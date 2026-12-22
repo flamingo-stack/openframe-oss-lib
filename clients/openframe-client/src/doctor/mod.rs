@@ -262,7 +262,8 @@ pub async fn run_auth(params: &InstallConfigParams) -> DoctorReport {
 
     // The chat tool arrives right after registration, so its runtime is checked (and
     // healed) here rather than at install time, where no tools are provisioned yet.
-    results.extend(runtimes::checks());
+    // .NET is left to the agent this command restarts, so the authentication is saved first.
+    results.extend(runtimes::check_webview2_runtime());
 
     // Install may lie far in the past (golden image, pre-provisioned package), and tool
     // provisioning starts as soon as this succeeds.
