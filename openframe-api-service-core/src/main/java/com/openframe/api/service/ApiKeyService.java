@@ -86,24 +86,21 @@ public class ApiKeyService {
     }
 
     /**
-     * Updates the caller's own key. A key the system disabled as EXPIRED is enabled again by an update that also sets
-     * an expiry in the future.
+     * Updates the caller's own key. A key the system disabled, an expired one included, is never enabled again and
+     * never gets a new expiry: the owner creates a new key.
      */
     public ApiKeyResponse updateApiKey(String keyId, String userId, UpdateApiKeyRequest request) {
         ApiKey apiKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
         Instant newExpiry = request.expiresAt() == null ? null : requireExpiry(request.expiresAt(), false);
+        if (Boolean.TRUE.equals(request.enabled()) || newExpiry != null) {
+            requireNotDisabledBySystem(apiKey);
+        }
 
         if (request.name() != null) {
             apiKey.setName(request.name());
         }
         if (request.description() != null) {
             apiKey.setDescription(request.description());
-        }
-        if (Boolean.TRUE.equals(request.enabled())) {
-            if (renewsExpired(apiKey, newExpiry)) {
-                apiKey.setDisabledReason(null);
-            }
-            requireNotDisabledBySystem(apiKey);
         }
         if (request.enabled() != null) {
             apiKey.setEnabled(request.enabled());
@@ -194,18 +191,13 @@ public class ApiKeyService {
     }
 
     /**
-     * Whether an update enables again a key the system disabled only because it expired, while setting a new expiry
-     * in the future: the expiry was the only reason, and it no longer holds.
+     * A key the system disabled, or one past its expiry before the expiry job marks it, is never enabled, extended or
+     * regenerated: the owner creates a new one (decision 14).
      */
-    private static boolean renewsExpired(ApiKey apiKey, Instant newExpiry) {
-        return apiKey.getDisabledReason() == ApiKeyDisabledReason.EXPIRED && newExpiry != null
-                && newExpiry.isAfter(Instant.now());
-    }
-
-    /** A key the system disabled is never enabled or regenerated: the owner creates a new one (decision 14). */
     private static void requireNotDisabledBySystem(ApiKey apiKey) {
-        if (apiKey.getDisabledReason() != null) {
-            throw new ConflictException(ErrorCode.ILLEGAL_STATE, "This key was disabled (" + apiKey.getDisabledReason()
+        ApiKeyDisabledReason reason = disabledReasonOf(apiKey);
+        if (reason != null) {
+            throw new ConflictException(ErrorCode.ILLEGAL_STATE, "This key was disabled (" + reason
                     + ") and cannot be enabled again; create a new key");
         }
     }
