@@ -283,6 +283,9 @@ export default defineConfig([
       // A wrapping text's loading lines per width: the contract is which aria-hidden bar each width shows (its classes)
       // and how many lines it draws, on boxes no `screen` query reaches.
       'src/components/loading/__tests__/unified-skeleton.test.tsx',
+      // A markdown table on a phone: the contract is the two role-less boxes around it (the frame that clips, the
+      // scroller that fades), which no `screen` query reaches, so the test walks up from the table.
+      'src/components/ui/__tests__/markdown-table-scroll.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',

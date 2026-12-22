@@ -20,7 +20,6 @@
 import type { ComponentType } from 'react';
 import Link from '../../../embed-shims/next-link';
 import { useRouter } from '../../../embed-shims/next-navigation';
-import { cn } from '../../../utils/cn';
 import { mailtoHref } from '../../../utils/mailto';
 import { SharedPageFaq } from '../../faq/faq-section';
 import { LoadingRegion } from '../../loading/loading-region';
@@ -177,8 +176,9 @@ export function LegalDocumentPage({
       <DataSyncLine sync={data ? { source: 'github', syncedAt: data.lastSynced } : null} loading={isLoading} />
 
       <div className="flex flex-1 flex-col items-start gap-6 lg:flex-row lg:gap-10">
-        {/* While loading the column has no text to size it (the row is `items-start` on a phone): it takes the row's width. */}
-        <div className={cn('flex-1', isLoading && 'w-full')}>
+        {/* The row is `items-start` on a phone, so the column states its width: with none, a loading column has no text
+            to size it, and a loaded one grows with a wide table and scrolls the page sideways. */}
+        <div className="w-full min-w-0 flex-1">
           <div className="w-full">
             <article className="space-y-2">
               {isLoading ? (
