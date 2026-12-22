@@ -8,3 +8,12 @@ export const WHAT_CAN_YOU_DO_COMMAND = 'what-can-you-do';
 
 /** The message the chat's "What to ask?" entry sends. */
 export const WHAT_CAN_YOU_DO_MESSAGE = `/${WHAT_CAN_YOU_DO_COMMAND}`;
+
+/** That message as a chat writes it. */
+const WHAT_CAN_YOU_DO_WORDS = 'What can you do?';
+
+/** The words a message that sends the command is written with, whatever follows it kept; null for any other message. */
+export function whatCanYouDoWords(text: string): string | null {
+  const [command = '', ...rest] = text.trim().split(/\s+/);
+  return command === WHAT_CAN_YOU_DO_MESSAGE ? [WHAT_CAN_YOU_DO_WORDS, ...rest].join(' ') : null;
+}

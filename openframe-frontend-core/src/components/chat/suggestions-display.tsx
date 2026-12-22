@@ -1,7 +1,7 @@
 'use client';
 
 import type { ChatSuggestionsPart } from '../../chat-protocol/chat-message';
-import { type PlaybookRequest, playbookStartedByChip } from '../../chat-protocol/playbook';
+import { type PlaybookRequest, sentByChip } from '../../chat-protocol/playbook';
 import { useChatPanel } from './chat-panel-context';
 import { QuickActionChipButton } from './quick-action-chip';
 
@@ -31,7 +31,14 @@ export function SuggestionsDisplay({ data, onPick }: SuggestionsDisplayProps) {
                 variant="question"
                 label={prompt.label}
                 icon={prompt.icon}
-                onSelect={pick ? () => pick(prompt.prompt ?? prompt.label, playbookStartedByChip(prompt)) : undefined}
+                onSelect={
+                  pick
+                    ? () => {
+                        const { text, playbook } = sentByChip(prompt);
+                        pick(text, playbook);
+                      }
+                    : undefined
+                }
               />
             ))}
           </div>

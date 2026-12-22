@@ -21,6 +21,7 @@ import {
   isToolPart,
   writingMessageIndex,
 } from '../../chat-protocol/chat-message';
+import { answersFormOf } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { DotsLoaderIcon, Arrow02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
@@ -137,6 +138,14 @@ function holdsOnlyCardsOfAnotherTier(
     part =>
       isSourcePart(part) || (part.type === 'text' && part.text.length === 0) || (isToolPart(part) && waiting.has(part)),
   );
+}
+
+/** The playbook a message is marked with: the one it started, on the message that started it. The answers to the form it
+ *  asked with go out with it again, and are not marked twice. */
+function startedByMessage(messages: readonly ChatMessage[], index: number): string | undefined {
+  const started = messages[index]?.metadata?.playbookCommand;
+  const form = messages[index - 1]?.parts.find(part => part.type === 'data-playbook-inputs');
+  return started && form && answersFormOf(form.data.ref, started) ? undefined : started;
 }
 
 /**
@@ -1137,7 +1146,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                           nameEveryTurn={nameEveryTurn}
                           assistantIcon={message.role !== 'user' ? assistantIcon : undefined}
                           contextItems={metadata?.contextItems}
-                          playbookCommand={metadata?.playbookCommand}
+                          playbookCommand={startedByMessage(messages, index)}
                           resolveContextIcon={resolveContextIcon}
                           renderContextItem={renderContextItem}
                           renderRecordChip={renderRecordChip}

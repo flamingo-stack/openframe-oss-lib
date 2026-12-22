@@ -20,6 +20,7 @@ import {
   playbookCommand,
   readPlaybookCommand,
 } from '../../chat-protocol/playbook';
+import { extractRecordLinks } from '../../chat-protocol/record-link';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
@@ -34,7 +35,12 @@ function initialAnswers(fields: readonly ChatPlaybookField[]): Answers {
   return Object.fromEntries(fields.map(field => [field.name, field.value ? [field.value] : []]));
 }
 
-/** What Start sends: the command with its record, a line per answer, and the answers by name. */
+/** An answer as the message writes it: by its name, except a record of OpenFrame, whose link the chat draws. */
+const written = ({ value, label }: ChatPlaybookOption): string =>
+  extractRecordLinks(value).length > 0 ? value : label;
+
+/** What Start sends: the playbook's title and a line per answer, as the person's words, and the command with its record
+ *  and the answers by name beside them. */
 export function playbookStartOf(
   data: ChatPlaybookInputsPart['data'],
   answers: Answers,
@@ -45,10 +51,14 @@ export function playbookStartOf(
   const record = asksRecord ? answers[PLAYBOOK_RECORD_FIELD]?.[0]?.value : command?.typed?.trim();
   const ref = playbookCommand({ name: command?.name ?? null }, record ? { id: record } : null);
   const inputs: Record<string, string> = {};
-  const lines: string[] = [];
+  // A record that came with the command and is not asked for again is still said.
+  const lines: string[] = [!asksRecord && record ? `${data.title}: ${record}` : data.title];
   for (const field of data.fields) {
     const chosen = answers[field.name] ?? [];
-    if (field.name === PLAYBOOK_RECORD_FIELD) continue;
+    if (field.name === PLAYBOOK_RECORD_FIELD) {
+      if (chosen[0]) lines.push(`${field.question} ${written(chosen[0])}`);
+      continue;
+    }
     // One that came filled in and was cleared is said to be empty: left out, its default would be used again.
     if (chosen.length === 0 && field.value) inputs[field.name] = '';
     if (chosen.length === 0) continue;
@@ -56,7 +66,7 @@ export function playbookStartOf(
     lines.push(`${field.question} ${chosen.map(option => option.label).join(PICKS_SEPARATOR)}`);
   }
   return {
-    text: [ref, ...lines].join('\n'),
+    text: lines.join('\n'),
     request: {
       ref,
       start: data.start ?? (record ? 'record' : 'command'),

@@ -23,6 +23,7 @@ import {
   CHAT_INTERRUPTED_NOTICE,
   saysStreamEnded,
 } from '../../chat-protocol/ui-chunks';
+import { WHAT_CAN_YOU_DO_MESSAGE, whatCanYouDoWords } from '../../chat-protocol/what-can-you-do';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
 import Link from '../../embed-shims/next-link';
 import { cn } from '../../utils/cn';
@@ -95,6 +96,12 @@ function textOf(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(textOf).join('');
   if (React.isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
   return '';
+}
+
+/** A person's text as it is drawn: the command behind "What can you do?" in words, any other as it is. */
+function inWords(part: ChatPart): ChatPart {
+  const words = part.type === 'text' ? whatCanYouDoWords(part.text) : null;
+  return words === null ? part : { type: 'text', text: words };
 }
 
 /**
@@ -233,10 +240,11 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
 
     // What the renderer maps over: source parts are not drawn in the body, and a source arriving mid-answer (a cited
     // collection) must not shift an index and remount every part after it. A system row's words are its name line.
-    const bodyParts = useMemo(
-      () => (isSystemRow ? [] : parts.filter(part => !isSourcePart(part))),
-      [isSystemRow, parts],
-    );
+    const bodyParts = useMemo(() => {
+      if (isSystemRow) return [];
+      const drawn = parts.filter(part => !isSourcePart(part));
+      return isHuman ? drawn.map(inWords) : drawn;
+    }, [isSystemRow, isHuman, parts]);
 
     const citations = useMessageCitations(parts);
     const { sources, numbers } = citations;
@@ -462,8 +470,10 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
     // about, and not where the message itself opens with the command.
     const opensWith = (command: string) =>
       textOfParts(parts).trimStart().split(/\s/, 1)[0] === command.split(' ', 1)[0];
-    const started = playbookCommand && approvalVariant !== 'client' ? startedCommand(playbookCommand) : null;
-    const startedPlaybook = started && !opensWith(started) ? started : undefined;
+    const listsAll = isHuman && whatCanYouDoWords(textOfParts(parts)) !== null;
+    const command = listsAll ? WHAT_CAN_YOU_DO_MESSAGE : playbookCommand;
+    const started = command && approvalVariant !== 'client' ? startedCommand(command) : null;
+    const startedPlaybook = started && (listsAll || !opensWith(started)) ? started : undefined;
     const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;

@@ -50,6 +50,13 @@ export function startedCommand(ref: string): string | null {
   return STARTED.exec(ref)?.[0].replace(/\s+/, ' ') ?? null;
 }
 
+/** Whether a message only answers the form its playbook asked with: the playbook was named on the message before the form,
+ *  so it is not named twice. A form that offers a command's playbooks is answered with the one picked, which is named. */
+export function answersFormOf(formRef: string, started: string): boolean {
+  const asked = readPlaybookCommand(formRef)?.name;
+  return asked !== undefined && startedCommand(started)?.slice(1).split(' ').pop() === asked;
+}
+
 /** How a run started, for its figures. */
 export const PLAYBOOK_STARTS = ['chip', 'command', 'record', 'typed', 'search', 'mcp'] as const;
 export type PlaybookStart = (typeof PLAYBOOK_STARTS)[number];
@@ -85,14 +92,27 @@ export function playbookStartedByChip(chip: PlaybookChip): PlaybookRequest | und
     : undefined;
 }
 
+/**
+ * THE rule for what a tap on a chip sends, whatever draws it. One that starts a playbook sends the words the person
+ * tapped: the playbook holds its own instructions and is named beside them, so neither they nor its command are ever
+ * written as the person's message. A plain chip sends its prompt, which is all the assistant is told.
+ */
+export function sentByChip(chip: PlaybookChip & { label: string; prompt?: string }): {
+  text: string;
+  playbook?: PlaybookRequest;
+} {
+  const playbook = playbookStartedByChip(chip);
+  return playbook ? { text: chip.label, playbook } : { text: chip.prompt ?? chip.label };
+}
+
 /** A playbook as a list shows it: the same row for a chip, the `/` menu, `find_playbooks` and the follow-ups. */
 export interface PlaybookSummary {
   /** Its address: `/name`, `/name <record>`. */
   ref: string;
   title: string;
   subtitle?: string;
-  /** What a tap sends, as the person's words: the message (a playbook that is not a slash command is never sent as its
-   *  `/name`; `ref` rides beside it and starts it). A slash command of more than one message sends its command. */
+  /** What a host that cannot start a playbook sends instead, as the person's words. One that can sends the title, with
+   *  `ref` beside it (`sentByChip`). */
   prompt: string;
   /** The kind of record the command takes after it, in words ("release"); absent when it takes none. */
   recordType?: string;

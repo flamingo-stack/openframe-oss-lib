@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { sentByChip } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { MingoAiButton, openAskAi } from '../navigation/mingo-ai-button';
@@ -121,10 +122,8 @@ function QuestionChips({
                 labelCh={SKELETON_LABEL_CH[slot % SKELETON_LABEL_CH.length]}
                 onSelect={() => {
                   if (!prompt) return;
-                  const request = {
-                    prompt: prompt.prompt ?? prompt.label,
-                    ...(prompt.playbook ? { playbook: prompt.playbook } : {}),
-                  };
+                  const { text, playbook } = sentByChip(prompt);
+                  const request = { prompt: text, ...(playbook ? { playbook: playbook.ref } : {}) };
                   if (onOpen) onOpen(request);
                   else openAskAi(source, request);
                   onAsk?.(prompt);

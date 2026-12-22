@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
+import { ChatMessageList } from '../chat-message-list';
 import { createMingoGraphqlHistory } from '../engine/mingo-graphql-history';
 import { createChatStreamReducer } from '../stream/chat-stream-reducer';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
@@ -87,6 +89,44 @@ describe('the playbook a quick action started with a message', () => {
   ])('names a playbook of a command by both its names: %s', (playbookCommand, written) => {
     render(row({ playbookCommand }));
     expect(screen.getByText(text => text.endsWith(` · ${written}`))).toBeTruthy();
+  });
+
+  it('is written once: on the message that started it, not on the answers to its form', () => {
+    const asked = (ref: string): ChatMessage => ({
+      id: 'a1',
+      role: 'assistant',
+      parts: [{ type: 'data-playbook-inputs', data: { ref, title: 'Find old devices', fields: [] } }],
+    });
+    const said = (id: string, text: string, playbookCommand: string): ChatMessage => ({
+      id,
+      role: 'user',
+      metadata: { createdAt: '2026-12-19T20:00:00Z', playbookCommand },
+      parts: [{ type: 'text', text }],
+    });
+    const thread = (form: string, answered: string) => [
+      said('u1', 'Find old devices', '/customers find-old-devices'),
+      asked(form),
+      said('u2', 'Which operating system? Any', answered),
+    ];
+    // As it is sent, and as a hub reads it back.
+    for (const answered of ['/find-old-devices', '/customers find-old-devices']) {
+      const { unmount } = render(<ChatMessageList messages={thread('/find-old-devices', answered)} />);
+      expect(screen.getAllByText(/ · \//)).toHaveLength(1);
+      expect(screen.getByText(/ · \/customers find-old-devices$/)).toBeTruthy();
+      unmount();
+    }
+    // Picked from a command's own list: that one is named.
+    render(<ChatMessageList messages={thread('/customers', '/customers find-old-devices')} />);
+    expect(screen.getAllByText(/ · \/customers find-old-devices$/)).toHaveLength(2);
+  });
+
+  it('writes "What can you do?" in words, with its command beside the time', () => {
+    render(row({ parts: [{ type: 'text', text: '/what-can-you-do' }] }));
+    expect(screen.getByText('What can you do?')).toBeTruthy();
+    expect(screen.getByText(/ · \/what-can-you-do$/)).toBeTruthy();
+    render(row({ parts: [{ type: 'text', text: '/what-can-you-do disk' }], approvalVariant: 'client' }));
+    expect(screen.getByText('What can you do? disk')).toBeTruthy();
+    expect(screen.getAllByText(/ · \/what-can-you-do$/)).toHaveLength(1);
   });
 
   it('is never written to the end user, nor where the message is the command itself', () => {

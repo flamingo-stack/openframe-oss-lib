@@ -93,7 +93,9 @@ describe('the quick actions', () => {
     show(agentEngine);
     fireEvent.click(await screen.findByRole('button', { name: 'Free up disk space' }));
     await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
-    expect(sendMessage).toHaveBeenCalledWith('/disk-cleanup', { playbook: { ref: '/disk-cleanup', start: 'chip' } });
+    expect(sendMessage).toHaveBeenCalledWith('Free up disk space', {
+      playbook: { ref: '/disk-cleanup', start: 'chip' },
+    });
   });
 
   it("are the page's buttons first, then the assistant's", async () => {
@@ -138,7 +140,7 @@ describe('a playbook form in the thread', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'All devices' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
-    expect(sendMessage).toHaveBeenCalledWith('/disk-cleanup\nWhich devices? All devices', {
+    expect(sendMessage).toHaveBeenCalledWith('Free up disk space\nWhich devices? All devices', {
       playbook: { ref: '/disk-cleanup', start: 'command', inputs: { scope: 'all' } },
       inOpenDialog: true,
     });

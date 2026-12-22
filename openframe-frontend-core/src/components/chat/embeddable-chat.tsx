@@ -41,7 +41,7 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
-import { type PlaybookRequest, playbookStartedByChip } from '../../chat-protocol/playbook';
+import { type PlaybookRequest, playbookStartedByChip, sentByChip } from '../../chat-protocol/playbook';
 import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
 import { WHAT_CAN_YOU_DO_MESSAGE } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
@@ -445,8 +445,8 @@ export interface EmbeddableChatProps {
    * `false`.
    */
   composerQuickActions?: boolean;
-  /** A click on a quick action in that row sends its prompt here (a host's dock: in a new chat). Omitted, it is
-   *  sent in the chat that is open. `playbook`: the one the chip starts, to send beside the prompt. */
+  /** A click on a quick action in that row sends its words here (a host's dock: in a new chat). Omitted, they are
+   *  sent in the chat that is open. `playbook`: the one the chip starts, to send beside them. */
   onQuickActionSend?: (prompt: string, playbook?: PlaybookRequest) => void;
   /**
    * The thread's column inside `threadContainer` — e.g. `mx-auto max-w-[760px]` to
@@ -2270,9 +2270,10 @@ function EmbeddableChatInner({
     />
   );
 
-  // A chip's send, as the chat makes it: its prompt (else its label), with the playbook it starts.
-  const sendChip = (action: MingoQuickAction) =>
-    void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: playbookStartedByChip(action) });
+  const sendChip = (action: MingoQuickAction) => {
+    const { text, playbook } = sentByChip(action);
+    void handleSend(text, { takesTray: false, playbook });
+  };
 
   // The thread — or a new chat's welcome — scrolling above the composer.
   const threadArea = (
@@ -2404,8 +2405,10 @@ function EmbeddableChatInner({
   // The quick actions over a composer that stands alone (split layout, the host's `composerQuickActions`): the new
   // chat's own, in the one row (`MingoQuickActionWall`, which keeps the topic stamp on a page with none).
   const sendQuickAction = (action: MingoQuickAction) => {
-    if (onQuickActionSend) onQuickActionSend(action.prompt ?? action.label, playbookStartedByChip(action));
-    else sendChip(action);
+    if (onQuickActionSend) {
+      const { text, playbook } = sentByChip(action);
+      onQuickActionSend(text, playbook);
+    } else sendChip(action);
     focusComposer();
   };
   const composerQuickActions: MingoQuickAction[] = quickActions.map(action => ({
