@@ -27,8 +27,9 @@ correctness findings.
   executions, retries after errors, and catchup replay all deliver tool and
   approval chunks outside the START…END window. "Update-existing-only"
   updaters silently drop the first such chunk.
-- **SYSTEM / DIRECT_MESSAGE are instant types** — never stored in the chunk
-  store, recoverable only from Mongo history.
+- **SYSTEM / DIRECT_MESSAGE are chunks like any other**: published to
+  CHAT_CHUNKS with a `sequenceId` and saved to Mongo, so catchup can replay a
+  row that history already holds. It must not appear twice.
 
 ## Angle I — event-sequence adversary
 
