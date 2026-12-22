@@ -24,7 +24,7 @@ It is a **built package**: tsup compiles `src/` into `dist/` (ESM + CJS, plus `t
 - `npm run lint` — ESLint, fast pass (no type information), cached. This is the one to run on your own changes.
 - `npm run lint:fix` — the same with autofix
 - `npm run lint:types` — the type-aware pass (floating promises, the `no-unsafe-*` family). Needs an 8 GB heap and a full TypeScript program, so it is a separate stage — run it before pushing, not while iterating. It is deliberately NOT cached: results depend on other files, so a per-file cache entry goes stale when a different module changes
-- `npm run lint:cycles` — circular-import check. Slow, so deliberately NOT in `verify`, and no hook or workflow runs it either: run it by hand when a change adds a dependency between folders or touches a barrel. Not cached either: a cycle is a property of the graph, not of one file. It was reporting zero findings until 2026-08-25 because its config spread the cycles layer standalone instead of over `...base`, in which shape the rule silently finds nothing — see the note at the top of `eslint.cycles.mjs`
+- `npm run lint:cycles` — circular-import check. Slow (12-15 minutes), so deliberately NOT in `verify` or any hook. The Flamingo review runs it when the review includes the change's own tests and checks; run it by hand only when a change adds a dependency between folders or touches a barrel and that stage was skipped. Not cached either: a cycle is a property of the graph, not of one file. It was reporting zero findings until 2026-08-25 because its config spread the cycles layer standalone instead of over `...base`, in which shape the rule silently finds nothing — see the note at the top of `eslint.cycles.mjs`
 - `npm run lint:config-smoke` — not ESLint: a node script that imports every `eslint-config/` entry point and asserts it loads with the expected config-object count. Run it after ANY edit to `eslint.config.mjs`, `eslint.types.mjs` or `eslint-config/**` — a truncated or half-written config shows up here as a changed count, where ESLint itself would just crash with an unhelpful parse error
 - `npm run format` / `format:fix` — Prettier (Biome was removed on 2026-08-24)
 - `npm run verify` — every gate, cheapest-first so it fails fast: config-smoke → lint → type-check → types → the full test suite (`lint:cycles` is not in it). This is the "am I done?" command; run it before handing off a diff.
@@ -50,7 +50,7 @@ modules import each other.
 | the file you touched | `npx vitest run <path>` |
 | after ANY edit to a config | `npm run lint:config-smoke` |
 | before handing off a diff | `npm run verify` |
-| after adding a dependency between folders or changing a barrel | `npm run lint:cycles` |
+| after adding a dependency between folders or changing a barrel, when the review will not run it | `npm run lint:cycles` |
 
 **`lint` + `tsc` passing does NOT mean the code is sound.** The type-aware pass is where the
 real defects live, because `any` flowing through code *compiles perfectly* — that is the entire
