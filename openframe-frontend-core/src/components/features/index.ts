@@ -45,6 +45,7 @@ export * from './push-button-selector';
 export * from './section-selector';
 export * from './select-button';
 export * from './seo-editor-preview';
+export * from './link-share-preview';
 export * from './social-links-manager';
 export * from './start-with-openframe-button';
 export * from './status-filter-component';

@@ -25,6 +25,7 @@ import java.time.Instant;
         name = "tenant_organization",
         def = "{'tenantId': 1, 'organizationId': 1}")
 @CompoundIndex(name = "tenant_policy_id", def = "{'tenantId': 1, 'osUpdatePolicyId': 1, '_id': 1}")
+@CompoundIndex(name = "tenant_scan_id", def = "{'tenantId': 1, 'lastScanAt': 1, '_id': 1}")
 public class DeviceOsState implements TenantScoped {
 
     @Id
@@ -76,6 +77,9 @@ public class DeviceOsState implements TenantScoped {
 
     // Null = an agent from before it could install OS updates: it cannot.
     private Boolean osUpdateInstall;
+
+    // Windows Reliability Monitor's index, 1 to 10, from the latest report that has one. Null = never reported.
+    private Double windowsStabilityIndex;
 
     // The policy that names the device. Null = none.
     private String osUpdatePolicyId;

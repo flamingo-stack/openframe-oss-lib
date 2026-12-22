@@ -1,7 +1,8 @@
 /**
  * The contracts the hub owns, read from the hub that serves them (`GET <hub>/api/ci/scripts/<file>`, group
- * `hub-contracts`), never a copy in this package: the chat wire (stream, history and request shapes) and the record-link
- * vectors. Every repository that speaks the wire reads the same bytes, so a shape is spelled once, on the server.
+ * `hub-contracts`), never a copy in this package: the chat wire (stream, history and request shapes), the playbook wire
+ * and the record-link vectors. Every repository that speaks the wire reads the same bytes, so a shape is spelled once,
+ * on the server.
  *
  * Configuration: `FLAMINGO_HUB_BASE_URL` (the hub's origin; locally a preview such as
  * `https://openframe-git-<branch>-flamingocx.vercel.app`) and `FLAMINGO_HUB_SECRET` (the fleet secret in CI, else a
@@ -49,9 +50,6 @@ async function hubGet(path: string): Promise<string> {
 
 const readManifest = (): Promise<Record<string, string>> =>
   (manifest ??= hubGet(MANIFEST_PATH).then(text => JSON.parse(text) as Record<string, string>));
-
-/** Whether this run can read the hub, and that hub has the file. */
-const isServed = async (file: string): Promise<boolean> => HUB_CONTRACTS_CONFIGURED && file in (await readManifest());
 
 /** One contract file's JSON, checked against the manifest's digest; null when this run cannot read the hub. */
 export async function readHubContract<T>(file: string): Promise<T | null> {
@@ -149,12 +147,8 @@ export interface PlaybookWire {
   ask: { text: string; form: unknown };
 }
 
-/**
- * Null too while the hub that serves it is older than the file (this package is released before the hub).
- * TODO(CU-17tkuw6dcd9): read it like the others once every hub serves it.
- */
-export async function readPlaybookWire(): Promise<PlaybookWire | null> {
-  return (await isServed('playbook-wire.json')) ? readHubContract<PlaybookWire>('playbook-wire.json') : null;
+export function readPlaybookWire(): Promise<PlaybookWire | null> {
+  return readHubContract<PlaybookWire>('playbook-wire.json');
 }
 
 export function readRecordLinkVectors(): Promise<RecordLinkVectors | null> {

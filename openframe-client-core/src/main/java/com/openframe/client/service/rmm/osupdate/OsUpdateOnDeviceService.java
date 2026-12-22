@@ -19,6 +19,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
@@ -119,12 +120,14 @@ public class OsUpdateOnDeviceService {
         this.installAnswerTimeout = installAnswerTimeout;
     }
 
-    // pendingUpdates: the device's pending updates as they are stored now.
+    // pendingUpdates: the device's pending updates as they are stored now. ratedStabilities: the stabilities the
+    // report rated; a row of none of them keeps its stored score.
     // WARNING: an installed update stays until its retention ends, whatever the later reports name: a report may
     // carry a shorter history than the one before.
     public void replaceOsUpdateOnDevices(Machine machine, DeviceOsState deviceOsState,
                                        List<DeviceOsPendingUpdate> pendingUpdates,
-                                       List<DeviceOsUpdateHistoryEntry> reportedHistoryEntries) {
+                                       List<DeviceOsUpdateHistoryEntry> reportedHistoryEntries,
+                                       List<OsUpdateStability> ratedStabilities) {
         if (isUnreadableOnly(deviceOsState)) {
             log.debug("OS update rows kept: Windows Update did not answer machineId={}", machine.getMachineId());
             return;
@@ -142,6 +145,9 @@ public class OsUpdateOnDeviceService {
                 toLatestByIdentifier(retainedHistoryEntries, OsUpdateOnDeviceService::isSucceeded);
         Map<String, DeviceOsUpdateHistoryEntry> latestInstallByIdentifier =
                 toLatestByIdentifier(reportedHistoryEntries, OsUpdateOnDeviceService::isInstall);
+        Map<String, OsUpdateStability> latestStabilityByIdentifier = ratedStabilities.stream()
+                .collect(Collectors.toMap(OsUpdateStability::getIdentifier, Function.identity(),
+                        BinaryOperator.maxBy(Comparator.comparing(OsUpdateStability::getInstalledAt))));
 
         Set<String> identifiers = new LinkedHashSet<>(storedByIdentifier.keySet());
         identifiers.addAll(pendingByIdentifier.keySet());
@@ -152,11 +158,12 @@ public class OsUpdateOnDeviceService {
             DeviceOsPendingUpdate pendingUpdate = pendingByIdentifier.get(identifier);
             DeviceOsUpdateHistoryEntry latestSucceeded = latestSucceededByIdentifier.get(identifier);
             DeviceOsUpdateHistoryEntry latestInstall = latestInstallByIdentifier.get(identifier);
+            OsUpdateStability latestStability = latestStabilityByIdentifier.get(identifier);
             Instant installedAt = toInstalledAt(latestSucceeded, storedOsUpdateOnDevice);
             boolean pendingOrInstalled = pendingUpdate != null || installedAt != null;
             if (pendingOrInstalled) {
                 OsUpdateOnDevice osUpdateOnDevice = toOsUpdateOnDevice(machine, deviceOsState, identifier,
-                        storedOsUpdateOnDevice, pendingUpdate, installedAt, latestInstall);
+                        storedOsUpdateOnDevice, pendingUpdate, installedAt, latestInstall, latestStability);
                 osUpdateOnDevices.add(osUpdateOnDevice);
             }
         }
@@ -340,6 +347,7 @@ public class OsUpdateOnDeviceService {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
         osUpdateOnDevice.setLastInstallErrorCode(OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG);
         clearInstall(osUpdateOnDevice);
+        setStatusAt(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
         if (!failedBefore) {
             osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, receivedAt);
@@ -369,6 +377,7 @@ public class OsUpdateOnDeviceService {
                 : OsUpdateOnDeviceStatus.NOT_INSTALLED;
         osUpdateOnDevice.setStatus(statusBeforeInstall);
         clearInstall(osUpdateOnDevice);
+        setStatusAt(osUpdateOnDevice);
     }
 
     // WARNING: a write lost to a report of the device or to the cron is thrown, not tried again.
@@ -383,6 +392,7 @@ public class OsUpdateOnDeviceService {
             case FAILED -> markFailed(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt);
         }
         clearInstall(osUpdateOnDevice);
+        setStatusAt(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
         String requestId = osUpdateInstallResultMessage.getRequestId();
         handleOutcome(failedBefore, failedInstallCountBefore, osUpdateOnDevice, receivedAt, requestId);
@@ -625,6 +635,7 @@ public class OsUpdateOnDeviceService {
             osUpdateOnDevice.setInstallRequestId(requestId);
             osUpdateOnDevice.setInstallingSince(installingSince);
             osUpdateOnDevice.setInstallStartBefore(startBefore);
+            setStatusAt(osUpdateOnDevice);
         }
         osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
     }
@@ -738,7 +749,8 @@ public class OsUpdateOnDeviceService {
     private static OsUpdateOnDevice toOsUpdateOnDevice(Machine machine, DeviceOsState deviceOsState, String identifier,
                                                    OsUpdateOnDevice storedOsUpdateOnDevice,
                                                    DeviceOsPendingUpdate pendingUpdate, Instant installedAt,
-                                                   DeviceOsUpdateHistoryEntry latestInstall) {
+                                                   DeviceOsUpdateHistoryEntry latestInstall,
+                                                   OsUpdateStability latestStability) {
         String id = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getId();
         Instant pendingSince = pendingUpdate == null ? null : pendingUpdate.getDiscoveredAt();
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
@@ -761,6 +773,7 @@ public class OsUpdateOnDeviceService {
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
         int failedInstallCount = toFailedInstallCount(storedOsUpdateOnDevice, status);
+        Double stabilityScore = toStabilityScore(latestStability, storedOsUpdateOnDevice);
         return OsUpdateOnDevice.builder()
                 .id(id)
                 .version(version)
@@ -770,7 +783,9 @@ public class OsUpdateOnDeviceService {
                 .platform(deviceOsState.getPlatform())
                 .osProductName(deviceOsState.getOsProductName())
                 .identifier(identifier)
+                .stabilityScore(stabilityScore)
                 .status(status)
+                .statusAt(toStatusAt(status, installedAt, keptOrReportedFailedAt))
                 .pendingSince(pendingSince)
                 .installedAt(installedAt)
                 .lastInstallFailedAt(keptOrReportedFailedAt)
@@ -780,6 +795,26 @@ public class OsUpdateOnDeviceService {
                 .installingSince(installingSince)
                 .installStartBefore(installStartBefore)
                 .build();
+    }
+
+    // latestStability null = the report rated no install of the update: the stored score stays.
+    private static Double toStabilityScore(OsUpdateStability latestStability,
+                                           OsUpdateOnDevice storedOsUpdateOnDevice) {
+        if (latestStability != null) {
+            return latestStability.getScore();
+        }
+        return storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getStabilityScore();
+    }
+
+    private static Instant toStatusAt(OsUpdateOnDeviceStatus status, Instant installedAt,
+                                      Instant lastInstallFailedAt) {
+        return status == OsUpdateOnDeviceStatus.FAILED ? lastInstallFailedAt : installedAt;
+    }
+
+    private static void setStatusAt(OsUpdateOnDevice osUpdateOnDevice) {
+        Instant statusAt = toStatusAt(osUpdateOnDevice.getStatus(), osUpdateOnDevice.getInstalledAt(),
+                osUpdateOnDevice.getLastInstallFailedAt());
+        osUpdateOnDevice.setStatusAt(statusAt);
     }
 
     // WARNING: a failure a report shows of an update that was INSTALLING or FAILED is not counted: the answer of the

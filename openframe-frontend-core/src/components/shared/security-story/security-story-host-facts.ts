@@ -39,4 +39,6 @@ export interface SecurityStoryHostFacts {
    * links to its page. Left out when the host has none.
    */
   cveBasePath?: string;
+  /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the story's byline. */
+  factCheckPolicyHref?: string;
 }

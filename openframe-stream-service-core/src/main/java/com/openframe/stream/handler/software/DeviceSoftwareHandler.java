@@ -27,6 +27,7 @@ import tools.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -176,7 +177,7 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
     private void reconcile(FleetHostRef host, Long hostId, String commit) {
         String tenantId = host.tenantId();
         String machineId = host.machineId();
-        List<HostSoftwareTitle> titles = fleetHostSoftwareCache.hostSoftware(tenantId, hostId, commit);
+        FleetHostSoftware software = fleetHostSoftwareCache.hostSoftware(tenantId, hostId, commit);
         List<DeviceSoftware> existingRows = deviceSoftwareRepository.findByTenantIdAndMachineId(tenantId, machineId);
         Map<Long, DeviceSoftware> existingByTitle = new HashMap<>();
         for (DeviceSoftware existing : existingRows) {
@@ -187,11 +188,8 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         Set<Long> affectedTitles = new HashSet<>();
         Set<String> affectedCves = new HashSet<>();
 
-        for (HostSoftwareTitle title : titles) {
+        for (HostSoftwareTitle title : software.titles()) {
             Long titleId = title.getId();
-            if (titleId == null) {
-                continue;
-            }
             DeviceSoftware existing = existingByTitle.remove(titleId);
             DeviceSoftware reported = reportedRow(host, titleId, title);
             if (existing != null && sameContent(existing, reported)) {
@@ -210,7 +208,8 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         }
 
         List<String> staleIds = new ArrayList<>();
-        for (DeviceSoftware stale : existingByTitle.values()) {
+        Collection<DeviceSoftware> staleRows = software.complete() ? existingByTitle.values() : List.of();
+        for (DeviceSoftware stale : staleRows) {
             staleIds.add(stale.getId());
             affectedTitles.add(stale.getSoftwareTitleId());
             List<String> staleCves = vulnerabilitiesOf(stale);
@@ -218,7 +217,7 @@ public class DeviceSoftwareHandler implements MessageHandler<DeserializedDebeziu
         }
 
         if (!changed.isEmpty()) {
-            deviceSoftwareRepository.saveAll(changed);
+            deviceSoftwareRepository.upsertByTitle(changed);
         }
         if (!staleIds.isEmpty()) {
             deviceSoftwareRepository.deleteAllById(staleIds);

@@ -10,19 +10,22 @@ function pressed(target: Element): boolean {
 }
 
 describe('ContextPickerPopover', () => {
-  it('leaves the focus where it is on a press on its chrome, and lets a field or a row take it', () => {
+  it('leaves the focus where it is on a press on its chrome or a row, and lets only the field take it', () => {
     render(
       <ContextPickerPopover label="Choose: device" rootRef={createRef<HTMLDivElement>()} onClose={() => {}}>
         <div data-testid="heading" role="presentation">
           Devices
         </div>
         <input aria-label="Search for device" />
-        <button type="button">Laptop</button>
+        <button type="button">
+          <span>Laptop</span>
+        </button>
       </ContextPickerPopover>,
     );
     expect(pressed(screen.getByRole('dialog', { name: 'Choose: device' }))).toBe(true);
     expect(pressed(screen.getByTestId('heading'))).toBe(true);
     expect(pressed(screen.getByRole('textbox', { name: 'Search for device' }))).toBe(false);
-    expect(pressed(screen.getByRole('button', { name: 'Laptop' }))).toBe(false);
+    expect(pressed(screen.getByRole('button', { name: 'Laptop' }))).toBe(true);
+    expect(pressed(screen.getByText('Laptop'))).toBe(true);
   });
 });

@@ -16,9 +16,12 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilterInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -45,8 +48,14 @@ public class OsUpdatePolicyDataFetcher {
     private final DeviceService deviceService;
 
     @DgsQuery
-    public List<OsUpdatePolicyResponse> osUpdatePolicies() {
-        return osUpdatePolicyService.listPolicies();
+    public List<OsUpdatePolicyResponse> osUpdatePolicies(@InputArgument OsUpdatePolicyFilterInput filter,
+                                                         @InputArgument SortInput sort) {
+        return osUpdatePolicyService.listPolicies(filter, sort);
+    }
+
+    @DgsQuery
+    public OsUpdatePolicyFilters osUpdatePolicyFilters(@InputArgument OsUpdatePolicyFilterInput filter) {
+        return osUpdatePolicyService.getPolicyFilters(filter);
     }
 
     @DgsQuery
@@ -159,6 +168,19 @@ public class OsUpdatePolicyDataFetcher {
         OsUpdateNotManageableDeviceResponse device = dfe.getSource();
         DataLoader<String, Machine> machineDataLoader = dfe.getDataLoader(MACHINE_DATA_LOADER);
         return machineDataLoader.load(device.getMachineId());
+    }
+
+    @DgsData(parentType = "OsUpdatePolicyTurnOnTarget", field = "addedDevices")
+    public CountedGenericConnection<GenericEdge<Machine>> addedDevices(DgsDataFetchingEnvironment dfe,
+                                                                       @InputArgument Integer first,
+                                                                       @InputArgument String after) {
+        OsUpdatePolicyTurnOnTargetResponse target = dfe.getSource();
+        ConnectionArgs connectionArgs = ConnectionArgs.builder().first(first).after(after).build();
+        CursorPaginationCriteria cursorPaginationCriteria =
+                graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs);
+        CountedGenericQueryResult<Machine> addedDevices = deviceService.queryDevicesAmong(
+                target.getAddedMachineIds(), null, cursorPaginationCriteria, null, null);
+        return graphQLDeviceMapper.toDeviceConnection(addedDevices);
     }
 
     @DgsData(parentType = "OsUpdatePolicy", field = "assignedDeviceFilters")

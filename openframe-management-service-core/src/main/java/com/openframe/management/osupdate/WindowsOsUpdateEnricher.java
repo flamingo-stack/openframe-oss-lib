@@ -106,6 +106,11 @@ public class WindowsOsUpdateEnricher implements OsUpdateEnricher {
                     .filter(Objects::nonNull)
                     .min(Enum::compareTo)
                     .ifPresent(osUpdate::setSeverity);
+            matchedKbArticles.stream()
+                    .map(MsrcKbArticle::getCvssScore)
+                    .filter(Objects::nonNull)
+                    .max(Double::compare)
+                    .ifPresent(osUpdate::setCvssScore);
         }
         boolean exploitedByMsrc = matchedKbArticles.stream().anyMatch(MsrcKbArticle::isExploited);
         List<String> cveIds = Objects.requireNonNullElse(osUpdate.getCveIds(), List.of());

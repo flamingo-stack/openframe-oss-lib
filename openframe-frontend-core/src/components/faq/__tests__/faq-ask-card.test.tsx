@@ -73,7 +73,7 @@ const RUNTIME: AssistantRuntime = {
   available: true,
   name: 'Mingo',
   source: 'flamingo',
-  askPromptsUrl: '/api/quick-actions/questions',
+  askPromptsUrl: '/api/playbooks/questions',
 };
 
 const requestedUrl = () => String(fetchMock.mock.calls[0]?.[0]);
@@ -117,7 +117,7 @@ describe('FaqSection ask card', () => {
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const url = new URL(requestedUrl(), 'https://host.test');
-    expect(url.pathname).toBe('/api/quick-actions/questions');
+    expect(url.pathname).toBe('/api/playbooks/questions');
     expect(url.searchParams.get('topic')).toBe('/a topic nobody listed');
     expect(url.searchParams.get('count')).toBe('2');
     expect(url.searchParams.get('exclude')).toBe('a,b');
@@ -193,6 +193,34 @@ describe('FaqSection ask card', () => {
     });
     window.removeEventListener(ASK_AI_OPEN_EVENT, siteChat);
   });
+
+  it('sends a question as its words and names the playbook it starts beside them', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          prompts: [
+            {
+              id: 'q9',
+              label: 'Is it open source?',
+              prompt: 'Is OpenFrame open source?',
+              playbook: '/is-openframe-open-source',
+            },
+          ],
+        }),
+    });
+    const siteChat = vi.fn();
+    window.addEventListener(ASK_AI_OPEN_EVENT, siteChat);
+    renderFaq(RUNTIME, <FaqSection initialFaqs={FAQS} />);
+
+    fireEvent.click(await screen.findByText('Is it open source?'));
+    expect((siteChat.mock.calls[0][0] as CustomEvent).detail).toEqual({
+      source: 'flamingo',
+      prompt: 'Is OpenFrame open source?',
+      playbook: '/is-openframe-open-source',
+    });
+    window.removeEventListener(ASK_AI_OPEN_EVENT, siteChat);
+  });
 });
 
 describe("FaqSection: the page's topic", () => {
@@ -215,7 +243,7 @@ describe("FaqSection: the page's topic", () => {
     expect(await screen.findByText('How does pricing work?')).toBeInTheDocument();
     const [faqs] = requested('/content/api/faqs');
     expect(faqs.searchParams.get('topic')).toBe('/pricing');
-    const [questions] = requested('/api/quick-actions/questions');
+    const [questions] = requested('/api/playbooks/questions');
     expect(questions.searchParams.get('topic')).toBe('/pricing');
   });
 
@@ -311,7 +339,7 @@ describe('AssistantAskPrompts', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const card = fetchMock.mock.calls
       .map(call => String(call[0]))
-      .find(url => url.startsWith('/api/quick-actions/questions'));
+      .find(url => url.startsWith('/api/playbooks/questions'));
     expect(new URL(card ?? '', 'https://host.test').searchParams.get('exclude')).toBeNull();
   });
 

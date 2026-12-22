@@ -25,8 +25,8 @@ const TIMING: ReportTiming = ReportTiming {
     retry: Duration::from_secs(900),
     unread_retry: Duration::from_secs(120),
     unread_reads: 20,
-    read_limit: Duration::from_secs(300),
-    scan_limit: Duration::from_secs(20 * 60),
+    read_limit: Duration::from_secs(11 * 60),
+    scan_limit: Duration::from_secs(30 * 60),
     stability_limit: Duration::from_secs(60),
 };
 const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
