@@ -37,6 +37,7 @@ import { AppliedRulesNote } from './applied-rules-note';
 import { ApprovalBatchMessage } from './approval-batch-message';
 import { AskDisplay } from './ask-display';
 import { ChatContextChipStrip } from './chat-context-picker';
+import { useChatHostExtensions } from './chat-host-extensions';
 import { ChatMarkdownLink } from './chat-markdown-link';
 import {
   CHAT_MESSAGE_FACE_PX,
@@ -227,6 +228,8 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
     const isOtherPerson =
       isHuman && selfAuthorType !== undefined && authorType !== 'system' && authorType !== selfAuthorType;
     const isUser = isHuman && !isOtherPerson;
+    // The host's card for a record type only it knows (an audit event): drawn in place of the lib's, which has none.
+    const { recordCard: hostRecordCard } = useChatHostExtensions();
 
     // What the renderer maps over: source parts are not drawn in the body, and a source arriving mid-answer (a cited
     // collection) must not shift an index and remount every part after it. A system row's words are its name line.
@@ -268,7 +271,8 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
      * loads the rest itself.
      *
      * Each card's node is kept across renders (same URI, same render function, same source part) so a card does not
-     * remount, re-fetch or close its open menu on every streamed token.
+     * remount, re-fetch or close its open menu on every streamed token. A type the host draws a card for
+     * (`ChatHostExtensions.recordCard`) gets the host's card and its render function.
      */
     const [recordCardCache] = useState(
       () =>
@@ -284,7 +288,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
     );
     const recordCards = useMemo(() => {
       const byPart = new Map<number, Array<{ key: string; node: React.ReactNode }>>();
-      if (!renderEntityCard || isHuman) return byPart;
+      if ((!renderEntityCard && !hostRecordCard) || isHuman) return byPart;
       if (!bodyParts.some(part => part.type === 'data-record-cards')) return byPart;
       const names = new Map(
         recordLinksInParts(bodyParts).map(record => [recordHref(record.type, record.id), record.label]),
@@ -297,15 +301,22 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         const cards: Array<{ key: string; node: React.ReactNode }> = [];
         for (const uri of part.data.records) {
           const record = parseRecordHref(uri);
-          // A type the chat draws no card for (a device, a script) stays a chip in the text.
-          if (!record || (record.type !== 'video' && !chatCardLabel(record.type))) continue;
+          if (!record) continue;
+          // The host's card for a type it knows; else the lib's. A type neither draws a card for (a device, a script)
+          // stays a chip in the text.
+          const render = hostRecordCard?.handles(record.type)
+            ? hostRecordCard.render
+            : record.type === 'video' || chatCardLabel(record.type)
+              ? renderEntityCard
+              : undefined;
+          if (!render) continue;
           const key = recordHref(record.type, record.id);
           if (shown.has(key)) continue;
           shown.add(key);
           const source = sourceByUri.get(key);
           const label = names.get(key) ?? '';
           let entry = cache.get(key);
-          if (!entry || entry.render !== renderEntityCard || entry.source !== source || entry.label !== label) {
+          if (!entry || entry.render !== render || entry.source !== source || entry.label !== label) {
             const row = source ? sourceRowInputOf(source) : null;
             const cardRef: ChatRef = {
               type: record.type,
@@ -313,13 +324,13 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
               title: source ? sourceTitleOf(source) : label,
               url: row?.externalUrl ?? null,
             };
-            const rendered = renderEntityCard(cardRef);
+            const rendered = render(cardRef);
             // A block card (a video) draws its block here.
             const node =
               React.isValidElement(rendered) && rendered.type === BlockCard
                 ? (rendered.props as BlockCardProps).children
                 : rendered;
-            entry = { render: renderEntityCard, source, label, node };
+            entry = { render, source, label, node };
             cache.set(key, entry);
           }
           if (entry.node != null) cards.push({ key, node: entry.node });
@@ -327,7 +338,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         if (cards.length > 0) byPart.set(index, cards);
       });
       return byPart;
-    }, [renderEntityCard, isHuman, bodyParts, sourceByUri, recordCardCache]);
+    }, [renderEntityCard, hostRecordCard, isHuman, bodyParts, sourceByUri, recordCardCache]);
 
     useEffect(() => {
       const cache = recordCardCache;

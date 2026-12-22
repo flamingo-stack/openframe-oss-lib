@@ -23,8 +23,9 @@ embedded apps mount their own provider(s) with overrides.
 npm install https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@<x.y.z>
 ```
 
-Peer dependencies (install whichever your components touch): `react`,
-`react-dom`, `@tanstack/react-query`, `@radix-ui/react-use-controllable-state`.
+Peer dependencies: `react`, `react-dom` and `@tanstack/react-query`; `zod` and `@hookform/resolvers` for the
+forms. `next` is declared as a peer too, so your package manager may install it or warn: a non-Next app does
+not use it.
 
 ---
 
@@ -41,14 +42,11 @@ import {
   EndpointsRuntimeContext,
   type EndpointsRuntime,
 } from '@flamingo-stack/openframe-frontend-core/contexts'
-// ChatRuntimeContext is currently in the hub source tree; once the chat
-// panel migrates into oss-lib (see MIGRATING_COMPONENTS.md), the import
-// will resolve here. For now, the embedded app uses ONLY the endpoints
-// runtime unless you also vendor the chat panel.
+// Needed only when you show the chat panel.
 import {
   ChatRuntimeContext,
   type ChatRuntime,
-} from '@flamingo-stack/openframe-frontend-core/contexts' // <- when chat migrates
+} from '@flamingo-stack/openframe-frontend-core/contexts'
 
 const PROXY_PREFIX = '/api/mingo-guide' // your reverse-proxy prefix
 const CONTENT_HOST = 'https://hub.openframe.ai' // where chat links should resolve
@@ -68,6 +66,9 @@ export function EmbeddedRuntimeProvider({ children }: { children: ReactNode }) {
       chatStreamUrl: `${PROXY_PREFIX}/docs/chat`,
       commandsUrl: `${PROXY_PREFIX}/docs/commands`,
       buildListUrl: (type, ids) => `${PROXY_PREFIX}/${type}?ids=${ids.join(',')}`,
+      attachmentUploadUrl: `${PROXY_PREFIX}/storage/generate-upload-url`,
+      attachmentViewUrlPrefix: `${CONTENT_HOST}/api/storage/view/chat-attachments/`,
+      identityUrl: `${PROXY_PREFIX}/auth/identity`,
     },
     navigation: {
       mode: 'embed',                          // forces new-tab + absolute URLs on every chat click
@@ -115,9 +116,8 @@ import { AnnouncementBar } from '@flamingo-stack/openframe-frontend-core/compone
 <AnnouncementBar />
 ```
 
-Polls `endpoints.announcementsUrl` every 5 minutes. When the URL is undefined
-(no provider mounted), the bar still renders any cached announcement but
-skips the fetch and the polling timer entirely.
+Reads `endpoints.announcementsUrl` when it mounts, and again when the visitor comes back to the tab. It does
+not poll. With no provider mounted it renders nothing and sends nothing.
 
 ### Meeting scheduler
 
@@ -131,7 +131,7 @@ The natively-branded HubSpot booking flow (duration → slot → details →
 confirmation). Talks only to a host proxy — see
 [`EMBEDDING_HUBSPOT_MEETINGS.md`](./EMBEDDING_HUBSPOT_MEETINGS.md) for the
 endpoint contract, the required install packages (`zod`,
-`@hookform/resolvers@~5.2.2`, `react-hook-form`), and the link naming convention.
+`@hookform/resolvers@~5.2.2`), and the link naming convention.
 
 ### Contact form submission
 
@@ -179,29 +179,10 @@ const endpoints: AccessCodeEndpoints = {
 await validateAccessCode(email, code, endpoints)
 ```
 
-### Chat panel (when migrated)
+### Chat panel
 
-The chat panel currently lives in the hub source tree (`components/shared/global-ask-ai.tsx`)
-and migrates into oss-lib in a follow-up. When it lands, usage is:
-
-```tsx
-import { useState } from 'react'
-import { GlobalAskAI } from '@flamingo-stack/openframe-frontend-core/components/chat'
-
-function Shell() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button onClick={() => setOpen(true)}>Open chat</button>
-      <GlobalAskAI
-        open={open}
-        onOpenChange={setOpen}
-        showInternalTrigger={false}   // hide the hub's built-in floating button
-      />
-    </>
-  )
-}
-```
+The panel is `EmbeddableChat` from `@flamingo-stack/openframe-frontend-core/components/chat`. It needs both runtimes
+above and an engine: [`CHAT_EMBEDDING_TUTORIAL.md`](./CHAT_EMBEDDING_TUTORIAL.md) is the full guide.
 
 Every link click inside the chat opens in a new tab against the absolute
 content host (`navigation.defaultContentOrigin` or per-platform resolution).
@@ -218,9 +199,8 @@ Open devtools, then:
 | Send chat message | `POST <PROXY_PREFIX>/docs/chat` (streaming) |
 | Type `/` in chat input | `GET <PROXY_PREFIX>/docs/commands` |
 | Click source chip in chat | New tab opens at absolute `https://hub.openframe.ai/...` (or other source platform) |
-| `localStorage.setItem('nav-trace','true')` + click chip | Console: `reason=override:embed-mode` |
 | Approval card → approve | `POST <PROXY_PREFIX>/docs/chat` (the card's message, `approval-responded` parts) |
-| Announcement bar visible | `GET <PROXY_PREFIX>/announcements/active` every 5 min |
+| Announcement bar visible | `GET <PROXY_PREFIX>/announcements/active` on mount |
 | Submit contact form | `POST <PROXY_PREFIX>/contact` |
 
 ---
@@ -243,4 +223,4 @@ Open devtools, then:
 - [`endpoints-runtime-context.tsx`](../src/contexts/endpoints-runtime-context.tsx) — full type definitions for `EndpointsRuntime`.
 - [`access-code-client.ts`](../src/utils/access-code-client.ts) — pure helpers + `AccessCodeEndpoints` type.
 - [`use-access-code-integration.ts`](../src/hooks/use-access-code-integration.ts) — runtime-binding React hook.
-- [`announcement-bar.tsx`](../src/components/announcement-bar.tsx) — the consumer that demonstrates the optional-runtime + cached-paint pattern.
+- [`announcement-bar.tsx`](../src/components/announcement-bar.tsx) — a component that works with or without the runtime.
