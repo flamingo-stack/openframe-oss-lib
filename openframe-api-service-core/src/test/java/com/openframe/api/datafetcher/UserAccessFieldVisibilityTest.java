@@ -56,7 +56,7 @@ class UserAccessFieldVisibilityTest {
         signIn("caller-1", Map.of(Area.SCRIPT_LIBRARY, Level.VIEW));
 
         assertThat(fetcher.userRole(environmentOf(author)).get()).isNull();
-        assertThat(fetcher.userCustomers(environmentOf(author)).get()).isEqualTo(new CustomersView(false, List.of()));
+        assertThat(fetcher.userCustomers(environmentOf(author)).get()).isNull();
         verifyNoInteractions(mapper);
     }
 
