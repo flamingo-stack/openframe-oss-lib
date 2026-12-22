@@ -53,7 +53,7 @@ public final class AccessModes {
     public static AccessModes of(Environment environment) {
         AccessMode global = AccessMode.parse(environment.getProperty(AccessModeOnCondition.MODE_PROPERTY));
         Map<String, AccessMode> byTenant = new HashMap<>();
-        AccessModeOnCondition.tenantModes(environment)
+        GatewayAccessModeOnCondition.tenantModes(environment)
                 .forEach((tenant, mode) -> byTenant.put(tenant, AccessMode.parse(mode)));
         boolean trusted = environment.getProperty(TENANT_ROUTING_PROPERTY, Boolean.class, false);
         return new AccessModes(global, byTenant, trusted);

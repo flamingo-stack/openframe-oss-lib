@@ -1,7 +1,6 @@
 package com.openframe.gateway.security.access;
 
 import com.openframe.security.access.AccessMode;
-import com.openframe.security.access.AccessModeOnCondition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -85,7 +84,7 @@ class AccessModesTest {
         ConditionContext context = mock(ConditionContext.class);
         when(context.getEnvironment()).thenReturn(environment);
 
-        assertThat(new AccessModeOnCondition().matches(context, null)).isEqualTo(on);
+        assertThat(new GatewayAccessModeOnCondition().matches(context, null)).isEqualTo(on);
     }
 
     private static MockEnvironment routing(boolean enabled) {
