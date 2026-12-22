@@ -37,6 +37,7 @@ import java.util.function.Supplier;
 
 import static com.openframe.data.document.audit.AuditAction.AGENT_LOG_KEY_VIEW;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_AUTH_FAIL;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_CLIENT_SECRET_REPLACE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_ORGANIZATION_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REINSTALL;
@@ -123,6 +124,11 @@ public class AgentAudit {
                 .withStoreIfUnchanged(_ -> true);
         return auditRecorder.runInContext(device, () -> auditedMethodRunner.run(auditCall,
                 () -> reinstall.apply(registration)));
+    }
+
+    public void replaceClientSecret(String machineId, Runnable replace) {
+        AuditCall auditCall = AuditCall.of(DEVICE_CLIENT_SECRET_REPLACE, machineId).withStoreIfUnchanged(_ -> true);
+        auditedMethodRunner.runWithoutResult(auditCall, replace);
     }
 
     public void recordRegistrationRefused(AuditAction action, String machineId, String reason,

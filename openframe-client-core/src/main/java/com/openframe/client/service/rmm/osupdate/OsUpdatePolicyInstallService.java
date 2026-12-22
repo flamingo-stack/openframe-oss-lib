@@ -1,5 +1,7 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
+import com.openframe.client.metrics.OsUpdateJob;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
@@ -25,6 +27,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 // Auto-update: the devices of every enabled policy whose install window is open get the updates that wait on them,
 // the ones released at least daysAfterRelease ago, with the moment they may start installing before. A failed update
@@ -45,6 +48,7 @@ public class OsUpdatePolicyInstallService {
     private final OsUpdateInstallWindowService osUpdateInstallWindowService;
     private final OsUpdateInstallDispatchService osUpdateInstallDispatchService;
     private final TenantIdProvider tenantIdProvider;
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics;
 
     // The number of devices a command was sent to.
     // WARNING: a policy that fails is skipped, not the run: the other policies still send.
@@ -62,7 +66,8 @@ public class OsUpdatePolicyInstallService {
 
     private int sendDueInstallsOfPolicySafely(OsUpdatePolicy osUpdatePolicy, Instant now) {
         try {
-            return sendDueInstallsOfPolicy(osUpdatePolicy, now);
+            return osUpdateInstallMetrics.timeJob(
+                    OsUpdateJob.AUTO_UPDATE_POLICY, () -> sendDueInstallsOfPolicy(osUpdatePolicy, now));
         } catch (Exception e) {
             String osUpdatePolicyId = osUpdatePolicy.getId();
             log.error("OS update auto-update of policy {} failed", osUpdatePolicyId, e);
@@ -117,12 +122,26 @@ public class OsUpdatePolicyInstallService {
         }
         OsUpdateInstallDispatch osUpdateInstallDispatch =
                 osUpdateInstallDispatchService.dispatchOfPolicy(sendable, osUpdatePolicy, startBeforeByMachineId);
+        List<OsUpdateOnDevice> sent = findNamedBy(sendable, notInstalled);
+        osUpdateInstallMetrics.recordSentByPolicy(sent);
         String requestId = osUpdateInstallDispatch.getRequestId();
         String osUpdatePolicyId = osUpdatePolicy.getId();
         int deviceCount = osUpdateInstallDispatch.getDeviceCount();
         log.info("Sent OS update auto-update requestId={} policy={} devices={}",
                 requestId, osUpdatePolicyId, deviceCount);
         return deviceCount;
+    }
+
+    private static List<OsUpdateOnDevice> findNamedBy(List<OsUpdateIdentifiersOfMachine> sendable,
+                                                      List<OsUpdateOnDevice> osUpdateOnDevices) {
+        Map<String, List<String>> identifiersByMachineId = sendable.stream()
+                .collect(Collectors.toMap(OsUpdateIdentifiersOfMachine::getMachineId,
+                        OsUpdateIdentifiersOfMachine::getIdentifiers));
+        return osUpdateOnDevices.stream()
+                .filter(osUpdateOnDevice -> identifiersByMachineId
+                        .getOrDefault(osUpdateOnDevice.getMachineId(), List.of())
+                        .contains(osUpdateOnDevice.getIdentifier()))
+                .toList();
     }
 
     // The end of the open window of each device: the last moment it may start installing. A device whose window
