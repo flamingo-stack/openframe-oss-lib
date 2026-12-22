@@ -50,7 +50,8 @@
       "deviceId",
       "correlationId",
       "parentEventId",
-      "rootEventId"
+      "rootEventId",
+      "remoteSessionId"
     ],
     "rangeIndexColumns": [
       "occurredAt"

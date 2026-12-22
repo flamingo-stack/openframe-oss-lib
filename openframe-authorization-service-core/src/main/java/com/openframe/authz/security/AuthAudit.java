@@ -239,10 +239,10 @@ public class AuthAudit {
     }
 
     public void checkInvitation(AuthInvitation invitation, String providerEmail, Runnable check) {
-        AuditCall refusalOnly = invitationAuditCall(invitation, providerEmail, false)
+        AuditCall auditCall = invitationAuditCall(invitation, providerEmail, false)
                 .withCompare(false)
                 .withStoreIf(_ -> false);
-        auditedMethodRunner.runWithoutResult(refusalOnly, check);
+        auditedMethodRunner.runWithoutResult(auditCall, check);
     }
 
     private AuditCall invitationAuditCall(AuthInvitation invitation, String providerEmail, boolean agreeTerms) {

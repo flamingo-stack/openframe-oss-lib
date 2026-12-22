@@ -23,5 +23,6 @@ public class AuditEventFilterInput {
     private String correlationId;
     private String parentEventId;
     private String rootEventId;
+    private List<String> remoteSessionIds;
     private Boolean topLevelOnly;
 }

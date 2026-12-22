@@ -18,6 +18,7 @@ import static com.openframe.data.document.audit.AuditActorType.FAE;
 import static com.openframe.data.document.audit.AuditActorType.MINGO;
 import static com.openframe.data.document.audit.AuditActorType.STAFF;
 import static com.openframe.data.document.audit.AuditActorType.SYSTEM;
+import static com.openframe.data.document.audit.AuditActorType.TOOL_ACCOUNT;
 import static com.openframe.data.document.audit.AuditActorType.USER;
 
 public record AuditActor(AuditActorType type, String id, @With String name, @With String email, List<String> roles,
@@ -47,6 +48,10 @@ public record AuditActor(AuditActorType type, String id, @With String name, @Wit
         return new AuditActor(STAFF, id, null, null, List.of(), null, null, null);
     }
 
+    public static AuditActor user(String id) {
+        return new AuditActor(USER, id, null, null, List.of(), null, null, null);
+    }
+
     public static AuditActor fromUser(String userId, String email, List<String> roles, String tenantId, String superTenantId) {
         AuditActorType type = superTenantId.equals(tenantId) ? STAFF : USER;
         return new AuditActor(type, userId, null, email, roles, tenantId, null, null);
@@ -66,6 +71,10 @@ public record AuditActor(AuditActorType type, String id, @With String name, @Wit
 
     public static AuditActor fae(String machineId) {
         return new AuditActor(FAE, null, "Fae", null, List.of(), null, machineId, null);
+    }
+
+    public static AuditActor toolAccount(String id, String name, String email) {
+        return new AuditActor(TOOL_ACCOUNT, id, name, email, List.of(), null, null, null);
     }
 
     public static AuditActor fromApiKey(String keyId, String keyName, List<String> keyRoles, String keyTenantId,
