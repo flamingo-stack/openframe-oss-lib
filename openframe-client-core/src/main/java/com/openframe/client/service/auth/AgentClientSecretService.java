@@ -2,16 +2,12 @@ package com.openframe.client.service.auth;
 
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.validator.ClientSecretValidator;
-import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
-import com.openframe.security.authentication.ActorType;
-import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -26,16 +22,13 @@ import static org.springframework.util.StringUtils.hasText;
 @RequiredArgsConstructor
 public class AgentClientSecretService {
 
-    static final String DEVICE_TOKEN_REQUIRED = "A device access token is required";
-
     private final OAuthClientRepository clientRepository;
     private final PasswordEncoder passwordEncoder;
     private final ClientSecretValidator clientSecretValidator;
     private final AgentAudit agentAudit;
     private Clock clock = Clock.systemUTC();
 
-    public void replace(Jwt token, String currentSecret, String newSecret) {
-        String machineId = machineIdOf(token);
+    public void replace(String machineId, String currentSecret, String newSecret) {
         OAuthClient client = clientOf(machineId);
         if (isStoredSecret(client, newSecret)) {
             log.info("Client secret of machine {} is already the requested one", machineId);
@@ -51,18 +44,6 @@ public class AgentClientSecretService {
             return replacedAt;
         }
         return wholeSecond.plusSeconds(1);
-    }
-
-    private static String machineIdOf(Jwt token) {
-        if (token == null) {
-            throw new UnauthorizedException(DEVICE_TOKEN_REQUIRED);
-        }
-        AuthPrincipal principal = AuthPrincipal.fromJwt(token);
-        String machineId = principal.getMachineId();
-        if (principal.getActorType() != ActorType.AGENT || !hasText(machineId)) {
-            throw new UnauthorizedException(DEVICE_TOKEN_REQUIRED);
-        }
-        return machineId;
     }
 
     private OAuthClient clientOf(String machineId) {

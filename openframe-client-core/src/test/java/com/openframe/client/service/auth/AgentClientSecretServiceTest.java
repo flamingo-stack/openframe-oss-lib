@@ -2,7 +2,6 @@ package com.openframe.client.service.auth;
 
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.validator.ClientSecretValidator;
-import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
@@ -17,13 +16,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 
 import static com.openframe.core.exception.ErrorCode.CLIENT_SECRET_INVALID;
@@ -55,7 +52,6 @@ class AgentClientSecretServiceTest {
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private AgentClientSecretService service;
     private OAuthClient client;
-    private Jwt deviceToken;
 
     @BeforeEach
     void setUp() {
@@ -64,7 +60,6 @@ class AgentClientSecretServiceTest {
         client.setClientId(CLIENT_ID);
         client.setMachineId(MACHINE_ID);
         client.setClientSecret(passwordEncoder.encode(OLD_SECRET));
-        deviceToken = tokenWith(List.of("AGENT"), MACHINE_ID);
     }
 
     @Test
@@ -74,7 +69,7 @@ class AgentClientSecretServiceTest {
         auditRunsTheReplacement();
 
         // execution
-        service.replace(deviceToken, OLD_SECRET, NEW_SECRET);
+        service.replace(MACHINE_ID, OLD_SECRET, NEW_SECRET);
 
         // verifications
         verify(clientRepository).save(client);
@@ -99,19 +94,19 @@ class AgentClientSecretServiceTest {
         ReflectionTestUtils.setField(service, "clock", Clock.fixed(replacement, ZoneOffset.UTC));
 
         // execution
-        service.replace(deviceToken, OLD_SECRET, NEW_SECRET);
+        service.replace(MACHINE_ID, OLD_SECRET, NEW_SECRET);
 
         // verifications
         assertThat(client.getRefreshTokensNotBefore()).isEqualTo(expectedCutoff);
     }
 
     @Test
-    void replace_newSecretWithTheCurrentOne_isAuditedForTheTokenMachine() {
+    void replace_newSecretWithTheCurrentOne_isAuditedForTheMachine() {
         // setup
         stubKnownClient();
 
         // execution
-        service.replace(deviceToken, OLD_SECRET, NEW_SECRET);
+        service.replace(MACHINE_ID, OLD_SECRET, NEW_SECRET);
 
         // verifications
         verify(agentAudit).replaceClientSecret(eq(MACHINE_ID), isA(Runnable.class));
@@ -129,7 +124,7 @@ class AgentClientSecretServiceTest {
         stubKnownClient();
 
         // execution
-        service.replace(deviceToken, currentSecret, NEW_SECRET);
+        service.replace(MACHINE_ID, currentSecret, NEW_SECRET);
 
         // verifications
         verifyNoInteractions(clientSecretValidator, agentAudit);
@@ -147,7 +142,7 @@ class AgentClientSecretServiceTest {
         auditRunsTheReplacement();
 
         // execution
-        service.replace(deviceToken, NEW_SECRET, NEXT_SECRET);
+        service.replace(MACHINE_ID, NEW_SECRET, NEXT_SECRET);
 
         // verifications
         verify(clientRepository).save(client);
@@ -166,7 +161,7 @@ class AgentClientSecretServiceTest {
 
         // execution
         InvalidClientSecretException thrown = assertThrows(InvalidClientSecretException.class,
-                () -> service.replace(deviceToken, "wrong-secret", NEW_SECRET));
+                () -> service.replace(MACHINE_ID, "wrong-secret", NEW_SECRET));
 
         // verifications
         assertThat(thrown).hasMessage("Invalid client secret");
@@ -177,58 +172,17 @@ class AgentClientSecretServiceTest {
     }
 
     @Test
-    void replace_noClientForTheTokenMachine_refused() {
+    void replace_noClientForTheMachine_refused() {
         // setup
         when(clientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.empty());
 
         // execution
         InvalidClientSecretException thrown = assertThrows(InvalidClientSecretException.class,
-                () -> service.replace(deviceToken, OLD_SECRET, NEW_SECRET));
+                () -> service.replace(MACHINE_ID, OLD_SECRET, NEW_SECRET));
 
         // verifications
         assertThat(thrown).hasMessage("Invalid client secret");
         verifyNoInteractions(clientSecretValidator, agentAudit);
-    }
-
-    @Test
-    void replace_noToken_refusedWithoutLookingUpAClient() {
-        // execution
-        UnauthorizedException thrown = assertThrows(UnauthorizedException.class,
-                () -> service.replace(null, OLD_SECRET, NEW_SECRET));
-
-        // verifications
-        assertThat(thrown).hasMessage("A device access token is required");
-        verifyNoInteractions(clientRepository, clientSecretValidator, agentAudit);
-    }
-
-    @Test
-    void replace_userToken_refusedWithoutLookingUpAClient() {
-        // setup
-        Jwt userToken = tokenWith(List.of("ADMIN"), MACHINE_ID);
-
-        // execution
-        UnauthorizedException thrown = assertThrows(UnauthorizedException.class,
-                () -> service.replace(userToken, OLD_SECRET, NEW_SECRET));
-
-        // verifications
-        assertThat(thrown).hasMessage("A device access token is required");
-        verifyNoInteractions(clientRepository, clientSecretValidator, agentAudit);
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", " "})
-    void replace_agentTokenWithoutMachineId_refusedWithoutLookingUpAClient(String machineId) {
-        // setup
-        Jwt token = tokenWith(List.of("AGENT"), machineId);
-
-        // execution
-        UnauthorizedException thrown = assertThrows(UnauthorizedException.class,
-                () -> service.replace(token, OLD_SECRET, NEW_SECRET));
-
-        // verifications
-        assertThat(thrown).hasMessage("A device access token is required");
-        verifyNoInteractions(clientRepository, clientSecretValidator, agentAudit);
     }
 
     private void stubKnownClient() {
@@ -240,16 +194,5 @@ class AgentClientSecretServiceTest {
             call.<Runnable>getArgument(1).run();
             return null;
         }).when(agentAudit).replaceClientSecret(eq(MACHINE_ID), isA(Runnable.class));
-    }
-
-    private static Jwt tokenWith(List<String> roles, String machineId) {
-        Jwt.Builder token = Jwt.withTokenValue("device-token")
-                .header("alg", "RS256")
-                .subject(CLIENT_ID)
-                .claim("roles", roles);
-        if (machineId != null) {
-            token.claim("machine_id", machineId);
-        }
-        return token.build();
     }
 }

@@ -16,10 +16,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 import static com.openframe.client.service.AgentAuthService.CLIENT_CREDENTIALS_GRANT_TYPE;
@@ -53,7 +51,6 @@ class AgentClientSecretReplacementFlowTest {
     private AgentClientSecretService secretService;
     private ClientCredentialsHandler clientCredentialsHandler;
     private OAuthClient client;
-    private Jwt deviceToken;
 
     @BeforeEach
     void setUp() {
@@ -66,12 +63,6 @@ class AgentClientSecretReplacementFlowTest {
         client.setClientId(CLIENT_ID);
         client.setMachineId(MACHINE_ID);
         client.setClientSecret(passwordEncoder.encode(OLD_SECRET));
-        deviceToken = Jwt.withTokenValue("device-token")
-                .header("alg", "RS256")
-                .subject(CLIENT_ID)
-                .claim("roles", List.of("AGENT"))
-                .claim("machine_id", MACHINE_ID)
-                .build();
     }
 
     @Test
@@ -147,7 +138,7 @@ class AgentClientSecretReplacementFlowTest {
 
         // execution
         InvalidClientSecretException thrown = assertThrows(InvalidClientSecretException.class,
-                () -> secretService.replace(deviceToken, currentSecret, NEXT_SECRET));
+                () -> secretService.replace(MACHINE_ID, currentSecret, NEXT_SECRET));
 
         // verifications
         assertThat(thrown).hasMessage(expectedMessage);
@@ -164,7 +155,7 @@ class AgentClientSecretReplacementFlowTest {
         String storedHash = client.getClientSecret();
 
         // execution
-        secretService.replace(deviceToken, OLD_SECRET, NEW_SECRET);
+        secretService.replace(MACHINE_ID, OLD_SECRET, NEW_SECRET);
 
         // verifications
         assertThat(client.getClientSecret()).isEqualTo(storedHash);
@@ -176,6 +167,6 @@ class AgentClientSecretReplacementFlowTest {
             call.<Runnable>getArgument(1).run();
             return null;
         }).when(agentAudit).replaceClientSecret(eq(MACHINE_ID), isA(Runnable.class));
-        secretService.replace(deviceToken, OLD_SECRET, NEW_SECRET);
+        secretService.replace(MACHINE_ID, OLD_SECRET, NEW_SECRET);
     }
 }

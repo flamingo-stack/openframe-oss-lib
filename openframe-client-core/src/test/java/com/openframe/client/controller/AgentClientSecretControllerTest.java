@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class AgentClientSecretControllerTest {
 
+    private static final String MACHINE_ID = "machine-1";
     private static final String PATH = "/agent/client-secret";
     private static final String CLIENT_SECRET_HEADER = "X-Client-Secret";
     private static final String CURRENT_SECRET = "ooooooooooooooooooooooooooooooooooooooooooo";
@@ -41,7 +43,6 @@ class AgentClientSecretControllerTest {
     @Mock private AgentClientSecretService clientSecretService;
 
     private MockMvc mockMvc;
-    private Jwt deviceToken;
 
     @BeforeEach
     void setUp() {
@@ -50,13 +51,7 @@ class AgentClientSecretControllerTest {
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new BaseGlobalExceptionHandler())
                 .build();
-        deviceToken = Jwt.withTokenValue("device-token")
-                .header("alg", "RS256")
-                .subject("agent_machine-1")
-                .claim("roles", List.of("AGENT"))
-                .claim("machine_id", "machine-1")
-                .build();
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(deviceToken));
+        authenticateWith(List.of("AGENT"), MACHINE_ID);
     }
 
     @AfterEach
@@ -78,7 +73,7 @@ class AgentClientSecretControllerTest {
                 .andExpect(content().string(""));
 
         // verifications
-        verify(clientSecretService).replace(deviceToken, CURRENT_SECRET, NEW_SECRET);
+        verify(clientSecretService).replace(MACHINE_ID, CURRENT_SECRET, NEW_SECRET);
     }
 
     @Test
@@ -93,11 +88,11 @@ class AgentClientSecretControllerTest {
                 .andExpect(status().isOk());
 
         // verifications
-        verify(clientSecretService).replace(deviceToken, null, NEW_SECRET);
+        verify(clientSecretService).replace(MACHINE_ID, null, NEW_SECRET);
     }
 
     @Test
-    void replace_bodyNamingAnotherDevice_passesOnlyTheTokenAndTheSecrets() throws Exception {
+    void replace_bodyNamingAnotherDevice_passesTheMachineOfTheToken() throws Exception {
         // setup
         String body = "{\"clientSecret\":\"" + NEW_SECRET
                 + "\",\"machineId\":\"machine-2\",\"clientId\":\"agent_machine-2\"}";
@@ -110,7 +105,7 @@ class AgentClientSecretControllerTest {
                 .andExpect(status().isOk());
 
         // verifications
-        verify(clientSecretService).replace(deviceToken, CURRENT_SECRET, NEW_SECRET);
+        verify(clientSecretService).replace(MACHINE_ID, CURRENT_SECRET, NEW_SECRET);
     }
 
     @ParameterizedTest
@@ -128,7 +123,7 @@ class AgentClientSecretControllerTest {
                 .andExpect(status().isOk());
 
         // verifications
-        verify(clientSecretService).replace(deviceToken, CURRENT_SECRET, secret);
+        verify(clientSecretService).replace(MACHINE_ID, CURRENT_SECRET, secret);
     }
 
     @ParameterizedTest
@@ -175,7 +170,7 @@ class AgentClientSecretControllerTest {
         // setup
         String body = bodyWith(NEW_SECRET);
         doThrow(new InvalidClientSecretException(CLIENT_SECRET_INVALID, "Invalid client secret"))
-                .when(clientSecretService).replace(deviceToken, "wrong-secret", NEW_SECRET);
+                .when(clientSecretService).replace(MACHINE_ID, "wrong-secret", NEW_SECRET);
 
         // execution
         mockMvc.perform(put(PATH)
@@ -186,7 +181,74 @@ class AgentClientSecretControllerTest {
                 .andExpect(jsonPath("$.message").value("Invalid client secret"));
 
         // verifications
-        verify(clientSecretService).replace(deviceToken, "wrong-secret", NEW_SECRET);
+        verify(clientSecretService).replace(MACHINE_ID, "wrong-secret", NEW_SECRET);
+    }
+
+    @Test
+    void replace_noToken_unauthorized() throws Exception {
+        // setup
+        String body = bodyWith(NEW_SECRET);
+        SecurityContextHolder.clearContext();
+
+        // execution
+        mockMvc.perform(put(PATH)
+                        .header(CLIENT_SECRET_HEADER, CURRENT_SECRET)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("A device access token is required"));
+
+        // verifications
+        verifyNoInteractions(clientSecretService);
+    }
+
+    @Test
+    void replace_userToken_unauthorized() throws Exception {
+        // setup
+        String body = bodyWith(NEW_SECRET);
+        authenticateWith(List.of("ADMIN"), MACHINE_ID);
+
+        // execution
+        mockMvc.perform(put(PATH)
+                        .header(CLIENT_SECRET_HEADER, CURRENT_SECRET)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("A device access token is required"));
+
+        // verifications
+        verifyNoInteractions(clientSecretService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void replace_agentTokenWithoutMachineId_unauthorized(String machineId) throws Exception {
+        // setup
+        String body = bodyWith(NEW_SECRET);
+        authenticateWith(List.of("AGENT"), machineId);
+
+        // execution
+        mockMvc.perform(put(PATH)
+                        .header(CLIENT_SECRET_HEADER, CURRENT_SECRET)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("A device access token is required"));
+
+        // verifications
+        verifyNoInteractions(clientSecretService);
+    }
+
+    private static void authenticateWith(List<String> roles, String machineId) {
+        Jwt.Builder token = Jwt.withTokenValue("access-token")
+                .header("alg", "RS256")
+                .subject("agent_machine-1")
+                .claim("roles", roles);
+        if (machineId != null) {
+            token.claim("machine_id", machineId);
+        }
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token.build()));
     }
 
     private static String bodyWith(String secret) {
