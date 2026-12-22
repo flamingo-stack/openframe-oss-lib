@@ -7,6 +7,7 @@ import com.openframe.client.service.rmm.watchdog.DeliveryRepublisher;
 import com.openframe.client.service.rmm.watchdog.DeliveryRepublisherRegistry;
 import com.openframe.client.service.rmm.watchdog.ScheduleJobExecutionWatchdogService;
 import com.openframe.client.service.rmm.watchdog.ScriptDeliveryRetryService;
+import com.openframe.client.support.TestAgentAudit;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -74,7 +75,7 @@ class ScriptDeliveryRetryServiceTest {
     void setUp() {
         service = new ScriptDeliveryRetryService(repository, headerWatchdogService,
                 new ScriptExecutionWatchdogMetrics(new SimpleMeterRegistry()), retryStore, deliveryRepublisherRegistry,
-                machineRepository, deliveryTracker);
+                machineRepository, deliveryTracker, TestAgentAudit.switchedOff());
         ReflectionTestUtils.setField(service, "retrySize", 3);
         ReflectionTestUtils.setField(service, "queuedThresholdSeconds", 30L);
         // Default: no target is offline; the SCHEDULE republisher is the one resolved. Tests override.

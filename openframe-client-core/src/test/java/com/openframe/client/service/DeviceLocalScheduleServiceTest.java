@@ -2,6 +2,7 @@ package com.openframe.client.service;
 
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.DeviceLocalScheduleService;
 import com.openframe.client.service.rmm.ScheduleFireDispatcher;
 import com.openframe.data.document.device.DeviceStatus;
@@ -52,13 +53,14 @@ class DeviceLocalScheduleServiceTest {
     @Mock private ScheduleDeviceLocalDispatchRepository dispatchRepository;
     @Mock private ScheduleFireDispatcher fireDispatcher;
     @Mock private DeliveryRouter deliveryRouter;
+    @Mock private AgentAudit agentAudit;
 
     private DeviceLocalScheduleService service;
 
     @BeforeEach
     void setUp() {
         service = new DeviceLocalScheduleService(scheduleRepository, targetResolver, machineRepository,
-                dispatchRepository, fireDispatcher, deliveryRouter);
+                dispatchRepository, fireDispatcher, deliveryRouter, agentAudit);
         ReflectionTestUtils.setField(service, "catchupSeconds", RECONNECT_WINDOW);
     }
 

@@ -1,6 +1,7 @@
 package com.openframe.delivery.dispatch;
 
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.delivery.audit.DeliveryAudit;
 import com.openframe.delivery.spec.DeliveryAudience;
 import com.openframe.delivery.spec.DeliveryPayload;
 import com.openframe.delivery.spec.DeliveryRequest;
@@ -41,6 +42,7 @@ class DeliveryDispatcherTest {
     @Mock private DeliverySpec<TestSeed, TestPayload> spec;
     @Mock private ObjectProvider<DeliverySink> sinkProvider;
     @Mock private DeliverySink sink;
+    @Mock private DeliveryAudit deliveryAudit;
 
     @Captor private ArgumentCaptor<DeliveryRequest<?>> requestCaptor;
     @Captor private ArgumentCaptor<List<DeliveryRequest<? extends DeliveryPayload>>> requestsCaptor;
@@ -78,7 +80,8 @@ class DeliveryDispatcherTest {
         assertThat(payload.getDelivery().getType()).isEqualTo(DeliveryType.TOOL_INSTALLATION);
         assertThat(payload.getDelivery().getTargetId()).isEqualTo(TARGET_ID);
         assertThat(payload.getDelivery().getDispatchId()).isNotBlank();
-        verify(sink).accept(request);
+        verify(sink).accept(requestCaptor.capture());
+        assertThat(requestCaptor.getValue()).usingRecursiveComparison().isEqualTo(request);
     }
 
     @Test
@@ -129,7 +132,8 @@ class DeliveryDispatcherTest {
         dispatcher.dispatch(everyMachine);
 
         // verifications
-        verify(sink).accept(forEveryMachine);
+        verify(sink).accept(requestCaptor.capture());
+        assertThat(requestCaptor.getValue()).usingRecursiveComparison().isEqualTo(forEveryMachine);
     }
 
     @Test
@@ -152,7 +156,8 @@ class DeliveryDispatcherTest {
         // verifications
         verify(sink).acceptAll(requestsCaptor.capture());
         verify(sink, never()).accept(any());
-        assertThat(requestsCaptor.getValue()).containsExactly(request, otherRequest);
+        assertThat(requestsCaptor.getValue()).usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(request, otherRequest);
         assertThat(payload.getDelivery().getType()).isEqualTo(DeliveryType.TOOL_INSTALLATION);
         assertThat(payload.getDelivery().getTargetId()).isEqualTo(TARGET_ID);
         assertThat(payload.getDelivery().getDispatchId()).isNotBlank();

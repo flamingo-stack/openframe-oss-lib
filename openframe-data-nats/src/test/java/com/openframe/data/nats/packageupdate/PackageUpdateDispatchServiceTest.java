@@ -14,6 +14,7 @@ import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.document.rmm.software.SoftwareActionStatus;
 import com.openframe.data.nats.delivery.PackageUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.rmm.PackageUpdateDeviceStateRepository;
 import com.openframe.data.repository.rmm.PackageUpdateRequestRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
@@ -54,6 +55,7 @@ class PackageUpdateDispatchServiceTest {
     @Mock private PackageUpdateDeviceStateRepository deviceStateRepository;
     @Mock private ScriptExecutionRepository scriptExecutionRepository;
     @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private NatsAudit natsAudit;
 
     @InjectMocks private PackageUpdateDispatchService service;
 

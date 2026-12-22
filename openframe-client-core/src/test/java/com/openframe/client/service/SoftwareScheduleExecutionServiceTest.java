@@ -1,5 +1,6 @@
 package com.openframe.client.service;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.SoftwareDeviceLocalScheduleService;
 import com.openframe.client.service.rmm.SoftwareScheduleExecutionService;
 import com.openframe.client.service.rmm.SoftwareScheduleFireDispatcher;
@@ -51,7 +52,7 @@ class SoftwareScheduleExecutionServiceTest {
 
     private final SoftwareScheduleExecutionService service = new SoftwareScheduleExecutionService(
             scheduleRepository, targetResolver, fireDispatcher, deviceLocalScheduleService,
-            machineRepository, onlineDispatchRepository, scheduleTransaction);
+            machineRepository, onlineDispatchRepository, scheduleTransaction, mock(AgentAudit.class));
 
     @Test
     @DisplayName("a due repeating schedule fires to its ONLINE targets and advances nextRunAt into the future")

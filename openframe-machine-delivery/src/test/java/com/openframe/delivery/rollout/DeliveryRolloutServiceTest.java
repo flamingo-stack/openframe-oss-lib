@@ -2,6 +2,8 @@ package com.openframe.delivery.rollout;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.delivery.DeliveryRolloutStatus;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDeliveryRollout;
@@ -12,6 +14,8 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.AgentVersionService;
 import com.openframe.delivery.agent.AgentVersionFloor;
 import com.openframe.delivery.agent.AgentVersionFloorResolver;
+import com.openframe.delivery.audit.DeliveryAudit;
+import com.openframe.delivery.audit.DeliveryFailureReason;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryTestPolicies;
 import com.openframe.delivery.dispatch.DeliveryPayloadJson;
@@ -44,9 +48,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -80,7 +86,9 @@ class DeliveryRolloutServiceTest {
     void setUp() {
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getSweep().setBatchSize(BATCH_SIZE);
-        service = new DeliveryRolloutService(repository, machineRepository, agentVersions, floors, registry, properties, new DeliveryPayloadJson(new JsonMapper()), sink, metrics);
+        DeliveryAudit deliveryAudit = new DeliveryAudit(mock(AuditRecorder.class, CALLS_REAL_METHODS),
+                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(DeliveryFailureReason.class));
+        service = new DeliveryRolloutService(repository, machineRepository, agentVersions, floors, registry, properties, new DeliveryPayloadJson(new JsonMapper()), sink, metrics, deliveryAudit);
         TestPayload payload = new TestPayload();
         payload.setValue("1.5.11");
         payload.setDelivery(new DeliveryRef(DeliveryType.CLIENT_UPDATE, TARGET_ID, "d-rollout"));
@@ -180,7 +188,7 @@ class DeliveryRolloutServiceTest {
         // setup
         when(machineRepository.findByStatusInAndIdGreaterThanOrderByIdAsc(DELIVERABLE, DeliveryRolloutRecorder.BEFORE_FIRST_MACHINE, Limit.of(BATCH_SIZE)))
                 .thenReturn(List.of(machine("m-1"), machine("m-2")));
-        doThrow(new IllegalStateException("bad machine")).doNothing().when(sink).accept(any());
+        doThrow(new IllegalStateException("bad machine")).doReturn(true).when(sink).accept(any());
 
         // execution
         service.advance();

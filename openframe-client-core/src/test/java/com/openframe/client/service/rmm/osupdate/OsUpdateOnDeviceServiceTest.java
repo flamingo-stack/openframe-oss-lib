@@ -1,6 +1,7 @@
 package com.openframe.client.service.rmm.osupdate;
 
 import com.openframe.client.metrics.OsUpdateInstallMetrics;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.osupdate.notification.OsUpdateInstallFailedSpec;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
@@ -121,6 +122,7 @@ class OsUpdateOnDeviceServiceTest {
     @Mock private OsUpdateRepository osUpdateRepository;
     @Mock private NotificationEmitter notificationEmitter;
     @Mock private OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
+    @Mock private AgentAudit agentAudit;
 
     @Captor private ArgumentCaptor<List<OsUpdateOnDevice>> osUpdateOnDevicesCaptor;
     @Captor private ArgumentCaptor<Instant> oldestWaitedCaptor;
@@ -141,7 +143,8 @@ class OsUpdateOnDeviceServiceTest {
     void setUp() {
         service = new OsUpdateOnDeviceService(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository,
                 deviceOsUpdateHistoryService, deliveryTracker, deliveryProperties, machineRepository, osUpdateRepository,
-                notificationEmitter, osUpdateInstallOutcomeService, osUpdateInstallMetrics, INSTALL_ANSWER_TIMEOUT);
+                notificationEmitter, osUpdateInstallOutcomeService, osUpdateInstallMetrics, agentAudit,
+                INSTALL_ANSWER_TIMEOUT);
         machine = new Machine();
         machine.setTenantId(TENANT_ID);
         machine.setMachineId(MACHINE_ID);
@@ -1302,6 +1305,7 @@ class OsUpdateOnDeviceServiceTest {
         OsUpdateOnDevice expected =
                 row("id-1", OsUpdateOnDeviceStatus.RESTART_PENDING, DISCOVERED_AT, EARLIER_INSTALL, null, null);
         expected.setVersion(VERSION);
+        expected.setRestartPendingRequestId(REQUEST_ID);
 
         // execution
         service.applyInstallResult(MACHINE_ID, restartPending, RESULT_RECEIVED_AT);

@@ -6,6 +6,7 @@ import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.data.repository.rmm.CommandExecutionRepository;
+import com.openframe.stream.audit.StreamAudit;
 import com.openframe.stream.handler.MessageHandler;
 import com.openframe.stream.metrics.RmmExecutionMetrics;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * Command counterpart of {@code ScriptExecutionStatusUpdateHandler}: transitions the
@@ -49,6 +51,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
     private final CommandExecutionRepository commandExecutionRepository;
     private final RmmExecutionMetrics executionMetrics;
     private final ExecutionOutcomeClassifier outcomeClassifier;
+    private final Optional<StreamAudit> streamAudit;
 
     @Override
     public EventHandlerType getType() {
@@ -122,6 +125,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
         row.setStderrTruncated(truncStderr.truncated);
 
         commandExecutionRepository.save(row);
+        streamAudit.ifPresent(audit -> audit.recordRunEnd(row));
         executionMetrics.recordCommandCompleted(outcome, row.getDispatchedAt(), now);
         log.info("Transitioned CommandExecution row: executionId={} machineId={} status={}→{} failureReason={} exitCode={} timedOut={}",
                 row.getExecutionId(), row.getMachineId(), previous, newStatus, outcome.failureReason(), exitCode, timedOut);

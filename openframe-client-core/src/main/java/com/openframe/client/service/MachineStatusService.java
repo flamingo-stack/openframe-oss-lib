@@ -3,6 +3,7 @@ package com.openframe.client.service;
 import com.openframe.client.event.DeviceCameOnlineEvent;
 import com.openframe.client.event.DeviceFirstConnectedEvent;
 import com.openframe.client.exception.MachineNotFoundException;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
@@ -39,6 +40,7 @@ public class MachineStatusService {
     private final MachineWriter machineWriter;
     private final DeviceLifecycleService deviceLifecycleService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.features.devices.managed-status.enabled:false}")
     private final boolean managedStatusEnabled;
@@ -106,10 +108,18 @@ public class MachineStatusService {
             recordPresence(machine, telemetry, eventTimestamp);
             return;
         }
+        recordFirstConnection(written.get());
         // MANAGED left behind by the flag having been on only says "offline" through its connectivity
         boolean wasOffline = previousStatus == DeviceStatus.OFFLINE
                 || previousStatus == DeviceStatus.MANAGED && machine.getTelemetryStatus() == OFFLINE;
         announceStatusChange(written.get().after(), previousStatus, newStatus, wasOffline);
+    }
+
+    private void recordFirstConnection(MachineWriteResult written) {
+        Machine updated = written.after();
+        if (written.before().getFirstConnectedAt() == null && updated.getFirstConnectedAt() != null) {
+            agentAudit.recordFirstConnection(updated);
+        }
     }
 
     private void announceStatusChange(Machine updated, DeviceStatus previousStatus, DeviceStatus newStatus,
@@ -132,7 +142,8 @@ public class MachineStatusService {
             refreshLastSeen(machine, eventTimestamp);
             return;
         }
-        machineWriter.update(machine.getMachineId(), connectivityUpdate(machine, telemetry, eventTimestamp));
+        machineWriter.update(machine.getMachineId(), connectivityUpdate(machine, telemetry, eventTimestamp))
+                .ifPresent(this::recordFirstConnection);
         log.debug("Updated machineId={} to connectivity={} at {} (status unchanged: {})",
                 machine.getMachineId(), telemetry, eventTimestamp, machine.getStatus());
     }
@@ -156,6 +167,7 @@ public class MachineStatusService {
             log.info("Machine {} disappeared before its connectivity {} could be recorded", machineId, telemetry);
             return false;
         }
+        recordFirstConnection(written.get());
         Machine updated = written.get().after();
         log.debug("Updated machineId={} to connectivity={} at {} (status {})",
                 machineId, telemetry, eventTimestamp, updated.getStatus());

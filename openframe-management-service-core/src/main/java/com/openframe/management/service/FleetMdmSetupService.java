@@ -20,6 +20,7 @@ public class FleetMdmSetupService {
 
     private final FleetApiKeyResolver fleetApiKeyResolver;
     private final IntegratedToolRepository toolRepository;
+    private final ManagementAudit managementAudit;
 
     public void setupAndSaveApiToken(IntegratedTool tool) {
         if (hasApiToken(tool)) {
@@ -28,6 +29,11 @@ public class FleetMdmSetupService {
         }
 
         log.info("Fleet MDM tool found without API token — starting setup");
+        managementAudit.registerTool(tool, () -> saveWithNewApiToken(tool));
+        log.info("Fleet API token saved to IntegratedTool '{}'", tool.getId());
+    }
+
+    private IntegratedTool saveWithNewApiToken(IntegratedTool tool) {
         String token = fleetApiKeyResolver.resolve(tool);
 
         ToolApiKey apiKey = new ToolApiKey();
@@ -36,8 +42,7 @@ public class FleetMdmSetupService {
         apiKey.setKeyName(FLEET_API_TOKEN_KEY_NAME);
 
         tool.getCredentials().setApiKey(apiKey);
-        toolRepository.save(tool);
-        log.info("Fleet API token saved to IntegratedTool '{}'", tool.getId());
+        return toolRepository.save(tool);
     }
 
     private boolean hasApiToken(IntegratedTool tool) {

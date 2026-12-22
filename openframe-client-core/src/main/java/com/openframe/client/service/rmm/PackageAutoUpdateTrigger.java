@@ -1,5 +1,7 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.AutoUpdateOrder;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.script.ExecutionSource;
@@ -58,6 +60,7 @@ public class PackageAutoUpdateTrigger {
     private final PackageAutoUpdateWithdrawal withdrawal;
     private final TenantIdProvider tenantIdProvider;
     private final MachinePlatformResolver machinePlatformResolver;
+    private final AgentAudit agentAudit;
 
     public void run() {
         String tenantId = tenantIdProvider.getTenantId();
@@ -94,12 +97,20 @@ public class PackageAutoUpdateTrigger {
         if (due.isEmpty()) {
             return;
         }
+        String executionId = SoftwareExecutionId.forAutoUpdate(tenantId, pkg.manager(), pkg.name(), version);
+        AutoUpdateOrder order = new AutoUpdateOrder(tenantId, executionId, pkg.name(), version, machineIds(due));
+        agentAudit.orderAutoUpdate(order, () -> sendOrder(order, pkg, due));
+    }
+
+    private void sendOrder(AutoUpdateOrder order, PackageKey pkg, List<PackageAutoUpdatePolicy> due) {
+        String tenantId = order.tenantId();
+        String executionId = order.executionId();
+        String version = order.version();
         Script script = updateScript(tenantId, pkg.manager());
         // the previous order or its retry, still held by the engine, would replace this one on the agent
         due.forEach(policy -> withdrawal.withdraw(policy, "a newer version is ordered"));
 
-        String executionId = SoftwareExecutionId.forAutoUpdate(tenantId, pkg.manager(), pkg.name(), version);
-        recordJob(tenantId, executionId, pkg, version, machineIds(due));
+        recordJob(tenantId, executionId, pkg, version, order.machineIds());
         RunningExecutionRows rows = RunningExecutionRows.builder()
                 .tenantId(tenantId)
                 .executionId(executionId)
@@ -110,6 +121,8 @@ public class PackageAutoUpdateTrigger {
                 .packageManager(pkg.manager())
                 .packageName(pkg.name())
                 .softwareAction(SoftwareAction.UPDATE)
+                .parentEventId(agentAudit.parentEventId())
+                .rootEventId(agentAudit.rootEventId())
                 .build();
         bySettings(due).forEach((settings, group) -> {
             String requestId = packageUpdateDispatchService.dispatchAutoUpdate(

@@ -1,7 +1,9 @@
 package com.openframe.client.listener.packageupdate;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.core.util.SoftwareVersions;
 import com.openframe.data.document.delivery.DeliveryFailure;
+import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.ScriptExecution;
@@ -36,6 +38,7 @@ public class PackageUpdateExecutionRecorder {
 
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final PackageCatalogVersions packageCatalogVersions;
+    private final AgentAudit agentAudit;
 
     public void record(PackageUpdateRequest request, String machineId, PackageUpdateStatusMessage event) {
         ScriptExecution row = historyRow(request, machineId).orElse(null);
@@ -59,31 +62,64 @@ public class PackageUpdateExecutionRecorder {
         }
         row.setStatusChangedAt(now);
         scriptExecutionRepository.save(row);
+        recordEnd(row, event);
+    }
+
+    private void recordEnd(ScriptExecution row, PackageUpdateStatusMessage event) {
+        if (event.getState() == State.WAITING) {
+            return;
+        }
+        Failed failed = event.getFailed();
+        Failed.Reason reason = failed == null ? null : failed.getReason();
+        switch (reason) {
+            case SUPERSEDED -> agentAudit.recordRunSuperseded(row);
+            case NOT_SUPPORTED -> agentAudit.recordRunNotSupported(row);
+            case null, default -> agentAudit.recordRunEnd(row);
+        }
+    }
+
+    private static boolean isSuperseded(Failed failed) {
+        return failed != null && failed.getReason() == Failed.Reason.SUPERSEDED;
     }
 
     public void recordUndelivered(PackageUpdateRequest request, String machineId, DeliveryFailure failure) {
         String error = UNDELIVERED_ERROR + " (" + failure + ")";
-        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.NO_ACK, null, error);
+        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.NO_ACK, null, error)
+                .ifPresent(row -> agentAudit.recordRunUndelivered(row, DeliveryType.PACKAGE_UPDATE, failure));
     }
 
     public void recordDone(PackageUpdateRequest request, String machineId, String summary) {
-        finish(request, machineId, ExecutionStatus.SUCCESS, null, summary, null);
+        finish(request, machineId, ExecutionStatus.SUCCESS, null, summary, null)
+                .ifPresent(agentAudit::recordRunEnd);
     }
 
     public void recordFailed(PackageUpdateRequest request, String machineId, String error) {
-        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error);
+        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error)
+                .ifPresent(agentAudit::recordRunEnd);
     }
 
-    private void finish(PackageUpdateRequest request, String machineId, ExecutionStatus status,
-                        ExecutionFailureReason failureReason, String stdout, String error) {
+    public void recordNotSupported(PackageUpdateRequest request, String machineId, String error) {
+        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error)
+                .ifPresent(agentAudit::recordRunNotSupported);
+    }
+
+    public void recordAdoptUndelivered(PackageUpdateRequest request, String machineId, String error,
+                                     DeliveryFailure failure) {
+        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error)
+                .ifPresent(row -> agentAudit.recordRunUndelivered(row, DeliveryType.PACKAGE_ADOPT, failure));
+    }
+
+    private Optional<ScriptExecution> finish(PackageUpdateRequest request, String machineId, ExecutionStatus status,
+                                             ExecutionFailureReason failureReason, String stdout, String error) {
         ScriptExecution row = historyRow(request, machineId).orElse(null);
         if (row == null) {
-            return;
+            return Optional.empty();
         }
         Instant now = Instant.now();
         update(row, status, failureReason, now, null, stdout, error);
         row.setStatusChangedAt(now);
         scriptExecutionRepository.save(row);
+        return Optional.of(row);
     }
 
     private Optional<ScriptExecution> historyRow(PackageUpdateRequest request, String machineId) {
@@ -197,7 +233,7 @@ public class PackageUpdateExecutionRecorder {
         if (failed == null) {
             return FAILED_ERROR;
         }
-        if (failed.getReason() == Failed.Reason.SUPERSEDED) {
+        if (isSuperseded(failed)) {
             return SUPERSEDED_ERROR;
         }
         String reason = failed.getReason() == null ? FAILED_ERROR : failed.getReason().name();

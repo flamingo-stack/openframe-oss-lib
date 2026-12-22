@@ -9,6 +9,7 @@ import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.ScriptExecutionMapper;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.TestRunPolicy;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.rmm.script.ExecutionSource;
@@ -39,6 +40,7 @@ public class ScriptExecutionService {
     private final TenantIdProvider tenantIdProvider;
     private final ScriptExecutionMapper scriptExecutionMapper;
     private final TestRunPolicy testRunPolicy;
+    private final ApiAudit apiAudit;
 
     /**
      * Non-throwing lookup by the row's Mongo {@code _id} (tenant-scoped) — backs
@@ -83,6 +85,8 @@ public class ScriptExecutionService {
                 .timeoutSeconds(timeoutSeconds)
                 .initiatedBy(initiatedBy)
                 .source(source)
+                .parentEventId(apiAudit.parentEventId())
+                .rootEventId(apiAudit.rootEventId())
                 .testRun(testRunPolicy.isTestRun())
                 .build());
         log.info("Persisted execution row: executionId={} scriptId={} machineId={} initiatedBy={} source={} testRun={} status=QUEUED",
@@ -116,6 +120,8 @@ public class ScriptExecutionService {
                 .timeoutSeconds(timeoutSeconds)
                 .initiatedBy(initiatedBy)
                 .source(source)
+                .parentEventId(apiAudit.parentEventId())
+                .rootEventId(apiAudit.rootEventId())
                 // A schedule run keeps its parent ScheduleScriptExecution row, so it stays visible whole.
                 .testRun(scheduleId == null && testRunPolicy.isTestRun())
                 .build());
@@ -155,6 +161,8 @@ public class ScriptExecutionService {
                 .timeoutSeconds(timeoutSeconds)
                 .initiatedBy(initiatedBy)
                 .source(source)
+                .parentEventId(apiAudit.parentEventId())
+                .rootEventId(apiAudit.rootEventId())
                 .packageManager(packageManager)
                 .packageName(packageName)
                 .softwareAction(softwareAction)

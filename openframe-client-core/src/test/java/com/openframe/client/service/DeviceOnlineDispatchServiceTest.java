@@ -1,5 +1,6 @@
 package com.openframe.client.service;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.DeviceOnlineDispatchService;
 import com.openframe.client.service.rmm.ScheduleFireDispatcher;
 import com.openframe.data.document.device.DeviceStatus;
@@ -51,6 +52,7 @@ class DeviceOnlineDispatchServiceTest {
     @Mock private MachineRepository machineRepository;
     @Mock private ScriptScheduleRepository scheduleRepository;
     @Mock private ScheduleFireDispatcher fireDispatcher;
+    @Mock private AgentAudit agentAudit;
 
     @InjectMocks private DeviceOnlineDispatchService service;
 

@@ -1,6 +1,7 @@
 package com.openframe.client.listener.packageadopt;
 
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.client.listener.packageupdate.PackageUpdateExecutionRecorder;
 import com.openframe.client.scheduler.PackageAdoptEngineFailureScheduler;
@@ -35,6 +36,7 @@ class PackageAdoptWiringTest {
             .withBean(MachineDeliveryRepository.class, () -> mock(MachineDeliveryRepository.class))
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
             .withBean(PackageCatalogVersions.class, () -> mock(PackageCatalogVersions.class))
+            .withBean(AgentAudit.class, () -> mock(AgentAudit.class))
             .withUserConfiguration(PackageAdoptStatusListener.class, PackageAdoptStatusProcessor.class,
                     PackageUpdateExecutionRecorder.class, PackageAdoptDeliveryFailureReader.class,
                     PackageAdoptEngineFailureSweep.class, PackageAdoptEngineFailureScheduler.class);

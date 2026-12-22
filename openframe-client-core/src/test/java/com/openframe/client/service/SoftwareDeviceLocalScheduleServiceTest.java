@@ -1,5 +1,6 @@
 package com.openframe.client.service;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.SoftwareDeviceLocalScheduleService;
 import com.openframe.client.service.rmm.SoftwareScheduleFireDispatcher;
 import com.openframe.data.document.device.DeviceStatus;
@@ -47,7 +48,8 @@ class SoftwareDeviceLocalScheduleServiceTest {
     private final SoftwareScheduleFireDispatcher fireDispatcher = mock(SoftwareScheduleFireDispatcher.class);
 
     private final SoftwareDeviceLocalScheduleService service = new SoftwareDeviceLocalScheduleService(
-            scheduleRepository, targetResolver, machineRepository, dispatchRepository, fireDispatcher);
+            scheduleRepository, targetResolver, machineRepository, dispatchRepository, fireDispatcher,
+            mock(AgentAudit.class));
 
     {
         ReflectionTestUtils.setField(service, "catchupSeconds", 1800L);

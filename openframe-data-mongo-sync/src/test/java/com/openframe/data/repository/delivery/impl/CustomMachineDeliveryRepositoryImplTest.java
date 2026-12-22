@@ -18,12 +18,14 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -308,14 +310,15 @@ class CustomMachineDeliveryRepositoryImplTest {
     @Test
     void markFailed_openRowOfThisDispatch_agentErrorWrittenPayloadDropped() {
         // setup
-        UpdateResult oneRow = UpdateResult.acknowledged(1, 1L, null);
-        when(mongoTemplate.updateFirst(queryCaptor.capture(), updateCaptor.capture(), eq(MachineDelivery.class))).thenReturn(oneRow);
+        MachineDelivery failedRow = MachineDelivery.builder().id(ID).build();
+        when(mongoTemplate.findAndModify(queryCaptor.capture(), updateCaptor.capture(),
+                any(FindAndModifyOptions.class), eq(MachineDelivery.class))).thenReturn(failedRow);
 
         // execution
-        boolean failed = repository.markFailed(ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now);
+        Optional<MachineDelivery> failed = repository.markFailed(ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now);
 
         // verifications
-        assertThat(failed).isTrue();
+        assertThat(failed).containsSame(failedRow);
         assertThat(queryCaptor.getValue().getQueryObject().toString())
                 .contains(ID)
                 .contains("dispatchId=" + DISPATCH_ID)

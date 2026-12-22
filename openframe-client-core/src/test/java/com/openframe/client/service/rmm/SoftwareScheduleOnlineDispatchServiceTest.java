@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
@@ -58,7 +59,7 @@ class SoftwareScheduleOnlineDispatchServiceTest {
         service = new SoftwareScheduleOnlineDispatchService(dispatchRepository, machineRepository,
                 scheduleRepository, new SoftwareScheduleTargetResolver(assignedRepository,
                 new ScheduleCriteriaDeviceResolver(machineRepository), mock(PackageManagerAvailability.class),
-                mock(ScheduleDeviceLocalDispatchRepository.class)), fireDispatcher);
+                mock(ScheduleDeviceLocalDispatchRepository.class)), fireDispatcher, mock(AgentAudit.class));
         ReflectionTestUtils.setField(service, "batchSize", 500);
     }
 

@@ -1,5 +1,6 @@
 package com.openframe.api.service.rmm;
 
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.command.CommandExecutionService;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -35,13 +36,15 @@ class CommandExecutionServiceTest {
     private TenantIdProvider tenantIdProvider;
     @Mock
     private TestRunPolicy testRunPolicy;
+    @Mock
+    private ApiAudit apiAudit;
 
     private CommandExecutionService service;
 
     @BeforeEach
     void setUp() {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        service = new CommandExecutionService(commandExecutionRepository, tenantIdProvider, testRunPolicy);
+        service = new CommandExecutionService(commandExecutionRepository, tenantIdProvider, testRunPolicy, apiAudit);
     }
 
     @Test

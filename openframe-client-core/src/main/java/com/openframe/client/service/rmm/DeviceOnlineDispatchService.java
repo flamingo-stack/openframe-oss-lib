@@ -1,7 +1,7 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.device.Machine;
-
 import com.openframe.data.document.rmm.schedule.DeviceFirstOnlineDispatch;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
 import com.openframe.data.document.rmm.schedule.ScheduleScript;
@@ -36,6 +36,7 @@ public class DeviceOnlineDispatchService {
     private final MachineRepository machineRepository;
     private final ScriptScheduleRepository scheduleRepository;
     private final ScheduleFireDispatcher fireDispatcher;
+    private final AgentAudit agentAudit;
 
     private static final String FIELD_FIRST_SEEN_AT = "firstSeenAt";
 
@@ -85,11 +86,15 @@ public class DeviceOnlineDispatchService {
         List<DeviceFirstOnlineDispatch> changed = new ArrayList<>(tenantRows.size());
         for (DeviceFirstOnlineDispatch row : tenantRows) {
             try {
+                ScheduleScript schedule = row.getScheduleId() == null ? null : activeSchedulesById.get(row.getScheduleId());
                 if (row.getExpiresAt() != null && row.getExpiresAt().isBefore(now)) {
                     row.setStatus(DeviceOnlineDispatchStatus.EXPIRED);
                     changed.add(row);
                     log.info("Reconnect-retry expired (device never reconnected in window): machineId={} scheduleId={} tenantId={}",
                             row.getMachineId(), row.getScheduleId(), tenantId);
+                    if (schedule != null) {
+                        agentAudit.recordScheduleMissed(schedule, row.getMachineId());
+                    }
                     continue;
                 }
 
@@ -98,7 +103,6 @@ public class DeviceOnlineDispatchService {
                     continue;   // still offline -> leave NEW for a later tick (until it reconnects or expires)
                 }
 
-                ScheduleScript schedule = row.getScheduleId() == null ? null : activeSchedulesById.get(row.getScheduleId());
                 if (schedule != null) {
                     fireDispatcher.dispatch(schedule, List.of(row.getMachineId()), now);
                     log.info("Device-online dispatched: machineId={} scheduleId={} tenantId={}", row.getMachineId(), row.getScheduleId(), tenantId);

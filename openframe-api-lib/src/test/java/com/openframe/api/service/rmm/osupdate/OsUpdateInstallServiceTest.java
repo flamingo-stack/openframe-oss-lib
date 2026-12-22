@@ -25,6 +25,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.model.MachineIdView;
@@ -122,6 +123,7 @@ class OsUpdateInstallServiceTest {
     private final OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private NatsAudit natsAudit;
 
     @Captor private ArgumentCaptor<List<OsUpdateInstallRequestDevice>> osUpdateInstallRequestDevicesCaptor;
     @Captor private ArgumentCaptor<List<OsUpdateInstallDeliverySeed>> osUpdateInstallDeliverySeedsCaptor;
@@ -144,7 +146,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateInstallDispatchService osUpdateInstallDispatchService = new OsUpdateInstallDispatchService(
                 osUpdateRepository, osUpdateInstallRequestDeviceRepository, deviceOsStateRepository,
                 osUpdatePolicyRepository, machineRepository, deliveryRouter, deliveryProperties, deliveryTracker,
-                tenantIdProvider);
+                tenantIdProvider, natsAudit);
         osUpdateInstallService = new OsUpdateInstallService(osUpdateService, osUpdateOnDeviceRepository, deviceService,
                 osUpdateInstallDispatchService, osUpdateResponseMapper, tenantIdProvider);
         everyDeviceAndUpdate = new OsUpdateInstallInput();

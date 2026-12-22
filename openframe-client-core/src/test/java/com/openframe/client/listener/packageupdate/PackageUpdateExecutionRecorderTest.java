@@ -1,5 +1,6 @@
 package com.openframe.client.listener.packageupdate;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
@@ -35,6 +36,7 @@ class PackageUpdateExecutionRecorderTest {
 
     @Mock private ScriptExecutionRepository scriptExecutionRepository;
     @Mock private PackageCatalogVersions packageCatalogVersions;
+    @Mock private AgentAudit agentAudit;
 
     @InjectMocks private PackageUpdateExecutionRecorder recorder;
 

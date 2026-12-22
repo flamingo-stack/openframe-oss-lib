@@ -28,6 +28,7 @@ public class ForceToolInstallationService {
     private final IntegratedToolAgentService integratedToolAgentService;
     private final ToolInstallationService toolInstallationService;
     private final MachineRepository machineRepository;
+    private final ApiServiceAudit apiServiceAudit;
 
     public ForceToolAgentInstallationResponse process(ForceToolInstallationRequest request) {
         String toolAgentId = request.getToolAgentId();
@@ -122,6 +123,9 @@ public class ForceToolInstallationService {
             IntegratedToolAgent toolAgent = integratedToolAgentService.findByKey(toolAgentId)
                     .orElseThrow(() -> new IllegalStateException("Not found tool agent configuration for " + toolAgentId));
             ToolInstallationOutcome outcome = toolInstallationService.process(machineId, toolAgent, reinstall);
+            if (outcome == ToolInstallationOutcome.NOT_SUPPORTED) {
+                apiServiceAudit.recordToolAgentNotSupported(machineId, toolAgentId, reinstall);
+            }
             ForceAgentStatus status = switch (outcome) {
                 case DISPATCHED -> ForceAgentStatus.PROCESSED;
                 case NOT_SUPPORTED -> ForceAgentStatus.NOT_SUPPORTED;

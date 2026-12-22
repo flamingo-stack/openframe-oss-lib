@@ -1,6 +1,7 @@
 package com.openframe.client.service.rmm.osupdate;
 
 import com.openframe.client.metrics.OsUpdateInstallMetrics;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.osupdate.notification.OsUpdateInstallFailedSpec;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
@@ -92,6 +93,7 @@ public class OsUpdateOnDeviceService {
     private final NotificationEmitter notificationEmitter;
     private final OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
     private final OsUpdateInstallMetrics osUpdateInstallMetrics;
+    private final AgentAudit agentAudit;
 
     // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
     // that is offline gets the command when it is back.
@@ -110,6 +112,7 @@ public class OsUpdateOnDeviceService {
             NotificationEmitter notificationEmitter,
             OsUpdateInstallOutcomeService osUpdateInstallOutcomeService,
             OsUpdateInstallMetrics osUpdateInstallMetrics,
+            AgentAudit agentAudit,
             @Value("${openframe.rmm.os-update.install.answer-timeout:PT5H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
@@ -121,6 +124,7 @@ public class OsUpdateOnDeviceService {
         this.notificationEmitter = notificationEmitter;
         this.osUpdateInstallOutcomeService = osUpdateInstallOutcomeService;
         this.osUpdateInstallMetrics = osUpdateInstallMetrics;
+        this.agentAudit = agentAudit;
         this.installAnswerTimeout = installAnswerTimeout;
     }
 
@@ -194,12 +198,23 @@ public class OsUpdateOnDeviceService {
             if (hasJustRolledBack(storedOsUpdateOnDevice, osUpdateOnDevice)) {
                 osUpdateInstallMetrics.recordRolledBack();
             }
+            recordFailedAtRestart(storedOsUpdateOnDevice, osUpdateOnDevice);
         }
         // A failed update the device no longer lists was replaced or withdrawn: its failure is over.
         noLongerListed.stream()
                 .filter(OsUpdateOnDeviceService::isFailed)
                 .forEach(osUpdateOnDevice -> osUpdateInstallOutcomeService.handle(osUpdateOnDevice,
                         OsUpdateInstallOutcome.Outcome.RECOVERED, receivedAt));
+    }
+
+    private void recordFailedAtRestart(OsUpdateOnDevice storedOsUpdateOnDevice, OsUpdateOnDevice osUpdateOnDevice) {
+        String requestId = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getRestartPendingRequestId();
+        if (requestId == null || osUpdateOnDevice.getStatus() != OsUpdateOnDeviceStatus.FAILED) {
+            return;
+        }
+        String osUpdateId = osUpdateIdOf(osUpdateOnDevice);
+        osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, osUpdateOnDevice.getMachineId())
+                .ifPresent(command -> agentAudit.recordOsUpdateFailedAtRestart(command, osUpdateId));
     }
 
     // Returns the number of install commands that stopped being SENT, each by what became of its delivery.
@@ -262,8 +277,34 @@ public class OsUpdateOnDeviceService {
                 osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
                 () -> log.debug("OS update install result: no row of the command requestId={} machineId={} "
                         + "identifier={}", requestId, machineId, identifier));
-        closeAnsweredCommand(machineId, requestId);
+        Optional<OsUpdateInstallRequestDevice> answeredCommand =
+                osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId);
+        String osUpdateId = storedOsUpdateOnDevice.map(this::osUpdateIdOf).orElse(identifier);
+        answeredCommand.ifPresent(command -> {
+            recordInstallResult(command, osUpdateId, outcome);
+            closeAnsweredCommand(command);
+        });
         osUpdateInstallMetrics.recordInstallResult(outcome, errorCode);
+    }
+
+    private String osUpdateIdOf(OsUpdateOnDevice osUpdateOnDevice) {
+        return findOsUpdate(osUpdateOnDevice).map(OsUpdate::getId).orElse(osUpdateOnDevice.getIdentifier());
+    }
+
+    private Optional<OsUpdate> findOsUpdate(OsUpdateOnDevice osUpdateOnDevice) {
+        return osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(osUpdateOnDevice.getTenantId(),
+                        osUpdateOnDevice.getPlatform(), Set.of(osUpdateOnDevice.getIdentifier()))
+                .stream()
+                .findFirst();
+    }
+
+    private void recordInstallResult(OsUpdateInstallRequestDevice command, String osUpdateId,
+                                     OsUpdateInstallResultMessage.Outcome outcome) {
+        if (outcome == OsUpdateInstallResultMessage.Outcome.FAILED) {
+            agentAudit.recordOsUpdateFailed(command, osUpdateId);
+        } else {
+            agentAudit.recordOsUpdateInstalled(command, osUpdateId);
+        }
     }
 
     // storedOsUpdateOnDevice null = the report is the first to name the update.
@@ -280,13 +321,15 @@ public class OsUpdateOnDeviceService {
     // command's other updates are marked INSTALLING and this one is not.
     // WARNING: a write lost to the cron is dropped, not thrown: the cron closed the command, and a thrown result would
     // be applied again and notify its failure twice.
-    private void closeAnsweredCommand(String machineId, String requestId) {
+    private void closeAnsweredCommand(OsUpdateInstallRequestDevice command) {
+        if (command.getStatus() != OsUpdateInstallRequestDeviceStatus.SENT) {
+            return;
+        }
         try {
-            osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
-                    .filter(command -> command.getStatus() == OsUpdateInstallRequestDeviceStatus.SENT)
-                    .ifPresent(this::closeAnswered);
+            closeAnswered(command);
         } catch (OptimisticLockingFailureException lostWrite) {
-            log.debug("OS update install command closed by the cron requestId={} machineId={}", requestId, machineId);
+            log.debug("OS update install command closed by the cron requestId={} machineId={}",
+                    command.getRequestId(), command.getMachineId());
         }
     }
 
@@ -319,7 +362,9 @@ public class OsUpdateOnDeviceService {
         String requestId = osUpdateInstallResultMessage.getRequestId();
         String identifier = osUpdateInstallResultMessage.getIdentifier();
         String reason = osUpdateInstallResultMessage.getErrorCode();
-        osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+        Optional<OsUpdateInstallRequestDevice> answeredCommand =
+                osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId);
+        answeredCommand
                 .filter(osUpdateInstallRequestDevice -> isOpen(osUpdateInstallRequestDevice.getStatus()))
                 .ifPresent(this::saveNotStarted);
         Optional<OsUpdateOnDevice> storedOsUpdateOnDevice =
@@ -333,6 +378,8 @@ public class OsUpdateOnDeviceService {
                     .filter(osUpdateOnDevice -> isInstallingBy(osUpdateOnDevice, requestId))
                     .ifPresent(this::saveStatusBeforeInstall);
         }
+        String osUpdateId = storedOsUpdateOnDevice.map(this::osUpdateIdOf).orElse(identifier);
+        answeredCommand.ifPresent(command -> agentAudit.recordOsUpdateNotStarted(command, osUpdateId));
         log.info("OS update install not started requestId={} machineId={} identifier={} reason={}",
                 requestId, machineId, identifier, reason);
     }
@@ -410,10 +457,12 @@ public class OsUpdateOnDeviceService {
             case RESTART_PENDING -> markRestartPending(osUpdateOnDevice);
             case FAILED -> markFailed(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt);
         }
+        String requestId = osUpdateInstallResultMessage.getRequestId();
+        boolean restartPending = outcome == OsUpdateInstallResultMessage.Outcome.RESTART_PENDING;
         clearInstall(osUpdateOnDevice);
+        osUpdateOnDevice.setRestartPendingRequestId(restartPending ? requestId : null);
         setStatusAt(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
-        String requestId = osUpdateInstallResultMessage.getRequestId();
         handleOutcome(failedBefore, failedInstallCountBefore, osUpdateOnDevice, receivedAt, requestId);
     }
 
@@ -468,10 +517,7 @@ public class OsUpdateOnDeviceService {
                 .map(OsUpdateOnDeviceService::nameOf)
                 .orElse(machineId);
         String identifier = osUpdateOnDevice.getIdentifier();
-        Optional<OsUpdate> osUpdate = osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
-                        osUpdateOnDevice.getTenantId(), osUpdateOnDevice.getPlatform(), Set.of(identifier))
-                .stream()
-                .findFirst();
+        Optional<OsUpdate> osUpdate = findOsUpdate(osUpdateOnDevice);
         String osUpdateId = osUpdate.map(OsUpdate::getId).orElse(null);
         String osUpdateName = osUpdate.map(OsUpdateOnDeviceService::nameOf).orElse(identifier);
         OsUpdateInstallFailedSpec.Seed seed = new OsUpdateInstallFailedSpec.Seed(machineId, deviceName, osUpdateId,
@@ -699,10 +745,14 @@ public class OsUpdateOnDeviceService {
     private boolean closeUnansweredInstall(OsUpdateOnDevice osUpdateOnDevice) {
         String machineId = osUpdateOnDevice.getMachineId();
         String identifier = osUpdateOnDevice.getIdentifier();
+        String requestId = osUpdateOnDevice.getInstallRequestId();
         setStatusBeforeInstall(osUpdateOnDevice);
         try {
             osUpdateOnDeviceRepository.save(osUpdateOnDevice);
             osUpdateInstallMetrics.recordNoAnswer();
+            String osUpdateId = osUpdateIdOf(osUpdateOnDevice);
+            osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+                    .ifPresent(command -> agentAudit.recordOsUpdateUnanswered(command, osUpdateId, installAnswerTimeout));
             return true;
         } catch (OptimisticLockingFailureException lostWrite) {
             log.debug("OS update install left to the device's newer write machineId={} identifier={}",
@@ -791,6 +841,10 @@ public class OsUpdateOnDeviceService {
         String installRequestId = statusKept ? storedOsUpdateOnDevice.getInstallRequestId() : null;
         Instant installingSince = statusKept ? storedOsUpdateOnDevice.getInstallingSince() : null;
         Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
+        boolean restartStillPending = storedOsUpdateOnDevice != null
+                && status == OsUpdateOnDeviceStatus.RESTART_PENDING;
+        String restartPendingRequestId =
+                restartStillPending ? storedOsUpdateOnDevice.getRestartPendingRequestId() : null;
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
         int failedInstallCount = toFailedInstallCount(storedOsUpdateOnDevice, status);
         Double stabilityScore = toStabilityScore(latestStability, storedOsUpdateOnDevice);
@@ -814,6 +868,7 @@ public class OsUpdateOnDeviceService {
                 .installRequestId(installRequestId)
                 .installingSince(installingSince)
                 .installStartBefore(installStartBefore)
+                .restartPendingRequestId(restartPendingRequestId)
                 .build();
     }
 

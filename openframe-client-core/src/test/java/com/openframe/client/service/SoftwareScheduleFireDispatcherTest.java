@@ -2,6 +2,7 @@ package com.openframe.client.service;
 
 import com.openframe.client.service.rmm.ScriptDeliveryRetryStore;
 import com.openframe.client.service.rmm.SoftwareScheduleFireDispatcher;
+import com.openframe.client.support.TestAgentAudit;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.BrewPackageType;
@@ -80,7 +81,8 @@ class SoftwareScheduleFireDispatcherTest {
 
     private final SoftwareScheduleFireDispatcher dispatcher = new SoftwareScheduleFireDispatcher(
             scriptRepository, registry, scriptExecutionRepository, softwareNatsPublisher, retryStore, platformResolver,
-            packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService);
+            packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService,
+            TestAgentAudit.switchedOff());
 
     @Test
     @DisplayName("fires a brew install to its macOS targets: QUEUED rows, one software-pipe message per machine, each armed for SOFTWARE-channel retry")

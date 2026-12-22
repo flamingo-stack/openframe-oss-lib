@@ -27,12 +27,14 @@ public class DeliveryDispatchMessage implements KafkaMessage {
     // these fields ignores them and keeps the type's rule
     private DeliveryOfflineBehavior offlineBehavior;
     private Long reconnectWindowSeconds;
+    private String parentEventId;
+    private String rootEventId;
 
     public DeliveryDispatchMessage(DeliveryAudience audience, String machineId, JsonNode payload) {
         this(audience, machineId, payload, null);
     }
 
     public DeliveryDispatchMessage(DeliveryAudience audience, String machineId, JsonNode payload, Instant dueAt) {
-        this(audience, machineId, payload, dueAt, null, null);
+        this(audience, machineId, payload, dueAt, null, null, null, null);
     }
 }

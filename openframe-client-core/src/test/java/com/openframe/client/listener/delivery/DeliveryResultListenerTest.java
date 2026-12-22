@@ -80,7 +80,7 @@ class DeliveryResultListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verify(deliveryTracker).done(REF, MACHINE_ID);
+        verify(deliveryTracker).done(REF, MACHINE_ID, null);
         verify(message).ack();
     }
 

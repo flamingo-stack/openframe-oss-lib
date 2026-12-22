@@ -1,8 +1,10 @@
 package com.openframe.client.service;
 
 import com.openframe.client.metrics.ScriptExecutionWatchdogMetrics;
+import com.openframe.client.service.rmm.watchdog.ExecutionTimeLimit;
 import com.openframe.client.service.rmm.watchdog.ScheduleJobExecutionWatchdogService;
 import com.openframe.client.service.rmm.watchdog.ScriptExecutionWatchdogService;
+import com.openframe.client.support.TestAgentAudit;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -45,10 +47,12 @@ class ScriptExecutionWatchdogServiceTest {
 
     @BeforeEach
     void setUp() {
+        ExecutionTimeLimit executionTimeLimit = new ExecutionTimeLimit();
+        ReflectionTestUtils.setField(executionTimeLimit, "graceSeconds", GRACE);
+        ReflectionTestUtils.setField(executionTimeLimit, "fallbackThresholdSeconds", FALLBACK);
         service = new ScriptExecutionWatchdogService(repository, headerWatchdogService,
-                new ScriptExecutionWatchdogMetrics(new SimpleMeterRegistry()));
-        ReflectionTestUtils.setField(service, "graceSeconds", GRACE);
-        ReflectionTestUtils.setField(service, "fallbackThresholdSeconds", FALLBACK);
+                new ScriptExecutionWatchdogMetrics(new SimpleMeterRegistry()), executionTimeLimit,
+                TestAgentAudit.switchedOff());
     }
 
     @Test

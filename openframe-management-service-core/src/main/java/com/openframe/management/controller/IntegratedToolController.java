@@ -87,7 +87,7 @@ public class IntegratedToolController {
                 savedTool = existingTool.get();
                 log.info("Tool configuration unchanged, not saving: {}", key);
             } else {
-                savedTool = toolService.saveTool(tool);
+                savedTool = managementAudit.registerTool(tool, () -> toolService.saveTool(tool));
                 log.info("Successfully saved tool configuration for: {}", key);
             }
 

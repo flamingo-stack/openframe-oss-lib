@@ -5,6 +5,7 @@ import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.MachineDeliveryRepository;
+import com.openframe.delivery.audit.DeliveryAudit;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.metrics.DeliveryMetrics;
@@ -26,6 +27,7 @@ public class DeliveryCloser {
     private final DeliveryProperties properties;
     private final DeliveryMetrics metrics;
     private final ApplicationEventPublisher eventPublisher;
+    private final DeliveryAudit deliveryAudit;
 
     public void fail(MachineDelivery delivery, DeliveryFailure failure, Set<DeliveryStatus> from, Instant now) {
         DeliveryType type = delivery.getType();
@@ -60,6 +62,7 @@ public class DeliveryCloser {
         metrics.recordFailed(type, failure);
         log.warn("Delivery FAILED: type={} targetId={} machineId={} attempts={} reason={}",
                 type, targetId, machineId, delivery.getAttempts(), failure);
+        deliveryAudit.recordGivenUp(delivery);
         eventPublisher.publishEvent(new DeliveryFailedEvent(type, targetId, machineId, failure));
     }
 
@@ -72,18 +75,19 @@ public class DeliveryCloser {
             return;
         }
         Instant expiresAt = expiresAt(type, now);
-        boolean stillOpen = repository.markFailed(id, dispatchId, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, error, now, expiresAt);
-        if (!stillOpen) {
+        Optional<MachineDelivery> failedDelivery = repository.markFailed(id, dispatchId, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, error, now, expiresAt);
+        if (failedDelivery.isEmpty()) {
             log.debug("Delivery failure from agent ignored, no open row for this dispatch: id={} dispatchId={}", id, dispatchId);
             return;
         }
         metrics.recordFailed(type, DeliveryFailure.AGENT_ERROR);
         log.warn("Delivery FAILED by agent: type={} targetId={} machineId={} dispatchId={} error={}",
                 type, targetId, machineId, dispatchId, error);
+        deliveryAudit.recordReportedFailure(failedDelivery.get());
         eventPublisher.publishEvent(new DeliveryFailedEvent(type, targetId, machineId, DeliveryFailure.AGENT_ERROR));
     }
 
-    public void cancel(MachineDelivery delivery, Set<DeliveryStatus> from, String reason, Instant now) {
+    public boolean cancel(MachineDelivery delivery, Set<DeliveryStatus> from, String reason, Instant now) {
         DeliveryType type = delivery.getType();
         Instant expiresAt = expiresAt(type, now);
         Instant dispatchedAt = delivery.getDispatchedAt();
@@ -93,6 +97,7 @@ public class DeliveryCloser {
             log.info("Delivery CANCELLED: type={} targetId={} machineId={} reason={}",
                     type, delivery.getTargetId(), delivery.getMachineId(), reason);
         }
+        return cancelled;
     }
 
     // the primary is read only when the policy allows a second run at all

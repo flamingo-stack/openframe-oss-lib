@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.support.TestAgentAudit;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -75,7 +76,7 @@ class PackageAutoUpdateTriggerTest {
             eligibility,
             new PackageManagerRegistry(List.of(new BrewPackageManagerHandler(), new WingetPackageManagerHandler())),
             scriptRepository, actionResultRepository, dispatchService, new PackageAutoUpdateWithdrawal(deliveryTracker), tenantIdProvider,
-            machinePlatformResolver);
+            machinePlatformResolver, TestAgentAudit.switchedOff());
 
     @BeforeEach
     void setUp() {

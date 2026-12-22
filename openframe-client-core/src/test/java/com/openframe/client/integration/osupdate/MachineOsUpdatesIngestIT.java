@@ -308,7 +308,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @Test
-    void windowsReport_pendingUpdateThatNeedsARestart_listedAsRestartPendingUntilTheDeviceStopsSayingSo() {
+    void windowsReport_pendingUpdateThatNeedsARestart_listedAsRestartPendingThenAsRolledBack() {
         // setup
         String machineId = newMachine();
         ObjectNode waitingForRestart = windowsReport();
@@ -328,7 +328,9 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
 
         // verifications
         assertThat(afterTheFirstReport).containsEntry("status", "RESTART_PENDING");
-        assertThat(afterTheLaterReport).containsEntry("status", "NOT_INSTALLED");
+        assertThat(afterTheLaterReport)
+                .containsEntry("status", "FAILED")
+                .containsEntry("lastInstallErrorCode", "ROLLED_BACK");
     }
 
     @Test
@@ -543,8 +545,9 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
                 .containsEntry("osBuild", "26100.4061")
                 .containsEntry("osProductName", "Windows 11 Pro")
                 .containsEntry("osUpdateAuthorization", "NOT_REQUIRED")
-                .doesNotContainKeys("pendingUpdatesConfidence", "patchState", "scanState", "lastScanAt",
-                        "rebootPending", "lastOsInstall");
+                .containsKey("lastScanAt")
+                .doesNotContainKeys("pendingUpdatesConfidence", "patchState", "scanState", "rebootPending",
+                        "lastOsInstall");
         assertThat(osState.get("manageability", Document.class))
                 .containsEntry("state", "NOT_MANAGEABLE")
                 .containsEntry("reasons", List.of("WSUS", "GROUP_POLICY"));

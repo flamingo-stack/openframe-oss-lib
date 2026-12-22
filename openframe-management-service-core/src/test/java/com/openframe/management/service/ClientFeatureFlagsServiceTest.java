@@ -1,8 +1,11 @@
 package com.openframe.management.service;
 
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.clientconfiguration.ClientFeatureFlag;
 import com.openframe.data.nats.delivery.ClientFeatureFlagsDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.service.OpenFrameClientConfigurationService;
 import com.openframe.delivery.spec.DeliveryAudience;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,8 +22,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -39,7 +44,9 @@ class ClientFeatureFlagsServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ClientFeatureFlagsService(clientConfigurationService, deliveryRouter);
+        NatsAudit natsAudit = new NatsAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
+                mock(AuditRecorder.class, CALLS_REAL_METHODS));
+        service = new ClientFeatureFlagsService(clientConfigurationService, deliveryRouter, natsAudit);
     }
 
     @Test

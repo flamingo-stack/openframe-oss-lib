@@ -115,6 +115,8 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // after. Null = status is not INSTALLING, or that command had none.
     private Instant installStartBefore;
 
+    private String restartPendingRequestId;
+
     // WARNING: a row stored before the version field has none: without this it would be inserted again.
     @Override
     @Transient

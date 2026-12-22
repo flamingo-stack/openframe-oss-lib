@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
@@ -43,6 +44,7 @@ public class SoftwareScheduleExecutionService {
     private final MachineRepository machineRepository;
     private final SoftwareScheduleOnlineDispatchRepository onlineDispatchRepository;
     private final ScheduleMutationTransaction scheduleTransaction;
+    private final AgentAudit agentAudit;
 
     public void runDueSchedules() {
         Instant now = Instant.now();
@@ -107,6 +109,8 @@ public class SoftwareScheduleExecutionService {
                 log.warn("Retrying software schedule {} for tenant {}", schedule.getId(), schedule.getTenantId(), conflict);
                 return false;
             }
+        } else {
+            offline.forEach(machine -> agentAudit.recordScheduleMissed(schedule, machine.getMachineId()));
         }
         if (!online.isEmpty()) {
             fireDispatcher.dispatch(schedule, online, now);
@@ -148,9 +152,22 @@ public class SoftwareScheduleExecutionService {
             return;
         }
         Instant expiresAt = now.plusSeconds(schedule.getReconnectWindowSeconds());
-        long armed = offlineMachines.stream().filter(machine -> armReconnectForDevice(schedule, machine, now, expiresAt)).count();
+        Map<Boolean, List<Machine>> machinesByArmed = offlineMachines.stream()
+                .collect(Collectors.partitioningBy(machine -> armReconnectForDevice(schedule, machine, now, expiresAt)));
         log.info("Software schedule scheduleId={}: armed {} offline device(s) for reconnect-retry until {}",
-                schedule.getId(), armed, expiresAt);
+                schedule.getId(), machinesByArmed.get(true).size(), expiresAt);
+        machinesByArmed.get(false).stream()
+                .map(Machine::getMachineId)
+                .filter(machineId -> waitedOnlyForEarlierRun(schedule, machineId))
+                .forEach(machineId -> agentAudit.recordScheduleMissed(schedule, machineId));
+    }
+
+    private boolean waitedOnlyForEarlierRun(SoftwareSchedule schedule, String machineId) {
+        return onlineDispatchRepository
+                .findByTenantIdAndMachineIdAndScheduleId(schedule.getTenantId(), machineId, schedule.getId())
+                .filter(row -> row.getStatus() != DeviceOnlineDispatchStatus.NEW)
+                .filter(row -> !schedule.getNextRunAt().equals(row.getScheduledFor()))
+                .isPresent();
     }
 
     private boolean armReconnectForDevice(SoftwareSchedule schedule, Machine machine, Instant now, Instant expiresAt) {

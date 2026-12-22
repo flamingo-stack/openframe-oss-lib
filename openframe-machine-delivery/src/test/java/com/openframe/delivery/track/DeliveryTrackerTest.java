@@ -4,6 +4,7 @@ import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.MachineDeliveryRepository;
+import com.openframe.delivery.audit.DeliveryAudit;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.PolicyOverride;
 import com.openframe.delivery.config.DeliveryTestPolicies;
@@ -57,6 +58,7 @@ class DeliveryTrackerTest {
     @Mock private DeliverySpecRegistry deliverySpecRegistry;
     @Mock private DeliverySpec<DeliverySeed, DeliveryPayload> deliverySpec;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private DeliveryAudit deliveryAudit;
 
     @Captor private ArgumentCaptor<Instant> atCaptor;
     @Captor private ArgumentCaptor<Instant> untilCaptor;
@@ -65,7 +67,7 @@ class DeliveryTrackerTest {
 
     @BeforeEach
     void setUp() {
-        tracker = new DeliveryTracker(repository, DeliveryTestPolicies.properties(), closer, deliverySpecRegistry, eventPublisher);
+        tracker = trackerWith(DeliveryTestPolicies.properties());
     }
 
     @Test
@@ -103,7 +105,7 @@ class DeliveryTrackerTest {
         PolicyOverride configured = new PolicyOverride();
         configured.setResultTimeoutSeconds(CONFIGURED_RESULT_TIMEOUT);
         properties.getTypes().put(DeliveryType.TOOL_INSTALLATION, configured);
-        DeliveryTracker configuredTracker = new DeliveryTracker(repository, properties, closer, deliverySpecRegistry, eventPublisher);
+        DeliveryTracker configuredTracker = trackerWith(properties);
         when(repository.markAcked(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.UNACKED), atCaptor.capture(), untilCaptor.capture())).thenReturn(true);
 
         // execution
@@ -156,7 +158,7 @@ class DeliveryTrackerTest {
     @Test
     void done_ref_openOrFailedRowMarkedDoneWithTtlExpiry() {
         // setup
-        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), atCaptor.capture(), untilCaptor.capture())).thenReturn(true);
+        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), atCaptor.capture(), untilCaptor.capture())).thenReturn(Optional.of(row()));
 
         // execution
         tracker.done(REF, MACHINE_ID);
@@ -169,7 +171,7 @@ class DeliveryTrackerTest {
     @Test
     void done_ref_rowMarkedDone_deliveryDoneEventPublished() {
         // setup
-        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(true);
+        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(Optional.of(row()));
 
         // execution
         tracker.done(REF, MACHINE_ID);
@@ -181,7 +183,7 @@ class DeliveryTrackerTest {
     @Test
     void done_ref_noRowForTheDispatch_noEventPublished() {
         // setup
-        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(false);
+        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(Optional.empty());
 
         // execution
         tracker.done(REF, MACHINE_ID);
@@ -194,7 +196,7 @@ class DeliveryTrackerTest {
     void done_byKey_currentDispatchOfTheRowMarkedDone() {
         // setup
         when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.of(row()));
-        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(true);
+        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(Optional.of(row()));
 
         // execution
         tracker.done(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID);
@@ -207,7 +209,7 @@ class DeliveryTrackerTest {
     void done_byKey_rowMarkedDone_deliveryDoneEventPublished() {
         // setup
         when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.of(row()));
-        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(true);
+        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(Optional.of(row()));
 
         // execution
         tracker.done(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID);
@@ -233,7 +235,7 @@ class DeliveryTrackerTest {
     void done_byKey_rowAlreadyClosedDone_secondCloseChangesNothing() {
         // setup
         when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.of(row()));
-        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(false);
+        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(Optional.empty());
 
         // execution
         tracker.done(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID);
@@ -333,6 +335,11 @@ class DeliveryTrackerTest {
         // verifications
         assertThat(found).isEmpty();
         verifyNoInteractions(repository);
+    }
+
+    private DeliveryTracker trackerWith(DeliveryProperties properties) {
+        DeliveryResultTimeout deliveryResultTimeout = new DeliveryResultTimeout(properties, deliverySpecRegistry);
+        return new DeliveryTracker(repository, properties, closer, deliveryResultTimeout, eventPublisher, deliveryAudit);
     }
 
     private static MachineDelivery row() {

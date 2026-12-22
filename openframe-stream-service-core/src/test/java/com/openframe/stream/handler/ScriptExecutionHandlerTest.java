@@ -70,7 +70,8 @@ class ScriptExecutionHandlerTest {
     void setUp() {
         handler = new ScriptExecutionHandler(
                 scriptExecutionRepository, scheduleScriptExecutionAggregator, deviceOnlineDispatchRepository,
-                new RmmExecutionMetrics(meterRegistry), new ExecutionOutcomeClassifier(true));
+                new RmmExecutionMetrics(meterRegistry), new ExecutionOutcomeClassifier(true),
+                Optional.empty());
     }
 
     @Test

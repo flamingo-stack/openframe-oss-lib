@@ -100,6 +100,8 @@ public class CustomScriptExecutionRepositoryImpl implements CustomScriptExecutio
                         .softwareBundleId(request.getSoftwareBundleId())
                         .softwareScheduleId(request.getSoftwareScheduleId())
                         .packageUpdateRequestId(request.getPackageUpdateRequestId())
+                        .parentEventId(request.getParentEventId())
+                        .rootEventId(request.getRootEventId())
                         .testRun(request.isTestRun())
                         .status(initialStatus)
                         .dispatchedAt(now)

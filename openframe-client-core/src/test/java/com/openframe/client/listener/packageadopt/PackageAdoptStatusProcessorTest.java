@@ -296,8 +296,9 @@ class PackageAdoptStatusProcessorTest {
         // verifications
         stateThenHistory.verify(packageUpdateDeviceStateRepository)
                 .finishInProgress(TENANT, REQUEST_ID, MACHINE_ID, SoftwareActionStatus.FAILED, ENGINE_ERROR);
-        stateThenHistory.verify(packageUpdateExecutionRecorder).recordFailed(request, MACHINE_ID, ENGINE_ERROR);
-        verifyNoInteractions(deliveryTracker);
+        stateThenHistory.verify(packageUpdateExecutionRecorder)
+                .recordAdoptUndelivered(request, MACHINE_ID, ENGINE_ERROR, null);
+        verify(deliveryTracker, never()).fail(any(DeliveryRef.class), any(String.class), any(String.class));
     }
 
     @Test
@@ -344,7 +345,7 @@ class PackageAdoptStatusProcessorTest {
         verify(packageUpdateExecutionRecorder, never()).recordDone(request, MACHINE_ID,
                 PackageAdoptStatusProcessor.ADOPTED_SUMMARY);
         verify(packageUpdateRequestRepository).save(request);
-        verifyNoInteractions(deliveryTracker);
+        verify(deliveryTracker, never()).done(DeliveryType.PACKAGE_ADOPT, REQUEST_ID, MACHINE_ID);
     }
 
     @Test

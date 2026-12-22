@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
@@ -44,6 +45,7 @@ public class DeviceLocalScheduleService {
     private final ScheduleDeviceLocalDispatchRepository dispatchRepository;
     private final ScheduleFireDispatcher fireDispatcher;
     private final DeliveryRouter deliveryRouter;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.rmm.schedule.device-local.catchup-seconds}")
     private long catchupSeconds;
@@ -163,7 +165,7 @@ public class DeviceLocalScheduleService {
                 Instant occurrenceAt = startWallClock.toInstant(ZoneOffset.UTC);
                 if (!DeviceLocalOccurrence.isAlreadyHandled(sentinel, occurrenceAt)
                         && now.isAfter(DeviceLocalOccurrence.latestPossibleFireAt(startWallClock, null).plusSeconds(window))) {
-                    record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.MISSED, sentinel);
+                    recordMissedWhileOffline(schedule, machineId, occurrenceAt, now, sentinel);
                     log.warn("DEVICE_LOCAL scheduleId={} machineId={} offline with no known timezone past its run "
                             + "window — marked MISSED", schedule.getId(), machineId);
                 }
@@ -193,9 +195,16 @@ public class DeviceLocalScheduleService {
             }
             // Reconnect window already elapsed while the device stayed offline — give up on this occurrence.
         }
-        record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.MISSED, sentinel);
+        recordMissedWhileOffline(schedule, machineId, occurrenceAt, now, sentinel);
         log.warn("DEVICE_LOCAL scheduleId={} machineId={} offline at occurrence fireAt={} (offlineBehavior={}) "
                 + "— marked MISSED, advancing", schedule.getId(), machineId, fireAt, schedule.getOfflineBehavior());
+    }
+
+    private void recordMissedWhileOffline(ScheduleScript schedule, String machineId, Instant occurrenceAt, Instant now,
+                                     ScheduleLocalMachineTimeDispatch sentinel) {
+        if (record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.MISSED, sentinel)) {
+            agentAudit.recordScheduleMissed(schedule, machineId);
+        }
     }
 
     // the batch waits for the machine on its route when the route holds it; on the route before the engine it is

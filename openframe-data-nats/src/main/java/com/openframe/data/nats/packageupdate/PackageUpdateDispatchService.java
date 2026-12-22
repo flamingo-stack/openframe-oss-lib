@@ -12,6 +12,7 @@ import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.document.rmm.software.SoftwareActionStatus;
 import com.openframe.data.nats.delivery.PackageAdoptDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.rmm.PackageUpdateDeviceStateRepository;
 import com.openframe.data.repository.rmm.PackageUpdateRequestRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
@@ -39,6 +40,7 @@ public class PackageUpdateDispatchService {
     private final PackageUpdateDeviceStateRepository deviceStateRepository;
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final TenantIdProvider tenantIdProvider;
+    private final NatsAudit natsAudit;
 
     public String dispatchAdminUpdateNow(RunningExecutionRows execution, BrewPackageType brewPackageType) {
         return dispatch(execution, brewPackageType, PackageUpdateSource.ADMIN, PackageUpdateMode.WAIT,
@@ -140,6 +142,8 @@ public class PackageUpdateDispatchService {
                 .totalMachineCount(targets.size())
                 .attempts(1)
                 .initiatedBy(execution.getInitiatedBy())
+                .parentEventId(natsAudit.parentEventId())
+                .rootEventId(natsAudit.rootEventId())
                 .createdAt(now)
                 .updatedAt(now);
     }
@@ -152,6 +156,8 @@ public class PackageUpdateDispatchService {
                 .tenantId(tenantId)
                 .machineIds(targets)
                 .packageUpdateRequestId(requestId)
+                .parentEventId(request.getParentEventId())
+                .rootEventId(request.getRootEventId())
                 .build());
         requestRepository.save(request);
 

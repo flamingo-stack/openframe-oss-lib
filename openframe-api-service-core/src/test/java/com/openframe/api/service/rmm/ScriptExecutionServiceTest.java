@@ -3,6 +3,7 @@ package com.openframe.api.service.rmm;
 import com.openframe.api.dto.rmm.execution.ScriptExecutionFilterInput;
 import com.openframe.api.dto.rmm.execution.ScriptExecutionResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.script.ScriptExecutionService;
 import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.core.exception.NotFoundException;
@@ -56,6 +57,8 @@ class ScriptExecutionServiceTest {
     private TenantIdProvider tenantIdProvider;
     @Mock
     private TestRunPolicy testRunPolicy;
+    @Mock
+    private ApiAudit apiAudit;
 
     @Captor
     private ArgumentCaptor<ScriptExecutionQueryFilter> queryFilterCaptor;
@@ -66,7 +69,7 @@ class ScriptExecutionServiceTest {
     void setUp() {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         service = new ScriptExecutionService(scriptExecutionRepository, tenantIdProvider, new ScriptExecutionMapper(),
-                testRunPolicy);
+                testRunPolicy, apiAudit);
         lenient().when(scriptExecutionRepository.saveQueued(any(RunningExecutionRows.class)))
                 .thenAnswer(inv -> rowsFrom(inv.getArgument(0)));
     }

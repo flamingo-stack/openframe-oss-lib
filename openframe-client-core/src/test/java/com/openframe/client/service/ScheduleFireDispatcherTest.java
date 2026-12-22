@@ -1,5 +1,6 @@
 package com.openframe.client.service;
 
+import com.openframe.client.support.TestAgentAudit;
 import com.openframe.client.support.TestEncryption;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
@@ -81,7 +82,7 @@ class ScheduleFireDispatcherTest {
     void setUp() {
         dispatcher = new ScheduleFireDispatcher(targetResolver, scriptRepository,
                 scriptExecutionRepository, scheduleScriptExecutionRepository, deliveryRouter,
-                machineRepository, dispatchRepository, retryStore);
+                machineRepository, dispatchRepository, retryStore, TestAgentAudit.switchedOff());
     }
 
     @Test

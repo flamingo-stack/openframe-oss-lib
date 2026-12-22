@@ -1,34 +1,31 @@
 package com.openframe.client.service.rmm.watchdog;
 
+import com.openframe.audit.NoAnswerReason;
 import com.openframe.client.metrics.ScriptExecutionWatchdogMetrics;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+
+import static com.openframe.data.document.audit.AuditSystemActor.SCRIPT_EXECUTION_WATCHDOG;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ScriptExecutionWatchdogService {
 
-    private static final String STUCK_ERROR_MESSAGE_FORMAT = "No result received within %d seconds; watchdog marked execution as failed";
-
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final ScheduleJobExecutionWatchdogService headerWatchdogService;
     private final ScriptExecutionWatchdogMetrics watchdogMetrics;
-
-    @Value("${openframe.rmm.execution.watchdog.grace-seconds:120}")
-    private long graceSeconds;
-
-    @Value("${openframe.rmm.execution.watchdog.threshold-seconds:600}")
-    private long fallbackThresholdSeconds;
+    private final ExecutionTimeLimit executionTimeLimit;
+    private final AgentAudit agentAudit;
 
     public void markStuckExecutionsAsFailed() {
         Instant now = Instant.now();
@@ -42,44 +39,44 @@ public class ScriptExecutionWatchdogService {
         log.info("Found {} stuck Execution row(s) — transitioning to FAILED", stuck.size());
         stuck.forEach(row -> markFailing(row, now));
         scriptExecutionRepository.saveAll(stuck);
+        stuck.forEach(this::recordExpired);
         watchdogMetrics.recordScriptReaped(stuck);
         log.info("Marked {} Execution row(s) as FAILED", stuck.size());
 
         headerWatchdogService.finalizeAffectedHeaders(stuck);
     }
 
+    private void recordExpired(ScriptExecution run) {
+        long waitedSeconds = executionTimeLimit.secondsWithoutGrace(run.getTimeoutSeconds());
+        agentAudit.recordRunExpired(run, SCRIPT_EXECUTION_WATCHDOG, NoAnswerReason.after(waitedSeconds));
+    }
+
     private List<ScriptExecution> findStuckRunning(Instant now) {
-        long coarseFloorSeconds = Math.min(graceSeconds, fallbackThresholdSeconds);
         return scriptExecutionRepository
                 .findByStatusAndDispatchedAtBeforeAndPackageUpdateRequestIdIsNull(
-                        ExecutionStatus.RUNNING, now.minusSeconds(coarseFloorSeconds))
+                        ExecutionStatus.RUNNING, executionTimeLimit.latestDispatchToCheck(now))
                 .stream()
                 .filter(row -> isStuck(row, now))
                 .toList();
     }
 
     private void markFailing(ScriptExecution row, Instant now) {
-        long thresholdSeconds = thresholdSecondsFor(row);
+        Integer timeoutSeconds = row.getTimeoutSeconds();
         Instant runningSince = row.getStatusChangedAt();
         row.setStatus(ExecutionStatus.FAILED);
         row.setFailureReason(ExecutionFailureReason.NO_AGENT_RESULT);
         row.setStatusChangedAt(now);
         row.setFinishedAt(now);
         row.setTimedOut(Boolean.TRUE);
-        row.setError(STUCK_ERROR_MESSAGE_FORMAT.formatted(thresholdSeconds));
+        row.setError(executionTimeLimit.exceededError(timeoutSeconds));
         log.info("Reaping stuck Execution: executionId={} machineId={} runningSince={} thresholdSeconds={}",
-                row.getExecutionId(), row.getMachineId(), runningSince, thresholdSeconds);
+                row.getExecutionId(), row.getMachineId(), runningSince,
+                executionTimeLimit.secondsWithGrace(timeoutSeconds));
     }
 
     // the clock starts when the agent took the batch (the leaf went RUNNING), not at the fire: a batch waits in the
     // delivery engine for a machine that is offline, so dispatchedAt may be long before the agent ever saw it
     private boolean isStuck(ScriptExecution row, Instant now) {
-        Instant runningSince = row.getStatusChangedAt();
-        return runningSince != null && runningSince.isBefore(now.minusSeconds(thresholdSecondsFor(row)));
-    }
-
-    private long thresholdSecondsFor(ScriptExecution row) {
-        Integer timeout = row.getTimeoutSeconds();
-        return timeout != null ? timeout + graceSeconds : fallbackThresholdSeconds;
+        return executionTimeLimit.isExceeded(row.getStatusChangedAt(), row.getTimeoutSeconds(), now);
     }
 }

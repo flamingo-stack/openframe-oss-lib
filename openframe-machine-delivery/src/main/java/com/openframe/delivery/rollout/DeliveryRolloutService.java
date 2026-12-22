@@ -10,6 +10,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.AgentVersionService;
 import com.openframe.delivery.agent.AgentVersionFloor;
 import com.openframe.delivery.agent.AgentVersionFloorResolver;
+import com.openframe.delivery.audit.DeliveryAudit;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.dispatch.DeliveryPayloadJson;
 import com.openframe.delivery.dispatch.DeliverySink;
@@ -53,6 +54,7 @@ public class DeliveryRolloutService {
     private final DeliveryPayloadJson payloadJson;
     private final DeliverySink sink;
     private final DeliveryMetrics metrics;
+    private final DeliveryAudit deliveryAudit;
 
     public void advance() {
         List<MachineDeliveryRollout> running = repository.findByStatus(DeliveryRolloutStatus.RUNNING);
@@ -128,7 +130,7 @@ public class DeliveryRolloutService {
     // the next rollout
     private void dispatchTo(Machine machine, MachineDeliveryRollout rollout, DeliverySpec<DeliverySeed, DeliveryPayload> spec) {
         try {
-            dispatchToMachine(machine, rollout, spec);
+            deliveryAudit.runDelivery(rollout, machine, () -> dispatchToMachine(machine, rollout, spec));
         } catch (DataAccessResourceFailureException | TransientDataAccessException mongoAway) {
             throw mongoAway;
         } catch (RuntimeException thisMachineOnly) {
@@ -137,7 +139,7 @@ public class DeliveryRolloutService {
         }
     }
 
-    private void dispatchToMachine(Machine machine, MachineDeliveryRollout rollout, DeliverySpec<DeliverySeed, DeliveryPayload> spec) {
+    private boolean dispatchToMachine(Machine machine, MachineDeliveryRollout rollout, DeliverySpec<DeliverySeed, DeliveryPayload> spec) {
         DeliveryType type = rollout.getType();
         String targetId = rollout.getTargetId();
         Class<DeliveryPayload> payloadClass = spec.getPayloadClass();
@@ -151,8 +153,10 @@ public class DeliveryRolloutService {
                 .targetId(targetId)
                 .machineId(machine.getMachineId())
                 .payload(payload)
+                .parentEventId(rollout.getParentEventId())
+                .rootEventId(rollout.getRootEventId())
                 .build();
-        sink.accept(request);
+        return sink.accept(request);
     }
 
     private static boolean isLastBatch(List<Machine> machines, int batchSize) {

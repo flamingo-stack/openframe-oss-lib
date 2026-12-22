@@ -1,5 +1,7 @@
 package com.openframe.management.controller;
 
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.apikey.APIKeyType;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolApiKey;
@@ -19,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,7 +51,8 @@ class IntegratedToolControllerUnitTest {
     @BeforeEach
     void setUp() {
         controller = new IntegratedToolController(toolService, debeziumService, tenantIdProvider, List.of(),
-                mock(ManagementAudit.class));
+                new ManagementAudit(mock(AuditRecorder.class, CALLS_REAL_METHODS),
+                        mock(AuditedMethodRunner.class, CALLS_REAL_METHODS)));
         when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
         lenient().when(toolService.saveTool(any())).thenAnswer(inv -> inv.getArgument(0));
     }

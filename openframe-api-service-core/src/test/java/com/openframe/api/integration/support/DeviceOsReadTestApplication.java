@@ -24,6 +24,7 @@ import com.openframe.audit.AuditRecorder;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.TenantIsolationAutoConfiguration;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
@@ -85,6 +86,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
                 ".*\\.MdmDeviceEventRepository",
                 ".*\\.WindowsProfileDeviceStatusRepository",
                 ".*\\.ToolConnectionRepository",
+                ".*\\.OrganizationRepository",
                 ".*\\.osupdate\\..*"
         }))
 @ComponentScan(
@@ -238,5 +240,10 @@ public class DeviceOsReadTestApplication {
     @Bean
     DeliveryTracker deliveryTracker() {
         return Mockito.mock(DeliveryTracker.class);
+    }
+
+    @Bean
+    NatsAudit natsAudit() {
+        return Mockito.mock(NatsAudit.class);
     }
 }

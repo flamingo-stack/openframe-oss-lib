@@ -2,6 +2,7 @@ package com.openframe.client.service.rmm;
 
 import java.util.List;
 import com.openframe.data.document.rmm.script.ScriptEnvVar;
+import com.openframe.client.support.TestAgentAudit;
 import com.openframe.client.support.TestEncryption;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.exception.EncryptionException;
@@ -62,7 +63,8 @@ class PackageManagerBootstrapServiceTest {
         scriptBootstrapNatsPublisher = mock(ScriptBootstrapNatsPublisher.class);
         service = new PackageManagerBootstrapService(
                 machineRepository, scriptRepository, scriptExecutionRepository,
-                scriptBootstrapNatsPublisher, TestEncryption.SERVICE, TestEncryption.tenant());
+                scriptBootstrapNatsPublisher, TestEncryption.SERVICE, TestEncryption.tenant(),
+                TestAgentAudit.switchedOff());
         ReflectionTestUtils.setField(service, "cooldownSeconds", COOLDOWN_SECONDS);
     }
 

@@ -34,7 +34,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -188,7 +187,7 @@ class DeliveryDispatchListenerTest {
         doReturn(spec).when(registry).require(DeliveryType.TOOL_INSTALLATION);
         doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
         DeliveryDispatchMessage message = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command,
-                null, DeliveryOfflineBehavior.SKIP, 600L);
+                null, DeliveryOfflineBehavior.SKIP, 600L, null, null);
 
         // execution
         listener.onDispatch(message);
@@ -301,7 +300,7 @@ class DeliveryDispatchListenerTest {
         stubToolInstallationSpec();
         DeliveryDispatchMessage first = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command);
         DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
-        doNothing().doThrow(new IllegalStateException("mongo away")).when(sink).accept(any());
+        doReturn(true).doThrow(new IllegalStateException("mongo away")).when(sink).accept(any());
         DeliveryDispatchBatchMessage batch = new DeliveryDispatchBatchMessage(List.of(first, second));
 
         // execution + verifications

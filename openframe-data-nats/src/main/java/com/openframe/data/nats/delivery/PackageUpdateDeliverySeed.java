@@ -31,6 +31,10 @@ public class PackageUpdateDeliverySeed implements DeliverySeed {
         return targetId.endsWith(DEADLINE_SUFFIX);
     }
 
+    public static String requestIdOfDeadlineTarget(String targetId) {
+        return targetId.substring(0, targetId.length() - DEADLINE_SUFFIX.length());
+    }
+
     @Override
     public DeliveryType getType() {
         return DeliveryType.PACKAGE_UPDATE;

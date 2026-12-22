@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.support.TestAgentAudit;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerState;
@@ -63,7 +64,8 @@ class SoftwareBundleOnlineDispatcherTest {
 
     private final SoftwareBundleOnlineDispatcher dispatcher = new SoftwareBundleOnlineDispatcher(
             scriptRepository, registry, scriptExecutionRepository, softwareNatsPublisher, retryStore,
-            packageManagerAvailability, packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService);
+            packageManagerAvailability, packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService,
+            TestAgentAudit.switchedOff());
 
     private final Machine mac = machine("m-1", OsType.MAC_OS);
 

@@ -54,7 +54,7 @@ class CommandExecutionHandlerTest {
     @BeforeEach
     void setUp() {
         handler = new CommandExecutionHandler(commandExecutionRepository, new RmmExecutionMetrics(meterRegistry),
-                new ExecutionOutcomeClassifier(true));
+                new ExecutionOutcomeClassifier(true), Optional.empty());
     }
 
     @Test

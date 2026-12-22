@@ -9,6 +9,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
@@ -45,6 +46,7 @@ public class OsUpdateRestartPromptService {
     private final DeliveryDispatcher deliveryDispatcher;
     private final DeliveryTracker deliveryTracker;
     private final TenantIdProvider tenantIdProvider;
+    private final NatsAudit natsAudit;
 
     // How long a forced restart waits for an offline device: once over, the agent and the delivery drop it.
     @Value("${openframe.rmm.os-update.restart.reconnect-window:PT4H}")
@@ -157,6 +159,8 @@ public class OsUpdateRestartPromptService {
     private void applyDropped(DeviceOsState deviceOsState, OsUpdateRestartPrompt storedPrompt, String requestId,
                               Instant receivedAt) {
         String machineId = deviceOsState.getMachineId();
+        deliveryTracker.find(DeliveryType.OS_UPDATE_RESTART, requestId, machineId)
+                .ifPresent(natsAudit::recordRestartDropped);
         boolean deadlineRestart = storedPrompt != null && requestId.equals(storedPrompt.getDeadlineRequestId());
         if (!deadlineRestart || !receivedAt.isAfter(storedPrompt.getLastStatusAt())) {
             log.info("OS update restart dropped by the agent, nothing held again requestId={} machineId={}",
@@ -285,7 +289,7 @@ public class OsUpdateRestartPromptService {
                 .reconnectWindowSeconds(reconnectWindow.toSeconds())
                 .validUntil(receivedAt.plus(reconnectWindow))
                 .build();
-        deliveryDispatcher.dispatch(restart);
+        natsAudit.restartNow(deviceOsState, restartRequestId, () -> deliveryDispatcher.dispatch(restart));
         log.info("OS update restart now requestId={} restartRequestId={} machineId={}",
                 restartPrompt.getRequestId(), restartRequestId, machineId);
     }
@@ -312,7 +316,7 @@ public class OsUpdateRestartPromptService {
                 .mode(OsUpdateRestartMode.ASK)
                 .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
                 .build();
-        deliveryDispatcher.schedule(nextPrompt, askAgainAt);
+        natsAudit.askToRestart(() -> deliveryDispatcher.schedule(nextPrompt, askAgainAt));
         log.info("OS update restart prompt held for later requestId={} machineId={} askAgainAt={} policy={}",
                 restartPrompt.getRequestId(), machineId, askAgainAt, deviceOsState.getOsUpdatePolicyId());
     }
@@ -336,7 +340,8 @@ public class OsUpdateRestartPromptService {
                 .reconnectWindowSeconds(reconnectWindow.toSeconds())
                 .validUntil(deadlineAt.plus(reconnectWindow))
                 .build();
-        deliveryDispatcher.schedule(deadlineRestart, deadlineAt);
+        natsAudit.restartAtDeadline(machineId, deadlineRequestId, deadlineAt,
+                () -> deliveryDispatcher.schedule(deadlineRestart, deadlineAt));
         restartPrompt.setDeadlineRequestId(deadlineRequestId);
         log.info("OS update restart held for the deadline requestId={} deadlineRequestId={} machineId={} "
                 + "deadlineAt={}", restartPrompt.getRequestId(), deadlineRequestId, machineId, deadlineAt);

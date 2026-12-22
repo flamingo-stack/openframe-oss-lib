@@ -34,6 +34,8 @@ import java.util.function.Supplier;
 
 import static com.openframe.data.document.audit.AuditAction.AGENT_REGISTRATION_SECRET_ROTATE;
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_INSTALL;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_REINSTALL;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
 import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
@@ -56,6 +58,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.ROLES;
 import static com.openframe.data.document.audit.AuditDetailKey.SCOPES;
 import static com.openframe.data.document.audit.AuditDetailKey.SECRET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
+import static com.openframe.data.document.audit.AuditDetailKey.TOOL_AGENT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TOOL_TYPE;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
 import static com.openframe.data.document.user.UserStatus.SELF_DELETED;
@@ -63,6 +66,8 @@ import static com.openframe.data.document.user.UserStatus.SELF_DELETED;
 @Component
 @RequiredArgsConstructor
 public class ApiServiceAudit {
+
+    private static final String OS_VERSION_TOO_LOW = "the device's OS version is below the agent's minimum";
 
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
@@ -203,6 +208,16 @@ public class ApiServiceAudit {
     public void requestUninstall(String machineId, Runnable uninstall) {
         AuditCall auditCall = AuditCall.of(DEVICE_UNINSTALL_REQUEST, machineId).withStoreIfUnchanged(_ -> true);
         auditedMethodRunner.runWithoutResult(auditCall, uninstall);
+    }
+
+    public void recordToolAgentNotSupported(String machineId, String toolAgentId, boolean reinstall) {
+        auditRecorder.record(AuditEntry.builder()
+                .action(reinstall ? DEVICE_TOOL_AGENT_REINSTALL : DEVICE_TOOL_AGENT_INSTALL)
+                .outcome(AuditOutcome.REFUSED)
+                .reason(OS_VERSION_TOO_LOW)
+                .targetId(machineId)
+                .details(Map.of(TOOL_AGENT_IDS.getKey(), List.of(toolAgentId)))
+                .build());
     }
 
     public InvitationResponse inviteUser(String email, Supplier<InvitationResponse> create) {

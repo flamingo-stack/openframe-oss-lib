@@ -27,14 +27,15 @@ public class PackageUpdateDeliveryFailureListener {
         String targetId = event.targetId();
         String machineId = event.machineId();
         DeliveryFailure failure = event.failure();
-        // the WAIT order is already on the device and still installs once the app closes
-        if (PackageUpdateDeliverySeed.isDeadlineTarget(targetId)) {
-            log.warn("[package-update] deadline force not delivered targetId={} machineId={} reason={}",
-                    targetId, machineId, failure);
-            return;
-        }
         // runs inside the delivery sweep or the delivery.result listener: a failure here must not reach them
         try {
+            // the WAIT order is already on the device and still installs once the app closes
+            if (PackageUpdateDeliverySeed.isDeadlineTarget(targetId)) {
+                log.warn("[package-update] deadline force not delivered targetId={} machineId={} reason={}",
+                        targetId, machineId, failure);
+                processor.recordForcedUpdateNotDelivered(machineId, targetId, failure);
+                return;
+            }
             processor.failUndelivered(machineId, targetId, failure);
         } catch (Exception e) {
             log.error("[package-update] could not close the undelivered order requestId={} machineId={}", targetId, machineId, e);

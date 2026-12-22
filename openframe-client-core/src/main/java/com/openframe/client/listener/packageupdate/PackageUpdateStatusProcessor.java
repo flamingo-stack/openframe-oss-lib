@@ -1,5 +1,6 @@
 package com.openframe.client.listener.packageupdate;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -46,6 +47,7 @@ public class PackageUpdateStatusProcessor {
     private final DeliveryDispatcher deliveryDispatcher;
     private final DeliveryTracker deliveryTracker;
     private final PackageAutoUpdateRetry autoUpdateRetry;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.rmm.software.package-update.ask-again-seconds:86400}")
     private long askAgainSeconds;
@@ -126,6 +128,18 @@ public class PackageUpdateStatusProcessor {
         log.warn("[package-update] order not delivered requestId={} machineId={} reason={}", requestId, machineId, failure);
 
         rollUp(tenantId, requestId, request);
+    }
+
+    public void recordForcedUpdateNotDelivered(String machineId, String targetId, DeliveryFailure failure) {
+        boolean reachedDevice = failure == DeliveryFailure.AGENT_ERROR || failure == DeliveryFailure.TIMEOUT;
+        if (reachedDevice) {
+            return;
+        }
+        String requestId = PackageUpdateDeliverySeed.requestIdOfDeadlineTarget(targetId);
+        machineRepository.findByMachineId(machineId)
+                .map(Machine::getTenantId)
+                .flatMap(tenantId -> requestRepository.findByTenantIdAndRequestId(tenantId, requestId))
+                .ifPresent(request -> agentAudit.recordForcedUpdateNotDelivered(request, machineId, targetId, failure));
     }
 
     // no time once the deadline comes first: the forced update is next then, not another prompt

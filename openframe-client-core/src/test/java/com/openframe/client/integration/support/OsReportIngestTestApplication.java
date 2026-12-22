@@ -4,6 +4,7 @@ import com.openframe.client.publisher.EventLogsPublisher;
 import com.openframe.data.config.MongoIndexConfig;
 import com.openframe.client.listener.rmm.MachinePackageManagersListener;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.BootstrapDispatch;
 import com.openframe.client.service.rmm.MachinePackageManagersService;
 import com.openframe.client.service.rmm.PackageManagerBootstrapService;
@@ -11,12 +12,18 @@ import com.openframe.client.service.rmm.PackageManagerDetailsTracker;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.packagesearch.PackageManagerType;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.config.DeliveryProperties;
+import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.notification.NotificationEmitter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -36,6 +43,11 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.data.mongodb.repository.config.EnableMongoRepositories;
+import org.springframework.test.context.DynamicPropertyRegistrar;
+
+import java.util.Collection;
+import java.util.Map;
+import java.util.stream.Stream;
 
 @SpringBootConfiguration
 @ImportAutoConfiguration({
@@ -55,6 +67,8 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
                 ".*\\.SoftwareScheduleRepository",
                 ".*\\.SoftwareScheduleOnlineDispatchRepository",
                 ".*\\.DeviceSoftwareRepository",
+                ".*\\.MdmDeviceEventRepository",
+                ".*\\.WindowsProfileDeviceStatusRepository",
                 ".*\\.osupdate\\..*"
         }))
 @ComponentScan(
@@ -71,7 +85,8 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
         NatsTopicMachineIdExtractor.class,
         MachinePackageManagersListener.class,
         MachinePackageManagersService.class,
-        PackageManagerDetailsTracker.class
+        PackageManagerDetailsTracker.class,
+        DeliveryProperties.class
 })
 public class OsReportIngestTestApplication {
 
@@ -118,6 +133,59 @@ public class OsReportIngestTestApplication {
     @Bean
     public SoftwareProjectionTrigger softwareProjectionTrigger() {
         return Mockito.mock(SoftwareProjectionTrigger.class);
+    }
+
+    @Bean
+    public FleetHostDeletionRequests fleetHostDeletionRequests() {
+        return Mockito.mock(FleetHostDeletionRequests.class);
+    }
+
+    @Bean
+    public DeliveryRouter deliveryRouter() {
+        return Mockito.mock(DeliveryRouter.class);
+    }
+
+    @Bean
+    public DeliveryDispatcher deliveryDispatcher() {
+        return Mockito.mock(DeliveryDispatcher.class);
+    }
+
+    @Bean
+    public DeliveryTracker deliveryTracker() {
+        return Mockito.mock(DeliveryTracker.class);
+    }
+
+    @Bean
+    public DynamicPropertyRegistrar requiredDeliverySettings() {
+        Map<String, Object> settings = Map.of(
+                "sweep.interval", 60_000,
+                "sweep.batch-size", 100,
+                "defaults.ack-threshold-seconds", 60,
+                "defaults.max-attempts", 5,
+                "defaults.backoff.multiplier", 1.0,
+                "defaults.backoff.max-interval-seconds", 60,
+                "defaults.backoff.jitter", 0.0,
+                "defaults.offline-behavior", "RETRY_ON_RECONNECT",
+                "defaults.reconnect-window-seconds", 3_600);
+        Map<String, Object> runSettings = Map.of(
+                "defaults.result-timeout-seconds", 600,
+                "defaults.ttl-seconds", 86_400,
+                "defaults.max-runs", 1,
+                "defaults.rerun-after-seconds", 60);
+        return registry -> Stream.of(settings, runSettings)
+                .map(Map::entrySet)
+                .flatMap(Collection::stream)
+                .forEach(setting -> registry.add("openframe.delivery." + setting.getKey(), setting::getValue));
+    }
+
+    @Bean
+    public NatsAudit natsAudit() {
+        return Mockito.mock(NatsAudit.class);
+    }
+
+    @Bean
+    public AgentAudit agentAudit() {
+        return Mockito.mock(AgentAudit.class);
     }
 
     @Bean

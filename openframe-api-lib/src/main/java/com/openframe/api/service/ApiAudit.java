@@ -148,6 +148,14 @@ public class ApiAudit {
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
 
+    public String parentEventId() {
+        return auditRecorder.parentEventId();
+    }
+
+    public String rootEventId() {
+        return auditRecorder.rootEventId();
+    }
+
     public <T> T assignItem(AssignmentItemType itemType, String itemId, AssignmentTargetType targetType,
                             String targetId, String targetName, Supplier<T> assign) {
         AuditCall auditCall = auditCallOfAssignment(LINK_CREATE, itemType, itemId, targetType, targetId, targetName);
