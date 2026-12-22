@@ -272,7 +272,7 @@ variable.
 crawlers (Google, Slack/LinkedIn/Twitter OG fetchers, Ahrefs) see no content
 without server-side help. The host owns this surface.
 
-The hub's [`components/shared/doc-seo-content.tsx`](../../multi-platform-hub/components/shared/doc-seo-content.tsx)
+The hub's `components/shared/doc-seo-content.tsx` (`multi-platform-hub`)
 is the canonical reference implementation. It:
 
 1. Reads the same `(sourceId, docPath)` cache the client viewer reads.
