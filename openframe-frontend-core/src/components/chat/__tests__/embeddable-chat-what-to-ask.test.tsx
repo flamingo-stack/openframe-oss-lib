@@ -12,11 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** What the chat's command catalog lists (`commandsUrl`), per test. */
 let catalog: unknown[] = [];
+/** Until when the catalog's answer is held back, per test. */
+let catalogRead: Promise<void> = Promise.resolve();
 vi.mock('../../../utils/embed-authed-fetch', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   embedAuthedFetch: vi.fn((url: string) =>
     String(url).includes('/api/docs/commands')
-      ? Promise.resolve(new Response(JSON.stringify({ commands: catalog })))
+      ? catalogRead.then(() => new Response(JSON.stringify({ commands: catalog })))
       : new Promise(() => {}),
   ),
 }));
@@ -194,6 +196,7 @@ describe('EmbeddableChat - What to ask', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1400);
     catalog = [COMMAND];
+    catalogRead = Promise.resolve();
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -208,6 +211,46 @@ describe('EmbeddableChat - What to ask', () => {
     await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
+  });
+
+  /** Holds the catalog's answer, and gives what lets it go. */
+  const holdCatalog = () => {
+    let release = () => {};
+    catalogRead = new Promise(resolve => {
+      release = resolve;
+    });
+    return () => act(async () => release());
+  };
+
+  it('waits for the catalog that names it, and never sends the bare command', async () => {
+    const release = holdCatalog();
+    const handle = createRef<EmbeddableChatHandle>();
+    const onSend = vi.fn();
+    renderHost({ handleRef: handle, onSend });
+
+    await act(async () => handle.current?.showWhatToAsk());
+    expect(onSend).not.toHaveBeenCalled();
+
+    await release();
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('is dropped when the person opens another chat while it waits, and stays out of the next new chat', async () => {
+    const release = holdCatalog();
+    const handle = createRef<EmbeddableChatHandle>();
+    const onSend = vi.fn();
+    renderHost({ handleRef: handle, onSend });
+
+    await act(async () => handle.current?.showWhatToAsk());
+    fireEvent.click(await screen.findByRole('button', { name: 'First' }));
+    expect(await screen.findByText('hello')).toBeInTheDocument();
+    await release();
+    await entry();
+    await act(async () => handle.current?.startNewChat());
+
+    expect(screen.queryByText('hello')).not.toBeInTheDocument();
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it('shows no entry when the catalog lists no such command', async () => {

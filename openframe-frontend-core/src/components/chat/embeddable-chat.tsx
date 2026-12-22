@@ -1983,8 +1983,9 @@ function EmbeddableChatInner({
 
   // "What to ask?": a new chat that starts its command as a tap on any chip does, by its label, never into the open
   // conversation. The send waits for the new chat (no dialog, no turn running), so it is the first message of a
-  // conversation of its own, and for the catalog, which names it.
-  const whatToAskQueuedRef = useRef(false);
+  // conversation of its own, and for the catalog, which names it. A person who sends something else or picks a chat
+  // meanwhile has moved on: it is not sent then, nor in a later new chat.
+  const whatToAskQueuedRef = useRef<'for a new chat' | 'for the catalog' | null>(null);
   const sendWhatToAsk = useCallback(() => {
     const command = whatToAskCommand ?? { id: WHAT_CAN_YOU_DO_COMMAND };
     const { text, playbook } = sentByChip({
@@ -1995,16 +1996,20 @@ function EmbeddableChatInner({
       console.error('[EmbeddableChat] what to ask failed:', err);
     });
   }, [sendMessage, whatToAskCommand]);
+  const isNewChat = activeDialogId == null && !chatLoading;
   const runWhatToAsk = () => {
-    const alreadyNew = activeDialogId == null && !chatLoading;
     resetToNewChat();
     setComposeOpen(true);
-    if (alreadyNew && !whatToAskLoading) sendWhatToAsk();
-    else whatToAskQueuedRef.current = true;
+    if (!isNewChat) whatToAskQueuedRef.current = 'for a new chat';
+    else if (whatToAskLoading) whatToAskQueuedRef.current = 'for the catalog';
+    else sendWhatToAsk();
   };
   useEffect(() => {
-    if (!whatToAskQueuedRef.current || whatToAskLoading || chatLoading || activeDialogId != null) return;
-    whatToAskQueuedRef.current = false;
+    // In the new chat only the catalog is waited for, and leaving that chat drops the question.
+    if (whatToAskQueuedRef.current !== null && isNewChat) whatToAskQueuedRef.current = 'for the catalog';
+    else if (whatToAskQueuedRef.current === 'for the catalog') whatToAskQueuedRef.current = null;
+    if (whatToAskQueuedRef.current === null || !isNewChat || whatToAskLoading) return;
+    whatToAskQueuedRef.current = null;
     sendWhatToAsk();
   });
 
