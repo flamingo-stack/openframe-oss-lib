@@ -61,7 +61,7 @@ class MessageTypeTest {
     }
 
     @Test
-    void meshCentralEvent_routesToTheEventLogsPinotAndTheTenantRemoteSessionEvent() {
+    void meshCentralEvent_routesToTheEventLogsPinotTheTenantRemoteSessionEventAndTheAudit() {
         // setup
         MessageType type = MessageType.MESHCENTRAL_EVENT;
 
@@ -70,12 +70,12 @@ class MessageTypeTest {
 
         // verifications
         assertThat(destinations).containsExactly(Destination.LOKI_EVENT_LOG, Destination.KAFKA_PINOT,
-                Destination.TENANT_REMOTE_SESSION_EVENT);
+                Destination.TENANT_REMOTE_SESSION_EVENT, Destination.KAFKA_AUDIT);
         assertThat(type.getEventHandlerType()).isEqualTo(EventHandlerType.COMMON_TYPE);
     }
 
     @Test
-    void fleetMdmEvent_routesToTheEventLogsPinotAndTheDeviceWipe() {
+    void fleetMdmEvent_routesToTheEventLogsPinotTheDeviceMdmResultsAndTheAudit() {
         // setup
         MessageType type = MessageType.FLEET_MDM_EVENT;
 
@@ -84,6 +84,6 @@ class MessageTypeTest {
 
         // verifications
         assertThat(destinations).containsExactly(Destination.LOKI_EVENT_LOG, Destination.KAFKA_PINOT,
-                Destination.MONGO_DEVICE_MDM_RESULTS);
+                Destination.MONGO_DEVICE_MDM_RESULTS, Destination.KAFKA_AUDIT);
     }
 }
