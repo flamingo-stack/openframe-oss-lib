@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `@flamingo-stack/openframe-frontend-core` is the shared TypeScript design system package used by all Flamingo products (the multi-platform-hub sites, the OpenFrame web app and its shells, the openframe-chat desktop client). It provides components, hooks, styles, NATS client, chat engine, and utilities. The old name `@flamingo/ui-kit` is dead — never use it in imports or docs.
 
-It is a **built package**: tsup compiles `src/` into `dist/` (ESM + CJS, plus `tsc` d.ts pass); consumers pin a pkg.pr.new build of a release (`https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@<version>`) or link via yalc during development. Consumers see `dist/`, NOT `src/` — except styles and the Tailwind preset, which ship as source. The repo's `package.json` version lags the released one (CI bumps at publish).
+It is a **built package**: `src/` compiles into `dist/` (tsup the CommonJS bundle, `scripts/build-esm-modules.mjs` one ESM module per source module, `tsc` the d.ts); consumers pin a pkg.pr.new build of a release (`https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@<version>`) or link via yalc during development. Consumers see `dist/`, NOT `src/` — except styles and the Tailwind preset, which ship as source. The repo's `package.json` version lags the released one (CI bumps at publish).
 
 - **Core components**: reusable, platform-agnostic (Button, Card, Modal, etc.)
 - **Application components**: platform-specific business components that *consume* the core primitives
@@ -15,7 +15,7 @@ It is a **built package**: tsup compiles `src/` into `dist/` (ESM + CJS, plus `t
 
 - `npm run build` — full build (`tsup`, the ESM modules, the export map, the source stamp, then `tsc -p tsconfig.declarations.json`); the script sets its own 8 GB heap
 - `npm run build:fast` — build without d.ts
-- `npm run dev` — `tsup --watch`
+- `npm run dev` — `tsup --watch`, the CommonJS bundle only: a consumer imports the ESM build, so for one run `yalc:watch`
 - `npm run yalc:watch` — rebuild + `yalc push --changed` on every change (the dev loop against consumers)
 - `npm run type-check` — TypeScript type checking (strict, zero-errors policy)
 - `npm run test` / `test:run` / `test:coverage` — vitest (jsdom)
@@ -25,7 +25,7 @@ It is a **built package**: tsup compiles `src/` into `dist/` (ESM + CJS, plus `t
 - `npm run lint:fix` — the same with autofix
 - `npm run lint:types` — the type-aware pass (floating promises, the `no-unsafe-*` family). Needs an 8 GB heap and a full TypeScript program, so it is a separate stage — run it before pushing, not while iterating. It is deliberately NOT cached: results depend on other files, so a per-file cache entry goes stale when a different module changes
 - `npm run lint:cycles` — circular-import check. Slow (12-15 minutes), so deliberately NOT in `verify` or any hook. The Flamingo review runs it when the review includes the change's own tests and checks; run it by hand only when a change adds a dependency between folders or touches a barrel and that stage was skipped. Not cached either: a cycle is a property of the graph, not of one file. It was reporting zero findings until 2026-08-25 because its config spread the cycles layer standalone instead of over `...base`, in which shape the rule silently finds nothing — see the note at the top of `eslint.cycles.mjs`
-- `npm run lint:config-smoke` — not ESLint: a node script that imports every `eslint-config/` entry point and asserts it loads with the expected config-object count. Run it after ANY edit to `eslint.config.mjs`, `eslint.types.mjs` or `eslint-config/**` — a truncated or half-written config shows up here as a changed count, where ESLint itself would just crash with an unhelpful parse error
+- `npm run lint:config-smoke` — not ESLint: a node script that imports every `eslint-config/` entry point, asserts it is a non-empty config array and prints how many objects it holds. Run it after an edit to `eslint-config/**`. It does not load `eslint.config.mjs` or `eslint.types.mjs`: after an edit there, run the lint itself
 - `npm run format` / `format:fix` — Prettier (Biome was removed on 2026-08-24)
 - `npm run verify` — every gate, cheapest-first so it fails fast: config-smoke → lint → type-check → types → the full test suite (`lint:cycles` is not in it). This is the "am I done?" command; run it before handing off a diff.
 
@@ -48,7 +48,7 @@ modules import each other.
 | after a batch of changes | `npm run lint` |
 | after a batch of changes | `npm run type-check` |
 | the file you touched | `npx vitest run <path>` |
-| after ANY edit to a config | `npm run lint:config-smoke` |
+| after an edit to `eslint-config/**` | `npm run lint:config-smoke` |
 | before handing off a diff | `npm run verify` |
 | after adding a dependency between folders or changing a barrel, when the review will not run it | `npm run lint:cycles` |
 
@@ -111,10 +111,10 @@ commit message or to the user. Never bypass silently, and never to save time.
 
 **Little stands behind the hooks.** A merge requires the Flamingo review
 (`Flamingo Code Review / reviewed` and `/ security-reviewed`), not a green build. On a pull
-request the build workflow (Prettier, the test suite, the build) runs only with the `build`
-label, and config-smoke, tsc and both lint passes run only in `Flamingo Code Review / tests and
-checks`, which starts on request. So a finding you bypass here can reach `main`: run
-`npm run verify` before you hand off a diff.
+request the build workflow (Prettier, the test suite, the build, Storybook) runs only with the
+`build` label; in the merge queue it always runs. Config-smoke, tsc and both lint passes run only in
+`Flamingo Code Review / tests and checks`, which starts on request. So a finding you bypass here can
+reach `main`: run `npm run verify` before you hand off a diff.
 
 ## Core Rules (read before editing)
 
@@ -201,16 +201,16 @@ useEffect(() => {
 ### Modular exports (optimized for tree-shaking)
 
 ```typescript
-import { Button, Card, Modal } from '@flamingo-stack/openframe-frontend-core/components/ui'
+import { Button, Card, ModalV2 } from '@flamingo-stack/openframe-frontend-core/components/ui'
 import { AuthProvidersList, ProviderButton } from '@flamingo-stack/openframe-frontend-core/components/features'
 import { useDebounce, useToast } from '@flamingo-stack/openframe-frontend-core/hooks'
 import { cn, getPlatformAccentColor } from '@flamingo-stack/openframe-frontend-core/utils'
 import '@flamingo-stack/openframe-frontend-core/styles'
 ```
 
-**Server/client split**: client entry points are built with a file-level `"use client"` banner — importing a client barrel from a Next.js Server Component poisons it. Server-safe subpaths: `types/*`, `utils`, `platform-domains`, `schemas/contact-schema`, `components/faq/json-ld`, `components/features/mux-origins`. `utils` must never transitively import `src/contexts/*` (rule in `src/contexts/index.ts`).
+**Server/client split**: the ESM build gives every client module its own `"use client"`, so a name is a client reference exactly when the module that defines it is a client module (a barrel has none). The CommonJS bundle has it once per entry. The server-safe entries are the first block of `tsup.config.ts` (`types/*`, `utils` and its subpaths, `platform-domains`, `schemas/*`, `components/faq/json-ld`, `components/features/mux-origins`, …); a module they reach must not touch React context. `utils` must never transitively import `src/contexts/*` (rule in `src/contexts/index.ts`).
 
-**A host's data hooks live in the host** — `src/hooks/api/index.ts` is intentionally empty: share types + pure fetch functions instead. The React Query hooks that do live here (chat, tickets, onboarding guides, agent identities) feed this lib's own components and run on the host's `QueryClientProvider`; `@tanstack/react-query` is a peer dependency, so never bundle a second copy.
+**A host's data hooks live in the host** — `src/hooks/api/index.ts` is intentionally empty: share types + pure fetch functions instead. The React Query hooks that do live here (chat, tickets, onboarding guides, agent identities, meeting booking) feed this lib's own components and run on the host's `QueryClientProvider`; `@tanstack/react-query` is a peer dependency, so never bundle a second copy.
 
 ### Platform-aware theming
 
@@ -226,9 +226,9 @@ import '@flamingo-stack/openframe-frontend-core/styles'
 
 ### Directories
 
-- `src/components/ui/` — base primitives (Button, Card, Input, Modal, Skeleton, data-table/, file-manager/, …)
+- `src/components/ui/` — base primitives (Button, Card, Input, ModalV2, Skeleton, data-table/, file-manager/, …)
   - `data-table/` has two layouts: card rows (the default) and the opt-in grid (`layout="grid"`). What a table needs before it moves to the grid: `docs/DATA_TABLE_GRID.md`
-- `src/components/layout/` — **PageLayout + TitleBlock (⛔ FROZEN — never modify)**, PageContainer variants, ListPageLayout, PageHeading
+- `src/components/layout/` — **PageLayout + TitleBlock (⛔ FROZEN — never modify)**, ListPageLayout, PageHeading
 - `src/components/features/` — composed business components (auth, notifications/, time-tracker/, board/, ai-enrich/, FigmaPrototypeViewer, video pipeline, admin managers)
 - `src/components/navigation/` — Header, AppLayout, NavigationSidebar, SlidingSidebar, StickySectionNav
 - `src/components/chat/` — embeddable Mingo/Fae chat. `engine/` is the one chat engine every host runs on (`useChatEngine`), `src/chat-protocol/` the wire decoding and the message reducers under it
@@ -238,7 +238,7 @@ import '@flamingo-stack/openframe-frontend-core/styles'
 - `src/hooks/ui/` `hooks/state/` (URL-state: useApiParams, useQueryParams, introspector) `hooks/platform/` `hooks/nats/`; `hooks/api/` is intentionally empty
 - `src/nats/` — nats.ws client, NatsProvider, `buildNatsWsUrl`
 - `src/embed-shims/` — next/router|link|image|dynamic registration shims for non-Next consumers
-- `src/contexts/` — client-only runtime contexts (EndpointsRuntime, ChatRuntime)
+- `src/contexts/` — client-only runtime contexts (EndpointsRuntime, ChatRuntime, AssistantRuntime, PageRecord, PageTopics)
 - `src/styles/` — `index.css` + `ods-*.css` token modules
 - `src/utils/` — `cn.ts`, `format.ts`, `platform-identity.ts`, `platform-config.tsx`, `ods-color-utils.ts`, `access-code-client.ts`, …
 - `src/platform-domains.ts` — edge-safe platform→domain SSOT (own subpath export)
@@ -275,20 +275,21 @@ Breakpoints are non-standard: `md` **800px**, `lg` 1280px, `xl` 1440px. The pres
 
 ### Modal
 
-Custom in-house implementation (not Radix Dialog): Escape/backdrop close, scroll block, `z-[1300]`, ODS theming.
+`ModalV2` (`src/components/ui/modal-v2.tsx`), in-house, not Radix Dialog: portalled to `<body>`, Escape and backdrop close, focus contained and returned, scroll block, `z-[1300]`. `size` is `default`, `medium` (a form) or `wide` (with `ModalV2TwoColumn`). The older `Modal*` is deprecated.
 
 ```typescript
-import { Modal, ModalHeader, ModalTitle, ModalFooter } from '@flamingo-stack/openframe-frontend-core/components/ui'
+import { Button, ModalV2, ModalV2Content, ModalV2Footer, ModalV2Header, ModalV2Title } from '@flamingo-stack/openframe-frontend-core/components/ui'
 
-<Modal isOpen={open} onClose={close}>
-  <ModalHeader>
-    <ModalTitle>Title</ModalTitle>
-  </ModalHeader>
-  <ModalFooter>
+<ModalV2 isOpen={open} onClose={close}>
+  <ModalV2Header>
+    <ModalV2Title>Title</ModalV2Title>
+  </ModalV2Header>
+  <ModalV2Content>…</ModalV2Content>
+  <ModalV2Footer>
     <Button variant="outline" onClick={close}>Cancel</Button>
     <Button onClick={confirm}>Confirm</Button>
-  </ModalFooter>
-</Modal>
+  </ModalV2Footer>
+</ModalV2>
 ```
 
 ### Toast
@@ -310,7 +311,7 @@ A component draws its own loading form from the parts in `src/components/loading
 
 ### Tooltip
 
-Radix-based, `z-[1400]`: above a modal (`z-[1300]`), and inside a drawer or a dialog it portals into that container's stacking context. Wrap the trigger in `TooltipProvider`.
+Radix-based, `z-[1400]`: above a modal (`z-[1300]`), and inside a `ModalV2` or a `Drawer` it portals into that container. `Dialog` (`z-[9999]`) and `Sheet` (`z-[9998]`) provide no container, so a tooltip opens under them: for content with tooltips use `ModalV2` or `Drawer`. Wrap the trigger in `TooltipProvider`.
 
 ### SiteHeader
 
@@ -318,7 +319,7 @@ Radix-based, `z-[1400]`: above a modal (`z-[1300]`), and inside a drawer or a di
 
 ### StickySectionNav
 
-Paired with `useSectionNavigation(sections, { offset })` (`offset` defaults to 100). A click scrolls through `scrollElementIntoView`, the helper every in-page anchor uses; the `isScrollingFromClick` flag keeps scroll detection from fighting it. Mobile-hidden by default.
+Paired with `useSectionNavigation(sections, { offset })` (`offset` defaults to 100). A click scrolls through `scrollElementIntoView`, the helper every in-page anchor uses; the `isScrollingFromClick` flag keeps scroll detection from fighting it. `orientation="horizontal"` makes it a bar across the page (a pill row, with `brand` and `action`). It does not hide itself on a phone: the host does.
 
 ### SiteFooter
 
@@ -336,7 +337,7 @@ Location: `src/components/features/figma-prototype-viewer.tsx`.
 - Priority order: env > component config > defaults
 - Mobile touch gesture detection with 500ms interaction window for page-scroll vs iframe-interact
 
-Breaking: legacy single `fileKey` is removed. Must use split config.
+The single `fileKey` is deprecated: use the split config.
 
 ### Video
 
@@ -344,23 +345,11 @@ Breaking: legacy single `fileKey` is removed. Must use split config.
 
 ### ParallaxImageShowcase
 
-Framer Motion. Global mouse tracking (window-level) + scroll-based transforms. Three-layer depth. `layout` is `non-boxed` (the default), `boxed` (with `logoElement`) or `grid` (with `intensity` and `shadow`).
+Framer Motion. Global mouse tracking (window-level) + scroll-based transforms. Three-layer depth. `layout` is `non-boxed` (the default), `boxed` (with `logoElement`) or `grid` (with `shadow`). `intensity` scales the motion in all three.
 
-### PageContainer
+### PageLayout
 
-Standardized container for Flamingo website sections. Located at `src/components/layout/page-container.tsx`.
-
-```typescript
-<PageContainer>{children}</PageContainer>
-
-<PageContainer backgroundStyle={{ background: 'linear-gradient(...)' }}>
-  {children}
-</PageContainer>
-```
-
-Props: `fullWidthBackground`, `backgroundClassName`, `backgroundStyle`, `contentPadding` (replaces the default page-shell padding of `src/styles/ods-page-shell.css`), `maxWidth` (default `max-w-[1920px]`), `as`, `id`.
-
-New Flamingo website sections use this instead of hand-rolled container markup.
+The shell of a page: title, back button, actions, content (`src/components/layout/page-layout.tsx`; frozen, see Directories). `PageContainer` and its variants (`page-container.tsx`) are deprecated in favour of it.
 
 ## Platform Configuration (single source of truth)
 
@@ -369,7 +358,7 @@ Two modules own every per-platform value; never re-declare one inside a componen
 - `src/utils/platform-identity.ts` — strings and colors: `getPlatformDisplayName`, `getPlatformDescription`, `getPlatformAccentColor`, `platformDisplayNames`, `platformColors`, `PLATFORM_BRAND`. No JSX, so scripts and server code can import it by its own subpath
 - `src/utils/platform-config.tsx` — icons and select options built on it: `getPlatformIconComponent`, `getSmallPlatformIcon`, `platformOptionsOf`
 
-A new platform starts as a member of `PlatformName` (`src/types/platform.ts`): the `Record<PlatformName, …>` maps then fail to compile until each has its entry. The one part the compiler does not see is the `[data-app-type='…']` block in `src/styles/ods-colors.css`.
+A new platform starts as a member of `PlatformName` (`src/types/platform.ts`): the `Record<PlatformName, …>` maps then fail to compile until each has its entry. The compiler does not see its name, description and slogan in `platform-identity.ts`, nor its `[data-app-type='…']` block in `src/styles/ods-colors.css`.
 
 ## Access Code System
 
@@ -399,13 +388,13 @@ The rules, with their ids and exemptions, are the header of `src/loading-standar
 
 ## Common Gotchas
 
-- **External images** (e.g. Google avatars): use `getProxiedImageUrl` — direct external URLs get blocked by ad-blockers / privacy extensions.
+- **External images** (e.g. Google avatars): in a component use `useProxiedImageUrl(url)`, which reads the host's proxy from the chat runtime — direct external URLs get blocked by ad-blockers / privacy extensions. `getProxiedImageUrl` proxies only when it is given a `proxyPrefix`.
 - **URLSearchParams**: `.get()` returns `null`, not `undefined`, for missing keys. Handle accordingly.
 - **Dynamic routes** (Next.js 15 and later): params are `Promise<{ id: string }>` — must `await params`.
 
 ## Development Workflow
 
-- **Consumers only see built output** — after every change run `npm run build && yalc push` (or keep `npm run yalc:watch` running). Editing `src/` alone does nothing for linked apps, except styles/Tailwind preset which ship as source.
+- **Consumers only see built output** — after every change run `npm run build && yalc push` (or keep `npm run yalc:watch` running). Editing `src/` alone does nothing for linked apps. The styles and the Tailwind preset ship as source: they need the `yalc push`, not the build.
 - The consumer must be yalc-linked first (`npm run core:link` in `openframe-oss-frontend/apps/web`); apps periodically get de-yalc'd back to a pinned release — check the consumer's `package.json` before assuming a push reaches it.
 - Type-check before shipping (`npm run type-check`, zero errors).
 - Test across all platforms before releasing a breaking change — this package has many consumers and no semver discipline (0.0.x).

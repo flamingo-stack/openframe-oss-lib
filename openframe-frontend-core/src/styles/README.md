@@ -1,8 +1,8 @@
-# UI Kit Styles Usage Guide
+# Styles usage guide
 
 ## Overview
 
-This directory contains the complete styling system for `@flamingo/ui-kit` — the ODS (Open Design System) design tokens, the **light/dark theme system**, platform brand overrides, and a small set of vendor stylesheets.
+This directory contains the complete styling system for `@flamingo-stack/openframe-frontend-core` — the ODS (Open Design System) design tokens, the **light/dark theme system**, platform brand overrides, and a small set of vendor stylesheets.
 
 Two orthogonal axes drive the visual layer:
 
@@ -16,14 +16,23 @@ They compose cleanly because they live on different elements and reference the s
 ## File Structure
 
 ```
-ui-kit/src/styles/
+src/styles/
 ├── index.css                  # Main entry point — imports everything below
 ├── index.d.ts                 # Side-effect import declaration (no runtime API)
 ├── app-globals.css            # Global resets, body styling, heading defaults
 ├── ods-colors.css             # Tier 1 primitives + Tier 2 semantic aliases (theme-aware)
 ├── ods-design-tokens.css      # Spacing, radii, shadows, durations, typography vars
 ├── ods-interaction-states.css # Hover / focus / active / disabled state classes
-├── ods-responsive-tokens.css  # Breakpoints, fluid font-size clamps
+├── ods-responsive-tokens.css  # Font sizes and spacing, stepped per breakpoint
+├── ods-content-area.css       # The content area container (page content follows its own width)
+├── ods-content-area-tokens.css # Generated: the mobile tokens for a narrow content area
+├── ods-page-shell.css         # The page shell's padding, as variables an embedder can set
+├── ods-effects.css            # Glows and glyph shadows
+├── chat-animations.css        # The chat panel's open / close motion
+├── product-screen-frame.css   # A product screen's frame before it is measured
+├── layout-steps.ts            # The breakpoints, viewport and content area, written once
+├── component-sizes.ts         # The components' sizes, shared with their skeletons
+├── image-sizes.ts             # The sizes every picture is fetched at
 ├── dark_theme.tokens.json     # Source of truth for dark primitives (1:1 with ods-colors.css)
 ├── light_theme.tokens.json    # Source of truth for light primitives
 ├── fonts.css                  # THE font loader: self-hosted Red Hat Display + DM Sans + Azeret Mono (@font-face), all apps
@@ -41,7 +50,7 @@ Import the complete styling system once in your root CSS:
 
 ```css
 /* app/globals.css */
-@import "@flamingo/ui-kit/styles";
+@import "@flamingo-stack/openframe-frontend-core/styles";
 
 @tailwind base;
 @tailwind components;
@@ -61,7 +70,7 @@ CSS alone is not enough — something has to set `data-theme` on `<html>` and pe
 
 ```tsx
 // app/layout.tsx (Next.js App Router)
-import { ThemeProvider } from "@flamingo/ui-kit/components/features";
+import { ThemeProvider } from "@flamingo-stack/openframe-frontend-core/components/features";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -82,7 +91,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 in its host's `actions`:
 
 ```tsx
-import { MobileNavSheet, SiteHeader, ThemeToggleButton, ThemeToggleRow } from "@flamingo/ui-kit/components/navigation";
+import { MobileNavSheet, SiteHeader, ThemeToggleButton, ThemeToggleRow } from "@flamingo-stack/openframe-frontend-core/components/navigation";
 
 <SiteHeader {...header} actions={<ThemeToggleButton />} />
 <MobileNavSheet {...sheet} actions={<ThemeToggleRow />} />
@@ -154,9 +163,10 @@ Platforms set **brand accent + link colors only** (and a couple of intentional b
 | ----------------- | ---------------------------- | ------------------------------------ |
 | `openframe`       | Yellow `--ods-open-yellow-base`     | Cyan links                    |
 | `openmsp`         | Yellow `--ods-open-yellow-base`     |                               |
-| `opensec`         | OpenMSP's block (`PLATFORM_BRAND_OF`) | Wears OpenMSP's colours           |
+| `opensec`         | Yellow `--ods-open-yellow-base`     |                               |
 | `flamingo`        | Pink `--ods-flamingo-pink-base`     | Dark scrim by-design          |
 | `tmcg`            | Pink `--ods-flamingo-pink-base`     | Cards share page background; dark scrim |
+| `mlg`             | Pink `--ods-flamingo-pink-base`     | Cyan links                    |
 | `marketing-hub`   | Pink `--ods-flamingo-pink-base`     |                               |
 | `product-hub`     | Green `--ods-attention-green-success` |                             |
 | `revenue-hub`     | Yellow-warning `--ods-attention-yellow-warning` |                   |
@@ -224,7 +234,7 @@ All typography is driven by CSS variables defined in `ods-design-tokens.css`. Bo
 --font-h3-family: var(--font-family-body);
 --font-h4-family: var(--font-family-body);
 --font-h5-family: var(--font-family-heading);
---font-h6-family: var(--font-family-heading);
+--font-h6-family: var(--font-family-body);
 ```
 
 Tailwind `fontFamily` references the variables, not raw names:
@@ -250,13 +260,13 @@ The `odsTypographyPlugin` ships `text-h1` … `text-h6` composite utilities that
 | `text-h5`   | `--font-h5-family` | `--font-h5-weight` | `--font-size-h5-caption`      | `--font-line-space-h5-caption`           | `-0.02em` uppercase |
 | `text-h6`   | `--font-h6-family` | `--font-h6-weight` | `--font-size-h6-caption`      | `--font-line-space-h6-caption`           | —                   |
 
-Plus size-only utilities (`text-heading-1` … `text-heading-6`) when you want a different font-family but the heading's size + line-height. Fluid scaling via `clamp()` is defined in `ods-responsive-tokens.css`.
+Plus size-only utilities (`text-heading-1` … `text-heading-6`) when you want a different font-family but the heading's size + line-height. The sizes step per breakpoint in `ods-responsive-tokens.css`.
 
 ### Spacing & radii
 
 ```css
---space-px, --space-0_5, --space-1 … --space-20
---radius, --radius-sm, --radius-md, --radius-lg, --radius-xl
+--spacing-system-zero, --spacing-system-xxs … --spacing-system-xxl   /* the table: ../ODS_TOKEN_RULES.md */
+--radius                    /* Tailwind's rounded-lg / -md / -sm / -xs derive from it */
 --shadow-card, --shadow-card-hover, --shadow-modal, --shadow-focus
 ```
 
@@ -266,7 +276,7 @@ Plus size-only utilities (`text-heading-1` … `text-heading-6`) when you want a
 
 ```tsx
 <h1 className="text-h1">Main title</h1>
-<p className="text-body text-ods-text-secondary">Body copy</p>
+<p className="text-h4 text-ods-text-secondary">Body copy</p>
 
 <button className="bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover">
   Platform-coloured button
@@ -284,8 +294,8 @@ const Surface = styled.div`
   background: var(--color-bg-card);
   color: var(--color-text-primary);
   border: 1px solid var(--color-border-default);
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
+  padding: var(--spacing-system-mf);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-card);
 `;
 ```
@@ -295,7 +305,7 @@ const Surface = styled.div`
 ### Adding custom styles
 
 ```css
-@import "@flamingo/ui-kit/styles";
+@import "@flamingo-stack/openframe-frontend-core/styles";
 
 @tailwind base;
 @tailwind components;
@@ -312,12 +322,12 @@ const Surface = styled.div`
 Override after the import, in the appropriate selector. **Theme-scoped** tokens must be overridden inside the matching selector so they flip:
 
 ```css
-@import "@flamingo/ui-kit/styles";
+@import "@flamingo-stack/openframe-frontend-core/styles";
 
 /* Theme-stable override (applies to both themes) */
 :root {
   --font-family-body: "Inter", sans-serif;
-  --radius-lg: 12px;
+  --radius: 12px;
 }
 
 /* Theme-scoped override (per-theme) */
@@ -336,8 +346,8 @@ Override after the import, in the appropriate selector. **Theme-scoped** tokens 
 Import the package path, not the file path:
 
 ```css
-@import "@flamingo/ui-kit/styles";        /* correct */
-@import "@flamingo/ui-kit/styles/index.css"; /* incorrect */
+@import "@flamingo-stack/openframe-frontend-core/styles";        /* correct */
+@import "@flamingo-stack/openframe-frontend-core/styles/index.css"; /* incorrect */
 ```
 
 ### Theme flashes wrong colour on first paint
@@ -352,7 +362,7 @@ You're reading `theme` before `mounted === true`. Until hydration completes, the
 
 1. `data-app-type` must be on `<body>` (or any ancestor of the components).
 2. The value must match one of the supported keys (see the Platform Support table).
-3. Make sure your root CSS imports `@flamingo/ui-kit/styles`.
+3. Make sure your root CSS imports `@flamingo-stack/openframe-frontend-core/styles`.
 
 ### Component uses brand colour that ignores the theme
 
@@ -360,7 +370,7 @@ That's by design for the few theme-stable shades (`--ods-*-dark`, `--ods-*-light
 
 ### Duplicate styles in the bundle
 
-You're importing both the umbrella (`@flamingo/ui-kit/styles`) and individual ODS files. Pick one.
+You're importing both the umbrella (`@flamingo-stack/openframe-frontend-core/styles`) and individual ODS files. Pick one.
 
 ## Best Practices
 

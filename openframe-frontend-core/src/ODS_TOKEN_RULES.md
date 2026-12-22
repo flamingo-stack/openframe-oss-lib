@@ -57,7 +57,7 @@ The same applies to `py/pt/pb/pl/pr`, `mx/my/mt/mb/ml/mr`, `space-x`, `space-y`,
 | `--spacing-system-lf` | 24px | 24px |
 | `--spacing-system-xl` | 24px | 40px |
 | `--spacing-system-xlf` | 40px | 40px |
-| `--spacing-system-xxl` | 40px | 40px |
+| `--spacing-system-xxl` | 40px (tablet 48px) | 80px |
 
 Mapping from raw Tailwind: `gap-1` → `xxs` (4px), `gap-2` → `xsf` (8px), `gap-3` → `sf` (12px),
 `gap-4` → `mf` (16px), `gap-6` → `lf` (24px), `gap-10` → `xlf` (40px). Use the `f` ("fixed") variant
@@ -115,8 +115,8 @@ balloons a badge out of the row it sits in.
 
 ## Content area breakpoints
 
-The tokens and `md:` / `lg:` above follow the **viewport**. When `AppLayout` has a `sidePanel` (the
-docked Mingo chat), the panel narrows the content without the viewport changing, so the content lays
+The tokens and `md:` / `lg:` above follow the **viewport**. When `AppLayout` has a `sidePanel`, a `chatColumn`
+or a `composerDock` (the Mingo chat), the content can be narrower than the viewport says, so the content lays
 out by **its own width** instead. `<main>` becomes an `.ods-content-area` container, and:
 
 | Content width | Layout | Tokens (`text-h*`, `--spacing-system-*`) |
@@ -137,8 +137,8 @@ out by **its own width** instead. `<main>` becomes an `.ods-content-area` contai
 - **Keep `md:` / `lg:` for chrome and overlays** that follow the window: header, navigation,
   modals, dropdowns, toasts. Never mix `md:` and `content-md:` on one element: lint rejects the two
   in one class string (`flamingo/no-mixed-layout-variants`).
-- **Window chrome that renders inside the content area** (not portalled to `<body>`: `ModalV2`,
-  `Modal`, `SlidingSidebar`) carries `ods-viewport-layer`, which restates the viewport's tokens on its
+- **Window chrome that renders inside the content area** (`SlidingSidebar`; the modals too, though they portal
+  to `<body>`) carries `ods-viewport-layer`, which restates the viewport's tokens on its
   subtree; otherwise a modal opened from a narrow content area inherits the area's mobile fonts.
   `content-*` classes under the layer follow the window as well. The JS hooks need their own reset,
   because React context crosses a portal: `ModalV2`, `Modal`, `Dialog`, `Sheet` and `Drawer` wrap
@@ -162,15 +162,17 @@ out by **its own width** instead. `<main>` becomes an `.ods-content-area` contai
 - Match Figma by choosing the typography class on **font family + weight + text-transform**, not just size.
 - If Figma uses a token that doesn't exist in ODS, flag it — don't silently hardcode a fallback.
 - **Z-index** — use the established hierarchy, don't invent numbers: a page's sticky section bar
-  (`PageSectionBar`, under the header) `z-30`, in-layout sidebar overlay `z-[40]`, footer `z-[44]` (page-chrome bottom, intentionally below the admin drawer so an open
-  right-drawer covers it), admin `SlidingSidebar` drawer overlay `z-[45]` / panel `z-[46]` (a
-  full-viewport `fixed` right-drawer that covers the footer but stays BEHIND the header — its panel
-  has a header spacer), sticky header `z-[50]`, mobile burger menu `z-[100]`/`z-[101]`, in-layout
-  `AppLayoutDrawer` overlay `z-[102]` / panel `z-[103]` (a header menu opened over it `z-[104]`),
-  `Modal` and `ModalV2` `z-[1300]`, `Tooltip` `z-[1400]`, `Sheet` and `Drawer` overlay `z-[9997]` / panel
-  `z-[9998]`, `Dialog` overlay `z-[9998]` / panel `z-[9999]`, toasts above all of these (sonner's own
-  z-index), `FloatingTooltip` `2147483647`. A popup opened inside a modal, a drawer or a dialog portals
-  into that container (`usePortalContainer`), so it needs no z-index at the call site.
+  (`PageSectionBar`, under the header) `z-30`, in-layout sidebar overlay `z-[40]`, footer `z-[44]` (page-chrome
+  bottom, intentionally below the admin drawer so an open right-drawer covers it), admin `SlidingSidebar` drawer
+  overlay `z-[45]` / panel `z-[46]` (a full-viewport `fixed` right-drawer that covers the footer but stays
+  BEHIND the header — its panel has a header spacer), sticky header `z-[50]`, mobile burger menu
+  `z-[100]`/`z-[101]`, in-layout `AppLayoutDrawer` overlay `z-[102]` / panel `z-[103]` (a header menu opened
+  over it `z-[104]`), `Modal` and `ModalV2` `z-[1300]`, `Tooltip` `z-[1400]`, `Sheet` and `Drawer` overlay
+  `z-[9997]` / panel `z-[9998]`, `Dialog` overlay `z-[9998]` / panel `z-[9999]`, toasts above all of these
+  (sonner's own z-index), `FloatingTooltip` `2147483647`, `HoverCard` too; a `Select` list is `z-[9999]`.
+  `AlertDialog` is `z-50`, below every modal: do not open one over a modal. A popup opened inside a `ModalV2` or
+  a `Drawer` portals into that container (`usePortalContainer`), so it needs no z-index at the call site;
+  `Dialog` and `Sheet` provide no container, so a tooltip in one opens under it.
 
 ## Figma → code workflow
 

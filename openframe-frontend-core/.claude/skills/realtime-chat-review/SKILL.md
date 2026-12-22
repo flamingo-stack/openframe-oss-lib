@@ -66,7 +66,7 @@ the others behind. For every behavior the diff changes, check it in each host:
 
 | Host | Location |
 |------|----------|
-| Plain NATS WebSocket adapter | `src/components/chat/hooks/use-nats-chat-adapter.ts` (+ `use-chunk-catchup`) |
+| Plain NATS WebSocket adapter | `src/components/chat/hooks/use-nats-chat-adapter.ts` |
 | SSE adapter (the hubs) | `src/components/chat/hooks/use-sse-chat-adapter.ts` |
 | OpenFrame Mingo | `openframe-oss-frontend/apps/web/src/app/(app)/mingo/hooks/use-mingo-unified-chat-state.ts` |
 | OpenFrame ticket chat | `openframe-oss-frontend/apps/web/src/app/(app)/tickets/hooks/use-ticket-client-chat.ts` |
@@ -76,9 +76,10 @@ the others behind. For every behavior the diff changes, check it in each host:
 And the paired paths inside the engine:
 
 - realtime processing vs `process-historical-messages` (both go through
-  `createMingoDecoder` and `applyChunkToMessages`; the default that must match is
-  `displayApprovalTypes`);
-- live subscription vs catchup replay (same dedup keys, same boundaries).
+  `createMingoDecoder` and `applyChunkToMessages`; which approval cards show is decided
+  once, at render, by `approvalDisplaysInline`: neither path may filter them itself);
+- live subscription vs catchup replay (`use-chunk-catchup`, called by the engine: same
+  dedup keys, same boundaries).
 
 Report any host or path where a guard, default, dedup key, scan direction, or
 fallback added by the diff is absent or differs — that asymmetry IS the
