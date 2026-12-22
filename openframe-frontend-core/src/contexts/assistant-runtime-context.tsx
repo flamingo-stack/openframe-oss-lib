@@ -59,7 +59,7 @@ export interface AssistantRuntime {
    *   `<url>?count=<n>&topic=<topic>&exclude=<id,id>` → `{ prompts: AskPrompt[] }`
    * `topic` is ANY string: the host decides what topics exist (the hub: the
    * pages its chat quick actions are written for), so a new topic needs no
-   * change here. Hub: '/api/quick-actions/questions'. Absent: an "ask" surface shows its
+   * change here. Hub: '/api/playbooks/questions'. Absent: an "ask" surface shows its
    * launcher with no questions.
    */
   askPromptsUrl?: string;

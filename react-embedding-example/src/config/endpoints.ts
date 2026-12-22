@@ -34,7 +34,7 @@ export const EP = {
   aiAgents: `${CONTENT}/ai-agents`,
   // The questions an "ask" surface offers (a section's row, the FAQ's card): `?count&topic&exclude`.
   // They are the chat's quick actions; `topic` is the surface's page or section.
-  askPrompts: `${CONTENT}/quick-actions/questions`,
+  askPrompts: `${CONTENT}/playbooks/questions`,
   // The FAQ list: every <FaqSection> without a base of its own, and the shared pages' own FAQ blocks.
   faqs: `${CONTENT}/faqs`,
   // Icon images: `<icons>/<name>?theme=light|dark` draws a library icon as a PNG (`entityIconImages` builds the urls).
