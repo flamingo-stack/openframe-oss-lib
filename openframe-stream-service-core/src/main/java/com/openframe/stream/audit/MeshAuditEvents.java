@@ -94,6 +94,18 @@ public class MeshAuditEvents {
     private static final String USER_ID_IS_TARGET = keyOf(MeshCentral.MESH_CHANGE,
             MeshCentral.USER_REMOVED_FROM_DEVICE_GROUP);
     private static final String USER_NAME_IS_TARGET = keyOf(MeshCentral.MESH_CHANGE, null);
+    private static final Set<String> REMOTE_DESKTOP_MESSAGES = Stream.of(
+                    keysOf(MeshCentral.RELAY_LOG, MeshCentral.SHARED_DESKTOP_STARTED,
+                            MeshCentral.SHARED_DESKTOP_JOINED, MeshCentral.SHARED_DESKTOP_LEFT,
+                            MeshCentral.DESKTOP_SESSION_STARTED, MeshCentral.DESKTOP_SESSION_ENDED),
+                    keysOf(MeshCentral.NODE_AGENT_LOG, MeshCentral.AGENT_LOG_CLIPBOARD_GET,
+                            MeshCentral.AGENT_LOG_CLIPBOARD_SET, MeshCentral.DESKTOP_INPUT_LOCKED,
+                            MeshCentral.DESKTOP_ACCEPTED, MeshCentral.DESKTOP_REJECTED,
+                            MeshCentral.DESKTOP_CLOSED_BY_DEVICE_USER, MeshCentral.DESKTOP_CONNECTION_BAR_SHOWN,
+                            MeshCentral.DESKTOP_CONNECTION_BAR_FAILED, MeshCentral.DESKTOP_STARTED_WITH_TOAST,
+                            MeshCentral.DESKTOP_STARTED_WITHOUT_NOTICE))
+            .flatMap(Collection::stream)
+            .collect(Collectors.toUnmodifiableSet());
     private static final Set<AuditAction> CLIPBOARD_ACTIONS = Set.of(REMOTE_CLIPBOARD_VIEW, REMOTE_CLIPBOARD_SET);
     private static final Set<AuditAction> NAMED_BY_FIRST_ARGUMENT = Set.of(MESH_DEVICE_ADD, MESH_DEVICE_DELETE,
             MESH_DEVICE_MOVE);
@@ -224,7 +236,10 @@ public class MeshAuditEvents {
                 .details(details);
         withTarget(entry, details, row, targetType);
         withOutcome(entry, row);
-        AuditActor actor = actorOf(row);
+        AuditActor actor = session.filter(_ -> isDoneInRemoteDesktop(row))
+                .map(RemoteSessionAuditIds::technicianId)
+                .map(AuditActor::user)
+                .orElseGet(() -> actorOf(row));
         ToolAuditEvent event = sessionOfRelay
                 .map(parent -> new ToolAuditEvent(entry.build(), actor, parent.startEventId(),
                         parent.startRootEventId()))
@@ -307,6 +322,10 @@ public class MeshAuditEvents {
         if (nothingDeleted) {
             entry.outcome(FAILURE);
         }
+    }
+
+    private static boolean isDoneInRemoteDesktop(MeshRow row) {
+        return REMOTE_DESKTOP_MESSAGES.contains(keyOf(row.type(), row.msgId())) && text(row.row(), USER_ID) != null;
     }
 
     private static AuditActor actorOf(MeshRow row) {

@@ -48,8 +48,9 @@ class MeshAuditEventsTest {
     private static final String CHANGED_USER_ID = "user/01f5414a-79b3-438d-a721-93e69066ce38/anna.smith@example.com";
     private static final String RELAY_ID = "01MA4Q22BZHXJN1VTBCWPSZV5B.2.r3rd29tom2kh";
     private static final long EVENT_TIME = 1797602218788L;
+    private static final String TECHNICIAN_ID = "0db676ed-33fa-46e8-a217-dd785d677e7b";
     private static final RemoteSessionAuditIds SESSION = new RemoteSessionAuditIds("01MA4Q22BZHXJN1VTBCWPSZV5B",
-            "start-event-1", "root-event-1");
+            "start-event-1", "root-event-1", TECHNICIAN_ID);
     private static final String SHARED_DESKTOP_STARTED = """
             {"msgid": 145,
              "msgArgs": ["01MA4Q22BZHXJN1VTBCWPSZV5B.2.r3rd29tom2kh"],
@@ -415,6 +416,69 @@ class MeshAuditEventsTest {
         verify(sessionLookup, never()).findByRelayId(TENANT_ID, MACHINE_ID, "bxrmjy2lqysm");
     }
 
+    @ParameterizedTest
+    @CsvSource({"relay.relaylog, 15", "relay.relaylog, 11", "relay.relaylog, 143", "relay.relaylog, 144",
+            "relay.relaylog, 145", "node.agentlog, 21", "node.agentlog, 22", "node.agentlog, 29", "node.agentlog, 30",
+            "node.agentlog, 31", "node.agentlog, 32", "node.agentlog, 34", "node.agentlog, 35", "node.agentlog, 36",
+            "node.agentlog, 53"})
+    void eventsOf_remoteDesktopRowInsideASession_actorIsTheTechnicianOfTheSession(String type, int msgId) {
+        // setup
+        DeserializedDebeziumMessage message = deviceMessage(type, rowOfTheAdmin(msgId));
+        givenSessionByTime(Optional.of(SESSION));
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, onDevice());
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::actor).containsExactly(AuditActor.user(TECHNICIAN_ID));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"relay.relaylog, 14", "relay.relaylog, 16", "node.agentlog, 27", "node.agentlog, 40",
+            "node.agentlog, 45", "node.agentlog, 49", "node.agentlog, 25"})
+    void eventsOf_filesTerminalOrPowerRowInsideASession_actorIsTheAccount(String type, int msgId) {
+        // setup
+        DeserializedDebeziumMessage message = deviceMessage(type, rowOfTheAdmin(msgId));
+        givenSessionByTime(Optional.of(SESSION));
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, onDevice());
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::actor)
+                .containsExactly(AuditActor.toolAccount(ADMIN_ID, ADMIN_NAME, null));
+    }
+
+    @Test
+    void eventsOf_remoteDesktopRowOutsideEverySession_actorIsTheAccount() {
+        // setup
+        DeserializedDebeziumMessage message = deviceMessage("node.agentlog", rowOfTheAdmin(21));
+        givenSessionByTime(Optional.empty());
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, onDevice());
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::actor)
+                .containsExactly(AuditActor.toolAccount(ADMIN_ID, ADMIN_NAME, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {143, 144})
+    void eventsOf_watcherJoinedOrLeft_actorIsSystem(int msgId) {
+        // setup
+        DeserializedDebeziumMessage message = deviceMessage("relay.relaylog", """
+                {"msgid": %d}
+                """.formatted(msgId));
+        givenSessionByTime(Optional.of(SESSION));
+
+        // execution
+        List<ToolAuditEvent> events = meshAuditEvents.eventsOf(message, onDevice());
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::actor).containsExactly(AuditActor.system("MeshCentral"));
+    }
+
     @Test
     void eventsOf_addedDevice_isFoundThroughTheDispatchIds() {
         // setup
@@ -590,6 +654,14 @@ class MeshAuditEventsTest {
         when(sessionLookupProvider.getIfAvailable()).thenReturn(sessionLookup);
         when(sessionLookup.findByMachineIdAndTime(TENANT_ID, MACHINE_ID, Instant.ofEpochMilli(EVENT_TIME)))
                 .thenReturn(session);
+    }
+
+    private static String rowOfTheAdmin(int msgId) {
+        return """
+                {"userid": "user/01f5414a-79b3-438d-a721-93e69066ce38/mesh@openframe.io",
+                 "username": "mesh@openframe.io",
+                 "msgid": %d}
+                """.formatted(msgId);
     }
 
     private static DeserializedDebeziumMessage addedDeviceMessage() {
