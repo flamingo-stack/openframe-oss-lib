@@ -74,10 +74,10 @@ extend type Mutation {
 extend type User {
     "When the person joined."
     createdAt: Instant
-    "The person's role; null for a role that no longer exists."
+    "The person's role; null for a role that no longer exists, or when you may not see people's access (Users and roles View, or yourself)."
     role: Role
-    "The person's customers."
-    customers: Customers!
+    "The person's customers; null when you may not see people's access (Users and roles View, or yourself)."
+    customers: Customers
     "Whether you may change this person's role and customers."
     canEdit: Boolean!
     "Whether you may remove this person: your own account unless you are the Owner, anyone else as canEdit."

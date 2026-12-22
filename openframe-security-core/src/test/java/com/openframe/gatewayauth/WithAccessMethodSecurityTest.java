@@ -15,11 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** {@code @WithAccess} against the real servlet chain and method security, Manage implying View included. */
 @WebMvcTest(controllers = WithAccessMethodSecurityTest.DevicesController.class)
-@ContextConfiguration(classes = {GatewayAuthSecurityConfig.class, WithAccessMethodSecurityTest.DevicesController.class})
+@ContextConfiguration(classes = {GatewayAuthSecurityConfig.class, AccessDeniedExceptionHandler.class,
+        WithAccessMethodSecurityTest.DevicesController.class})
 class WithAccessMethodSecurityTest {
 
     private static final String DEVICES = "/devices";
@@ -44,6 +46,17 @@ class WithAccessMethodSecurityTest {
     void readOnly_viewsButDoesNotManage() throws Exception {
         mockMvc.perform(get(DEVICES)).andExpect(status().isOk());
         mockMvc.perform(post(DEVICES)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithAccess(role = "READ_ONLY")
+    void aRefusedPermission_isNamedInTheErrorBody() throws Exception {
+        mockMvc.perform(post(DEVICES))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.message").value("Access denied"))
+                .andExpect(jsonPath("$.permission").value(Permissions.DEVICES_MANAGE))
+                .andExpect(jsonPath("$.reason").doesNotExist());
     }
 
     @Test

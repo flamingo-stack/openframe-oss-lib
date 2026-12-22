@@ -12,6 +12,7 @@ import com.openframe.data.pinot.repository.exception.PinotQueryException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
 import com.openframe.security.authentication.AccessDeniedErrorCode;
+import com.openframe.security.authentication.DeniedPermission;
 import graphql.GraphQLError;
 import graphql.execution.DataFetcherExceptionHandlerParameters;
 import graphql.execution.DataFetcherExceptionHandlerResult;
@@ -55,10 +56,14 @@ public class GraphQLExceptionHandler extends SimpleDataFetcherExceptionHandler {
             return result(buildError(unmet.getMessage(), ErrorCode.LEVEL_DEPENDENCY,
                     Map.of("dependencies", dependencies(unmet))), path);
         }
-        if (exception instanceof AccessDeniedException) {
+        if (exception instanceof AccessDeniedException denied) {
             ErrorCode code = AccessDeniedErrorCode.forCurrentCaller();
             log.warn("GraphQL access denied ({}): {}", code.getCode(), exception.getMessage());
-            return result(buildError(AccessDeniedErrorCode.MESSAGE, code), path);
+            // a refused permission check names the permission it required, nothing else
+            Map<String, Object> permission = code == ErrorCode.FORBIDDEN
+                    ? DeniedPermission.of(denied).<Map<String, Object>>map(name -> Map.of("permission", name)).orElse(Map.of())
+                    : Map.of();
+            return result(buildError(AccessDeniedErrorCode.MESSAGE, code, permission), path);
         }
         if (exception instanceof OptimisticLockingFailureException) {
             log.warn("GraphQL conflict: {}", exception.getMessage());

@@ -115,12 +115,12 @@ public class UserAccessDataFetcher {
         return roleOf(MemberAssignment.of(user.getAccess(), user.getRoles()), environment);
     }
 
-    /** The person's customers: for Users and roles View or the person themselves; none otherwise. */
+    /** The person's customers: for Users and roles View or the person themselves; null otherwise. */
     @DgsData(parentType = "User", field = "customers")
     public CustomersView userCustomers(DgsDataFetchingEnvironment environment) {
         UserResponse user = environment.getSource();
         if (!seesAccessOf(user)) {
-            return new CustomersView(false, List.of());
+            return null;
         }
         return customersOf(MemberAssignment.of(user.getAccess(), user.getRoles()).scope());
     }

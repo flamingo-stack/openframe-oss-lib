@@ -169,7 +169,7 @@ class AdminEndpointsSecurityTest {
                 apiKeys("GET /api-keys/{id}", c -> c.getApiKey(KEY_ID, PRINCIPAL)),
                 apiKeys("PUT /api-keys/{id}", c -> c.updateApiKey(KEY_ID, updateRequest, PRINCIPAL)),
                 apiKeys("DELETE /api-keys/{id}", c -> c.deleteApiKey(KEY_ID, PRINCIPAL)),
-                apiKeys("POST /api-keys/{id}/regenerate", c -> c.regenerateApiKey(KEY_ID, PRINCIPAL)));
+                apiKeys("POST /api-keys/{id}/regenerate", c -> c.regenerateApiKey(KEY_ID, null, PRINCIPAL)));
     }
 
     private static void signIn(List<String> roles) {
@@ -194,7 +194,7 @@ class AdminEndpointsSecurityTest {
                 apiKeys("GET /api-keys/{id}", c -> c.getApiKey(KEY_ID, PRINCIPAL)),
                 apiKeys("PUT /api-keys/{id}", c -> c.updateApiKey(KEY_ID, updateRequest, PRINCIPAL)),
                 apiKeys("DELETE /api-keys/{id}", c -> c.deleteApiKey(KEY_ID, PRINCIPAL)),
-                apiKeys("POST /api-keys/{id}/regenerate", c -> c.regenerateApiKey(KEY_ID, PRINCIPAL)),
+                apiKeys("POST /api-keys/{id}/regenerate", c -> c.regenerateApiKey(KEY_ID, null, PRINCIPAL)),
                 sso("GET /sso/providers", SSOConfigController::getEnabledProviders),
                 sso("GET /sso/providers/available", SSOConfigController::getAvailableProviders),
                 sso("GET /sso/{provider}", c -> c.getConfig(PROVIDER)),
