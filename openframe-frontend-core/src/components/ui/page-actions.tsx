@@ -5,6 +5,7 @@ import { cn } from '../../utils/cn';
 import { Chevron02DownIcon } from '../icons-v2-generated';
 import { InteractiveSkeleton } from '../loading/unified-skeleton';
 import { useComposerDockHeight } from '../navigation/app-layout-context';
+import { type ActionRequirement, applyItemRequirement, unmetRequirement } from './action-requirement';
 import type { ActionsMenuGroup, ActionsMenuItem } from './actions-menu';
 import { ActionsMenuDropdownOnDemand as ActionsMenuDropdown } from './actions-menu-on-demand';
 import type { ButtonProps, SplitButtonIconAction } from './button';
@@ -76,7 +77,19 @@ export type PageActionButton = {
   submenu?: ActionsMenuItem[];
   /** When set, the rendered desktop button is wrapped in a hover tooltip. */
   tooltip?: React.ReactNode;
+  /**
+   * What running the action needs (a permission, say). Unmet, the button is drawn disabled with the reason as its
+   * tooltip (in place of `tooltip`), and its row in the mobile "..." menu is disabled with the reason as its secondary
+   * line; met, the action is drawn as without it.
+   */
+  requires?: ActionRequirement;
 };
+
+/** The action with its requirement applied: unmet, disabled, the reason its tooltip. Met or none: the action itself. */
+function applyActionRequirement(action: PageActionButton): PageActionButton {
+  const unmet = unmetRequirement(action.requires);
+  return unmet ? { ...action, disabled: true, tooltip: unmet.reason } : action;
+}
 
 function actionKey(action: PageActionButton, idx: number) {
   return `${action.label ?? action.ariaLabel ?? 'action'}-${idx}`;
@@ -111,11 +124,14 @@ function actionToMenuItems(action: PageActionButton, idx: number): ActionsMenuIt
     // its chevron disappears and its children become sibling rows. Each child
     // keeps its own label; the parent action is its secondary text (before any
     // description of its own), never packed into the label.
-    if (!action.label) return action.submenu;
-    return action.submenu.map(item => ({
-      ...item,
-      description: item.description ? `${action.label} · ${item.description}` : action.label,
-    }));
+    if (!action.label) return action.submenu.map(item => applyItemRequirement(item, action.requires));
+    const label = action.label;
+    return action.submenu.map(item =>
+      applyItemRequirement(
+        { ...item, description: item.description ? `${label} · ${item.description}` : label },
+        action.requires,
+      ),
+    );
   }
 
   if (!action.label) return [];
@@ -126,6 +142,7 @@ function actionToMenuItems(action: PageActionButton, idx: number): ActionsMenuIt
       icon: menuRowIcon(action),
       onClick: action.onClick,
       disabled: action.disabled,
+      requires: action.requires,
       href: action.href,
       iconAction: action.iconAction
         ? {
@@ -160,10 +177,19 @@ function renderActionButton(action: PageActionButton, opts: RenderOptions = {}):
   }
   const button = renderRawActionButton(action, opts);
   if (!action.tooltip) return button;
+  // A disabled button takes no pointer and no focus, so its tooltip would never open: an unmet requirement's reason
+  // is read from a focusable box around it instead.
+  const trigger = unmetRequirement(action.requires) ? (
+    <span tabIndex={0} className={cn('inline-flex', opts.fullWidth && 'flex-1')}>
+      {button}
+    </span>
+  ) : (
+    button
+  );
   return (
     <TooltipProvider delayDuration={0}>
       <Tooltip>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
         <TooltipContent>{action.tooltip}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -309,12 +335,13 @@ function UnknownActionSkeleton({ shape, fullWidth }: { shape: 'icon' | 'label'; 
 
 export function PageActions({
   variant = 'icon-buttons',
-  actions,
+  actions: actionsProp,
   menuActions,
   selector,
   className,
   loading: loadingProp,
 }: PageActionsProps) {
+  const actions = actionsProp.map(applyActionRequirement);
   // Each variant reads the loading scope itself; it gets the caller's own flag, which alone says the action set is
   // not known yet.
   if (variant === 'icon-buttons') {
