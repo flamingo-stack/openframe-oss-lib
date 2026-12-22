@@ -572,9 +572,10 @@
             }, durationMs || 4000);
         }
 
-        // Shown instead of a request the edge firewall would refuse with its bare 403 page.
+        // Shown instead of a request the edge firewall would refuse with its bare 403 page. It asks for a reload: a
+        // script that was blocked is not fetched again on a later click.
         var RECAPTCHA_BLOCKED_MESSAGE = 'Sign-in is protected by Google reCAPTCHA, which could not load. '
-            + 'Allow www.google.com and www.gstatic.com in your ad blocker or network filter, then try again.';
+            + 'Allow www.google.com and www.gstatic.com in your ad blocker or network filter, then reload this page.';
 
         // The edge firewall refuses the reset request without a reCAPTCHA Enterprise token (action password_reset), so
         // one is read first. A script that is blocked or never answers must not hold the button: after the timeout the
