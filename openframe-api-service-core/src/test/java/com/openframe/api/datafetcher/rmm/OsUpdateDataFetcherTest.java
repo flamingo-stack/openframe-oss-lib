@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher.rmm;
 
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
+import com.openframe.api.dataloader.DeviceOsUpdateStabilityKey;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
@@ -13,6 +14,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
@@ -69,6 +71,7 @@ class OsUpdateDataFetcherTest {
     @Mock private DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader;
     @Mock private DataLoader<String, Machine> machineDataLoader;
     @Mock private DataLoader<String, OsUpdateTenantStability> tenantStabilityDataLoader;
+    @Mock private DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader;
 
     @InjectMocks private OsUpdateDataFetcher dataFetcher;
 
@@ -341,6 +344,25 @@ class OsUpdateDataFetcherTest {
 
         // verifications
         assertThat(found).isCompletedWithValue(tenantStability);
+    }
+
+    @Test
+    void deviceStability_deviceOfAnUpdate_stabilityOfTheDeviceLoaderByItsMachineAndTheUpdate() {
+        // setup
+        OsUpdateOnDeviceResponse device = OsUpdateOnDeviceResponse.builder()
+                .machineId(MACHINE_ID).identifier("kb-1").build();
+        OsUpdateStabilityResponse stability = OsUpdateStabilityResponse.builder().score(3.8).build();
+        DeviceOsUpdateStabilityKey key = DeviceOsUpdateStabilityKey.builder()
+                .machineId(MACHINE_ID).identifier("kb-1").build();
+        doReturn(device).when(dfe).getSource();
+        doReturn(deviceStabilityDataLoader).when(dfe).getDataLoader("deviceOsUpdateStabilityDataLoader");
+        when(deviceStabilityDataLoader.load(key)).thenReturn(CompletableFuture.completedFuture(stability));
+
+        // execution
+        CompletableFuture<OsUpdateStabilityResponse> found = dataFetcher.deviceStability(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(stability);
     }
 
     private void stubDeviceCounts() {

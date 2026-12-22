@@ -77,6 +77,7 @@ public class OsUpdatePolicyTurnOnResponseMapper {
                 .osUpdatePolicy(stored ? osUpdatePolicyResponse : null)
                 .newPolicy(stored ? null : osUpdatePolicyResponse)
                 .addedDeviceCount(addedDeviceCount)
+                .addedMachineIds(addedMachineIds)
                 .build();
     }
 }

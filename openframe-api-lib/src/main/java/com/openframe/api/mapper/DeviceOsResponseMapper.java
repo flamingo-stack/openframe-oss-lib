@@ -36,6 +36,7 @@ public class DeviceOsResponseMapper {
                 .osUpdateAuthorization(deviceOsState.getOsUpdateAuthorization())
                 .lastOsInstall(deviceOsState.getLastOsInstall())
                 .osUpdateInstall(deviceOsState.getOsUpdateInstall())
+                .windowsStabilityIndex(deviceOsState.getWindowsStabilityIndex())
                 .reportedAt(deviceOsState.getReportedAt())
                 .receivedAt(deviceOsState.getReceivedAt())
                 .build();
