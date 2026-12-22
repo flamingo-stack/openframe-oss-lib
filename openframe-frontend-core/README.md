@@ -1,6 +1,6 @@
 # @flamingo-stack/openframe-frontend-core
 
-Shared design system and component library for Flamingo platforms (OpenMSP, OpenFrame, Admin Hub, Flamingo Website, TMCG).
+Shared design system and component library for the Flamingo platforms: the hubs and sites, the OpenFrame web app and its shells, and the openframe-chat desktop client.
 
 ## Installation
 
@@ -13,8 +13,8 @@ npm install https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/
 ### Components
 
 ```tsx
-import { Button, Card, Input, Modal, Tag } from '@flamingo-stack/openframe-frontend-core/components/ui'
-import { YouTubeEmbed, FigmaPrototypeViewer } from '@flamingo-stack/openframe-frontend-core/components/features'
+import { Button, Card, Input, ModalV2, Tag } from '@flamingo-stack/openframe-frontend-core/components/ui'
+import { Video, FigmaPrototypeViewer } from '@flamingo-stack/openframe-frontend-core/components/features'
 import { GithubIcon, OpenframeLogoIcon } from '@flamingo-stack/openframe-frontend-core/components/icons-v2'
 ```
 
@@ -83,11 +83,13 @@ export default { plugins: { tailwindcss: {}, '@flamingo-stack/openframe-frontend
 
 ## Package Exports
 
+The main ones; the full list is `exports` in `package.json`.
+
 | Export Path | Description |
 |---|---|
 | `.` | Main entry (all components, hooks, utils) |
-| `./components/ui` | Base UI components (Button, Card, Input, Modal, Tag, etc.) |
-| `./components/features` | Complex components (YouTubeEmbed, FigmaPrototypeViewer, AuthProvidersList) |
+| `./components/ui` | Base UI components (Button, Card, Input, ModalV2, Tag, etc.) |
+| `./components/features` | Complex components (Video, FigmaPrototypeViewer, AuthProvidersList) |
 | `./components/icons-v2` | Generated icon set |
 | `./components/navigation` | Navigation components (Header, StickySectionNav) |
 | `./components/toast` | Toast notification system |
@@ -99,7 +101,7 @@ export default { plugins: { tailwindcss: {}, '@flamingo-stack/openframe-frontend
 | `./next-styles` | The stylesheet inside each page's HTML (`withInlineStyles`) and its size gate (`measureStylesheet`, `budget` command) |
 | `./next-styles/postcss` | PostCSS plugin: under `next-styles build`, the root stylesheet's base reaches each page once, through `RouteStyles` |
 | `./nats` | NATS WebSocket utilities |
-| `./fonts` | Font configuration |
+
 
 ## Design System (ODS)
 
@@ -117,22 +119,17 @@ The `cn()` utility extends `tailwind-merge` to recognize ODS typography classes 
 ```tsx
 import { cn } from '@flamingo-stack/openframe-frontend-core/utils'
 
-// text-h5 and text-red-500 coexist correctly
-cn('text-h5', 'text-red-500') // => "text-h5 text-red-500"
+// text-h5 and text-ods-error coexist correctly
+cn('text-h5', 'text-ods-error') // => "text-h5 text-ods-error"
 ```
 
 ## Platform Support
 
-| Platform | App Type | Accent Color |
-|---|---|---|
-| OpenMSP | `openmsp` | Yellow (#FFC008) |
-| OpenFrame | `openframe` | Cyan (#5EFAF0) |
-| Flamingo | `flamingo` | Pink (#FF6B6B) |
-| Admin Hub | `admin-hub` | Pink (#F357BB) |
-| Flamingo Teaser | `flamingo-teaser` | Pink |
-| TMCG | `tmcg` | Purple (#8B5CF6) |
+The platforms are `PlatformName` in `src/types/platform.ts`. Their names, accents and links are in
+`src/utils/platform-identity.ts` (`PLATFORM_BRAND`), and in CSS the `[data-app-type='…']` blocks of
+`src/styles/ods-colors.css`.
 
-Platform detection is automatic via `NEXT_PUBLIC_APP_TYPE` environment variable.
+`NEXT_PUBLIC_APP_TYPE` names the platform an app is.
 
 ## Development
 
@@ -143,7 +140,7 @@ npm run build
 # Build without type declarations (faster)
 npm run build:fast
 
-# Watch mode
+# Watch mode, the CommonJS bundle only (for a linked consumer: npm run yalc:watch)
 npm run dev
 
 # Type checking
@@ -165,15 +162,15 @@ npm run yalc:watch
 ```
 src/
   components/
-    ui/           # Base components (Button, Card, Input, Modal, Tag, etc.)
-    features/     # Complex components (YouTubeEmbed, FigmaPrototypeViewer)
-    icons/        # Centralized icon components
-    icons-v2-generated/  # Auto-generated icon set
+    ui/           # Base components (Button, Card, Input, ModalV2, Tag, etc.)
+    features/     # Complex components (Video, FigmaPrototypeViewer)
+    icons-v2/     # Raw SVGs of the icon set
+    icons-v2-generated/  # The icon components made from them
     navigation/   # Header, StickySectionNav
     toast/        # Toast notification system
   hooks/
     ui/           # UI hooks (useDebounce, useMediaQuery)
-    api/          # Data fetching hooks
+    state/        # URL state (useApiParams, useQueryParams)
     platform/     # Platform configuration hooks
   styles/
     index.css     # Main stylesheet
@@ -202,7 +199,7 @@ End-to-end guides under [`docs/`](./docs):
 - **Tailwind CSS 3** — Styling with custom design tokens
 - **Class Variance Authority** — Component variant management
 - **Framer Motion** — Animations
-- **Lucide React** — Icons
+- **Lucide React** — Icons of older components; new code uses `icons-v2`
 
 ## License
 

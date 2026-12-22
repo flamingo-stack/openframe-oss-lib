@@ -32,6 +32,9 @@ public class Activity {
     @JsonProperty("team_id")
     private Long teamId;
 
+    @JsonProperty("fleet_initiated")
+    private Integer fleetInitiated;
+
     // Enrichment fields (not from Debezium)
     private String agentId; // From Redis cache or Fleet DB lookup by hostId
     private Integer hostId; // From HostActivity join

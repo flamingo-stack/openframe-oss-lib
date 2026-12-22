@@ -65,6 +65,7 @@ public class RefreshTokenHandler {
                     log.error("Client not found: {}", clientId);
                     return new BadRequestException("Client not found");
                 });
+        requireIssuedAfterSecretReplacement(jwt, client);
         machineTokenGuard.requireTokenAllowed(client.getMachineId());
 
         String accessToken = accessTokenGenerator.generate(client, REFRESH_TOKEN_GRANT_TYPE);
@@ -84,6 +85,23 @@ public class RefreshTokenHandler {
         if (expiresAt != null && expiresAt.isBefore(Instant.now())) {
             throw new BadRequestException("Refresh token has expired");
         }
+    }
+
+    private void requireIssuedAfterSecretReplacement(Jwt jwt, OAuthClient client) {
+        Instant notBefore = client.getRefreshTokensNotBefore();
+        if (notBefore == null) {
+            return;
+        }
+        Instant issuedAt = jwt.getIssuedAt();
+        if (isIssuedBeforeReplacement(issuedAt, notBefore)) {
+            log.info("Refused a refresh token of client {} issued at {}, before its secret was replaced at {}",
+                    client.getClientId(), issuedAt, notBefore);
+            throw new BadRequestException("Refresh token was issued before the client secret was replaced");
+        }
+    }
+
+    private static boolean isIssuedBeforeReplacement(Instant issuedAt, Instant replacedAt) {
+        return issuedAt == null || issuedAt.isBefore(replacedAt);
     }
 
     private void validateRefreshCount(long refreshCount) {
