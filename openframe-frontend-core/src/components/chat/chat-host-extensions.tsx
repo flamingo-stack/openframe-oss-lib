@@ -67,7 +67,11 @@ export interface ChatHostExtensions {
   recordCard?: {
     /** Does the host draw a card for this record type? Asked on every render, so it must be cheap. */
     handles: (type: string) => boolean;
-    /** The card. `ref.title` is the name the answer gave the record, empty when it gave none. */
+    /**
+     * The card. `ref.title` is the name the answer gave the record, empty when it gave none. Keep the function the same
+     * across renders (a module constant, or memoized): the chat keeps a card only while its render function is the same,
+     * so a new one on every render rebuilds the card, and re-fetches its record, on every streamed token.
+     */
     render: (ref: ChatRef) => ReactNode;
   };
   /** The words of a standing approval in the card's Approve menu; the card's own when absent. */

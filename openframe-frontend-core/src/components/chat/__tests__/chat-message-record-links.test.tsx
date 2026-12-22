@@ -240,6 +240,47 @@ describe('ChatMessageEnhanced — record links', () => {
       );
       expect(screen.queryByTestId('host-card-ev-3')).toBeNull();
     });
+
+    it("a type the lib also draws gets the host's card when the host claims it", () => {
+      const claimsBlogPosts = {
+        handles: (type: string) => type === 'blog_post',
+        render: (ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>,
+      };
+      render(
+        <ChatHostExtensionsProvider value={{ recordCard: claimsBlogPosts }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={[{ type: 'data-record-cards', data: { records: ['record://blog_post/7'] } }]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>,
+      );
+      expect(screen.getByTestId('host-card-7')).toBeTruthy();
+      expect(screen.queryByTestId('card-7')).toBeNull();
+    });
+
+    it('keeps the same card while the answer streams on', () => {
+      const drawCard = vi.fn((ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>);
+      const streamingCard = { handles: recordCard.handles, render: drawCard };
+      const message = (text: string) => (
+        <ChatHostExtensionsProvider value={{ recordCard: streamingCard }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={[
+              { type: 'data-record-cards', data: { records: ['record://audit_event/ev-4'] } },
+              { type: 'text', text },
+            ]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>
+      );
+      const { rerender } = render(message('The event'));
+      const card = screen.getByTestId('host-card-ev-4');
+      rerender(message('The event shows who deleted the script.'));
+      expect(screen.getByText(/who deleted the script/)).toBeTruthy();
+      expect(screen.getByTestId('host-card-ev-4')).toBe(card);
+      expect(drawCard).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('draws no chip and no card for a record link quoted in code', () => {
