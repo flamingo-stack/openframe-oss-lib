@@ -1,35 +1,42 @@
+use std::path::PathBuf;
+
 use anyhow::Result;
 
 use super::DirectoryManager;
 
+/// What a lock run removed, each by its path and its owner's SID or "link", and the run's first error.
+pub type Locked = (Vec<(PathBuf, String)>, Result<()>);
+
 /// Leaves `secured` to root, SYSTEM and Administrators; on Windows also stops users writing anywhere in the data folder and removes what they wrote there.
-pub async fn apply(directories: &DirectoryManager) -> Result<()> {
+pub async fn apply(directories: &DirectoryManager) -> Locked {
     // Dev mode keeps everything in the developer's own folder, which a lock would take from them.
     if directories.is_development_mode() {
-        return Ok(());
+        return (vec![], Ok(()));
     }
     #[cfg(target_os = "macos")]
     {
-        macos::apply(directories.secured_dir())
+        (vec![], macos::apply(directories.secured_dir()))
     }
     #[cfg(windows)]
     {
         let root = directories.app_support_dir().to_path_buf();
         let secured = directories.secured_dir().to_path_buf();
-        tokio::task::spawn_blocking(move || windows::apply(&root, &secured)).await?
+        tokio::task::spawn_blocking(move || windows::apply(&root, &secured))
+            .await
+            .unwrap_or_else(|e| (vec![], Err(e.into())))
     }
     #[cfg(target_os = "linux")]
     {
         let _ = directories;
-        Ok(())
+        (vec![], Ok(()))
     }
 }
 
 /// The Windows lock on this thread, for logging setup, which writes into the data folder before any runtime exists.
 #[cfg(windows)]
-pub fn apply_blocking(directories: &DirectoryManager) -> Result<()> {
+pub fn apply_blocking(directories: &DirectoryManager) -> Locked {
     if directories.is_development_mode() {
-        return Ok(());
+        return (vec![], Ok(()));
     }
     windows::apply(directories.app_support_dir(), directories.secured_dir())
 }
@@ -67,7 +74,7 @@ mod windows {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use anyhow::{bail, ensure, Context, Result};
     use windows::core::{PCWSTR, PWSTR};
@@ -115,10 +122,11 @@ mod windows {
     const NAME_SURROGATE: u32 = 0x2000_0000;
     // SYSTEM, Administrators and TrustedInstaller: what the agent, an elevated installer and the tools write gets one of these.
     const TRUSTED_OWNERS: [&str; 3] = [
-        "O:SY",
-        "O:BA",
-        "O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+        "SY",
+        "BA",
+        "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
     ];
+    const LINK: &str = "link";
 
     /// Owner and DACL for the top folder of a region and for what lies below it.
     struct Acl {
@@ -146,8 +154,14 @@ mod windows {
         }
     }
 
+    pub(super) fn apply(root: &Path, secured: &Path) -> super::Locked {
+        let mut removed = vec![];
+        let result = walk(root, secured, &mut removed);
+        (removed, result)
+    }
+
     // Every entry is opened by its file id, or by its name in an open parent, so no path is resolved again and no link is followed.
-    pub(super) fn apply(root: &Path, secured: &Path) -> Result<()> {
+    fn walk(root: &Path, secured: &Path, removed: &mut Vec<(PathBuf, String)>) -> Result<()> {
         ensure!(
             secured.parent() == Some(root),
             "{} is not directly in {}",
@@ -158,18 +172,21 @@ mod windows {
         let root_acl = Acl::new(&["FA;;;SY", "FA;;;BA", "0x1200a9;;;BU"])?;
         let secured_acl = Acl::new(&["FA;;;SY", "FA;;;BA"])?;
 
-        let root_dir = real_dir(root)?;
+        let root_dir = real_dir(root, removed)?;
         set(&root_dir, &root_acl.top).with_context(|| format!("cannot lock {}", root.display()))?;
         // Only now: with the root locked, users can no longer add or swap its entries.
-        let secured_dir = real_dir(secured)?;
+        let secured_dir = real_dir(secured, removed)?;
         set(&secured_dir, &secured_acl.top)
             .with_context(|| format!("cannot lock {}", secured.display()))?;
         let secured_id = file_id(&secured_dir)?;
 
         let mut results = vec![];
         // `secured` is walked on its own, so a root that cannot be listed still leaves it locked.
-        let mut dirs = vec![(file_id(&root_dir)?, &root_acl), (secured_id, &secured_acl)];
-        while let Some((dir_id, region)) = dirs.pop() {
+        let mut dirs = vec![
+            (file_id(&root_dir)?, &root_acl, root.to_path_buf()),
+            (secured_id, &secured_acl, secured.to_path_buf()),
+        ];
+        while let Some((dir_id, region, dir_path)) = dirs.pop() {
             let listed =
                 open_id(&root_dir, dir_id, DIR_ACCESS).and_then(|dir| Ok((list(&dir)?, dir)));
             let (entries, dir) = match listed {
@@ -181,68 +198,108 @@ mod windows {
             };
             for (id, is_dir, name) in entries.into_iter().filter(|(id, ..)| *id != secured_id) {
                 let acl = if is_dir { &region.dir } else { &region.file };
-                match lock(&root_dir, &dir, id, is_dir, &name, acl) {
-                    Ok(true) => dirs.push((id, region)),
+                let path = dir_path.join(name);
+                match lock(&dir, id, is_dir, &path, acl, removed, &mut results) {
+                    Ok(true) => dirs.push((id, region, path)),
                     Ok(false) => {}
-                    Err(e) => results.push(Err(e).with_context(|| format!("cannot lock {name:?}"))),
+                    Err(e) => results
+                        .push(Err(e).with_context(|| format!("cannot lock {}", path.display()))),
                 }
             }
         }
         results.into_iter().collect()
     }
 
-    /// Deletes the entry if it is a link or a user planted it; otherwise sets its owner and DACL. True for a folder to walk into.
+    /// Sets the entry's owner and DACL, then deletes it if it is a link or a user planted it. True for a folder to walk into.
     fn lock(
-        volume: &File,
         parent: &File,
         id: i64,
         is_dir: bool,
-        name: &OsStr,
+        path: &Path,
         acl: &SecurityDescriptor,
+        removed: &mut Vec<(PathBuf, String)>,
+        results: &mut Vec<Result<()>>,
     ) -> Result<bool> {
-        let entry = open_id(volume, id, FILE_ACCESS)?;
-        if !is_planted(&entry)? {
+        // Any handle on the volume serves to open by id.
+        let entry = open_id(parent, id, FILE_ACCESS)?;
+        let owner = owner_or_link(&entry)?;
+        let link = owner == LINK;
+        // First, so what cannot be deleted below stays locked.
+        if !link {
             set(&entry, acl)?;
+        }
+        if TRUSTED_OWNERS.contains(&owner.as_str()) {
             return Ok(is_dir);
         }
         drop(entry);
         // A handle opened by file id cannot delete, so the entry is opened again by its name in the parent.
-        let entry = open_child(parent, name, delete_access(is_dir))?;
-        ensure!(
-            file_id(&entry)? == id && is_planted(&entry)?,
-            "it changed while being locked"
-        );
-        remove(entry, is_dir)?;
-        Ok(false)
+        let removal = open_child(
+            parent,
+            path.file_name().unwrap_or_default(),
+            delete_access(is_dir),
+        )
+        .with_context(|| format!("cannot remove {}", path.display()))
+        .and_then(|entry| {
+            // The id alone, as `set` just made a planted entry Administrators-owned.
+            ensure!(
+                file_id(&entry)? == id && is_link(&entry)? == link,
+                "{} changed while being locked",
+                path.display()
+            );
+            remove(entry, is_dir, (path.to_path_buf(), owner), removed)
+        });
+        match removal {
+            Ok(()) => Ok(false),
+            // A planted folder that cannot go is still walked, so what is left in it is locked as well.
+            Err(e) if !link => {
+                results.push(Err(e));
+                Ok(is_dir)
+            }
+            Err(e) => Err(e),
+        }
     }
 
-    fn is_planted(file: &File) -> Result<bool> {
-        Ok(is_link(file)? || !TRUSTED_OWNERS.contains(&owner(file)?.as_str()))
-    }
-
-    /// Deletes the entry, a folder after all it holds; each entry opens by name in its open parent, so no link is followed.
-    fn remove(entry: File, is_dir: bool) -> Result<()> {
+    /// Deletes the entry, a folder after all it holds, and records each one with its owner; each opens by name in its open parent, so no link is followed.
+    fn remove(
+        entry: File,
+        is_dir: bool,
+        what: (PathBuf, String),
+        removed: &mut Vec<(PathBuf, String)>,
+    ) -> Result<()> {
         // Folders wait on a stack with the names still to delete, so a deep planted tree cannot overflow the thread's stack.
         let mut folders = vec![];
-        let mut next = Some((entry, is_dir));
-        while let Some((entry, is_dir)) = next.take() {
+        let mut next = Some((entry, is_dir, what));
+        while let Some((entry, is_dir, what)) = next.take() {
             if is_dir {
-                let names = list(&entry)?;
-                folders.push((entry, names));
+                let names =
+                    list(&entry).with_context(|| format!("cannot remove {}", what.0.display()))?;
+                folders.push((entry, names, what));
             } else {
-                delete(entry)?;
+                gone(entry, what, removed)?;
             }
-            while let Some((folder, mut names)) = folders.pop() {
+            while let Some((folder, mut names, what)) = folders.pop() {
                 if let Some((_, is_dir, name)) = names.pop() {
+                    let path = what.0.join(&name);
                     let child = open_child(&folder, &name, delete_access(is_dir))
-                        .with_context(|| format!("cannot remove {name:?}"))?;
-                    folders.push((folder, names));
-                    next = Some((child, is_dir));
+                        .with_context(|| format!("cannot remove {}", path.display()))?;
+                    let owner = owner_or_link(&child)?;
+                    folders.push((folder, names, what));
+                    next = Some((child, is_dir, (path, owner)));
                     break;
                 }
-                delete(folder)?;
+                gone(folder, what, removed)?;
             }
         }
+        Ok(())
+    }
+
+    fn gone(
+        entry: File,
+        what: (PathBuf, String),
+        removed: &mut Vec<(PathBuf, String)>,
+    ) -> Result<()> {
+        delete(entry).with_context(|| format!("cannot remove {}", what.0.display()))?;
+        removed.push(what);
         Ok(())
     }
 
@@ -255,7 +312,7 @@ mod windows {
     }
 
     /// Opens the folder at `path`, first replacing a link there with a real folder.
-    fn real_dir(path: &Path) -> Result<File> {
+    fn real_dir(path: &Path, removed: &mut Vec<(PathBuf, String)>) -> Result<File> {
         let mut replaced = false;
         loop {
             match open_path(path, FILE_ACCESS) {
@@ -265,6 +322,7 @@ mod windows {
                     drop(link);
                     delete(open_path(path, DELETE_ACCESS)?)
                         .with_context(|| format!("cannot remove the link {}", path.display()))?;
+                    removed.push((path.to_path_buf(), LINK.into()));
                 }
                 Err(e) if e.kind() == ErrorKind::NotFound && !replaced => {}
                 Err(e) => return Err(e).with_context(|| format!("cannot open {}", path.display())),
@@ -364,8 +422,11 @@ mod windows {
         Ok(((u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow)) as i64)
     }
 
-    /// The entry's owner in SDDL, such as `O:BA`.
-    fn owner(file: &File) -> Result<String> {
+    /// "link" for a link, otherwise the entry's owner as an SDDL SID, such as `BA`.
+    fn owner_or_link(file: &File) -> Result<String> {
+        if is_link(file)? {
+            return Ok(LINK.into());
+        }
         // Room for the descriptor header and the longest SID.
         let mut buffer = [0u64; 16];
         let descriptor = PSECURITY_DESCRIPTOR(buffer.as_mut_ptr().cast());
@@ -392,7 +453,7 @@ mod windows {
         let owner = unsafe { sddl.to_string() };
         // Nothing actionable on failure.
         let _ = unsafe { LocalFree(HLOCAL(sddl.0.cast())) };
-        Ok(owner?)
+        Ok(owner?.trim_start_matches("O:").to_string())
     }
 
     // Deletes the entry itself, as the handle was opened without following a link; closing it drops the name.

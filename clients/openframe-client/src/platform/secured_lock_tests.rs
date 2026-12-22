@@ -24,7 +24,7 @@ async fn secured_becomes_owner_only_without_following_links() {
         |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
 
     for _ in 0..2 {
-        super::apply(&directories).await.unwrap();
+        super::apply(&directories).await.1.unwrap();
 
         assert_eq!(mode(&secured), 0o700);
         assert_eq!(mode(&secured.join("agent_config.json")), 0o600);
@@ -90,6 +90,12 @@ mod windows {
         &acl[acl.find("D:").unwrap()..]
     }
 
+    // As the lock reports it, such as `BU`.
+    fn owner(path: &Path) -> String {
+        let acl = acl(path);
+        acl[2..acl.find("D:").unwrap()].to_string()
+    }
+
     // Held the way a user can hold a folder or link they opened before the lock.
     fn hold(path: &Path, share: FILE_SHARE_MODE) -> std::fs::File {
         std::fs::OpenOptions::new()
@@ -142,6 +148,7 @@ mod windows {
 
         super::super::apply(&data_folder(dir.path(), &root))
             .await
+            .1
             .unwrap();
 
         for link in junctions.iter().chain([&file_link]) {
@@ -162,7 +169,7 @@ mod windows {
         let secured = root.join("secured");
         let tool = root.join("tool");
         let (outside, victim) = outside(dir.path());
-        let mut planted = vec![];
+        let mut removed = vec![];
         let mut kept = vec![];
         for (parent, file_acl) in [
             (&root, ROOT_FILE),
@@ -172,15 +179,18 @@ mod windows {
             let folder = parent.join("planted");
             let denied = parent.join("denied");
             let hidden = folder.join("hidden.dll");
+            let inside = denied.join("inside.dll");
             for path in [&folder, &denied] {
                 std::fs::create_dir_all(path).unwrap();
             }
             for file in ["planted.txt", "version.dll"] {
                 std::fs::write(parent.join(file), "x").unwrap();
-                planted.push(parent.join(file));
+                removed.push((parent.join(file), "BU".to_string()));
             }
             std::fs::write(&hidden, "").unwrap();
-            std::fs::write(denied.join("inside.dll"), "").unwrap();
+            std::fs::write(&inside, "").unwrap();
+            // A planted folder goes whole, whoever owns what it holds.
+            removed.push((inside.clone(), owner(&inside)));
             mklink(&["/J"], &folder.join("link"), &outside);
             icacls(
                 &folder,
@@ -198,7 +208,12 @@ mod windows {
                 icacls(path, &["/setowner", USERS]);
             }
             icacls(&denied, &["/deny", "*S-1-1-0:(OI)(CI)F"]);
-            planted.extend([folder, denied]);
+            removed.extend([
+                (hidden, "BU".to_string()),
+                (folder.join("link"), "link".to_string()),
+                (folder, "BU".to_string()),
+                (denied, "BU".to_string()),
+            ]);
             // Kept: what this elevated process writes, and what has any other trusted owner.
             for (file, owner) in [
                 ("written.dll", None),
@@ -215,23 +230,67 @@ mod windows {
         }
 
         // Needs elevation, as the service and CI have.
-        super::super::apply(&data_folder(dir.path(), &root))
-            .await
-            .unwrap();
+        let (mut reported, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
+        result.unwrap();
 
-        for path in &planted {
+        for (path, _) in &removed {
             assert!(
                 std::fs::symlink_metadata(path).is_err(),
                 "{}",
                 path.display()
             );
         }
+        reported.sort();
+        removed.sort();
+        assert_eq!(reported, removed);
         for (path, file_acl) in &kept {
             assert_eq!(acl(path), *file_acl, "{}", path.display());
             assert_eq!(std::fs::read_to_string(path).unwrap(), "x");
         }
         assert_eq!(acl(&tool), ROOT_DIR);
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "x");
+    }
+
+    #[tokio::test]
+    async fn what_users_planted_and_the_lock_cannot_remove_stays_locked_and_is_reported() {
+        for held in ["held.dll", "planted\\held.dll"] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("root");
+            let folder = root.join("planted");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::create_dir_all(root.join("secured")).unwrap();
+            let files = [
+                "held.dll",
+                "other.dll",
+                "planted\\held.dll",
+                "planted\\other.dll",
+            ]
+            .map(|file| root.join(file));
+            for path in &files {
+                std::fs::write(path, "x").unwrap();
+            }
+            for path in files.iter().chain([&folder]) {
+                icacls(path, &["/setowner", USERS]);
+            }
+            let held = root.join(held);
+            // No delete sharing, as a user's own process can open what it planted.
+            let _held = hold(&held, FILE_SHARE_READ | FILE_SHARE_WRITE);
+
+            let (_, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
+
+            let error = format!("{:#}", result.unwrap_err());
+            assert!(error.contains(&held.display().to_string()), "{error}");
+            assert_eq!(acl(&held), ROOT_FILE, "{}", held.display());
+            let mut left = vec![&held];
+            if held.starts_with(&folder) {
+                assert_eq!(acl(&folder), ROOT_DIR);
+                left.push(&folder);
+            }
+            for path in files.iter().chain([&folder]) {
+                let exists = std::fs::symlink_metadata(path).is_ok();
+                assert_eq!(exists, left.contains(&path), "{}", path.display());
+            }
+        }
     }
 
     #[tokio::test]
@@ -247,6 +306,7 @@ mod windows {
 
         super::super::apply(&data_folder(dir.path(), &root))
             .await
+            .1
             .unwrap();
 
         assert_eq!(acl(&root), ROOT_TOP);
@@ -271,10 +331,10 @@ mod windows {
         mklink(&["/J"], &root, &outside);
         let before = [acl(&outside), acl(&victim)];
 
-        super::super::apply(&data_folder(dir.path(), &root))
-            .await
-            .unwrap();
+        let (removed, result) = super::super::apply(&data_folder(dir.path(), &root)).await;
+        result.unwrap();
 
+        assert_eq!(removed, [(root.clone(), "link".to_string())]);
         let root_type = std::fs::symlink_metadata(&root).unwrap().file_type();
         assert!(root_type.is_dir() && !root_type.is_symlink());
         assert_eq!(acl(&root), ROOT_TOP);
@@ -326,7 +386,7 @@ mod windows {
         let _held = hold(&root, FILE_SHARE_READ | FILE_SHARE_WRITE);
         let directories = data_folder(dir.path(), &root);
 
-        assert!(super::super::apply(&directories).await.is_err());
+        assert!(super::super::apply(&directories).await.1.is_err());
         let checked = directories.perform_health_check();
 
         assert!(

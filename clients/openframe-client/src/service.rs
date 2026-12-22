@@ -236,7 +236,7 @@ impl Service {
         dir_manager
             .perform_health_check()
             .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
-        if let Err(e) = crate::platform::secured_lock::apply(dir_manager).await {
+        if let (_, Err(e)) = crate::platform::secured_lock::apply(dir_manager).await {
             error!("Failed to lock the secured directory: {:#}", e);
         }
         // Users could write there before the lock, and agent state they planted would run as SYSTEM.
@@ -673,7 +673,7 @@ impl Service {
             return Err(e.into());
         }
         // Before registration and the awaiting-auth gate, so no secret is ever readable by users.
-        if let Err(e) = crate::platform::secured_lock::apply(&dir_manager).await {
+        if let (_, Err(e)) = crate::platform::secured_lock::apply(&dir_manager).await {
             error!("Failed to lock the secured directory: {:#}", e);
         }
 

@@ -256,11 +256,24 @@ fn init_inner(
 
         // The health check writes into the data folder, so a link a user planted there must go first.
         #[cfg(windows)]
-        if crate::platform::PermissionUtils::is_admin() {
-            if let Err(e) = crate::platform::secured_lock::apply_blocking(&dir_manager) {
-                eprintln!("ERROR: Failed to lock the data folder: {:#}", e);
+        let locked = crate::platform::PermissionUtils::is_admin()
+            .then(|| crate::platform::secured_lock::apply_blocking(&dir_manager));
+        // The lock runs before there is a log, so what it did is logged once there is one.
+        let log_lock = || {
+            #[cfg(windows)]
+            if let Some((removed, result)) = &locked {
+                for (path, owner) in removed {
+                    tracing::warn!(
+                        "Removed a link or a user's entry from the data folder: {} ({})",
+                        path.display(),
+                        owner
+                    );
+                }
+                if let Err(e) = result {
+                    tracing::error!("Failed to lock the data folder: {:#}", e);
+                }
             }
-        }
+        };
 
         match dir_manager.perform_health_check() {
             // Logging opens nothing through the link and the other commands still run, though uninstall removes through it.
@@ -270,6 +283,7 @@ fn init_inner(
                     .with_writer(std::io::stderr)
                     .with_ansi(false)
                     .try_init();
+                log_lock();
                 return;
             }
             Err(e) => {
@@ -400,6 +414,7 @@ fn init_inner(
 
         // Force an initial log entry with explicit info level to ensure logging is working
         tracing::info!("OpenFrame logging system initialized");
+        log_lock();
         if !file_only {
             manual_log("INFO", "Logging system initialized");
         }
