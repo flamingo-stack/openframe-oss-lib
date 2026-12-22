@@ -101,8 +101,7 @@ Key distinctions:
 
 - `text-code` vs `text-h5`: both 14px, but `text-code` is Azeret Mono (monospace) and is for monospace *content*
   (commands, code blocks, ids, file paths, version strings) — no uppercase, neutral tracking;
-  `text-h5` is for uppercase section *labels*. Confirmed by design (2026-07): the `code` style
-  is being added to the Figma design system with this exact spec.
+  `text-h5` is for uppercase section *labels*.
 - `text-h1` vs `text-h2`: both Red Hat Display semibold — h1 is the page title, h2 a section sub-title.
 - `text-h3` vs `text-h4`: same size (18px) but h3 is **bold**, h4 is **medium** — h4 for stat values, h3 for bold headings.
 - `text-h5` vs `text-h6`: same size (14px) but h5 is **Red Hat Display uppercase** (section labels like "POLICY TESTING"), h6 is **DM Sans sentence case** (regular labels like "Started", "Duration").
@@ -166,10 +165,12 @@ out by **its own width** instead. `<main>` becomes an `.ods-content-area` contai
   (`PageSectionBar`, under the header) `z-30`, in-layout sidebar overlay `z-[40]`, footer `z-[44]` (page-chrome bottom, intentionally below the admin drawer so an open
   right-drawer covers it), admin `SlidingSidebar` drawer overlay `z-[45]` / panel `z-[46]` (a
   full-viewport `fixed` right-drawer that covers the footer but stays BEHIND the header — its panel
-  has a header spacer), sticky header `z-[50]`, modals `z-[50]`/`z-[1300]` (Radix dialogs sit at
-  `z-50` and win over the header via DOM order; the custom `Modal` is `z-[1300]`), toasts `z-[9999]`,
-  tooltips `z-[2147483647]`. The header is deliberately kept at `z-[50]` (not raised above the drawer)
-  so it never covers a `z-50` dialog opened on an admin screen.
+  has a header spacer), sticky header `z-[50]`, mobile burger menu `z-[100]`/`z-[101]`, in-layout
+  `AppLayoutDrawer` overlay `z-[102]` / panel `z-[103]` (a header menu opened over it `z-[104]`),
+  `Modal` and `ModalV2` `z-[1300]`, `Tooltip` `z-[1400]`, `Sheet` and `Drawer` overlay `z-[9997]` / panel
+  `z-[9998]`, `Dialog` overlay `z-[9998]` / panel `z-[9999]`, toasts above all of these (sonner's own
+  z-index), `FloatingTooltip` `2147483647`. A popup opened inside a modal, a drawer or a dialog portals
+  into that container (`usePortalContainer`), so it needs no z-index at the call site.
 
 ## Figma → code workflow
 

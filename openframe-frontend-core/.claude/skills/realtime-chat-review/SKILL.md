@@ -1,6 +1,6 @@
 ---
 name: realtime-chat-review
-description: Extra review angles for the NATS/JetStream realtime chat pipeline (chunk processors, reducers, adapters, consumer stores). Use IN ADDITION to /code-review whenever a diff touches src/components/chat/**, src/nats/**, or any consumer copy of the chat pipeline.
+description: Extra review angles for the NATS/JetStream realtime chat pipeline (chunk processors, reducers, adapters, consumer stores). Use IN ADDITION to /code-review whenever a diff touches src/components/chat/**, src/chat-protocol/**, src/nats/**, or a host's use of the chat engine.
 ---
 
 # Realtime chat pipeline review
@@ -14,7 +14,7 @@ correctness findings.
 ## Domain invariants (presume these; do not treat them as "speculative")
 
 - **JetStream is at-least-once.** Any chunk can be redelivered after later
-  chunks were already applied. Every message/part updater MUST be
+  chunks were already applied. Every message/part updater must be
   idempotent and must never downgrade state (EXECUTED → EXECUTING, resolved
   approval → pending, completed compaction → started).
 - **CHAT_CHUNKS retention is 10 minutes.** A reconnect after a gap cannot be
@@ -57,29 +57,33 @@ timeline (event 1 → event 2 → event 3 → wrong state). Do not discard it as
 "depends on runtime timing" — for this transport, that timing is guaranteed
 to occur.
 
-## Angle J — parallel-path consistency
+## Angle J — host and path consistency
 
-The pipeline is intentionally copy-adapted in four places. For every behavior
-the diff changes in one copy, diff it against the other three AND against the
-history path:
+Every chat runs on one engine, `useChatEngine` (`src/components/chat/engine/`), over one decoder and
+one set of reducers (`src/chat-protocol/`). A host keeps only its transport, its history backend and
+its options. So a change in the engine reaches every host at once, and a change in one host can leave
+the others behind. For every behavior the diff changes, check it in each host:
 
-| Copy | Location |
+| Host | Location |
 |------|----------|
-| Lib adapter | `openframe-frontend-core/src/components/chat/hooks/use-nats-chat-adapter.ts` (+ `use-chunk-catchup`, `use-realtime-chunk-processor`) |
-| Admin tickets | `openframe-frontend/src/app/(app)/tickets/` (store + `use-side-chunk-processor`) |
-| Admin mingo | `openframe-frontend/src/app/(app)/mingo/` (store + realtime subscription) |
-| Tauri client | `openframe-oss-tenant/clients/openframe-chat/src/hooks/` (`useChatMessages`, `useChat`) |
+| Plain NATS WebSocket adapter | `src/components/chat/hooks/use-nats-chat-adapter.ts` (+ `use-chunk-catchup`) |
+| SSE adapter (the hubs) | `src/components/chat/hooks/use-sse-chat-adapter.ts` |
+| OpenFrame Mingo | `openframe-oss-frontend/apps/web/src/app/(app)/mingo/hooks/use-mingo-unified-chat-state.ts` |
+| OpenFrame ticket chat | `openframe-oss-frontend/apps/web/src/app/(app)/tickets/hooks/use-ticket-client-chat.ts` |
+| OpenFrame remote-session chat | `openframe-oss-frontend/apps/web/src/app/(app)/devices/hooks/use-remote-session-chat.ts` |
+| Fae desktop client (Tauri) | `openframe-saas-tenant/clients/openframe-chat/src/hooks/useChat.ts` (live tail: `src/services/natsTauri.ts`) |
 
-And the paired paths inside each copy:
+And the paired paths inside the engine:
 
 - realtime processing vs `process-historical-messages` (both go through
-  `createMingoDecoder` and `applyChunkToMessages`; the default that MUST match is
+  `createMingoDecoder` and `applyChunkToMessages`; the default that must match is
   `displayApprovalTypes`);
 - live subscription vs catchup replay (same dedup keys, same boundaries).
 
-Report any copy where a guard, default, dedup key, scan direction, or
+Report any host or path where a guard, default, dedup key, scan direction, or
 fallback added by the diff is absent or differs — that asymmetry IS the
-finding, even if the lagging copy "works today".
+finding, even if the lagging one "works today". A host that re-implements what the
+engine already does is a finding too.
 
 ## Verification guidance
 
