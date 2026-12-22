@@ -3,6 +3,7 @@ package com.openframe.data.repository.user;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.access.EffectiveRoleStage;
 import com.openframe.data.repository.access.RoleHolderCount;
 import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
@@ -39,11 +40,14 @@ public interface UserRepository extends MongoRepository<User, String>, BaseUserR
 
     /**
      * How many people of the tenant in this status hold each of the roles, in one grouped count; a role nobody
-     * holds has no row. Names the tenant: the tenant-aware template does not filter aggregations.
+     * holds has no row. Names the tenant: the tenant-aware template does not filter aggregations. A document without a
+     * stored assignment counts for the role its legacy {@code roles} mean ({@link EffectiveRoleStage}).
      */
     @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?0, 'access.roleId': { '$in': ?1 }, 'status': ?2 } }",
-            "{ '$group': { '_id': '$access.roleId', 'count': { '$sum': 1 } } }"})
+            "{ '$match': { 'tenantId': ?0, 'status': ?2 } }",
+            EffectiveRoleStage.ADD_EFFECTIVE_ROLE,
+            EffectiveRoleStage.MATCH_ASKED_ROLES,
+            EffectiveRoleStage.GROUP_BY_ROLE})
     List<RoleHolderCount> countHoldersByRole(String tenantId, Collection<String> roleIds, String status);
 
     /**

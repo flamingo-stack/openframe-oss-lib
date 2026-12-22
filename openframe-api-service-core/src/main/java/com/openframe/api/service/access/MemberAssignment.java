@@ -5,6 +5,7 @@ import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.access.ScopeType;
 import com.openframe.data.document.user.UserRole;
+import com.openframe.data.repository.access.EffectiveRoleStage;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import org.springframework.util.StringUtils;
@@ -26,7 +27,10 @@ public record MemberAssignment(String roleId, CustomerScope scope) {
     /** A person with neither an assignment nor a legacy role. */
     public static final String NO_ROLE = "NONE";
 
-    /** From a stored assignment, or the legacy role names when there is none. */
+    /**
+     * From a stored assignment, or the legacy role names when there is none. The role holder counts apply the same
+     * rule in MongoDB ({@link EffectiveRoleStage}); change both together.
+     */
     public static MemberAssignment of(AccessAssignment access, Collection<String> legacyRoles) {
         if (access == null || !StringUtils.hasText(access.getRoleId())) {
             return legacy(legacyRoles);

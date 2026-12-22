@@ -11,6 +11,7 @@ import com.openframe.data.document.apikey.ApiKeyDisabledReason;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.User;
+import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.AccessIntegrationTestApplication;
@@ -246,6 +247,37 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
                 .containsExactly(new RoleHolderCount("r-1", 1));
         assertThat(apiKeys.countHoldersByRole(TENANT, List.of("r-1", "r-2")))
                 .containsExactly(new RoleHolderCount("r-1", 1));
+    }
+
+    @Test
+    void peopleAndInvitationsFromBeforeRbacAreCountedForTheRoleTheirLegacyRolesMean() {
+        mongoTemplate.save(User.builder().id("owner").tenantId(TENANT).email("o@x.io")
+                .roles(List.of(UserRole.OWNER, UserRole.ADMIN)).build());
+        mongoTemplate.save(User.builder().id("admin").tenantId(TENANT).email("a@x.io")
+                .roles(List.of(UserRole.ADMIN)).build());
+        mongoTemplate.save(User.builder().id("blank").tenantId(TENANT).email("b@x.io")
+                .access(AccessAssignment.builder().roleId(" ").build()).roles(List.of(UserRole.ADMIN)).build());
+        mongoTemplate.save(User.builder().id("stored").tenantId(TENANT).email("s@x.io")
+                .access(AccessAssignment.builder().roleId("r-1").build()).build());
+        mongoTemplate.save(User.builder().id("stored-wins").tenantId(TENANT).email("w@x.io")
+                .access(AccessAssignment.builder().roleId("r-1").build()).roles(List.of(UserRole.OWNER)).build());
+        mongoTemplate.save(User.builder().id("removed").tenantId(TENANT).email("r@x.io")
+                .roles(List.of(UserRole.OWNER)).status(UserStatus.DELETED).build());
+        mongoTemplate.save(User.builder().id("no-role").tenantId(TENANT).email("n@x.io").roles(List.of()).build());
+        mongoTemplate.save(User.builder().id("elsewhere").tenantId(OTHER_TENANT).email("e@x.io")
+                .roles(List.of(UserRole.ADMIN)).build());
+        mongoTemplate.save(Invitation.builder().id("i-legacy").tenantId(TENANT).email("i@x.io")
+                .roles(List.of(UserRole.ADMIN)).build());
+        mongoTemplate.save(Invitation.builder().id("i-stored").tenantId(TENANT).email("j@x.io")
+                .access(AccessAssignment.builder().roleId("r-1").build()).roles(List.of(UserRole.ADMIN)).build());
+
+        assertThat(users.countHoldersByRole(TENANT, List.of("OWNER", "ADMIN", "r-1"), "ACTIVE"))
+                .containsExactlyInAnyOrder(new RoleHolderCount("OWNER", 1), new RoleHolderCount("ADMIN", 2),
+                        new RoleHolderCount("r-1", 2));
+        assertThat(users.countHoldersByRole(TENANT, List.of("OWNER"), "DELETED"))
+                .containsExactly(new RoleHolderCount("OWNER", 1));
+        assertThat(invitations.countHoldersByRole(TENANT, List.of("ADMIN", "r-1"), "PENDING"))
+                .containsExactlyInAnyOrder(new RoleHolderCount("ADMIN", 1), new RoleHolderCount("r-1", 1));
     }
 
     @Test
