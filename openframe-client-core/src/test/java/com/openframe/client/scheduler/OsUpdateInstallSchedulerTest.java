@@ -1,11 +1,14 @@
 package com.openframe.client.scheduler;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.rmm.osupdate.OsUpdateOnDeviceService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -17,6 +20,8 @@ import static org.mockito.Mockito.when;
 class OsUpdateInstallSchedulerTest {
 
     @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
+
+    @Spy private OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(new SimpleMeterRegistry());
 
     @InjectMocks private OsUpdateInstallScheduler scheduler;
 
