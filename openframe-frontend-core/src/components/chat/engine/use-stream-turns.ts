@@ -168,7 +168,9 @@ export function useStreamTurns({
       const key = portsRef.current.currentKey();
       const files = port.filePartsOf?.(attachments) ?? [];
       // Optimistic user bubble + assistant placeholder + phase 'thinking': one reducer command.
-      store.mutate(key, r => r.beginSseSend({ text, files, hidden }));
+      store.mutate(key, r =>
+        r.beginSseSend({ text, files, hidden, ...(playbook?.ref ? { playbookCommand: playbook.ref } : {}) }),
+      );
 
       const ctrl = new AbortController();
       openStream(ctrl);

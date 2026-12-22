@@ -255,6 +255,8 @@ export interface BeginSseSendOptions {
   /** Attachments: the message's `file` parts, after its text. */
   files?: readonly ChatFilePart[];
   hidden?: boolean;
+  /** The playbook the message starts (`/name`): written beside its time, as a reloaded message's is. */
+  playbookCommand?: string;
 }
 
 // =============================================================================
@@ -1388,7 +1390,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     },
     resetForDialogSwitch,
 
-    beginSseSend({ text, files = [], hidden }) {
+    beginSseSend({ text, files = [], hidden, playbookCommand }) {
       const now = Date.now();
       const createdAt = new Date(now).toISOString();
       const placeholder = `assistant-${now}`;
@@ -1401,7 +1403,11 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
               {
                 id: `user-${now}`,
                 role: 'user',
-                metadata: { createdAt, ...(hidden ? { hidden: true } : {}) },
+                metadata: {
+                  createdAt,
+                  ...(hidden ? { hidden: true } : {}),
+                  ...(playbookCommand ? { playbookCommand } : {}),
+                },
                 parts: [...(text.length > 0 ? [{ type: 'text' as const, text }] : []), ...files],
               },
             ] satisfies ChatMessage[])

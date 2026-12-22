@@ -934,6 +934,8 @@ const METADATA_FIELDS: Record<'stored-row' | 'stream', Record<string, FieldReade
     kind: value => (value === 'approval_receipt' ? value : undefined),
     aborted: value => (value === true ? value : undefined),
     sourceCount: numberField,
+    /** On a person's message: the playbook it started (`/name`), from the answer that ran it. */
+    playbookCommand: stringField,
   },
   stream: {
     conversationId: stringField,
