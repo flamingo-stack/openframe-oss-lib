@@ -42,7 +42,10 @@ public class CallerAccess {
                 .map(Access.WithRole.class::cast);
     }
 
-    /** Whether the caller is the person {@code userId}; never for a device token or a caller without a token. */
+    /**
+     * Whether the caller is the person {@code userId}: the person behind a token, an API key (its owner) or Mingo
+     * acting for someone; never for a device or a caller without one.
+     */
     public static boolean isCaller(Authentication authentication, String userId) {
         return personOf(authentication).map(principal -> principal.getId().equals(userId)).orElse(false);
     }
@@ -57,15 +60,19 @@ public class CallerAccess {
                 .orElseThrow(() -> new UnauthorizedException("No authenticated user in the request"));
     }
 
-    /** The token's principal when it is a person's. */
+    /**
+     * The person behind the authentication: a person's token, or the principal the access layer authenticates as
+     * ({@code AccessAuthentication}: an API key's owner, the person Mingo acts for). Empty for a device or no person.
+     */
     private static Optional<AuthPrincipal> personOf(Authentication authentication) {
-        boolean token = authentication != null && authentication.getPrincipal() instanceof Jwt;
-        if (!token) {
-            return Optional.empty();
-        }
-        AuthPrincipal principal = AuthPrincipal.fromJwt((Jwt) authentication.getPrincipal());
-        boolean person = principal.getActorType() != ActorType.AGENT && principal.getId() != null;
-        return person ? Optional.of(principal) : Optional.empty();
+        Object principal = authentication == null ? null : authentication.getPrincipal();
+        AuthPrincipal person = switch (principal) {
+            case Jwt jwt -> AuthPrincipal.fromJwt(jwt);
+            case AuthPrincipal authPrincipal -> authPrincipal;
+            case null, default -> null;
+        };
+        boolean isPerson = person != null && person.getActorType() != ActorType.AGENT && person.getId() != null;
+        return isPerson ? Optional.of(person) : Optional.empty();
     }
 
     /** What today's {@code ADMIN} and {@code OWNER} authorities grant: the built-in role, every customer. */
