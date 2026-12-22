@@ -6,7 +6,6 @@ import com.openframe.access.RedisAccessChangeListener;
 import com.openframe.access.RedisAccessChangePublisher;
 import com.openframe.data.reactive.repository.access.ReactiveRoleRepository;
 import com.openframe.data.reactive.repository.user.ReactiveUserRepository;
-import com.openframe.security.access.AccessModeOnCondition;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,12 +17,13 @@ import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 /**
- * The gateway's access resolution, only when {@code openframe.access.mode} is {@code shadow} or {@code enforce}:
- * with it off the gateway loads none of it (no cache, no Redis subscription). The gateway never changes access,
+ * The gateway's access resolution, only when {@code openframe.access.mode} is {@code shadow} or {@code enforce}, or
+ * one tenant's entry in {@code openframe.access.tenant-modes} is ({@link GatewayAccessModeOnCondition}): with every
+ * mode off the gateway loads none of it (no cache, no Redis subscription). The gateway never changes access,
  * so it only listens for evictions.
  */
 @Configuration(proxyBeanMethods = false)
-@Conditional(AccessModeOnCondition.class)
+@Conditional(GatewayAccessModeOnCondition.class)
 public class GatewayAccessConfiguration {
 
     /** By name, as the servlet twin guards its listener: the check itself loads nothing without Redis. */
@@ -52,7 +52,7 @@ public class GatewayAccessConfiguration {
      * a static nested configuration on its own, outside the outer class's condition.
      */
     @Configuration(proxyBeanMethods = false)
-    @Conditional(AccessModeOnCondition.class)
+    @Conditional(GatewayAccessModeOnCondition.class)
     @ConditionalOnClass(name = GatewayAccessConfiguration.REDIS_LISTENER_CONTAINER)
     @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
     static class RedisEvictions {
