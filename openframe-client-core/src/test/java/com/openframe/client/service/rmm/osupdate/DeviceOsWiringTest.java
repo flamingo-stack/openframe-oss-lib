@@ -4,6 +4,7 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.listener.rmm.MachineOsUpdatesListener;
 import com.openframe.client.listener.rmm.OsUpdateInstallResultListener;
 import com.openframe.client.listener.rmm.OsUpdateRestartStatusListener;
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.scheduler.OsUpdateInstallScheduler;
 import com.openframe.client.scheduler.OsUpdatePolicyInstallScheduler;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
@@ -59,6 +60,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateStabilityService.class, () -> mock(OsUpdateStabilityService.class))
             .withBean(OsUpdateUnstableEpisodeService.class, () -> mock(OsUpdateUnstableEpisodeService.class))
             .withBean(OsUpdateUnstableNotificationService.class, () -> mock(OsUpdateUnstableNotificationService.class))
+            .withBean(OsUpdateInstallMetrics.class, () -> mock(OsUpdateInstallMetrics.class))
             .withUserConfiguration(MachineOsUpdatesListener.class, DeviceOsReportFacade.class,
                     OsUpdateInstallScheduler.class, OsUpdateInstallResultListener.class,
                     OsUpdateRestartStatusListener.class);
@@ -77,6 +79,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
             .withBean(NotificationEmitter.class, () -> mock(NotificationEmitter.class))
             .withBean(OsUpdateInstallOutcomeService.class, () -> mock(OsUpdateInstallOutcomeService.class))
+            .withBean(OsUpdateInstallMetrics.class, () -> mock(OsUpdateInstallMetrics.class))
             .withUserConfiguration(OsUpdateOnDeviceService.class);
 
     private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()
@@ -88,6 +91,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateOnDeviceRepository.class, () -> mock(OsUpdateOnDeviceRepository.class))
             .withBean(OsUpdateInstallDispatchService.class, () -> mock(OsUpdateInstallDispatchService.class))
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
+            .withBean(OsUpdateInstallMetrics.class, () -> mock(OsUpdateInstallMetrics.class))
             .withUserConfiguration(OsUpdateInstallWindowService.class, OsUpdatePolicyInstallService.class,
                     OsUpdatePolicyInstallScheduler.class);
 

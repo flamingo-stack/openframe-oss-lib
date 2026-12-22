@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.rmm.osupdate.notification.OsUpdateInstallFailedSpec;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
@@ -90,6 +91,7 @@ public class OsUpdateOnDeviceService {
     private final OsUpdateRepository osUpdateRepository;
     private final NotificationEmitter notificationEmitter;
     private final OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics;
 
     // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
     // that is offline gets the command when it is back.
@@ -107,6 +109,7 @@ public class OsUpdateOnDeviceService {
             OsUpdateRepository osUpdateRepository,
             NotificationEmitter notificationEmitter,
             OsUpdateInstallOutcomeService osUpdateInstallOutcomeService,
+            OsUpdateInstallMetrics osUpdateInstallMetrics,
             @Value("${openframe.rmm.os-update.install.answer-timeout:PT5H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
@@ -117,6 +120,7 @@ public class OsUpdateOnDeviceService {
         this.osUpdateRepository = osUpdateRepository;
         this.notificationEmitter = notificationEmitter;
         this.osUpdateInstallOutcomeService = osUpdateInstallOutcomeService;
+        this.osUpdateInstallMetrics = osUpdateInstallMetrics;
         this.installAnswerTimeout = installAnswerTimeout;
     }
 
@@ -187,6 +191,9 @@ public class OsUpdateOnDeviceService {
             int failedInstallCountBefore =
                     storedOsUpdateOnDevice == null ? 0 : storedOsUpdateOnDevice.getFailedInstallCount();
             handleOutcome(failedBefore, failedInstallCountBefore, osUpdateOnDevice, receivedAt, null);
+            if (hasJustRolledBack(storedOsUpdateOnDevice, osUpdateOnDevice)) {
+                osUpdateInstallMetrics.recordRolledBack();
+            }
         }
         // A failed update the device no longer lists was replaced or withdrawn: its failure is over.
         noLongerListed.stream()
@@ -240,8 +247,10 @@ public class OsUpdateOnDeviceService {
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
         boolean didNotStart = outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED
                 || isRefusal(osUpdateInstallResultMessage);
+        String errorCode = osUpdateInstallResultMessage.getErrorCode();
         if (didNotStart) {
             closeNotStarted(machineId, osUpdateInstallResultMessage, receivedAt);
+            osUpdateInstallMetrics.recordInstallResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, errorCode);
             return;
         }
         String requestId = osUpdateInstallResultMessage.getRequestId();
@@ -254,6 +263,16 @@ public class OsUpdateOnDeviceService {
                 () -> log.debug("OS update install result: no row of the command requestId={} machineId={} "
                         + "identifier={}", requestId, machineId, identifier));
         closeAnsweredCommand(machineId, requestId);
+        osUpdateInstallMetrics.recordInstallResult(outcome, errorCode);
+    }
+
+    // storedOsUpdateOnDevice null = the report is the first to name the update.
+    private static boolean hasJustRolledBack(OsUpdateOnDevice storedOsUpdateOnDevice, OsUpdateOnDevice osUpdateOnDevice) {
+        boolean restartWasPending = storedOsUpdateOnDevice != null
+                && storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.RESTART_PENDING;
+        return restartWasPending
+                && osUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.FAILED
+                && ROLLED_BACK_ERROR_CODE.equals(osUpdateOnDevice.getLastInstallErrorCode());
     }
 
     // The device answered, so the command reached it: left SENT until the cron reads the engine's delivery, it would
@@ -683,6 +702,7 @@ public class OsUpdateOnDeviceService {
         setStatusBeforeInstall(osUpdateOnDevice);
         try {
             osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+            osUpdateInstallMetrics.recordNoAnswer();
             return true;
         } catch (OptimisticLockingFailureException lostWrite) {
             log.debug("OS update install left to the device's newer write machineId={} identifier={}",

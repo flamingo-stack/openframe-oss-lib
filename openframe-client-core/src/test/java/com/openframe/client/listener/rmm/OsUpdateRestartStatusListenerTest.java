@@ -1,8 +1,10 @@
 package com.openframe.client.listener.rmm;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.nats.client.Connection;
 import io.nats.client.Message;
 import io.nats.client.impl.NatsJetStreamMetaData;
@@ -57,6 +59,8 @@ class OsUpdateRestartStatusListenerTest {
     @Mock private NatsJetStreamMetaData metaData;
     @Captor private ArgumentCaptor<OsUpdateRestartStatusMessage> osUpdateRestartStatusMessageCaptor;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(meterRegistry);
     private OsUpdateRestartStatusListener listener;
 
     @BeforeEach
@@ -64,7 +68,8 @@ class OsUpdateRestartStatusListenerTest {
         ObjectMapper objectMapper = new JsonMapper();
         NatsTopicMachineIdExtractor natsTopicMachineIdExtractor = new NatsTopicMachineIdExtractor();
         listener = new OsUpdateRestartStatusListener(
-                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateRestartPromptService);
+                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateRestartPromptService,
+                osUpdateInstallMetrics);
     }
 
     @Test
@@ -209,6 +214,7 @@ class OsUpdateRestartStatusListenerTest {
         // verifications
         verifyNoInteractions(osUpdateRestartPromptService);
         verify(message).ack();
+        assertThat(failedMessages("MalformedOsUpdateRestartStatusException")).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -227,6 +233,8 @@ class OsUpdateRestartStatusListenerTest {
         verify(osUpdateRestartPromptService).applyRestartStatus(
                 eq(MACHINE_ID), any(OsUpdateRestartStatusMessage.class), eq(STORED_BY_NATS));
         verify(message, never()).ack();
+        String exception = failure.getClass().getSimpleName();
+        assertThat(failedMessages(exception)).isEqualTo(1);
     }
 
     private void stubMessage(String subject, String payload) {
@@ -246,5 +254,12 @@ class OsUpdateRestartStatusListenerTest {
                 new DataAccessResourceFailureException("mongo is down"),
                 new IllegalStateException("not saved"),
                 new NullPointerException("unexpected null"));
+    }
+
+    private double failedMessages(String exception) {
+        return meterRegistry.get("openframe.rmm.os_update.message.failed")
+                .tags("message", "restart_status", "exception", exception)
+                .counter()
+                .count();
     }
 }

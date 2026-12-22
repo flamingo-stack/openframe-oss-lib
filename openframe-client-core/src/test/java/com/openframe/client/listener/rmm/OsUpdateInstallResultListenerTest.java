@@ -1,8 +1,10 @@
 package com.openframe.client.listener.rmm;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
 import com.openframe.client.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.nats.client.Connection;
 import io.nats.client.Message;
 import io.nats.client.impl.NatsJetStreamMetaData;
@@ -59,6 +61,8 @@ class OsUpdateInstallResultListenerTest {
     @Mock private NatsJetStreamMetaData metaData;
     @Captor private ArgumentCaptor<OsUpdateInstallResultMessage> osUpdateInstallResultMessageCaptor;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(meterRegistry);
     private OsUpdateInstallResultListener listener;
 
     @BeforeEach
@@ -66,7 +70,8 @@ class OsUpdateInstallResultListenerTest {
         ObjectMapper objectMapper = new JsonMapper();
         NatsTopicMachineIdExtractor natsTopicMachineIdExtractor = new NatsTopicMachineIdExtractor();
         listener = new OsUpdateInstallResultListener(
-                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateOnDeviceService);
+                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateOnDeviceService,
+                osUpdateInstallMetrics);
     }
 
     @Test
@@ -192,6 +197,7 @@ class OsUpdateInstallResultListenerTest {
         // verifications
         verifyNoInteractions(osUpdateOnDeviceService);
         verify(message).ack();
+        assertThat(failedMessages("MalformedOsUpdateInstallResultException")).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -210,6 +216,8 @@ class OsUpdateInstallResultListenerTest {
         verify(osUpdateOnDeviceService).applyInstallResult(
                 eq(MACHINE_ID), any(OsUpdateInstallResultMessage.class), eq(STORED_BY_NATS));
         verify(message, never()).ack();
+        String exception = failure.getClass().getSimpleName();
+        assertThat(failedMessages(exception)).isEqualTo(1);
     }
 
     private void stubMessage(String subject, String payload) {
@@ -230,5 +238,12 @@ class OsUpdateInstallResultListenerTest {
                 new IllegalArgumentException("refused while saving, the result itself is readable"),
                 new IllegalStateException("row not saved"),
                 new NullPointerException("unexpected null"));
+    }
+
+    private double failedMessages(String exception) {
+        return meterRegistry.get("openframe.rmm.os_update.message.failed")
+                .tags("message", "install_result", "exception", exception)
+                .counter()
+                .count();
     }
 }

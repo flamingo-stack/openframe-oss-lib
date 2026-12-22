@@ -87,12 +87,12 @@ export function useAskPrompts({
 export function useAssistantOpen(
   topic?: string,
   onOpen?: (request: AssistantOpenRequest) => void,
-): (request: { prompt?: string }) => void {
+): (request: { prompt?: string; playbook?: string }) => void {
   const assistant = useAssistantRuntime();
   const runtimeOpen = assistant?.open;
   const source = assistant?.source;
   return useCallback(
-    (request: { prompt?: string }) => {
+    (request: { prompt?: string; playbook?: string }) => {
       const full: AssistantOpenRequest = { ...request, topic };
       if (onOpen) onOpen(full);
       else if (runtimeOpen) runtimeOpen(full);
@@ -207,7 +207,7 @@ export interface UseAskSurfaceResult extends UseAskPromptsResult {
   /** The same runtime with THIS surface's opener: what the surface's launcher reads. */
   scoped: AssistantRuntime | null;
   /** Opens the chat (and asks, with a prompt), carrying the surface's topic. */
-  open: (request: { prompt?: string }) => void;
+  open: (request: { prompt?: string; playbook?: string }) => void;
   /** Reports a question that was asked (the runtime's `onAsk`, with the topic). */
   reportAsk: (prompt: AskPrompt) => void;
 }

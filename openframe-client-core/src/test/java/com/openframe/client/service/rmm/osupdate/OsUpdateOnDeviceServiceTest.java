@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.rmm.osupdate.notification.OsUpdateInstallFailedSpec;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
@@ -31,11 +32,13 @@ import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.notification.NotificationEmitter;
 import com.openframe.notification.NotificationRequest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -124,6 +127,8 @@ class OsUpdateOnDeviceServiceTest {
     @Captor private ArgumentCaptor<NotificationRequest> notificationRequestCaptor;
     @Captor private ArgumentCaptor<OsUpdateOnDevice> osUpdateOnDeviceCaptor;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(meterRegistry);
     private OsUpdateOnDeviceService service;
 
     private Machine machine;
@@ -136,7 +141,7 @@ class OsUpdateOnDeviceServiceTest {
     void setUp() {
         service = new OsUpdateOnDeviceService(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository,
                 deviceOsUpdateHistoryService, deliveryTracker, deliveryProperties, machineRepository, osUpdateRepository,
-                notificationEmitter, osUpdateInstallOutcomeService, INSTALL_ANSWER_TIMEOUT);
+                notificationEmitter, osUpdateInstallOutcomeService, osUpdateInstallMetrics, INSTALL_ANSWER_TIMEOUT);
         machine = new Machine();
         machine.setTenantId(TENANT_ID);
         machine.setMachineId(MACHINE_ID);
@@ -433,6 +438,7 @@ class OsUpdateOnDeviceServiceTest {
                 .containsExactly(tuple(OsUpdateOnDeviceStatus.FAILED, REPORT_RECEIVED_AT,
                         OsUpdateOnDeviceService.ROLLED_BACK_ERROR_CODE, 1));
         verifyNoInteractions(osUpdateInstallOutcomeService);
+        assertThat(installResults("rolled_back", "none")).isEqualTo(1);
     }
 
     @Test
@@ -1207,6 +1213,7 @@ class OsUpdateOnDeviceServiceTest {
         verify(osUpdateOnDeviceRepository).save(failedBefore);
         assertThat(failedBefore.getStatus()).isEqualTo(OsUpdateOnDeviceStatus.FAILED);
         assertThat(closedCount).isEqualTo(1);
+        assertThat(installResults("no_answer", "none")).isEqualTo(1);
     }
 
     @Test
@@ -1247,6 +1254,23 @@ class OsUpdateOnDeviceServiceTest {
         verify(osUpdateOnDeviceRepository, never())
                 .findByStatusAndInstallingSinceBeforeAndIdGreaterThanOrderByIdAsc(any(), any(), any(), any());
         assertThat(closedCount).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"NOT_OFFERED, not_offered", "HIDDEN, hidden", "EXCLUDED_DRIVER, excluded"})
+    void applyInstallResult_refusedBeforeWindowsTriedIt_countedAsNotStartedNotAsFailed(String errorCode, String reason) {
+        // setup
+        OsUpdateInstallResultMessage refusal = new OsUpdateInstallResultMessage();
+        refusal.setRequestId(REQUEST_ID);
+        refusal.setIdentifier(IDENTIFIER);
+        refusal.setOutcome(OsUpdateInstallResultMessage.Outcome.FAILED);
+        refusal.setErrorCode(errorCode);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, refusal, RESULT_RECEIVED_AT);
+
+        // verifications
+        assertThat(installResults("not_started", reason)).isEqualTo(1);
     }
 
     @Test
@@ -1303,6 +1327,7 @@ class OsUpdateOnDeviceServiceTest {
 
         // verifications
         verify(osUpdateOnDeviceRepository).save(expected);
+        assertThat(installResults("failed", "windows_error")).isEqualTo(1);
     }
 
     @Test
@@ -2523,5 +2548,12 @@ class OsUpdateOnDeviceServiceTest {
                 .result(result)
                 .errorCode(errorCode)
                 .build();
+    }
+
+    private double installResults(String outcome, String reason) {
+        return meterRegistry.get("openframe.rmm.os_update.install.result")
+                .tags("outcome", outcome, "reason", reason)
+                .counter()
+                .count();
     }
 }

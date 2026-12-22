@@ -33,6 +33,8 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -66,6 +68,7 @@ class DeviceSoftwareHandlerTest {
         handler = new DeviceSoftwareHandler(fleetHostResolver, machineFleetMembership, fleetHostSoftwareCache,
                 deviceSoftwareRepository, machineRepository, projectionTrigger, Set.of(SKIPPED_HOST));
         lenient().when(machineFleetMembership.isInFleet(any())).thenReturn(true);
+        lenient().when(fleetHostSoftwareCache.hostSoftware(anyString(), anyLong(), anyString())).thenReturn(answer());
     }
 
     private DeserializedDebeziumMessage msg(String op, JsonNode before, JsonNode after) {
@@ -116,8 +119,12 @@ class DeviceSoftwareHandlerTest {
         return t;
     }
 
+    private static FleetHostSoftware answer(HostSoftwareTitle... titles) {
+        return new FleetHostSoftware(List.of(titles), true);
+    }
+
     private DeviceSoftware savedRow() {
-        verify(deviceSoftwareRepository).saveAll(savedCaptor.capture());
+        verify(deviceSoftwareRepository).upsertByTitle(savedCaptor.capture());
         assertThat(savedCaptor.getValue()).hasSize(1);
         return savedCaptor.getValue().get(0);
     }
@@ -184,7 +191,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_upsertsSnapshotTitlesDeletesStaleAndProjects() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(answer(
                 title(42L, "Google Chrome", "apps", "1.0", "2.0")));
         when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(
                 DeviceSoftware.builder().id("ds-99").tenantId("t1").machineId("m1").softwareTitleId(99L).build()));
@@ -211,7 +218,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_setsVulnerabilitiesAndProjectsAffectedCves() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "1.0", "CVE-1", "CVE-2")));
         when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of());
 
@@ -227,13 +234,13 @@ class DeviceSoftwareHandlerTest {
     void handle_deleteEvent_reReconcilesFromSnapshot() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(List.of());
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(answer());
         when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(
                 DeviceSoftware.builder().id("ds-42").tenantId("t1").machineId("m1").softwareTitleId(42L).build()));
 
         handler.handle(msg("d", row().put("host_id", 100), null), null);
 
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
         verify(deviceSoftwareRepository).deleteAllById(List.of("ds-42"));
         verify(projectionTrigger).titlesChanged(eq("t1"), eq(Set.of(42L)));
     }
@@ -279,7 +286,7 @@ class DeviceSoftwareHandlerTest {
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS)))
                 .thenThrow(new IllegalStateException("Fleet 503"))
-                .thenReturn(List.of());
+                .thenReturn(answer());
 
         assertThatThrownBy(() -> handler.handle(msg("r", null, row().put("host_id", 100)), null))
                 .isInstanceOf(IllegalStateException.class);
@@ -367,7 +374,7 @@ class DeviceSoftwareHandlerTest {
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS)))
                 .thenThrow(new IllegalStateException("Fleet 503"))
-                .thenReturn(List.of());
+                .thenReturn(answer());
 
         assertThatThrownBy(() -> handler.handle(msg("c", null, row().put("host_id", 100)), null))
                 .isInstanceOf(IllegalStateException.class);
@@ -455,7 +462,7 @@ class DeviceSoftwareHandlerTest {
         msi.setArpKey("{8A69D345-D564-463C-AFF1-A69D9E530F96}");
         msi.setPackageFamilyName("");
         msi.setInstallerType("msi");
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(List.of(chrome));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(answer(chrome));
 
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
@@ -477,7 +484,7 @@ class DeviceSoftwareHandlerTest {
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         HostSoftwareTitle libnghttp2 = title(44L, "libnghttp2", source, "1.70.0", "1.68.0", "1.71.0");
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS)))
-                .thenReturn(List.of(libnghttp2));
+                .thenReturn(answer(libnghttp2));
         DeserializedDebeziumMessage message = msg("c", null, row().put("host_id", 100));
 
         // execution
@@ -493,7 +500,7 @@ class DeviceSoftwareHandlerTest {
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         HostSoftwareTitle sevenZip = title(43L, "7-Zip", "winget_packages", "24.08");
         sevenZip.getInstalledVersions().get(0).setWingetId("7zip.7zip");
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(List.of(sevenZip));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(answer(sevenZip));
 
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
@@ -505,7 +512,7 @@ class DeviceSoftwareHandlerTest {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS)))
-                .thenReturn(List.of(title(42L, "Slack", "apps", "4.0")));
+                .thenReturn(answer(title(42L, "Slack", "apps", "4.0")));
 
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
@@ -650,14 +657,14 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_unchangedRowsAreNeitherWrittenNorProjected() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "1.0", "CVE-1")));
         when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(
                 stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1")));
 
         handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
 
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
         verify(deviceSoftwareRepository, never()).deleteAllById(any());
         verify(projectionTrigger).titlesChanged("t1", Set.of());
         verify(projectionTrigger).cvesChanged("t1", Set.of());
@@ -748,7 +755,7 @@ class DeviceSoftwareHandlerTest {
     void handle_reconcile_changedRowKeepsItsIdAndProjectsOldAndNewCves() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of(
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "2.0", "CVE-2"),
                 titleWithCves(43L, "Slack", "4.0")));
         when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(
@@ -768,10 +775,27 @@ class DeviceSoftwareHandlerTest {
     }
 
     @Test
+    void handle_reconcile_answerThatListedATitleTwice_keepsTheRowsItDidNotList() {
+        when(fleetHostResolver.isResolvable("100")).thenReturn(true);
+        when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(new FleetHostSoftware(
+                List.of(titleWithCves(43L, "Slack", "4.1")), false));
+        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(
+                stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1"),
+                stored("ds-43", 43L, "Slack", "4.0")));
+
+        handler.handle(msgIn("c", null, row().put("host_id", 100), COMMIT_TS, GTID_1), null);
+
+        assertThat(savedRow().getVersions()).containsExactly("4.1");
+        verify(deviceSoftwareRepository, never()).deleteAllById(any());
+        verify(projectionTrigger).titlesChanged("t1", Set.of(43L));
+    }
+
+    @Test
     void handle_reconcile_removedTitleProjectsItsCves() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
-        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(List.of());
+        when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer());
         when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(
                 stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1")));
 
@@ -868,7 +892,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
         // verifications
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
     }
 
     @Test
@@ -1032,7 +1056,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
         // verifications
-        verify(deviceSoftwareRepository, never()).saveAll(any());
+        verify(deviceSoftwareRepository, never()).upsertByTitle(any());
     }
 
     @Test
@@ -1065,7 +1089,7 @@ class DeviceSoftwareHandlerTest {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS)))
-                .thenReturn(List.of(hostSoftwareTitle));
+                .thenReturn(answer(hostSoftwareTitle));
     }
 
     private static Stream<Arguments> userApplicationsCopies() {
