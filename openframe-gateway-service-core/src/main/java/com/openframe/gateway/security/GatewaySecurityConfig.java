@@ -2,6 +2,7 @@ package com.openframe.gateway.security;
 
 import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
+import com.openframe.gateway.security.access.AccessModes;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.access.StaffRouteAccess;
@@ -42,6 +43,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
+import org.springframework.web.filter.reactive.ServerWebExchangeContextFilter;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 
@@ -89,23 +91,56 @@ public class GatewaySecurityConfig {
     }
 
     /**
-     * {@code openframe.access.mode}: off (default) is exactly {@link #reactiveJwtAuthenticationConverter()};
-     * shadow and enforce need the resolver, so a gateway without it fails at startup.
+     * The access mode of each request: {@code openframe.access.mode}, or the tenant's own entry in
+     * {@code openframe.access.tenant-modes}, e.g.
+     * <pre>
+     * openframe:
+     *   access:
+     *     mode: "shadow"
+     *     tenant-modes:
+     *       "tenant-5170-44": "enforce"
+     * </pre>
+     * keyed by the tenant namespace the shared gateway routes the request to ({@link AccessModes}).
+     */
+    @Bean
+    public AccessModes accessModes(Environment environment) {
+        return AccessModes.of(environment);
+    }
+
+    /**
+     * Puts the exchange in the Reactor context before security runs, so the token converter, which sees only the
+     * token, can read the request's tenant and so its mode.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    public ServerWebExchangeContextFilter accessModeExchangeContextFilter() {
+        return new ServerWebExchangeContextFilter();
+    }
+
+    /**
+     * With every request off (the default) this is exactly {@link #reactiveJwtAuthenticationConverter()}; as soon as
+     * the global mode or a tenant's is shadow or enforce it needs the resolver, so a gateway without it fails at
+     * startup, and each request is converted in its own mode.
      */
     @Bean(JWT_CONVERTER)
     public Converter<Jwt, Mono<AbstractAuthenticationToken>> gatewayJwtConverter(
             ReactiveJwtAuthenticationConverter reactiveJwtAuthenticationConverter,
-            Environment environment,
+            AccessModes accessModes,
             ObjectProvider<ReactiveTokenAccess> tokenAccess) {
-        return jwtConverter(modeOf(environment), reactiveJwtAuthenticationConverter, tokenAccess);
+        return jwtConverter(accessModes, reactiveJwtAuthenticationConverter, tokenAccess);
     }
 
     static Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtConverter(
             AccessMode mode, ReactiveJwtAuthenticationConverter legacy, ObjectProvider<ReactiveTokenAccess> tokenAccess) {
-        if (mode == AccessMode.OFF) {
+        return jwtConverter(AccessModes.global(mode), legacy, tokenAccess);
+    }
+
+    static Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtConverter(
+            AccessModes modes, ReactiveJwtAuthenticationConverter legacy, ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        if (modes.allOff()) {
             return legacy;
         }
-        return new AccessAwareJwtConverter(legacy, mode, tokenAccess.getObject());
+        return new AccessAwareJwtConverter(legacy, modes, tokenAccess.getObject());
     }
 
     /**
@@ -115,9 +150,9 @@ public class GatewaySecurityConfig {
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
-            Environment environment,
+            AccessModes accessModes,
             ObjectProvider<ReactiveTokenAccess> tokenAccess) {
-        return new MeshCentralSessionAccess(modeOf(environment), tokenAccess.getIfAvailable());
+        return new MeshCentralSessionAccess(accessModes, tokenAccess.getIfAvailable());
     }
 
     /**
@@ -128,11 +163,11 @@ public class GatewaySecurityConfig {
      * shared NATS user unfiltered. A gateway without the filter's properties counts as not enforcing.
      */
     @Bean
-    public StaffRouteAccess staffRouteAccess(Environment environment,
+    public StaffRouteAccess staffRouteAccess(AccessModes accessModes,
                                              ObjectProvider<NatsSubjectFilterProperties> natsSubjectFilterProperties) {
         NatsSubjectFilterProperties natsFilter = natsSubjectFilterProperties.getIfAvailable();
         boolean natsFilterEnforcing = natsFilter != null && natsFilter.isEnabled() && natsFilter.isEnforce();
-        return new StaffRouteAccess(modeOf(environment), natsFilterEnforcing);
+        return new StaffRouteAccess(accessModes, natsFilterEnforcing);
     }
 
     /**

@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -91,8 +90,7 @@ class StaffRouteAccessTest {
         Authentication person = new TestingAuthenticationToken("person", null, StaffRouteAccess.STAFF);
         person.setAuthenticated(true);
 
-        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess(
-                new MockEnvironment().withProperty("openframe.access.mode", "enforce"),
+        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess(AccessModes.global(AccessMode.ENFORCE),
                 beans.getBeanProvider(NatsSubjectFilterProperties.class));
 
         assertThat(granted(access.nats(), person)).isEqualTo(reaches);
@@ -104,8 +102,7 @@ class StaffRouteAccessTest {
         Authentication person = new TestingAuthenticationToken("person", null, StaffRouteAccess.STAFF);
         person.setAuthenticated(true);
 
-        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess(
-                new MockEnvironment().withProperty("openframe.access.mode", "enforce"),
+        StaffRouteAccess access = new GatewaySecurityConfig().staffRouteAccess(AccessModes.global(AccessMode.ENFORCE),
                 new StaticListableBeanFactory().getBeanProvider(NatsSubjectFilterProperties.class));
 
         assertThat(granted(access.nats(), person)).isFalse();
@@ -113,7 +110,7 @@ class StaffRouteAccessTest {
 
     @Test
     void aModeIsRequired() {
-        assertThatThrownBy(() -> new StaffRouteAccess(null, true)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new StaffRouteAccess((AccessMode) null, true)).isInstanceOf(NullPointerException.class);
     }
 
     private static boolean granted(ReactiveAuthorizationManager<AuthorizationContext> manager, Authentication caller) {

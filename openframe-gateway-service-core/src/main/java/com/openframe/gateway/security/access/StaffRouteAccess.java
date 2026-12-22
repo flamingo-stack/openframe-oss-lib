@@ -4,8 +4,11 @@ import com.openframe.gateway.security.GatewaySecurityConfig;
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.access.PrincipalType;
 import org.springframework.security.authorization.AuthorityReactiveAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.authorization.ReactiveAuthorizationManager;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.web.server.authorization.AuthorizationContext;
+import reactor.core.publisher.Mono;
 
 import java.util.Objects;
 
@@ -40,25 +43,59 @@ public final class StaffRouteAccess {
     private final ReactiveAuthorizationManager<AuthorizationContext> staffOrDevice;
     private final ReactiveAuthorizationManager<AuthorizationContext> nats;
 
+    /** One mode for every request. */
+    public StaffRouteAccess(AccessMode mode, boolean natsSubjectFilterEnforcing) {
+        this(AccessModes.global(Objects.requireNonNull(mode, "mode")), natsSubjectFilterEnforcing);
+    }
+
     /**
+     * The rules of each request's mode ({@link AccessModes}): today's for off and shadow, the enforce ones for
+     * enforce. When no request can be in enforce, or every one is, the rules are those managers themselves.
+     *
      * @param natsSubjectFilterEnforcing whether the NATS subject filter vets every session and refuses what its policy
      *                                   does not allow ({@code openframe.gateway.websocket.nats-subject-filter.enabled}
      *                                   and {@code .enforce} both true)
      */
-    public StaffRouteAccess(AccessMode mode, boolean natsSubjectFilterEnforcing) {
-        Objects.requireNonNull(mode, "mode");
+    public StaffRouteAccess(AccessModes modes, boolean natsSubjectFilterEnforcing) {
+        Objects.requireNonNull(modes, "modes");
+        ReactiveAuthorizationManager<AuthorizationContext> todayStaff =
+                AuthorityReactiveAuthorizationManager.hasRole(GatewaySecurityConfig.ADMIN);
         ReactiveAuthorizationManager<AuthorizationContext> today =
                 AuthorityReactiveAuthorizationManager.hasAnyRole(GatewaySecurityConfig.AGENT, GatewaySecurityConfig.ADMIN);
-        if (mode == AccessMode.ENFORCE) {
-            this.staff = AuthorityReactiveAuthorizationManager.hasAuthority(STAFF);
-            this.staffOrDevice = AuthorityReactiveAuthorizationManager.hasAnyAuthority(STAFF, ROLE_AGENT);
-            this.nats = natsSubjectFilterEnforcing
-                    ? staffOrDevice
-                    : AuthorityReactiveAuthorizationManager.hasAnyAuthority(ROLE_AGENT, ROLE_ADMIN);
-        } else {
-            this.staff = AuthorityReactiveAuthorizationManager.hasRole(GatewaySecurityConfig.ADMIN);
-            this.staffOrDevice = today;
-            this.nats = today;
+        ReactiveAuthorizationManager<AuthorizationContext> enforceStaff =
+                AuthorityReactiveAuthorizationManager.hasAuthority(STAFF);
+        ReactiveAuthorizationManager<AuthorizationContext> enforceStaffOrDevice =
+                AuthorityReactiveAuthorizationManager.hasAnyAuthority(STAFF, ROLE_AGENT);
+        ReactiveAuthorizationManager<AuthorizationContext> enforceNats = natsSubjectFilterEnforcing
+                ? enforceStaffOrDevice
+                : AuthorityReactiveAuthorizationManager.hasAnyAuthority(ROLE_AGENT, ROLE_ADMIN);
+        this.staff = perRequest(modes, todayStaff, enforceStaff);
+        this.staffOrDevice = perRequest(modes, today, enforceStaffOrDevice);
+        this.nats = perRequest(modes, today, enforceNats);
+    }
+
+    /** {@code today} or {@code enforce}, by the request's mode; one of them outright when the mode cannot differ. */
+    private static ReactiveAuthorizationManager<AuthorizationContext> perRequest(
+            AccessModes modes, ReactiveAuthorizationManager<AuthorizationContext> today,
+            ReactiveAuthorizationManager<AuthorizationContext> enforce) {
+        if (!modes.anyIn(AccessMode.ENFORCE)) {
+            return today;
+        }
+        if (modes.global() == AccessMode.ENFORCE && !modes.anyIn(AccessMode.OFF) && !modes.anyIn(AccessMode.SHADOW)) {
+            return enforce;
+        }
+        return new ByMode(modes, today, enforce);
+    }
+
+    /** Picks today's rule or the enforce one from the mode of the request it authorizes. */
+    private record ByMode(AccessModes modes, ReactiveAuthorizationManager<AuthorizationContext> today,
+                          ReactiveAuthorizationManager<AuthorizationContext> enforce)
+            implements ReactiveAuthorizationManager<AuthorizationContext> {
+
+        @Override
+        public Mono<AuthorizationResult> authorize(Mono<Authentication> authentication, AuthorizationContext context) {
+            boolean enforcing = modes.modeFor(context.getExchange()) == AccessMode.ENFORCE;
+            return (enforcing ? enforce : today).authorize(authentication, context);
         }
     }
 
