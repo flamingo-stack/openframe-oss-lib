@@ -1655,37 +1655,45 @@ function EmbeddableChatInner({
   // (`resetToNewChat`: the messages AND the active dialog id; clearing the
   // messages alone leaves the id set, the draft never comes and the question
   // would be lost) and the question is sent once that draft is what the panel holds.
-  const pendingAskRef = useRef<string | null>(null);
+  /** A question asked from the page while a conversation was open: sent once the new chat is a draft. */
+  const pendingAskRef = useRef<{ prompt: string; playbook?: PlaybookRequest } | null>(null);
   const isDraft = activeDialogId == null && messages.length === 0;
+  const sendAsk = useCallback(
+    ({ prompt, playbook }: { prompt: string; playbook?: PlaybookRequest }) => {
+      void sendMessage(prompt, playbook ? { playbook } : undefined).catch((err: unknown) => {
+        console.error('[EmbeddableChat] ask-ai:open prompt failed:', err);
+      });
+    },
+    [sendMessage],
+  );
   const sendAskPrompt = useCallback(
-    (prompt: string) => {
+    (ask: { prompt: string; playbook?: PlaybookRequest }) => {
       if (!runsHubChat) return;
       if (isDraft) {
-        void sendMessage(prompt).catch((err: unknown) => {
-          console.error('[EmbeddableChat] ask-ai:open prompt failed:', err);
-        });
+        sendAsk(ask);
         return;
       }
-      pendingAskRef.current = prompt;
+      pendingAskRef.current = ask;
       resetToNewChat();
     },
-    [runsHubChat, isDraft, sendMessage, resetToNewChat],
+    [runsHubChat, isDraft, sendAsk, resetToNewChat],
   );
   useEffect(() => {
-    const prompt = pendingAskRef.current;
-    if (!prompt || !isDraft) return;
+    const ask = pendingAskRef.current;
+    if (!ask || !isDraft) return;
     pendingAskRef.current = null;
-    void sendMessage(prompt).catch((err: unknown) => {
-      console.error('[EmbeddableChat] ask-ai:open prompt failed:', err);
-    });
-  }, [isDraft, sendMessage]);
+    sendAsk(ask);
+  }, [isDraft, sendAsk]);
   useEffect(() => {
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ source?: string; prompt?: unknown }>).detail;
+      const detail = (e as CustomEvent<{ source?: string; prompt?: unknown; playbook?: unknown }>).detail;
       if (!detail || detail.source !== source) return;
       setIsOpen(true);
       const prompt = typeof detail.prompt === 'string' ? detail.prompt.trim() : '';
-      if (prompt) setTimeout(() => sendAskPrompt(prompt), 0);
+      // The question is sent as the person's words; the playbook it names starts beside it, as a chip's does.
+      const playbook =
+        typeof detail.playbook === 'string' ? playbookStartedByChip({ playbook: detail.playbook }) : undefined;
+      if (prompt) setTimeout(() => sendAskPrompt({ prompt, ...(playbook ? { playbook } : {}) }), 0);
     };
     window.addEventListener(ASK_AI_OPEN_EVENT, handler);
     return () => window.removeEventListener(ASK_AI_OPEN_EVENT, handler);

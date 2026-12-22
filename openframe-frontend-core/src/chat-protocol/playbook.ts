@@ -83,7 +83,8 @@ export interface PlaybookSummary {
   ref: string;
   title: string;
   subtitle?: string;
-  /** What a tap sends: the message of a one-message playbook, else the command. */
+  /** What a tap sends, as the person's words: the message (a playbook that is not a slash command is never sent as its
+   *  `/name`; `ref` rides beside it and starts it). A slash command of more than one message sends its command. */
   prompt: string;
   /** The kind of record the command takes after it, in words ("release"); absent when it takes none. */
   recordType?: string;

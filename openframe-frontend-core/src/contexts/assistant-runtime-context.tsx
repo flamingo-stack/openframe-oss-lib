@@ -25,6 +25,9 @@ import { createContext, useContext, type ReactNode } from 'react';
 export interface AssistantOpenRequest {
   /** A question to send once the chat is open. Absent: the chat only opens. */
   prompt?: string;
+  /** The playbook the question starts, by its address (`/name`), sent beside the question and never in it. A host
+   *  that cannot start one sends the question alone. */
+  playbook?: string;
   /** The topic of the surface that asked (a FAQ's topic, a page section). */
   topic?: string;
 }

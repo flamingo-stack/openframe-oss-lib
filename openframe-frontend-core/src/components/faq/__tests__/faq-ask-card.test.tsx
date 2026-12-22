@@ -193,6 +193,34 @@ describe('FaqSection ask card', () => {
     });
     window.removeEventListener(ASK_AI_OPEN_EVENT, siteChat);
   });
+
+  it('sends a question as its words and names the playbook it starts beside them', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          prompts: [
+            {
+              id: 'q9',
+              label: 'Is it open source?',
+              prompt: 'Is OpenFrame open source?',
+              playbook: '/is-openframe-open-source',
+            },
+          ],
+        }),
+    });
+    const siteChat = vi.fn();
+    window.addEventListener(ASK_AI_OPEN_EVENT, siteChat);
+    renderFaq(RUNTIME, <FaqSection initialFaqs={FAQS} />);
+
+    fireEvent.click(await screen.findByText('Is it open source?'));
+    expect((siteChat.mock.calls[0][0] as CustomEvent).detail).toEqual({
+      source: 'flamingo',
+      prompt: 'Is OpenFrame open source?',
+      playbook: '/is-openframe-open-source',
+    });
+    window.removeEventListener(ASK_AI_OPEN_EVENT, siteChat);
+  });
 });
 
 describe("FaqSection: the page's topic", () => {

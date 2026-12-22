@@ -14,8 +14,10 @@ import { ASK_AI_TRIGGER_ATTRIBUTE } from './utils/ask-ai-events';
 export interface AskPrompt {
   id: string;
   label: string;
-  /** What is sent to the chat. Absent: the label itself. */
+  /** What is sent to the chat, as the person's words. Absent: the label itself. */
   prompt?: string;
+  /** The playbook the question starts (`/name`), sent beside `prompt`, never shown. Absent: a plain question. */
+  playbook?: string;
   icon?: ReactNode | QuickActionIconSpec;
 }
 
@@ -43,7 +45,7 @@ export interface AskPromptsProps {
    * event of `source` (`openAskAi`). The launcher beside the questions takes
    * its opener from the assistant runtime, never from here.
    */
-  onOpen?: (request: { prompt?: string }) => void;
+  onOpen?: (request: { prompt?: string; playbook?: string }) => void;
   /** After the chat was asked (analytics). */
   onAsk?: (prompt: AskPrompt) => void;
   className?: string;
@@ -119,7 +121,10 @@ function QuestionChips({
                 labelCh={SKELETON_LABEL_CH[slot % SKELETON_LABEL_CH.length]}
                 onSelect={() => {
                   if (!prompt) return;
-                  const request = { prompt: prompt.prompt ?? prompt.label };
+                  const request = {
+                    prompt: prompt.prompt ?? prompt.label,
+                    ...(prompt.playbook ? { playbook: prompt.playbook } : {}),
+                  };
                   if (onOpen) onOpen(request);
                   else openAskAi(source, request);
                   onAsk?.(prompt);
