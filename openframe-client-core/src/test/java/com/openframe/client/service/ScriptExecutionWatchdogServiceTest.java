@@ -202,6 +202,7 @@ class ScriptExecutionWatchdogServiceTest {
         return ScriptExecution.builder()
                 .id("doc-" + executionId + "-" + machineId)
                 .tenantId(tenantId)
+                .scriptId("script-1")
                 .executionId(executionId)
                 .scheduleId(scheduleId)
                 .machineId(machineId)
@@ -215,6 +216,7 @@ class ScriptExecutionWatchdogServiceTest {
     private static ScriptExecution running(Integer timeoutSeconds, long ageSeconds) {
         return ScriptExecution.builder()
                 .id("doc-" + ageSeconds + "-" + timeoutSeconds)
+                .scriptId("script-1")
                 .executionId("exec-" + ageSeconds + "-" + timeoutSeconds)
                 .machineId("m-1")
                 .status(ExecutionStatus.RUNNING)
@@ -228,6 +230,7 @@ class ScriptExecutionWatchdogServiceTest {
     private static ScriptExecution takenAfterWaiting(long dispatchedAgoSeconds, long runningAgoSeconds) {
         return ScriptExecution.builder()
                 .id("doc-waited-" + dispatchedAgoSeconds)
+                .scriptId("script-1")
                 .executionId("exec-waited-" + dispatchedAgoSeconds)
                 .machineId("m-1")
                 .status(ExecutionStatus.RUNNING)

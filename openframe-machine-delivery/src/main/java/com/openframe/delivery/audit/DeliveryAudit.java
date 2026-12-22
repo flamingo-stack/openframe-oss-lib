@@ -67,13 +67,10 @@ public class DeliveryAudit {
     }
 
     public void recordDone(MachineDelivery delivery, String error) {
-        if (delivery.getType() == OS_UPDATE_INSTALL) {
-            return;
-        }
-        if (error == null) {
-            recordEnd(delivery, deviceOf(delivery), AuditOutcome.SUCCESS, null);
-        } else {
+        if (error != null) {
             recordEnd(delivery, deviceOf(delivery), AuditOutcome.REFUSED, NOT_SUPPORTED);
+        } else if (delivery.getType() != OS_UPDATE_INSTALL) {
+            recordEnd(delivery, deviceOf(delivery), AuditOutcome.SUCCESS, null);
         }
     }
 

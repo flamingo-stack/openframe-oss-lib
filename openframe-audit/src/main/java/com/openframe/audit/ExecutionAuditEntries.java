@@ -8,11 +8,15 @@ import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.model.audit.AuditEntry;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.EXECUTION_END;
 import static com.openframe.data.document.audit.AuditAction.EXECUTION_EXPIRE;
 import static com.openframe.data.document.audit.AuditDetailKey.EXIT_CODE;
+import static com.openframe.data.document.audit.AuditDetailKey.PACKAGES;
+import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
 
 public final class ExecutionAuditEntries {
 
@@ -23,16 +27,31 @@ public final class ExecutionAuditEntries {
     }
 
     private record FinishedRun(String id, String executionId, String machineId, String tenantId,
-                               ExecutionStatus status, ExecutionFailureReason failureReason, Integer exitCode) {
+                               ExecutionStatus status, ExecutionFailureReason failureReason, Integer exitCode,
+                               Map<String, Object> whatRan) {
 
         private static FinishedRun of(ScriptExecution run) {
             return new FinishedRun(run.getId(), run.getExecutionId(), run.getMachineId(), run.getTenantId(),
-                    run.getStatus(), run.getFailureReason(), run.getExitCode());
+                    run.getStatus(), run.getFailureReason(), run.getExitCode(), whatRan(run));
         }
 
         private static FinishedRun of(CommandExecution run) {
             return new FinishedRun(run.getId(), run.getExecutionId(), run.getMachineId(), run.getTenantId(),
-                    run.getStatus(), run.getFailureReason(), run.getExitCode());
+                    run.getStatus(), run.getFailureReason(), run.getExitCode(), Map.of());
+        }
+
+        private static Map<String, Object> whatRan(ScriptExecution run) {
+            return run.getPackageName() == null
+                    ? Map.of(SCRIPT_IDS.getKey(), List.of(run.getScriptId()))
+                    : Map.of(PACKAGES.getKey(), List.of(run.getPackageName()));
+        }
+
+        private Map<String, Object> details() {
+            Map<String, Object> details = new HashMap<>(whatRan);
+            if (exitCode != null) {
+                details.put(EXIT_CODE.getKey(), exitCode);
+            }
+            return details.isEmpty() ? null : details;
         }
     }
 
@@ -65,7 +84,6 @@ public final class ExecutionAuditEntries {
     }
 
     private static AuditEntry entryOf(AuditAction action, FinishedRun run, AuditOutcome outcome, String reason) {
-        Integer exitCode = run.exitCode();
         return AuditEntry.builder()
                 .action(action)
                 .outcome(outcome)
@@ -74,7 +92,7 @@ public final class ExecutionAuditEntries {
                 .targetId(run.id())
                 .targetName(run.executionId())
                 .deviceId(run.machineId())
-                .details(exitCode == null ? null : Map.of(EXIT_CODE.getKey(), exitCode))
+                .details(run.details())
                 .build();
     }
 
