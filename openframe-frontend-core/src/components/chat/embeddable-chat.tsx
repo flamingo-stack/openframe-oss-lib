@@ -43,7 +43,6 @@ import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
 import { type PlaybookRequest, sentByChip } from '../../chat-protocol/playbook';
 import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
-import { sentByWhatToAsk } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
 import { usePageTopic } from '../../contexts/page-topics-context';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
@@ -74,13 +73,9 @@ import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
 import { useComposerScope } from './hooks/use-composer-scope';
 import { type EmptyStateIcon, type EmptyStateQuickAction, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
-import {
-  fetchSlashCommands,
-  useSlashCommandRegistry,
-  useWhatToAskCommand,
-  whatToAskLabelOf,
-} from './hooks/use-slash-commands';
+import { fetchSlashCommands } from './hooks/use-slash-commands';
 import { useUnifiedChat } from './hooks/use-unified-chat';
+import { useWhatToAsk } from './hooks/use-what-to-ask';
 import { MingoArchiveList } from './mingo-archive-list';
 import { MingoChatHeader, type MingoChatHeaderAction } from './mingo-chat-header';
 import type { MingoDialogStatus } from './mingo-chat-list-shared';
@@ -1414,11 +1409,6 @@ function EmbeddableChatInner({
     [rawMessages, assistant.name, headerUserName, viewerAvatar, runsHubChat],
   );
 
-  // "What to ask?" is the `/what-can-you-do` slash command: the server answers it as a turn. The entry is the
-  // catalog's: shown only when the chat's commands list it, under its label.
-  const whatToAskCommand = useWhatToAskCommand(commandsUrl);
-  // The catalog that names it is still read: the rail keeps the entry's place (one cache entry with the command's).
-  const whatToAskLoading = useSlashCommandRegistry(commandsUrl ?? '', { enabled: Boolean(commandsUrl) }).loading;
   const messages = hostMessages;
 
   const handleSend = useCallback(
@@ -1980,32 +1970,14 @@ function EmbeddableChatInner({
     activeDialogStatus === 'approval' ||
     awaitsDecision(hostMessages, displayApprovalTypes);
 
-  // "What to ask?": a new chat that starts its command as a tap on any chip does, by its label, never into the open
-  // conversation. The send waits for the new chat (no dialog, no turn running), so it is the first message of a
-  // conversation of its own, and for the catalog, which names it. A person who sends something else or picks a chat
-  // meanwhile has moved on: it is not sent then, nor in a later new chat.
-  const whatToAskQueuedRef = useRef<'for a new chat' | 'for the catalog' | null>(null);
-  const sendWhatToAsk = useCallback(() => {
-    const { text, playbook } = sentByWhatToAsk(whatToAskCommand ? whatToAskLabelOf(whatToAskCommand) : undefined);
-    void sendMessage(text, { playbook }).catch((err: unknown) => {
-      console.error('[EmbeddableChat] what to ask failed:', err);
-    });
-  }, [sendMessage, whatToAskCommand]);
-  const isNewChat = activeDialogId == null && !chatLoading;
-  const runWhatToAsk = () => {
-    resetToNewChat();
-    setComposeOpen(true);
-    if (!isNewChat) whatToAskQueuedRef.current = 'for a new chat';
-    else if (whatToAskLoading) whatToAskQueuedRef.current = 'for the catalog';
-    else sendWhatToAsk();
-  };
-  useEffect(() => {
-    // In the new chat only the catalog is waited for, and leaving that chat drops the question.
-    if (whatToAskQueuedRef.current !== null && isNewChat) whatToAskQueuedRef.current = 'for the catalog';
-    else if (whatToAskQueuedRef.current === 'for the catalog') whatToAskQueuedRef.current = null;
-    if (whatToAskQueuedRef.current === null || !isNewChat || whatToAskLoading) return;
-    whatToAskQueuedRef.current = null;
-    sendWhatToAsk();
+  const whatToAsk = useWhatToAsk({
+    commandsUrl,
+    isNewChat: activeDialogId == null && !chatLoading,
+    startNewChat: () => {
+      resetToNewChat();
+      setComposeOpen(true);
+    },
+    send: sendMessage,
   });
 
   // A suggestion chip: what it sends goes out on its own, like a quick action (whatever is staged in the composer stays
@@ -2173,9 +2145,9 @@ function EmbeddableChatInner({
     };
   // The list's "What to ask?" entry: the host's page when it has one, else the command here. The handle's
   // `showWhatToAsk` always runs the command (a host page calls it).
-  const openWhatToAsk = () => leaveArchiveThen(onWhatToAsk ?? runWhatToAsk)();
+  const openWhatToAsk = () => leaveArchiveThen(onWhatToAsk ?? whatToAsk.ask)();
   useEffect(() => {
-    whatToAskEntryRef.current = () => leaveArchiveThen(runWhatToAsk)();
+    whatToAskEntryRef.current = () => leaveArchiveThen(whatToAsk.ask)();
   });
   const mingoRailProps = {
     dialogs,
@@ -2190,11 +2162,7 @@ function EmbeddableChatInner({
     onOpenArchive: headerOnOpenArchive && (archiveOpen ? closeArchive : headerOnOpenArchive),
     archiveActive: archiveOpen,
     // The entry keeps its place, as a loading row, while the catalog that names it is read.
-    whatToAsk: whatToAskCommand
-      ? { label: whatToAskLabelOf(whatToAskCommand), onOpen: openWhatToAsk }
-      : whatToAskLoading
-        ? { label: null, onOpen: openWhatToAsk }
-        : undefined,
+    whatToAsk: whatToAsk.entry && { ...whatToAsk.entry, onOpen: openWhatToAsk },
     statusOf: dialogStatusOf,
     onRequestRename: mingoCaps.canRename ? setRenameTarget : undefined,
     onRequestArchive: mingoCaps.canArchive ? setArchiveTarget : undefined,
