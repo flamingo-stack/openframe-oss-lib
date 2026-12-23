@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 class AudienceResolverTest {
@@ -176,14 +177,26 @@ class AudienceResolverTest {
     }
 
     @Test
-    @DisplayName("Off and shadow keep today's recipients: a limited Technician still gets a customer-less broadcast")
-    void customerScope_onlyInEnforce() {
-        AudienceResolver offMode = new AudienceResolver(userRepository, "off");
+    @DisplayName("Off and shadow keep today's recipients: the legacy-role holders, a limited legacy Admin included")
+    void rolesAndCustomerScope_onlyInEnforce() {
+        User adminA = limitedTo("admin-a", "org-a");
+        when(userRepository.findByRolesInAndStatus(anyList(), any())).thenReturn(List.of(adminA));
+
+        for (String mode : List.of("off", "shadow")) {
+            AudienceResolver today = new AudienceResolver(userRepository, mode);
+            assertThat(today.resolve(Audience.allActiveAdmins()).getUsers()).containsExactly("admin-a");
+        }
+        verify(userRepository, never()).findStaffByLegacyRolesInOrAssignedAndStatus(anyList(), any());
+    }
+
+    @Test
+    @DisplayName("Enforce: the Admin marker reaches role holders without a legacy role, within their customers")
+    void enforce_roleHoldersWithinTheirCustomers() {
         User techA = limitedTo("tech-a", "org-a");
         when(userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(anyList(), any())).thenReturn(List.of(techA));
 
-        assertThat(offMode.resolve(Audience.allActiveAdmins()).getUsers()).containsExactly("tech-a");
         assertThat(resolver.resolve(Audience.allActiveAdmins()).getUsers()).isEmpty();
+        assertThat(resolver.resolve(Audience.allActiveAdmins().forCustomer("org-a")).getUsers()).containsExactly("tech-a");
     }
 
     private void stubActiveAdmins(String... ids) {

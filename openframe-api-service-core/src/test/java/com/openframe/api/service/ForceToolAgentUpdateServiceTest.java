@@ -16,6 +16,7 @@ import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.toolagent.IntegratedToolAgentRepository;
 import com.openframe.delivery.spec.DeliveryAudience;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -54,6 +56,11 @@ class ForceToolAgentUpdateServiceTest {
 
     private IntegratedToolAgent toolAgent;
     private ForceToolAgentUpdateRequest request;
+
+    @AfterEach
+    void clearCaller() {
+        SecurityContextHolder.clearContext();
+    }
 
     @BeforeEach
     void setUp() {
@@ -120,6 +127,25 @@ class ForceToolAgentUpdateServiceTest {
         assertThat(seedCaptor.getValue().getAudience()).isEqualTo(DeliveryAudience.EVERY_MACHINE);
         assertThat(response.getItems()).extracting(ForceToolAgentUpdateResponseItem::getMachineId).containsExactly(MACHINE_ID, OTHER_MACHINE_ID);
         assertThat(response.getItems()).extracting(ForceToolAgentUpdateResponseItem::getStatus).containsOnly(ForceAgentStatus.PROCESSED);
+    }
+
+    @Test
+    void processAll_callerLimitedToSomeCustomers_oneDeliveryPerVisibleMachineAndNoBroadcast() {
+        // setup: the template hands back only the caller's devices
+        ScopedTestCallers.signInScopedTo("org-a");
+        sendsThroughTheRouter();
+        when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
+        when(machineRepository.findAll()).thenReturn(List.of(machine(MACHINE_ID)));
+        when(deliveryRouter.dispatch(any())).thenReturn(true);
+
+        // execution
+        ForceToolAgentUpdateResponse response = service.processAll(TOOL_AGENT_KEY);
+
+        // verifications: a broadcast would reach the other customers' devices
+        verify(deliveryRouter).dispatch(seedCaptor.capture());
+        assertThat(seedCaptor.getValue().getAudience()).isEqualTo(DeliveryAudience.MACHINE);
+        assertThat(seedCaptor.getValue().getMachineId()).isEqualTo(MACHINE_ID);
+        assertThat(response.getItems()).extracting(ForceToolAgentUpdateResponseItem::getMachineId).containsExactly(MACHINE_ID);
     }
 
     @Test

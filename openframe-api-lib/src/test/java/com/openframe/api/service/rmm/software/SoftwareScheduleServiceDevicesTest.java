@@ -143,13 +143,19 @@ class SoftwareScheduleServiceDevicesTest {
         a.setOrganizationId("org-a");
         Machine b = managedMachine("m2");
         b.setOrganizationId("org-b");
+        java.util.List<Boolean> asSystem = new java.util.ArrayList<>();
         when(machineRepository.findByTenantIdAndMachineIdIn(org.mockito.ArgumentMatchers.eq(TENANT_ID), any()))
-                .thenReturn(List.of(a, b));
+                .thenAnswer(call -> {
+                    asSystem.add(com.openframe.core.access.SystemJob.isRunning());
+                    return List.of(a, b);
+                });
 
         service.addDevices(SCHEDULE_ID, List.of("m1", "m2"), ACTOR);
 
         verify(scheduleRepository).setDeviceListCustomers(TENANT_ID, SCHEDULE_ID, List.of("org-a", "org-b"),
                 ScheduleDeviceSelectionMode.CRITERIA);
+        // the stamp reads every assigned device, also one outside a limited caller's customers
+        assertThat(asSystem).last().isEqualTo(true);
     }
 
     @Test

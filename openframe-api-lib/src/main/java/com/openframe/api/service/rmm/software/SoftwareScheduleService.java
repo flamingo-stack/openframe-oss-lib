@@ -30,6 +30,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -307,7 +308,8 @@ public class SoftwareScheduleService {
         if (machineIds.isEmpty()) {
             return;
         }
-        List<String> customers = machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds).stream()
+        // every assigned device counts, also one the caller cannot see: the stamp is the schedule's, not the caller's view
+        List<String> customers = CallerCustomers.asSystem(() -> machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds)).stream()
                 .map(Machine::getOrganizationId)
                 .filter(Objects::nonNull)
                 .distinct()

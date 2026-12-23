@@ -763,6 +763,22 @@ class SoftwareBundleServiceTest {
     }
 
     @Test
+    @DisplayName("removeDevices: emptying a bundle keeps its stored customers, so it stays visible to whoever emptied it")
+    void removeDevices_lastDevice_storedCustomersKept() {
+        signInScopedTo("org-a");
+        SoftwareBundle bundle = pending(SoftwareBundleMode.NOW, null, List.of("m-a"));
+        bundle.setOrganizationIds(List.of("org-a"));
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(bundle));
+        when(bundleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.removeDevices(BUNDLE_ID, List.of("m-a"), USER);
+
+        verify(bundleRepository).save(softwareBundleCaptor.capture());
+        assertThat(softwareBundleCaptor.getValue().getMachineIds()).isEmpty();
+        assertThat(softwareBundleCaptor.getValue().getOrganizationIds()).containsExactly("org-a");
+    }
+
+    @Test
     @DisplayName("addDevices: a caller who is not limited adds any id as before, with no device check")
     void addDevices_notLimited_unchecked() {
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID))

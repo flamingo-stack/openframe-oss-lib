@@ -24,19 +24,20 @@ import java.util.Set;
 public class AudienceResolver {
 
     private final UserRepository userRepository;
-    private final boolean customerScopeEnforced;
+    /** Enforce: roles below Admin and customer scope shape the recipients; off and shadow keep today's set. */
+    private final boolean enforced;
 
     /** Applies customer scope, as in {@code openframe.access.mode=enforce}. */
     public AudienceResolver(UserRepository userRepository) {
         this(userRepository, "enforce");
     }
 
-    /** Customer scope only narrows recipients in enforce, like the Mongo filter; off and shadow keep today's set. */
+    /** Roles and customer scope shape recipients only in enforce, like the Mongo filter; off and shadow keep today's set. */
     @Autowired
     public AudienceResolver(UserRepository userRepository,
                             @Value("${openframe.access.mode:off}") String accessMode) {
         this.userRepository = userRepository;
-        this.customerScopeEnforced = "enforce".equalsIgnoreCase(accessMode == null ? "" : accessMode.trim());
+        this.enforced = "enforce".equalsIgnoreCase(accessMode == null ? "" : accessMode.trim());
     }
 
     public Recipients resolve(Audience declared) {
@@ -56,10 +57,10 @@ public class AudienceResolver {
      * The active people a role marker names. The Owner marker is the legacy OWNER holders: the Owner keeps that role.
      * The Admin marker is every staff member: the legacy ADMIN/OWNER holders and, since roles (design doc #55,
      * section 3), everyone with a role assignment, whose legacy roles are empty below Admin (a Technician, a
-     * Read-only person, a custom role).
+     * Read-only person, a custom role). Outside enforce only the legacy roles count, as before roles.
      */
     private Set<String> resolveActive(List<UserRole> roles, Audience declared) {
-        List<User> people = roles.contains(UserRole.ADMIN)
+        List<User> people = enforced && roles.contains(UserRole.ADMIN)
                 ? userRepository.findStaffByLegacyRolesInOrAssignedAndStatus(roles, UserStatus.ACTIVE)
                 : userRepository.findByRolesInAndStatus(roles, UserStatus.ACTIVE);
         Set<String> ids = new LinkedHashSet<>();
@@ -77,7 +78,7 @@ public class AudienceResolver {
      * or is about one of theirs.
      */
     private boolean reaches(User user, Audience declared) {
-        if (!customerScopeEnforced || declared.ignoresCustomerScope || user.getAccess() == null || !user.getAccess().isLimitedToCustomers()) {
+        if (!enforced || declared.ignoresCustomerScope || user.getAccess() == null || !user.getAccess().isLimitedToCustomers()) {
             return true;
         }
         ScopeAssignment scope = user.getAccess().getScope();

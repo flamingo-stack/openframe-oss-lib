@@ -165,9 +165,16 @@ public class SoftwareBundleService {
         }
     }
 
-    /** Stores the customers of the bundle's devices on it, so the customer filter sees whose devices it reaches. */
+    /**
+     * Stores the customers of the bundle's devices on it, so the customer filter sees whose devices it reaches. With
+     * no device left the stored customers stay, as on the device-list schedules: an empty list would read as "no
+     * customer" and hide the bundle from the person limited to some customers who just emptied it.
+     */
     private void stampOrganizations(SoftwareBundle entity) {
         List<String> machineIds = currentMachineIds(entity);
+        if (machineIds.isEmpty() && entity.getOrganizationIds() != null && !entity.getOrganizationIds().isEmpty()) {
+            return;
+        }
         Map<String, String> organizationByMachine =
                 machineRepository.findCurrentOrganizationIds(entity.getTenantId(), machineIds);
         entity.setOrganizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, machineIds));

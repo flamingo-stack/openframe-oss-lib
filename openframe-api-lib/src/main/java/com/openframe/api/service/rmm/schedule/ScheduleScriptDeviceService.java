@@ -23,6 +23,7 @@ import com.openframe.data.repository.rmm.ScriptScheduleRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -183,7 +184,8 @@ public class ScheduleScriptDeviceService {
     /**
      * A device-list schedule belongs to the customers of its devices: without them it reads as "every device" and a
      * person limited to some customers would not see a schedule made by an Admin for one of their customers
-     * (review: SPECIFIC schedules without organizationIds). With no device left the stored customers stay, so the
+     * (review: SPECIFIC schedules without organizationIds). The devices are read as a system job, so a device the
+     * caller cannot see still names its customer. With no device left the stored customers stay, so the
      * schedule stays visible to whoever could see it.
      */
     private void stampDeviceCustomers(String tenantId, String scheduleId) {
@@ -191,8 +193,9 @@ public class ScheduleScriptDeviceService {
                 .map(ScheduleScriptMachineAssigned::getMachineId)
                 .filter(java.util.Objects::nonNull)
                 .collect(toSet());
+        // every assigned device counts, also one the caller cannot see: the stamp is the schedule's, not the caller's view
         List<String> customers = machineIds.isEmpty() ? List.of()
-                : machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds).stream()
+                : CallerCustomers.asSystem(() -> machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds)).stream()
                         .map(Machine::getOrganizationId)
                         .filter(java.util.Objects::nonNull)
                         .distinct()

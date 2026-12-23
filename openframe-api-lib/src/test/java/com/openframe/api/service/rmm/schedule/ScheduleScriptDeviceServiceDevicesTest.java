@@ -109,12 +109,18 @@ class ScheduleScriptDeviceServiceDevicesTest {
         a1.setOrganizationId("org-a");
         Machine b1 = onlineMachine("m-2");
         b1.setOrganizationId("org-b");
-        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT_ID), any())).thenReturn(List.of(a1, b1));
+        java.util.List<Boolean> asSystem = new java.util.ArrayList<>();
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT_ID), any())).thenAnswer(call -> {
+            asSystem.add(com.openframe.core.access.SystemJob.isRunning());
+            return List.of(a1, b1);
+        });
         assigned("m-1", "m-2");
 
         deviceService.addDevices(SCHEDULE_ID, List.of("m-1", "m-2"), "user-1");
 
         verify(scheduleRepository).setDeviceListCustomers(TENANT_ID, SCHEDULE_ID, List.of("org-a", "org-b"), CRITERIA);
+        // the stamp reads every assigned device, also one outside a limited caller's customers
+        assertThat(asSystem).last().isEqualTo(true);
     }
 
     private void scheduleListsDevices() {
