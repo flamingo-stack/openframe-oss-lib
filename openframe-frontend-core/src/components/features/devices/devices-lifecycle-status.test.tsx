@@ -389,9 +389,11 @@ describe('the status funnel on DEVICE', () => {
     initial,
     onChange,
     disableColumnFilters,
+    facets = FACETS,
   }: {
     layout: 'cards' | 'grid';
     initial: ColumnFiltersState;
+    facets?: DeviceFilters;
     onChange: (updater: Updater<ColumnFiltersState>, next: ColumnFiltersState) => void;
     disableColumnFilters?: string[];
   }) {
@@ -399,7 +401,7 @@ describe('the status funnel on DEVICE', () => {
     return (
       <DevicesTableBody
         devices={[device()]}
-        deviceFilters={FACETS}
+        deviceFilters={facets}
         layout={layout}
         columnFilters={filters}
         disableColumnFilters={disableColumnFilters}
@@ -468,6 +470,33 @@ describe('the status funnel on DEVICE', () => {
       expect((onChange.mock.lastCall as [unknown, ColumnFiltersState])[1]).toEqual([
         { id: 'status', value: ['agentVersion:OUTDATED'] },
       ]);
+    });
+
+    it(`${layout}: the MDM group ticks both by Select All, hands them over as mdmStatuses:<value>, and Reset drops them`, () => {
+      const onChange = vi.fn();
+      const facets = {
+        ...FACETS,
+        mdmStatuses: [
+          { value: 'LOCKED', count: 2 },
+          { value: 'WIPED', count: 1 },
+        ],
+      };
+      render(<Host layout={layout} initial={[]} onChange={onChange} facets={facets} />);
+      fireEvent.click(screen.getByLabelText('Filter by Management'));
+      const headings = screen.getAllByRole('heading').map(heading => heading.textContent);
+      expect(headings).toEqual(['Management', 'Agent version', 'Connectivity', 'MDM']);
+      expect(screen.getByRole('button', { name: /^Locked\s*2/ })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /^Wiped\s*1/ })).toBeTruthy();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Select All' })[3]);
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      expect((onChange.mock.lastCall as [unknown, ColumnFiltersState])[1]).toEqual([
+        { id: 'status', value: ['mdmStatuses:LOCKED', 'mdmStatuses:WIPED'] },
+      ]);
+
+      fireEvent.click(screen.getByLabelText('Filter by Management'));
+      fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+      expect((onChange.mock.lastCall as [unknown, ColumnFiltersState])[1]).toEqual([]);
     });
 
     it(`${layout}: disableColumnFilters ['status'] drops it, as on the archive page`, () => {

@@ -1,5 +1,6 @@
 pub mod app_bundle;
 pub mod app_close;
+pub(crate) mod binary_swap;
 pub mod binary_version;
 pub mod binary_writer;
 pub mod console;
@@ -47,6 +48,8 @@ pub mod preferences_writer;
 pub mod privilege;
 #[cfg(target_os = "windows")]
 pub(crate) mod process_image;
+#[cfg(any(target_os = "macos", windows))]
+pub(crate) mod reinstall;
 #[cfg(target_os = "windows")]
 pub(crate) mod webview2;
 #[cfg(target_os = "windows")]
