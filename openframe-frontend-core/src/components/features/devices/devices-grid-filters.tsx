@@ -3,6 +3,7 @@
 import { cn } from '../../../utils/cn';
 import { Filter02Icon } from '../../icons-v2-generated';
 import { Button } from '../../ui/button';
+import { TABLE_PIN_UNDER_PAGE_TOOLBAR_CLASS } from '../../ui/data-table/pin-classes';
 import { FiltersDropdown } from '../filters-dropdown';
 import type { DeviceFilterColumn } from './device-filter-options';
 
@@ -47,7 +48,12 @@ export function DevicesGridFilters({
   return (
     // Under the toolbar (`--sticky-toolbar-h`, published by `DevicesPanelView`); 96px, the
     // desktop toolbar's, where nothing measures one.
-    <div className="sticky top-[var(--sticky-toolbar-h,96px)] z-10 flex flex-wrap items-start gap-[var(--spacing-system-m)] bg-ods-bg px-[var(--spacing-system-m)]">
+    <div
+      className={cn(
+        'sticky z-10 flex flex-wrap items-start gap-[var(--spacing-system-m)] bg-ods-bg px-[var(--spacing-system-m)]',
+        TABLE_PIN_UNDER_PAGE_TOOLBAR_CLASS,
+      )}
+    >
       {filterableColumns.map(column => {
         const selected = currentFilters[column.key] ?? [];
         const active = selected.length > 0;
