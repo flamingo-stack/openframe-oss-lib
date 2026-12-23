@@ -7,6 +7,8 @@ import com.openframe.client.service.rmm.watchdog.DeliveryRepublisher;
 import com.openframe.client.service.rmm.watchdog.DeliveryRepublisherRegistry;
 import com.openframe.client.service.rmm.watchdog.ScheduleJobExecutionWatchdogService;
 import com.openframe.client.service.rmm.watchdog.ScriptDeliveryRetryService;
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.data.document.audit.AuditSystemActor;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -67,6 +69,8 @@ class ScriptDeliveryRetryServiceTest {
     private MachineRepository machineRepository;
     @Mock
     private DeliveryTracker deliveryTracker;
+    @Mock
+    private AgentAudit agentAudit;
 
     private ScriptDeliveryRetryService service;
 
@@ -74,7 +78,7 @@ class ScriptDeliveryRetryServiceTest {
     void setUp() {
         service = new ScriptDeliveryRetryService(repository, headerWatchdogService,
                 new ScriptExecutionWatchdogMetrics(new SimpleMeterRegistry()), retryStore, deliveryRepublisherRegistry,
-                machineRepository, deliveryTracker);
+                machineRepository, deliveryTracker, agentAudit);
         ReflectionTestUtils.setField(service, "retrySize", 3);
         ReflectionTestUtils.setField(service, "queuedThresholdSeconds", 30L);
         // Default: no target is offline; the SCHEDULE republisher is the one resolved. Tests override.
@@ -115,6 +119,8 @@ class ScriptDeliveryRetryServiceTest {
         verify(repository).saveAll(captor.capture());
         assertThat(captor.getValue()).allMatch(r -> r.getStatus() == ExecutionStatus.FAILED);
         assertThat(captor.getValue()).allMatch(r -> r.getError().equals("Agent could not receive the script after 7 delivery attempt(s)"));
+        verify(agentAudit).recordRunExpired(q, AuditSystemActor.SCRIPT_DELIVERY_RETRY,
+                "Agent could not receive the script after 7 delivery attempt(s)");
         assertThat(captor.getValue()).allMatch(r -> r.getFailureReason() == ExecutionFailureReason.NO_ACK);
         verify(retryStore).evict("exec-1", "m-1");
         verify(headerWatchdogService).finalizeAffectedHeaders(captor.getValue());

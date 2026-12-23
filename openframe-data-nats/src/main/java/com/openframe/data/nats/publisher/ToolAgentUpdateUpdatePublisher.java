@@ -3,6 +3,7 @@ package com.openframe.data.nats.publisher;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.nats.delivery.ToolUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.service.IntegratedToolAgentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,12 +19,13 @@ public class ToolAgentUpdateUpdatePublisher {
 
     private final IntegratedToolAgentService integratedToolAgentService;
     private final DeliveryRouter deliveryRouter;
+    private final NatsAudit natsAudit;
 
     public void publish(IntegratedToolAgent toolAgent) {
         String toolAgentId = toolAgent.getKey();
         String toolAgentVersion = toolAgent.getVersion();
         try {
-            sendToEveryMachine(toolAgent);
+            natsAudit.rollOutToolAgent(toolAgent, () -> sendToEveryMachine(toolAgent));
         } catch (Exception e) {
             log.error("Publish failed for tool agent {}, will be retried by scheduler", toolAgentId, e);
             try {
@@ -41,11 +43,12 @@ public class ToolAgentUpdateUpdatePublisher {
         }
     }
 
-    private void sendToEveryMachine(IntegratedToolAgent toolAgent) {
+    private boolean sendToEveryMachine(IntegratedToolAgent toolAgent) {
         ToolUpdateDeliverySeed seed = ToolUpdateDeliverySeed.forEveryMachine(toolAgent);
         boolean carried = deliveryRouter.dispatch(seed);
         if (!carried) {
             throw new IllegalStateException("No delivery route carries the tool update to every machine: " + toolAgent.getKey());
         }
+        return true;
     }
 }

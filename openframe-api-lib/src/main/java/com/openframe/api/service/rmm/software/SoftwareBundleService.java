@@ -218,6 +218,8 @@ public class SoftwareBundleService {
             submitted.scheduled(packages);
         } else {
             entity.setMode(SoftwareBundleMode.NOW);
+            entity.setParentEventId(apiAudit.parentEventId());
+            entity.setRootEventId(apiAudit.rootEventId());
             packages.forEach(this::fillLatestVersion);
             armOnlineDispatch(entity, now);
             entity.setExecutionIds(executionIds(entity.getId(), entity.getPackages()));
