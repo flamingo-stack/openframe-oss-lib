@@ -12,12 +12,14 @@ async fn preserves_both_streams_and_releases_a_pipe_that_never_closes() {
     drop(stderr_writer);
 
     let mut cleanup_requested = false;
-    let (out, err) = join_reads(stdout, stderr, Duration::from_millis(50), || {
-        cleanup_requested = true;
-    })
-    .await;
+    let (out, err, completed) =
+        join_reads_with_completion(stdout, stderr, Duration::from_millis(50), || {
+            cleanup_requested = true;
+        })
+        .await;
 
     assert!(cleanup_requested);
+    assert!(!completed);
     assert_eq!(out.as_slice(), b"partial stdout");
     assert_eq!(err.as_slice(), b"finished stderr");
     assert_eq!(

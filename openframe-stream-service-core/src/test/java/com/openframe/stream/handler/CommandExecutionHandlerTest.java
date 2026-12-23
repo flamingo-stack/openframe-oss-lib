@@ -12,6 +12,7 @@ import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.data.repository.rmm.CommandExecutionRepository;
 import com.openframe.kafka.model.debezium.DebeziumMessage;
+import com.openframe.stream.audit.StreamAudit;
 import com.openframe.stream.handler.rmm.CommandExecutionHandler;
 import com.openframe.stream.metrics.RmmExecutionMetrics;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
@@ -46,6 +47,8 @@ class CommandExecutionHandlerTest {
 
     @Mock
     private CommandExecutionRepository commandExecutionRepository;
+    @Mock
+    private StreamAudit streamAudit;
 
     private CommandExecutionHandler handler;
     private final ObjectMapper mapper = new JsonMapper();
@@ -54,7 +57,7 @@ class CommandExecutionHandlerTest {
     @BeforeEach
     void setUp() {
         handler = new CommandExecutionHandler(commandExecutionRepository, new RmmExecutionMetrics(meterRegistry),
-                new ExecutionOutcomeClassifier(true));
+                new ExecutionOutcomeClassifier(true), streamAudit);
     }
 
     @Test
@@ -85,6 +88,7 @@ class CommandExecutionHandlerTest {
         assertThat(saved.getFinishedAt()).isNotNull();
         assertThat(saved.getStatusChangedAt()).isNotNull();
         assertThat(meterRegistry.get(COMPLETED_COUNTER).tags("kind", "command", "status", "SUCCESS", "source", "MANUAL", "manager", "NONE").counter().count()).isEqualTo(1.0);
+        verify(streamAudit).recordRunEnd(saved);
     }
 
     @Test
@@ -202,6 +206,7 @@ class CommandExecutionHandlerTest {
 
         verify(commandExecutionRepository, never()).save(any());
         assertThat(meterRegistry.find(COMPLETED_COUNTER).counter()).isNull();
+        verifyNoInteractions(streamAudit);
     }
 
     @Test

@@ -8,6 +8,7 @@ import org.springframework.data.mongodb.repository.Update;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -26,8 +27,17 @@ public interface CommandExecutionRepository extends MongoRepository<CommandExecu
     /** First row of an execution (any machine) — convenience for execution-level metadata. */
     Optional<CommandExecution> findFirstByTenantIdAndExecutionId(String tenantId, String executionId);
 
-    /** Watchdog coarse pre-filter: RUNNING rows dispatched before a threshold. */
-    java.util.List<CommandExecution> findByStatusAndDispatchedAtBefore(ExecutionStatus status, Instant dispatchedAtBefore);
+    /** Watchdog coarse pre-filter for executions awaiting a result. */
+    List<CommandExecution> findByStatusInAndDispatchedAtBefore(List<ExecutionStatus> statuses, Instant dispatchedAtBefore);
+
+    List<CommandExecution> findByStatusAndDispatchedAtBefore(ExecutionStatus status, Instant dispatchedAtBefore);
+
+    @Query("{ '_id': ?0, 'status': { '$in': ['QUEUED', 'RUNNING'] } }")
+    @Update("""
+            { '$set': { 'status': 'FAILED', 'failureReason': 'NO_AGENT_RESULT', 'statusChangedAt': ?1,
+                       'finishedAt': ?1, 'timedOut': true, 'error': ?2 } }
+            """)
+    long expireWithoutAgentResult(String id, Instant expiredAt, String error);
 
     /**
      * Routing lookup used by {@code CommandResultDeserializer} BEFORE tenant

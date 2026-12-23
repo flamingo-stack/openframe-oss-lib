@@ -1,5 +1,6 @@
 package com.openframe.client.listener.packageupdate;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.rmm.software.PackageAutoUpdatePolicy;
 import com.openframe.data.document.rmm.software.PackageUpdateDeviceState;
 import com.openframe.data.document.rmm.software.PackageUpdateRequest;
@@ -37,6 +38,7 @@ public class PackageAutoUpdateRetry {
 
     private final PackageAutoUpdatePolicyRepository policyRepository;
     private final DeliveryDispatcher deliveryDispatcher;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.rmm.software.package-update.retry.max-attempts}")
     private int maxAttempts;
@@ -73,6 +75,7 @@ public class PackageAutoUpdateRetry {
                     request.getRequestId(), machineId);
             return;
         }
+        agentAudit.recordAutoUpdateTurnedOff(policy, request);
         log.info("[package-update] auto-update turned off, the package is not on the device requestId={} machineId={} package={}/{}",
                 request.getRequestId(), machineId, request.getPackageManager(), request.getPackageName());
     }

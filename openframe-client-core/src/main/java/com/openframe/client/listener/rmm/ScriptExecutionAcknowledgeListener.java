@@ -11,6 +11,10 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Receives device acknowledgments so saved scripts and ad-hoc commands can be
+ * marked as running once the agent has registered them.
+ */
 @Component
 @Slf4j
 public class ScriptExecutionAcknowledgeListener extends AbstractJetStreamPushListener {

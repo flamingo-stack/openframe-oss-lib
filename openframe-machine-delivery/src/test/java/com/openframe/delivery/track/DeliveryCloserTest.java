@@ -5,6 +5,7 @@ import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.MachineDeliveryRepository;
+import com.openframe.delivery.audit.DeliveryAudit;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryTestPolicies;
 import com.openframe.delivery.metrics.DeliveryMetrics;
@@ -42,6 +43,7 @@ class DeliveryCloserTest {
     @Mock private MachineDeliveryRepository repository;
     @Mock private DeliveryMetrics metrics;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private DeliveryAudit deliveryAudit;
 
     private DeliveryCloser closer;
 
@@ -64,7 +66,7 @@ class DeliveryCloserTest {
                 .dispatchedAt(dispatchedAt)
                 .build();
         DeliveryProperties properties = DeliveryTestPolicies.properties();
-        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher);
+        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher, deliveryAudit);
     }
 
     @Test
@@ -84,6 +86,7 @@ class DeliveryCloserTest {
         verify(metrics).recordFailed(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.EXHAUSTED);
         verify(eventPublisher).publishEvent(
                 new DeliveryFailedEvent(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DeliveryFailure.EXHAUSTED));
+        verify(deliveryAudit).recordGivenUp(delivery);
     }
 
     @Test
@@ -91,7 +94,7 @@ class DeliveryCloserTest {
         // setup
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getDefaults().setMaxRuns(MAX_RUNS);
-        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher);
+        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher, deliveryAudit);
         when(repository.scheduleRerun(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, 0, now.plusSeconds(RERUN_AFTER))).thenReturn(true);
 
         // execution
@@ -101,7 +104,7 @@ class DeliveryCloserTest {
         verify(repository, never()).markFailed(any(), any(), any(Instant.class), any(), any(), any());
         verify(metrics).recordRerun(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.EXHAUSTED);
         verify(metrics, never()).recordFailed(any(), any());
-        verifyNoInteractions(eventPublisher);
+        verifyNoInteractions(eventPublisher, deliveryAudit);
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.PENDING);
         assertThat(delivery.getReruns()).isEqualTo(1);
         assertThat(delivery.getAttempts()).isZero();
@@ -113,7 +116,7 @@ class DeliveryCloserTest {
         // setup
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getDefaults().setMaxRuns(MAX_RUNS);
-        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher);
+        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher, deliveryAudit);
         Instant expiresAt = now.plusSeconds(TTL);
         when(repository.markFailed(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, DeliveryFailure.OFFLINE, now, expiresAt)).thenReturn(true);
 
@@ -133,7 +136,7 @@ class DeliveryCloserTest {
         // setup
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getDefaults().setMaxRuns(MAX_RUNS);
-        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher);
+        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher, deliveryAudit);
         delivery.setReruns(MAX_RUNS - 1);
         Instant expiresAt = now.plusSeconds(TTL);
         when(repository.markFailed(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, DeliveryFailure.TIMEOUT, now, expiresAt)).thenReturn(true);
@@ -152,7 +155,7 @@ class DeliveryCloserTest {
         // setup
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getDefaults().setMaxRuns(MAX_RUNS);
-        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher);
+        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher, deliveryAudit);
         when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.of(delivery));
         when(repository.scheduleRerun(DELIVERY_ID, DISPATCH_ID, DeliveryStatus.OPEN, 0, now.plusSeconds(RERUN_AFTER))).thenReturn(true);
 
@@ -162,7 +165,7 @@ class DeliveryCloserTest {
         // verifications
         verify(repository, never()).markFailed(any(), any(), any(), any(), any(), any(), any());
         verify(metrics).recordRerun(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.AGENT_ERROR);
-        verifyNoInteractions(eventPublisher);
+        verifyNoInteractions(eventPublisher, deliveryAudit);
     }
 
     @Test
@@ -170,7 +173,7 @@ class DeliveryCloserTest {
         // setup
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getDefaults().setMaxRuns(MAX_RUNS);
-        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher);
+        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher, deliveryAudit);
         when(repository.scheduleRerun(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, 0, now.plusSeconds(RERUN_AFTER))).thenReturn(false);
 
         // execution
@@ -186,7 +189,7 @@ class DeliveryCloserTest {
     @Test
     void failReported_singleRunPolicy_rowFailedWithoutReadingThePrimary() {
         // setup
-        when(repository.markFailed(DELIVERY_ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now.plusSeconds(TTL))).thenReturn(true);
+        when(repository.markFailed(DELIVERY_ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now.plusSeconds(TTL))).thenReturn(Optional.of(delivery));
 
         // execution
         closer.failReported(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DISPATCH_ID, ERROR, now);
@@ -201,7 +204,7 @@ class DeliveryCloserTest {
         // setup
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getDefaults().setMaxRuns(MAX_RUNS);
-        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher);
+        closer = new DeliveryCloser(repository, properties, metrics, eventPublisher, deliveryAudit);
         delivery.setReruns(1);
         delivery.setAttempts(0);
         when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.of(delivery));
@@ -227,13 +230,13 @@ class DeliveryCloserTest {
 
         // verifications
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.PENDING);
-        verifyNoInteractions(metrics, eventPublisher);
+        verifyNoInteractions(metrics, eventPublisher, deliveryAudit);
     }
 
     @Test
     void failReported_openRowOfThisDispatch_rowFailedMetricCounted() {
         // setup
-        when(repository.markFailed(DELIVERY_ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now.plusSeconds(TTL))).thenReturn(true);
+        when(repository.markFailed(DELIVERY_ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now.plusSeconds(TTL))).thenReturn(Optional.of(delivery));
 
         // execution
         closer.failReported(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DISPATCH_ID, ERROR, now);
@@ -242,18 +245,19 @@ class DeliveryCloserTest {
         verify(metrics).recordFailed(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.AGENT_ERROR);
         verify(eventPublisher).publishEvent(
                 new DeliveryFailedEvent(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DeliveryFailure.AGENT_ERROR));
+        verify(deliveryAudit).recordReportedFailure(delivery);
     }
 
     @Test
     void failReported_rowOfAnotherDispatchOrClosed_nothingRecorded() {
         // setup
-        when(repository.markFailed(DELIVERY_ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now.plusSeconds(TTL))).thenReturn(false);
+        when(repository.markFailed(DELIVERY_ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now.plusSeconds(TTL))).thenReturn(Optional.empty());
 
         // execution
         closer.failReported(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DISPATCH_ID, ERROR, now);
 
         // verifications
-        verifyNoInteractions(metrics, eventPublisher);
+        verifyNoInteractions(metrics, eventPublisher, deliveryAudit);
     }
 
     @Test
@@ -263,10 +267,22 @@ class DeliveryCloserTest {
         when(repository.markCancelled(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, now, expiresAt)).thenReturn(true);
 
         // execution
-        closer.cancel(delivery, DeliveryStatus.UNACKED, REASON, now);
+        boolean cancelled = closer.cancel(delivery, DeliveryStatus.UNACKED, REASON, now);
 
         // verifications
-        verify(repository).markCancelled(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, now, expiresAt);
+        assertThat(cancelled).isTrue();
         verifyNoInteractions(metrics);
+    }
+
+    @Test
+    void cancel_rowTakenByTheDeviceMeanwhile_reportedAsNotCancelled() {
+        // setup
+        when(repository.markCancelled(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, now, now.plusSeconds(TTL))).thenReturn(false);
+
+        // execution
+        boolean cancelled = closer.cancel(delivery, DeliveryStatus.UNACKED, REASON, now);
+
+        // verifications
+        assertThat(cancelled).isFalse();
     }
 }

@@ -6,6 +6,7 @@ import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.data.repository.rmm.CommandExecutionRepository;
+import com.openframe.stream.audit.StreamAudit;
 import com.openframe.stream.handler.MessageHandler;
 import com.openframe.stream.metrics.RmmExecutionMetrics;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
@@ -21,15 +22,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 /**
- * Command counterpart of {@code ScriptExecutionStatusUpdateHandler}: transitions the
- * persisted {@link CommandExecution} row from {@code RUNNING} to its terminal status
- * from a {@code COMMAND_EXECUTED} result event, writing the agent's
- * stdout/stderr/exitCode/etc. in place — the source for {@code getBatchResults}.
+ * Applies device results to tracked ad-hoc commands. A result can settle a
+ * {@code QUEUED} or {@code RUNNING} row and stores its terminal status and available output.
  *
- * <p>Registered for {@link Destination#MONGO_COMMAND_HISTORY}, routed only for batch
- * commands (a {@code CommandExecution} row exists). Unlike the script handler the row is
- * looked up by {@code (machineId, executionId)} without tenantId, mirroring
- * {@code CommandResultDeserializer} — the command pipeline runs pre-tenant-enrichment.
+ * <p>The pipeline correlates the result by machine and execution ID before tenant enrichment.
  */
 @Component
 @RequiredArgsConstructor
@@ -50,6 +46,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
     private final CommandExecutionRepository commandExecutionRepository;
     private final RmmExecutionMetrics executionMetrics;
     private final ExecutionOutcomeClassifier outcomeClassifier;
+    private final StreamAudit streamAudit;
 
     @Override
     public EventHandlerType getType() {
@@ -124,6 +121,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
         row.setStderrTruncated(truncStderr.truncated);
 
         commandExecutionRepository.save(row);
+        streamAudit.recordRunEnd(row);
         executionMetrics.recordCommandCompleted(outcome, row.getDispatchedAt(), now);
         log.info("Transitioned CommandExecution row: executionId={} machineId={} status={}→{} failureReason={} exitCode={} timedOut={}",
                 row.getExecutionId(), row.getMachineId(), previous, newStatus, outcome.failureReason(), exitCode, timedOut);

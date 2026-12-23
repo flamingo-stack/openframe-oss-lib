@@ -8,6 +8,7 @@ import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.scheduler.OsUpdateInstallScheduler;
 import com.openframe.client.scheduler.OsUpdatePolicyInstallScheduler;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.osupdate.parser.DeviceOsReportParser;
 import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
@@ -80,6 +81,7 @@ class DeviceOsWiringTest {
             .withBean(NotificationEmitter.class, () -> mock(NotificationEmitter.class))
             .withBean(OsUpdateInstallOutcomeService.class, () -> mock(OsUpdateInstallOutcomeService.class))
             .withBean(OsUpdateInstallMetrics.class, () -> mock(OsUpdateInstallMetrics.class))
+            .withBean(AgentAudit.class, () -> mock(AgentAudit.class))
             .withUserConfiguration(OsUpdateOnDeviceService.class);
 
     private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()

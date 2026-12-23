@@ -1,4 +1,5 @@
 mod process;
+mod process_tree;
 mod run_as_user;
 
 use std::os::unix::fs::PermissionsExt;

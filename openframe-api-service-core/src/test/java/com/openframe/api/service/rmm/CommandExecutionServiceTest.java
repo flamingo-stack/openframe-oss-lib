@@ -1,5 +1,6 @@
 package com.openframe.api.service.rmm;
 
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.command.CommandExecutionService;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -39,6 +40,8 @@ class CommandExecutionServiceTest {
     @Mock
     private TestRunPolicy testRunPolicy;
     @Mock
+    private ApiAudit apiAudit;
+    @Mock
     private MachineRepository machineRepository;
 
     private CommandExecutionService service;
@@ -46,7 +49,7 @@ class CommandExecutionServiceTest {
     @BeforeEach
     void setUp() {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        service = new CommandExecutionService(commandExecutionRepository, tenantIdProvider, testRunPolicy,
+        service = new CommandExecutionService(commandExecutionRepository, tenantIdProvider, testRunPolicy, apiAudit,
                 machineRepository);
     }
 
@@ -63,8 +66,10 @@ class CommandExecutionServiceTest {
     }
 
     @Test
-    @DisplayName("createBatch: persists one QUEUED row per device until the agent acknowledges it")
+    @DisplayName("createBatch: persists one QUEUED row per device with its audit lineage")
     void createBatch_persistsOneQueuedRowPerMachine() {
+        when(apiAudit.parentEventId()).thenReturn("event-parent");
+        when(apiAudit.rootEventId()).thenReturn("event-root");
         when(commandExecutionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
         service.createBatch(EXECUTION_ID, "uptime", ScriptShell.BASH, List.of("m-1", "m-2"),
@@ -87,6 +92,8 @@ class CommandExecutionServiceTest {
             assertThat(r.getDispatchedAt()).isNotNull();
             assertThat(r.getStatusChangedAt()).isEqualTo(r.getDispatchedAt());
             assertThat(r.isTestRun()).isFalse();
+            assertThat(r.getParentEventId()).isEqualTo("event-parent");
+            assertThat(r.getRootEventId()).isEqualTo("event-root");
         });
         assertThat(rows).extracting(CommandExecution::getMachineId).containsExactlyInAnyOrder("m-1", "m-2");
     }

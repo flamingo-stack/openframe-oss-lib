@@ -85,7 +85,89 @@ async fn spawn_with_retry_returns_non_etxtbsy_error() {
 #[test]
 fn kill_process_group_zero_is_refused() {
     assert_eq!(
-        try_kill_process_tree(0).unwrap_err().kind(),
+        signal_process_group(0, libc::SIGKILL).unwrap_err().kind(),
         io::ErrorKind::InvalidInput
+    );
+}
+
+#[tokio::test]
+async fn cancellation_stops_a_child_in_a_separate_process_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("child");
+    let mut cmd = Command::new("/bin/bash");
+    cmd.args([
+        "-c",
+        r#"
+        echo 'partial stdout'
+        echo 'partial stderr' >&2
+        set -m
+        /bin/sleep 15 >/dev/null 2>&1 &
+        printf '%s %s\n' "$$" "$!" > "$1"
+        wait "$!"
+        "#,
+        "bash",
+    ])
+    .arg(&marker);
+    configure_preexec(&mut cmd, &RunAs::Current).unwrap();
+    let (cancel, requested) = tokio::sync::watch::channel(false);
+    let run = tokio::spawn(execute_with_grace(
+        cmd,
+        10,
+        ExecutionCancellation::new(requested),
+        Duration::from_secs(2),
+    ));
+
+    let (root, child) = timeout(Duration::from_secs(3), async {
+        loop {
+            if let Ok(pids) = std::fs::read_to_string(&marker) {
+                if let Some((root, child)) = pids.trim().split_once(' ') {
+                    if let (Ok(root), Ok(child)) = (root.parse::<i32>(), child.parse::<i32>()) {
+                        break (root, child);
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("script did not report both processes");
+    let root_group = unsafe { libc::getpgid(root) };
+    let child_group = unsafe { libc::getpgid(child) };
+    let pid = sysinfo::Pid::from_u32(child as u32);
+    let mut system = sysinfo::System::new();
+    system.refresh_process(pid);
+    let started = system.process(pid).map(sysinfo::Process::start_time);
+    let _ = cancel.send(true);
+
+    let result = run.await;
+    let survived = system.refresh_process(pid)
+        && system.process(pid).is_some_and(|process| {
+            if started != Some(process.start_time())
+                || matches!(
+                    process.status(),
+                    sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+                )
+            {
+                return false;
+            }
+            // Clean up this fixture's child even if the cancellation assertion fails.
+            let _ = process.kill();
+            true
+        });
+
+    assert_eq!(root_group, root);
+    assert_eq!(child_group, child);
+    assert_ne!(root, child);
+    assert!(
+        started.is_some(),
+        "the fixture child was not observed alive"
+    );
+    let result = result.unwrap();
+    assert!(result.cancelled, "{}", result.stderr);
+    assert_eq!(result.stdout, "partial stdout\n");
+    assert_eq!(result.stderr, "partial stderr\n");
+    assert!(
+        !survived,
+        "the separate process group survived cancellation"
     );
 }

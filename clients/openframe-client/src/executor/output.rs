@@ -1,3 +1,4 @@
+use std::io;
 use std::sync::{Arc, Mutex};
 
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -7,7 +8,7 @@ use tokio::time::{timeout, Duration};
 pub(crate) const MAX_OUTPUT_SIZE: usize = 10 * 1024 * 1024;
 
 pub(crate) struct PipeCapture {
-    task: JoinHandle<()>,
+    task: JoinHandle<io::Result<()>>,
     bytes: Arc<Mutex<Vec<u8>>>,
 }
 
@@ -33,47 +34,62 @@ impl Drop for PipeCapture {
 }
 
 pub(crate) async fn join_reads(
+    stdout: PipeCapture,
+    stderr: PipeCapture,
+    grace: Duration,
+    kill: impl FnOnce(),
+) -> (Vec<u8>, Vec<u8>) {
+    let (stdout, stderr, _) = join_reads_with_completion(stdout, stderr, grace, kill).await;
+    (stdout, stderr)
+}
+
+pub(crate) async fn join_reads_with_completion(
     mut stdout: PipeCapture,
     mut stderr: PipeCapture,
     grace: Duration,
     kill: impl FnOnce(),
-) -> (Vec<u8>, Vec<u8>) {
-    {
+) -> (Vec<u8>, Vec<u8>, bool) {
+    let completed = {
         let abort_stdout = stdout.task.abort_handle();
         let abort_stderr = stderr.task.abort_handle();
         let pair = async {
-            let _ = tokio::join!(&mut stdout.task, &mut stderr.task);
+            let (stdout, stderr) = tokio::join!(&mut stdout.task, &mut stderr.task);
+            matches!((stdout, stderr), (Ok(Ok(())), Ok(Ok(()))))
         };
         tokio::pin!(pair);
 
-        if timeout(grace, &mut pair).await.is_err() {
-            tracing::warn!(
-                "output streams still open after exit (backgrounded child?), killing process tree"
-            );
-            kill();
-            if timeout(grace, &mut pair).await.is_err() {
-                abort_stdout.abort();
-                abort_stderr.abort();
-                pair.await;
+        match timeout(grace, &mut pair).await {
+            Ok(completed) => completed,
+            Err(_) => {
+                tracing::warn!("script output streams still open");
+                kill();
+                if let Ok(completed) = timeout(grace, &mut pair).await {
+                    completed
+                } else {
+                    abort_stdout.abort();
+                    abort_stderr.abort();
+                    pair.await
+                }
             }
         }
-    }
+    };
 
-    (stdout.take_bytes(), stderr.take_bytes())
+    (stdout.take_bytes(), stderr.take_bytes(), completed)
 }
 
-async fn read_capped<R>(reader: Option<R>, bytes: Arc<Mutex<Vec<u8>>>)
+async fn read_capped<R>(reader: Option<R>, bytes: Arc<Mutex<Vec<u8>>>) -> io::Result<()>
 where
     R: AsyncRead + Unpin,
 {
     let Some(mut reader) = reader else {
-        return;
+        return Ok(());
     };
 
     let cap_reached = {
         let mut capped = (&mut reader).take(MAX_OUTPUT_SIZE as u64);
         let mut chunk = [0; 8192];
-        while let Ok(read) = capped.read(&mut chunk).await {
+        loop {
+            let read = capped.read(&mut chunk).await?;
             if read == 0 {
                 break;
             }
@@ -88,8 +104,9 @@ where
             "command output hit cap, draining remainder"
         );
         let mut sink = tokio::io::sink();
-        let _ = tokio::io::copy(&mut reader, &mut sink).await;
+        tokio::io::copy(&mut reader, &mut sink).await?;
     }
+    Ok(())
 }
 
 pub(crate) fn clean_string(bytes: &[u8]) -> String {

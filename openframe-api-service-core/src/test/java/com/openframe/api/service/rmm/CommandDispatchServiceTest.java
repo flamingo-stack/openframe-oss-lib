@@ -57,8 +57,6 @@ class CommandDispatchServiceTest {
     @Mock
     private CommandExecutionService commandExecutionService;
     @Mock
-    private TestRunPolicy testRunPolicy;
-    @Mock
     private ScriptExecutionRepository scriptExecutionRepository;
     @Mock
     private CommandExecutionRepository commandExecutionRepository;
@@ -123,24 +121,15 @@ class CommandDispatchServiceTest {
     }
 
     @Test
-    @DisplayName("runCommand: a regular run stays pure transport — no execution row is recorded")
-    void runCommand_regularRunPersistsNothing() {
-        commandDispatchService.runCommand(input, INITIATED_BY);
-
-        verifyNoInteractions(commandExecutionService);
-    }
-
-    @Test
-    @DisplayName("runCommand: a test run records its row under the published executionId, so its result can be kept out of the logs")
-    void runCommand_testRunRecordsRowUnderPublishedExecutionId() {
-        when(testRunPolicy.isTestRun()).thenReturn(true);
-
+    @DisplayName("runCommand: every run records its row under the published executionId, before the command is sent")
+    void runCommand_recordsRowUnderPublishedExecutionIdBeforePublishing() {
         DispatchResponse response = commandDispatchService.runCommand(input, INITIATED_BY);
 
-        verify(commandExecutionService).createBatch(response.getExecutionId(), "df -h", ScriptShell.BASH,
-                List.of(MACHINE_ID), PrivilegeLevel.ADMIN, null, INITIATED_BY);
         ArgumentCaptor<CommandMessage> captor = ArgumentCaptor.forClass(CommandMessage.class);
-        verify(commandNatsPublisher).publishCommand(eq(MACHINE_ID), captor.capture());
+        InOrder order = inOrder(commandExecutionService, commandNatsPublisher);
+        order.verify(commandExecutionService).createBatch(response.getExecutionId(), "df -h", ScriptShell.BASH,
+                List.of(MACHINE_ID), PrivilegeLevel.ADMIN, null, INITIATED_BY);
+        order.verify(commandNatsPublisher).publishCommand(eq(MACHINE_ID), captor.capture());
         assertThat(captor.getValue().getExecutionId()).isEqualTo(response.getExecutionId());
     }
 

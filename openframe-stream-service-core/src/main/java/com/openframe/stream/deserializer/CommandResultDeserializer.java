@@ -32,6 +32,7 @@ public final class CommandResultDeserializer extends RmmResultDeserializer {
     private static final String FIELD_MACHINE_ID = "machineId";
     private static final String FIELD_EXIT_CODE = "exitCode";
     private static final String FIELD_TIMED_OUT = "timedOut";
+    private static final String COMMAND_CANCELLED_MESSAGE = "Command cancelled";
 
     private static final String DETAILS_INPUT = "input";
     private static final String INPUT_COMMAND = "command";
@@ -59,7 +60,7 @@ public final class CommandResultDeserializer extends RmmResultDeserializer {
     @Override
     protected Optional<String> getMessage(JsonNode after) {
         if (isCancelled(after)) {
-            return Optional.of("Command cancelled");
+            return Optional.of(COMMAND_CANCELLED_MESSAGE);
         }
         boolean timedOut = parseStringField(after, FIELD_TIMED_OUT).map(Boolean::parseBoolean).orElse(false);
         if (timedOut) {

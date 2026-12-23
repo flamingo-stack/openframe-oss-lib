@@ -6,7 +6,6 @@ import com.openframe.api.dto.command.RunCommandInput;
 import com.openframe.api.dto.rmm.DispatchResponse;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.api.service.rmm.TestRunPolicy;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.rmm.command.CommandExecution;
@@ -31,6 +30,10 @@ import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
 import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
 
+/**
+ * Dispatches ad-hoc commands to eligible devices and sends cancellation requests
+ * for devices visible to the caller.
+ */
 @Slf4j
 @Service
 @ConditionalOnProperty("spring.cloud.stream.enabled")
@@ -40,7 +43,6 @@ public class CommandDispatchService {
     private final CommandNatsPublisher commandNatsPublisher;
     private final DeviceService deviceService;
     private final CommandExecutionService commandExecutionService;
-    private final TestRunPolicy testRunPolicy;
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final CommandExecutionRepository commandExecutionRepository;
     private final ApiAudit apiAudit;
@@ -57,10 +59,8 @@ public class CommandDispatchService {
 
         String executionId = UUID.randomUUID().toString();
 
-        if (testRunPolicy.isTestRun()) {
-            commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
-                    List.of(input.getMachineId()), input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
-        }
+        commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
+                List.of(input.getMachineId()), input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
 
         CommandMessage message = CommandMessage.builder()
                 .executionId(executionId)
@@ -101,8 +101,6 @@ public class CommandDispatchService {
 
         String executionId = UUID.randomUUID().toString();
 
-        // Persist one RUNNING row per machine (tenant-scoped, via the service) before
-        // anything hits the wire — the agent's result transitions each row later.
         commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
                 machineIds, input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
 

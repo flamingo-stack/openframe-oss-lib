@@ -138,6 +138,27 @@ class DeliveryRecorderTest {
     }
 
     @Test
+    void record_requestOfAnAuditedAction_linkToItsEventSavedOnTheRow() {
+        // setup
+        DeliveryRequest<TestPayload> linked = request.toBuilder()
+                .parentEventId("event-parent")
+                .rootEventId("event-root")
+                .build();
+        when(sequences.next()).thenReturn(SEQUENCE);
+        when(onlineStatus.isOnline(MACHINE_ID)).thenReturn(true);
+        when(repository.upsertPending(any(MachineDelivery.class))).thenReturn(true);
+
+        // execution
+        recorder.record(linked);
+
+        // verifications
+        verify(repository).upsertPending(deliveryCaptor.capture());
+        MachineDelivery saved = deliveryCaptor.getValue();
+        assertThat(saved.getParentEventId()).isEqualTo("event-parent");
+        assertThat(saved.getRootEventId()).isEqualTo("event-root");
+    }
+
+    @Test
     void record_request_bodyHeldWithoutTheDeliveryBlock_forAsLongAsTheRow() {
         // setup
         when(sequences.next()).thenReturn(SEQUENCE);

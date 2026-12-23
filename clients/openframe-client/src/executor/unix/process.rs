@@ -2,12 +2,14 @@ use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::process::Stdio;
 
-use anyhow::Context;
+use anyhow::{ensure, Context};
 use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 
-use crate::executor::output::{clean_string, join_reads, PipeCapture};
+use crate::executor::output::{clean_string, join_reads, join_reads_with_completion, PipeCapture};
 use crate::executor::{ExecResult, ExecutionCancellation};
+
+use super::process_tree;
 
 const READ_GRACE: Duration = Duration::from_secs(5);
 
@@ -76,23 +78,27 @@ async fn execute_with_grace(
             ExecResult::interrupted(clean_string(&out), clean_string(&err), timeout_secs, false)
         }
         None => {
-            let signalled =
-                try_kill_process_tree(pid).context("could not signal the process group");
-            if signalled.is_err() {
+            // Keep the child unreaped until process-group cleanup and verification finish.
+            let stopped = tokio::task::spawn_blocking(move || process_tree::terminate(pid, grace))
+                .await
+                .context("could not run process tree cleanup")
+                .and_then(|result| result);
+            if stopped.is_err() {
                 let _ = child.start_kill();
             }
-            let (out, err) =
-                join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
-            let exited = timeout(grace, child.wait())
-                .await
+            let (exited, (out, err, output_closed)) = tokio::join!(
+                timeout(grace, child.wait()),
+                join_reads_with_completion(stdout_task, stderr_task, grace, || {})
+            );
+            let exited = exited
                 .context("timed out waiting for the process to exit")
                 .and_then(|result| result.context("could not wait for the process"))
                 .map(drop);
-            ExecResult::after_cancellation(
-                clean_string(&out),
-                clean_string(&err),
-                signalled.and(exited),
-            )
+            let confirmed = stopped.and(exited).and_then(|()| {
+                ensure!(output_closed, "script output streams did not close");
+                Ok(())
+            });
+            ExecResult::after_cancellation(clean_string(&out), clean_string(&err), confirmed)
         }
     }
 }
@@ -124,19 +130,19 @@ async fn spawn_with_retry(
 }
 
 fn kill_process_tree(pid: u32) {
-    if let Err(error) = try_kill_process_tree(pid) {
+    if let Err(error) = signal_process_group(pid, libc::SIGKILL) {
         tracing::warn!(pid, %error, "Could not signal the script process group");
     }
 }
 
-fn try_kill_process_tree(pid: u32) -> io::Result<()> {
+pub(super) fn signal_process_group(pid: u32, signal: libc::c_int) -> io::Result<()> {
     let group = i32::try_from(pid)
         .ok()
         .filter(|group| *group > 1)
         .ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "invalid script process group")
         })?;
-    if unsafe { libc::kill(-group, libc::SIGKILL) } == 0 {
+    if unsafe { libc::kill(-group, signal) } == 0 {
         return Ok(());
     }
     let error = io::Error::last_os_error();

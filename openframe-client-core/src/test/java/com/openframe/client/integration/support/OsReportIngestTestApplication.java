@@ -2,10 +2,12 @@ package com.openframe.client.integration.support;
 
 import com.openframe.client.publisher.EventLogsPublisher;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.config.MongoIndexConfig;
 import com.openframe.client.listener.rmm.MachinePackageManagersListener;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.BootstrapDispatch;
 import com.openframe.client.service.rmm.MachinePackageManagersService;
 import com.openframe.client.service.rmm.PackageManagerBootstrapService;
@@ -150,6 +152,16 @@ public class OsReportIngestTestApplication {
     @Bean
     public SoftwareProjectionTrigger softwareProjectionTrigger() {
         return Mockito.mock(SoftwareProjectionTrigger.class);
+    }
+
+    @Bean
+    public NatsAudit natsAudit() {
+        return Mockito.mock(NatsAudit.class);
+    }
+
+    @Bean
+    public AgentAudit agentAudit() {
+        return Mockito.mock(AgentAudit.class);
     }
 
     @Bean
