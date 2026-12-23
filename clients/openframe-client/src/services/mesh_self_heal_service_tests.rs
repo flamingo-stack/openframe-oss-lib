@@ -377,14 +377,16 @@ mod broken_install {
                 .unwrap()
         };
 
-        service.align_token_key().await;
+        assert!(service.try_align_token_key().await);
         let flag_off = image_path();
-        MeshSelfHealService {
-            token_key_free: true,
-            ..service
-        }
-        .align_token_key()
-        .await;
+        assert!(
+            MeshSelfHealService {
+                token_key_free: true,
+                ..service
+            }
+            .try_align_token_key()
+            .await
+        );
         let flag_on = image_path();
         sc(&["delete", &name]);
 
@@ -393,6 +395,35 @@ mod broken_install {
             format!("{image} --openframe-secret \"{}\"", shared_token::KEY)
         );
         assert_eq!(flag_on, image);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_token_key_alignment_waits_while_mesh_is_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        service
+            .installed_tools
+            .save(InstalledTool {
+                tool_agent_id: MESH_TOOL_ID.into(),
+                installation: Installation::Service {
+                    service_name: format!("OpenFrameTestMissing{}", std::process::id()),
+                    executable_path: None,
+                },
+                state: ToolRecordState::Installed,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let busy = service.tool_ops.try_lock(MESH_TOOL_ID).unwrap();
+        let align = service.align_token_key(Duration::from_secs(1));
+        tokio::pin!(align);
+
+        let waited = tokio::time::timeout(Duration::from_secs(5), &mut align).await;
+        assert!(waited.is_err(), "ran while mesh was busy");
+        drop(busy);
+        tokio::time::timeout(Duration::from_secs(2), align)
+            .await
+            .expect("runs once mesh is free");
     }
 
     #[cfg(target_os = "windows")]
