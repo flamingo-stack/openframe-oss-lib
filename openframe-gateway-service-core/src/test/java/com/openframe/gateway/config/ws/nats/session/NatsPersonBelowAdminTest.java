@@ -54,7 +54,7 @@ class NatsPersonBelowAdminTest {
         NatsClientContextFactory factory = new NatsClientContextFactory(new RequestJwtClaimsReader(),
                 new NatsSubjectPolicyFactory(properties, List.of()));
         NatsSubjectFilter filter = new NatsSubjectFilter(properties, factory, new NatsControlLineParser(),
-                mock(NatsCommandValidationService.class), mock(GatewayTrafficMetrics.class));
+                mock(NatsCommandValidationService.class), mock(GatewayTrafficMetrics.class), List.of());
         MockServerWebExchange exchange = natsExchange(personToken(TECHNICIAN));
         WebSocketSession session = mock(WebSocketSession.class);
 
