@@ -1,3 +1,10 @@
+import {
+  agentActsLine,
+  agentLine,
+  EMAIL_STEPS_LABEL,
+  fixWithAgentLabel,
+  SECURITY_STORY_SECTION_TITLES,
+} from '../../../utils/security-story-copy';
 import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
 
 /** A story page's way back to the list. Default `{ label: 'All stories', href: '/stories' }`; `false` hides it. */
@@ -66,3 +73,35 @@ export type SecurityStoryHostFacts = SecurityStoryFixHost & {
    */
   checkerPages?: boolean;
 };
+
+/** The words of a story's page that depend on who reads it. */
+export interface SecurityStoryReaderCopy {
+  emailSteps: string;
+  itDetailsTitle: string;
+  /** The Fix button, by the assistant's name. */
+  fixWith: (agentName: string) => string;
+  /** The line under the Fix button, by the assistant's name. */
+  agentNote: (agentName: string) => string;
+}
+
+const SITE_COPY: SecurityStoryReaderCopy = {
+  emailSteps: EMAIL_STEPS_LABEL,
+  itDetailsTitle: SECURITY_STORY_SECTION_TITLES.itDetails,
+  fixWith: fixWithAgentLabel,
+  agentNote: agentLine,
+};
+
+const OPENFRAME_COPY: SecurityStoryReaderCopy = {
+  emailSteps: 'Email these steps',
+  itDetailsTitle: 'Technical details',
+  fixWith: agentName => `Fix with ${agentName}`,
+  agentNote: agentActsLine,
+};
+
+/**
+ * A site's reader is a business owner who hands the steps to an IT person and has never heard of the assistant. In
+ * OpenFrame (`runInMingo`) the reader IS that IT person and works beside the assistant, so neither is explained.
+ */
+export function securityStoryReaderCopy(host: Pick<SecurityStoryFixHost, 'runInMingo'>): SecurityStoryReaderCopy {
+  return host.runInMingo ? OPENFRAME_COPY : SITE_COPY;
+}

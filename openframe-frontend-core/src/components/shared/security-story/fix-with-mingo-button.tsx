@@ -9,13 +9,12 @@
 
 import { useState } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
-import { fixWithAgentLabel } from '../../../utils/security-story-copy';
 import { useAgentIdentityName } from '../../agent-identity';
 import { AgentAvatar } from '../../agent-mark';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
-import type { SecurityStoryFixHost } from './security-story-host-facts';
+import { securityStoryReaderCopy, type SecurityStoryFixHost } from './security-story-host-facts';
 import { MINGO } from './security-story-mingo-script';
 
 export type FixWithMingoButtonProps = SecurityStoryFixHost & {
@@ -52,7 +51,7 @@ export function FixWithMingoButton({
         onClick={() => (host.runInMingo ? host.runInMingo(script.command) : setOpen(true))}
       >
         {agentName ? (
-          fixWithAgentLabel(agentName)
+          securityStoryReaderCopy(host).fixWith(agentName)
         ) : (
           <TextLineSkeleton type="h6" as="span" className="inline-block w-40" />
         )}

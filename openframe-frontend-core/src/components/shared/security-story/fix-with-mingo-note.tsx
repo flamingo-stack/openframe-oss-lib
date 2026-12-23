@@ -14,17 +14,20 @@ import { MINGO } from './security-story-mingo-script';
 export function FixWithMingoNote({
   priceLine,
   disclosure,
+  text = agentLine,
   className,
 }: {
   priceLine?: string | null;
   disclosure?: string | null;
+  /** What the assistant is, by its name; the host's words (`securityStoryReaderCopy`). */
+  text?: (agentName: string) => string;
   className?: string;
 }) {
   const agentName = useAgentIdentityName(MINGO);
   if (!agentName) return <TextLineSkeleton type="h6" lines={2} className={className} />;
   return (
     <P tone="secondary" className={className}>
-      {[agentLine(agentName), priceLine, disclosure].filter(Boolean).join(' ')}
+      {[text(agentName), priceLine, disclosure].filter(Boolean).join(' ')}
     </P>
   );
 }

@@ -9,6 +9,7 @@ import { SecurityStoriesListPage } from '../../../help-center-pages/security-sto
 import { LoadingScope } from '../../../ui/loading-scope';
 import { SecurityStoryCard } from '../security-story-card';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
+import type { SecurityStoryHostFacts } from '../security-story-host-facts';
 import { fillStoryLink, providerMailto, storyTryFreeUrl } from '../security-story-links';
 import { STORY } from './fixtures';
 
@@ -104,7 +105,7 @@ describe('SecurityStoryDetailPage', () => {
         <SecurityStoryDetailPage initialData={STORY} host={{ runInMingo }} shell={false} />
       </AgentIdentityProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with Mingo AI' }));
     expect(runInMingo).toHaveBeenCalledExactlyOnceWith(STORY.script?.command);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('Try OpenFrame free')).not.toBeInTheDocument();
@@ -131,6 +132,24 @@ describe('SecurityStoryDetailPage', () => {
     rerender(<SecurityStoriesListPage initialData={{ data: [], count: 0 }} shell={false} />);
     expect(screen.queryByRole('main')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+
+  it('speaks to an IT person in OpenFrame, and to a business owner on a site', () => {
+    const at = (host: SecurityStoryHostFacts) => (
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={host} />
+      </AgentIdentityProvider>
+    );
+    const { rerender } = render(at({ runInMingo: () => {} }));
+    // One, by any query: the phone's bar, which spans the window over the app's own message box, is a site's.
+    expect(screen.getAllByText('Email these steps')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Fix with Mingo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Technical details/ })).toBeInTheDocument();
+    expect(screen.queryByText(/my IT person|For your IT person|is OpenFrame's assistant/)).not.toBeInTheDocument();
+    rerender(at(HOST));
+    expect(screen.getAllByText('Email these steps to my IT person')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^For your IT person/ })).toBeInTheDocument();
   });
 
   it('names the checkers without a link on a host that has no pages of theirs', () => {

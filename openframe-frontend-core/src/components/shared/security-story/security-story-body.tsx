@@ -22,7 +22,11 @@ import { SecurityStoryHeader } from './security-story-header';
 import { StoryHelps } from './security-story-helps';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
 import { StoryHistory } from './security-story-history';
-import type { SecurityStoryBackButton, SecurityStoryHostFacts } from './security-story-host-facts';
+import {
+  securityStoryReaderCopy,
+  type SecurityStoryBackButton,
+  type SecurityStoryHostFacts,
+} from './security-story-host-facts';
 import { StoryImpact } from './security-story-impact';
 import { StoryItDetails } from './security-story-it-details';
 import { SecurityStoryMingoRun } from './security-story-mingo-run';
@@ -61,6 +65,7 @@ export function SecurityStoryBody({
   const railRef = useRef<HTMLDivElement>(null);
   const barVisible = useSecurityStoryPhoneBar({ metaRef, railRef });
   const sources = story.evidence.map(item => ({ item }));
+  const copy = securityStoryReaderCopy(host);
 
   return (
     <article className="flex w-full flex-col gap-[var(--spacing-system-xl)]">
@@ -155,7 +160,7 @@ export function SecurityStoryBody({
       )}
 
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
-        <PageSection title={SECURITY_STORY_SECTION_TITLES.itDetails}>
+        <PageSection title={copy.itDetailsTitle}>
           <div data-loading-optional>
             <StoryItDetails story={story} cveBasePath={host.cveBasePath} cveHref={host.cveHref} />
           </div>
@@ -170,7 +175,9 @@ export function SecurityStoryBody({
         </PageSection>
       )}
 
-      {!loading && <SecurityStoryPhoneActionBar story={story} visible={barVisible} />}
+      {/* A site's phone bar: it follows the window's scroll and spans the window. In OpenFrame the page scrolls inside the
+          app and the chat's message box holds that edge. */}
+      {!loading && !host.runInMingo && <SecurityStoryPhoneActionBar story={story} visible={barVisible} />}
 
       {/* Keyed for the same reason as the release page's slot (a server-built slot crossing the RSC boundary). */}
       <Fragment key="related-content">{relatedContent}</Fragment>
