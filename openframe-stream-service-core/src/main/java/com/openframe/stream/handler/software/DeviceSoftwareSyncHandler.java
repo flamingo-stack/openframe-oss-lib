@@ -15,7 +15,6 @@ import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
 import com.openframe.stream.model.fleet.debezium.IntegratedToolEnrichedData;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -57,8 +56,6 @@ public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDeb
     private final FleetHostSoftwareCache fleetHostSoftwareCache;
     private final DeviceSoftwareRepository deviceSoftwareRepository;
     private final MachineRepository machineRepository;
-    @Value("${openframe.fleet.software-cdc.skipped-hosts}")
-    private final Set<Long> skippedHosts;
 
     // one Fleet commit is an event per row: the host is synced on the first of them
     private final Cache<HostCommit, Boolean> syncedCommits = recent(Duration.ofHours(1));
@@ -81,7 +78,7 @@ public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDeb
     public void handle(DeserializedDebeziumMessage message, IntegratedToolEnrichedData extraParams) {
         DebeziumMessage.Payload<JsonNode> payload = message.getPayload();
         Long hostId = hostIdOf(payload);
-        if (hostId == null || skippedHosts.contains(hostId)) {
+        if (hostId == null) {
             return;
         }
         boolean snapshot = isSnapshotRead(payload.getOperation());
