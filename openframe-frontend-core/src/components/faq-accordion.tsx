@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { cn } from '../utils/cn';
 import { faqItemAnchor } from '../utils/faq-anchor';
+import { BodyMarkdown } from './body-markdown';
 import { Chevron02DownIcon } from './icons-v2-generated/arrows/chevron-02-down-icon';
 import { TextLineSkeleton } from './loading/unified-skeleton';
 import { LoadingItems, useLoadingScope } from './ui/loading-scope';
@@ -10,6 +11,7 @@ import { LoadingItems, useLoadingScope } from './ui/loading-scope';
 export interface FaqItem {
   id: number | string;
   question: string;
+  /** Markdown. */
   answer: string;
 }
 
@@ -128,12 +130,13 @@ export function FaqAccordion({
               className="grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none"
               style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', opacity: isOpen ? 1 : 0 }}
             >
-              {/* break-words: FAQ answers render as plain text, so a long URL or
-                  token has no wrap opportunity — and the row is overflow-hidden,
-                  which would CLIP it past the viewport on mobile. Mirrors the
-                  markdown-renderer overflow-wrap fix. */}
-              <div className="overflow-hidden">
-                <div className="break-words px-6 pb-4 text-ods-text-primary text-h4">{item.answer}</div>
+              {/* `inert` while closed: a link in an answer nobody sees takes no keyboard focus.
+                  break-words: a long URL or token has no wrap opportunity — and the row is
+                  overflow-hidden, which would CLIP it past the viewport on mobile. */}
+              <div className="overflow-hidden" inert={!isOpen}>
+                <div className="break-words px-6 pb-4 text-ods-text-primary text-h4">
+                  <BodyMarkdown content={item.answer} />
+                </div>
               </div>
             </div>
           </div>
