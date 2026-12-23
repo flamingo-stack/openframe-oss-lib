@@ -63,7 +63,7 @@ fn install(params: InstallConfigParams, parameterless: bool, rt: &Runtime) -> ! 
         }
         Err(e) => {
             error!("Install failed: {:#}", e);
-            // On a reinstall the uninstall has deleted the log file, so this output is the only trace.
+            // A reinstall may have deleted the log file, so this output can be the only trace.
             // The one-click installer finds the reason by "Installation failed" at the start of the line: don't reword it.
             println!("Installation failed. Check logs for details.\n{:#}", e);
             process::exit(1);

@@ -98,6 +98,11 @@ export interface DeviceFilters {
    * `"false"` one.
    */
   clientOutdated?: DeviceFilterValue[];
+  /**
+   * The MDM status facet, by `DeviceMdm.status`. Present only where the host asks for it; the funnel then offers the
+   * MDM group, Locked and Wiped, and leaves the facet's other rows out.
+   */
+  mdmStatuses?: DeviceFilterValue[];
 }
 
 /** What narrows a device list, in the backend's field names. */
@@ -113,4 +118,5 @@ export interface DeviceFilterInput {
   directorySources?: string[];
   /** `true`: outdated clients only. `false`: supported or unknown versions only. Absent: no narrowing. */
   clientOutdated?: boolean;
+  mdmStatuses?: string[];
 }
