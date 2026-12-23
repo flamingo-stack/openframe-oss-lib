@@ -1,5 +1,7 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.SentRuns;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedulePackage;
 import com.openframe.data.document.rmm.script.DeliveryChannel;
@@ -25,7 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,23 +48,24 @@ public class SoftwareScheduleFireDispatcher {
     private final PackageUpdateEligibilityService packageUpdateEligibility;
     private final PackageUpdateDispatchService packageUpdateDispatchService;
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService;
+    private final AgentAudit agentAudit;
 
-    public void dispatch(SoftwareSchedule schedule, List<String> machineIds, Instant now) {
-        if (schedule.getPackages() == null || schedule.getPackages().isEmpty()
-                || machineIds == null || machineIds.isEmpty()) {
-            log.info("Software schedule scheduleId={} has no packages or no target devices — nothing dispatched",
-                    schedule.getId());
-            return;
-        }
-        Map<String, OsType> osTypes = machinePlatformResolver.osTypesByMachineId(machineIds);
-        Set<String> orderMachines = packageUpdateEligibility.eligibleMachines(schedule.getAction(), machineIds);
-        for (SoftwareSchedulePackage pkg : schedule.getPackages()) {
-            dispatchPackage(schedule, pkg, machineIds, osTypes, orderMachines);
-        }
+    public void dispatch(SoftwareSchedule schedule, List<String> machineIds) {
+        agentAudit.runSoftwareSchedule(schedule, machineIds, () -> dispatchPackages(schedule, machineIds));
     }
 
-    private void dispatchPackage(SoftwareSchedule schedule, SoftwareSchedulePackage pkg, List<String> machineIds,
-                                 Map<String, OsType> osTypes, Set<String> orderMachines) {
+    private SentRuns dispatchPackages(SoftwareSchedule schedule, List<String> machineIds) {
+        Map<String, OsType> osTypes = machinePlatformResolver.osTypesByMachineId(machineIds);
+        Set<String> orderMachines = packageUpdateEligibility.eligibleMachines(schedule.getAction(), machineIds);
+        List<SentRuns> sentRuns = new ArrayList<>();
+        for (SoftwareSchedulePackage pkg : schedule.getPackages()) {
+            sentRuns.add(dispatchPackage(schedule, pkg, machineIds, osTypes, orderMachines));
+        }
+        return SentRuns.merge(sentRuns);
+    }
+
+    private SentRuns dispatchPackage(SoftwareSchedule schedule, SoftwareSchedulePackage pkg, List<String> machineIds,
+                                     Map<String, OsType> osTypes, Set<String> orderMachines) {
         PackageManagerHandler handler = packageManagerRegistry.handlerFor(pkg.getPackageManager());
         SoftwareScriptCode code = handler.scriptCode(schedule.getAction());
 
@@ -71,7 +74,7 @@ public class SoftwareScheduleFireDispatcher {
         if (found.isEmpty()) {
             log.warn("Software script {} not seeded for tenant {} — skipping package {} of schedule {}",
                     code.canonicalName(), schedule.getTenantId(), pkg.getPackageName(), schedule.getId());
-            return;
+            return SentRuns.none();
         }
         Script script = found.get();
 
@@ -81,7 +84,7 @@ public class SoftwareScheduleFireDispatcher {
             log.warn("Software schedule scheduleId={} package {}/{}: no compatible device among {} target(s) (supports {}) — skipped",
                     schedule.getId(), pkg.getPackageManager(), pkg.getPackageName(), machineIds.size(),
                     script.getSupportedPlatforms());
-            return;
+            return SentRuns.none();
         }
 
         String executionId = SoftwareExecutionId.forSchedule(schedule.getId(), pkg.getPackageManager(), pkg.getPackageName());
@@ -99,8 +102,11 @@ public class SoftwareScheduleFireDispatcher {
                 .packageName(pkg.getPackageName())
                 .softwareAction(schedule.getAction())
                 .softwareScheduleId(schedule.getId())
+                .parentEventId(agentAudit.parentEventId())
+                .rootEventId(agentAudit.rootEventId())
                 .build();
 
+        SentRuns sent = new SentRuns(targets, List.of(executionId), List.of(pkg.getPackageName()));
         if (!orderTargets.isEmpty()) {
             RunningExecutionRows orderRows = rows.toBuilder().machineIds(orderTargets).build();
             autoUpdatePolicyService.turnOn(orderRows, pkg.getBrewPackageType(), pkg.getSoftwareId(),
@@ -109,29 +115,33 @@ public class SoftwareScheduleFireDispatcher {
                     schedule.getUpdateSettings());
         }
         if (scriptTargets.isEmpty()) {
-            return;
+            return sent;
         }
 
         List<String> args = handler.buildArgs(pkg.getPackageName(), pkg.getBrewPackageType());
-        scriptExecutionRepository.saveQueued(rows.toBuilder().machineIds(scriptTargets).build());
+        RunningExecutionRows scriptRows = rows.toBuilder().machineIds(scriptTargets).build();
+        scriptExecutionRepository.saveQueued(scriptRows);
 
-        scriptTargets.forEach(machineId -> {
-            ScriptMessage message = ScriptMessage.builder()
-                    .executionId(executionId)
-                    .scriptId(script.getId())
-                    .machineId(machineId)
-                    .code(script.getScriptBody())
-                    .shell(script.getShell())
-                    .privilegeLevel(script.getPrivilegeLevel())
-                    .args(args)
-                    .timeoutSeconds(script.getDefaultTimeoutSeconds())
-                    .build();
-            softwareNatsPublisher.publishSoftware(machineId, message);
-            retryStore.store(executionId, machineId, DeliveryChannel.SOFTWARE, message);
-        });
+        scriptTargets.forEach(machineId -> sendScript(executionId, script, args, machineId));
 
         log.info("Dispatched software schedule fire scheduleId={} executionId={} package={} manager={} action={} machines={}",
                 schedule.getId(), executionId, pkg.getPackageName(), pkg.getPackageManager(), schedule.getAction(),
                 scriptTargets.size());
+        return sent;
+    }
+
+    private void sendScript(String executionId, Script script, List<String> args, String machineId) {
+        ScriptMessage message = ScriptMessage.builder()
+                .executionId(executionId)
+                .scriptId(script.getId())
+                .machineId(machineId)
+                .code(script.getScriptBody())
+                .shell(script.getShell())
+                .privilegeLevel(script.getPrivilegeLevel())
+                .args(args)
+                .timeoutSeconds(script.getDefaultTimeoutSeconds())
+                .build();
+        softwareNatsPublisher.publishSoftware(machineId, message);
+        retryStore.store(executionId, machineId, DeliveryChannel.SOFTWARE, message);
     }
 }

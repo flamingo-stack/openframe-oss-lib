@@ -44,6 +44,8 @@ public class SoftwareBundle implements TenantScoped {
     private List<String> executionIds;
 
     private String createdBy;
+    private String parentEventId;
+    private String rootEventId;
     private Instant createdAt;
     private Instant updatedAt;
     private Instant completedAt;

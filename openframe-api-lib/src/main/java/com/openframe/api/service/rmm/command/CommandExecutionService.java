@@ -1,5 +1,6 @@
 package com.openframe.api.service.rmm.command;
 
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.TestRunPolicy;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -30,6 +31,7 @@ public class CommandExecutionService {
     private final CommandExecutionRepository commandExecutionRepository;
     private final TenantIdProvider tenantIdProvider;
     private final TestRunPolicy testRunPolicy;
+    private final ApiAudit apiAudit;
     private final MachineRepository machineRepository;
 
     /**
@@ -95,6 +97,8 @@ public class CommandExecutionService {
                 .privilegeLevel(privilegeLevel)
                 .timeoutSeconds(timeoutSeconds)
                 .initiatedBy(initiatedBy)
+                .parentEventId(apiAudit.parentEventId())
+                .rootEventId(apiAudit.rootEventId())
                 .status(ExecutionStatus.RUNNING)
                 .dispatchedAt(now)
                 .statusChangedAt(now)
