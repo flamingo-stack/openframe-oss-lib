@@ -134,6 +134,22 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
   });
 
+  it('offers a retry when the request failed, and says "not found" only on the server\'s 404', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }));
+    const { unmount } = render(<SecurityStoryDetailPage slug={STORY.slug} host={HOST} />);
+    const retry = await screen.findByRole('button', { name: 'Try Again' });
+    expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(Response.json(STORY));
+    fireEvent.click(retry);
+    expect(await screen.findByRole('heading', { level: 1, name: STORY.title })).toBeInTheDocument();
+    unmount();
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    render(<SecurityStoryDetailPage slug="gone" host={HOST} />);
+    expect(await screen.findByText('Story not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+  });
+
   it('speaks to an IT person in OpenFrame, and to a business owner on a site', () => {
     const at = (host: SecurityStoryHostFacts) => (
       <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
@@ -145,6 +161,7 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getAllByText('Email these steps')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Fix with Mingo' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Technical details/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/acts on a threat at once/)).toHaveLength(1);
     expect(screen.queryByText(/my IT person|For your IT person|is OpenFrame's assistant/)).not.toBeInTheDocument();
     rerender(at(HOST));
     expect(screen.getAllByText('Email these steps to my IT person')).toHaveLength(2);

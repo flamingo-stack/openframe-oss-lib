@@ -66,6 +66,9 @@ export function SecurityStoryBody({
   const barVisible = useSecurityStoryPhoneBar({ metaRef, railRef });
   const sources = story.evidence.map(item => ({ item }));
   const copy = securityStoryReaderCopy(host);
+  // A site's: it follows the window's scroll and spans the window. In OpenFrame the page scrolls inside the app, and the
+  // chat's message box holds that edge.
+  const phoneBar = host.runInMingo ? null : <SecurityStoryPhoneActionBar story={story} visible={barVisible} />;
 
   return (
     <article className="flex w-full flex-col gap-[var(--spacing-system-xl)]">
@@ -175,9 +178,7 @@ export function SecurityStoryBody({
         </PageSection>
       )}
 
-      {/* A site's phone bar: it follows the window's scroll and spans the window. In OpenFrame the page scrolls inside the
-          app and the chat's message box holds that edge. */}
-      {!loading && !host.runInMingo && <SecurityStoryPhoneActionBar story={story} visible={barVisible} />}
+      {!loading && phoneBar}
 
       {/* Keyed for the same reason as the release page's slot (a server-built slot crossing the RSC boundary). */}
       <Fragment key="related-content">{relatedContent}</Fragment>

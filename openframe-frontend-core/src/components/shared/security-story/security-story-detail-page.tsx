@@ -38,6 +38,7 @@ import {
   type SecurityStoryBackButton,
   type SecurityStoryHostFacts,
 } from './security-story-host-facts';
+import { SecurityStoryLoadError } from './security-story-load-error';
 
 const DEFAULT_ENDPOINT = '/api/stories';
 
@@ -74,10 +75,17 @@ export function SecurityStoryDetailPage({
     data: story,
     isLoading,
     error,
+    notFound,
+    reload,
   } = useSelfFetch<SecurityStory>(slug ? `${endpoint}/${encodeURIComponent(slug)}` : null, { initialData: seed });
   const scoped = useLoadingScope();
   const loading = scoped || (isLoading && !story);
 
+  if (!loading && error && !notFound) {
+    return renderShell(
+      <SecurityStoryLoadError message="Failed to load the story." onRetry={reload} backButton={backButton} />,
+    );
+  }
   if (!loading && (error || !story)) {
     return renderShell(
       <EmptyState

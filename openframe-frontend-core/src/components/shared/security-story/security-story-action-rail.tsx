@@ -67,7 +67,8 @@ export function SecurityStoryActionRail({
           </>
         )}
       </div>
-      <FixWithMingoNote priceLine={host.priceLine} disclosure={host.disclosure} text={copy.agentNote} />
+      {/* What Mingo is: said to a site's reader. In OpenFrame Mingo is beside the story, and the section above says it. */}
+      {!host.runInMingo && <FixWithMingoNote priceLine={host.priceLine} disclosure={host.disclosure} />}
     </ContentCardFrame>
   );
 }
