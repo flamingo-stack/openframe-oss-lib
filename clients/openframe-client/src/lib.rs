@@ -49,9 +49,9 @@ use crate::config::update_config::{
 };
 use crate::listener::command::{
     ClientUninstallHandler, ClientUpdateHandler, CommandContext, CommandListener,
-    FeatureFlagsHandler, OsUpdateInstallHandler, OsUpdateRestartHandler, OsUpdateScanHandler,
-    PackageAdoptHandler, PackageUpdateHandler, RestartGate, ToolInstallationHandler,
-    ToolUninstallHandler, ToolUpdateHandler,
+    FeatureFlagsHandler, OsUpdateInstallHandler, OsUpdatePolicyStateHandler,
+    OsUpdateRestartHandler, OsUpdateScanHandler, PackageAdoptHandler, PackageUpdateHandler,
+    RestartGate, ToolInstallationHandler, ToolUninstallHandler, ToolUpdateHandler,
 };
 use crate::listener::execution_listener::ExecutionListener;
 use crate::listener::remote_access_message_listener::RemoteAccessMessageListener;
@@ -88,6 +88,7 @@ use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
 use crate::services::openframe_client_update_service::OpenFrameClientUpdateService;
 use crate::services::os_info_report_publisher::OsInfoReportPublisher;
 use crate::services::os_updates::install::{on_hung, InstallQueue, InstallWorker};
+use crate::services::os_updates::policy::OsUpdatePolicyService;
 use crate::services::os_updates::report_publisher::OsUpdatesReportPublisher;
 use crate::services::os_updates::report_run_manager::OsUpdatesReportRunManager;
 use crate::services::os_updates::update::{OsUpdateActivity, OsUpdater};
@@ -231,6 +232,7 @@ pub struct Client {
     package_manager_report_run_manager: PackageManagerReportRunManager,
     os_updates_report_run_manager: Option<OsUpdatesReportRunManager>,
     os_update_scan_listener: Option<CommandListener<OsUpdateScanHandler>>,
+    os_update_policy_state_listener: Option<CommandListener<OsUpdatePolicyStateHandler>>,
     os_update_activity: OsUpdateActivity,
     uninstall_wanted: Latch,
     windows_restart: WindowsRestart,
@@ -465,6 +467,12 @@ impl Client {
                 .flags()
                 .is_enabled(Feature::OsUpdateInstall);
 
+        let os_update_policy = Arc::new(OsUpdatePolicyService::load(
+            &directory_manager,
+            config_service.clone(),
+            deactivation_service.clone(),
+        ));
+
         // Initialize tool run manager
         let tool_run_manager = ToolRunManager::new(
             installed_tools_service.clone(),
@@ -683,6 +691,7 @@ impl Client {
         });
         let agent_restart_gate = restart_gate.clone();
         let install_deactivation = deactivation_service.clone();
+        let install_policy = os_update_policy.clone();
         let chat_tool_run_manager = tool_run_manager.clone();
         let mut os_update_install = os_patching_enabled.then(|| {
             let queue = Arc::new(InstallQueue::load(
@@ -708,6 +717,7 @@ impl Client {
                     },
                 )
                 .held_while(move || install_deactivation.is_suspended())
+                .taking_over_while(move || install_policy.takes_over())
                 .on_hung(on_hung(queue.clone(), move || {
                     let restart = agent_restart_gate.clone();
                     tokio::spawn(async move { restart.drain_and_request().await });
@@ -834,6 +844,7 @@ impl Client {
                     config_service.clone(),
                 ),
                 os_patching_enabled,
+                os_update_policy.clone(),
                 os_update_activity.installing.view(),
             )
         });
@@ -848,6 +859,17 @@ impl Client {
                 command_context.clone(),
             )
         });
+        let os_update_policy_state_listener =
+            os_updates_report_run_manager.as_ref().map(|report| {
+                CommandListener::new(
+                    OsUpdatePolicyStateHandler::new(
+                        os_update_policy,
+                        report.wake_handle(),
+                        os_patching_enabled,
+                    ),
+                    command_context.clone(),
+                )
+            });
 
         let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
             nats_connection_manager.clone(),
@@ -932,6 +954,7 @@ impl Client {
             package_manager_report_run_manager,
             os_updates_report_run_manager,
             os_update_scan_listener,
+            os_update_policy_state_listener,
             os_update_activity,
             uninstall_wanted,
             windows_restart,
@@ -1051,6 +1074,9 @@ impl Client {
         }
         if let Some(os_update_scan) = &self.os_update_scan_listener {
             os_update_scan.start().await?;
+        }
+        if let Some(os_update_policy_state) = &self.os_update_policy_state_listener {
+            os_update_policy_state.start().await?;
         }
         if let Some(os_update_install) = &self.os_update_install {
             os_update_install.listener.start().await?;

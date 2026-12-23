@@ -11,6 +11,7 @@ use crate::utils::in_progress::InProgress;
 struct Run {
     session: FakeSession,
     installs: InProgress,
+    take_over: bool,
     refuse_after: Option<usize>,
     deadline: Instant,
 }
@@ -20,6 +21,7 @@ impl Run {
         Self {
             session: FakeSession(std::sync::Arc::new(std::sync::Mutex::new(world))),
             installs: InProgress::default(),
+            take_over: true,
             refuse_after: None,
             deadline: Instant::now() + Duration::from_secs(60 * 60),
         }
@@ -38,7 +40,14 @@ impl Run {
         };
         let ids: Vec<UpdateId> = ids.iter().map(|text| id(text)).collect();
         let mut session = self.session.clone();
-        let report = install(&mut session, &ids, accept_eula, &begin, self.deadline);
+        let report = install(
+            &mut session,
+            &ids,
+            accept_eula,
+            &|| self.take_over,
+            &begin,
+            self.deadline,
+        );
         assert!(
             !self.installs.view().is_active(),
             "the install mark outlived the step"
@@ -673,6 +682,7 @@ fn a_busy_answer_for_the_updates_of_the_second_batch_keeps_the_first() {
         &mut run.session.clone(),
         &[id(LCU), id(SSU)],
         false,
+        &|| true,
         &begin,
         run.deadline,
     )
@@ -702,6 +712,7 @@ fn windows_busy_on_the_second_batch_keeps_the_first_and_leaves_the_rest() {
         &mut run.session.clone(),
         &[id(LCU), id(SSU)],
         false,
+        &|| true,
         &begin,
         run.deadline,
     )
@@ -732,6 +743,7 @@ fn windows_wanting_a_restart_before_the_second_batch_keeps_the_first() {
         &mut run.session.clone(),
         &[id(LCU), id(SSU)],
         false,
+        &|| true,
         &begin,
         run.deadline,
     )
@@ -865,6 +877,20 @@ fn a_users_pause_does_not_hide_the_updates_from_an_install() {
     paused.paused = true;
     let run = Run::new(paused);
 
+    assert_eq!(run.outcomes(&[LCU]), vec![InstallOutcome::Installed]);
+}
+
+#[test]
+fn a_pause_on_a_device_without_a_policy_stays_and_the_rest_installs_as_offered() {
+    let mut paused = world(vec![offered(LCU)]);
+    paused.paused = true;
+    let mut run = Run::new(paused);
+    run.take_over = false;
+
+    assert_eq!(run.outcomes(&[LCU]), vec![skipped(Skip::NoLongerOffered)]);
+    assert!(run.world().paused);
+
+    run.world().paused = false;
     assert_eq!(run.outcomes(&[LCU]), vec![InstallOutcome::Installed]);
 }
 

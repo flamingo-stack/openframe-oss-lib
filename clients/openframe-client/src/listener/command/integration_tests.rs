@@ -3266,3 +3266,86 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
         );
     }
 }
+
+#[tokio::test]
+async fn the_newest_os_update_policy_state_is_kept_and_wakes_the_report_when_it_changes() {
+    use crate::services::deactivation_service::DeactivationService;
+    use crate::services::os_updates::policy::OsUpdatePolicyService;
+
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    let load = |agent: &Agent| {
+        Arc::new(OsUpdatePolicyService::load(
+            &agent.directories,
+            agent.config.clone(),
+            DeactivationService::new(&agent.directories),
+        ))
+    };
+    let policy = load(&agent);
+    let report = Arc::new(Notify::new());
+    let (_gate, context) = agent.context();
+    CommandListener::new(
+        super::OsUpdatePolicyStateHandler::new(policy.clone(), report.clone(), true),
+        context,
+    )
+    .start()
+    .await
+    .unwrap();
+    agent
+        .until_listening::<super::OsUpdatePolicyStateHandler>()
+        .await;
+
+    for (sequence, says, holds, wakes) in [
+        (5, true, true, true),
+        (4, false, true, false),
+        (6, true, true, false),
+        (7, false, false, true),
+    ] {
+        let dispatch_id = format!("policy-{sequence}");
+        let state = json!({
+            "delivery": {
+                "type": "OS_UPDATE_POLICY_STATE",
+                "targetId": MACHINE,
+                "dispatchId": dispatch_id,
+                "sequence": sequence,
+            },
+            "autoUpdateByPolicy": says,
+        });
+        agent
+            .send_to(format!("machine.{MACHINE}.os-update-policy-state"), state)
+            .await;
+        agent.expect(&dispatch_id, DeliveryResult::Acked).await;
+        agent.expect(&dispatch_id, DeliveryResult::Done).await;
+
+        assert_eq!(policy.auto_update_by_policy(), holds, "{sequence}");
+        assert_eq!(load(&agent).auto_update_by_policy(), holds, "{sequence}");
+        assert_eq!(
+            timeout(QUIET, report.notified()).await.is_ok(),
+            wakes,
+            "{sequence}"
+        );
+    }
+
+    let unordered = json!({
+        "delivery": {
+            "type": "OS_UPDATE_POLICY_STATE",
+            "targetId": MACHINE,
+            "dispatchId": "policy-unordered",
+        },
+        "autoUpdateByPolicy": true,
+    });
+    agent
+        .send_to(
+            format!("machine.{MACHINE}.os-update-policy-state"),
+            unordered,
+        )
+        .await;
+    agent
+        .expect("policy-unordered", DeliveryResult::Acked)
+        .await;
+    agent
+        .expect("policy-unordered", DeliveryResult::Failed)
+        .await;
+    assert!(!policy.auto_update_by_policy());
+}

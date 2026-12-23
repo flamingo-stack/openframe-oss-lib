@@ -16,6 +16,7 @@ pub mod openframe_client_info;
 pub mod openframe_client_update_message;
 pub mod os_info_report_message;
 pub mod os_update_install;
+pub mod os_update_policy_state;
 pub mod os_update_restart;
 pub mod os_update_scan;
 pub mod os_version_number;
@@ -70,6 +71,7 @@ pub use os_update_install::{
     os_update_install_result_subject, OsUpdateInstallMessage, OsUpdateInstallOutcome,
     OsUpdateInstallResultMessage, OS_UPDATE_INSTALL_KIND, OS_UPDATE_INSTALL_RESULT_KIND,
 };
+pub use os_update_policy_state::{OsUpdatePolicyStateMessage, OS_UPDATE_POLICY_STATE_KIND};
 pub use os_update_restart::{
     os_update_restart_status_subject, OsUpdateRestartMessage, OsUpdateRestartMode,
     OsUpdateRestartState, OsUpdateRestartStatusMessage, OS_UPDATE_RESTART_KIND,

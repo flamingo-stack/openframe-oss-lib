@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 const DRIVERS: &str = "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0";
 
 fn state_of(inventory: &WindowsInventory) -> UpdateState {
-    report(inventory, &Manageability::Manageable, None, true)
+    report(inventory, &Manageability::Manageable, None, true, true)
         .state
         .expect("a manageable device reports its state")
 }
@@ -72,6 +72,7 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
         &Manageability::Manageable,
         Some(&stability),
         true,
+        true,
     );
 
     assert_eq!(
@@ -87,6 +88,7 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
             "osUpdateAuthorization": "NOT_REQUIRED",
             "manageability": { "state": "MANAGEABLE" },
             "osUpdateInstall": true,
+            "autoUpdateByPolicy": true,
             "rebootPending": "NO",
             "patchState": "UPDATES_AVAILABLE",
             "scanState": "FRESH",
@@ -187,7 +189,7 @@ fn a_device_that_is_not_manageable_reports_its_os_and_its_reasons_only() {
     };
 
     assert_eq!(
-        serde_json::to_value(report(&inventory, &gate, None, true)).unwrap(),
+        serde_json::to_value(report(&inventory, &gate, None, true, true)).unwrap(),
         json!({
             "reportedAt": "2026-11-24T12:00:00Z",
             "platform": "WINDOWS",
@@ -198,6 +200,7 @@ fn a_device_that_is_not_manageable_reports_its_os_and_its_reasons_only() {
             "osProductType": "WORKSTATION",
             "osUpdateAuthorization": "NOT_REQUIRED",
             "osUpdateInstall": true,
+            "autoUpdateByPolicy": true,
             "manageability": {
                 "state": "NOT_MANAGEABLE",
                 "reasons": ["WSUS", "GROUP_POLICY"]
@@ -212,7 +215,7 @@ fn a_device_whose_system_is_unreadable_still_reports_why() {
     inventory.system = unreadable();
     let gate = windows::manageability(&inventory);
 
-    let message = serde_json::to_value(report(&inventory, &gate, None, true)).unwrap();
+    let message = serde_json::to_value(report(&inventory, &gate, None, true, true)).unwrap();
 
     assert_eq!(message["platform"], "WINDOWS");
     assert_eq!(message["manageability"]["reasons"], json!(["UNREADABLE"]));
@@ -280,7 +283,7 @@ fn the_version_is_the_family_and_the_release() {
         system.display_version = display_version.map(str::to_string);
         system.release_id = release_id.map(str::to_string);
 
-        let message = report(&inventory, &Manageability::Manageable, None, true);
+        let message = report(&inventory, &Manageability::Manageable, None, true, true);
 
         assert_eq!(
             message.os_version.as_deref(),
@@ -306,7 +309,7 @@ fn servers_domain_controllers_and_multi_session_are_servers() {
         system.edition_id = edition.into();
         let gate = windows::manageability(&inventory);
         assert_eq!(
-            report(&inventory, &gate, None, true).os_product_type,
+            report(&inventory, &gate, None, true, true).os_product_type,
             expected,
             "{product_type:?} {edition}"
         );
@@ -318,7 +321,7 @@ fn the_build_without_a_revision_is_itself() {
     let mut inventory = manageable();
     inventory.system.as_mut().unwrap().ubr = None;
 
-    let message = report(&inventory, &Manageability::Manageable, None, true);
+    let message = report(&inventory, &Manageability::Manageable, None, true, true);
 
     assert_eq!(message.os_build.as_deref(), Some("26100"));
 }
@@ -789,7 +792,7 @@ fn a_paused_device_is_not_called_up_to_date() {
         if behind {
             inventory.applicable.as_mut().unwrap().updates = vec![update()];
         }
-        let state = report(&inventory, &Manageability::Manageable, None, true)
+        let state = report(&inventory, &Manageability::Manageable, None, true, true)
             .state
             .unwrap();
         (state.patch_state, state.windows.paused_until)
@@ -813,7 +816,7 @@ fn a_pause_the_agent_ended_is_reported() {
     let mut inventory = manageable();
     inventory.pause_lifted_at = Some(at("2026-11-24T11:00:00.250Z"));
 
-    let state = report(&inventory, &Manageability::Manageable, None, true)
+    let state = report(&inventory, &Manageability::Manageable, None, true, true)
         .state
         .unwrap();
 

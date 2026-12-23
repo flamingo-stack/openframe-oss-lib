@@ -9,6 +9,7 @@ use tracing::{error, info, warn};
 
 use super::auto_update;
 use super::defender::definitions_stale;
+use super::policy::OsUpdatePolicyService;
 use super::read;
 use super::report::report;
 use super::report_publisher::OsUpdatesReportPublisher;
@@ -53,6 +54,7 @@ pub struct OsUpdatesReportRunManager {
     publisher: OsUpdatesReportPublisher,
     /// The agent patches the device: without it the inventory is all that is read and reported.
     patching: bool,
+    policy: Arc<OsUpdatePolicyService>,
     installing: InProgressView,
     wake: Arc<Notify>,
 }
@@ -61,11 +63,13 @@ impl OsUpdatesReportRunManager {
     pub fn new(
         publisher: OsUpdatesReportPublisher,
         patching: bool,
+        policy: Arc<OsUpdatePolicyService>,
         installing: InProgressView,
     ) -> Self {
         Self {
             publisher,
             patching,
+            policy,
             installing,
             wake: Arc::new(Notify::new()),
         }
@@ -81,13 +85,22 @@ impl OsUpdatesReportRunManager {
         info!("Starting OS updates report run manager");
 
         let patching = self.patching;
+        let policy = self.policy.clone();
+        let reported_policy = self.policy.clone();
         let installing = self.installing.clone();
         tokio::spawn(run(
             self.publisher.clone(),
             patching,
+            move || reported_policy.auto_update_by_policy(),
             scanned(
                 patching,
-                settled(patching, os_updates::read_from, auto_update::settle),
+                settled(
+                    patching,
+                    os_updates::read_from,
+                    move |patching, manageability: &Manageability| {
+                        auto_update::settle(patching, policy.takes_over(), manageability)
+                    },
+                ),
                 self.wake.clone(),
             ),
             move || patching.then(os_updates::read_stability).flatten(),
@@ -103,6 +116,7 @@ impl OsUpdatesReportRunManager {
 async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
     installs: bool,
+    by_policy: impl Fn() -> bool + Send + 'static,
     source: impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
     read_stability: impl Fn() -> Option<StabilitySignals> + Clone + Send + 'static,
     refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
@@ -254,6 +268,7 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
             &manageability,
             stability.as_ref(),
             installs,
+            by_policy(),
         )
         .await
         {
@@ -402,10 +417,17 @@ async fn publish(
     manageability: &Manageability,
     stability: Option<&StabilitySignals>,
     installs: bool,
+    by_policy: bool,
 ) -> Result<()> {
     timeout(
         PUBLISH_TIMEOUT,
-        publisher.publish(report(inventory, manageability, stability, installs)),
+        publisher.publish(report(
+            inventory,
+            manageability,
+            stability,
+            installs,
+            by_policy,
+        )),
     )
     .await
     .map_err(|_| anyhow!("timed out after {PUBLISH_TIMEOUT:?}, NATS may be disconnected"))?
