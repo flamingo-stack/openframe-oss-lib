@@ -33,6 +33,8 @@ import com.openframe.data.document.rmm.software.SoftwareActionStatus;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.rmm.software.SoftwareBundleStatus;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleRepository;
@@ -76,6 +78,7 @@ public class SoftwareBundleService {
     private final SoftwarePackageSelectionResolver softwarePackageSelectionResolver;
     private final SoftwareInventoryService softwareInventoryService;
     private final PackageCatalogVersions packageCatalogVersions;
+    private final MachineRepository machineRepository;
     private final ApiAudit apiAudit;
 
     @Value("${openframe.rmm.software.bundle.pending-ttl}")
@@ -279,6 +282,8 @@ public class SoftwareBundleService {
                                     Map<String, OsType> deviceOsTypes, Instant now, String actor) {
         boolean scheduled = bundle.getMode() == SoftwareBundleMode.SCHEDULED;
         List<SoftwareActionResult> results = new java.util.ArrayList<>(packages.size());
+        Map<String, String> organizationByMachine =
+                machineRepository.findCurrentOrganizationIds(bundle.getTenantId(), currentMachineIds(bundle));
         for (SoftwareBundlePackage pkg : packages) {
             OsType packageOs = osTypeOf(pkg.getPackageManager());
             List<String> targets = currentMachineIds(bundle).stream()
@@ -300,6 +305,7 @@ public class SoftwareBundleService {
                     .mode(bundle.getMode())
                     .machineIds(targets)
                     .totalMachineCount(targets.size())
+                    .organizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, targets))
                     .bundleId(scheduled ? null : bundle.getId())
                     .scheduleId(scheduled ? bundle.getScheduleId() : null)
                     .scheduledAt(scheduled ? bundle.getStartAt() : null)

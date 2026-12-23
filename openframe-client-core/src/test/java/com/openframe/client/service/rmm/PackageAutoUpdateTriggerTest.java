@@ -18,6 +18,7 @@ import com.openframe.data.document.rmm.software.SoftwareActionResult;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
 import com.openframe.data.nats.packageupdate.PackageAutoUpdateWithdrawal;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.PackageAutoUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
@@ -35,7 +36,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -71,12 +75,13 @@ class PackageAutoUpdateTriggerTest {
     private final DeliveryTracker deliveryTracker = mock(DeliveryTracker.class);
     private final TenantIdProvider tenantIdProvider = mock(TenantIdProvider.class);
     private final MachinePlatformResolver machinePlatformResolver = mock(MachinePlatformResolver.class);
+    private final MachineRepository machineRepository = mock(MachineRepository.class);
 
     private final PackageAutoUpdateTrigger trigger = new PackageAutoUpdateTrigger(policyRepository, catalogVersions,
             eligibility,
             new PackageManagerRegistry(List.of(new BrewPackageManagerHandler(), new WingetPackageManagerHandler())),
             scriptRepository, actionResultRepository, dispatchService, new PackageAutoUpdateWithdrawal(deliveryTracker), tenantIdProvider,
-            machinePlatformResolver, TestAgentAudit.switchedOff());
+            machinePlatformResolver, TestAgentAudit.switchedOff(), machineRepository);
 
     @BeforeEach
     void setUp() {
@@ -251,6 +256,53 @@ class PackageAutoUpdateTriggerTest {
         verify(dispatchService).dispatchAutoUpdate(any(), any(), eq(FORCE));
         verify(policyRepository).markOrdered(eq(List.of("p2")), eq(LATEST), any());
         verify(policyRepository).markOrdered(eq(List.of("p3")), eq(LATEST), any());
+    }
+
+    @Test
+    @DisplayName("devices joining a job add their customers; the customers already on the job are kept, not read again")
+    void laterDevicesJoinTheJob_addTheirCustomersOnly() {
+        SoftwareActionResult existing = SoftwareActionResult.builder()
+                .id(JOB).tenantId(TENANT).executionId(JOB).kind(SoftwareActionKind.AUTO_UPDATE)
+                .machineIds(List.of("m1")).organizationIds(List.of("org-old")).totalMachineCount(1).build();
+        when(actionResultRepository.findByTenantIdAndExecutionId(TENANT, JOB)).thenReturn(Optional.of(existing));
+        when(policyRepository.findByTenantIdAndEnabledTrue(TENANT)).thenReturn(List.of(chrome("p2", "m2", "151", WAIT)));
+        when(eligibility.eligibleConnectedMachines(eq(SoftwareAction.UPDATE), anyCollection())).thenReturn(Set.of("m2"));
+        stubCurrentCustomers(Map.of("m1", "org-now", "m2", "org-b"));
+
+        trigger.run();
+
+        ArgumentCaptor<SoftwareActionResult> job = ArgumentCaptor.forClass(SoftwareActionResult.class);
+        verify(actionResultRepository).save(job.capture());
+        assertThat(job.getValue().getOrganizationIds()).containsExactly("org-b", "org-old");
+        verify(machineRepository).findCurrentOrganizationIds(TENANT, List.of("m2"));
+    }
+
+    @Test
+    @DisplayName("a job written before the stamp gets the customers of all its devices when a device joins")
+    void unstampedJob_getsTheCustomersOfAllItsDevices() {
+        SoftwareActionResult existing = SoftwareActionResult.builder()
+                .id(JOB).tenantId(TENANT).executionId(JOB).kind(SoftwareActionKind.AUTO_UPDATE)
+                .machineIds(List.of("m1")).totalMachineCount(1).build();
+        when(actionResultRepository.findByTenantIdAndExecutionId(TENANT, JOB)).thenReturn(Optional.of(existing));
+        when(policyRepository.findByTenantIdAndEnabledTrue(TENANT)).thenReturn(List.of(chrome("p2", "m2", "151", WAIT)));
+        when(eligibility.eligibleConnectedMachines(eq(SoftwareAction.UPDATE), anyCollection())).thenReturn(Set.of("m2"));
+        stubCurrentCustomers(Map.of("m1", "org-a", "m2", "org-b"));
+
+        trigger.run();
+
+        ArgumentCaptor<SoftwareActionResult> job = ArgumentCaptor.forClass(SoftwareActionResult.class);
+        verify(actionResultRepository).save(job.capture());
+        assertThat(job.getValue().getOrganizationIds()).containsExactly("org-a", "org-b");
+    }
+
+    private void stubCurrentCustomers(Map<String, String> customerByMachine) {
+        when(machineRepository.findCurrentOrganizationIds(eq(TENANT), anyCollection())).thenAnswer(invocation -> {
+            Collection<String> machineIds = invocation.getArgument(1);
+            Map<String, String> found = new HashMap<>();
+            machineIds.stream().filter(customerByMachine::containsKey)
+                    .forEach(machineId -> found.put(machineId, customerByMachine.get(machineId)));
+            return found;
+        });
     }
 
     private static PackageAutoUpdatePolicy chrome(String id, String machineId, String lastVersion,

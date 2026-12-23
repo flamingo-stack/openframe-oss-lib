@@ -4,6 +4,7 @@ import com.openframe.api.dto.Role;
 import com.openframe.api.dto.invitation.CreateInvitationRequest;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.api.dto.invitation.InvitationStatus;
+import com.openframe.data.document.access.LegacyRoleProjection;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.UserRole;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,11 +31,26 @@ public class InvitationMapper {
         return Invitation.builder()
                 .id(randomUUID().toString())
                 .email(request.getEmail().toLowerCase(Locale.ROOT))
-                .roles(request.getRoles() != null ? request.getRoles().stream().map(r -> UserRole.valueOf(r.name())).toList() : List.of(ADMIN))
+                .roles(rolesOf(request))
+                .access(request.getAccess())
                 .createdAt(createdAt)
                 .expiresAt(createdAt.plus(ttl))
                 .status(PENDING)
                 .build();
+    }
+
+    /**
+     * The legacy roles: what the assignment stands for when there is one, otherwise the requested roles, or
+     * Admin as today.
+     */
+    private static List<UserRole> rolesOf(CreateInvitationRequest request) {
+        if (request.getAccess() != null) {
+            return LegacyRoleProjection.rolesFor(request.getAccess().getRoleId());
+        }
+        if (request.getRoles() != null) {
+            return request.getRoles().stream().map(r -> UserRole.valueOf(r.name())).toList();
+        }
+        return List.of(ADMIN);
     }
 
     public InvitationResponse toResponse(Invitation entity) {
@@ -50,6 +66,7 @@ public class InvitationMapper {
                 .createdAt(entity.getCreatedAt())
                 .expiresAt(entity.getExpiresAt())
                 .status(status)
+                .access(entity.getAccess())
                 .build();
     }
 }

@@ -3,7 +3,7 @@
 import { useState, type ReactNode, type RefObject } from 'react';
 import { cn } from '../utils/cn';
 import { COMMENT_BODY_MAX_CHARS, COMMENT_COUNTER_FROM, COMMENT_TITLE_MAX_CHARS } from '../utils/comment-limits';
-import { CommentMarkdown } from './comment-markdown';
+import { BodyMarkdown } from './body-markdown';
 import { Button, Input, Label } from './ui';
 import { MarkdownEditor } from './ui/markdown-editor';
 
@@ -11,7 +11,7 @@ import { MarkdownEditor } from './ui/markdown-editor';
 const COMMENT_EDITOR_HEIGHT = 160;
 const COMMENT_EDITOR_MIN_HEIGHT = 120;
 
-const renderCommentPreview = (source: string) => <CommentMarkdown content={source} />;
+const renderCommentPreview = (source: string) => <BodyMarkdown content={source} />;
 
 export interface CommentComposerDraft {
   title: string;

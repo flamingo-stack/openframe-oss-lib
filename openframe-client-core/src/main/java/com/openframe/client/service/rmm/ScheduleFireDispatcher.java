@@ -22,6 +22,7 @@ import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.rmm.model.ScriptScheduleExecutionItem;
 import com.openframe.data.nats.rmm.model.ScriptScheduleExecutionMessage;
 import com.openframe.data.nats.rmm.util.ScriptScheduleBatch;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScheduleScriptExecutionRepository;
@@ -187,8 +188,11 @@ public class ScheduleFireDispatcher {
             return SentRuns.none();
         }
 
+        // the customer each device belongs to at the fire stays on its rows when the device later moves
+        Map<String, String> organizationByMachine =
+                machineRepository.findCurrentOrganizationIds(schedule.getTenantId(), machineIds);
         // One executionId for the whole fire, shared across every script and machine.
-        Fire fire = new Fire(schedule, UUID.randomUUID().toString(), scripts, machineIds, now, rule);
+        Fire fire = new Fire(schedule, UUID.randomUUID().toString(), scripts, machineIds, organizationByMachine, now, rule);
         saveHeader(fire);
         saveLeafRows(fire);
         publish(fire);
@@ -218,6 +222,8 @@ public class ScheduleFireDispatcher {
                 .initiatedBy(fire.initiatedBy())
                 .status(ExecutionStatus.RUNNING)
                 .totalMachineCount(fire.machineIds().size())
+                .organizationIds(MachineOrganizationLookup.distinctOrganizations(
+                        fire.organizationByMachine(), fire.machineIds()))
                 .dispatchedAt(fire.now())
                 .build());
     }
@@ -233,6 +239,7 @@ public class ScheduleFireDispatcher {
                         .scriptId(script.getId())
                         .scheduleId(fire.scheduleId())
                         .machineId(machineId)
+                        .organizationId(fire.organizationByMachine().get(machineId))
                         .privilegeLevel(script.getPrivilegeLevel())
                         .timeoutSeconds(script.getDefaultTimeoutSeconds())
                         .initiatedBy(fire.initiatedBy())
@@ -269,7 +276,8 @@ public class ScheduleFireDispatcher {
 
     /** Everything one fire needs, bundled so the persist/publish steps take a single arg. */
     private record Fire(ScheduleScript schedule, String executionId, List<Script> scripts,
-                        List<String> machineIds, Instant now, ScheduleOfflineRule rule) {
+                        List<String> machineIds, Map<String, String> organizationByMachine, Instant now,
+                        ScheduleOfflineRule rule) {
         String tenantId() {
             return schedule.getTenantId();
         }

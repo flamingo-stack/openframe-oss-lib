@@ -42,9 +42,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -123,6 +125,8 @@ class ScheduleFireDispatcherTest {
                 .thenReturn(List.of(machine("m1", DeviceStatus.ONLINE), machine("m2", DeviceStatus.ONLINE)));
         when(scriptRepository.findByTenantIdAndIdIn(eq(TENANT), any()))
                 .thenReturn(List.of(script("script-a", ScriptShell.BASH), script("script-b", ScriptShell.POWERSHELL)));
+        when(machineRepository.findCurrentOrganizationIds(TENANT, List.of("m1", "m2")))
+                .thenReturn(Map.of("m1", "org-b", "m2", "org-a"));
 
         dispatcher.dispatch(schedule, now);
 
@@ -136,6 +140,7 @@ class ScheduleFireDispatcherTest {
         assertThat(header.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
         assertThat(header.getTotalMachineCount()).isEqualTo(2);   // 2 machines targeted → denominator of "X of Y" progress UI
         assertThat(header.getDispatchedAt()).isNotNull();
+        assertThat(header.getOrganizationIds()).containsExactly("org-a", "org-b");   // the customers of the fire's devices
         String runExecutionId = header.getExecutionId();
         assertThat(runExecutionId).isNotBlank();
 
@@ -154,6 +159,9 @@ class ScheduleFireDispatcherTest {
         });
         assertThat(allRows).extracting(ScriptExecution::getScriptId).containsExactlyInAnyOrder(
                 "script-a", "script-a", "script-b", "script-b");
+        assertThat(allRows).extracting(ScriptExecution::getMachineId, ScriptExecution::getOrganizationId)
+                .containsExactlyInAnyOrder(tuple("m1", "org-b"), tuple("m1", "org-b"), tuple("m2", "org-a"),
+                        tuple("m2", "org-a"));
 
         // 3. Wire: ONE batched message per machine (2 machines → 2 publishes), each with BOTH scripts.
         ArgumentCaptor<ScriptScheduleDeliverySeed> seedCaptor = ArgumentCaptor.forClass(ScriptScheduleDeliverySeed.class);
@@ -488,7 +496,8 @@ class ScheduleFireDispatcherTest {
             assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.SKIP);
             assertThat(seed.getReconnectWindowSeconds()).isNull();
         });
-        verifyNoInteractions(machineRepository, dispatchRepository);
+        verify(machineRepository, never()).findByTenantIdAndMachineIdIn(any(), any());
+        verifyNoInteractions(dispatchRepository);
     }
 
     @Test
@@ -509,7 +518,8 @@ class ScheduleFireDispatcherTest {
             assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
             assertThat(seed.getReconnectWindowSeconds()).isEqualTo(7200L);
         });
-        verifyNoInteractions(machineRepository, dispatchRepository);
+        verify(machineRepository, never()).findByTenantIdAndMachineIdIn(any(), any());
+        verifyNoInteractions(dispatchRepository);
     }
 
     @Test

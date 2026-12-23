@@ -6,6 +6,7 @@ import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.PrivilegeLevel;
 import com.openframe.data.document.rmm.script.ScriptShell;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.CommandExecutionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,9 +18,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,13 +41,16 @@ class CommandExecutionServiceTest {
     private TestRunPolicy testRunPolicy;
     @Mock
     private ApiAudit apiAudit;
+    @Mock
+    private MachineRepository machineRepository;
 
     private CommandExecutionService service;
 
     @BeforeEach
     void setUp() {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        service = new CommandExecutionService(commandExecutionRepository, tenantIdProvider, testRunPolicy, apiAudit);
+        service = new CommandExecutionService(commandExecutionRepository, tenantIdProvider, testRunPolicy, apiAudit,
+                machineRepository);
     }
 
     @Test
@@ -86,6 +92,35 @@ class CommandExecutionServiceTest {
             assertThat(r.isTestRun()).isFalse();
         });
         assertThat(rows).extracting(CommandExecution::getMachineId).containsExactlyInAnyOrder("m-1", "m-2");
+    }
+
+    @Test
+    @DisplayName("createBatch: each row carries the customer its device belongs to at dispatch")
+    void createBatch_stampsTheCustomerOfEachDevice() {
+        when(commandExecutionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(machineRepository.findCurrentOrganizationIds(TENANT_ID, List.of("m-1", "m-2", "m-gone")))
+                .thenReturn(Map.of("m-1", "org-a", "m-2", "org-b"));
+
+        List<CommandExecution> rows = service.createBatch(EXECUTION_ID, "uptime", ScriptShell.BASH,
+                List.of("m-1", "m-2", "m-gone"), PrivilegeLevel.ADMIN, 30, "alice");
+
+        assertThat(rows).extracting(CommandExecution::getMachineId, CommandExecution::getOrganizationId)
+                .containsExactly(tuple("m-1", "org-a"), tuple("m-2", "org-b"), tuple("m-gone", null));
+    }
+
+    @Test
+    @DisplayName("createBatch: a device without a customer gets a row without one, not an error")
+    void createBatch_deviceWithoutACustomer_rowWithoutOne() {
+        when(commandExecutionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(machineRepository.findCurrentOrganizationIds(TENANT_ID, List.of("m-no-customer"))).thenReturn(Map.of());
+
+        List<CommandExecution> rows = service.createBatch(EXECUTION_ID, "uptime", ScriptShell.BASH,
+                List.of("m-no-customer"), PrivilegeLevel.ADMIN, 30, "alice");
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getMachineId()).isEqualTo("m-no-customer");
+            assertThat(row.getOrganizationId()).isNull();
+        });
     }
 
     @Test

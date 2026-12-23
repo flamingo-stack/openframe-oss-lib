@@ -10,9 +10,10 @@ import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
 import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.audit.Audited;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,9 +23,9 @@ import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_SECRET_VI
 import static org.springframework.http.HttpStatus.*;
 
 /** The tenant's SSO providers; Admin and Owner only. */
+@RequiresPermission(Permissions.SETTINGS_MANAGE)
 @RestController
 @RequestMapping("/sso")
-@PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
 @RequiredArgsConstructor
 public class SSOConfigController {
     private final SSOConfigService ssoConfigService;
@@ -37,6 +38,7 @@ public class SSOConfigController {
      */
     @GetMapping("/providers")
     @ResponseStatus(OK)
+    @RequiresPermission(Permissions.SETTINGS_VIEW)
     public List<SSOConfigStatusResponse> getEnabledProviders() {
         return ssoConfigService.getEnabledProviders();
     }
@@ -47,6 +49,7 @@ public class SSOConfigController {
      */
     @GetMapping("/providers/available")
     @ResponseStatus(OK)
+    @RequiresPermission(Permissions.SETTINGS_VIEW)
     public List<SSOProviderInfo> getAvailableProviders() {
         return ssoConfigService.getAvailableProviders();
     }

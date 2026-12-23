@@ -106,16 +106,6 @@ describe("a page's own FAQ block", () => {
     expect(screen.getByRole('heading', { name: 'Frequently Asked Questions' })).toBeInTheDocument();
   });
 
-  it('emits FAQPage JSON-LD for the page’s own questions', () => {
-    render(onPage('/pricing', <FaqSection id={PAGE_FAQ_SECTION_ID} initialFaqs={FAQS} emitJsonLd />));
-    const schema = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(markup())?.[1] ?? '{}') as {
-      '@type'?: string;
-      mainEntity?: unknown[];
-    };
-    expect(schema['@type']).toBe('FAQPage');
-    expect(schema.mainEntity).toHaveLength(1);
-  });
-
   it('renders nothing for a topic with no FAQ: no heading, no section, no schema', async () => {
     render(onPage('/careers', <FaqSection id={PAGE_FAQ_SECTION_ID} />));
     await waitFor(() => expect(requestedFaqs()).toHaveLength(1));

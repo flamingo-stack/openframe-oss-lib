@@ -54,6 +54,12 @@ public class ScriptExecution implements TenantScoped {
     @Indexed
     private String machineId;
 
+    /**
+     * The customer the device belonged to when this row was written. Kept when the device later moves, so the history
+     * stays with the customer it ran for (RBAC decision 4). Null on rows written before the stamp until the backfill.
+     */
+    private String organizationId;
+
     private PrivilegeLevel privilegeLevel;
 
     private Integer timeoutSeconds;
