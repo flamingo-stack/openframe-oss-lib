@@ -576,6 +576,25 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   const canAddMore = multiple ? !maxItems || valueArray.length < maxItems : true;
   const hasValue = valueArray.length > 0;
 
+  const trailingIcon = loading ? (
+    <Loader2
+      className={cn(
+        'size-4 animate-spin md:size-6',
+        isInvalid ? 'text-ods-error' : isOpen ? 'text-ods-accent' : 'text-ods-text-secondary',
+      )}
+    />
+  ) : (
+    <Chevron02DownIcon
+      className={cn(
+        'size-4 transition-all duration-200 md:size-6',
+        'text-ods-text-secondary',
+        isOpen && 'rotate-180',
+        isOpen && !isInvalid && 'text-ods-accent',
+        isInvalid && 'text-ods-error',
+      )}
+    />
+  );
+
   const popover = (
     <PopoverPrimitive.Root open={isOpen} onOpenChange={handleOpenChange} modal={false}>
       <PopoverPrimitive.Anchor asChild>
@@ -695,7 +714,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
           </div>
 
           {/* Clear / Chevron — pinned right */}
-          <div className="flex shrink-0 items-center gap-1 pr-3">
+          <div className={cn('flex shrink-0 items-center gap-1 self-stretch', !showChevron && 'pr-3')}>
             {showClearAll && (hasValue || inputValue.length > 0) && !disabled && isOpen && (
               <Button
                 variant="transparent"
@@ -707,25 +726,30 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
                 <XmarkCircleIcon className="text-ods-text-secondary" />
               </Button>
             )}
-            {loading ? (
-              <Loader2
-                className={cn(
-                  'size-4 animate-spin md:size-6',
-                  isInvalid ? 'text-ods-error' : isOpen ? 'text-ods-accent' : 'text-ods-text-secondary',
-                )}
-              />
+            {showChevron ? (
+              // The field's right edge at its full height, so a click beside the glyph toggles too. Out of the tab
+              // order: from the keyboard the field opens with the arrow keys and closes with Escape.
+              <Button
+                variant="bare"
+                size="wrap"
+                type="button"
+                tabIndex={-1}
+                disabled={disabled}
+                aria-label={isOpen ? 'Hide options' : 'Show options'}
+                className="cursor-pointer self-stretch rounded-none pr-3 disabled:opacity-100 [&_svg]:size-4 md:[&_svg]:size-6"
+                // The caret stays in the field: focus leaving it and coming back would open the list again.
+                onMouseDown={e => e.preventDefault()}
+                onClick={e => {
+                  // Closed, the click is the field's own: it takes the focus and opens the list.
+                  if (!isOpen) return;
+                  e.stopPropagation();
+                  handleOpenChange(false);
+                }}
+              >
+                {trailingIcon}
+              </Button>
             ) : (
-              showChevron && (
-                <Chevron02DownIcon
-                  className={cn(
-                    'size-4 transition-all duration-200 md:size-6',
-                    'text-ods-text-secondary',
-                    isOpen && 'rotate-180',
-                    isOpen && !isInvalid && 'text-ods-accent',
-                    isInvalid && 'text-ods-error',
-                  )}
-                />
-              )
+              loading && trailingIcon
             )}
           </div>
         </div>
@@ -906,7 +930,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
             ref={hiddenTagsPopupRef}
             items={hiddenTags}
             disabled={disabled}
-            className="left-auto right-0 max-w-full"
+            className="left-auto right-0"
             onRemove={value => {
               const newValue = valueArray.filter(v => v !== value);
               (props as AutocompleteMultipleProps<T>).onChange(newValue);
