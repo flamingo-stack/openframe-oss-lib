@@ -16,6 +16,7 @@ import com.openframe.api.service.ApiAudit.BundleSubmit;
 import com.openframe.api.service.rmm.software.SoftwareInventoryService.AutoUpdateDevicesChanged;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
@@ -42,6 +43,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
 import com.openframe.data.service.rmm.software.PackageCatalogVersions;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,6 +56,7 @@ import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -125,9 +128,11 @@ public class SoftwareBundleService {
 
     public SoftwareBundleResponse addDevices(String bundleId, List<String> machineIds, String actor) {
         SoftwareBundle entity = loadPendingOrThrow(bundleId);
+        requireVisibleDevices(machineIds);
         LinkedHashSet<String> set = new LinkedHashSet<>(currentMachineIds(entity));
         set.addAll(machineIds);
         entity.setMachineIds(List.copyOf(set));
+        stampOrganizations(entity);
         return saveTouched(entity, actor);
     }
 
@@ -136,7 +141,43 @@ public class SoftwareBundleService {
         LinkedHashSet<String> set = new LinkedHashSet<>(currentMachineIds(entity));
         machineIds.forEach(set::remove);
         entity.setMachineIds(List.copyOf(set));
+        stampOrganizations(entity);
         return saveTouched(entity, actor);
+    }
+
+    /**
+     * Refuses device ids a person limited to some customers cannot see, as the script schedules do: the device
+     * checks further on drop a device the customer filter hides instead of refusing it, and the bundle would then
+     * still reach it. A caller who is not limited is not checked, so nothing changes for them.
+     */
+    private void requireVisibleDevices(List<String> machineIds) {
+        if (CallerCustomers.restriction().isEmpty() || machineIds == null || machineIds.isEmpty()) {
+            return;
+        }
+        Set<String> found = machineRepository
+                .findByTenantIdAndMachineIdIn(tenantIdProvider.getTenantId(), new LinkedHashSet<>(machineIds)).stream()
+                .map(Machine::getMachineId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<String> unknown = machineIds.stream().filter(id -> !found.contains(id)).distinct().toList();
+        if (!unknown.isEmpty()) {
+            throw new BadRequestException("Unknown or inaccessible device(s) for this tenant: " + unknown);
+        }
+    }
+
+    /**
+     * Stores the customers of the bundle's devices on it, so the customer filter sees whose devices it reaches. With
+     * no device left the stored customers stay, as on the device-list schedules: an empty list would read as "no
+     * customer" and hide the bundle from the person limited to some customers who just emptied it.
+     */
+    private void stampOrganizations(SoftwareBundle entity) {
+        List<String> machineIds = currentMachineIds(entity);
+        if (machineIds.isEmpty() && entity.getOrganizationIds() != null && !entity.getOrganizationIds().isEmpty()) {
+            return;
+        }
+        Map<String, String> organizationByMachine =
+                machineRepository.findCurrentOrganizationIds(entity.getTenantId(), machineIds);
+        entity.setOrganizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, machineIds));
     }
 
     public SoftwareBundleResponse submit(SubmitSoftwareBundleInput input, String actor) {
@@ -155,6 +196,7 @@ public class SoftwareBundleService {
         if (machineIds.isEmpty()) {
             throw new BadRequestException("Cannot submit software bundle " + input.getId() + ": no devices assigned");
         }
+        requireVisibleDevices(machineIds);
         rejectAdopt(input.getAction());
         List<SoftwareBundlePackage> packages = toDomainPackages(input.getPackages());
         validatePackages(packages);
@@ -223,6 +265,7 @@ public class SoftwareBundleService {
             throw new BadRequestException("Cannot turn on auto-update from software bundle " + bundleId
                     + ": no devices assigned");
         }
+        requireVisibleDevices(machineIds);
         String softwareId = input.getSoftwareId();
         SoftwarePackageInput softwarePackage = new SoftwarePackageInput();
         softwarePackage.setSoftwareId(softwareId);

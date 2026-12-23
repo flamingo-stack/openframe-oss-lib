@@ -15,6 +15,7 @@ import com.openframe.data.service.mdm.WindowsDiskEncryptionHosts;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.FleetMdmClient.DiskEncryptionHosts;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
+import com.openframe.security.access.CallerCustomers;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +29,10 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.openframe.data.document.audit.AuditAction.DISK_ENCRYPTION_UPDATE;
@@ -82,15 +85,38 @@ public class WindowsDiskEncryptionService {
     }
 
     private WindowsDiskEncryption update(WindowsDiskEncryptionSettings settings, List<String> organizationIds, String updatedBy) {
-        Set<String> required = diskEncryptionOrganizations.required(organizationIds, settings.getOrganizationIds());
+        Optional<Set<String>> scope = CallerCustomers.restriction();
+        Set<String> required = scope
+                .map(customers -> requiredKeepingOtherCustomers(organizationIds, settings.getOrganizationIds(), customers))
+                .orElseGet(() -> diskEncryptionOrganizations.required(organizationIds, settings.getOrganizationIds()));
         FleetMdmClient fleet = fleetMdmClientProvider.client();
         WindowsDiskEncryptionSettings saved = store(settings, required, updatedBy);
-        List<Long> hostIds = windowsDiskEncryptionHosts.fleetHostIds(required);
+        // Fleet replaces its whole host list, so the hosts of every required customer are looked up, not only the
+        // caller's: a limited caller's view would otherwise lift the other customers' hosts
+        List<Long> hostIds = scope.isPresent()
+                ? CallerCustomers.asSystem(() -> windowsDiskEncryptionHosts.fleetHostIds(required))
+                : windowsDiskEncryptionHosts.fleetHostIds(required);
         if (!applyInFleet(fleet, saved, hostIds)) {
             refuseFleetAhead(saved.getGeneration());
             return getWindowsDiskEncryption();
         }
-        return view(saved, saved.getOrganizationIds());
+        List<String> shown = scope.map(customers -> saved.getOrganizationIds().stream().filter(customers::contains).toList())
+                .orElseGet(saved::getOrganizationIds);
+        return view(saved, shown);
+    }
+
+    /**
+     * The customers that require encryption after a caller limited to some customers saves: their choice for their
+     * own customers, and every other customer's saved requirement kept as it was, since they can neither see nor
+     * change it.
+     */
+    private Set<String> requiredKeepingOtherCustomers(List<String> organizationIds, List<String> savedIds,
+                                                      Set<String> customers) {
+        List<String> savedOutside = savedIds.stream().filter(id -> !customers.contains(id)).toList();
+        List<String> savedInside = savedIds.stream().filter(customers::contains).toList();
+        Set<String> required = new LinkedHashSet<>(diskEncryptionOrganizations.required(organizationIds, savedInside));
+        required.addAll(savedOutside);
+        return required;
     }
 
     private WindowsDiskEncryptionSettings store(WindowsDiskEncryptionSettings settings, Set<String> required, String updatedBy) {

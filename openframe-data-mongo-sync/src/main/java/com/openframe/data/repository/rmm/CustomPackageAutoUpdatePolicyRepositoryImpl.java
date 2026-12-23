@@ -1,5 +1,6 @@
 package com.openframe.data.repository.rmm;
 
+import com.openframe.data.mongo.CustomerScopeBypass;
 import com.openframe.data.document.rmm.software.PackageAutoUpdatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.mongodb.core.BulkOperations;
@@ -15,6 +16,7 @@ import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
+@CustomerScopeBypass("per-device auto-update policies written for devices the caller already passed the device checks for; the collection carries no customer")
 public class CustomPackageAutoUpdatePolicyRepositoryImpl implements CustomPackageAutoUpdatePolicyRepository {
 
     private final MongoTemplate mongoTemplate;
@@ -56,14 +58,30 @@ public class CustomPackageAutoUpdatePolicyRepositoryImpl implements CustomPackag
     }
 
     @Override
+    public long disableBySoftwareIdAmong(String tenantId, String softwareId, String actor, Collection<String> among) {
+        Criteria enabled = enabledOf(tenantId, softwareId).and("machineId").in(among);
+        return disable(enabled, actor);
+    }
+
+    @Override
     public long disableOthersOfSoftware(PackageAutoUpdatePolicy template, Collection<String> machineIds) {
-        String actor = template.getUpdatedBy();
+        return disable(othersOf(template, machineIds, enabledOf(template.getTenantId(), template.getSoftwareId())),
+                template.getUpdatedBy());
+    }
+
+    @Override
+    public long disableOthersOfSoftwareAmong(PackageAutoUpdatePolicy template, Collection<String> machineIds,
+                                             Collection<String> among) {
+        Criteria enabledAmong = enabledOf(template.getTenantId(), template.getSoftwareId()).and("machineId").in(among);
+        return disable(othersOf(template, machineIds, enabledAmong), template.getUpdatedBy());
+    }
+
+    /** The policies in {@code enabled} other than the template's package on these machines. */
+    private static Criteria othersOf(PackageAutoUpdatePolicy template, Collection<String> machineIds, Criteria enabled) {
         Criteria otherMachine = Criteria.where("machineId").nin(machineIds);
         Criteria otherManager = Criteria.where("packageManager").ne(template.getPackageManager());
         Criteria otherPackage = Criteria.where("packageName").ne(template.getPackageName());
-        Criteria enabledOthers = enabledOf(template.getTenantId(), template.getSoftwareId())
-                .orOperator(otherMachine, otherManager, otherPackage);
-        return disable(enabledOthers, actor);
+        return enabled.orOperator(otherMachine, otherManager, otherPackage);
     }
 
     @Override

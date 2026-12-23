@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.software;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,6 +17,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "device_software")
 @CompoundIndex(
         name = "tenant_machine_title",

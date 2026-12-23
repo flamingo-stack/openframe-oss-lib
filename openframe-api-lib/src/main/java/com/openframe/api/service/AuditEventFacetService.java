@@ -1,5 +1,7 @@
 package com.openframe.api.service;
 
+import com.openframe.security.access.CallerCustomers;
+import com.openframe.security.access.SecurityContextExecutors;
 import com.openframe.api.config.DeviceFilterExecutorConfig;
 import com.openframe.api.dto.audit.AuditEventFacet;
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
@@ -60,14 +62,14 @@ public class AuditEventFacetService {
         this.auditEventRepository = auditEventRepository;
         this.filterFactory = filterFactory;
         this.organizationRepository = organizationRepository;
-        this.facetExecutor = facetExecutor;
+        this.facetExecutor = SecurityContextExecutors.propagating(facetExecutor);
     }
 
     public CompletableFuture<AuditEventFilters> getFilters(AuditEventFilterCriteria criteria,
                                                            Set<AuditEventFacet> facets) {
         AuditEventQueryFilter filter = filterFactory.create(criteria);
-        AuditEventQueryFilter everyOrganization =
-                filter.toBuilder().organizationIds(null).withoutOrganization(false).build();
+        AuditEventQueryFilter everyOrganization = AuditEventQueryFilterFactory.withinCallerCustomers(
+                filter.toBuilder().organizationIds(null).withoutOrganization(false).build());
         AuditEventQueryFilter noOrganization = everyOrganization.toBuilder().withoutOrganization(true).build();
         CompletableFuture<Map<String, Integer>> actorTypes =
                 counts(facets, ACTOR_TYPES, ACTOR_TYPE, filter.toBuilder().actorTypes(null).build());
@@ -80,7 +82,7 @@ public class AuditEventFacetService {
         CompletableFuture<Map<String, Integer>> organizations =
                 counts(facets, ORGANIZATIONS, ORGANIZATION_ID, everyOrganization);
         CompletableFuture<Integer> withoutOrganizationCount = query(facets, WITHOUT_ORGANIZATION_COUNT, 0,
-                () -> auditEventRepository.countEvents(noOrganization));
+                () -> CallerCustomers.restriction().isPresent() ? 0 : auditEventRepository.countEvents(noOrganization));
         CompletableFuture<Integer> filteredCount = query(facets, FILTERED_COUNT, 0,
                 () -> auditEventRepository.countEvents(filter));
         return CompletableFuture.allOf(actorTypes, actions, outcomes, targetTypes, organizations,

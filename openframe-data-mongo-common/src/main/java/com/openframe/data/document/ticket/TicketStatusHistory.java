@@ -19,6 +19,10 @@ import java.time.Instant;
  * <p>
  * Status kinds and names are stored as plain snapshots: history must survive statuses being
  * renamed or deleted and new kinds appearing, so nothing here references live definitions.
+ * <p>
+ * Customer scope (design doc #55): an entry carries no customer. It is written and read only for a {@code Ticket}
+ * object already read through the customer filter ({@code TicketStatusHistoryService.record},
+ * {@code TicketTransitionPolicyValidator}); nothing looks it up by its own id.
  */
 @Document(collection = "ticket_status_history")
 @Data

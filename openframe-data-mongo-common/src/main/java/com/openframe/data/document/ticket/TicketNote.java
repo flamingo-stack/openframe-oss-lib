@@ -17,6 +17,11 @@ import java.time.Instant;
  *
  * From design: shows author avatar, name, timestamp, and text content.
  * Notes can be edited and deleted.
+ * <p>
+ * Customer scope (design doc #55): a note carries no customer; it is reached through its ticket, which does. The
+ * lists are keyed by tickets read through the customer filter, adding a note checks the ticket through it, and a
+ * note looked up by its own id ({@code TicketNoteService.requireNote}, used by edit, delete and the external API) is
+ * not found for a person limited to some customers when its ticket is not one they can see.
  */
 @Data
 @Builder
