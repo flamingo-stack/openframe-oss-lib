@@ -9,6 +9,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -152,5 +153,16 @@ public class CustomUserRepositoryImpl implements CustomUserRepository {
             ));
         }
         return query;
+    }
+
+    @Override
+    public boolean addCustomerToScope(String userId, String organizationId) {
+        Query limitedPerson = Query.query(Criteria.where("_id").is(userId)
+                .and("access.scope.type").is("ORGANIZATIONS")
+                .and("access.roleId").nin("OWNER", "ADMIN")
+                .and("access.scope.organizationIds").ne(organizationId));
+        Update addCustomer = new Update().addToSet("access.scope.organizationIds", organizationId);
+        // matched, not modified: a versioned entity's update always bumps the version
+        return mongoTemplate.updateFirst(limitedPerson, addCustomer, User.class).getMatchedCount() > 0;
     }
 }

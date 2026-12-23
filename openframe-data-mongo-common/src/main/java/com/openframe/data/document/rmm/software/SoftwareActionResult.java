@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.software;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import lombok.AllArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.Instant;
 import java.util.List;
 
+@CustomerScoped(field = "organizationIds", many = true)
 @Document(collection = "software_actions_result")
 @Data
 @Builder

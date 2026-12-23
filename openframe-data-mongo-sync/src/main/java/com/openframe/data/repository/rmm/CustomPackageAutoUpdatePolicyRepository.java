@@ -20,6 +20,16 @@ public interface CustomPackageAutoUpdatePolicyRepository {
     // The same, except the policies of the template's package on these machines: a machine keeps one policy per Software.
     long disableOthersOfSoftware(PackageAutoUpdatePolicy template, Collection<String> machineIds);
 
+    /**
+     * {@link #disableBySoftwareId(String, String, String)} limited to the policies of the machines in {@code among}, for
+     * a person limited to some customers, who may change only their own devices' policies.
+     */
+    long disableBySoftwareIdAmong(String tenantId, String softwareId, String actor, Collection<String> among);
+
+    /** {@link #disableOthersOfSoftware(PackageAutoUpdatePolicy, Collection)} limited to the machines in {@code among}. */
+    long disableOthersOfSoftwareAmong(PackageAutoUpdatePolicy template, Collection<String> machineIds,
+                                      Collection<String> among);
+
     // The distinct Software ids the tenant's policies are linked to.
     List<String> findSoftwareIds(String tenantId);
 

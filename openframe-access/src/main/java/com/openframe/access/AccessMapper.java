@@ -168,7 +168,16 @@ public class AccessMapper {
         AccessLevels levels = levelsOf(tenantId, roleId, roles);
         boolean locked = BuiltInRole.byId(roleId).map(BuiltInRole::isLocked).orElse(false);
         CustomerScope scope = locked ? CustomerScope.allCustomers() : scopeOf(assignment.getScope());
-        return new Access.WithRole(type, roleId, levels, scope);
+        return new Access.WithRole(type, roleId, withinScope(levels, scope), scope);
+    }
+
+    /**
+     * The levels a scope allows (decision 2): Monitoring works only with every customer, since Fleet has no customer
+     * below the tenant and its policies, queries and labels cover every device; a person limited to some customers
+     * holds no Monitoring level, whatever the role sets.
+     */
+    public static AccessLevels withinScope(AccessLevels levels, CustomerScope scope) {
+        return scope.all() ? levels : levels.with(Area.MONITORING, Level.NONE);
     }
 
     /** A key is never Owner: a key holding it, stored or inherited, gets Admin. */

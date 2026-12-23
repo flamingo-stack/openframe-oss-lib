@@ -1,11 +1,13 @@
 package com.openframe.data.repository.rmm;
 
 import com.openframe.core.exception.InvalidCursorException;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.ScheduleScript;
 import com.openframe.data.document.rmm.schedule.ScheduleScriptMachineAssigned;
 import com.openframe.data.document.rmm.schedule.ScheduleScriptTrigger;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.document.rmm.filter.ScriptScheduleQueryFilter;
+import com.openframe.data.mongo.TenantAwareMongoTemplate;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -54,6 +56,7 @@ public class CustomScriptScheduleRepositoryImpl implements CustomScriptScheduleR
     private static final String FIELD_REPEAT = "repeat";
     private static final String FIELD_DEVICE_COUNT = "deviceCount";
     private static final String FIELD_SCRIPT_SCHEDULE_ID = "scriptScheduleId";
+    private static final String FIELD_MACHINE_ID = "machineId";
     private static final String FIELD_TRIGGER = "trigger";
     private static final String FIELD_TRIGGER_BUCKET = "_triggerBucket";
     private static final ScheduleScriptTrigger TRIGGER_LAST = ScheduleScriptTrigger.DEVICE_ONLINE;
@@ -102,7 +105,7 @@ public class CustomScriptScheduleRepositoryImpl implements CustomScriptScheduleR
                                                                  int limit) {
         List<AggregationOperation> ops = new ArrayList<>();
         ops.add(Aggregation.match(buildBaseCriteria(tenantId, filter, search)));
-        ops.add(deviceCountLookupStage());
+        ops.add(deviceCountLookupStage(hiddenAssignedMachineIds(tenantId)));
         ops.add(deviceCountAddFieldsStage());
         appendDeviceCountCursor(ops, cursor, effectiveDir);
         ops.add(Aggregation.sort(Sort.by(
@@ -115,14 +118,39 @@ public class CustomScriptScheduleRepositoryImpl implements CustomScriptScheduleR
         return results.getMappedResults().stream().map(this::toSchedule).toList();
     }
 
-    private static AggregationOperation deviceCountLookupStage() {
+    /**
+     * Assigned devices the caller cannot see. The {@code $lookup} below runs on the assignments, which carry no
+     * customer, so for a caller limited to some customers the count (and the cursor that holds it) would include
+     * other customers' devices (review: script-schedule counts). The machines are read through the customer filter;
+     * for a caller who is not limited nothing is hidden and the pipeline is unchanged, assignments of removed devices
+     * included.
+     */
+    private List<String> hiddenAssignedMachineIds(String tenantId) {
+        if (!(mongoTemplate instanceof TenantAwareMongoTemplate scoped) || !scoped.limitsCustomers()) {
+            return List.of();
+        }
+        Query assigned = new Query(Criteria.where(FIELD_TENANT_ID).is(tenantId));
+        List<String> assignedIds = mongoTemplate.findDistinct(assigned, FIELD_MACHINE_ID, ASSIGNMENTS_COLLECTION, String.class);
+        if (assignedIds.isEmpty()) {
+            return List.of();
+        }
+        Set<String> visible = Set.copyOf(mongoTemplate.findDistinct(
+                new Query(Criteria.where(FIELD_MACHINE_ID).in(assignedIds)), FIELD_MACHINE_ID, Machine.class, String.class));
+        return assignedIds.stream().filter(machineId -> !visible.contains(machineId)).toList();
+    }
+
+    private static AggregationOperation deviceCountLookupStage(List<String> hiddenMachineIds) {
+        List<Document> conditions = new ArrayList<>(List.of(
+                new Document("$eq", List.of("$" + FIELD_TENANT_ID, "$$tenId")),
+                new Document("$eq", List.of("$" + FIELD_SCRIPT_SCHEDULE_ID, "$$schedId"))));
+        if (!hiddenMachineIds.isEmpty()) {
+            conditions.add(new Document("$not", List.of(new Document("$in", List.of("$" + FIELD_MACHINE_ID, hiddenMachineIds)))));
+        }
         Document lookup = new Document("$lookup", new Document()
                 .append("from", ASSIGNMENTS_COLLECTION)
                 .append("let", new Document("schedId", new Document("$toString", "$" + FIELD_ID))
                         .append("tenId", "$" + FIELD_TENANT_ID))
-                .append("pipeline", List.of(new Document("$match", new Document("$expr", new Document("$and", List.of(
-                        new Document("$eq", List.of("$" + FIELD_TENANT_ID, "$$tenId")),
-                        new Document("$eq", List.of("$" + FIELD_SCRIPT_SCHEDULE_ID, "$$schedId"))))))))
+                .append("pipeline", List.of(new Document("$match", new Document("$expr", new Document("$and", conditions)))))
                 .append("as", LOOKUP_ALIAS));
         return ctx -> lookup;
     }

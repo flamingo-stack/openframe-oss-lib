@@ -1,5 +1,6 @@
 package com.openframe.api.integration.service;
 
+import com.openframe.api.service.MachineScopeGuard;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.config.ClientVersionThreshold;
@@ -129,7 +130,7 @@ class MachineFieldLevelWritesIT {
         DeliveryRouter deliveryRouter = mock(DeliveryRouter.class);
         when(deliveryRouter.dispatch(any())).thenReturn(true);
         ForceClientUninstallService service =
-                new ForceClientUninstallService(interleavingMachines, machineWriter, deliveryRouter,
+                new ForceClientUninstallService(new MachineScopeGuard(mock(MachineRepository.class)), interleavingMachines, machineWriter, deliveryRouter,
                         mock(DeviceService.class), mock(ToolConnectionService.class),
                         mock(InstalledAgentService.class),
                         new ApiServiceAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
