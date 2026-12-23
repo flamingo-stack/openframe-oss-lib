@@ -17,6 +17,8 @@ import com.openframe.data.document.rmm.software.SoftwareExecutionId;
 import com.openframe.data.nats.packageupdate.PackageAutoUpdateWithdrawal;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
 import com.openframe.data.nats.packageupdate.PackageUpdateEligibilityService;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.PackageAutoUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
@@ -31,11 +33,13 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toList;
@@ -58,6 +62,7 @@ public class PackageAutoUpdateTrigger {
     private final PackageAutoUpdateWithdrawal withdrawal;
     private final TenantIdProvider tenantIdProvider;
     private final MachinePlatformResolver machinePlatformResolver;
+    private final MachineRepository machineRepository;
 
     public void run() {
         String tenantId = tenantIdProvider.getTenantId();
@@ -149,7 +154,20 @@ public class PackageAutoUpdateTrigger {
         targets.addAll(machineIds);
         job.setMachineIds(new ArrayList<>(targets));
         job.setTotalMachineCount(targets.size());
+        job.setOrganizationIds(withOrganizationsOf(job, tenantId, machineIds, targets));
         actionResultRepository.save(job);
+    }
+
+    // a device added to the job brings its customer now; the customers already on the job stay with the devices they
+    // came with. A job written before the stamp has none yet, so all its devices are read
+    private List<String> withOrganizationsOf(SoftwareActionResult job, String tenantId, List<String> addedMachineIds,
+                                             Set<String> allMachineIds) {
+        List<String> stamped = job.getOrganizationIds();
+        Collection<String> unstamped = stamped == null ? allMachineIds : addedMachineIds;
+        Map<String, String> organizationByMachine = machineRepository.findCurrentOrganizationIds(tenantId, unstamped);
+        Set<String> organizations = new TreeSet<>(stamped == null ? List.of() : stamped);
+        organizations.addAll(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, unstamped));
+        return new ArrayList<>(organizations);
     }
 
     // groupingBy refuses a null key, and a policy without settings is a group of its own

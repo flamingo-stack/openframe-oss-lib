@@ -8,6 +8,7 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.GraphQLNotificationMapper;
 import com.openframe.api.service.NotificationRecipientResolver;
 import com.openframe.api.service.NotificationService;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.notification.NotificationEntityType;
 import com.openframe.data.document.notification.RecipientType;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -82,7 +83,7 @@ class NotificationDataFetcherEntityFilterTest {
 
         // execution + verifications
         assertThatThrownBy(() -> dataFetcher.notifications(filter, null, 10, null, null, null, null, null))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("entity.id");
         verifyNoInteractions(notificationService);
     }

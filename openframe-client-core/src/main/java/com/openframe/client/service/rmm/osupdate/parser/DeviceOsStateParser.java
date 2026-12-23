@@ -41,9 +41,15 @@ public class DeviceOsStateParser {
                 .osUpdateAuthorization(
                         reportedEnumParser.parse(OsUpdateAuthorization.class, message.getOsUpdateAuthorization()))
                 .lastOsInstall(parseLastOsInstall(message.getLastOsInstall()))
+                .osUpdateInstall(message.getOsUpdateInstall())
+                .windowsStabilityIndex(parseWindowsStabilityIndex(message.getStability()))
                 .reportedAt(message.getReportedAt())
                 .receivedAt(reportingDevice.getReceivedAt())
                 .build();
+    }
+
+    private static Double parseWindowsStabilityIndex(MachineOsUpdatesMessage.Stability stability) {
+        return stability == null ? null : stability.getWindowsIndex();
     }
 
     private OsUpdateListConfidence parsePendingUpdatesConfidence(MachineOsUpdatesMessage.UpdateSet updates) {

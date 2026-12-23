@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.time.DayOfWeek;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
@@ -12,6 +14,8 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
@@ -26,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -33,6 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 class OsUpdatePolicyValidatorTest {
 
@@ -42,7 +49,22 @@ class OsUpdatePolicyValidatorTest {
     private static final List<String> NO_ORGANIZATION_CHOSEN = List.of();
     private static final OsProductType NO_PRODUCT_TYPE = null;
 
-    private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(new OsUpdatePolicyDeviceChecker());
+    private static final String TENANT_ID = "tenant-1";
+
+    private final WindowsProfileTicketRuleValidator windowsProfileTicketRuleValidator =
+            mock(WindowsProfileTicketRuleValidator.class);
+    private static final String UNKNOWN_ORGANIZATION_ID = "org-unknown";
+
+    // Every organization the tenant has, except UNKNOWN_ORGANIZATION_ID.
+    private final OrganizationRepository organizationRepository = mock(OrganizationRepository.class,
+            invocation -> ((Set<?>) invocation.getArgument(0)).stream()
+                    .map(String.class::cast)
+                    .filter(organizationId -> !UNKNOWN_ORGANIZATION_ID.equals(organizationId))
+                    .map(organizationId -> Organization.builder().organizationId(organizationId).build())
+                    .toList());
+    private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(
+            new OsUpdatePolicyDeviceChecker(), windowsProfileTicketRuleValidator, () -> TENANT_ID,
+            organizationRepository);
 
     private final Map<String, String> osUpdatePolicyIdByMachineId = new HashMap<>();
 
@@ -62,22 +84,12 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void validate_blankNameAndNoDevices_namesBothFields() {
+    void validate_blankNameAndNoDevices_namesOnlyTheName() {
         // setup
         osUpdatePolicyInput.name(" ").machineIds(List.of());
 
         // execution, verifications
-        assertFieldErrors("name", "machineIds");
-    }
-
-    @Test
-    void validate_blankNameAndNoDevices_messageListsBoth() {
-        // setup
-        osUpdatePolicyInput.name(" ").machineIds(List.of());
-
-        // execution, verifications
-        assertThatThrownBy(() -> validate(List.of()))
-                .hasMessage("OS update policy is not valid: name must not be blank; machineIds must not be empty");
+        assertFieldErrors("name");
     }
 
     @Test
@@ -280,6 +292,80 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
+    void validate_ticketStatusAndTechnician_checkedAgainstTheWorkspaceAsForAWindowsProfile() {
+        // setup
+        OsUpdateIncidentSettings incidentSettings = OsUpdateIncidentSettings.builder()
+                .createIncident(true).severity(OsUpdateIncidentSeverity.HIGH).createTicket(true)
+                .ticketStatusId("status-1").ticketAssigneeId("user-1").build();
+        osUpdatePolicyInput.incidentSettings(incidentSettings);
+        BadRequestException refusal = new BadRequestException("Choose an active technician from this workspace");
+        doThrow(refusal).when(windowsProfileTicketRuleValidator).validate(TENANT_ID, "status-1", "user-1");
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of()))
+                .isSameAs(refusal);
+    }
+
+    @Test
+    void validateIncidentDefaults_incidentWithoutASeverityAndATicketWithoutAnIncident_namesTheDefaultsFields() {
+        // setup
+        OsUpdateIncidentSettings ticketWithoutIncident = OsUpdateIncidentSettings.builder().createTicket(true).build();
+        OsUpdateIncidentSettings noSeverity = OsUpdateIncidentSettings.builder().createIncident(true).build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(ticketWithoutIncident))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field)
+                        .containsExactly("incidentDefaults.createTicket"));
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(noSeverity))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field)
+                        .containsExactly("incidentDefaults.severity"));
+    }
+
+    @Test
+    void validateIncidentDefaults_notValid_messageNamesTheSettingsNotAPolicy() {
+        // setup
+        OsUpdateIncidentSettings noSeverity = OsUpdateIncidentSettings.builder().createIncident(true).build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(noSeverity))
+                .hasMessageStartingWith("OS update settings are not valid: incidentDefaults.severity");
+    }
+
+    @Test
+    void validate_organizationTheTenantDoesNotHave_refusedNamingIt() {
+        // setup
+        osUpdatePolicyInput.organizationIds(List.of("org-1", UNKNOWN_ORGANIZATION_ID));
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of()))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field, ValidationException.FieldError::message)
+                        .containsExactly(tuple("organizationIds", "names unknown organizations: org-unknown")));
+    }
+
+    @Test
+    void validateIncidentDefaults_ticketStatusAndTechnician_checkedAgainstTheWorkspace() {
+        // setup
+        OsUpdateIncidentSettings incidentDefaults = OsUpdateIncidentSettings.builder()
+                .createIncident(true).severity(OsUpdateIncidentSeverity.HIGH).createTicket(true)
+                .ticketStatusId("status-1").ticketAssigneeId("user-1").build();
+        BadRequestException refusal = new BadRequestException("Choose an active technician from this workspace");
+        doThrow(refusal).when(windowsProfileTicketRuleValidator).validate(TENANT_ID, "status-1", "user-1");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validateIncidentDefaults(incidentDefaults))
+                .isSameAs(refusal);
+    }
+
+    @Test
     void validate_everythingOffInTheIncidentSettings_passes() {
         // setup
         osUpdatePolicyInput.incidentSettings(new OsUpdateIncidentSettings());
@@ -348,6 +434,42 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
+    void validate_moveDevicesAndADeviceOfAnotherPolicy_passes() {
+        // setup
+        OsUpdatePolicy other = policy("Servers", List.of("machine-1"));
+        DeviceOsState deviceOsStateOfTheOtherPolicy = manageableWindowsDeviceOsState("machine-1");
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext()
+                .otherOsUpdatePolicies(List.of(other))
+                .addedMachineIds(List.of("machine-1"))
+                .addedMachines(List.of(machine("machine-1", DeviceStatus.ONLINE)))
+                .addedDeviceOsStates(List.of(deviceOsStateOfTheOtherPolicy))
+                .moveDevices(true)
+                .build();
+
+        // execution, verifications
+        assertThat(deviceOsStateOfTheOtherPolicy.getOsUpdatePolicyId()).isNotNull();
+        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_moveDevicesAndADeviceWeCannotManage_refused() {
+        // setup
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext()
+                .addedMachineIds(List.of("machine-1"))
+                .addedMachines(List.of(machine("machine-1", DeviceStatus.ONLINE)))
+                .addedDeviceOsStates(List.of(
+                        deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE)))
+                .moveDevices(true)
+                .build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("machine-1");
+    }
+
+    @Test
     void validate_deviceOfAPolicyThatIsNotStored_refusedAsADeviceAPolicyCannotTake() {
         // setup
         osUpdatePolicyIdByMachineId.put("machine-1", "policy-gone");
@@ -400,14 +522,14 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void validate_noGivenDeviceAndNoAllAssignableDevices_namesMachineIds() {
+    void validate_noGivenDeviceAndNoAllAssignableDevices_passes() {
         // setup
         osUpdatePolicyInput.machineIds(null);
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext().build();
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
-                .hasMessage("OS update policy is not valid: machineIds must not be empty");
+        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -595,7 +717,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdateManageability osUpdateManageability =
                 OsUpdateManageability.builder().state(osUpdateManageabilityState).build();
         return DeviceOsState.builder()
-                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability)
+                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability).osUpdateInstall(true)
                 .build();
     }
 
@@ -620,5 +742,58 @@ class OsUpdatePolicyValidatorTest {
                 .osProductType(osProductType)
                 .organizationIds(organizationIds)
                 .build();
+    }
+
+    @Test
+    void verifyDevicesToRemove_devicesThePolicyDoesNotName_refusedNamingThem() {
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.verifyDevicesToRemove(
+                List.of("machine-1", "machine-8", "machine-9"), List.of("machine-1", "machine-2")))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field, ValidationException.FieldError::message)
+                        .containsExactly(tuple("removeMachineIds",
+                                "names devices the policy does not name: machine-8, machine-9")));
+    }
+
+    @Test
+    void verifyAddedDevices_noSettingsAndADeviceThePolicyCannotTake_refusedNamingOnlyThatDevice() {
+        // setup
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
+                .otherOsUpdatePolicies(List.of())
+                .addedMachineIds(List.of("machine-2"))
+                .addedMachines(List.of())
+                .addedDeviceOsStates(List.of())
+                .build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.verifyAddedDevices(osUpdatePolicyValidationContext))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("OS update policy is not valid: machineIds names devices a policy cannot take: machine-2");
+    }
+
+    @Test
+    void verifyAddedDevices_deviceOfAnotherPolicy_conflictNamingThatPolicy() {
+        // setup
+        OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
+                .otherOsUpdatePolicies(List.of(other))
+                .addedMachineIds(List.of("machine-2"))
+                .addedMachines(List.of(machine("machine-2", DeviceStatus.ONLINE)))
+                .addedDeviceOsStates(List.of(manageableWindowsDeviceOsState("machine-2")))
+                .build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.verifyAddedDevices(osUpdatePolicyValidationContext))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage("The policy 'Servers' already names the devices machine-2");
+    }
+
+    @Test
+    void verifyDevicesToRemove_devicesThePolicyNames_passes() {
+        // execution, verifications
+        assertThatCode(() -> osUpdatePolicyValidator.verifyDevicesToRemove(List.of("machine-2"),
+                List.of("machine-1", "machine-2"))).doesNotThrowAnyException();
     }
 }

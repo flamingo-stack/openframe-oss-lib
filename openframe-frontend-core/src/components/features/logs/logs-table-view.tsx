@@ -25,6 +25,7 @@ import {
   tableMetaRowLayout,
   useDataTable,
 } from '../../ui/data-table';
+import { TABLE_PIN_UNDER_PAGE_TOOLBAR_CLASS } from '../../ui/data-table/pin-classes';
 import { DATA_TABLE_SKELETON_ROWS } from '../../ui/data-table/utils';
 import { FilterModal } from '../../ui/filter-modal';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -541,7 +542,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
             stickyHeader
             // Under the page's search toolbar (`LogsPageView` publishes its height); 96px,
             // the desktop toolbar's, where no page view measures one.
-            stickyHeaderOffset="top-[var(--sticky-toolbar-h,96px)]"
+            stickyHeaderOffset={TABLE_PIN_UNDER_PAGE_TOOLBAR_CLASS}
             rightSlot={showMetaRow ? undefined : <DataTable.RowCount loading={loading} />}
             loading={loading}
           />

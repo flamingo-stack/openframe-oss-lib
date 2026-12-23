@@ -18,4 +18,9 @@ public interface OsUpdateRepository extends MongoRepository<OsUpdate, String>, C
     Optional<OsUpdate> findByTenantIdAndId(String tenantId, String id);
 
     List<OsUpdate> findByTenantIdAndIdIn(String tenantId, Collection<String> ids);
+
+    List<OsUpdate> findByTenantIdAndPlatformAndSkippedAtNotNull(String tenantId, OsPlatform platform);
+
+    List<OsUpdate> findByTenantIdAndPlatformAndKbArticleIdsIn(
+            String tenantId, OsPlatform platform, Collection<String> kbArticleIds);
 }

@@ -1,6 +1,7 @@
 package com.openframe.data.model.audit;
 
 import com.openframe.data.document.audit.AuditActorType;
+import com.openframe.data.document.audit.AuditSystemActor;
 import lombok.With;
 import org.springframework.util.StringUtils;
 
@@ -17,6 +18,7 @@ import static com.openframe.data.document.audit.AuditActorType.FAE;
 import static com.openframe.data.document.audit.AuditActorType.MINGO;
 import static com.openframe.data.document.audit.AuditActorType.STAFF;
 import static com.openframe.data.document.audit.AuditActorType.SYSTEM;
+import static com.openframe.data.document.audit.AuditActorType.TOOL_ACCOUNT;
 import static com.openframe.data.document.audit.AuditActorType.USER;
 
 public record AuditActor(AuditActorType type, String id, @With String name, @With String email, List<String> roles,
@@ -34,8 +36,20 @@ public record AuditActor(AuditActorType type, String id, @With String name, @Wit
         return new AuditActor(SYSTEM, name, name, null, List.of(), null, onBehalfOfId, null);
     }
 
+    public static AuditActor system(AuditSystemActor actor) {
+        return system(actor.getActorName());
+    }
+
+    public static AuditActor system(AuditSystemActor actor, String onBehalfOfId) {
+        return system(actor.getActorName(), onBehalfOfId);
+    }
+
     public static AuditActor staff(String id) {
         return new AuditActor(STAFF, id, null, null, List.of(), null, null, null);
+    }
+
+    public static AuditActor user(String id) {
+        return new AuditActor(USER, id, null, null, List.of(), null, null, null);
     }
 
     public static AuditActor fromUser(String userId, String email, List<String> roles, String tenantId, String superTenantId) {
@@ -57,6 +71,10 @@ public record AuditActor(AuditActorType type, String id, @With String name, @Wit
 
     public static AuditActor fae(String machineId) {
         return new AuditActor(FAE, null, "Fae", null, List.of(), null, machineId, null);
+    }
+
+    public static AuditActor toolAccount(String id, String name, String email) {
+        return new AuditActor(TOOL_ACCOUNT, id, name, email, List.of(), null, null, null);
     }
 
     public static AuditActor fromApiKey(String keyId, String keyName, List<String> keyRoles, String keyTenantId,

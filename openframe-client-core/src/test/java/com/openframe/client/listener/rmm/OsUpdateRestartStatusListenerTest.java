@@ -1,8 +1,10 @@
 package com.openframe.client.listener.rmm;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
-import com.openframe.client.service.rmm.osupdate.OsUpdateRestartPromptService;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.nats.client.Connection;
 import io.nats.client.Message;
 import io.nats.client.impl.NatsJetStreamMetaData;
@@ -45,6 +47,9 @@ class OsUpdateRestartStatusListenerTest {
     private static final String REQUEST_ID = "request-1";
     private static final Instant STORED_BY_NATS = Instant.parse("2026-12-10T08:20:05.120Z");
     private static final String POSTPONED_STATUS = "{\"requestId\":\"request-1\",\"state\":\"POSTPONED\"}";
+    // As the chat sends it.
+    private static final String RESTART_NOW_STATUS = "{\"eventId\":\"event-1\",\"requestId\":\"request-1\","
+            + "\"machineId\":\"machine-1\",\"at\":\"2026-12-14T10:00:00.000Z\",\"state\":\"RESTART_NOW\"}";
     private static final String STATUS_WITH_A_FIELD_THE_BACKEND_DOES_NOT_KNOW =
             "{\"requestId\":\"request-1\",\"state\":\"ASKED\",\"at\":\"yesterday\"}";
 
@@ -54,6 +59,8 @@ class OsUpdateRestartStatusListenerTest {
     @Mock private NatsJetStreamMetaData metaData;
     @Captor private ArgumentCaptor<OsUpdateRestartStatusMessage> osUpdateRestartStatusMessageCaptor;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(meterRegistry);
     private OsUpdateRestartStatusListener listener;
 
     @BeforeEach
@@ -61,7 +68,8 @@ class OsUpdateRestartStatusListenerTest {
         ObjectMapper objectMapper = new JsonMapper();
         NatsTopicMachineIdExtractor natsTopicMachineIdExtractor = new NatsTopicMachineIdExtractor();
         listener = new OsUpdateRestartStatusListener(
-                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateRestartPromptService);
+                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateRestartPromptService,
+                osUpdateInstallMetrics);
     }
 
     @Test
@@ -123,6 +131,44 @@ class OsUpdateRestartStatusListenerTest {
         verify(message).ack();
     }
 
+    @Test
+    void handleMessage_restartNowOfTheChat_applied_thenAcked() {
+        // setup
+        stubMessage(SUBJECT, RESTART_NOW_STATUS);
+        stubStoredByNats();
+
+        // execution
+        listener.handleMessage(message);
+
+        // verifications
+        verify(osUpdateRestartPromptService).applyRestartStatus(
+                eq(MACHINE_ID), osUpdateRestartStatusMessageCaptor.capture(), eq(STORED_BY_NATS));
+        assertThat(osUpdateRestartStatusMessageCaptor.getValue())
+                .extracting(OsUpdateRestartStatusMessage::getRequestId, OsUpdateRestartStatusMessage::getState)
+                .containsExactly(REQUEST_ID, OsUpdateRestartStatusMessage.State.RESTART_NOW);
+        verify(message).ack();
+    }
+
+    @Test
+    void handleMessage_restartDroppedByTheAgent_applied_thenAcked() {
+        // setup
+        stubMessage(SUBJECT, """
+                {"eventId":"request-1-dropped","requestId":"request-1","machineId":"machine-1",\
+                "at":"2026-12-18T10:00:00Z","state":"DROPPED"}""");
+        stubStoredByNats();
+
+        // execution
+        listener.handleMessage(message);
+
+        // verifications
+        verify(osUpdateRestartPromptService).applyRestartStatus(
+                eq(MACHINE_ID), osUpdateRestartStatusMessageCaptor.capture(), eq(STORED_BY_NATS));
+        assertThat(osUpdateRestartStatusMessageCaptor.getValue())
+                .extracting(OsUpdateRestartStatusMessage::getRequestId, OsUpdateRestartStatusMessage::getState)
+                .containsExactly(REQUEST_ID, OsUpdateRestartStatusMessage.State.DROPPED);
+        verify(message).ack();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"not json", "", "[]", "{\"requestId\":\"request-1\",\"state\":"})
     void handleMessage_payloadThatIsNotAReadableStatus_droppedAckedWithoutApplying(String payload) {
@@ -168,6 +214,7 @@ class OsUpdateRestartStatusListenerTest {
         // verifications
         verifyNoInteractions(osUpdateRestartPromptService);
         verify(message).ack();
+        assertThat(failedMessages("MalformedOsUpdateRestartStatusException")).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -186,6 +233,8 @@ class OsUpdateRestartStatusListenerTest {
         verify(osUpdateRestartPromptService).applyRestartStatus(
                 eq(MACHINE_ID), any(OsUpdateRestartStatusMessage.class), eq(STORED_BY_NATS));
         verify(message, never()).ack();
+        String exception = failure.getClass().getSimpleName();
+        assertThat(failedMessages(exception)).isEqualTo(1);
     }
 
     private void stubMessage(String subject, String payload) {
@@ -205,5 +254,12 @@ class OsUpdateRestartStatusListenerTest {
                 new DataAccessResourceFailureException("mongo is down"),
                 new IllegalStateException("not saved"),
                 new NullPointerException("unexpected null"));
+    }
+
+    private double failedMessages(String exception) {
+        return meterRegistry.get("openframe.rmm.os_update.message.failed")
+                .tags("message", "restart_status", "exception", exception)
+                .counter()
+                .count();
     }
 }

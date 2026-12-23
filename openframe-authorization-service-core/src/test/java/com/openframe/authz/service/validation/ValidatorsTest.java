@@ -1,6 +1,8 @@
 package com.openframe.authz.service.validation;
 
 import com.openframe.authz.service.sso.SSOConfigService;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.user.InvitationStatus;
@@ -32,13 +34,6 @@ class ValidatorsTest {
     }
 
     @Test
-    void shouldAcceptPendingUnexpiredInvitation() {
-        when(invitationRepository.findById("inv-1")).thenReturn(Optional.of(invitation(InvitationStatus.PENDING, null)));
-
-        assertThat(invitationValidator.loadAndEnsureAcceptable("inv-1").getId()).isEqualTo("inv-1");
-    }
-
-    @Test
     void shouldFindInvitationByTheTokenFromItsEmail() {
         AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
         invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
@@ -50,30 +45,28 @@ class ValidatorsTest {
     }
 
     @Test
-    void shouldNotOpenInvitationWithTokenByItsId() {
-        AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
-        invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
-        when(invitationRepository.findById("inv-1")).thenReturn(Optional.of(invitation));
+    void shouldNotOpenInvitationByItsId() {
+        String idHash = InvitationAcceptToken.hash("inv-1");
+        when(invitationRepository.findByAcceptTokenHash(idHash)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("inv-1"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+                .isInstanceOf(NotFoundException.class).hasMessage("Invitation not found");
+        verify(invitationRepository, never()).findById("inv-1");
     }
 
     @Test
     void shouldRejectMissingReferenceWithoutLookup() {
         assertThatThrownBy(() -> invitationValidator.load(null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+                .isInstanceOf(NotFoundException.class).hasMessage("Invitation not found");
         assertThatThrownBy(() -> invitationValidator.load(" "))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+                .isInstanceOf(NotFoundException.class).hasMessage("Invitation not found");
         verifyNoInteractions(invitationRepository);
     }
 
     @Test
     void shouldRejectUnknownUsedRevokedOrExpiredInvitation() {
-        when(invitationRepository.findById("missing")).thenReturn(Optional.empty());
-
         assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("missing"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+                .isInstanceOf(NotFoundException.class).hasMessage("Invitation not found");
         assertThatThrownBy(() -> invitationValidator.ensureAcceptable(invitation(InvitationStatus.ACCEPTED, null)))
                 .hasMessage("Invitation already used or revoked");
         assertThatThrownBy(() -> invitationValidator.ensureAcceptable(invitation(InvitationStatus.REVOKED, null)))
@@ -96,7 +89,7 @@ class ValidatorsTest {
                 .hasMessage("SSO provider not configured");
         assertThatCode(() -> validator.ensureProviderConfiguredForOnboarding("microsoft")).doesNotThrowAnyException();
         assertThatThrownBy(() -> validator.ensureProviderConfiguredForOnboarding("google"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test

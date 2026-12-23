@@ -16,7 +16,7 @@ export {
 // Number / currency / byte / date formatters live in `./format` (single
 // source of truth). Re-exported here so existing callers that pull from
 // the barrel keep working without changing imports.
-export { formatDate, formatNumber, formatPrice, formatBytes, formatUrlForDisplay } from './format';
+export { formatDate, formatNumber, formatPrice, formatBytes, formatUrlForDisplay, lowerFirst } from './format';
 export * from './ai-providers';
 export * from './model-token-rates';
 export { TRIAL_TERMS, trialLabels, trialLengthLabel } from './trial';
@@ -291,6 +291,7 @@ export {
   extractEntityIdFilter,
   buildDiscussAddendum,
 } from '../components/chat/utils/slash-dispatch-utils';
+export { DISPLAY_ACTION_ID, shownArgument } from '../components/chat/utils/command-argument';
 
 // ClickUp taxonomy constants + label resolver — server-safe so the
 // delivery aggregator + sync engine can read CUSTOM_ITEM_ID.BUG/.REQUEST
@@ -489,6 +490,9 @@ export type { FenceTracker, FenceLineRole } from './markdown-fences';
 export { WORK_AREA_SHARE_CSS_VAR, workAreaShareSeedScript } from './work-area-share';
 
 // A security story's words, classes and addresses (its shape is types/security-story), server-safe.
+// THE clipboard writer: every copy goes through it (or `useCopyToClipboard` on top of it).
+export * from './clipboard';
 export * from './fix-disruption-copy';
 export * from './security-story-copy';
+export * from './security-story-cve-copy';
 export * from './security-story-url';

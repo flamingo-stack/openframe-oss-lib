@@ -115,6 +115,14 @@ export function Q3({ query }: any) {
 `,
     },
     pass: {
+      'hooks/use-permission-requirement.ts': `export function useSession() {
+  return useQuery({ queryKey: ['me'] });
+}
+export function usePermissionRequirement(permission: string) {
+  const session = useSession();
+  return { met: session.data?.permissions.includes(permission) ?? true, reason: permission };
+}
+`,
       'components/nothing.tsx': `export function Q() {
   const data = useLazyLoadQuery(q, {});
   if (!data.node) return null;
@@ -132,6 +140,14 @@ export function Gate() {
 export function Quotes({ quotes }: any) {
   if (useLoadingScope()) return null;
   return <aside data-loading-optional>{quotes.length}</aside>;
+}
+function useRetryItem(failed: boolean) {
+  const requires = usePermissionRequirement('DEVICES_MANAGE');
+  return failed ? { id: 'retry', requires } : null;
+}
+export function RetryMenu({ failed }: any) {
+  const retry = useRetryItem(failed);
+  return retry ? <Menu items={[retry]} /> : null;
 }
 export function Enrich({ loading, hint }: any) {
   return (
@@ -350,6 +366,62 @@ function DevicesTableReader({ search }: { search: string }) {
     pass: {
       'components/views.tsx':
         'export function BadgeSkeleton() { return <i />; }\n/** @deprecated Render the form in a scope. */\nexport function OldFormSkeleton() { return <Form loading />; }\n',
+    },
+  },
+  {
+    rule: 'LOADING_PROP',
+    fail: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  return <AdminContentCardGrid items={data ?? []} />;
+}
+`,
+    },
+    pass: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  return <AdminContentCardGrid items={data ?? []} loading={isLoading} />;
+}
+`,
+    },
+  },
+  {
+    rule: 'LOADING_PROP',
+    name: 'a container the read has answered for, or one under a scope of its own',
+    fail: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  return <><DataTable.Body rows={data ?? []} /><UnifiedPagination currentPage={1} totalPages={2} reserveSpace /></>;
+}
+`,
+    },
+    pass: {
+      'components/list.tsx': `export function Rows() {
+  const { data, isLoading } = useQuery({ queryKey: ['rows'], queryFn: read });
+  if (isLoading) return <DataTable.Body rows={[]} loading />;
+  return <LoadingWhen loading={!data}><DataTable.Body rows={data ?? []} /></LoadingWhen>;
+}
+export function Static() { return <AdminContentCardGrid items={ITEMS} />; }
+export function Suspending() {
+  const { rows } = useLazyLoadQuery(rowsQuery, {});
+  return <DataTable.Body rows={rows} />;
+}
+export function Cells() {
+  const loading = useLoadingScope();
+  const data = useFragment(rowsFragment, ref);
+  return <DataTable.Body rows={data.rows} loadingCells={loading} />;
+}
+`,
+    },
+  },
+  {
+    rule: 'PAGER_RESERVE',
+    fail: {
+      'components/pager.tsx': 'export function P() { return <UnifiedPagination currentPage={1} totalPages={3} />; }\n',
+    },
+    pass: {
+      'components/pager.tsx':
+        'export function P() { return <UnifiedPagination currentPage={1} totalPages={3} reserveSpace />; }\n',
     },
   },
   {

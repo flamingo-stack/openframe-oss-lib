@@ -2,10 +2,9 @@ package com.openframe.api.service.rmm.software;
 
 import com.openframe.api.dto.rmm.software.AdoptSoftwareInput;
 import com.openframe.api.dto.rmm.software.SoftwareResponse;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiAudit.SoftwareAdopt;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -14,6 +13,7 @@ import com.openframe.data.document.rmm.script.RunningExecutionRows;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
@@ -29,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,69 +58,54 @@ class SoftwareInstallUpdateManagementServiceAuditTest {
     @Mock private PackageUpdateDispatchService packageUpdateDispatchService;
     @Mock private SoftwareActionResultRepository softwareActionResultRepository;
     @Mock private TenantIdProvider tenantIdProvider;
-    @Mock private AuditedMethodRunner auditedMethodRunner;
-    @InjectMocks private SoftwareInstallUpdateManagementService service;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
+    @Mock private MachineRepository machineRepository;
+    @Mock private ApiAudit apiAudit;
+    @Mock private SoftwareAdopt adoption;
     @Captor private ArgumentCaptor<RunningExecutionRows> rowsCaptor;
+    @InjectMocks private SoftwareInstallUpdateManagementService service;
 
     private Object ordered;
 
     @Test
-    void adopt_sameDeviceGivenTwice_eventTargetsThatDevice() {
+    void adopt_sameDeviceGivenTwice_auditsTheDeviceOnce() {
+        // execution
         service.adopt(input(List.of(MAC, MAC)), USER);
 
-        assertThat(capturedCall().targetIdBeforeCall().get()).isEqualTo(MAC);
+        // verifications
+        verify(apiAudit).adoptSoftware(eq(SOFTWARE_ID), eq(List.of(MAC)), any());
     }
 
     @Test
-    void adopt_oneDevice_eventStoredWithoutComparingTheUnchangedDeviceRecord() {
-        service.adopt(input(List.of(MAC)), USER);
-
-        assertThat(capturedCall().compare()).isFalse();
-    }
-
-    @Test
-    void adopt_orderReachesOneOfTwoDevices_eventTargetsTheReachedDevice() {
-        stubCaskOnMacsReaching(List.of(OTHER_MAC));
+    void adopt_orderReachesOneOfTwoDevices_returnsOnlyTheReachedDevice() {
+        // setup
+        stubCaskOrderReachingOnlyTheOtherMac();
         runTheWork();
 
+        // execution
         service.adopt(input(MACS), USER);
 
-        AuditCall call = capturedCall();
-        assertThat(call.targetIdBeforeCall().get()).isNull();
-        assertThat(call.targetIdFromResult().apply(ordered)).isEqualTo(OTHER_MAC);
+        // verifications
+        assertThat(ordered).isEqualTo(List.of(OTHER_MAC));
     }
 
     @Test
-    void adopt_orderReachesOneOfTwoDevices_detailsNameOnlyTheReachedDeviceAndItsExecution() {
-        stubCaskOnMacsReaching(List.of(OTHER_MAC));
+    void adopt_orderReachesOneOfTwoDevices_auditsOnlyTheReachedDeviceAsSent() {
+        // setup
+        stubCaskOrderReachingOnlyTheOtherMac();
         runTheWork();
 
+        // execution
         service.adopt(input(MACS), USER);
 
+        // verifications
         verify(packageUpdateDispatchService).dispatchAdopt(rowsCaptor.capture(), eq(BrewPackageType.CASK),
                 eq(SOFTWARE_ID), eq(BUNDLE_ID));
-        assertThat(capturedCall().detailsFromResult().apply(ordered)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "softwareIds", List.of(SOFTWARE_ID),
-                "packages", List.of(CASK),
-                "machineIds", List.of(OTHER_MAC),
-                "executionIds", List.of(rowsCaptor.getValue().getExecutionId())));
+        verify(adoption).sent(List.of(OTHER_MAC), rowsCaptor.getValue().getExecutionId());
     }
 
     @Test
-    void adopt_orderReachesBothDevices_eventHasNoSingleTarget() {
-        stubCaskOnMacsReaching(MACS);
-        runTheWork();
-
-        service.adopt(input(MACS), USER);
-
-        AuditCall call = capturedCall();
-        assertThat(call.targetIdBeforeCall().get()).isNull();
-        assertThat(call.targetIdFromResult().apply(ordered)).isNull();
-    }
-
-    @Test
-    void adopt_wingetPackage_refusedEventKeepsTheProgramItsPackageAndTheAskedDevices() {
+    void adopt_wingetPackage_refusedAfterThePackageIsAudited() {
+        // setup
         SoftwareBundlePackage winget = SoftwareBundlePackage.builder()
                 .packageManager(PackageManagerType.WINGET)
                 .packageName("Google.Chrome")
@@ -127,17 +113,16 @@ class SoftwareInstallUpdateManagementServiceAuditTest {
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(title(winget, null));
         runTheWork();
 
+        // execution
         assertThatThrownBy(() -> service.adopt(input(MACS), USER))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("A program is not adopted into WINGET: winget updates it as it is installed");
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "softwareIds", List.of(SOFTWARE_ID),
-                "packages", List.of("Google.Chrome"),
-                "machineIds", MACS));
+        // verifications
+        verify(adoption).packageChosen("Google.Chrome");
     }
 
-    private void stubCaskOnMacsReaching(List<String> reached) {
+    private void stubCaskOrderReachingOnlyTheOtherMac() {
         SoftwareBundlePackage cask = SoftwareBundlePackage.builder()
                 .packageManager(PackageManagerType.BREW)
                 .packageName(CASK)
@@ -148,20 +133,14 @@ class SoftwareInstallUpdateManagementServiceAuditTest {
         when(machinePlatformResolver.compatible(MACS, MAC_OS_TYPES, Set.of(OsType.MAC_OS))).thenReturn(MACS);
         when(packageManagerAvailability.adoptableOn(MACS, PackageManagerType.BREW)).thenReturn(MACS);
         when(softwareInventoryService.withoutCopiesNotToAdopt(SOFTWARE_ID, cask, MACS)).thenReturn(MACS);
-        when(packageAdoptReach.filterReachable(MACS)).thenReturn(reached);
+        when(packageAdoptReach.filterReachable(MACS)).thenReturn(List.of(OTHER_MAC));
     }
 
     private void runTheWork() {
-        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenAnswer(invocation -> {
-            AuditedWork<?, ?> work = invocation.getArgument(1);
-            ordered = work.run();
+        when(apiAudit.adoptSoftware(any(), any(), any())).thenAnswer(invocation -> {
+            ordered = invocation.<Function<SoftwareAdopt, List<String>>>getArgument(2).apply(adoption);
             return ordered;
         });
-    }
-
-    private AuditCall capturedCall() {
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        return callCaptor.getValue();
     }
 
     private static SoftwareResponse title(SoftwareBundlePackage adoptionPackage, String bundleIdentifier) {

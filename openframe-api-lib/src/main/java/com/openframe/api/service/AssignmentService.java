@@ -7,13 +7,9 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.assignment.ItemAssignment;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.assignment.ItemAssignmentRepository;
@@ -36,9 +32,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.openframe.data.document.audit.AuditAction.LINK_CREATE;
-import static com.openframe.data.document.audit.AuditAction.LINK_DELETE;
-
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -50,7 +43,7 @@ public class AssignmentService {
     private final MachineRepository machineRepository;
     private final TicketRepository ticketRepository;
     private final KnowledgeBaseItemRepository knowledgeBaseItemRepository;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiAudit apiAudit;
 
     public Map<AssignmentTargetType, Long> countAssignmentsByTargetType(String itemId) {
         return repository.countByItemIdGroupedByTargetType(itemId);
@@ -116,6 +109,12 @@ public class AssignmentService {
         return trimmedField;
     }
 
+    public List<String> findAssignedTargetIds(String itemId, AssignmentTargetType targetType) {
+        return repository.findByItemIdAndTargetType(itemId, targetType).stream()
+                .map(ItemAssignment::getTargetId)
+                .toList();
+    }
+
     public List<String> findAssignedItemIds(AssignmentItemType itemType, AssignmentTarget target) {
         if (!target.resolvable()) {
             return List.of();
@@ -129,43 +128,9 @@ public class AssignmentService {
         return repository.findByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId)
                 .orElseGet(() -> {
                     String displayName = resolveDisplayName(targetType, targetId);
-                    AuditCall auditCall = auditCallOfAssignment(LINK_CREATE, itemType, itemId, targetType, targetId,
-                            displayName);
-                    return auditedMethodRunner.run(auditCall,
+                    return apiAudit.assignItem(itemType, itemId, targetType, targetId, displayName,
                             () -> createAssignment(itemId, itemType, targetType, targetId, displayName));
                 });
-    }
-
-    private static AuditCall auditCallOfAssignment(AuditAction action, AssignmentItemType itemType, String itemId,
-                                                   AssignmentTargetType targetType, String targetId,
-                                                   String targetName) {
-        Map<String, Object> details = Map.of("targetType", auditTypeOf(targetType),
-                "targetIds", List.of(targetId), "targetNames", List.of(targetName));
-        String linkedOrganizationId = targetType == AssignmentTargetType.ORGANIZATION ? targetId : null;
-        String linkedDeviceId = targetType == AssignmentTargetType.DEVICE ? targetId : null;
-        return AuditCall.of(action, auditTypeOf(itemType), itemId, details)
-                .withCompare(false)
-                .withIgnoresTargetOrganizationAndDevice(linkedOrganizationId != null || linkedDeviceId != null)
-                .withOrganizationIdOf(_ -> linkedOrganizationId)
-                .withDeviceIdOf(_ -> linkedDeviceId);
-    }
-
-    private static AuditTargetType auditTypeOf(AssignmentTargetType targetType) {
-        return switch (targetType) {
-            case ORGANIZATION -> AuditTargetType.ORGANIZATION;
-            case DEVICE -> AuditTargetType.DEVICE;
-            case TICKET -> AuditTargetType.TICKET;
-            case KNOWLEDGE_ARTICLE -> AuditTargetType.KB_ARTICLE;
-        };
-    }
-
-    private static AuditTargetType auditTypeOf(AssignmentItemType itemType) {
-        return switch (itemType) {
-            case TICKET -> AuditTargetType.TICKET;
-            case INSIGHT -> AuditTargetType.INSIGHT;
-            case INSIGHT_GROUP -> AuditTargetType.INSIGHT_GROUP;
-            case KNOWLEDGE_ARTICLE -> AuditTargetType.KB_ARTICLE;
-        };
     }
 
     private ItemAssignment createAssignment(String itemId, AssignmentItemType itemType,
@@ -197,12 +162,8 @@ public class AssignmentService {
         String itemId = assignment.getItemId();
         AssignmentTargetType targetType = assignment.getTargetType();
         String targetId = assignment.getTargetId();
-        AuditCall auditCall = auditCallOfAssignment(LINK_DELETE, assignment.getItemType(), itemId, targetType, targetId,
-                assignment.getDisplayName());
-        auditedMethodRunner.run(auditCall, () -> {
-            repository.deleteByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId);
-            return null;
-        });
+        apiAudit.unassignItem(assignment.getItemType(), itemId, targetType, targetId, assignment.getDisplayName(),
+                () -> repository.deleteByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId));
     }
 
     /**

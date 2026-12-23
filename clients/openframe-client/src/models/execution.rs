@@ -200,6 +200,8 @@ pub fn requires_stream_ack(subject: &str) -> bool {
         || subject.ends_with(super::DELIVERY_RESULT_KIND)
         || subject.ends_with(super::PACKAGE_UPDATE_STATUS_KIND)
         || subject.ends_with(super::PACKAGE_ADOPT_STATUS_KIND)
+        || subject.ends_with(super::OS_UPDATE_INSTALL_RESULT_KIND)
+        || subject.ends_with(super::OS_UPDATE_RESTART_STATUS_KIND)
         || subject.ends_with(INSTALLED_AGENT_KIND)
         || subject.ends_with(super::HOSTNAME_KIND)
         || subject.ends_with(super::OS_INFO_KIND)
@@ -221,7 +223,6 @@ pub struct ExecutionRequest<'a> {
 pub trait ExecutionMessage: Sized + Send {
     const KIND: &'static str;
     const RESULT_KIND: &'static str = Self::KIND;
-    const DURABLE: bool = false;
     const PRIVILEGE_POLICY: PrivilegePolicy = PrivilegePolicy::AsRequested;
 
     fn from_payload(payload: &str) -> Result<Self>;
@@ -340,7 +341,6 @@ pub type SoftwareScriptMessage = RoutedScriptMessage<SoftwareRoute>;
 impl ExecutionMessage for ScriptScheduleExecutionMessage {
     const KIND: &'static str = "script-schedule-execution";
     const RESULT_KIND: &'static str = ScriptMessage::KIND;
-    const DURABLE: bool = true;
 
     fn from_payload(payload: &str) -> Result<Self> {
         Ok(serde_json::from_str(payload)?)

@@ -1,15 +1,22 @@
 package com.openframe.authz.service.sso;
 
+import com.openframe.data.document.access.ScopeAssignment;
+import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.authz.config.tenant.TenantContext;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.policy.GlobalDomainPolicyLookup;
 import com.openframe.authz.service.processor.RegistrationProcessor;
+import com.openframe.authz.service.user.MemberAccess;
+import com.openframe.authz.service.user.NewMemberAccess;
 import com.openframe.authz.service.user.UserService;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.SSOPerTenantConfig;
 import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.sso.SSOConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -27,10 +34,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -51,11 +58,20 @@ class SsoOidcUserServiceTest {
     private RegistrationProcessor registrationProcessor;
     @Mock
     private AuthAudit authAudit;
+    @Mock
+    private NewMemberAccess newMemberAccess;
     @InjectMocks
     private SsoOidcUserService service;
 
     private final OidcUser newcomer = oidcUser(Map.of("email", "New@Acme.com", "given_name", "New", "family_name", "Person"));
     private final AuthUser created = activeUser("user-new", TENANT, "new@acme.com");
+
+    @BeforeEach
+    void countEveryAllowedDomain() {
+        lenient().when(newMemberAccess.forTenant(any())).thenReturn(MemberAccess.legacy(List.of(UserRole.ADMIN)));
+        lenient().when(ssoConfigService.effectiveAllowedDomains(any()))
+                .thenAnswer(invocation -> invocation.<SSOConfig>getArgument(0).getAllowedDomains());
+    }
 
     @AfterEach
     void clearTenant() {
@@ -80,8 +96,8 @@ class SsoOidcUserServiceTest {
         when(ssoConfigService.getSSOConfig(TENANT, "google"))
                 .thenReturn(Optional.of(tenantApp(true, true, List.of("ACME.com"))));
         when(userService.findActiveByEmailAndTenant("new@acme.com", TENANT)).thenReturn(Optional.empty());
-        when(userService.registerOrReactivateFromSso(eq(TENANT), eq("New@Acme.com"), eq("New"), eq("Person"),
-                eq(List.of(UserRole.ADMIN)), eq("google"))).thenReturn(created);
+        when(userService.registerOrReactivateMemberFromSso(eq(TENANT), eq("New@Acme.com"), eq("New"), eq("Person"),
+                eq(MemberAccess.legacy(List.of(UserRole.ADMIN))), eq("google"))).thenReturn(created);
 
         provisionDuringLogin("google", newcomer);
 
@@ -99,7 +115,7 @@ class SsoOidcUserServiceTest {
         provisionDuringLogin("google", newcomer);
         provisionDuringLogin("google", newcomer);
 
-        verify(userService, never()).registerOrReactivateFromSso(any(), any(), any(), any(), anyList(), any());
+        verify(userService, never()).registerOrReactivateMemberFromSso(any(), any(), any(), any(), any(MemberAccess.class), any());
     }
 
     @Test
@@ -109,7 +125,7 @@ class SsoOidcUserServiceTest {
 
         provisionDuringLogin("google", newcomer);
 
-        verify(userService, never()).registerOrReactivateFromSso(any(), any(), any(), any(), anyList(), any());
+        verify(userService, never()).registerOrReactivateMemberFromSso(any(), any(), any(), any(), any(MemberAccess.class), any());
     }
 
     @Test
@@ -119,9 +135,9 @@ class SsoOidcUserServiceTest {
         when(userService.hasActiveAccountInAnotherTenant("new@acme.com", TENANT)).thenReturn(true);
 
         assertThatThrownBy(() -> service.autoProvisionByGlobalDomain("google", newcomer))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(AuthFlowException.class)
                 .hasMessageContaining("different organization");
-        verify(userService, never()).registerOrReactivateFromSso(any(), any(), any(), any(), anyList(), any());
+        verify(userService, never()).registerOrReactivateMemberFromSso(any(), any(), any(), any(), any(MemberAccess.class), any());
     }
 
     @Test
@@ -157,7 +173,7 @@ class SsoOidcUserServiceTest {
         when(userService.findActiveByEmailAndTenant("new@acme.com", TENANT)).thenReturn(Optional.of(existing));
 
         assertThat(service.autoProvisionByGlobalDomain("google", newcomer)).contains(existing);
-        verify(userService, never()).registerOrReactivateFromSso(any(), any(), any(), any(), anyList(), any());
+        verify(userService, never()).registerOrReactivateMemberFromSso(any(), any(), any(), any(), any(MemberAccess.class), any());
     }
 
     @Test
@@ -195,12 +211,39 @@ class SsoOidcUserServiceTest {
     }
 
     @Test
+    void shouldNotProvisionFromResolveOrProvisionWhenDomainDoesNotCount() {
+        SSOPerTenantConfig app = tenantApp(true, true, List.of("acme.com"));
+        when(userService.findActiveByEmailAndTenant("a@acme.com", TENANT)).thenReturn(Optional.empty());
+        when(ssoConfigService.getSSOConfig(TENANT, "apple")).thenReturn(Optional.of(app));
+        when(ssoConfigService.effectiveAllowedDomains(app)).thenReturn(List.of());
+
+        assertThat(service.resolveOrProvision(TENANT, "apple", "a@acme.com", "A", "B")).isEmpty();
+        verify(userService, never()).registerOrReactivateMemberFromSso(any(), any(), any(), any(), any(MemberAccess.class), any());
+    }
+
+    @Test
+    void shouldProvisionWithTheTenantsDefaultAccessWhenRolesAreOn() {
+        MemberAccess technician = MemberAccess.of(AccessAssignment.builder().roleId("TECHNICIAN")
+                .scope(ScopeAssignment.allCustomers()).build());
+        when(newMemberAccess.forTenant(TENANT)).thenReturn(technician);
+        AuthUser provisioned = activeUser("user-3", TENANT, "a@acme.com");
+        when(userService.findActiveByEmailAndTenant("a@acme.com", TENANT)).thenReturn(Optional.empty());
+        when(ssoConfigService.getSSOConfig(TENANT, "apple"))
+                .thenReturn(Optional.of(tenantApp(true, true, List.of("acme.com"))));
+        when(userService.registerOrReactivateMemberFromSso(TENANT, "a@acme.com", "A", "B", technician, "apple"))
+                .thenReturn(provisioned);
+
+        assertThat(service.resolveOrProvision(TENANT, "apple", "a@acme.com", "A", "B")).contains(provisioned);
+    }
+
+    @Test
     void shouldProvisionAdminFromResolveOrProvisionWhenAllowed() {
         AuthUser provisioned = activeUser("user-2", TENANT, "a@acme.com");
         when(userService.findActiveByEmailAndTenant("a@acme.com", TENANT)).thenReturn(Optional.empty());
         when(ssoConfigService.getSSOConfig(TENANT, "apple"))
                 .thenReturn(Optional.of(tenantApp(true, true, List.of("acme.com"))));
-        when(userService.registerOrReactivateFromSso(TENANT, "a@acme.com", "A", "B", List.of(UserRole.ADMIN), "apple"))
+        when(userService.registerOrReactivateMemberFromSso(TENANT, "a@acme.com", "A", "B",
+                MemberAccess.legacy(List.of(UserRole.ADMIN)), "apple"))
                 .thenReturn(provisioned);
 
         assertThat(service.resolveOrProvision(TENANT, "apple", "a@acme.com", "A", "B")).contains(provisioned);

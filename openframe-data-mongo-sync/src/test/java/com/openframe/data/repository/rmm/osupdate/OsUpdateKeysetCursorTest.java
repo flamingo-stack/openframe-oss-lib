@@ -36,7 +36,7 @@ class OsUpdateKeysetCursorTest {
 
         // verifications
         assertThat(keysetCursor)
-                .extracting(OsUpdateKeysetCursor::getInstant, OsUpdateKeysetCursor::getKey)
+                .extracting(OsUpdateKeysetCursor::getValue, OsUpdateKeysetCursor::getKey)
                 .containsExactly(INSTANT, KEY);
     }
 
@@ -90,7 +90,7 @@ class OsUpdateKeysetCursorTest {
 
         // verifications
         assertThat(keysetCursor)
-                .extracting(OsUpdateKeysetCursor::getInstant, OsUpdateKeysetCursor::getKey)
+                .extracting(OsUpdateKeysetCursor::getValue, OsUpdateKeysetCursor::getKey)
                 .containsExactly(null, KEY);
     }
 
@@ -103,7 +103,7 @@ class OsUpdateKeysetCursorTest {
 
         // verifications
         assertThat(keysetCursor)
-                .extracting(OsUpdateKeysetCursor::getInstant, OsUpdateKeysetCursor::getKey)
+                .extracting(OsUpdateKeysetCursor::getValue, OsUpdateKeysetCursor::getKey)
                 .containsExactly(INSTANT, KEY);
     }
 
@@ -119,6 +119,50 @@ class OsUpdateKeysetCursorTest {
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class,
                 () -> OsUpdateKeysetCursor.parseWithOptionalInstant(cursor));
+
+        // verifications
+        assertThat(ex.getMessage()).contains(expectedMessage);
+    }
+
+    @Test
+    void parseWithOptionalNumber_cursorOfAnEncodedScore_sameScoreAndKey() {
+        // setup
+        String cursor = OsUpdateKeysetCursor.encode(3.75, KEY);
+
+        // execution
+        OsUpdateKeysetCursor keysetCursor = OsUpdateKeysetCursor.parseWithOptionalNumber(cursor);
+
+        // verifications
+        assertThat(keysetCursor)
+                .extracting(OsUpdateKeysetCursor::getValue, OsUpdateKeysetCursor::getKey)
+                .containsExactly(3.75, KEY);
+    }
+
+    @Test
+    void parseWithOptionalNumber_cursorWithoutAScore_keyAndNoValue() {
+        // setup
+
+        // execution
+        OsUpdateKeysetCursor keysetCursor = OsUpdateKeysetCursor.parseWithOptionalNumber("|" + KEY);
+
+        // verifications
+        assertThat(keysetCursor)
+                .extracting(OsUpdateKeysetCursor::getValue, OsUpdateKeysetCursor::getKey)
+                .containsExactly(null, KEY);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "3.5,                        no separator",
+            "'3.5| ',                    no key",
+            "high|machine-1,             Unparseable number"
+    })
+    void parseWithOptionalNumber_cursorOfAnotherShape_throwsBadRequest(String cursor, String expectedMessage) {
+        // setup
+
+        // execution
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> OsUpdateKeysetCursor.parseWithOptionalNumber(cursor));
 
         // verifications
         assertThat(ex.getMessage()).contains(expectedMessage);

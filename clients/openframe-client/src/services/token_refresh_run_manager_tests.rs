@@ -354,16 +354,32 @@ async fn real_loop_stays_bounded_when_every_token_looks_already_expired() {
     let dir = tempfile::tempdir().unwrap();
     registered_manager(&dir, server.url.clone()).await.start();
 
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    crate::test_support::wait_until(|| server.hits().len() >= 3).await;
 
     // One refresh at start, then one per lifetime (1 s) — never closer than the floor; the old code did hundreds.
     let hits = server.hits();
     assert!(
-        (2..=12).contains(&hits.len()),
-        "refreshes in 3 s: {}",
-        hits.len()
+        hits[2] - hits[0] >= Duration::from_millis(500),
+        "three refreshes within {:?}",
+        hits[2] - hits[0]
     );
     assert!(min_gap(&hits).unwrap() >= FAST.min_interval - Duration::from_millis(10));
+}
+
+#[tokio::test]
+async fn a_refresh_tells_how_far_the_device_clock_is_from_the_backends() {
+    // A device three hours ahead of the server.
+    let server = mock_auth_server(3600, -THREE_HOURS).await;
+    let dir = tempfile::tempdir().unwrap();
+    let manager = registered_manager(&dir, server.url.clone()).await;
+    let clock = manager.server_clock();
+    assert_eq!(clock.read(), None);
+
+    manager.start();
+
+    crate::test_support::wait_until(|| clock.read().is_some()).await;
+    let off = clock.read().unwrap().drift.num_seconds() - THREE_HOURS;
+    assert!(off.abs() <= 5, "{off}");
 }
 
 #[tokio::test]
@@ -372,13 +388,13 @@ async fn real_loop_has_the_same_cadence_with_an_accurate_clock() {
     let dir = tempfile::tempdir().unwrap();
     registered_manager(&dir, server.url.clone()).await.start();
 
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    crate::test_support::wait_until(|| server.hits().len() >= 3).await;
 
     let hits = server.hits();
     assert!(
-        (2..=12).contains(&hits.len()),
-        "refreshes in 3 s: {}",
-        hits.len()
+        hits[2] - hits[0] >= Duration::from_millis(500),
+        "three refreshes within {:?}",
+        hits[2] - hits[0]
     );
     assert!(min_gap(&hits).unwrap() >= FAST.min_interval - Duration::from_millis(10));
 }

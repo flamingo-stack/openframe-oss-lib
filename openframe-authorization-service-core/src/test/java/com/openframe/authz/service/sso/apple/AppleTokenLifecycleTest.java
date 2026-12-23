@@ -2,9 +2,10 @@ package com.openframe.authz.service.sso.apple;
 
 import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.nimbusds.jwt.SignedJWT;
-import com.openframe.audit.AuditRecorder;
 import com.openframe.authz.config.oidc.AppleSSOProperties;
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.auth.strategy.AppleClientSecretFactory;
+import com.openframe.authz.service.auth.strategy.AppleClientSecrets;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.service.user.UserService;
 import com.openframe.core.crypto.service.EncryptionContext;
@@ -14,7 +15,6 @@ import com.openframe.data.document.auth.AppleUserToken;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.sso.SSOConfig;
 import com.openframe.data.document.user.UserStatus;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.auth.AppleUserTokenRepository;
 import com.openframe.data.repository.auth.AuthUserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
 import static com.openframe.authz.support.SsoTestFixtures.authentication;
 import static com.openframe.authz.support.SsoTestFixtures.oidcUser;
@@ -46,8 +45,6 @@ import static com.openframe.authz.support.TestTokens.ecKeyPair;
 import static com.openframe.authz.support.TestTokens.pkcs8Pem;
 import static com.openframe.core.crypto.service.SecretPurpose.APPLE_REFRESH_TOKEN;
 import static com.openframe.core.crypto.service.SecretPurpose.SSO_CLIENT_SECRET;
-import static com.openframe.data.document.audit.AuditAction.USER_APPLE_TOKEN_REVOKE;
-import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,8 +68,8 @@ class AppleTokenLifecycleTest {
 
     private final EncryptionService encryption = tinkEncryption();
     private final SSOConfigService ssoConfigService = mock(SSOConfigService.class);
-    private final AppleClientSecretFactory secretFactory = mock(AppleClientSecretFactory.class);
-    private final AuditRecorder auditRecorder = mock(AuditRecorder.class);
+    private final AppleClientSecrets clientSecrets = mock(AppleClientSecrets.class);
+    private final AuthAudit authAudit = mock(AuthAudit.class);
     private MockRestServiceServer apple;
     private AppleTokenService tokenService;
 
@@ -80,8 +77,8 @@ class AppleTokenLifecycleTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         apple = MockRestServiceServer.bindTo(builder).build();
-        tokenService = new AppleTokenService(tokenRepository, encryption, ssoConfigService, secretFactory,
-                new AppleSSOProperties(), builder, auditRecorder);
+        tokenService = new AppleTokenService(tokenRepository, encryption, ssoConfigService, clientSecrets,
+                new AppleSSOProperties(), builder, authAudit);
     }
 
     private static EncryptionService tinkEncryption() {
@@ -102,8 +99,7 @@ class AppleTokenLifecycleTest {
         cfg.setTeamId("TEAM");
         cfg.setKeyId("KEY");
         when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(cfg));
-        when(ssoConfigService.getDecryptedClientSecret(cfg)).thenReturn("pem");
-        when(secretFactory.mint("TEAM", "KEY", "pem", "com.openframe.app")).thenReturn("secret-jwt");
+        when(clientSecrets.clientSecret(cfg, "com.openframe.app")).thenReturn("secret-jwt");
     }
 
     @Test
@@ -189,6 +185,35 @@ class AppleTokenLifecycleTest {
         verify(tokenRepository, never()).delete(any());
     }
 
+    // CU-17tkuw6g459 criterion 12: a KMS outage must not lose the token that still has to be revoked
+    @Test
+    void shouldKeepTokenForRetryWhenKmsCannotSignTheClientSecret() {
+        SSOConfig cfg = new SSOConfig();
+        cfg.setTeamId("TEAM");
+        cfg.setKeyId("KEY");
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(cfg));
+        when(clientSecrets.clientSecret(cfg, "com.openframe.app"))
+                .thenThrow(new IllegalStateException("Cloud KMS could not sign with projects/p/cryptoKeyVersions/1"));
+        AppleUserToken token = storedToken();
+
+        assertThat(tokenService.revokeAndForget(token)).isFalse();
+        verify(tokenRepository, never()).delete(any());
+        apple.verify();
+    }
+
+    // Review CU-17tkuw6g459 #1: a flag on with no key version is a broken key, not "Apple is off": keep for retry
+    @Test
+    void shouldKeepTokenForRetryWhenTheKmsFlagIsOnButAppleIsNotConfigured() {
+        AppleSSOProperties props = new AppleSSOProperties();
+        props.getKms().setEnabled(true);
+        AppleTokenService kmsOn = new AppleTokenService(tokenRepository, encryption, ssoConfigService, clientSecrets,
+                props, RestClient.builder(), authAudit);
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.empty());
+
+        assertThat(kmsOn.revokeAndForget(storedToken())).isFalse();
+        verify(tokenRepository, never()).delete(any());
+    }
+
     @Test
     void shouldForgetTokenWithoutRevocationWhenAppleIsNotConfigured() {
         // Pinned: with no key material the token is dropped rather than retried forever.
@@ -202,21 +227,11 @@ class AppleTokenLifecycleTest {
     @Test
     void revokeAndForget_appleNotConfigured_recordsTokenDroppedUnrevoked() {
         when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.empty());
+        AppleUserToken token = storedToken();
 
-        tokenService.revokeAndForget(storedToken());
+        tokenService.revokeAndForget(token);
 
-        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(auditRecorder).record(entry.capture());
-        assertThat(entry.getValue().getDetails()).containsEntry("revokedWithApple", false);
-    }
-
-    @Test
-    void revokeAndForget_tokenDropped_resolvesStoredFailureOfThatUser() {
-        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.empty());
-
-        tokenService.revokeAndForget(storedToken());
-
-        verify(auditRecorder).failureResolved(USER_APPLE_TOKEN_REVOKE, "u-1");
+        verify(authAudit).recordAppleTokenRevoked(token, false);
     }
 
     @Test
@@ -225,17 +240,14 @@ class AppleTokenLifecycleTest {
         cfg.setTeamId(" ");
         cfg.setKeyId("KEY");
         when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(cfg));
-        when(ssoConfigService.getDecryptedClientSecret(cfg)).thenReturn("pem");
-        when(secretFactory.mint(" ", "KEY", "pem", "com.openframe.app"))
+        when(clientSecrets.clientSecret(cfg, "com.openframe.app"))
                 .thenThrow(new IllegalArgumentException("Apple SSO config is missing teamId or keyId"));
 
-        tokenService.revokeAndForget(storedToken());
+        AppleUserToken token = storedToken();
 
-        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(auditRecorder).recordUnresolvedFailure(entry.capture(), eq("u-1"));
-        assertThat(entry.getValue())
-                .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
+        tokenService.revokeAndForget(token);
+
+        verify(authAudit).recordAppleTokenRevokeFailed(token);
     }
 
     @Test

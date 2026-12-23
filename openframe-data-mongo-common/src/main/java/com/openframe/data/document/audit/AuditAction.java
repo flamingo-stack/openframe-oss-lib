@@ -4,8 +4,10 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -36,11 +38,17 @@ public enum AuditAction {
     USER_OWN_ACCOUNT_DELETE("user.own_account.delete", "Own account deleted", CHANGE, USER),
     USER_OWNERSHIP_TRANSFER("user.ownership.transfer", "Ownership transferred", CHANGE, USER),
     USER_TENANT_MOVE("user.tenant.move", "User moved to another tenant", CHANGE, USER),
+    USER_ACCESS_CHANGE("user.access.change", "Role or customers changed", CHANGE, USER),
+    ROLE_CREATE("role.create", "Role created", CHANGE, ROLE),
+    ACCESS_DEFAULT_CHANGE("access.default.change", "Default role for new people changed", CHANGE, TENANT),
+    ROLE_UPDATE("role.update", "Role edited", CHANGE, ROLE),
+    ROLE_DELETE("role.delete", "Role deleted", CHANGE, ROLE),
     USER_APPLE_TOKEN_REVOKE("user.apple_token.revoke", "Apple sign-in revoked", CHANGE, USER),
     SSO_CONFIG_SET("sso.config.set", "SSO provider saved", CHANGE, SSO_CONFIG),
     SSO_CONFIG_TOGGLE("sso.config.toggle", "SSO provider enabled or disabled", CHANGE, SSO_CONFIG),
     SSO_CONFIG_DELETE("sso.config.delete", "SSO provider deleted", CHANGE, SSO_CONFIG),
     SSO_CONFIG_SECRET_VIEW("sso.config_secret.view", "SSO client secret viewed", SENSITIVE_READ, SSO_CONFIG),
+    SSO_DOMAIN_VERIFY("sso.domain.verify", "SSO domain verified", CHANGE, SSO_CONFIG),
     SSO_IDENTITY_LINK("sso.identity.link", "SSO identity linked", CHANGE, USER),
     AUTH_PASSWORD_LOGIN_TOGGLE("auth.password_login.toggle", "Password sign-in enabled or disabled",
             CHANGE, SSO_CONFIG),
@@ -49,8 +57,23 @@ public enum AuditAction {
     API_KEY_UPDATE("api_key.update", "API key edited", CHANGE, API_KEY),
     API_KEY_ROTATE("api_key.rotate", "API key rotated", CHANGE, API_KEY),
     API_KEY_DELETE("api_key.delete", "API key deleted", CHANGE, API_KEY),
+    API_KEY_DISABLE("api_key.disable", "API key disabled", CHANGE, API_KEY),
     API_KEY_AUTH_FAIL("api_key.auth.fail", "API key authentication failed", LOGIN, API_KEY),
     API_KEY_RATE_LIMIT_REFUSE("api_key.rate_limit.refuse", "API call refused: rate limit", REFUSAL, API_KEY),
+    WEBHOOK_ENDPOINT_CREATE("webhook_endpoint.create", "Webhook endpoint created", CHANGE, WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_UPDATE("webhook_endpoint.update", "Webhook endpoint edited", CHANGE, WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_DELETE("webhook_endpoint.delete", "Webhook endpoint deleted", CHANGE, WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_ENABLE("webhook_endpoint.enable", "Webhook endpoint enabled", CHANGE, WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_DISABLE("webhook_endpoint.disable", "Webhook endpoint disabled", CHANGE, WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_AUTO_DISABLE("webhook_endpoint.auto_disable", "Webhook endpoint disabled after failing deliveries",
+            CHANGE, WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_SECRET_ROTATE("webhook_endpoint.secret.rotate", "Webhook signing secret rotated", CHANGE,
+            WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_SECRET_REVEAL("webhook_endpoint.secret.reveal", "Webhook signing secret viewed", SENSITIVE_READ,
+            WEBHOOK_ENDPOINT),
+    WEBHOOK_ENDPOINT_TEST("webhook_endpoint.test", "Test webhook sent", CHANGE, WEBHOOK_ENDPOINT),
+    WEBHOOK_EVENT_RESEND("webhook_event.resend", "Webhook event resent", CHANGE, WEBHOOK_EVENT),
+    WEBHOOK_SETTINGS_UPDATE("webhook_settings.update", "Webhook delivery settings changed", CHANGE, WEBHOOK_SETTINGS),
     AGENT_REGISTRATION_SECRET_ROTATE("agent_registration_secret.rotate", "Registration secret rotated", CHANGE, TENANT),
     AGENT_REGISTRATION_SECRET_VIEW("agent_registration_secret.view", "Registration secret viewed",
             SENSITIVE_READ, TENANT),
@@ -61,6 +84,7 @@ public enum AuditAction {
     TENANT_UPDATE("tenant.update", "Tenant details edited", CHANGE, TENANT),
     IMAGE_CHANGE("image.change", "Image uploaded", CHANGE, IMAGE),
     IMAGE_DELETE("image.delete", "Image deleted", CHANGE, IMAGE),
+    BRANDING_UPDATE("branding.update", "Branding changed", CHANGE, BRANDING),
     TENANT_DELETE("tenant.delete", "Tenant deletion started", CHANGE, TENANT),
     TENANT_DATA_DELETE("tenant.data.delete", "Tenant data deleted", CHANGE, TENANT),
     TENANT_BILLING_VERSION_CHANGE("tenant.billing_version.change", "Price list changed", CHANGE, TENANT),
@@ -121,8 +145,14 @@ public enum AuditAction {
     CUSTOMER_USER_DELETE("customer_user.delete", "End user deleted", CHANGE, CUSTOMER_USER),
     DEVICE_REGISTER("device.register", "Device registered", CHANGE, DEVICE),
     DEVICE_REINSTALL("device.reinstall", "Device re-registered", CHANGE, DEVICE),
+    DEVICE_CLIENT_SECRET_REPLACE("device.client_secret.replace", "Device client secret replaced", CHANGE, DEVICE),
     DEVICE_ORGANIZATION_CHANGE("device.organization.change", "Device moved to another customer", CHANGE, DEVICE),
     DEVICE_REGISTER_FAIL("device.register.fail", "Device registration failed", LOGIN, DEVICE),
+    INSTALL_CODE_CREATE("install_code.create", "Installer file created", CHANGE, INSTALL_CODE),
+    REGISTRATION_TICKET_ISSUE("registration_ticket.issue", "Registration ticket issued", CHANGE, INSTALL_CODE),
+    INSTALL_LINK_CREATE("install_link.create", "Installer link created", CHANGE, INSTALL_CODE),
+    INSTALL_LINK_EMAIL_SEND("install_link.email.send", "Installer link emailed", CHANGE, INSTALL_CODE),
+    INSTALL_FILE_REVOKE_ALL("install_file.revoke_all", "Installer files revoked", CHANGE, ORGANIZATION),
     DEVICE_AUTH_FAIL("device.auth.fail", "Device authentication failed", LOGIN, DEVICE),
     DEVICE_FIRST_CONNECTION_START("device.first_connection.start", "Device connected for the first time",
             CHANGE, DEVICE),
@@ -131,7 +161,11 @@ public enum AuditAction {
     DEVICE_UNINSTALL_REQUEST("device.uninstall.request", "Device uninstall requested", CHANGE, DEVICE),
     DEVICE_UNINSTALL("device.uninstall", "Device uninstalled", CHANGE, DEVICE),
     DEVICE_WIPE("device.wipe", "Device wiped", CHANGE, DEVICE),
+    DEVICE_RECOVERY_KEY_VIEW("device.recovery_key.view", "Recovery key viewed", SENSITIVE_READ, DEVICE),
+    DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, DISK_ENCRYPTION),
     DEVICE_LOCK("device.lock", "Device lock requested", CHANGE, DEVICE),
+    ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE("organization.lock_screen_message.update", "Lock screen message changed",
+            CHANGE, ORGANIZATION),
     WINDOWS_MDM_PROFILE_CREATE("mdm.profile.create", "Windows MDM profile created", CHANGE, MDM_PROFILE),
     WINDOWS_MDM_PROFILE_UPDATE("mdm.profile.update", "Windows MDM profile edited", CHANGE, MDM_PROFILE),
     WINDOWS_MDM_PROFILE_DELETE("mdm.profile.delete", "Windows MDM profile deleted", CHANGE, MDM_PROFILE),
@@ -210,12 +244,20 @@ public enum AuditAction {
     OS_UPDATE_POLICY_CREATE("os_update_policy.create", "OS update policy created", CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_POLICY_UPDATE("os_update_policy.update", "OS update policy edited", CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_POLICY_DELETE("os_update_policy.delete", "OS update policy deleted", CHANGE, OS_UPDATE_POLICY),
+    OS_UPDATE_POLICY_TURN_ON_ALL("os_update_policy.turn_on_all", "OS auto-update turned on for all devices",
+            CHANGE, OS_UPDATE_POLICY),
+    OS_UPDATE_POLICY_DEVICES_ADD("os_update_policy.devices.add", "Devices added to OS update policy",
+            CHANGE, OS_UPDATE_POLICY),
+    OS_UPDATE_POLICY_DEVICES_REMOVE("os_update_policy.devices.remove", "Devices removed from OS update policy",
+            CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_OVERRIDE_SET("os_update.override.set", "OS update exception set", CHANGE, OS_UPDATE),
     OS_UPDATE_OVERRIDE_REMOVE("os_update.override.remove", "OS update exception removed", CHANGE, OS_UPDATE),
     OS_UPDATE_SKIP("os_update.skip", "OS update skipped", CHANGE, OS_UPDATE),
     OS_UPDATE_UNSKIP("os_update.unskip", "OS update unskipped", CHANGE, OS_UPDATE),
     OS_UPDATE_SCAN("os_update.scan", "OS update scan sent", CHANGE, DEVICE),
     OS_UPDATE_RESTART("os_update.restart", "Restart for OS updates sent", CHANGE, DEVICE),
+    OS_UPDATE_INSTALL("os_update.install", "OS update install sent", CHANGE, DEVICE),
+    OS_UPDATE_RETRY("os_update.retry", "Failed OS update retry sent", CHANGE, DEVICE),
     SCRIPT_SCHEDULE_CREATE("script_schedule.create", "Script schedule created", CHANGE, SCRIPT_SCHEDULE),
     SCRIPT_SCHEDULE_UPDATE("script_schedule.update", "Script schedule edited", CHANGE, SCRIPT_SCHEDULE),
     SCRIPT_SCHEDULE_DELETE("script_schedule.delete", "Script schedule deleted", CHANGE, SCRIPT_SCHEDULE),
@@ -282,15 +324,52 @@ public enum AuditAction {
     FLEET_SOFTWARE_CANCEL("fleet.software.cancel", "Software install canceled in Fleet", CHANGE, DEVICE),
     FLEET_PROFILE_RESEND("fleet.profile.resend", "MDM profile resent in Fleet", CHANGE, DEVICE),
     FLEET_MDM_COMMAND_RUN("fleet.mdm_command.run", "MDM command run in Fleet", CHANGE, DEVICE),
+    FLEET_PROFILE_CREATE("fleet.profile.create", "Fleet profile created", CHANGE, FLEET_PROFILE),
+    FLEET_PROFILE_UPDATE("fleet.profile.update", "Fleet profile edited", CHANGE, FLEET_PROFILE),
+    FLEET_PROFILE_DELETE("fleet.profile.delete", "Fleet profile deleted", CHANGE, FLEET_PROFILE),
+    FLEET_SAVED_SCRIPT_CREATE("fleet.saved_script.create", "Fleet script added", CHANGE, FLEET_SCRIPT),
+    FLEET_SAVED_SCRIPT_UPDATE("fleet.saved_script.update", "Fleet script edited", CHANGE, FLEET_SCRIPT),
+    FLEET_SAVED_SCRIPT_DELETE("fleet.saved_script.delete", "Fleet script deleted", CHANGE, FLEET_SCRIPT),
+    FLEET_SOFTWARE_TITLE_CREATE("fleet.software_title.create", "Fleet software added", CHANGE, FLEET_SOFTWARE),
+    FLEET_SOFTWARE_TITLE_UPDATE("fleet.software_title.update", "Fleet software edited", CHANGE, FLEET_SOFTWARE),
+    FLEET_SOFTWARE_TITLE_DELETE("fleet.software_title.delete", "Fleet software deleted", CHANGE, FLEET_SOFTWARE),
+    FLEET_SETTING_CHANGE("fleet.setting.change", "Fleet setting changed", CHANGE, TENANT),
+    FLEET_HOST_ENROLL("fleet.host.enroll", "Device enrolled in Fleet", CHANGE, DEVICE),
+    FLEET_HOST_UNENROLL("fleet.host.unenroll", "Device unenrolled from Fleet MDM", CHANGE, DEVICE),
+    FLEET_HOST_SECRET_CHANGE("fleet.host_secret.change", "Device secret changed in Fleet", CHANGE, DEVICE),
+    FLEET_ACCOUNT_CREATE("fleet.account.create", "Fleet account created", CHANGE, TOOL_ACCOUNT),
+    FLEET_ACCOUNT_UPDATE("fleet.account.update", "Fleet account role changed", CHANGE, TOOL_ACCOUNT),
+    FLEET_ACCOUNT_DELETE("fleet.account.delete", "Fleet account deleted", CHANGE, TOOL_ACCOUNT),
+    FLEET_LOGIN("fleet.login", "Signed in to Fleet", LOGIN, TOOL_ACCOUNT),
+    FLEET_LOGIN_FAIL("fleet.login.fail", "Fleet sign-in failed", LOGIN, TOOL_ACCOUNT),
+    FLEET_ACTIVITY_OTHER("fleet.activity.other", "Other Fleet activity", CHANGE, null),
     MESH_SHARED_DESKTOP_CHANGE("mesh.shared_desktop.change", "Shared desktop joined or left in MeshCentral",
             REMOTE_ACCESS, DEVICE),
     MESH_FILE_CHANGE("mesh.file.change", "File changed in MeshCentral", CHANGE, DEVICE),
     MESH_FILE_DOWNLOAD("mesh.file.download", "File downloaded in MeshCentral", SENSITIVE_READ, DEVICE),
     MESH_DEVICE_COMMAND_RUN("mesh.device_command.run", "Device command run in MeshCentral", CHANGE, DEVICE),
-    MESH_INPUT_LOCK_TOGGLE("mesh.input_lock.toggle", "Input lock enabled or disabled in MeshCentral", CHANGE, DEVICE),
+    MESH_INPUT_LOCK_TOGGLE("mesh.input_lock.toggle", "Device screen locked in MeshCentral", CHANGE, DEVICE),
     MESH_CONSENT_CHANGE("mesh.consent.change", "End user consent answered in MeshCentral", CHANGE, DEVICE),
     MESH_USER_SESSION_END("mesh.user_session.end", "Session disconnected in MeshCentral", REMOTE_ACCESS, DEVICE),
     MESH_DEVICE_DELETE("mesh.device.delete", "Device deleted in MeshCentral", CHANGE, DEVICE),
+    MESH_DEVICE_ADD("mesh.device.add", "Device added in MeshCentral", CHANGE, DEVICE),
+    MESH_DEVICE_MOVE("mesh.device.move", "Device moved to another group in MeshCentral", CHANGE, DEVICE),
+    MESH_DEVICE_UPDATE("mesh.device.update", "Device changed in MeshCentral", CHANGE, DEVICE),
+    MESH_DEVICE_SHARE_CREATE("mesh.device_share.create", "Device share link created in MeshCentral", CHANGE, DEVICE),
+    MESH_DEVICE_SHARE_DELETE("mesh.device_share.delete", "Device share link removed in MeshCentral", CHANGE, DEVICE),
+    MESH_DEVICE_GROUP_CREATE("mesh.device_group.create", "Device group created in MeshCentral",
+            CHANGE, MESH_DEVICE_GROUP),
+    MESH_DEVICE_GROUP_UPDATE("mesh.device_group.update", "Device group changed in MeshCentral",
+            CHANGE, MESH_DEVICE_GROUP),
+    MESH_DEVICE_GROUP_DELETE("mesh.device_group.delete", "Device group deleted in MeshCentral",
+            CHANGE, MESH_DEVICE_GROUP),
+    MESH_ACCOUNT_CREATE("mesh.account.create", "MeshCentral account created", CHANGE, TOOL_ACCOUNT),
+    MESH_ACCOUNT_UPDATE("mesh.account.update", "MeshCentral account changed", CHANGE, TOOL_ACCOUNT),
+    MESH_ACCOUNT_DELETE("mesh.account.delete", "MeshCentral account deleted", CHANGE, TOOL_ACCOUNT),
+    MESH_ACCESS_CHANGE("mesh.access.change", "Access rights changed in MeshCentral", CHANGE, null),
+    MESH_LOGIN("mesh.login", "Signed in to MeshCentral", LOGIN, TOOL_ACCOUNT),
+    MESH_LOGIN_FAIL("mesh.login.fail", "MeshCentral sign-in failed", LOGIN, TOOL_ACCOUNT),
+    MESH_EVENT_OTHER("mesh.event.other", "Other MeshCentral event", CHANGE, null),
     TOOL_PROXY_CALL_RUN("tool.proxy_call.run", "Tool API call made", CHANGE, INTEGRATED_TOOL),
     TOOL_WS_SESSION_START("tool.ws_session.start", "Tool connection opened", REMOTE_ACCESS, INTEGRATED_TOOL),
     TOOL_ENDPOINT_REFUSE("tool.endpoint.refuse", "Tool call refused: not allowed", REFUSAL, INTEGRATED_TOOL),
@@ -337,6 +416,8 @@ public enum AuditAction {
     TICKET_UNASSIGN("ticket.unassign", "Ticket unassigned", CHANGE, TICKET),
     TICKET_DEVICE_UNLINK("ticket.device.unlink", "Device unlinked from ticket", CHANGE, TICKET),
     TICKET_ORGANIZATION_UNLINK("ticket.organization.unlink", "Customer unlinked from ticket", CHANGE, TICKET),
+    TICKET_REQUESTER_SET("ticket.requester.set", "Ticket requester set", CHANGE, TICKET),
+    TICKET_REQUESTER_UNLINK("ticket.requester.unlink", "Requester unlinked from ticket", CHANGE, TICKET),
     TICKET_ARCHIVE("ticket.archive", "Tickets archived", CHANGE, TICKET),
     TICKET_TAG_ADD("ticket.tag.add", "Ticket tag added", CHANGE, TICKET),
     TICKET_TAG_REMOVE("ticket.tag.remove", "Ticket tag removed", CHANGE, TICKET),
@@ -396,6 +477,13 @@ public enum AuditAction {
     INSIGHT_GROUP_RESOLVE("insight_group.resolve", "Insight group resolved", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_ASSIGN("insight_group.assign", "Insight group assigned", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_UNASSIGN("insight_group.unassign", "Insight group unassigned", CHANGE, INSIGHT_GROUP),
+    INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD("insight_group.insurance_report.download",
+            "Cyber insurance incident report downloaded", SENSITIVE_READ, INSIGHT_GROUP),
+    INSIGHT_GROUP_CUSTOMER_EMAIL_SEND("insight_group.customer_email.send", "Customer emailed", CHANGE, INSIGHT_GROUP),
+    INSIGHT_GROUP_CUSTOMER_EMAIL_UNCONFIRMED("insight_group.customer_email.unconfirmed",
+            "Customer email may have been sent", CHANGE, INSIGHT_GROUP),
+    INSIGHT_GROUP_CUSTOMER_EMAIL_FAIL("insight_group.customer_email.fail", "Customer email not sent", CHANGE,
+            INSIGHT_GROUP),
     INSIGHT_GROUP_OPEN("insight_group.open", "Insight group opened", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_DEVICE_JOIN("insight_group.device.join", "Device joined an insight group", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_SNOOZE_EXPIRE("insight_group.snooze.expire", "Insight group snooze expired", CHANGE, INSIGHT_GROUP),
@@ -449,6 +537,13 @@ public enum AuditAction {
     AI_DIALOG_MODE_CHANGE("ai.dialog_mode.change", "AI chat mode changed", CHANGE, DIALOG),
     AI_DIALOG_MODEL_CHANGE("ai.dialog_model.change", "AI chat model changed", CHANGE, DIALOG),
     AI_DIALOG_STATUS_CHANGE("ai.dialog_status.change", "AI chat status changed", CHANGE, DIALOG),
+    AI_TOOL_AUTO_APPROVE("ai.tool.auto_approve", "Mingo action approved by a saved rule", CHANGE, DIALOG),
+    AI_MEMORY_SESSION_SAVE("ai.memory.session.save", "Mingo session memory saved", CHANGE, DIALOG),
+    AI_MEMORY_RULE_APPLIED("ai.memory.rule.applied", "Acted according to a saved memory rule", CHANGE, DIALOG),
+    AI_MEMORY_RULE_CREATE("ai.memory_rule.create", "Mingo memory rule created", CHANGE, MEMORY_RULE),
+    AI_MEMORY_RULE_UPDATE("ai.memory_rule.update", "Mingo memory rule edited", CHANGE, MEMORY_RULE),
+    AI_MEMORY_RULE_FORGET("ai.memory_rule.forget", "Mingo memory rule forgotten", CHANGE, MEMORY_RULE),
+    AI_MEMORY_RULE_DELETE("ai.memory_rule.delete", "Mingo memory rule deleted", CHANGE, MEMORY_RULE),
     AI_DIALOG_ARCHIVE("ai.dialog.archive", "AI chat archived", CHANGE, DIALOG),
     AI_DIALOG_UNARCHIVE("ai.dialog.unarchive", "AI chat unarchived", CHANGE, DIALOG),
     AI_DIALOG_RENAME("ai.dialog.rename", "AI chat renamed", CHANGE, DIALOG),
@@ -458,8 +553,6 @@ public enum AuditAction {
     CHAT_ATTACHMENT_DOWNLOAD_LINK_ISSUE("ai.chat_attachment.download_link.issue",
             "Chat attachment link issued", SENSITIVE_READ, CHAT_ATTACHMENT),
     CHAT_ATTACHMENT_DELETE("ai.chat_attachment.delete", "Chat attachment deleted", CHANGE, CHAT_ATTACHMENT),
-    AUDIT_LOG_VIEW("audit_log.view", "Audit log viewed", SENSITIVE_READ, AUDIT_LOG),
-    AUDIT_LOG_EVENT_VIEW("audit_log.event.view", "Audit event viewed", SENSITIVE_READ, AUDIT_LOG),
     LOG_EVENT_VIEW("log.event.view", "Log event viewed", SENSITIVE_READ, LOG),
     STAFF_TENANT_ACCESS_START("staff.tenant_access.start", "OpenFrame staff opened tenant", REMOTE_ACCESS, TENANT),
     BACKOFFICE_CUSTOMER_DATA_VIEW("backoffice.customer_data.view", "Tenant data viewed by OpenFrame staff",
@@ -509,6 +602,10 @@ public enum AuditAction {
             .map(AuditAction::getName)
             .toList();
 
+    private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW, FLEET_HOST_SECRET_VIEW,
+            BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
+            TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD, INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
+
     private static final Map<String, String> LABELS = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(AuditAction::getName, AuditAction::getLabel));
 
@@ -516,6 +613,16 @@ public enum AuditAction {
     private final String label;
     private final AuditKind kind;
     private final AuditTargetType targetType;
+
+    /**
+     * True for a sensitive read that only a person's click causes: every click is stored.
+     * Every other sensitive read is stored once per hour for the same person and record: our pages reload such data
+     * by themselves (some every 30 seconds), and storing each reload would flood the audit log.
+     * Other kinds of events are not affected.
+     */
+    public boolean isStoredOnEveryRead() {
+        return CLICKED_READS.contains(this);
+    }
 
     public static String labelOf(String name) {
         return LABELS.getOrDefault(name, name);

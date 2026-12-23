@@ -7,18 +7,21 @@ import { Check } from 'lucide-react';
 import React, { useCallback } from 'react';
 import Link from '../../embed-shims/next-link';
 import { useMdUp } from '../../hooks/ui/use-media-query';
+import { useMenuTabOut } from '../../hooks/ui/use-menu-tab-out';
 import { useViewportCollisionPadding, withViewportPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
 import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
 import { CheckFillIcon, Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
+import { type ActionRequirement, applyItemRequirement } from './action-requirement';
 import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
 import { Button } from './button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu';
+import { SCROLL_FADE_PX, edgeFadeMask } from './edge-fade-mask';
 import { InertWhileLoading, useLoadingScope } from './loading-scope';
 import { useReportOverlayOpen } from './overlay-open-registry';
 import { COLLISION_PADDING_PX, useCollisionBoundary, usePortalContainer } from './portal-container';
-import { scrollFadeMask, useScrollFade } from './scroll-fade';
+import { useScrollFade } from './scroll-fade';
 
 /** Trigger movement (px) that counts as "the user scrolled away" rather than
  *  touch-momentum jitter or the sub-pixel settle right after opening. */
@@ -41,6 +44,8 @@ export interface ActionsMenuItemIconAction {
 export interface ActionsMenuItem {
   id: string;
   label: string;
+  /** The label on one line, cut with an ellipsis (the whole of it on hover): a long list of names to pick from. */
+  oneLine?: boolean;
   /**
    * Secondary text under the label: information about the item, not part of its name (e.g. "last poked 2h ago" on a
    * Poke item). Drawn in the secondary colour, smaller than the label; never fold it into `label`.
@@ -75,6 +80,12 @@ export interface ActionsMenuItem {
   danger?: boolean;
   /** Optional URL for navigation items */
   href?: string;
+  /**
+   * A link row's own click (an `href` item), with its event, before `onClick`: call `event.preventDefault()` to keep
+   * the link from navigating, for a host that routes the click itself (a breadcrumb level folded into a menu keeps its
+   * host's click rule).
+   */
+  onLinkClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** Open the main-row `href` in a new tab (external app deep-links). */
   openInNewTab?: boolean;
   /**
@@ -91,6 +102,11 @@ export interface ActionsMenuItem {
   onHoverStart?: () => void;
   /** The pointer or the focus leaves the row. */
   onHoverEnd?: () => void;
+  /**
+   * What running the row needs (a permission, say). Unmet, the row is disabled and its secondary line is the reason,
+   * in place of `description`; met, the row is drawn as without it. A submenu's rows inherit it.
+   */
+  requires?: ActionRequirement;
 }
 
 /**
@@ -104,6 +120,11 @@ export interface ActionsMenuGroup {
   id?: string;
   items: ActionsMenuItem[];
   separator?: boolean;
+  /**
+   * What every row of the group needs: the rows of one area that one permission guards (Edit, Delete, Archive need
+   * Manage). Each row is drawn as with its own `requires`; a row's own requirement is checked first.
+   */
+  requires?: ActionRequirement;
 }
 
 export interface ActionsMenuProps {
@@ -382,6 +403,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
         e.stopPropagation();
         return;
       }
+      item.onLinkClick?.(e);
       item.onClick?.();
       onItemClick?.(item);
     },
@@ -405,6 +427,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   const subTriggerClasses = cn(itemClasses, skin.rowOpen, comparisonSubmenu && 'data-[state=open]:bg-ods-bg-surface');
   const labelClasses = cn(
     mobileDrillDown ? 'min-w-0 flex-1 text-shell-body' : skin.label,
+    item.oneLine && 'min-w-0 flex-1 truncate',
     item.disabled
       ? mobileDrillDown
         ? 'text-ods-text-panel-secondary'
@@ -440,7 +463,9 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
           <span className="text-ods-text-secondary text-h6">{item.description}</span>
         </span>
       ) : (
-        <span className={labelClasses}>{item.label}</span>
+        <span className={labelClasses} title={item.oneLine ? item.label : undefined}>
+          {item.label}
+        </span>
       )}
 
       {item.type === 'radio' && customContent ? (
@@ -479,6 +504,24 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   );
 
   if (renderAsLink && item.href) {
+    // A link row of an open dropdown is one of its rows (CU-17tkuw6fm0v): a `menuitem`, so the menu's keys reach it
+    // (`ACTIONS_MENU_ROWS`) and it takes the focus on open. Enter follows the link natively; Space, which on a link
+    // only scrolls, clicks it as it activates a plain row. A submenu's rows are Radix items already, and a menu drawn
+    // on its own (a sheet: no dropdown, so no `keyboardMoved`) keeps plain links.
+    // Spread, never `role={undefined}`: a submenu row's Radix `Item` gives the role through its `Slot`, where the
+    // row's own props win, so an explicit `undefined` would take the role away again.
+    const dropdownRow =
+      depth === 0 && keyboardMoved !== undefined
+        ? {
+            role: 'menuitem',
+            onKeyDown: (event: React.KeyboardEvent<HTMLAnchorElement>) => {
+              if (event.key !== ' ') return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.click();
+            },
+          }
+        : {};
     return (
       <div className={wrapperClasses}>
         {registerRow(
@@ -489,6 +532,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
             rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
             className={itemClasses}
             onClick={handleLinkClick}
+            {...dropdownRow}
             aria-disabled={item.disabled}
             tabIndex={item.disabled ? -1 : undefined}
           >
@@ -719,7 +763,11 @@ export const ActionsMenu: React.FC<ActionsMenuProps> = ({
           return (
             <React.Fragment key={groupKey}>
               {group.items.map((item, itemIndex) => (
-                <MenuItem key={item.id || `${groupKey}-${itemIndex}`} item={item} onItemClick={onItemClick} />
+                <MenuItem
+                  key={item.id || `${groupKey}-${itemIndex}`}
+                  item={applyItemRequirement(item, group.requires)}
+                  onItemClick={onItemClick}
+                />
               ))}
               {group.separator && groupIndex < groups.length - 1 && <GroupSeparator />}
             </React.Fragment>
@@ -775,7 +823,11 @@ function ActionsMenuFrame({
           data-fade-top={fadeTop || undefined}
           data-fade-bottom={fadeBottom || undefined}
           className="min-h-0 flex-1 scroll-py-10 overflow-y-auto overscroll-y-contain"
-          style={scrollFade ? scrollFadeMask('vertical', fadeTop, fadeBottom) : undefined}
+          style={
+            scrollFade
+              ? edgeFadeMask({ top: fadeTop && SCROLL_FADE_PX, bottom: fadeBottom && SCROLL_FADE_PX })
+              : undefined
+          }
         >
           {children}
         </div>
@@ -976,6 +1028,7 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
   // dialog's listener runs first, on the document, and closes the chat's panel with the menu inside it. So the menu hears
   // the key first, before the document does.
   const closedByEscape = React.useRef(false);
+  const { leaveOnTab, settleCloseFocus } = useMenuTabOut({ open, setOpen, triggerRef });
   const openSubmenus = React.useMemo(() => new Map<string, OpenSubmenu>(), []);
   React.useEffect(() => {
     if (!open || loading) return undefined;
@@ -1016,8 +1069,9 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
 
   if (loading) {
     // A custom trigger is the host's control (it switches itself in the scope, e.g. a field trigger). Either trigger is
-    // drawn as it is, inert: it cannot open while the subject is read.
-    return <InertWhileLoading>{triggerNode}</InertWhileLoading>;
+    // drawn as it is, inert: it cannot open while the subject is read. `contents`: the live trigger has no wrapper, so
+    // a trigger sized by its row (`flex-1`, `w-full`) keeps its width when the menu comes alive.
+    return <InertWhileLoading className="contents">{triggerNode}</InertWhileLoading>;
   }
 
   return (
@@ -1052,6 +1106,9 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
           keyboardMoved.current = true;
         }}
         onKeyDown={event => {
+          // Before the guard below, so a submenu's Tab, which Radix cancels, reaches it through React's tree. The notes
+          // footer's own Tab never gets here: it stops the key on the menu first.
+          if (leaveOnTab(event)) return;
           if (event.defaultPrevented || event.currentTarget !== (event.target as HTMLElement).closest('[role="menu"]'))
             return;
           if (event.key === 'ArrowLeft' && page) {
@@ -1071,9 +1128,12 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
         // way on, and in a panel that closes on Escape it is what lets the panel hear the next one. A trigger inside a
         // Tooltip shows its tooltip on that focus, as on any focus, for a mouse user too (the history section's two): there
         // the next Escape closes the tooltip and the one after it the panel. Decided to keep as ordinary keyboard behaviour.
+        // Closed by Tab, the focus goes where Tab was going.
         onCloseAutoFocus={event => {
-          if (closedByEscape.current) closedByEscape.current = false;
-          else onCloseAutoFocus?.(event);
+          const byTab = settleCloseFocus(event);
+          const byEscape = closedByEscape.current;
+          closedByEscape.current = false;
+          if (!byTab && !byEscape) onCloseAutoFocus?.(event);
         }}
         className={cn(
           'overflow-visible border-0 bg-transparent p-0 shadow-none',

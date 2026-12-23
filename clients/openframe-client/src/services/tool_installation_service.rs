@@ -5,6 +5,7 @@ use crate::models::ToolInstallationMessage;
 use crate::models::{Installation, InstalledTool, ToolRecordState};
 #[cfg(target_os = "windows")]
 use crate::platform::file_lock::log_file_lock_info;
+use crate::platform::process_command::tokio_command;
 use crate::platform::{os_version, DirectoryManager};
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::tool_connection_processing_manager::ToolConnectionProcessingManager;
@@ -27,7 +28,6 @@ use std::path::{Path, PathBuf};
 use tokio::fs;
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
 use tracing::{info, warn};
 
 /// Hard cap on how long an external install/uninstall command may run before we abort
@@ -51,6 +51,7 @@ pub struct ToolInstallationService {
     installed_agent_publisher: InstalledAgentMessagePublisher,
     tool_kill_service: ToolKillService,
     tool_connection_service: ToolConnectionService,
+    skip_settle: bool,
 }
 
 impl ToolInstallationService {
@@ -87,6 +88,19 @@ impl ToolInstallationService {
             installed_agent_publisher,
             tool_kill_service: ToolKillService::new(),
             tool_connection_service,
+            skip_settle: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn without_settle_for_tests(mut self) -> Self {
+        self.skip_settle = true;
+        self
+    }
+
+    async fn settle(&self, wait: tokio::time::Duration) {
+        if !self.skip_settle {
+            tokio::time::sleep(wait).await;
         }
     }
 
@@ -162,6 +176,18 @@ impl ToolInstallationService {
                         "Tool {} is already installed with version {}, skipping installation",
                         tool_agent_id, installed_tool.version
                     );
+                    // Records saved before the message was kept get it here, so a later self-heal can reinstall
+                    if installed_tool.pending_install.is_none() {
+                        let mut kept = installed_tool.clone();
+                        kept.pending_install =
+                            serde_json::to_value(&tool_installation_message).ok();
+                        if let Err(e) = self.installed_tools_service.save(kept).await {
+                            warn!(
+                                "Failed to keep the install message of {}: {:#}",
+                                tool_agent_id, e
+                            );
+                        }
+                    }
                     return Ok(());
                 }
             }
@@ -173,14 +199,11 @@ impl ToolInstallationService {
             .with_context(|| format!("No download config for current OS: {}", tool_agent_id))?
             .with_version_override(&version_clone, &effective_version);
 
-        // Kept on the record until it is saved Installed, so ToolInstallRetryService replays an install that fails midway
-        let pending_install = match installed_tool {
-            Some(_) => Some(
-                serde_json::to_value(&tool_installation_message)
-                    .context("Failed to save the install message")?,
-            ),
-            None => None,
-        };
+        // Replayed if the install fails midway; kept after it (see InstalledTool::pending_install)
+        let pending_install = Some(
+            serde_json::to_value(&tool_installation_message)
+                .context("Failed to save the install message")?,
+        );
         if let Some(installed_tool) = installed_tool.as_ref() {
             let agent_path = self.directory_manager.get_tool_executable_path(
                 tool_agent_id,
@@ -238,7 +261,7 @@ impl ToolInstallationService {
                 }
 
                 // Wait for process to fully terminate
-                tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+                self.settle(tokio::time::Duration::from_secs(2)).await;
 
                 if let Some(uninstall_args) = installed_tool
                     .uninstallation_command_args
@@ -259,7 +282,7 @@ impl ToolInstallationService {
                                     "Running uninstall command for {} before reinstall",
                                     tool_agent_id
                                 );
-                                let mut cmd = Command::new(&agent_path);
+                                let mut cmd = tokio_command(&agent_path);
                                 cmd.args(&processed_args);
                                 cmd.kill_on_drop(true);
                                 let uninstall_result = tokio::time::timeout(
@@ -319,7 +342,7 @@ impl ToolInstallationService {
                         warn!("Tool executable not found at {}, skipping uninstall command before reinstall", agent_path.display());
                     }
 
-                    tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+                    self.settle(tokio::time::Duration::from_secs(2)).await;
                 }
 
                 // Match the tool folder path (not just agent.exe) so child processes like the
@@ -352,7 +375,7 @@ impl ToolInstallationService {
                     ),
                 }
 
-                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+                self.settle(tokio::time::Duration::from_secs(1)).await;
 
                 if let Err(e) = self
                     .tool_connection_service
@@ -435,7 +458,7 @@ impl ToolInstallationService {
                 );
             }
         }
-        tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+        self.settle(tokio::time::Duration::from_secs(2)).await;
 
         // Don't install on top of a service we couldn't clear: if the existing service is still
         // active (e.g. a wedged StopPending that even delete couldn't remove, or a live process
@@ -612,7 +635,7 @@ impl ToolInstallationService {
                     e
                 );
             }
-            tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+            self.settle(tokio::time::Duration::from_secs(2)).await;
 
             if let Installation::Service {
                 service_name: svc, ..
@@ -628,7 +651,7 @@ impl ToolInstallationService {
                     })?;
             }
 
-            let mut cmd = Command::new(&file_path);
+            let mut cmd = tokio_command(&file_path);
             cmd.args(&installation_command_args);
             cmd.kill_on_drop(true);
 
@@ -716,7 +739,7 @@ impl ToolInstallationService {
             installation,
             assets: Vec::new(),
             state: ToolRecordState::Installed,
-            pending_install: None,
+            pending_install,
         };
 
         self.installed_tools_service
@@ -1038,3 +1061,7 @@ impl ToolInstallationService {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tool_installation_service_tests.rs"]
+mod tests;

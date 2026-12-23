@@ -171,6 +171,14 @@ fn classify_pool_failure(e: PermitPoolError) -> ServiceStartFailure {
 /// Start a Windows service via the Service Control Manager, backing off on transient failures and failing fast otherwise.
 #[cfg(target_os = "windows")]
 pub async fn start_service(service_name: &str) -> Result<()> {
+    start_service_with_args(service_name, &[]).await
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) async fn start_service_with_args(
+    service_name: &str,
+    args: &'static [&'static str],
+) -> Result<()> {
     info!("Starting Windows service via SCM: {}", service_name);
 
     let total_attempts = SERVICE_START_RETRY_DELAYS_SECS.len() + 1;
@@ -181,7 +189,7 @@ pub async fn start_service(service_name: &str) -> Result<()> {
             service_name,
             "start call",
             SERVICE_START_CALL_TIMEOUT_SECS,
-            move || try_start_service_windows(&name),
+            move || try_start_service_windows(&name, args),
         )
         .await
         .unwrap_or_else(|e| Err(classify_pool_failure(e)));
@@ -285,7 +293,10 @@ async fn wait_for_service_running_windows(service_name: &str) -> Option<bool> {
 }
 
 #[cfg(target_os = "windows")]
-fn try_start_service_windows(service_name: &str) -> std::result::Result<(), ServiceStartFailure> {
+fn try_start_service_windows(
+    service_name: &str,
+    args: &[&str],
+) -> std::result::Result<(), ServiceStartFailure> {
     use winapi::shared::winerror::ERROR_SERVICE_ALREADY_RUNNING;
     use windows_service::service::ServiceAccess;
     use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
@@ -299,7 +310,7 @@ fn try_start_service_windows(service_name: &str) -> std::result::Result<(), Serv
         )
         .map_err(|e| ServiceStartFailure::from_scm("open service", &e))?;
 
-    match service.start::<&std::ffi::OsStr>(&[]) {
+    match service.start(args) {
         Ok(()) => Ok(()),
         Err(windows_service::Error::Winapi(e))
             if e.raw_os_error() == Some(ERROR_SERVICE_ALREADY_RUNNING as i32) =>
@@ -461,6 +472,201 @@ pub async fn service_clear_for_install(service_name: &str) -> bool {
     {
         let _ = service_name;
         true
+    }
+}
+
+/// Sets a disabled service back to automatic start (Windows start type, macOS launchd override); true when it was disabled. No-op on Linux.
+pub async fn enable_if_disabled(service_name: &str) -> Result<bool> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_service::service::{ServiceAccess, ServiceStartType};
+        let name = service_name.to_string();
+        let config = scm_call_timed(
+            service_name,
+            "config query",
+            SCM_QUERY_TIMEOUT_SECS,
+            move || open_service_windows(&name, ServiceAccess::QUERY_CONFIG)?.query_config(),
+        )
+        .await?
+        .map_err(|e| {
+            anyhow::anyhow!(
+                "Failed to query config of service {}: {}",
+                service_name,
+                scm_error_detail(&e)
+            )
+        })?;
+        if config.start_type != ServiceStartType::Disabled {
+            return Ok(false);
+        }
+        let output = tokio::time::timeout(
+            Duration::from_secs(SCM_QUERY_TIMEOUT_SECS),
+            crate::platform::process_command::tokio_command("sc.exe")
+                .args(["config", service_name, "start=", "auto"])
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .context("sc.exe config timed out")?
+        .context("Failed to run sc.exe")?;
+        if !output.status.success() {
+            anyhow::bail!(
+                "sc.exe config {} start= auto failed: {}",
+                service_name,
+                String::from_utf8_lossy(&output.stdout).trim()
+            );
+        }
+        Ok(true)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // A disabled job loads "successfully" but never runs
+        let output = Command::new("launchctl")
+            .args(["print-disabled", "system"])
+            .output()
+            .await
+            .context("Failed to run launchctl print-disabled")?;
+        if !launchd_job_disabled(&String::from_utf8_lossy(&output.stdout), service_name) {
+            return Ok(false);
+        }
+        let target = format!("system/{service_name}");
+        let output = Command::new("launchctl")
+            .args(["enable", &target])
+            .output()
+            .await
+            .context("Failed to run launchctl enable")?;
+        if !output.status.success() {
+            anyhow::bail!(
+                "launchctl enable {target} failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+        }
+        Ok(true)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = service_name;
+        Ok(false)
+    }
+}
+
+/// `launchctl print-disabled` lists overrides as `"label" => disabled` (older macOS: `=> true`).
+#[cfg(target_os = "macos")]
+fn launchd_job_disabled(print_disabled: &str, label: &str) -> bool {
+    let key = format!("\"{label}\" =>");
+    print_disabled.lines().any(|line| {
+        line.trim()
+            .strip_prefix(&key)
+            .is_some_and(|v| matches!(v.trim(), "disabled" | "true"))
+    })
+}
+
+/// Waits until the service keeps one PID for 3 s: a start can succeed even when the agent stops right after it.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+pub(crate) async fn verify_keeps_running(service_name: &str) -> Result<()> {
+    keeps_running(service_name, || running_pid(service_name)).await
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+async fn keeps_running<F, P>(service_name: &str, mut running_pid: F) -> Result<()>
+where
+    F: FnMut() -> P,
+    P: std::future::Future<Output = Result<Option<u32>>>,
+{
+    // The client may restart itself once, and the system waits 10 s between starts
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let mut last = None;
+    let mut seen = 0;
+    loop {
+        let pid = running_pid().await.unwrap_or_else(|e| {
+            warn!("Failed to check service {}: {:#}", service_name, e);
+            None
+        });
+        seen = if pid.is_some() && pid == last {
+            seen + 1
+        } else {
+            0
+        };
+        if seen == 3 {
+            return Ok(());
+        }
+        last = pid;
+        if tokio::time::Instant::now() >= deadline {
+            anyhow::bail!("The service {service_name} does not stay running");
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
+/// None when the service has no process.
+#[cfg(target_os = "windows")]
+async fn running_pid(service_name: &str) -> Result<Option<u32>> {
+    use windows_service::service::ServiceState;
+    let status = query_service_status_timed(service_name).await??;
+    Ok(status
+        .process_id
+        .filter(|_| status.current_state == ServiceState::Running))
+}
+
+/// None when the job has no process.
+#[cfg(target_os = "macos")]
+pub(crate) async fn running_pid(label: &str) -> Result<Option<u32>> {
+    let output = Command::new("launchctl")
+        .args(["list", label])
+        .output()
+        .await
+        .context("Failed to run launchctl list")?;
+    Ok(launchd_pid(&String::from_utf8_lossy(&output.stdout)))
+}
+
+/// Reads `"PID" = 123;` from `launchctl list <label>`; a stopped job has no such line.
+#[cfg(target_os = "macos")]
+fn launchd_pid(list: &str) -> Option<u32> {
+    list.lines()
+        .find_map(|line| line.trim().strip_prefix("\"PID\" = ")?.strip_suffix(';'))?
+        .parse()
+        .ok()
+}
+
+/// The executable a service is registered to run; None when it cannot be read, and on macOS and Linux.
+pub async fn service_executable(service_name: &str) -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let name = service_name.to_string();
+        scm_call_timed(
+            service_name,
+            "config query",
+            SCM_QUERY_TIMEOUT_SECS,
+            move || service_image_exe_path_windows(&name),
+        )
+        .await
+        .ok()
+        .flatten()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = service_name;
+        None
+    }
+}
+
+/// True only when the OS reports the service does not exist (Windows); false on macOS and Linux.
+pub async fn service_missing(service_name: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let name = service_name.to_string();
+        scm_call_timed(
+            service_name,
+            "status query",
+            SCM_QUERY_TIMEOUT_SECS,
+            move || service_missing_windows(&name),
+        )
+        .await
+        .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = service_name;
+        false
     }
 }
 
@@ -896,7 +1102,7 @@ async fn force_stop_service_windows(service_name: &str, allow_delete: bool) -> R
                     service_name, pid, attempt, SERVICE_FORCE_KILL_MAX_ATTEMPTS
                 );
 
-                if let Err(e) = crate::platform::process_kill::terminate_tree_async(pid).await {
+                if let Err(e) = kill_service_tree(pid).await {
                     warn!(
                         "Force-kill of service {} (pid {}) failed: {}",
                         service_name, pid, e
@@ -993,6 +1199,25 @@ async fn force_stop_service_windows(service_name: &str, allow_delete: bool) -> R
             ))
         }
     }
+}
+
+/// Kills a service's process tree, but a runtime installer staged in the secured dir runs on to its end.
+#[cfg(target_os = "windows")]
+async fn kill_service_tree(pid: u32) -> std::io::Result<()> {
+    let secured = crate::platform::DirectoryManager::new()
+        .secured_dir()
+        .to_path_buf();
+    crate::platform::process_kill::terminate_tree_sparing_async(pid, move |image| {
+        staged_in(image, &secured)
+    })
+    .await
+}
+
+#[cfg(target_os = "windows")]
+fn staged_in(image: &std::path::Path, secured: &std::path::Path) -> bool {
+    image
+        .parent()
+        .is_some_and(|dir| dir.as_os_str().eq_ignore_ascii_case(secured.as_os_str()))
 }
 
 #[cfg(target_os = "windows")]
@@ -1258,7 +1483,7 @@ async fn kill_processes_by_exe_path_windows(exe_path: &std::path::Path) -> (usiz
             .unwrap_or_default();
         if !proc_exe.is_empty() && proc_exe == target {
             matched += 1;
-            match crate::platform::process_kill::terminate_tree_async(pid.as_u32()).await {
+            match kill_service_tree(pid.as_u32()).await {
                 Ok(()) => killed += 1,
                 Err(e) => warn!("Force-kill of pid {} failed: {}", pid, e),
             }

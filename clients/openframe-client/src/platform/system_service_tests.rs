@@ -127,3 +127,106 @@ fn saved_failure_actions_survive_in_the_registry_until_forgotten() {
         );
     }
 }
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+#[ignore = "needs admin: creates a throwaway service; run in a Windows VM as SYSTEM"]
+async fn a_disabled_service_is_set_back_to_automatic_start() {
+    let name = format!("OpenFrameTestDisabled{}", std::process::id());
+    let sc = |args: &[&str]| {
+        std::process::Command::new("sc.exe")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    sc(&[
+        "create",
+        &name,
+        "binPath=",
+        "C:\\missing.exe",
+        "start=",
+        "disabled",
+    ]);
+
+    let enabled = enable_if_disabled(&name).await;
+    let again = enable_if_disabled(&name).await;
+    let config = String::from_utf8_lossy(&sc(&["qc", &name]).stdout).into_owned();
+    sc(&["delete", &name]);
+
+    assert!(
+        enabled.unwrap(),
+        "the disabled service is reported as enabled"
+    );
+    assert!(!again.unwrap(), "an enabled service is left as it is");
+    assert!(config.contains("AUTO_START"), "{config}");
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn a_forced_stop_spares_only_what_runs_from_the_secured_dir_itself() {
+    use std::path::Path;
+    let secured = Path::new(r"C:\ProgramData\OpenFrame\secured");
+
+    for (image, spared) in [
+        (
+            r"C:\ProgramData\OpenFrame\secured\ndp48-x86-x64-allos-enu-1b4e28ba.exe",
+            true,
+        ),
+        (
+            r"c:\programdata\openframe\SECURED\MicrosoftEdgeWebView2Setup-1b4e28ba.exe",
+            true,
+        ),
+        (r"C:\ProgramData\OpenFrame\secured\tool\agent.exe", false),
+        (r"C:\Program Files\OpenFrame\openframe-client.exe", false),
+    ] {
+        assert_eq!(staged_in(Path::new(image), secured), spared, "{image}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_launchd_job_runs_only_while_it_has_a_process() {
+    let job = |pid: &str| {
+        format!("{{\n\t\"Label\" = \"meshagent\";\n\t\"LastExitStatus\" = 19968;\n{pid}}};\n")
+    };
+    assert_eq!(launchd_pid(&job("\t\"PID\" = 512;\n")), Some(512));
+    assert_eq!(launchd_pid(&job("")), None);
+    assert_eq!(launchd_pid(""), None);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_launchd_job_is_disabled_only_by_its_own_override() {
+    let out = "disabled services = {\n\t\"com.apple.ftpd\" => disabled\n\t\"meshagent\" => disabled\n\t\"meshagent2\" => enabled\n}\n";
+    assert!(launchd_job_disabled(out, "meshagent"));
+    assert!(!launchd_job_disabled(out, "meshagent2"));
+    assert!(!launchd_job_disabled(out, "mesh"));
+    assert!(launchd_job_disabled(
+        "\t\"meshagent\" => true\n",
+        "meshagent"
+    ));
+    assert!(!launchd_job_disabled(
+        "\t\"meshagent\" => false\n",
+        "meshagent"
+    ));
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[tokio::test(start_paused = true)]
+async fn only_a_service_that_keeps_one_pid_counts_as_running() {
+    for (case, pids, runs) in [
+        ("stable", vec![Some(7)], true),
+        ("restarted once", vec![Some(7), Some(8)], true),
+        ("restarting", (1..).take(40).map(Some).collect(), false),
+        ("stopped", vec![None], false),
+    ] {
+        let mut calls = 0;
+        let checked = keeps_running("test", || {
+            let pid = pids[calls.min(pids.len() - 1)];
+            calls += 1;
+            async move { Ok(pid) }
+        })
+        .await;
+        assert_eq!(checked.is_ok(), runs, "{case}: {checked:?}");
+    }
+}

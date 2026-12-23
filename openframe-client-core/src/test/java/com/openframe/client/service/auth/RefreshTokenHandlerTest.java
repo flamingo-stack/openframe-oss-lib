@@ -5,11 +5,13 @@ import com.nimbusds.jwt.PlainJWT;
 import com.openframe.client.dto.AgentTokenResponse;
 import com.openframe.client.exception.MachineDeletedException;
 import com.openframe.client.exception.TenantBlockedException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
-import com.openframe.security.jwt.JwtService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -43,14 +45,15 @@ class RefreshTokenHandlerTest {
     private static final String CLIENT_ID = "client-1";
     private static final String MACHINE_ID = "machine-1";
     private static final long REFRESH_COUNT = 1L;
+    private static final Instant SECRET_REPLACED_AT = Instant.parse("2026-12-21T12:00:01Z");
     private static final String TOKEN_OF_MACH_7 =
             new PlainJWT(new JWTClaimsSet.Builder().subject("agent_mach-7").build()).serialize();
 
-    @Mock private JwtService jwtService;
+    @Mock private AgentRefreshTokenDecoder refreshTokenDecoder;
     @Mock private OAuthClientRepository clientRepository;
     @Mock private AccessTokenGenerator accessTokenGenerator;
     @Mock private RefreshTokenGenerator refreshTokenGenerator;
-    @Mock private AgentAuthAudit agentAuthAudit;
+    @Mock private AgentAudit agentAudit;
     @Mock private MachineTokenGuard machineTokenGuard;
     @InjectMocks private RefreshTokenHandler handler;
 
@@ -58,31 +61,31 @@ class RefreshTokenHandlerTest {
     void handle_expiredTokenRefusedByTheDecoder_recordsTheFailureForTheClientTheTokenNames() {
         JwtValidationException failure = new JwtValidationException("Jwt expired",
                 List.of(new OAuth2Error("invalid_token")));
-        when(jwtService.decodeToken(TOKEN_OF_MACH_7)).thenThrow(failure);
+        when(refreshTokenDecoder.decode(TOKEN_OF_MACH_7)).thenThrow(failure);
 
         assertThatThrownBy(() -> handler.handle(TOKEN_OF_MACH_7)).isSameAs(failure);
 
-        verify(agentAuthAudit).failed("agent_mach-7", "refresh_token", failure);
+        verify(agentAudit).recordTokenFailure("agent_mach-7", "refresh_token", failure);
     }
 
     @Test
     void handle_tokenWithABadSignature_recordsTheFailureWithoutAClient() {
         BadJwtException failure = new BadJwtException("Invalid signature");
-        when(jwtService.decodeToken(TOKEN_OF_MACH_7)).thenThrow(failure);
+        when(refreshTokenDecoder.decode(TOKEN_OF_MACH_7)).thenThrow(failure);
 
         assertThatThrownBy(() -> handler.handle(TOKEN_OF_MACH_7)).isSameAs(failure);
 
-        verify(agentAuthAudit).failed(null, "refresh_token", failure);
+        verify(agentAudit).recordTokenFailure(null, "refresh_token", failure);
     }
 
     @Test
     void handle_unreadableToken_recordsTheFailureWithoutAClient() {
         BadJwtException failure = new BadJwtException("Malformed token");
-        when(jwtService.decodeToken("garbage")).thenThrow(failure);
+        when(refreshTokenDecoder.decode("garbage")).thenThrow(failure);
 
         assertThatThrownBy(() -> handler.handle("garbage")).isSameAs(failure);
 
-        verify(agentAuthAudit).failed(isNull(), eq("refresh_token"), same(failure));
+        verify(agentAudit).recordTokenFailure(isNull(), eq("refresh_token"), same(failure));
     }
 
     @Test
@@ -93,13 +96,13 @@ class RefreshTokenHandlerTest {
                 .issuedAt(Instant.parse("2020-01-01T00:00:00Z"))
                 .expiresAt(Instant.parse("2020-01-02T00:00:00Z"))
                 .build();
-        when(jwtService.decodeToken("old")).thenReturn(expired);
+        when(refreshTokenDecoder.decode("old")).thenReturn(expired);
 
         assertThatThrownBy(() -> handler.handle("old"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Refresh token has expired");
 
-        verify(agentAuthAudit).failed(eq("agent_mach-7"), eq("refresh_token"), isA(IllegalArgumentException.class));
+        verify(agentAudit).recordTokenFailure(eq("agent_mach-7"), eq("refresh_token"), isA(BadRequestException.class));
     }
 
     @Test
@@ -131,7 +134,7 @@ class RefreshTokenHandlerTest {
         // verifications
         verifyNoInteractions(accessTokenGenerator);
         verify(refreshTokenGenerator, never()).generateNext(CLIENT_ID, REFRESH_COUNT);
-        verify(agentAuthAudit).failed(CLIENT_ID, REFRESH_TOKEN_GRANT_TYPE, refusal);
+        verify(agentAudit).recordTokenFailure(CLIENT_ID, REFRESH_TOKEN_GRANT_TYPE, refusal);
     }
 
     @Test
@@ -148,18 +151,89 @@ class RefreshTokenHandlerTest {
         verify(refreshTokenGenerator, never()).generateNext(CLIENT_ID, REFRESH_COUNT);
     }
 
+    @Test
+    void handle_tokenIssuedBeforeTheSecretWasReplaced_refusedAndRecorded() {
+        // setup
+        Jwt jwt = refreshTokenBuilder().issuedAt(SECRET_REPLACED_AT.minusSeconds(1)).build();
+        knownClientWithRefreshToken(jwt, SECRET_REPLACED_AT);
+
+        // execution
+        BadRequestException thrown = assertThrows(BadRequestException.class, () -> handler.handle(REFRESH_TOKEN));
+
+        // verifications
+        assertThat(thrown).hasMessage("Refresh token was issued before the client secret was replaced");
+        verify(agentAudit).recordTokenFailure(CLIENT_ID, REFRESH_TOKEN_GRANT_TYPE, thrown);
+        verifyNoInteractions(accessTokenGenerator, machineTokenGuard);
+        verify(refreshTokenGenerator, never()).generateNext(CLIENT_ID, REFRESH_COUNT);
+    }
+
+    @Test
+    void handle_tokenWithoutIssuedAtAfterTheSecretWasReplaced_refused() {
+        // setup
+        Jwt jwt = refreshTokenBuilder().build();
+        knownClientWithRefreshToken(jwt, SECRET_REPLACED_AT);
+
+        // execution
+        BadRequestException thrown = assertThrows(BadRequestException.class, () -> handler.handle(REFRESH_TOKEN));
+
+        // verifications
+        assertThat(thrown).hasMessage("Refresh token was issued before the client secret was replaced");
+        verifyNoInteractions(accessTokenGenerator, machineTokenGuard);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 1, 3600})
+    void handle_tokenIssuedAtOrAfterTheSecretWasReplaced_issuesTokens(long secondsAfterReplacement) {
+        // setup
+        Jwt jwt = refreshTokenBuilder().issuedAt(SECRET_REPLACED_AT.plusSeconds(secondsAfterReplacement)).build();
+        OAuthClient client = knownClientWithRefreshToken(jwt, SECRET_REPLACED_AT);
+        when(accessTokenGenerator.generate(client, REFRESH_TOKEN_GRANT_TYPE)).thenReturn("access");
+        when(refreshTokenGenerator.generateNext(CLIENT_ID, REFRESH_COUNT)).thenReturn("next-refresh");
+
+        // execution
+        AgentTokenResponse response = handler.handle(REFRESH_TOKEN);
+
+        // verifications
+        verify(machineTokenGuard).requireTokenAllowed(MACHINE_ID);
+        assertThat(response.getRefreshToken()).isEqualTo("next-refresh");
+    }
+
+    @Test
+    void handle_tokenWithoutIssuedAtOfAClientThatNeverReplacedItsSecret_issuesTokens() {
+        // setup
+        Jwt jwt = refreshTokenBuilder().build();
+        OAuthClient client = knownClientWithRefreshToken(jwt, null);
+        when(accessTokenGenerator.generate(client, REFRESH_TOKEN_GRANT_TYPE)).thenReturn("access");
+        when(refreshTokenGenerator.generateNext(CLIENT_ID, REFRESH_COUNT)).thenReturn("next-refresh");
+
+        // execution
+        AgentTokenResponse response = handler.handle(REFRESH_TOKEN);
+
+        // verifications
+        assertThat(response.getAccessToken()).isEqualTo("access");
+    }
+
     private OAuthClient validRefreshTokenOfKnownClient() {
-        Jwt jwt = Jwt.withTokenValue(REFRESH_TOKEN)
+        Instant issuedAt = Instant.now().minusSeconds(60);
+        Jwt jwt = refreshTokenBuilder().issuedAt(issuedAt).build();
+        return knownClientWithRefreshToken(jwt, null);
+    }
+
+    private static Jwt.Builder refreshTokenBuilder() {
+        Instant expiresAt = Instant.now().plusSeconds(3600);
+        return Jwt.withTokenValue(REFRESH_TOKEN)
                 .header("alg", "RS256")
                 .subject(CLIENT_ID)
                 .claim("refresh_count", REFRESH_COUNT)
-                .issuedAt(Instant.now().minusSeconds(60))
-                .expiresAt(Instant.now().plusSeconds(3600))
-                .build();
+                .expiresAt(expiresAt);
+    }
+
+    private OAuthClient knownClientWithRefreshToken(Jwt jwt, Instant refreshTokensNotBefore) {
         OAuthClient client = new OAuthClient();
         client.setClientId(CLIENT_ID);
         client.setMachineId(MACHINE_ID);
-        when(jwtService.decodeToken(REFRESH_TOKEN)).thenReturn(jwt);
+        client.setRefreshTokensNotBefore(refreshTokensNotBefore);
+        when(refreshTokenDecoder.decode(REFRESH_TOKEN)).thenReturn(jwt);
         when(refreshTokenGenerator.getMaxRefreshCount()).thenReturn(10L);
         when(clientRepository.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
         return client;

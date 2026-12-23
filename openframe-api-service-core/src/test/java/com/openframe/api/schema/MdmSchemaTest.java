@@ -1,6 +1,8 @@
 package com.openframe.api.schema;
 
-import com.openframe.api.service.mdm.WindowsDeviceMdmReader;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
+import com.openframe.api.dto.device.mdm.MdmPlatform;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import com.openframe.api.service.mdm.WindowsMdmProfileViewMapperImpl;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
@@ -96,8 +98,11 @@ class MdmSchemaTest {
         RuntimeWiring wiring = RuntimeWiring.newRuntimeWiring()
                 .scalar(passThroughScalar("Instant"))
                 .type("Query", query -> query
-                        .dataFetcher("machine", environment -> Map.of("mdm",
-                                new WindowsDeviceMdmReader.View("UNENROLLED", null, List.of())))
+                        .dataFetcher("machine", environment -> Map.of("mdm", DeviceMdmResponse.builder()
+                                .state(MdmEnrollmentState.UNENROLLED)
+                                .platform(MdmPlatform.WINDOWS)
+                                .actions(List.of())
+                                .build()))
                         .dataFetcher("mdmProfileIncidentDefaults", environment ->
                                 new MdmProfileIncidentRule(true, MdmProfileSeverity.HIGH, true, null, null))
                         .dataFetcher("mdmProfile", environment -> profileWithSavedXml()))
@@ -196,6 +201,21 @@ class MdmSchemaTest {
     }
 
     @Test
+    void mdmPlatforms_windowsStatusWithoutPushCertificateExpiry() {
+        // setup
+        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmPlatforms");
+        GraphQLObjectType status = schema.getObjectType("MdmPlatformStatus");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(query.getType());
+        List<String> fields = status.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName).toList();
+
+        // verifications
+        assertThat(type).isEqualTo("[MdmPlatformStatus!]!");
+        assertThat(fields).containsExactlyInAnyOrder("platform", "connected", "enrolledDevices");
+    }
+
+    @Test
     void mdmPlatform_windowsOnly() {
         // setup
         GraphQLEnumType platform = schema.getTypeAs("MdmPlatform");
@@ -241,7 +261,7 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"MANAGED", "UNENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM", "WIPED", "ENROLLMENT_FAILED"})
+    @ValueSource(strings = {"MANAGED", "UNENROLLED", "PENDING", "NOT_SUPPORTED", "OTHER_MDM", "WIPED", "ENROLLMENT_FAILED"})
     void mdmEnrollmentState_coversWindowsStates(String value) {
         // setup
         GraphQLEnumType state = schema.getTypeAs("MdmEnrollmentState");
@@ -251,6 +271,26 @@ class MdmSchemaTest {
 
         // verifications
         assertThat(definition).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"removeDeviceFromMdm", "addDeviceToMdm"})
+    void mutation_hasNoSeparateRemoveOrAddFromMdm(String field) {
+        // execution
+        GraphQLFieldDefinition definition = schema.getObjectType("Mutation").getFieldDefinition(field);
+
+        // verifications
+        assertThat(definition).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"removedAt", "removedBy", "removedByUser"})
+    void deviceMdm_hasNoRemovalFields(String field) {
+        // execution
+        GraphQLFieldDefinition definition = schema.getObjectType("DeviceMdm").getFieldDefinition(field);
+
+        // verifications
+        assertThat(definition).isNull();
     }
 
     @ParameterizedTest
@@ -267,7 +307,7 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM", "LOCK_PENDING", "LOCKED", "WIPE_PENDING", "WIPED", "ENROLLMENT_FAILED"})
+    @ValueSource(strings = {"ENROLLED", "PENDING", "NOT_SUPPORTED", "OTHER_MDM", "LOCK_PENDING", "LOCKED", "WIPE_PENDING", "WIPED", "ENROLLMENT_FAILED"})
     void mdmStatus_coversTheMdmColumn(String value) {
         // setup
         GraphQLEnumType status = schema.getTypeAs("MdmStatus");
@@ -369,7 +409,7 @@ class MdmSchemaTest {
 
         // verifications
         assertThat(keyId).isEqualTo("String");
-        assertThat(drive).isEqualTo("String");
+        assertThat(drive).isEqualTo("String!");
     }
 
     @Test
@@ -707,7 +747,7 @@ class MdmSchemaTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"DeviceLock:requestedBy", "DeviceWipe:requestedBy", "MdmProfile:createdBy",
-            "OrganizationLockScreenMessage:updatedBy", "WindowsDiskEncryption:updatedBy", "DeviceMdm:removedBy"})
+            "OrganizationLockScreenMessage:updatedBy", "WindowsDiskEncryption:updatedBy"})
     void actorId_comesWithTheUserItNames(String typeAndField) {
         // setup
         String[] parts = typeAndField.split(":");

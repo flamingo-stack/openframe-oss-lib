@@ -1,6 +1,7 @@
 use crate::models::{Installation, InstalledTool};
 #[cfg(target_os = "windows")]
 use crate::platform::file_lock::log_file_lock_info;
+use crate::platform::process_command::tokio_command;
 #[cfg(target_os = "macos")]
 use crate::platform::remove_app_bundle;
 use crate::platform::system_service;
@@ -16,7 +17,6 @@ use anyhow::{Context, Result};
 use std::process::Stdio;
 use std::time::Instant;
 use tokio::io::AsyncReadExt;
-use tokio::process::Command;
 use tracing::{debug, info, warn};
 
 const UNINSTALL_COMMAND_TIMEOUT_SECS: u64 = 90;
@@ -86,6 +86,23 @@ fn emit_command_line(line: &mut Vec<u8>, tool_agent_id: &str, stream: &'static s
         info!("[uninstall {} {}] {}", tool_agent_id, stream, text);
     }
     line.clear();
+}
+
+#[derive(Debug, Default)]
+pub struct ToolsUninstalled {
+    pub failed: Vec<String>,
+}
+
+impl ToolsUninstalled {
+    pub fn fleet_left_installed(&self) -> bool {
+        self.failed
+            .iter()
+            .any(|tool_agent_id| is_fleet(tool_agent_id))
+    }
+}
+
+fn is_fleet(tool_agent_id: &str) -> bool {
+    tool_agent_id.to_lowercase().contains("fleet")
 }
 
 #[derive(Clone)]
@@ -185,7 +202,7 @@ impl ToolUninstallService {
     }
 
     /// Uninstall all installed tools by running their uninstallation commands
-    pub async fn uninstall_all(&self) -> Result<()> {
+    pub async fn uninstall_all(&self) -> Result<ToolsUninstalled> {
         info!("Starting uninstallation of all installed tools");
 
         let installed_tools = self
@@ -196,7 +213,7 @@ impl ToolUninstallService {
 
         if installed_tools.is_empty() {
             info!("No installed tools found to uninstall");
-            return Ok(());
+            return Ok(ToolsUninstalled::default());
         }
 
         info!(
@@ -204,6 +221,7 @@ impl ToolUninstallService {
             installed_tools.len()
         );
 
+        let mut uninstalled = ToolsUninstalled::default();
         for tool in installed_tools {
             info!("Processing uninstallation for tool: {}", tool.tool_agent_id);
 
@@ -212,14 +230,19 @@ impl ToolUninstallService {
                     "Failed to uninstall tool {} (continuing with remaining tools): {:#}",
                     tool.tool_agent_id, e
                 );
+                uninstalled.failed.push(tool.tool_agent_id.clone());
                 continue;
             }
 
             info!("Successfully uninstalled tool: {}", tool.tool_agent_id);
         }
 
-        info!("All tools uninstalled successfully");
-        Ok(())
+        if uninstalled.failed.is_empty() {
+            info!("All tools uninstalled successfully");
+        } else {
+            warn!("Tools left installed: {:?}", uninstalled.failed);
+        }
+        Ok(uninstalled)
     }
 
     async fn uninstall_tool_and_service(&self, tool: &InstalledTool) -> Result<()> {
@@ -253,7 +276,7 @@ impl ToolUninstallService {
 
         // TODO: make this stop from fleet orbit side or using asset path
         // Now it's dirty solution to stop osquery manually
-        if tool.tool_agent_id.to_lowercase().contains("fleet") {
+        if is_fleet(&tool.tool_agent_id) {
             info!("Stopping osqueryd for tool: {}", tool_agent_id);
             self.tool_kill_service
                 .stop_asset("osqueryd", tool_agent_id)
@@ -311,7 +334,7 @@ impl ToolUninstallService {
         );
 
         // Execute uninstallation command
-        let mut cmd = Command::new(&agent_path);
+        let mut cmd = tokio_command(&agent_path);
         cmd.args(&processed_args);
         cmd.kill_on_drop(true);
         cmd.stdout(Stdio::piped());

@@ -9,7 +9,7 @@
  * route). Endpoint config + SSR data + optional slots are passed as props.
  *
  * This barrel ALSO re-exports the already-existing full-pages (FAQ / Legal /
- * Release detail / Onboarding detail / Docs / Tickets) so consumers have ONE
+ * Release detail / Security story and CVE / Onboarding detail / Docs / Tickets) so consumers have ONE
  * import site for "help center pages". Re-exports are NAMED (not `export *`) to
  * avoid TS2308 ambiguous-re-export collisions, and this barrel is intentionally
  * NOT merged into the top-level `components/index.ts`.
@@ -38,7 +38,13 @@ export {
   type ReleaseDetailPageProps,
   type VideoDisplaySectionProps,
 } from '../shared/product-release';
-export { SecurityStoryDetailPage, type SecurityStoryDetailPageProps } from '../shared/security-story';
+export {
+  SecurityStoryDetailPage,
+  type SecurityStoryDetailPageProps,
+  SecurityStoryCvePage,
+  type SecurityStoryCvePageProps,
+  type SecurityStoryHostFacts,
+} from '../shared/security-story';
 export { OnboardingGuideDetailView, type OnboardingGuideDetailViewProps } from '../onboarding-guides';
 export { DocsHubPage } from '../docs';
 export { HelpCenterList } from '../tickets';

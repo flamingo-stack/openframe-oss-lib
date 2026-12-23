@@ -1,3 +1,6 @@
+// The Command::new ban guards Windows service children only; other platforms and tests never open a console window.
+#![cfg_attr(any(not(windows), test), allow(clippy::disallowed_methods))]
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -46,8 +49,9 @@ use crate::config::update_config::{
 };
 use crate::listener::command::{
     ClientUninstallHandler, ClientUpdateHandler, CommandContext, CommandListener,
-    FeatureFlagsHandler, PackageAdoptHandler, PackageUpdateHandler, RestartGate,
-    ToolInstallationHandler, ToolUninstallHandler, ToolUpdateHandler,
+    FeatureFlagsHandler, OsUpdateInstallHandler, OsUpdateRestartHandler, OsUpdateScanHandler,
+    PackageAdoptHandler, PackageUpdateHandler, RestartGate, ToolInstallationHandler,
+    ToolUninstallHandler, ToolUpdateHandler,
 };
 use crate::listener::execution_listener::ExecutionListener;
 use crate::listener::remote_access_message_listener::RemoteAccessMessageListener;
@@ -56,9 +60,11 @@ use crate::models::{
     BootstrapScriptMessage, CommandMessage, Feature, FeatureFlags, ScriptMessage,
     ScriptScheduleExecutionMessage, SoftwareScriptMessage,
 };
+use crate::platform::os_updates::windows as os_update_machine;
 use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
 use crate::services::agent_configuration_service::AgentConfigurationService;
+use crate::services::agent_work::{AgentWork, RestartSignals, WindowsRestart};
 #[cfg(any(target_os = "macos", windows))]
 use crate::services::chat_channel_service::ChatChannelService;
 use crate::services::deactivation_service::DeactivationService;
@@ -81,12 +87,14 @@ use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
 use crate::services::openframe_client_update_service::OpenFrameClientUpdateService;
 use crate::services::os_info_report_publisher::OsInfoReportPublisher;
+use crate::services::os_updates::install::{on_hung, InstallQueue, InstallWorker};
 use crate::services::os_updates::report_publisher::OsUpdatesReportPublisher;
 use crate::services::os_updates::report_run_manager::OsUpdatesReportRunManager;
+use crate::services::os_updates::update::{OsUpdateActivity, OsUpdater};
 use crate::services::package_manager::adopt::PackageAdoptRunner;
 use crate::services::package_manager::brew::BrewLock;
 use crate::services::package_manager::package_update::{
-    OrderStore, PackageUpdateRunManager, RestartSignals, StatusReporter,
+    OrderStore, PackageUpdateRunManager, StatusReporter,
 };
 use crate::services::package_manager::report_publisher::PackageManagerReportPublisher;
 use crate::services::package_manager::report_run_manager::PackageManagerReportRunManager;
@@ -181,6 +189,12 @@ struct PackageUpdate {
     manager: PackageUpdateRunManager,
 }
 
+struct OsUpdateInstall {
+    listener: CommandListener<OsUpdateInstallHandler>,
+    restart_listener: CommandListener<OsUpdateRestartHandler>,
+    worker: InstallWorker,
+}
+
 struct PackageAdopt {
     listener: CommandListener<PackageAdoptHandler>,
     runner: Arc<PackageAdoptRunner>,
@@ -200,6 +214,7 @@ pub struct Client {
     client_update_listener: CommandListener<ClientUpdateHandler>,
     client_uninstall_listener: CommandListener<ClientUninstallHandler>,
     package_update: Option<PackageUpdate>,
+    os_update_install: Option<OsUpdateInstall>,
     package_adopt: PackageAdopt,
     restart_gate: RestartGate,
     command_execution_listener: ExecutionListener<CommandMessage>,
@@ -215,6 +230,11 @@ pub struct Client {
     machine_heartbeat_run_manager: MachineHeartbeatRunManager,
     package_manager_report_run_manager: PackageManagerReportRunManager,
     os_updates_report_run_manager: Option<OsUpdatesReportRunManager>,
+    os_update_scan_listener: Option<CommandListener<OsUpdateScanHandler>>,
+    os_update_activity: OsUpdateActivity,
+    uninstall_wanted: Latch,
+    windows_restart: WindowsRestart,
+    runtime_gates: crate::doctor::runtimes::AgentGates,
     hostname_report_publisher: HostnameReportPublisher,
     os_info_report_publisher: OsInfoReportPublisher,
     machine_timezone_run_manager: MachineTimezoneRunManager,
@@ -428,17 +448,22 @@ impl Client {
         let tool_ops = ToolOps::default();
         let package_upgrades = InProgress::default();
         let agent_restart = Latch::default();
+        let uninstall_wanted = Latch::default();
+        let os_update_activity = OsUpdateActivity::default();
+        let windows_restart = WindowsRestart::default();
 
-        let feature_flags_service = Arc::new(FeatureFlagsService::load(
-            directory_manager.secured_dir().join("feature_flags.json"),
-            env!("OPENFRAME_VERSION").to_string(),
-        ));
+        let feature_flags_service = Arc::new(FeatureFlagsService::load_saved(&directory_manager));
         let package_auto_update_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::PackageAutoUpdate);
         let os_update_report_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::OsUpdateReport);
+        // All of OS patching but the inventory; what it does follows from what the inventory says.
+        let os_patching_enabled = os_update_report_enabled
+            && feature_flags_service
+                .flags()
+                .is_enabled(Feature::OsUpdateInstall);
 
         // Initialize tool run manager
         let tool_run_manager = ToolRunManager::new(
@@ -536,6 +561,8 @@ impl Client {
             tool_run_manager.clone(),
             tool_ops.clone(),
             package_upgrades.view(),
+            os_update_activity.installs.view(),
+            windows_restart.clone(),
             update_handler_service.clone(),
         );
 
@@ -569,10 +596,13 @@ impl Client {
         let result_store_for_recovery = result_store.clone();
 
         let restart_gate = RestartGate::new(
-            tool_ops.busy_tools(),
-            execution_service.running_scripts(),
-            tool_run_manager.client_update_pending(),
-            package_upgrades.view(),
+            AgentWork {
+                busy_tools: tool_ops.busy_tools(),
+                running_scripts: execution_service.running_scripts(),
+                client_update: tool_run_manager.client_update_pending(),
+                package_upgrades: package_upgrades.view(),
+            },
+            os_update_activity.installs.view(),
             agent_restart.clone(),
         );
         let delivery_results = DeliveryResults::new(
@@ -596,10 +626,24 @@ impl Client {
             RestartSignals {
                 client_update: tool_run_manager.client_update_pending(),
                 agent_restart: agent_restart.view(),
+                windows_restart: windows_restart.clone(),
+                uninstall: uninstall_wanted.view(),
             },
             package_upgrades.clone(),
             brew_lock.clone(),
         ));
+        let runtime_deactivation = deactivation_service.clone();
+        let runtime_gates = crate::doctor::runtimes::AgentGates {
+            signals: RestartSignals {
+                client_update: tool_run_manager.client_update_pending(),
+                agent_restart: agent_restart.view(),
+                windows_restart: windows_restart.clone(),
+                uninstall: uninstall_wanted.view(),
+            },
+            package_upgrades: package_upgrades.clone(),
+            installs: InProgress::default(),
+            suspended: Arc::new(move || runtime_deactivation.is_suspended()),
+        };
         let package_adopt = PackageAdopt {
             listener: CommandListener::new(
                 PackageAdoptHandler::new(package_adopt_runner.clone()),
@@ -628,12 +672,83 @@ impl Client {
                 RestartSignals {
                     client_update: tool_run_manager.client_update_pending(),
                     agent_restart: agent_restart.view(),
+                    windows_restart: windows_restart.clone(),
+                    uninstall: uninstall_wanted.view(),
                 },
                 package_upgrades.clone(),
                 tool_run_manager.clone(),
                 brew_lock,
             );
             PackageUpdate { listener, manager }
+        });
+        let agent_restart_gate = restart_gate.clone();
+        let install_deactivation = deactivation_service.clone();
+        let chat_tool_run_manager = tool_run_manager.clone();
+        let mut os_update_install = os_patching_enabled.then(|| {
+            let queue = Arc::new(InstallQueue::load(
+                directory_manager
+                    .secured_dir()
+                    .join("os_update_installs.json"),
+            ));
+            let updater = Arc::new(
+                OsUpdater::new(
+                    Arc::new(os_update_machine::System),
+                    os_update_activity.clone(),
+                    RestartSignals {
+                        client_update: tool_run_manager.client_update_pending(),
+                        agent_restart: agent_restart.view(),
+                        windows_restart: windows_restart.clone(),
+                        uninstall: uninstall_wanted.view(),
+                    },
+                    AgentWork {
+                        busy_tools: tool_ops.busy_tools(),
+                        running_scripts: execution_service.running_scripts(),
+                        client_update: tool_run_manager.client_update_pending(),
+                        package_upgrades: package_upgrades.view(),
+                    },
+                )
+                .held_while(move || install_deactivation.is_suspended())
+                .on_hung(on_hung(queue.clone(), move || {
+                    let restart = agent_restart_gate.clone();
+                    tokio::spawn(async move { restart.drain_and_request().await });
+                })),
+            );
+            OsUpdateInstall {
+                listener: CommandListener::new(
+                    OsUpdateInstallHandler::new(
+                        queue.clone(),
+                        token_refresh_run_manager.server_clock(),
+                    ),
+                    command_context.clone(),
+                ),
+                restart_listener: CommandListener::new(
+                    OsUpdateRestartHandler::new(
+                        updater.clone(),
+                        queue.clone(),
+                        token_refresh_run_manager.server_clock(),
+                    ),
+                    command_context.clone(),
+                ),
+                worker: InstallWorker::new(
+                    queue,
+                    updater,
+                    token_refresh_run_manager.server_clock(),
+                    nats_message_publisher.clone(),
+                    result_store.clone(),
+                    flush_notify.clone(),
+                    Arc::new(move || {
+                        let tool_run_manager = chat_tool_run_manager.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = tool_run_manager
+                                .ensure_gui_app_running(crate::models::CHAT_TOOL_AGENT_ID)
+                                .await
+                            {
+                                warn!("Failed to start the chat app for a restart prompt: {:#}", e);
+                            }
+                        });
+                    }),
+                ),
+            }
         });
         let feature_flags_listener = CommandListener::new(
             FeatureFlagsHandler::new(feature_flags_service),
@@ -682,8 +797,12 @@ impl Client {
             command_context.clone(),
         );
         let client_uninstall_listener = CommandListener::new(
-            ClientUninstallHandler::new(deactivation_service.clone()),
-            command_context,
+            ClientUninstallHandler::new(
+                deactivation_service.clone(),
+                os_update_activity.installs.view(),
+                windows_restart.clone(),
+            ),
+            command_context.clone(),
         );
 
         let command_execution_listener = ExecutionListener::<CommandMessage>::new(
@@ -709,10 +828,25 @@ impl Client {
                 package_auto_update_enabled,
             ));
         let os_updates_report_run_manager = os_update_report_enabled.then(|| {
-            OsUpdatesReportRunManager::new(OsUpdatesReportPublisher::new(
-                nats_message_publisher.clone(),
-                config_service.clone(),
-            ))
+            OsUpdatesReportRunManager::new(
+                OsUpdatesReportPublisher::new(
+                    nats_message_publisher.clone(),
+                    config_service.clone(),
+                ),
+                os_patching_enabled,
+                os_update_activity.installing.view(),
+            )
+        });
+        if let (Some(install), Some(report)) =
+            (&mut os_update_install, &os_updates_report_run_manager)
+        {
+            install.worker.report_to(report.wake_handle());
+        }
+        let os_update_scan_listener = os_updates_report_run_manager.as_ref().map(|report| {
+            CommandListener::new(
+                OsUpdateScanHandler::new(report.wake_handle(), os_patching_enabled),
+                command_context.clone(),
+            )
         });
 
         let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
@@ -781,6 +915,7 @@ impl Client {
             client_update_listener,
             client_uninstall_listener,
             package_update,
+            os_update_install,
             package_adopt,
             restart_gate,
             command_execution_listener,
@@ -796,6 +931,11 @@ impl Client {
             machine_heartbeat_run_manager,
             package_manager_report_run_manager,
             os_updates_report_run_manager,
+            os_update_scan_listener,
+            os_update_activity,
+            uninstall_wanted,
+            windows_restart,
+            runtime_gates,
             hostname_report_publisher,
             os_info_report_publisher,
             machine_timezone_run_manager,
@@ -821,8 +961,14 @@ impl Client {
         info!("Starting OpenFrame Client");
 
         // Deactivation supervisor, started first so its commands drain even if the startup auth below blocks.
-        self.deactivation_service
-            .start(self.tool_run_manager.clone());
+        self.deactivation_service.start(
+            self.tool_run_manager.clone(),
+            self.os_update_activity.installs.view(),
+            self.runtime_gates.installs.view(),
+            self.uninstall_wanted.clone(),
+            self.windows_restart.clone(),
+            crate::platform::uninstall::spawn_detached_uninstall,
+        );
 
         #[cfg(any(target_os = "macos", windows))]
         self.chat_channel_service.start();
@@ -854,6 +1000,7 @@ impl Client {
             &self.installed_tools_service,
             &self.directory_manager,
             &self.log_key_service,
+            &self.deactivation_service,
         )?
         .start()
         .await?;
@@ -901,6 +1048,13 @@ impl Client {
         self.feature_flags_listener.start().await?;
         if let Some(package_update) = &self.package_update {
             package_update.listener.start().await?;
+        }
+        if let Some(os_update_scan) = &self.os_update_scan_listener {
+            os_update_scan.start().await?;
+        }
+        if let Some(os_update_install) = &self.os_update_install {
+            os_update_install.listener.start().await?;
+            os_update_install.restart_listener.start().await?;
         }
         self.package_adopt.listener.start().await?;
         let restart_gate = self.restart_gate.clone();
@@ -971,9 +1125,9 @@ impl Client {
 
         self.remote_access_message_listener.start().await?;
 
-        // Recover interrupted scheduled scripts strictly before any execution listener can accept new batches
+        // Recover interrupted runs strictly before any execution listener can accept new ones
         if let Err(e) = self.result_store.recover(&self.feature_flags).await {
-            error!("Failed to recover scheduled result outbox: {:#}", e);
+            error!("Failed to recover interrupted runs: {:#}", e);
         }
         self.result_outbox_run_manager.wake();
 
@@ -996,11 +1150,21 @@ impl Client {
         self.package_manager_report_run_manager.start();
         if let Some(os_updates_report) = &self.os_updates_report_run_manager {
             os_updates_report.start();
+        } else {
+            tokio::task::spawn_blocking(services::os_updates::auto_update::give_back);
         }
         if let Some(package_update) = &self.package_update {
             package_update.manager.start();
         }
+        if let Some(os_update_install) = &self.os_update_install {
+            os_update_install.worker.start();
+        }
         self.package_adopt.runner.start();
+        tokio::spawn(crate::doctor::runtimes::heal_on_start(
+            self.directory_manager.secured_dir().to_path_buf(),
+            self.feature_flags.is_enabled(Feature::Chocolatey),
+            self.runtime_gates.clone(),
+        ));
 
         if let Err(e) = self.tool_run_manager.run().await {
             error!("Failed to start tool run manager: {:#}", e);

@@ -19,6 +19,9 @@ enum NotificationSettingGroup {
     APPROVAL_MINGO
     INSIGHTS
     EMAIL_TO_TICKET
+    OS_UPDATE_INSTALL_FAILED
+    OS_UPDATE_UNSTABLE
+    DEVICE_LOCKED_OR_WIPED
 }
 
 type NotificationTypeSetting {

@@ -81,7 +81,7 @@ class AuditAspectTest {
         assertThat(capturedCall())
                 .returns(false, AuditCall::targetIdInResult)
                 .returns("ticket-1", call -> call.targetIdBeforeCall().get())
-                .returns("ticket-1", call -> call.targetIdFromResult().apply("archived ticket-1"));
+                .returns("ticket-1", call -> call.targetIdOf().apply("archived ticket-1"));
     }
 
     @Test
@@ -95,7 +95,7 @@ class AuditAspectTest {
         proxied(TicketEndpoints.class).file(new TicketDraft());
 
         assertThat(idsBeforeTheCall).containsExactly((String) null);
-        assertThat(capturedCall().targetIdFromResult().apply(null)).isEqualTo("ticket-7");
+        assertThat(capturedCall().targetIdOf().apply(null)).isEqualTo("ticket-7");
     }
 
     @Test
@@ -116,7 +116,7 @@ class AuditAspectTest {
         assertThat(capturedCall())
                 .returns(true, AuditCall::targetIdInResult)
                 .returns(null, call -> call.targetIdBeforeCall().get())
-                .returns("ticket-9", call -> call.targetIdFromResult().apply(ticket));
+                .returns("ticket-9", call -> call.targetIdOf().apply(ticket));
     }
 
     @Test

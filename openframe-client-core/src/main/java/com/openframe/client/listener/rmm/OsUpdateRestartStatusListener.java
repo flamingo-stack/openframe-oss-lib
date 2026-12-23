@@ -1,9 +1,11 @@
 package com.openframe.client.listener.rmm;
 
 import com.openframe.client.exception.MalformedOsUpdateRestartStatusException;
+import com.openframe.client.metrics.OsUpdateDeviceMessage;
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
-import com.openframe.client.service.rmm.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.nats.listener.AbstractJetStreamPushListener;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
 import io.nats.client.Connection;
 import io.nats.client.Message;
@@ -25,17 +27,20 @@ public class OsUpdateRestartStatusListener extends AbstractJetStreamPushListener
     private final ObjectMapper objectMapper;
     private final NatsTopicMachineIdExtractor natsTopicMachineIdExtractor;
     private final OsUpdateRestartPromptService osUpdateRestartPromptService;
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics;
 
     public OsUpdateRestartStatusListener(
             Connection natsConnection,
             ObjectMapper objectMapper,
             NatsTopicMachineIdExtractor natsTopicMachineIdExtractor,
-            OsUpdateRestartPromptService osUpdateRestartPromptService
+            OsUpdateRestartPromptService osUpdateRestartPromptService,
+            OsUpdateInstallMetrics osUpdateInstallMetrics
     ) {
         super(natsConnection);
         this.objectMapper = objectMapper;
         this.natsTopicMachineIdExtractor = natsTopicMachineIdExtractor;
         this.osUpdateRestartPromptService = osUpdateRestartPromptService;
+        this.osUpdateInstallMetrics = osUpdateInstallMetrics;
     }
 
     @Override
@@ -71,8 +76,10 @@ public class OsUpdateRestartStatusListener extends AbstractJetStreamPushListener
             applyStatus(message);
             message.ack();
         } catch (MalformedOsUpdateRestartStatusException permanentlyBad) {
+            osUpdateInstallMetrics.recordMessageFailed(OsUpdateDeviceMessage.RESTART_STATUS, permanentlyBad);
             dropMalformed(message, permanentlyBad);
         } catch (Exception e) {
+            osUpdateInstallMetrics.recordMessageFailed(OsUpdateDeviceMessage.RESTART_STATUS, e);
             log.error("Unexpected error processing OS update restart status subject={}", subject, e);
         }
     }
@@ -83,6 +90,8 @@ public class OsUpdateRestartStatusListener extends AbstractJetStreamPushListener
         Instant receivedAt = message.metaData().timestamp().toInstant();
         log.debug("Processing OS update restart status: machineId={} receivedAt={}", machineId, receivedAt);
         osUpdateRestartPromptService.applyRestartStatus(machineId, osUpdateRestartStatusMessage, receivedAt);
+        OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
+        osUpdateInstallMetrics.recordRestartStatus(state);
     }
 
     private String extractMachineId(Message message) {

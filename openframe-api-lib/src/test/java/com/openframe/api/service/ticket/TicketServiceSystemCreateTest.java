@@ -1,15 +1,16 @@
 package com.openframe.api.service.ticket;
 
 import com.openframe.api.dto.ticket.SystemTicketCommand;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
 import com.openframe.data.document.ticket.EmailTicketOwner;
+import com.openframe.data.document.ticket.RequesterPerson;
+import com.openframe.data.document.ticket.RequesterSource;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketEmailOrigin;
@@ -80,7 +81,7 @@ class TicketServiceSystemCreateTest {
     @Mock private TicketNumberService ticketNumberService;
     @Mock private TicketTagService ticketTagService;
     @Mock private TicketIdsForFilter ticketIdsForFilter;
-    @Mock private TicketStalenessResolver ticketStalenessResolver;
+    @Mock private TicketQueryFilterMapper ticketQueryFilterMapper;
     @Mock private MachineRepository machineRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private UserRepository userRepository;
@@ -89,6 +90,7 @@ class TicketServiceSystemCreateTest {
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
     @Mock private TicketEventListener listener;
+    @Mock private TicketRequesters ticketRequesters;
 
     @Captor private ArgumentCaptor<Ticket> ticketCaptor;
 
@@ -100,9 +102,9 @@ class TicketServiceSystemCreateTest {
     @BeforeEach
     void setUp() {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                ticketStalenessResolver, machineRepository, organizationRepository, userRepository, assignmentService,
+                ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(listener),
-                mock(AuditedMethodRunner.class), mock(AuditRecorder.class));
+                mock(ApiAudit.class), ticketRequesters);
         emailOrigin = TicketEmailOrigin.builder()
                 .mailboxId(MAILBOX_ID)
                 .mailboxAddress(MAILBOX_ADDRESS)
@@ -358,6 +360,31 @@ class TicketServiceSystemCreateTest {
         verifyNoMoreInteractions(listener);
     }
 
+    @Test
+    void createSystemTicket_emailCommand_personAskedForTheFinalCustomerBeforeTheSave() {
+        // setup
+        stubCommon();
+        when(organizationRepository.findByOrganizationId(ORGANIZATION_ID))
+                .thenReturn(Optional.of(organization(OrganizationStatus.ACTIVE)));
+        RequesterPerson sender = RequesterPerson.of("profile-ada", RequesterSource.EMAIL_SENDER);
+        doAnswer(invocation -> {
+            Ticket ticket = invocation.getArgument(0);
+            assertThat(ticket.getOrganizationId()).isEqualTo(ORGANIZATION_ID);
+            ticket.setRequesterPerson(sender);
+            return null;
+        }).when(ticketRequesters).fillFromEmail(any(Ticket.class));
+        SystemTicketCommand command = emailCommand().organizationId(ORGANIZATION_ID).build();
+
+        // execution
+        service.createSystemTicket(command);
+
+        // verifications
+        verify(ticketRepository).save(ticketCaptor.capture());
+        assertThat(ticketCaptor.getValue())
+                .extracting(Ticket::getRequesterPerson, Ticket::getRequester)
+                .containsExactly(sender, requester);
+    }
+
     private void stubCommon() {
         when(ticketNumberService.getNextTicketNumber()).thenReturn(TICKET_NUMBER);
         doAnswer(invocation -> {
@@ -399,6 +426,34 @@ class TicketServiceSystemCreateTest {
                 .name(ORGANIZATION_NAME)
                 .status(status)
                 .build();
+    }
+
+    @Test
+    void existsOnPrimary_storedAndUnknownTicket_answerOfThePrimaryRead() {
+        // setup
+        when(ticketRepository.existsByIdFromPrimary(TICKET_ID)).thenReturn(true);
+        when(ticketRepository.existsByIdFromPrimary("unknown")).thenReturn(false);
+
+        // execution
+        boolean stored = service.existsOnPrimary(TICKET_ID);
+        boolean unknown = service.existsOnPrimary("unknown");
+
+        // verifications
+        assertThat(stored).isTrue();
+        assertThat(unknown).isFalse();
+    }
+
+    @Test
+    void findByIds_storedTickets_returned() {
+        // setup
+        Ticket ticket = Ticket.builder().id(TICKET_ID).build();
+        when(ticketRepository.findByIdIn(List.of(TICKET_ID))).thenReturn(List.of(ticket));
+
+        // execution
+        List<Ticket> found = service.findByIds(List.of(TICKET_ID));
+
+        // verifications
+        assertThat(found).containsExactly(ticket);
     }
 
     private static Machine machine(String organizationId) {

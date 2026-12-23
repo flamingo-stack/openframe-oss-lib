@@ -39,7 +39,7 @@ function Host({ onState }: { onState: (state: UnifiedChatState) => void }) {
   return (
     <DialogPrimitive.Root open>
       <ChatEngineProvider engine={state}>
-        <EmbeddableChat shell="none" defaultOpen defaultActiveMode="mingo" showInternalTrigger={false} />
+        <EmbeddableChat shell="none" defaultOpen showInternalTrigger={false} />
       </ChatEngineProvider>
     </DialogPrimitive.Root>
   );
@@ -170,53 +170,6 @@ describe.skipIf(!WIRE)('the thread`s Ask, across an answer', () => {
     });
     await waitFor(async () => expect(await askRowOfRecord()).toBe('live'));
     expect(chat.posts).toHaveLength(2);
-  });
-});
-
-describe.skipIf(!WIRE)('a host`s launcher prompt during an answer', () => {
-  it('waits for the stream to close, and the host keeps it until it went out', async () => {
-    const chat = answerChat();
-    const consumed = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const panel = (prompt: string | null) => (
-      <QueryClientProvider client={client}>
-        <ChatRuntimeContext.Provider value={runtime}>
-          <DialogPrimitive.Root open>
-            <EmbeddableChat
-              shell="none"
-              defaultOpen
-              defaultActiveMode="guide"
-              showInternalTrigger={false}
-              guidePendingPrompt={prompt}
-              onGuidePromptConsumed={consumed}
-            />
-          </DialogPrimitive.Root>
-        </ChatRuntimeContext.Provider>
-      </QueryClientProvider>
-    );
-    const { rerender } = render(panel('close it'));
-    await waitFor(() => expect(chat.posts).toHaveLength(1));
-    expect(consumed).toHaveBeenCalledTimes(1);
-    rerender(panel(null));
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(chat.posts).toHaveLength(2));
-
-    rerender(panel('what is new?'));
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 0));
-    });
-    expect(chat.posts).toHaveLength(2);
-    expect(consumed).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      chat.write(FINISH);
-      chat.end();
-      await new Promise(resolve => setTimeout(resolve, 0));
-    });
-    await waitFor(() => expect(chat.posts).toHaveLength(3));
-    expect(chat.posts[2]).toContain('what is new?');
-    expect(consumed).toHaveBeenCalledTimes(2);
   });
 });
 

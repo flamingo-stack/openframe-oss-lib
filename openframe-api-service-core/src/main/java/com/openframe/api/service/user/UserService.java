@@ -15,26 +15,25 @@ import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.mapper.UserMapper;
+import com.openframe.api.service.access.AccessChangeEffects;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.UserProcessor;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditContext;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.access.AccessAssignment;
+import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
-import com.openframe.data.model.audit.AuditActor;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.UserListFilter;
 import com.openframe.data.repository.user.UserPageCursor;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.notification.mail.service.EmailService;
+import com.openframe.security.access.BuiltInRole;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -44,18 +43,18 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.ArrayList;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.openframe.data.document.audit.AuditAction.USER_DELETE;
 import static com.openframe.data.document.audit.AuditAction.USER_OWNERSHIP_TRANSFER;
-import static com.openframe.data.document.audit.AuditAction.USER_OWN_ACCOUNT_DELETE;
 import static com.openframe.data.document.audit.AuditAction.USER_UPDATE;
-import static com.openframe.data.document.user.UserRole.ADMIN;
+import static com.openframe.data.document.audit.AuditDetailKey.FIRST_NAME;
+import static com.openframe.data.document.audit.AuditDetailKey.LAST_NAME;
 import static com.openframe.data.document.user.UserRole.OWNER;
 import static com.openframe.data.document.user.UserRole.grantedFor;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
@@ -73,8 +72,9 @@ public class UserService {
     private final UserMapper userMapper;
     private final UserProcessor userProcessor;
     private final EmailService emailService;
-    private final AuditedMethodRunner auditedMethodRunner;
-    private final AuditRecorder auditRecorder;
+    private final ApiServiceAudit apiServiceAudit;
+    private final TenantRepository tenantRepository;
+    private final AccessChangeEffects accessChangeEffects;
 
     public Optional<User> getUserByEmail(String email) {
         return userRepository.findByEmail(email);
@@ -183,8 +183,9 @@ public class UserService {
     }
 
     @Audited(action = USER_UPDATE, targetId = "#id",
-            details = {"firstName=#result == null ? #request.firstName : null",
-                    "lastName=#result == null ? #request.lastName : null"})
+            details = {
+                    @AuditDetail(key = FIRST_NAME, value = "#request.firstName", onlyWhenNoResult = true),
+                    @AuditDetail(key = LAST_NAME, value = "#request.lastName", onlyWhenNoResult = true)})
     public UserResponse updateUser(String id, UpdateUserRequest request) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException(id));
@@ -216,14 +217,7 @@ public class UserService {
     }
 
     public void deleteOwnAccount(String id) {
-        AuditCall auditCall = AuditCall.of(USER_OWN_ACCOUNT_DELETE, id)
-                .withCompare(false)
-                .withStoreIf(Boolean.TRUE::equals)
-                .withDetailsFromResult(deleted -> Boolean.TRUE.equals(deleted)
-                        ? Map.of("status", SELF_DELETED.name()) : Map.of());
-        AuditActor actorWithoutNameAndEmail = auditRecorder.context().actor().withName(null).withEmail(null);
-        AuditContext context = auditRecorder.context(actorWithoutNameAndEmail);
-        auditRecorder.runInContext(context, () -> auditedMethodRunner.run(auditCall, () -> anonymizeAndDelete(id)));
+        apiServiceAudit.deleteOwnAccount(id, () -> anonymizeAndDelete(id));
     }
 
     private boolean anonymizeAndDelete(String id) {
@@ -277,9 +271,9 @@ public class UserService {
 
     /**
      * Transfer the OWNER role from the requester to another active user in the tenant.
-     * Only the current owner can transfer ownership. The new owner is granted first and the
-     * requester demoted after, so a failure in between leaves two owners (recoverable by a
-     * second transfer) rather than none.
+     * Only the current owner can transfer ownership. The new owner is granted first, the tenant's
+     * ownerId moved next and the requester demoted last, so a failure in between leaves two owners
+     * (recoverable by a second transfer) rather than none.
      */
     @Audited(action = USER_OWNERSHIP_TRANSFER, targetId = "#newOwnerId")
     public void transferOwnership(String newOwnerId, String requesterUserId) {
@@ -294,31 +288,47 @@ public class UserService {
         }
 
         User newOwner = userRepository.findById(newOwnerId)
+                .filter(candidate -> Objects.equals(candidate.getTenantId(), requester.getTenantId()))
                 .orElseThrow(() -> new UserNotFoundException(newOwnerId));
         if (newOwner.getStatus() != ACTIVE) {
             throw new OperationNotAllowedException("Ownership can only be transferred to an active user");
         }
 
-        newOwner.setRoles(new ArrayList<>(List.of(OWNER)));
+        accessChangeEffects.assign(newOwner, ownerAssignment(BuiltInRole.OWNER));
         User savedNewOwner = userRepository.save(newOwner);
         userProcessor.postProcessUserUpdated(savedNewOwner);
+        accessChangeEffects.saved(savedNewOwner);
+        pointTenantOwnerAt(requester.getTenantId(), savedNewOwner);
 
         List<String> requesterRoles = roleNames(requester.getRoles());
-        requester.setRoles(new ArrayList<>(List.of(ADMIN)));
+        accessChangeEffects.assign(requester, ownerAssignment(BuiltInRole.ADMIN));
         User savedRequester = userRepository.save(requester);
         userProcessor.postProcessUserUpdated(savedRequester);
-        auditRecorder.record(AuditEntry.builder()
-                .action(USER_OWNERSHIP_TRANSFER)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(savedRequester.getId())
-                .changes(Map.of("roles", new AuditChange(requesterRoles, roleNames(savedRequester.getRoles()))))
-                .build());
+        accessChangeEffects.saved(savedRequester);
+        apiServiceAudit.recordOwnerDemoted(savedRequester.getId(), requesterRoles,
+                roleNames(savedRequester.getRoles()));
 
         // Notification failure must not fail the already-completed transfer
         try {
             emailService.sendOwnershipTransferEmail(savedNewOwner.getEmail());
         } catch (Exception e) {
             log.error("Failed to send ownership transfer email to {}", savedNewOwner.getEmail(), e);
+        }
+    }
+
+    /**
+     * Owner or Admin with every customer, stored with the role: a person's assignment wins over their legacy
+     * roles, so an assignment left from before the transfer must not outlive it.
+     */
+    private static AccessAssignment ownerAssignment(BuiltInRole role) {
+        return AccessAssignment.builder().roleId(role.getId()).scope(ScopeAssignment.allCustomers()).build();
+    }
+
+    /** Points the requester's tenant's ownerId at the new Owner. */
+    private void pointTenantOwnerAt(String tenantId, User newOwner) {
+        long updated = tenantRepository.updateOwnerId(tenantId, newOwner.getId(), LocalDateTime.now());
+        if (updated == 0) {
+            log.warn("Tenant {} not found while moving its ownerId to user {}", tenantId, newOwner.getId());
         }
     }
 

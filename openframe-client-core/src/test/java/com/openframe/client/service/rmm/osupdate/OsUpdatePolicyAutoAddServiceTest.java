@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -186,6 +187,21 @@ class OsUpdatePolicyAutoAddServiceTest {
         verifyNoInteractions(osUpdateSettingsRepository, osUpdatePolicyRepository, osUpdatePolicyChooser);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void addNewDevice_agentCannotInstallOsUpdates_staysWithoutAPolicyAndNothingRead(Boolean osUpdateInstall) {
+        // setup
+        reportedState.setOsUpdateInstall(osUpdateInstall);
+
+        // execution
+        osUpdatePolicyAutoAddService.addNewDevice(reportedState);
+
+        // verifications
+        assertThat(reportedState.getOsUpdatePolicyId()).isNull();
+        verifyNoInteractions(osUpdateSettingsRepository, osUpdatePolicyRepository, osUpdatePolicyChooser);
+    }
+
     @Test
     void addNewDevice_productTypeNotReported_staysWithoutAPolicyAndNothingRead() {
         // setup
@@ -254,6 +270,7 @@ class OsUpdatePolicyAutoAddServiceTest {
                 .platform(OsPlatform.WINDOWS)
                 .osProductType(osProductType)
                 .manageability(manageable)
+                .osUpdateInstall(true)
                 .build();
     }
 }

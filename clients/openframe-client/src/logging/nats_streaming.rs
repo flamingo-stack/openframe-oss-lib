@@ -2,18 +2,20 @@ use anyhow::{Context, Result};
 use async_nats::jetstream;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
-use tokio::time::{interval, timeout, Duration};
+use tokio::time::{interval, timeout, Duration, MissedTickBehavior};
 use tracing::{debug, error, info};
 
 use crate::platform::directories::get_chat_logs_directory;
 use crate::platform::user_session::user_homes;
 use crate::platform::DirectoryManager;
+use crate::services::deactivation_service::SUSPENDED_RECONNECT_DELAY;
 use crate::services::device_data_fetcher::DeviceDataFetcher;
 use crate::services::{
-    AgentConfigurationService, InitialConfigurationService, InstalledToolsService, LogKeyService,
-    MachineIdService, MACHINE_ID_HEADER,
+    AgentConfigurationService, DeactivationService, InitialConfigurationService,
+    InstalledToolsService, LogKeyService, MachineIdService, MACHINE_ID_HEADER,
 };
 
 use super::log_parser::LogBatchMessage;
@@ -23,11 +25,16 @@ use super::log_source::{FileLogSource, LogSource, LogSourceKind, LogSourceRegist
 const BATCH_INTERVAL_SECS: u64 = 60;
 const MAX_LOGS_PER_BATCH: usize = 50;
 const MAX_BATCHES_PER_TICK: usize = 10;
+/// Next tick after one that hit MAX_BATCHES_PER_TICK: 3000 lines a minute per device while a backlog lasts.
+const BACKLOG_INTERVAL_SECS: u64 = 10;
+/// Fast ticks in a row (about 5 minutes, 15 000 lines) before a device that is still behind falls back to the
+/// regular pace, so a source that logs over 500 lines a minute all the time cannot keep the fast pace forever.
+const MAX_BACKLOG_TICKS: u32 = 30;
 const PUBLISH_TIMEOUT_SECS: u64 = 30;
 /// Failed publishes in a row after which the logs client is replaced instead of retried forever.
 const MAX_PUBLISH_FAILURES: u32 = 3;
 const RECONNECT_DELAY_SECS: u64 = 5;
-/// About 3 minutes of retries; a dropped client stops instead of reconnecting forever, a live one is rebuilt.
+/// About 3 minutes of retries (3 hours while paused); a dropped client stops instead of reconnecting forever, a live one is rebuilt.
 const MAX_RECONNECTS: usize = 36;
 const KEY_CHECK_INTERVAL_SECS: u64 = 10;
 const SOURCE_DISCOVERY_INTERVAL_SECS: u64 = 30;
@@ -63,6 +70,10 @@ pub struct NatsLogConnection {
     key: LogStreamKey,
     machine_id: String,
     log_key_service: Arc<LogKeyService>,
+    deactivation: Arc<DeactivationService>,
+    /// Set once the client is replaced: a dropped client keeps the short delay while paused, so it runs out.
+    replaced: Arc<AtomicBool>,
+    reconnect_delay: Duration,
 }
 
 impl NatsLogConnection {
@@ -72,6 +83,7 @@ impl NatsLogConnection {
         key: LogStreamKey,
         machine_id: String,
         log_key_service: Arc<LogKeyService>,
+        deactivation: Arc<DeactivationService>,
     ) -> Self {
         Self {
             jetstream: None,
@@ -80,7 +92,16 @@ impl NatsLogConnection {
             key,
             machine_id,
             log_key_service,
+            deactivation,
+            replaced: Arc::new(AtomicBool::new(false)),
+            reconnect_delay: Duration::from_secs(RECONNECT_DELAY_SECS),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_reconnect_delay(mut self, delay: Duration) -> Self {
+        self.reconnect_delay = delay;
+        self
     }
 
     pub async fn connect(&mut self) -> Result<()> {
@@ -94,16 +115,23 @@ impl NatsLogConnection {
         let tenant_domain = self.tenant_domain.clone();
         let log_key_service = self.log_key_service.clone();
         let (key_header, key_value) = self.key.header();
+        let deactivation = self.deactivation.clone();
+        self.replaced.store(true, Ordering::Relaxed);
+        self.replaced = Arc::new(AtomicBool::new(false));
+        let replaced = self.replaced.clone();
+        let reconnect_delay = self.reconnect_delay;
         let client = async_nats::ConnectOptions::new()
             .custom_header("x-tenant-domain", &self.tenant_domain)
             .custom_header(key_header, key_value)
             .custom_header(MACHINE_ID_HEADER, &self.machine_id)
             .retry_on_initial_connect()
             .max_reconnects(MAX_RECONNECTS)
-            .reconnect_delay_callback(|attempt| {
-                let delay = Duration::from_secs(RECONNECT_DELAY_SECS);
+            .reconnect_delay_callback(move |attempt| {
+                if deactivation.is_suspended() && !replaced.load(Ordering::Relaxed) {
+                    return SUSPENDED_RECONNECT_DELAY;
+                }
                 error!("NATS logs: reconnecting, attempt {}", attempt);
-                delay
+                reconnect_delay
             })
             .event_callback(move |event| {
                 let tenant = tenant_domain.clone();
@@ -174,6 +202,7 @@ pub struct LogStreamingRunManager {
     directory_manager: DirectoryManager,
     machine_id: String,
     log_key_service: Arc<LogKeyService>,
+    deactivation: Arc<DeactivationService>,
 }
 
 impl LogStreamingRunManager {
@@ -183,6 +212,7 @@ impl LogStreamingRunManager {
         installed_tools_service: &InstalledToolsService,
         directory_manager: &DirectoryManager,
         log_key_service: &Arc<LogKeyService>,
+        deactivation: &Arc<DeactivationService>,
     ) -> Result<Self> {
         let server_host = initial_config_service.get_server_url()?;
         let tenant_domain = extract_tenant_domain(&server_host);
@@ -208,6 +238,7 @@ impl LogStreamingRunManager {
             directory_manager: directory_manager.clone(),
             machine_id,
             log_key_service: log_key_service.clone(),
+            deactivation: deactivation.clone(),
         })
     }
 
@@ -221,6 +252,7 @@ impl LogStreamingRunManager {
                 key,
                 self.machine_id.clone(),
                 self.log_key_service.clone(),
+                self.deactivation.clone(),
             );
 
             loop {
@@ -255,6 +287,7 @@ impl LogStreamingRunManager {
                 rotation_manager,
                 connection,
                 Duration::from_secs(BATCH_INTERVAL_SECS),
+                Duration::from_secs(BACKLOG_INTERVAL_SECS),
                 self.hostname,
                 self.tenant_domain,
                 self.initial_config_service,
@@ -403,28 +436,39 @@ async fn log_streaming_loop(
     rotation_manager: LogRotationManager,
     mut connection: NatsLogConnection,
     batch_interval: Duration,
+    backlog_interval: Duration,
     hostname: String,
     tenant_domain: String,
     initial_config_service: InitialConfigurationService,
     agent_config_service: AgentConfigurationService,
 ) {
     let mut ticker = interval(batch_interval);
+    // Ticks missed during sleep would fire back to back, and each failed publish counts towards a replacement.
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut file_position: u64 = rotation_manager.load_offset();
     let mut failures: u32 = 0;
+    // Fast ticks since a tick last emptied every source.
+    let mut fast_ticks: u32 = 0;
 
     loop {
         ticker.tick().await;
+        if connection.deactivation.is_suspended() {
+            continue;
+        }
 
         // Drain any newly discovered sources
         while let Ok(source) = source_rx.try_recv() {
             registry.register(source);
         }
 
+        let mut sent = 0;
+        let mut drained = false;
         for _ in 0..MAX_BATCHES_PER_TICK {
             let logs = registry.read_all(MAX_LOGS_PER_BATCH);
 
             if logs.is_empty() {
                 rotation_manager.rotate_if_ready(&mut file_position);
+                drained = true;
                 break;
             }
 
@@ -459,9 +503,32 @@ async fn log_streaming_loop(
                 break;
             }
             failures = 0;
+            sent += 1;
             registry.commit_all();
             file_position = rotation_manager.load_offset();
             rotation_manager.rotate_if_ready(&mut file_position);
+        }
+        if drained {
+            if fast_ticks > 0 {
+                info!("NATS logs: backlog drained after {} fast runs", fast_ticks);
+            }
+            fast_ticks = 0;
+        } else if sent == MAX_BATCHES_PER_TICK && fast_ticks < MAX_BACKLOG_TICKS {
+            if fast_ticks == 0 {
+                info!(
+                    "NATS logs: backlog, sending every {}s",
+                    backlog_interval.as_secs()
+                );
+            }
+            fast_ticks += 1;
+            if fast_ticks == MAX_BACKLOG_TICKS {
+                info!(
+                    "NATS logs: still behind after {} fast runs, back to every {}s",
+                    fast_ticks,
+                    batch_interval.as_secs()
+                );
+            }
+            ticker.reset_after(backlog_interval);
         }
     }
 }

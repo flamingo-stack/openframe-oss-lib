@@ -4,7 +4,10 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +34,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -152,6 +157,72 @@ class DeviceOsStateServiceTest {
                 .extracting(DeviceOsState::getId, DeviceOsState::getVersion, DeviceOsState::getReceivedAt,
                         DeviceOsState::getOsBuild, DeviceOsState::getOsVersion)
                 .containsExactly(STORED_ID, STORED_VERSION, RECEIVED_AT, "26100.4061", null);
+    }
+
+    @Test
+    void saveIfNotOlder_reportedScanOlderThanTheStoredOne_storedScanTimeKept() {
+        // setup
+        Instant scannedByTheAgent = Instant.parse("2026-12-20T22:01:00Z");
+        Instant windowsOwnLastSearch = Instant.parse("2026-12-20T20:20:00Z");
+        storedState.setLastScanAt(scannedByTheAgent);
+        reportedState.setLastScanAt(windowsOwnLastSearch);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        assertThat(reportedState.getLastScanAt()).isEqualTo(scannedByTheAgent);
+    }
+
+    @Test
+    void saveIfNotOlder_reportWithoutTheWindowsStabilityIndex_storedIndexKept() {
+        // setup
+        storedState.setWindowsStabilityIndex(3.8);
+        reportedState.setWindowsStabilityIndex(null);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        assertThat(reportedState.getWindowsStabilityIndex()).isEqualTo(3.8);
+    }
+
+    @Test
+    void saveIfNotOlder_reportWithTheWindowsStabilityIndex_reportedIndexSaved() {
+        // setup
+        storedState.setWindowsStabilityIndex(3.8);
+        reportedState.setWindowsStabilityIndex(9.1);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getWindowsStabilityIndex()).isEqualTo(9.1);
+    }
+
+    @Test
+    void saveIfNotOlder_reportedScanLaterThanTheStoredOne_reportedScanTimeSaved() {
+        // setup
+        Instant earlierScan = Instant.parse("2026-12-20T20:20:00Z");
+        Instant laterScan = Instant.parse("2026-12-20T22:01:00Z");
+        storedState.setLastScanAt(earlierScan);
+        reportedState.setLastScanAt(laterScan);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getLastScanAt()).isEqualTo(laterScan);
     }
 
     @Test
@@ -330,7 +401,8 @@ class DeviceOsStateServiceTest {
     @ParameterizedTest
     @NullSource
     @EnumSource(value = OsRebootPending.class, names = {"YES", "UNKNOWN"})
-    void saveIfNotOlder_restartNotNoLongerPending_promptOfTheStoredStateKept(OsRebootPending rebootPending) {
+    void saveIfNotOlder_restartNotNoLongerPending_promptKeptAndItsDeadlineRestartCheckedBeforeTheSave(
+            OsRebootPending rebootPending) {
         // setup
         OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
         reportedState.setRebootPending(rebootPending);
@@ -342,9 +414,11 @@ class DeviceOsStateServiceTest {
         service.saveIfNotOlder(reportedState);
 
         // verifications
-        verify(deviceOsStateRepository).save(reportedState);
         assertThat(reportedState.getRestartPrompt()).isSameAs(restartPrompt);
-        verifyNoInteractions(osUpdateRestartPromptService);
+        InOrder inOrder = inOrder(osUpdateRestartPromptService, deviceOsStateRepository);
+        inOrder.verify(osUpdateRestartPromptService).holdDeadlineRestartAgainIfOver(reportedState);
+        inOrder.verify(deviceOsStateRepository).save(reportedState);
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
     }
 
     @Test
@@ -363,7 +437,86 @@ class DeviceOsStateServiceTest {
         assertThat(reportedState.getRestartPrompt()).isNull();
         InOrder inOrder = inOrder(deviceOsStateRepository, osUpdateRestartPromptService);
         inOrder.verify(deviceOsStateRepository).save(reportedState);
-        inOrder.verify(osUpdateRestartPromptService).endPrompt(MACHINE_ID, restartPrompt);
+        inOrder.verify(osUpdateRestartPromptService).endPrompt(MACHINE_ID, restartPrompt, "the device restarted");
+    }
+
+    @Test
+    void saveIfNotOlder_deviceLeftOsUpdateManagement_promptEndedAfterTheStateIsSaved() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(null);
+        reportedState.setManageability(notManageable("WSUS", "GROUP_POLICY"));
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isNull();
+        InOrder inOrder = inOrder(deviceOsStateRepository, osUpdateRestartPromptService);
+        inOrder.verify(deviceOsStateRepository).save(reportedState);
+        inOrder.verify(osUpdateRestartPromptService)
+                .endPrompt(MACHINE_ID, restartPrompt, "the device left OS update management");
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
+    void saveIfNotOlder_windowsUpdateDidNotAnswer_promptKept() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(null);
+        reportedState.setManageability(notManageable("UNREADABLE"));
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isSameAs(restartPrompt);
+        verify(osUpdateRestartPromptService).holdDeadlineRestartAgainIfOver(reportedState);
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
+    void saveIfNotOlder_unreadableAmongOtherReasons_promptEnded() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(null);
+        reportedState.setManageability(notManageable("UNREADABLE", "NO_SERVICE_ACCOUNT"));
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isNull();
+        verify(osUpdateRestartPromptService)
+                .endPrompt(MACHINE_ID, restartPrompt, "the device left OS update management");
+    }
+
+    @Test
+    void saveIfNotOlder_manageableAndRestartStillPending_promptKept() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setManageability(OsUpdateManageability.builder()
+                .state(OsUpdateManageabilityState.MANAGEABLE).reasons(List.of()).build());
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isSameAs(restartPrompt);
+        verify(osUpdateRestartPromptService).holdDeadlineRestartAgainIfOver(reportedState);
+        verifyNoMoreInteractions(osUpdateRestartPromptService);
     }
 
     @Test
@@ -427,5 +580,12 @@ class DeviceOsStateServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("tenant_machine");
+    }
+
+    private static OsUpdateManageability notManageable(String... reasons) {
+        return OsUpdateManageability.builder()
+                .state(OsUpdateManageabilityState.NOT_MANAGEABLE)
+                .reasons(List.of(reasons))
+                .build();
     }
 }

@@ -2,7 +2,9 @@ package com.openframe.security.oauth.controller;
 
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.security.cookie.CookieService;
+import com.openframe.security.oauth.dto.OAuthCallbackResult;
 import com.openframe.security.oauth.dto.TokenResponse;
 import com.openframe.security.oauth.exception.AppleNativeRegistrationRequiredException;
 import com.openframe.security.oauth.exception.InvalidRefreshTokenException;
@@ -100,15 +102,7 @@ public class OAuthBffController {
                                                @RequestParam String state,
                                                ServerHttpRequest request) {
         return oauthBffService.handleCallback(code, state, request)
-                .flatMap(result -> computeTargetWithOptionalDevTicketReactive(
-                        safeRedirect(result.redirectTo()),
-                        devTicketEnabled || result.authMobile(),
-                        result.tokens()
-                ).map(target -> buildFoundWithCookiesAndClearState(
-                        target,
-                        result.tokens(),
-                        state
-                )))
+                .flatMap(result -> buildCallbackRedirect(result, state))
                 .onErrorResume(e -> {
                     log.error("OAuth callback failed: {}", e.getMessage(), e);
                     AuthErrorCode errorCode = errorCodeOf(e);
@@ -248,7 +242,7 @@ public class OAuthBffController {
                                 tenantId, body.identityToken(), body.authorizationCode(),
                                 body.nonce(), body.firstName(), body.lastName(), request)
                         .map(tokens -> asObjectResponse(buildNoContentWithCookies(tokens, true))))
-                .onErrorResume(IllegalArgumentException.class, e ->
+                .onErrorResume(BadRequestException.class, e ->
                         Mono.just(ResponseEntity.badRequest().body(Map.of("error", e.getMessage()))))
                 .onErrorResume(e -> {
                     log.warn("Apple native registration failed: {}", e.getMessage());
@@ -336,7 +330,7 @@ public class OAuthBffController {
                         body.ticket(), body.tenantName(), body.tenantDomain(), body.attribution(), request)
                 .flatMap(tokens -> devTicketStore.createTicket(tokens)
                         .map(devTicket -> asObjectResponse(ResponseEntity.ok(Map.of("devTicket", devTicket)))))
-                .onErrorResume(IllegalArgumentException.class, e ->
+                .onErrorResume(BadRequestException.class, e ->
                         Mono.just(asObjectResponse(ResponseEntity.badRequest().body(Map.of("error", e.getMessage())))))
                 .onErrorResume(e -> {
                     log.warn("Mobile signup completion failed: {}", e.getMessage());
@@ -370,8 +364,24 @@ public class OAuthBffController {
         return (redirectTo != null && !redirectTo.isBlank()) ? redirectTo : "/";
     }
 
-    private Mono<String> computeTargetWithOptionalDevTicketReactive(String baseTarget, boolean includeDevTicket, TokenResponse tokens) {
-        if (!canAppendDevTicket(includeDevTicket, baseTarget)) {
+    /**
+     * A mobile login runs in the system browser and hands its tokens to the app through the devTicket.
+     * The browser gets no auth cookies then: it would hold the same refresh token as the app, and
+     * with rotation the first refresh from either one signs the other out. A mobile login whose
+     * target cannot take a devTicket keeps the cookies, so it never ends with no session at all.
+     */
+    private Mono<ResponseEntity<Void>> buildCallbackRedirect(OAuthCallbackResult result, String state) {
+        String baseTarget = safeRedirect(result.redirectTo());
+        boolean issueDevTicket = canAppendDevTicket(devTicketEnabled || result.authMobile(), baseTarget);
+        boolean handedToApp = issueDevTicket && result.authMobile();
+        return buildTargetIssuingDevTicket(baseTarget, issueDevTicket, result.tokens())
+                .map(target -> handedToApp
+                        ? buildFound(target, state)
+                        : buildFoundWithCookiesAndClearState(target, result.tokens(), state));
+    }
+
+    private Mono<String> buildTargetIssuingDevTicket(String baseTarget, boolean issueDevTicket, TokenResponse tokens) {
+        if (!issueDevTicket) {
             return Mono.just(baseTarget);
         }
         return devTicketStore.createTicket(tokens)

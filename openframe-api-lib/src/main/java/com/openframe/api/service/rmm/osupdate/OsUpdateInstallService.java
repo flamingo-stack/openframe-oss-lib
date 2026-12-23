@@ -7,6 +7,8 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.AuditDetail;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -32,6 +34,12 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_INSTALL;
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_RETRY;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_COUNT;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.OS_UPDATE_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.REQUEST_ID;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
 // A technician's install: Install, Update All and Retry.
@@ -52,12 +60,29 @@ public class OsUpdateInstallService {
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
-    public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
-        return send(osUpdateInstallInput, INSTALLABLE_STATUSES);
+    // requestedBy: User.id of the technician who asked for the install.
+    @Audited(action = OS_UPDATE_INSTALL, compare = false, targetId = "#osUpdateInstallInput.machineId",
+            details = {
+                    @AuditDetail(key = OS_UPDATE_ID, value = "#osUpdateInstallInput.osUpdateId"),
+                    @AuditDetail(key = ORGANIZATION_IDS, value = "#osUpdateInstallInput.organizationIds"),
+                    @AuditDetail(key = REQUEST_ID, value = "#result.id"),
+                    @AuditDetail(key = DEVICE_COUNT,
+                            value = "#osUpdateInstallInput.machineId == null ? #result?.deviceCount : null")})
+    public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
+                                                           String requestedBy) {
+        return send(osUpdateInstallInput, INSTALLABLE_STATUSES, requestedBy);
     }
 
-    public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
-        return send(osUpdateInstallInput, FAILED_STATUSES);
+    @Audited(action = OS_UPDATE_RETRY, compare = false, targetId = "#osUpdateInstallInput.machineId",
+            details = {
+                    @AuditDetail(key = OS_UPDATE_ID, value = "#osUpdateInstallInput.osUpdateId"),
+                    @AuditDetail(key = ORGANIZATION_IDS, value = "#osUpdateInstallInput.organizationIds"),
+                    @AuditDetail(key = REQUEST_ID, value = "#result.id"),
+                    @AuditDetail(key = DEVICE_COUNT,
+                            value = "#osUpdateInstallInput.machineId == null ? #result?.deviceCount : null")})
+    public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
+                                                               String requestedBy) {
+        return send(osUpdateInstallInput, FAILED_STATUSES, requestedBy);
     }
 
     // What installOsUpdates would send now: the update on the most devices first.
@@ -120,7 +145,7 @@ public class OsUpdateInstallService {
     }
 
     private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput,
-                                                Set<OsUpdateOnDeviceStatus> statuses) {
+                                                Set<OsUpdateOnDeviceStatus> statuses, String requestedBy) {
         String machineId = osUpdateInstallInput.getMachineId();
         String osUpdateId = osUpdateInstallInput.getOsUpdateId();
         if (machineId != null) {
@@ -131,7 +156,8 @@ public class OsUpdateInstallService {
             throw new BadRequestException("No OS updates to install");
         }
 
-        OsUpdateInstallDispatch osUpdateInstallDispatch = osUpdateInstallDispatchService.dispatch(sendable);
+        OsUpdateInstallDispatch osUpdateInstallDispatch =
+                osUpdateInstallDispatchService.dispatch(sendable, requestedBy);
         String requestId = osUpdateInstallDispatch.getRequestId();
         int deviceCount = osUpdateInstallDispatch.getDeviceCount();
         if (deviceCount == 0) {
@@ -145,14 +171,13 @@ public class OsUpdateInstallService {
     }
 
     // The devices an install request sends a command to now, each with the identifiers of its updates: the ones
-    // in one of the statuses, without the skipped updates, without the drivers when no update is named, and
-    // without the updates a command on its way to the device names.
+    // in one of the statuses, without the skipped updates, without the ones the agent refuses (drivers, upgrades,
+    // optional ones), and without the updates a command on its way to the device names.
     private List<OsUpdateIdentifiersOfMachine> findSendable(OsUpdateInstallInput osUpdateInstallInput,
                                                             Set<OsUpdateOnDeviceStatus> statuses) {
         List<OsUpdateIdentifiersOfMachine> waiting = findWaiting(osUpdateInstallInput, statuses);
-        boolean driversLeftOut = osUpdateInstallInput.getOsUpdateId() == null;
         String machineId = osUpdateInstallInput.getMachineId();
-        return osUpdateInstallDispatchService.findSendable(waiting, driversLeftOut, machineId);
+        return osUpdateInstallDispatchService.findSendable(waiting, machineId);
     }
 
     // WARNING: with no device and no update named the whole tenant is asked: it is read as one row per device

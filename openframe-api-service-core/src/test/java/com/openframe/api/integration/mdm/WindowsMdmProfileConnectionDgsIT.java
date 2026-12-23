@@ -12,7 +12,6 @@ import com.openframe.api.config.JsonScalarConfig;
 import com.openframe.api.config.LongScalarConfig;
 import com.openframe.api.datafetcher.WindowsMdmProfileDataFetcher;
 import com.openframe.api.integration.BaseMongoIntegrationTest;
-import com.openframe.api.service.mdm.WindowsDeviceMdmReader;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
 import com.openframe.api.service.mdm.WindowsMdmProfileInputMapperImpl;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader;
@@ -34,6 +33,7 @@ import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.mdm.WindowsMdmProfileStore;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
 import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.featureflags.WindowsMdmProfilesFlag;
@@ -41,6 +41,8 @@ import com.openframe.graphql.relay.RelayAutoConfiguration;
 import com.openframe.graphql.relay.RelayIdCodec;
 import graphql.ExecutionResult;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -54,6 +56,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.repository.config.EnableMongoRepositories;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -79,7 +82,7 @@ import static org.junit.jupiter.api.parallel.ExecutionMode.CONCURRENT;
 @SpringBootTest(classes = WindowsMdmProfileConnectionDgsIT.ProfilesGraphQlApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "openframe.fe-feature-flag.windows-mdm-profiles=true")
-@MockitoBean(types = {MachineRepository.class, WindowsDeviceMdmReader.class, WindowsProfileTargetResolver.class,
+@MockitoBean(types = {MachineRepository.class, WindowsProfileTargetResolver.class,
         FleetMdmClientProvider.class, WindowsProfilePayloadValidator.class, WindowsProfileTicketRuleValidator.class,
         WindowsMdmProfileReservationMapper.class})
 class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
@@ -94,6 +97,18 @@ class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
     private static final int PAGE_SIZE = 20;
     private static final int MATCHING_PROFILES = PAGE_SIZE + 1;
     private static final String CONNECTION_PATH = "$.mdmProfilesConnection.";
+    private static final String DEVICE_CONNECTION_PATH = "$.mdmProfileDevices.";
+    private static final String DEVICE_PAGE_QUERY = """
+            query ProfileDevices($profile: ID!, $organizations: [String!], $statuses: [MdmProfileStatus!],
+                                 $after: String, $includeCount: Boolean!) {
+              mdmProfileDevices(profileId: $profile, organizationIds: $organizations, statuses: $statuses, first: 1,
+                                after: $after) {
+                edges { node { machine { machineId } } }
+                pageInfo { endCursor hasNextPage }
+                filteredCount @include(if: $includeCount)
+              }
+            }
+            """;
     private static final String CONNECTION_QUERY = """
             query ProfilesPage($search: String, $filter: MdmProfileFilterInput, $first: Int, $after: String,
                                $last: Int, $before: String) {
@@ -111,6 +126,18 @@ class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
     @Autowired private MongoTemplate mongo;
     @Autowired private RelayIdCodec ids;
 
+    @BeforeEach
+    void authenticateTechnician() {
+        Jwt user = Jwt.withTokenValue("fixture-user").header("alg", "none").subject("fixture-technician")
+                .claim("tenant_id", TENANT).claim("roles", List.of("ADMIN")).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(user));
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
     @AfterAll
     static void dropFixtureDatabase(@Autowired MongoTemplate mongo) {
         mongo.getDb().drop();
@@ -123,15 +150,64 @@ class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
         IntStream.rangeClosed(1, MATCHING_PROFILES).forEach(index -> addMatchingProfile(index, expected.get(index - 1)));
         addExcludedProfiles();
 
-        Jwt user = Jwt.withTokenValue("fixture-user").header("alg", "none").subject("fixture-technician")
-                .claim("tenant_id", TENANT).claim("roles", List.of("ADMIN")).build();
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(user));
-        try {
-            assertPages(expected);
-            assertUnfilteredPage();
-        } finally {
-            SecurityContextHolder.clearContext();
-        }
+        assertPages(expected);
+        assertUnfilteredPage();
+    }
+
+    @Test
+    void mdmProfileDevices_customerAndStatusFilters_countAllMatchesAcrossPages() {
+        // setup
+        String profileId = "w-device-count";
+        insertProfile(TENANT, profileId, "Video policy", List.of(CUSTOMER, OTHER_CUSTOMER), ACTIVE);
+        insertDevice(TENANT, profileId, CUSTOMER, 101, FAILED);
+        insertDevice(TENANT, profileId, CUSTOMER, 102, FAILED);
+        insertDevice(TENANT, profileId, OTHER_CUSTOMER, 103, FAILED);
+        insertDevice(TENANT, profileId, CUSTOMER, 104, VERIFIED);
+
+        // execution
+        DocumentContext first = readDevicePage(Map.of("profile", profileId, "organizations", List.of(CUSTOMER),
+                "statuses", List.of(FAILED.name()), "includeCount", true));
+        String nextCursor = first.read(DEVICE_CONNECTION_PATH + "pageInfo.endCursor");
+        DocumentContext second = readDevicePage(Map.of("profile", profileId, "organizations", List.of(CUSTOMER),
+                "statuses", List.of(FAILED.name()), "includeCount", true, "after", nextCursor));
+        DocumentContext noMatches = readDevicePage(Map.of("profile", profileId,
+                "organizations", List.of(OTHER_CUSTOMER), "statuses", List.of(VERIFIED.name()), "includeCount", true));
+
+        // verifications
+        assertThat(first.<List<String>>read(DEVICE_CONNECTION_PATH + "edges[*].node.machine.machineId"))
+                .containsExactly("machine-101");
+        assertThat(first.<Integer>read(DEVICE_CONNECTION_PATH + "filteredCount")).isEqualTo(2);
+        assertThat(first.<Boolean>read(DEVICE_CONNECTION_PATH + "pageInfo.hasNextPage")).isTrue();
+        assertThat(second.<List<String>>read(DEVICE_CONNECTION_PATH + "edges[*].node.machine.machineId"))
+                .containsExactly("machine-102");
+        assertThat(second.<Integer>read(DEVICE_CONNECTION_PATH + "filteredCount")).isEqualTo(2);
+        assertThat(second.<Boolean>read(DEVICE_CONNECTION_PATH + "pageInfo.hasNextPage")).isFalse();
+        assertThat(noMatches.<Integer>read(DEVICE_CONNECTION_PATH + "filteredCount")).isZero();
+    }
+
+    @Test
+    void mdmProfileDevices_customerFilter_appliesBeforePagination() {
+        // setup
+        String profileId = "w-device-customers";
+        insertProfile(TENANT, profileId, "Storage policy", List.of(CUSTOMER, OTHER_CUSTOMER), ACTIVE);
+        insertDevice(TENANT, profileId, CUSTOMER, 201, FAILED);
+        insertDevice(TENANT, profileId, OTHER_CUSTOMER, 202, FAILED);
+        insertDevice(OTHER_TENANT, profileId, "foreign-customer", 203, FAILED);
+
+        // execution
+        DocumentContext selected = readDevicePage(Map.of("profile", profileId,
+                "organizations", List.of(OTHER_CUSTOMER), "includeCount", false));
+        DocumentContext unassigned = readDevicePage(Map.of("profile", profileId,
+                "organizations", List.of(UNASSIGNED_CUSTOMER), "includeCount", false));
+        DocumentContext foreign = readDevicePage(Map.of("profile", profileId,
+                "organizations", List.of("foreign-customer"), "includeCount", false));
+
+        // verifications
+        assertThat(selected.<List<String>>read(DEVICE_CONNECTION_PATH + "edges[*].node.machine.machineId"))
+                .containsExactly("machine-202");
+        assertThat(selected.<Boolean>read(DEVICE_CONNECTION_PATH + "pageInfo.hasNextPage")).isFalse();
+        assertThat(unassigned.<List<String>>read(DEVICE_CONNECTION_PATH + "edges")).isEmpty();
+        assertThat(foreign.<List<String>>read(DEVICE_CONNECTION_PATH + "edges")).isEmpty();
     }
 
     private void assertPages(List<String> expected) {
@@ -162,7 +238,15 @@ class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
     }
 
     private DocumentContext readPage(Map<String, Object> variables) {
-        ExecutionResult result = graphql.execute(CONNECTION_QUERY, variables);
+        return readGraphQl(CONNECTION_QUERY, variables);
+    }
+
+    private DocumentContext readDevicePage(Map<String, Object> variables) {
+        return readGraphQl(DEVICE_PAGE_QUERY, variables);
+    }
+
+    private DocumentContext readGraphQl(String query, Map<String, Object> variables) {
+        ExecutionResult result = graphql.execute(query, variables);
         assertThat(result.getErrors()).isEmpty();
         return JsonPath.parse(result.<Map<String, Object>>getData());
     }
@@ -229,6 +313,7 @@ class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
     }
 
     @SpringBootConfiguration
+    @EnableMongoRepositories(basePackageClasses = WindowsProfileDeviceStatusRepository.class)
     @ImportAutoConfiguration({GraphQlAutoConfiguration.class, DgsSpringGraphQLAutoConfiguration.class,
             MongoAutoConfiguration.class, JacksonAutoConfiguration.class, RelayAutoConfiguration.class})
     @Import({WindowsMdmProfileDataFetcher.class, WindowsMdmProfileDashboardService.class, WindowsMdmProfileReader.class,

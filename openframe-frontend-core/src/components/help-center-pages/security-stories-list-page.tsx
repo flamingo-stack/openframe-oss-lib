@@ -33,6 +33,8 @@ export interface SecurityStoriesListPageProps {
   subtitle?: string;
   /** Optional slot rendered below the list, inside the page chrome. */
   belowContent?: ReactNode;
+  /** Render the standalone `<PageShell>`. Default true. Pass false when the host's layout already is the page. */
+  shell?: boolean;
 }
 
 export function SecurityStoriesListPage({
@@ -43,18 +45,18 @@ export function SecurityStoriesListPage({
   title = SECURITY_STORIES_LIST_TITLE,
   subtitle = SECURITY_STORIES_LIST_SUBTITLE,
   belowContent,
+  shell = true,
 }: SecurityStoriesListPageProps) {
-  return (
-    <PageShell>
-      <PageLayout>
-        <div className="flex flex-col gap-[var(--spacing-system-l)]">
-          {/* The same back control a story page has (`BackButton`, a link that returns the way the browser's does). */}
-          {backButton && <BackButton label={backButton.label ?? 'Back'} href={backButton.href ?? '/'} historyBack />}
-          <SectionHeading level="page" title={title} intro={subtitle} />
-          <SecurityStoriesView endpoint={storiesEndpoint} basePath={basePath} initialData={initialData} />
-          {belowContent}
-        </div>
-      </PageLayout>
-    </PageShell>
+  const page = (
+    <PageLayout>
+      <div className="flex flex-col gap-[var(--spacing-system-l)]">
+        {/* The same back control a story page has (`BackButton`, a link that returns the way the browser's does). */}
+        {backButton && <BackButton label={backButton.label ?? 'Back'} href={backButton.href ?? '/'} historyBack />}
+        <SectionHeading level="page" title={title} intro={subtitle} />
+        <SecurityStoriesView endpoint={storiesEndpoint} basePath={basePath} initialData={initialData} />
+        {belowContent}
+      </div>
+    </PageLayout>
   );
+  return shell ? <PageShell>{page}</PageShell> : <div className="page-shell-content">{page}</div>;
 }

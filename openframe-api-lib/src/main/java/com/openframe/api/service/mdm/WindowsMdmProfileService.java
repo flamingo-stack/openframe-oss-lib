@@ -2,6 +2,7 @@ package com.openframe.api.service.mdm;
 
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.api.service.mdm.WindowsProfilePayloadValidator.Setting;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
@@ -9,9 +10,13 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile.PendingAssignment;
+import com.openframe.data.document.device.mdm.WindowsProfileStatus;
 import com.openframe.data.repository.device.mdm.WindowsMdmProfileStore;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository.StatusRepairCandidate;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import com.openframe.sdk.fleetmdm.FleetMdmClient.WindowsProfileHostStatus;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,9 +40,16 @@ import static com.openframe.data.document.audit.AuditAction.WINDOWS_MDM_PROFILE_
 import static com.openframe.data.document.audit.AuditAction.WINDOWS_MDM_PROFILE_DELETE;
 import static com.openframe.data.document.audit.AuditAction.WINDOWS_MDM_PROFILE_RETRY;
 import static com.openframe.data.document.audit.AuditAction.WINDOWS_MDM_PROFILE_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.APPLY_TO_EXISTING;
+import static com.openframe.data.document.audit.AuditDetailKey.INCIDENT_RULE;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
 import static com.openframe.data.document.device.mdm.WindowsMdmProfile.State.ACTIVE;
 import static com.openframe.data.document.device.mdm.WindowsMdmProfile.State.CREATING;
 import static com.openframe.data.document.device.mdm.WindowsMdmProfile.State.DELETING;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -55,6 +67,7 @@ public class WindowsMdmProfileService {
     private static final int MAX_NAME_LENGTH = 255;
     private static final String APPROVAL_SCOPE_CHANGED =
             "The Windows profile customer scope has changed or was not recorded. Request a new approval.";
+    private static final List<WindowsProfileStatus> REPAIRABLE_STATUSES = List.of(VERIFYING, VERIFIED, FAILED);
     private final WindowsMdmProfileStore store;
     private final WindowsProfileTargetResolver targets;
     private final FleetMdmClientProvider fleetProvider;
@@ -62,6 +75,7 @@ public class WindowsMdmProfileService {
     private final WindowsProfilePayloadValidator payloadValidator;
     private final WindowsProfileTicketRuleValidator ticketRules;
     private final WindowsMdmProfileReservationMapper mapper;
+    private final WindowsProfileDeviceStatusRepository deviceStatuses;
 
     public List<WindowsMdmProfile> list() {
         return store.active(tenants.getTenantId());
@@ -117,8 +131,9 @@ public class WindowsMdmProfileService {
         return Set.copyOf(fleetProvider.client().listEnrolledWindowsProfileHostIds(candidates));
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_CREATE, targetId = "#result.id", compare = false,
-            storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_CREATE, targetId = "#result.id", targetName = "#command.name()",
+            details = @AuditDetail(key = ORGANIZATION_IDS,
+                    value = "#result == null ? #command.organizationIds() : #result.organizationIds"))
     public WindowsMdmProfile create(Create command) {
         List<String> organizations = customerSelection(command.organizationIds());
         String title = name(command.name());
@@ -186,14 +201,16 @@ public class WindowsMdmProfileService {
         return profileFailure(failure);
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId", compare = false,
-            storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId",
+            details = {
+                    @AuditDetail(key = ORGANIZATION_IDS, value = "#organizationIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = INCIDENT_RULE, value = "#incidentRule", onlyWhenNoResult = true)})
     public WindowsMdmProfile update(String profileId, List<String> organizationIds, MdmProfileIncidentRule incidentRule) {
         return update(profileId, organizationIds, incidentRule, null);
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId", compare = false,
-            storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId",
+            details = @AuditDetail(key = ORGANIZATION_IDS, value = "#organizationIds", onlyWhenNoResult = true))
     public WindowsMdmProfile updateApprovedAssignment(String profileId, List<String> organizationIds,
                                                       List<String> approvedOrganizationIds) {
         requireRecordedApprovalScope(approvedOrganizationIds);
@@ -212,8 +229,8 @@ public class WindowsMdmProfileService {
         });
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId", compare = false,
-            storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId",
+            details = @AuditDetail(key = INCIDENT_RULE, value = "#incidentRule", onlyWhenNoResult = true))
     public WindowsMdmProfile updateIncidentRule(String profileId, MdmProfileIncidentRule incidentRule) {
         MdmProfileIncidentRule rule = validateRule(incidentRule);
         return withActive(profileId, profile -> update(profile, profile.getOrganizationIds(), rule));
@@ -262,14 +279,12 @@ public class WindowsMdmProfileService {
         return profile;
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_DELETE, targetId = "#profileId", compare = false,
-            storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_DELETE, targetId = "#profileId")
     public String delete(String profileId) {
         return delete(profileId, null);
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_DELETE, targetId = "#profileId", compare = false,
-            storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_DELETE, targetId = "#profileId")
     public String deleteApprovedProfile(String profileId, List<String> approvedOrganizationIds) {
         requireRecordedApprovalScope(approvedOrganizationIds);
         return delete(profileId, approvedOrganizationIds);
@@ -327,8 +342,7 @@ public class WindowsMdmProfileService {
         }
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_RETRY, targetId = "#profileId", deviceId = "#machineId",
-            compare = false, storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_RETRY, targetId = "#profileId", deviceId = "#machineId", compare = false)
     public String retry(String profileId, String machineId) {
         return withActive(profileId, profile -> {
             long hostId = targets.requireHostId(profile.getTenantId(), machineId, profile.getOrganizationIds());
@@ -341,7 +355,10 @@ public class WindowsMdmProfileService {
         });
     }
 
-    @Audited(action = WINDOWS_MDM_PROFILE_DEFAULTS, compare = false, storeIfUnchanged = true)
+    @Audited(action = WINDOWS_MDM_PROFILE_DEFAULTS,
+            details = {
+                    @AuditDetail(key = INCIDENT_RULE, value = "#rule"),
+                    @AuditDetail(key = APPLY_TO_EXISTING, value = "#applyToExisting ? true : null")})
     public MdmProfileIncidentRule updateDefaults(MdmProfileIncidentRule rule, boolean applyToExisting) {
         validateRule(rule);
         String tenant = tenants.getTenantId();
@@ -413,6 +430,26 @@ public class WindowsMdmProfileService {
         } else {
             completeAssignment(profile, pending);
         }
+        reconcilePendingStatuses(profile);
+    }
+
+    private void reconcilePendingStatuses(WindowsMdmProfile profile) {
+        String tenant = profile.getTenantId();
+        String profileId = profile.getId();
+        List<StatusRepairCandidate> candidates = deviceStatuses
+                .findByTenantIdAndProfileUuidAndRemovedFalseAndStatusIn(tenant, profileId, REPAIRABLE_STATUSES).stream()
+                .filter(row -> row.version() != null)
+                .toList();
+        if (candidates.isEmpty()) {
+            return;
+        }
+        Map<Long, Boolean> pendingByHost = fleetProvider.client().getWindowsProfileStatuses(profileId).stream()
+                .collect(Collectors.toMap(WindowsProfileHostStatus::hostId,
+                        host -> PENDING.name().equalsIgnoreCase(host.status()), Boolean::logicalAnd));
+        candidates.stream()
+                .filter(row -> Boolean.TRUE.equals(pendingByHost.get(row.fleetHostId())))
+                .forEach(row -> deviceStatuses.updateStatusAndClearDetailIfUnchanged(row.id(), tenant, profileId,
+                        row.version(), PENDING));
     }
 
     private void recoverCreate(WindowsMdmProfile profile) {

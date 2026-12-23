@@ -6,8 +6,10 @@ import com.openframe.api.dto.device.DeviceFilterOption;
 import com.openframe.api.dto.device.DeviceFilters;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.service.device.DeviceFilterService;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.pinot.repository.PinotDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
@@ -76,7 +78,7 @@ class DeviceFilterServiceTest {
 
     @Test
     void filteredCountOnly_runsOneQueryAndSkipsEveryFacet() {
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(7);
 
         DeviceFilters result = service()
@@ -84,7 +86,7 @@ class DeviceFilterServiceTest {
                 .join();
 
         assertThat(result.getFilteredCount()).isEqualTo(7);
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verifyNoMoreInteractions(pinotDeviceRepository);
     }
 
@@ -105,9 +107,9 @@ class DeviceFilterServiceTest {
 
     @Test
     void dashboardCounterSelection_runsOnlyItsTwoQueries() {
-        when(pinotDeviceRepository.getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Map.of("ONLINE", 3));
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(3);
 
         DeviceFilters result = service()
@@ -118,31 +120,31 @@ class DeviceFilterServiceTest {
         assertThat(result.getStatuses()).hasSize(1);
         assertThat(result.getFilteredCount()).isEqualTo(3);
         verify(pinotDeviceRepository, never())
-                .getDeviceTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                .getDeviceTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(pinotDeviceRepository, never())
-                .getOsTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                .getOsTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(pinotDeviceRepository, never())
-                .getOrganizationFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                .getOrganizationFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(pinotDeviceRepository, never())
-                .getTagKeyFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                .getTagKeyFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void nullFacetSet_keepsTheOldAllFacetsBehaviour() {
         service().getDeviceFilters(DeviceFilterCriteria.builder().build(), null).join();
 
-        verify(pinotDeviceRepository).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getConnectivityFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getDeviceTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getOsTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getOrganizationFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getTagKeyFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getConnectivityFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getDeviceTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getOsTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getOrganizationFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getTagKeyFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void connectivityFacet_runsOnlyTheConnectivityQueryAndSelfLabelsIt() {
-        when(pinotDeviceRepository.getConnectivityFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getConnectivityFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Map.of("ONLINE", 2));
 
         DeviceFilters result = service()
@@ -152,7 +154,7 @@ class DeviceFilterServiceTest {
         assertThat(result.getConnectivity()).hasSize(1);
         assertThat(result.getConnectivity().get(0).getValue()).isEqualTo("ONLINE");
         assertThat(result.getConnectivity().get(0).getCount()).isEqualTo(2);
-        verify(pinotDeviceRepository).getConnectivityFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getConnectivityFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verifyNoMoreInteractions(pinotDeviceRepository);
     }
 
@@ -160,13 +162,13 @@ class DeviceFilterServiceTest {
     void connectivityCriteria_mappedToEnumNamesForPinot() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> connectivity = ArgumentCaptor.forClass(List.class);
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
 
         service().getDeviceFilters(DeviceFilterCriteria.builder().connectivity(List.of(ONLINE)).build(),
                 Set.of(DeviceFilterFacet.FILTERED_COUNT)).join();
 
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), connectivity.capture(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), connectivity.capture(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(connectivity.getValue()).containsExactly("ONLINE");
     }
 
@@ -176,7 +178,7 @@ class DeviceFilterServiceTest {
         Map<String, Integer> counts = new LinkedHashMap<>();
         counts.put("true", 3);
         counts.put("false", 9);
-        when(pinotDeviceRepository.getClientOutdatedFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getClientOutdatedFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(counts);
 
         // execution
@@ -188,7 +190,7 @@ class DeviceFilterServiceTest {
         assertThat(result.getClientOutdated())
                 .extracting(DeviceFilterOption::getValue, DeviceFilterOption::getLabel, DeviceFilterOption::getCount)
                 .containsExactly(tuple("true", "true", 3), tuple("false", "false", 9));
-        verify(pinotDeviceRepository).getClientOutdatedFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getClientOutdatedFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verifyNoMoreInteractions(pinotDeviceRepository);
     }
 
@@ -197,7 +199,7 @@ class DeviceFilterServiceTest {
     @ValueSource(booleans = {true, false})
     void getDeviceFilters_clientOutdatedCriteria_passedToPinotAsIs(Boolean clientOutdated) {
         // setup
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
         DeviceFilterCriteria criteria = DeviceFilterCriteria.builder().clientOutdated(clientOutdated).build();
 
@@ -206,14 +208,14 @@ class DeviceFilterServiceTest {
 
         // verifications
         verify(pinotDeviceRepository).getFilteredDeviceCount(eq(TENANT), any(), any(), clientOutdatedCaptor.capture(),
-                any(), any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(clientOutdatedCaptor.getValue()).isEqualTo(clientOutdated);
     }
 
     @Test
     void getDeviceFilters_nullCriteria_noClientOutdatedFilter() {
         // setup
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
 
         // execution
@@ -221,7 +223,7 @@ class DeviceFilterServiceTest {
 
         // verifications
         verify(pinotDeviceRepository).getFilteredDeviceCount(eq(TENANT), any(), any(), clientOutdatedCaptor.capture(),
-                any(), any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(clientOutdatedCaptor.getValue()).isNull();
     }
 
@@ -249,21 +251,21 @@ class DeviceFilterServiceTest {
     void singleArgOverload_stillRequestsEveryFacet() {
         service().getDeviceFilters(DeviceFilterCriteria.builder().build()).join();
 
-        verify(pinotDeviceRepository).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void nullOsTypesCriteria_doesNotNpe_passesEmptyOsTypesToPinot() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> osTypes = ArgumentCaptor.forClass(List.class);
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
 
         service().getDeviceFilters(DeviceFilterCriteria.builder().build(),
                 Set.of(DeviceFilterFacet.FILTERED_COUNT)).join();
 
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), osTypes.capture(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), osTypes.capture(), any(), any(), any(), any(), any(), any(), any());
         assertThat(osTypes.getValue()).isEmpty();
     }
 
@@ -271,21 +273,21 @@ class DeviceFilterServiceTest {
     void osTypesCriteria_mappedToEnumNamesForPinot() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> osTypes = ArgumentCaptor.forClass(List.class);
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
 
         service().getDeviceFilters(DeviceFilterCriteria.builder().osTypes(List.of(MAC_OS, WINDOWS)).build(),
                 Set.of(DeviceFilterFacet.FILTERED_COUNT)).join();
 
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), osTypes.capture(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), osTypes.capture(), any(), any(), any(), any(), any(), any(), any());
         assertThat(osTypes.getValue()).containsExactly("MAC_OS", "WINDOWS");
     }
 
     @Test
     void directoryColumnsSelection_runsOnlyTheirTwoQueries() {
-        when(pinotDeviceRepository.getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Map.of("MICROSOFT_365", 4));
-        when(pinotDeviceRepository.getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Map.of("NONE", 9));
 
         DeviceFilters result = service()
@@ -299,8 +301,8 @@ class DeviceFilterServiceTest {
         assertThat(result.getUserLinks())
                 .extracting(DeviceFilterOption::getValue, DeviceFilterOption::getCount)
                 .containsExactly(tuple("NONE", 9));
-        verify(pinotDeviceRepository).getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verifyNoMoreInteractions(pinotDeviceRepository);
     }
 
@@ -320,7 +322,7 @@ class DeviceFilterServiceTest {
         ArgumentCaptor<List<String>> sources = ArgumentCaptor.forClass(List.class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> links = ArgumentCaptor.forClass(List.class);
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
         DeviceFilterCriteria criteria = DeviceFilterCriteria.builder()
                 .directorySources(List.of(DirectorySource.MICROSOFT_365))
@@ -330,7 +332,7 @@ class DeviceFilterServiceTest {
         service().getDeviceFilters(criteria, Set.of(DeviceFilterFacet.FILTERED_COUNT)).join();
 
         verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(),
-                sources.capture(), links.capture());
+                sources.capture(), links.capture(), any(), any());
         assertThat(sources.getValue()).containsExactly("MICROSOFT_365");
         assertThat(links.getValue()).containsExactly("PRIMARY", "NONE");
     }
@@ -341,20 +343,68 @@ class DeviceFilterServiceTest {
         ArgumentCaptor<List<String>> sources = ArgumentCaptor.forClass(List.class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> links = ArgumentCaptor.forClass(List.class);
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
 
         service().getDeviceFilters(DeviceFilterCriteria.builder().build(), Set.of(DeviceFilterFacet.FILTERED_COUNT)).join();
 
         verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(),
-                sources.capture(), links.capture());
+                sources.capture(), links.capture(), any(), any());
         assertThat(sources.getValue()).isEmpty();
         assertThat(links.getValue()).isEmpty();
     }
 
     @Test
+    void mdmCriteria_passedToPinotByName() {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> mdmStatuses = ArgumentCaptor.forClass(List.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> diskEncryptionStates = ArgumentCaptor.forClass(List.class);
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+        DeviceFilterCriteria criteria = DeviceFilterCriteria.builder()
+                .mdmStatuses(List.of(DeviceMdmStatus.LOCKED, DeviceMdmStatus.WIPE_PENDING))
+                .diskEncryptionStates(List.of(DiskEncryptionState.FAILED))
+                .build();
+
+        service().getDeviceFilters(criteria, Set.of(DeviceFilterFacet.FILTERED_COUNT)).join();
+
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), mdmStatuses.capture(), diskEncryptionStates.capture());
+        assertThat(mdmStatuses.getValue()).containsExactly("LOCKED", "WIPE_PENDING");
+        assertThat(diskEncryptionStates.getValue()).containsExactly("FAILED");
+    }
+
+    @Test
+    void mdmFacetsSelected_optionsWithTheirCounts() {
+        when(pinotDeviceRepository.getMdmStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Map.of("LOCKED", 2));
+        when(pinotDeviceRepository.getDiskEncryptionStateFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Map.of("ENCRYPTED", 5));
+
+        DeviceFilters result = service().getDeviceFilters(DeviceFilterCriteria.builder().build(),
+                Set.of(DeviceFilterFacet.MDM_STATUSES, DeviceFilterFacet.DISK_ENCRYPTION_STATES)).join();
+
+        assertThat(result.getMdmStatuses()).extracting(DeviceFilterOption::getValue, DeviceFilterOption::getCount)
+                .containsExactly(tuple("LOCKED", 2));
+        assertThat(result.getDiskEncryptionStates()).extracting(DeviceFilterOption::getValue, DeviceFilterOption::getCount)
+                .containsExactly(tuple("ENCRYPTED", 5));
+        verify(pinotDeviceRepository, never()).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void mdmFacetsNotSelected_neverQueriedAndEmpty() {
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+
+        DeviceFilters result = service().getDeviceFilters(DeviceFilterCriteria.builder().build(),
+                Set.of(DeviceFilterFacet.FILTERED_COUNT)).join();
+
+        assertThat(result.getMdmStatuses()).isEmpty();
+        assertThat(result.getDiskEncryptionStates()).isEmpty();
+        verify(pinotDeviceRepository, never()).getMdmStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository, never()).getDiskEncryptionStateFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void directoryFacetsDisabled_selectedDirectoryFacets_neverQueriedAndEmpty() {
-        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(pinotDeviceRepository.getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(5);
 
         DeviceFilters result = service(false)
@@ -365,7 +415,7 @@ class DeviceFilterServiceTest {
         assertThat(result.getDirectorySources()).isEmpty();
         assertThat(result.getUserLinks()).isEmpty();
         assertThat(result.getFilteredCount()).isEqualTo(5);
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verifyNoMoreInteractions(pinotDeviceRepository);
     }
 
@@ -373,14 +423,14 @@ class DeviceFilterServiceTest {
     void directoryFacetsDisabled_allFacets_runsEveryOtherQuery() {
         service(false).getDeviceFilters(DeviceFilterCriteria.builder().build()).join();
 
-        verify(pinotDeviceRepository).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getDeviceTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getOsTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getOrganizationFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getTagKeyFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository, never()).getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository, never()).getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getDeviceTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getOsTypeFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getOrganizationFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getTagKeyFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getFilteredDeviceCount(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository, never()).getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository, never()).getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -397,7 +447,7 @@ class DeviceFilterServiceTest {
         service(false).getDeviceFilters(criteria, Set.of(DeviceFilterFacet.STATUSES)).join();
 
         verify(pinotDeviceRepository).getStatusFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(),
-                sources.capture(), links.capture());
+                sources.capture(), links.capture(), any(), any());
         assertThat(sources.getValue()).containsExactly("MICROSOFT_365");
         assertThat(links.getValue()).containsExactly("SHARED");
     }
@@ -406,7 +456,7 @@ class DeviceFilterServiceTest {
     void directoryFacetsEnabled_allFacets_queriesTheDirectoryFacetsToo() {
         service(true).getDeviceFilters(DeviceFilterCriteria.builder().build()).join();
 
-        verify(pinotDeviceRepository).getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(pinotDeviceRepository).getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(pinotDeviceRepository).getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 }

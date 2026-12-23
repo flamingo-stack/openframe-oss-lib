@@ -37,9 +37,13 @@ public class OsUpdateResponse {
     private OsUpdateRebootBehavior rebootBehavior;
     private Boolean browseOnly;
     private Boolean exploited;
+    // Null = the vendor's bulletin gives none.
+    private Double cvssScore;
     private Instant enrichedAt;
     private Instant firstSeenAt;
     // Null = not skipped.
     private Instant skippedAt;
+    // User.id of the technician who skipped it. Null = not skipped.
+    private String skippedBy;
     private String cursor;
 }

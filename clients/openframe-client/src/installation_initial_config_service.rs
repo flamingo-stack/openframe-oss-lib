@@ -1,9 +1,9 @@
 use anyhow::{anyhow, Context, Result};
 use std::path::PathBuf;
-use std::process::Command;
 use tracing::info;
 
 use crate::models::{DeviceTag, InitialConfiguration, RemoteAccessMode};
+use crate::platform::process_command::std_command;
 use crate::platform::DirectoryManager;
 use crate::services::InitialConfigurationService;
 
@@ -53,6 +53,13 @@ impl InstallationInitialConfigService {
 
     /// Build and persist InitialConfiguration based on provided install parameters.
     pub fn build_and_save(&self, params: InstallConfigParams) -> Result<()> {
+        self.initial_service
+            .save(&Self::build(params)?)
+            .context("Failed to save initial configuration")
+    }
+
+    /// Validates the install parameters; writes nothing.
+    pub(crate) fn build(params: InstallConfigParams) -> Result<InitialConfiguration> {
         // Validate required params
         let server_url = params
             .server_url
@@ -85,7 +92,7 @@ impl InstallationInitialConfigService {
         // Only resolve local CA path via mkcert if running in local mode
         if params.local_mode {
             info!("Resolving mkcert CAROOT during install (local mode enabled)...");
-            let output = Command::new("mkcert")
+            let output = std_command("mkcert")
                 .arg("-CAROOT")
                 .output()
                 .context("Failed to execute 'mkcert -CAROOT' during install")?;
@@ -118,12 +125,7 @@ impl InstallationInitialConfigService {
             info!("Skipping mkcert CAROOT resolution (local mode disabled)");
         }
 
-        // Save the initial configuration
-        self.initial_service
-            .save(&cfg)
-            .context("Failed to save initial configuration")?;
-
-        Ok(())
+        Ok(cfg)
     }
 }
 

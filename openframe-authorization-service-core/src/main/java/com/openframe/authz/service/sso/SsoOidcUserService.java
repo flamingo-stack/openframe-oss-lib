@@ -6,6 +6,7 @@ import com.openframe.authz.util.AppleUserParam;
 import com.openframe.authz.util.SsoAuthentication;
 import com.openframe.authz.service.policy.GlobalDomainPolicyLookup;
 import com.openframe.authz.service.processor.RegistrationProcessor;
+import com.openframe.authz.service.user.NewMemberAccess;
 import com.openframe.authz.service.user.UserService;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.SSOPerTenantConfig;
@@ -33,7 +34,6 @@ import static com.openframe.authz.util.OidcUserUtils.resolveEmail;
 import static com.openframe.authz.util.OidcUserUtils.resolveNames;
 import static com.openframe.authz.util.OidcUserUtils.resolvePictureUrl;
 import static com.openframe.core.exception.AuthErrorCode.SSO_LOGIN_FAILED;
-import static com.openframe.data.document.user.UserRole.ADMIN;
 import static java.util.Locale.ROOT;
 
 /**
@@ -58,6 +58,7 @@ public class SsoOidcUserService implements OAuth2UserService<OidcUserRequest, Oi
     private final GlobalDomainPolicyLookup globalDomainPolicyLookup;
     private final RegistrationProcessor registrationProcessor;
     private final AuthAudit authAudit;
+    private final NewMemberAccess newMemberAccess;
 
     private final OidcUserService delegate = new OidcUserService();
 
@@ -100,7 +101,8 @@ public class SsoOidcUserService implements OAuth2UserService<OidcUserRequest, Oi
                         if (!cfg.isAutoProvisionUsers()) {
                             return;
                         }
-                        if (isEmailAllowedByDomains(cfg.getAllowedDomains(), email)) {
+                        List<String> allowedDomains = ssoConfigService.effectiveAllowedDomains(cfg);
+                        if (isEmailAllowedByDomains(allowedDomains, email)) {
                             provisionOrRefresh(tenantId, email, normalizedEmail, user, provider, pictureUrl);
                         }
                     }, () -> {
@@ -200,13 +202,14 @@ public class SsoOidcUserService implements OAuth2UserService<OidcUserRequest, Oi
         boolean provisionable = ssoConfigService.getSSOConfig(tenantId, provider)
                 .filter(SSOPerTenantConfig::isEnabled)
                 .filter(SSOPerTenantConfig::isAutoProvisionUsers)
-                .map(cfg -> isEmailAllowedByDomains(cfg.getAllowedDomains(), normalizedEmail))
+                .map(ssoConfigService::effectiveAllowedDomains)
+                .map(allowedDomains -> isEmailAllowedByDomains(allowedDomains, normalizedEmail))
                 .orElse(false);
         if (!provisionable) {
             return java.util.Optional.empty();
         }
-        AuthUser user = userService.registerOrReactivateFromSso(
-                tenantId, normalizedEmail, firstName, lastName, List.of(ADMIN), provider);
+        AuthUser user = userService.registerOrReactivateMemberFromSso(
+                tenantId, normalizedEmail, firstName, lastName, newMemberAccess.forTenant(tenantId), provider);
         registrationProcessor.postProcessAutoProvision(user, null);
         return java.util.Optional.of(user);
     }
@@ -215,7 +218,8 @@ public class SsoOidcUserService implements OAuth2UserService<OidcUserRequest, Oi
         // Apple's ID token never carries names; the helper falls back to the one-time "user" form
         // parameter of the current (form_post callback) request when the provider is Apple.
         String[] names = AppleUserParam.namesOrAppleFallback(resolveNames(user), provider, null);
-        return userService.registerOrReactivateFromSso(tenantId, email, names[0], names[1], List.of(ADMIN), provider);
+        return userService.registerOrReactivateMemberFromSso(tenantId, email, names[0], names[1],
+                newMemberAccess.forTenant(tenantId), provider);
     }
 
     /**

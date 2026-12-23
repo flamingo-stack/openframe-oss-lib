@@ -1,13 +1,12 @@
 package com.openframe.authz.service.user;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.auth.MongoAuthorizationService;
 import com.openframe.authz.service.ratelimit.AuthRateLimiter;
 import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.redis.OpenframeRedisKeyBuilder;
 import com.openframe.data.redis.OpenframeRedisProperties;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -33,6 +31,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static com.openframe.authz.support.TestHashes.sha256;
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
@@ -46,6 +45,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -73,8 +73,6 @@ class PasswordResetServiceTest {
     private AuthRateLimiter rateLimiter;
     @Mock
     private LoginAttemptLimiter loginAttemptLimiter;
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
-    private AuditedMethodRunner auditedMethodRunner;
     @Mock
     private AuthAudit authAudit;
 
@@ -86,7 +84,7 @@ class PasswordResetServiceTest {
         props.setTenantId("t1");
         service = new PasswordResetService(redisTemplate, props, new OpenframeRedisKeyBuilder(props),
                 userService, emailService, authorizationService, ssoConfigService, rateLimiter, loginAttemptLimiter,
-                auditedMethodRunner, authAudit);
+                authAudit);
         ReflectionTestUtils.setField(service, "ttlMinutes", 30);
         ReflectionTestUtils.setField(service, "maxRequestsPerEmail", 3);
         ReflectionTestUtils.setField(service, "maxRequestsPerIp", 10);
@@ -127,6 +125,7 @@ class PasswordResetServiceTest {
 
     @Test
     void shouldChangePasswordRevokeSessionsAndBurnToken() {
+        auditRunsTheChange();
         when(values.get(anyString())).thenReturn("ada@acme.com");
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(activeUser("u-1", "t", "ada@acme.com")));
 
@@ -142,7 +141,7 @@ class PasswordResetServiceTest {
         when(values.get(anyString())).thenReturn(null);
 
         assertThatThrownBy(() -> service.resetPassword("random", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid or expired reset token");
         verify(userService, never()).updatePassword(any(), any());
     }
@@ -153,7 +152,7 @@ class PasswordResetServiceTest {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resetPassword("token-1", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         verify(userService, never()).updatePassword(any(), any());
     }
 
@@ -170,6 +169,7 @@ class PasswordResetServiceTest {
 
     @Test
     void shouldRefuseTokenIssuedBeforeOpenframeLoginWasTurnedOff() {
+        auditRunsTheChange();
         when(values.get(anyString())).thenReturn("ada@acme.com");
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(activeUser("u1", "t1", "ada@acme.com")));
         doThrow(new AuthFlowException(PASSWORD_LOGIN_DISABLED, PASSWORD_LOGIN_DISABLED.getMessage()))
@@ -308,6 +308,7 @@ class PasswordResetServiceTest {
 
     @Test
     void resetPassword_success_dropsActiveMarkAndClearsLoginCounter() {
+        auditRunsTheChange();
         when(values.get(anyString())).thenReturn("ada@acme.com");
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(activeUser("u-1", "t", "ada@acme.com")));
 
@@ -380,6 +381,7 @@ class PasswordResetServiceTest {
 
     @Test
     void resetPassword_success_logsUserTenantAndIp(CapturedOutput output) {
+        auditRunsTheChange();
         fromIp("1.2.3.4");
         when(values.get(anyString())).thenReturn("ada@acme.com");
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(activeUser("u-1", "t", "ada@acme.com")));
@@ -414,6 +416,7 @@ class PasswordResetServiceTest {
 
     @Test
     void resetPassword_loginDisabled_logsOutcome(CapturedOutput output) {
+        auditRunsTheChange();
         fromIp("1.2.3.4");
         when(values.get(anyString())).thenReturn("ada@acme.com");
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(activeUser("u1", "t1", "ada@acme.com")));
@@ -559,7 +562,7 @@ class PasswordResetServiceTest {
         when(values.get("of:{t1}:pwdreset:random")).thenReturn(null);
 
         assertThatThrownBy(() -> service.resetPassword("random", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid or expired reset token");
         verify(authAudit).recordRefused(AUTH_PASSWORD_CHANGE, null, "RESET_LINK_INVALID");
     }
@@ -569,32 +572,9 @@ class PasswordResetServiceTest {
         resetLinkFor(Optional.empty());
 
         assertThatThrownBy(() -> service.resetPassword("token-1", "N3w-password!"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("User not found for reset token");
         verify(authAudit).recordRefused(AUTH_PASSWORD_CHANGE, "ada@acme.com", "ACCOUNT_NOT_FOUND");
-    }
-
-    @Test
-    void resetPassword_passwordLoginTurnedOffAfterTheMail_refusalCountedPerClientAddressAndAccount() {
-        fromIp("203.0.113.7");
-        resetLinkFor(Optional.of(activeUser("u1", "t1", "ada@acme.com")));
-        doThrow(new AuthFlowException(PASSWORD_LOGIN_DISABLED, "Password login is disabled"))
-                .when(ssoConfigService).refuseUnlessOpenframeLoginEnabled("t1");
-
-        assertThatThrownBy(() -> service.resetPassword("token-1", "N3w-password!"))
-                .isInstanceOf(AuthFlowException.class)
-                .hasMessage("Password login is disabled");
-        assertThat(auditedCall().repeatedRefusalKey()).isEqualTo("203.0.113.7:u1");
-    }
-
-    @Test
-    void resetPassword_changeRefusedOrFailed_detailsHoldNoRevokedSessions() {
-        assertThat(changedPassword().detailsFromResult().apply(null)).isEmpty();
-    }
-
-    @Test
-    void resetPassword_changed_detailsCountTheRevokedSessions() {
-        assertThat(changedPassword().detailsFromResult().apply(2)).containsEntry("revokedSessions", 2);
     }
 
     private void accountWithPasswordLogin() {
@@ -607,17 +587,8 @@ class PasswordResetServiceTest {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(account);
     }
 
-    private AuditCall changedPassword() {
-        resetLinkFor(Optional.of(activeUser("u1", "t1", "ada@acme.com")));
-
-        service.resetPassword("token-1", "N3w-password!");
-        return auditedCall();
-    }
-
-    private AuditCall auditedCall() {
-        ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
-        verify(auditedMethodRunner).run(call.capture(), any());
-        return call.getValue();
+    private void auditRunsTheChange() {
+        doAnswer(call -> call.<Supplier<Integer>>getArgument(1).get()).when(authAudit).changePassword(any(), any());
     }
 
     private static void fromIp(String ip) {

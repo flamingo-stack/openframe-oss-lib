@@ -1,6 +1,7 @@
 use super::*;
-use crate::config::update_config::SELF_RESTART_IDLE_WAIT_SECS;
+use crate::config::update_config::{SELF_RESTART_IDLE_POLL_SECS, SELF_RESTART_IDLE_WAIT_SECS};
 use crate::services::execution_service::ExecutionService;
+use crate::services::os_updates::update::WindowsInstalls;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ClientUpdatePendingFlag;
 use crate::utils::in_progress::InProgress;
@@ -15,17 +16,21 @@ struct Work {
     scripts: ExecutionService,
     client_update: ClientUpdatePendingFlag,
     package_upgrades: InProgress,
-    closing: Latch,
+    os_update_installs: WindowsInstalls,
+    wanted: Latch,
 }
 
 impl Work {
     fn gate(&self) -> RestartGate {
         RestartGate::new(
-            self.tool_ops.busy_tools(),
-            self.scripts.running_scripts(),
-            self.client_update.view(),
-            self.package_upgrades.view(),
-            self.closing.clone(),
+            AgentWork {
+                busy_tools: self.tool_ops.busy_tools(),
+                running_scripts: self.scripts.running_scripts(),
+                client_update: self.client_update.view(),
+                package_upgrades: self.package_upgrades.view(),
+            },
+            self.os_update_installs.view(),
+            self.wanted.clone(),
         )
     }
 }
@@ -51,10 +56,14 @@ async fn until_requested(gate: &RestartGate) {
         .expect("restart was never requested");
 }
 
-async fn drain_waits_until_released(gate: &RestartGate, release: impl FnOnce()) {
+async fn drain_holds_until_released(gate: &RestartGate, release: impl FnOnce()) {
     let draining = start_drain(gate);
     until_closed(gate).await;
-    assert!(!draining.is_finished());
+    sleep(Duration::from_secs(SELF_RESTART_IDLE_POLL_SECS * 2)).await;
+    assert!(
+        !draining.is_finished(),
+        "the drain ended while the work was still running"
+    );
 
     release();
     until_requested(gate).await;
@@ -71,17 +80,17 @@ async fn admits_concurrent_commands_while_no_restart_is_pending() {
     assert!(second.is_some());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drain_refuses_new_commands_and_waits_for_the_admitted_one() {
     let gate = Work::default().gate();
     let running = gate.admit().expect("admitted before the restart");
 
-    drain_waits_until_released(&gate, || drop(running)).await;
+    drain_holds_until_released(&gate, || drop(running)).await;
 
     assert!(gate.admit().is_none());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drain_waits_for_a_busy_tool() {
     let work = Work::default();
     let gate = work.gate();
@@ -91,46 +100,73 @@ async fn drain_waits_for_a_busy_tool() {
         .unwrap()
         .mark_busy();
 
-    drain_waits_until_released(&gate, || drop(op)).await;
+    drain_holds_until_released(&gate, || drop(op)).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drain_waits_for_a_running_script() {
     let work = Work::default();
     let gate = work.gate();
     let script = work.scripts.running_for_tests();
 
-    drain_waits_until_released(&gate, || drop(script)).await;
+    drain_holds_until_released(&gate, || drop(script)).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drain_waits_for_a_running_package_upgrade() {
     let work = Work::default();
     let gate = work.gate();
     let upgrade = work.package_upgrades.begin();
 
-    drain_waits_until_released(&gate, || drop(upgrade)).await;
+    drain_holds_until_released(&gate, || drop(upgrade)).await;
 }
 
 #[tokio::test]
-async fn draining_sets_the_shared_closing_latch() {
+async fn draining_sets_the_shared_restart_latch() {
     let work = Work::default();
     let gate = work.gate();
-    assert!(!work.closing.is_set());
+    assert!(!work.wanted.is_set());
 
     let _draining = start_drain(&gate);
     until_closed(&gate).await;
 
-    assert!(work.closing.is_set());
+    assert!(work.wanted.is_set());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_windows_update_install_holds_the_restart_without_a_limit_and_commands_still_come_in() {
+    let work = Work::default();
+    let gate = work.gate();
+    let install = work.os_update_installs.begin(None);
+
+    let draining = start_drain(&gate);
+    sleep(Duration::from_secs(SELF_RESTART_IDLE_WAIT_SECS * 10)).await;
+
+    assert!(work.wanted.is_set());
+    assert!(gate.admit().is_some());
+    assert!(!draining.is_finished());
+
+    drop(install);
+    until_requested(&gate).await;
+    assert!(gate.admit().is_none());
 }
 
 #[tokio::test]
+async fn without_a_windows_update_install_the_gate_closes_at_once() {
+    let gate = Work::default().gate();
+
+    let _draining = start_drain(&gate);
+
+    until_closed(&gate).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn drain_waits_for_a_pending_client_update() {
     let work = Work::default();
     let gate = work.gate();
     work.client_update.mark();
 
-    drain_waits_until_released(&gate, || work.client_update.clear()).await;
+    drain_holds_until_released(&gate, || work.client_update.clear()).await;
 }
 
 #[tokio::test]
@@ -178,4 +214,20 @@ async fn a_client_update_deferred_by_a_busy_tool_does_not_hold_the_restart() {
 
     assert!(work.client_update.view().is_pending());
     draining.await.unwrap();
+}
+
+#[tokio::test]
+async fn two_restarts_asked_at_once_both_end_and_the_restart_is_requested() {
+    let work = Work::default();
+    let gate = work.gate();
+    let install = work.os_update_installs.begin(None);
+
+    let first = start_drain(&gate);
+    let second = start_drain(&gate);
+    drop(install);
+
+    until_requested(&gate).await;
+    timeout(BOUND, first).await.unwrap().unwrap();
+    timeout(BOUND, second).await.unwrap().unwrap();
+    assert!(gate.admit().is_none());
 }

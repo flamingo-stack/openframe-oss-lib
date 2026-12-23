@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class OsUpdatePolicyInput {
@@ -26,4 +26,7 @@ public class OsUpdatePolicyInput {
     private List<String> machineIds;
     private List<String> organizationIds;
     private OsProductType osProductType;
+
+    // A device of another policy leaves it for this one; false = it is refused.
+    private boolean moveDevices;
 }

@@ -25,30 +25,52 @@ export function securityStorySourcesLine(story: Pick<SecurityStorySummary, 'post
 }
 
 /**
- * THE facts of a story, wherever they are shown (a card, the story page): when it was first reported, when it was
- * rechecked and what it is built on (["Nov 27, 2026", "updated Dec 8, 2026", "3 sources"]). `compact` (a card): the
- * date and the sources only.
+ * THE facts of a story, wherever they are shown (a card, the story page): when it was first reported, when we published
+ * it, when it was rechecked and what it is built on (["Reported Nov 27, 2026", "published Nov 28, 2026", "updated Dec 8,
+ * 2026", "3 sources"]); a date the one before it already states is left out. `compact` (a card): the date it was first
+ * reported only.
  */
 export function securityStoryFacts(
-  story: Pick<SecurityStorySummary, 'firstReportedAt' | 'checkedAt' | 'postCount' | 'linkCount'>,
+  story: Pick<SecurityStorySummary, 'firstReportedAt' | 'publishedAt' | 'checkedAt' | 'postCount' | 'linkCount'>,
   compact = false,
 ): string[] {
   const reported = storyDate(story.firstReportedAt);
+  // A card pictures its sources on a row of their own; the count is the story page's.
+  if (compact) return reported ? [reported] : [];
+  const published = storyDate(story.publishedAt);
   const checked = storyDate(story.checkedAt);
+  const ourDate = published && published !== reported ? published : null;
   return [
-    reported,
-    !compact && checked && checked !== reported ? `updated ${checked}` : null,
-    // A card pictures its sources on a row of their own; the count is the story page's.
-    compact ? null : securityStorySourcesLine(story),
+    reported ? (ourDate ? `Reported ${reported}` : reported) : null,
+    ourDate ? `${reported ? 'published' : 'Published'} ${ourDate}` : null,
+    checked && checked !== reported && checked !== published ? `updated ${checked}` : null,
+    securityStorySourcesLine(story),
   ].filter((fact): fact is string => !!fact);
 }
 
-/** A tile's value is a figure when it starts with a number or a currency sign ("$142,000", "241 days", "30%"). */
-const FIGURE_START = /^[\d$€£¥]/;
+/** One part of a figure as it is drawn: a number ("$141K", "241", "30%") or the words around it ("days", "to"). */
+export interface FigurePart {
+  text: string;
+  number: boolean;
+}
 
-/** Whether a figure's value is a number a tile sets in figure type (else it is a phrase, set as the tile's sentence). */
-export function isFigureValue(value: string): boolean {
-  return FIGURE_START.test(value.trim());
+/** A number as a figure states it: an optional sign or currency, digits, and a scale or a percent after them. */
+const FIGURE_NUMBER = /^[~<>≈+\-−]?[$€£¥]?\d[\d.,]*[KMBT%+]?$/i;
+
+/**
+ * A figure split into its numbers and the words around them ("30 to 60 days" → 30 · to · 60 · days), so every number is
+ * drawn at one size on every card and the words at a smaller one. A value with no number ("Every US state") is one part
+ * of words. Neighbouring words stay one part, with their spaces.
+ */
+export function splitFigure(value: string): FigurePart[] {
+  const parts: FigurePart[] = [];
+  for (const token of value.trim().split(/\s+/).filter(Boolean)) {
+    const number = FIGURE_NUMBER.test(token);
+    const last = parts[parts.length - 1];
+    if (last && !last.number && !number) last.text += ` ${token}`;
+    else parts.push({ text: token, number });
+  }
+  return parts;
 }
 
 /** A day count under this is drawn as its number alone (it would round to a month). */

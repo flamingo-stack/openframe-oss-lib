@@ -38,7 +38,6 @@ import {
   toUiDeviceStatus,
 } from '../device-statuses';
 import { DeviceTypeTile } from '../device-type-tile';
-import { DevicesFilterToolbar } from '../devices-filter-toolbar';
 import { DeviceNameGridCell, OrganizationGridCell } from '../devices-table-columns';
 import { useDeviceImageUrl } from '../devices-view-config';
 import type { DeviceFilters, DeviceRow } from '../types';
@@ -47,6 +46,7 @@ import { DeviceSelectionModeRadio } from './device-selection-mode-radio';
 import type { DeviceSelectionMode, DeviceSelectorProps, SubTab } from './device-selector.types';
 import { type ArmedGridAction, type GridActionArming, GridActionArmingContext } from './grid-action-arming';
 import { GridRowAction } from './grid-row-action';
+import { PickerTableFrame, PickerToolbar } from './picker-toolbar';
 import { useDeviceSelector } from './use-device-selector';
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -195,6 +195,7 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
   singleSelect = false,
   isDeviceDisabled,
   hideColumns,
+  extraColumns,
   showToolbar = true,
   totalCount,
   server,
@@ -541,20 +542,29 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
     [filterColumns],
   );
 
-  // Adapter: useTagFilterModal expects a single `setParams({ statuses, osTypes, organizationIds, tags })`
-  // call. We split it back into our local state.
+  // Adapter: useTagFilterModal hands the whole dialog in one `setParams({ statuses, osTypes, organizationIds, tags })`.
+  // It is written in one step: with the narrowing lifted, two writes (columns, then tags) each carried the other half
+  // as it was before Apply, so the tags' write put the columns back and the dialog's Management, OS and Customer
+  // picks never reached the server.
   const handleSetParams = useCallback(
     (params: Record<string, string[]>) => {
-      setColumnFilters([
+      const nextColumnFilters: ColumnFiltersState = [
         ...(params.statuses?.length || params.connectivity?.length
           ? [{ id: 'status', value: joinStatusFilterValue(params.statuses ?? [], params.connectivity ?? []) }]
           : []),
         ...(params.osTypes?.length ? [{ id: 'os', value: params.osTypes }] : []),
         ...(params.organizationIds?.length ? [{ id: 'organization', value: params.organizationIds }] : []),
-      ]);
-      setSelectedTags(params.tags ?? []);
+      ];
+      const nextTags = params.tags ?? [];
+      setArmedAction(null);
+      if (server) {
+        server.onNarrowingChange({ columnFilters: nextColumnFilters, tags: nextTags });
+        return;
+      }
+      setClientColumnFilters(nextColumnFilters);
+      setClientTags(nextTags);
     },
-    [setColumnFilters, setSelectedTags],
+    [server],
   );
 
   const {
@@ -824,9 +834,11 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
     // Nothing on a criteria row is actionable, membership follows the rule, so
     // an add/remove button there would promise an edit the mode cannot make.
     const hidden = new Set([...(hideColumns ?? []), ...(isCriteria ? ['actions'] : [])]);
-    if (hidden.size === 0) return columns;
-    return columns.filter(c => !c.id || !hidden.has(c.id));
-  }, [columns, hideColumns, isCriteria]);
+    const own = hidden.size === 0 ? columns : columns.filter(c => !c.id || !hidden.has(c.id));
+    if (!extraColumns?.length) return own;
+    const control = own.filter(c => c.id === 'actions');
+    return [...own.filter(c => c.id !== 'actions'), ...extraColumns, ...control];
+  }, [columns, hideColumns, isCriteria, extraColumns]);
 
   // While loading the table holds one page of placeholder rows, drawn with the real cells (`loadingCells`).
   const loadingRows = useMemo(
@@ -1020,10 +1032,10 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
             />
           )}
 
-          <div className="flex flex-col gap-[var(--spacing-system-m)] p-[var(--spacing-system-m)]">
+          <PickerTableFrame>
             {showToolbar && (
-              <DevicesFilterToolbar
-                sticky={false}
+              <PickerToolbar
+                roundTop={singleSelect}
                 searchValue={searchTerm}
                 onSearchChange={setSearchTerm}
                 tags={tagOptions}
@@ -1042,7 +1054,7 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
             )}
 
             {deviceTable}
-          </div>
+          </PickerTableFrame>
         </div>
       )}
     </div>

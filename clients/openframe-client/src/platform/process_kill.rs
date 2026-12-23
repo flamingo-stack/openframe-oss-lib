@@ -1,8 +1,9 @@
 //! Kills processes by pid without `taskkill.exe`, which needs WMI and fails on a host whose WMI repository is broken.
 
 use std::io;
+use std::path::Path;
 
-use sysinfo::{ProcessRefreshKind, System};
+use sysinfo::{ProcessRefreshKind, System, UpdateKind};
 use tracing::warn;
 
 /// Kills one process at once: `TerminateProcess` on Windows, `SIGKILL` on Unix.
@@ -24,49 +25,15 @@ pub(crate) fn terminate(pid: u32) -> io::Result<()> {
 /// Turns `SeDebugPrivilege` on once, so an elevated admin's kills reach processes it doesn't own.
 #[cfg(windows)]
 fn enable_debug_privilege() {
+    use windows::Win32::Security::SE_DEBUG_NAME;
+
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        if let Err(e) = try_enable_debug_privilege() {
+        // A token that does not hold it is not an error: the agent kills what it may.
+        if let Err(e) = super::privilege::enable(SE_DEBUG_NAME) {
             warn!(error = %e, "Could not enable SeDebugPrivilege");
         }
     });
-}
-
-/// A token without the privilege is not an error: `AdjustTokenPrivileges` then succeeds with ERROR_NOT_ALL_ASSIGNED.
-#[cfg(windows)]
-fn try_enable_debug_privilege() -> io::Result<()> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID};
-    use windows::Win32::Security::{
-        AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_DEBUG_NAME,
-        SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
-    };
-    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-
-    unsafe {
-        let mut token = HANDLE::default();
-        OpenProcessToken(
-            GetCurrentProcess(),
-            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
-            &mut token,
-        )
-        .map_err(|_| io::Error::last_os_error())?;
-        let mut luid = LUID::default();
-        let adjusted = LookupPrivilegeValueW(PCWSTR::null(), SE_DEBUG_NAME, &mut luid)
-            .and_then(|()| {
-                let privileges = TOKEN_PRIVILEGES {
-                    PrivilegeCount: 1,
-                    Privileges: [LUID_AND_ATTRIBUTES {
-                        Luid: luid,
-                        Attributes: SE_PRIVILEGE_ENABLED,
-                    }],
-                };
-                AdjustTokenPrivileges(token, false, Some(&privileges), 0, None, None)
-            })
-            .map_err(|_| io::Error::last_os_error());
-        let _ = CloseHandle(token);
-        adjusted
-    }
 }
 
 /// Kills one process at once: `TerminateProcess` on Windows, `SIGKILL` on Unix.
@@ -85,11 +52,22 @@ pub(crate) fn terminate(pid: u32) -> io::Result<()> {
 
 /// Kills `root` and every process descended from it, descendants first; the result is the root's.
 pub(crate) fn terminate_tree(root: u32) -> io::Result<()> {
+    terminate_tree_sparing(root, |_| false)
+}
+
+/// `terminate_tree`, but a descendant whose image `spared` names keeps running, with all under it.
+pub(crate) fn terminate_tree_sparing(root: u32, spared: impl Fn(&Path) -> bool) -> io::Result<()> {
     if root == 0 {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     }
     let mut sys = System::new();
-    sys.refresh_processes_specifics(ProcessRefreshKind::new());
+    sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::Always));
+    let spared: Vec<u32> = sys
+        .processes()
+        .iter()
+        .filter(|(_, process)| process.exe().is_some_and(&spared))
+        .map(|(pid, _)| pid.as_u32())
+        .collect();
     let links: Vec<(u32, Option<u32>)> = sys
         .processes()
         .iter()
@@ -102,7 +80,7 @@ pub(crate) fn terminate_tree(root: u32) -> io::Result<()> {
             (pid.as_u32(), parent)
         })
         .collect();
-    for pid in kill_targets(&links, root, std::process::id()) {
+    for pid in kill_targets(&links, root, std::process::id(), &spared) {
         if let Err(e) = terminate(pid) {
             warn!(pid, root, error = %e, "Failed to kill a descendant process");
         }
@@ -118,9 +96,25 @@ pub(crate) async fn terminate_tree_async(root: u32) -> io::Result<()> {
         .unwrap_or_else(|e| Err(io::Error::other(e)))
 }
 
-/// The descendants of `root` to kill before it, without the calling process, which can sit under it.
-fn kill_targets(links: &[(u32, Option<u32>)], root: u32, own_pid: u32) -> Vec<u32> {
-    descendants(links, root)
+/// `terminate_tree_sparing` on a blocking thread, for async callers; a failed task is an error like a failed kill.
+#[cfg(windows)]
+pub(crate) async fn terminate_tree_sparing_async(
+    root: u32,
+    spared: impl Fn(&Path) -> bool + Send + 'static,
+) -> io::Result<()> {
+    tokio::task::spawn_blocking(move || terminate_tree_sparing(root, spared))
+        .await
+        .unwrap_or_else(|e| Err(io::Error::other(e)))
+}
+
+/// The descendants of `root` to kill before it: not the calling process, nor a `spared` one or any under it.
+fn kill_targets(links: &[(u32, Option<u32>)], root: u32, own_pid: u32, spared: &[u32]) -> Vec<u32> {
+    let kept: Vec<_> = links
+        .iter()
+        .copied()
+        .filter(|(pid, _)| !spared.contains(pid))
+        .collect();
+    descendants(&kept, root)
         .into_iter()
         .filter(|pid| *pid != own_pid)
         .collect()
@@ -139,6 +133,56 @@ fn descendants(links: &[(u32, Option<u32>)], root: u32) -> Vec<u32> {
         }
     }
     found
+}
+
+/// Left by an agent whose service is gone, or stuck in a stop that never ends.
+#[cfg(windows)]
+pub(crate) async fn kill_processes_running_from(target: &std::path::Path) {
+    use sysinfo::UpdateKind;
+    use tracing::info;
+
+    let target = target.to_string_lossy().to_lowercase();
+    let own_pid = std::process::id();
+
+    let killed = tokio::task::spawn_blocking(move || {
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::Always));
+
+        let mut killed = 0usize;
+        for (pid, process) in sys.processes() {
+            if pid.as_u32() == own_pid {
+                continue;
+            }
+            let exe = process
+                .exe()
+                .map(|p| p.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if exe != target {
+                continue;
+            }
+            warn!(
+                "Killing leftover process {} running from target binary",
+                pid
+            );
+            match terminate(pid.as_u32()) {
+                Ok(()) => killed += 1,
+                Err(e) => warn!("Failed to kill leftover process {}: {}", pid, e),
+            }
+        }
+        killed
+    })
+    .await
+    .unwrap_or(0);
+
+    if killed > 0 {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        info!(
+            "Killed {} leftover process(es) holding the target binary",
+            killed
+        );
+    } else {
+        info!("No leftover processes found holding the target binary");
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.core.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -90,13 +91,16 @@ public class DomainValidationService {
             "runbox.com"
     );
 
+    /**
+     * Whether another tenant already holds any of the domains.
+     */
+    public boolean isHeldElsewhere(List<String> domains) {
+        return !domains.isEmpty() && domainExistenceValidator.anyExists(domains);
+    }
+
     public void validateExists(List<String> domains) {
-        if (domains.isEmpty()) {
-            return;
-        }
-        boolean anyExists = domainExistenceValidator.anyExists(domains);
-        if (anyExists) {
-            throw new IllegalArgumentException("One or more domains already exist in the system");
+        if (isHeldElsewhere(domains)) {
+            throw new BadRequestException("One or more domains already exist in the system");
         }
     }
 
@@ -109,7 +113,7 @@ public class DomainValidationService {
                 .toList();
 
         if (!found.isEmpty()) {
-            throw new IllegalArgumentException("Generic domains not allowed: " + found);
+            throw new BadRequestException("Generic domains not allowed: " + found);
         }
     }
 

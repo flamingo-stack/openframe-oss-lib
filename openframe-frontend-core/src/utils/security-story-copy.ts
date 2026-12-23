@@ -15,18 +15,19 @@ import {
   type SecurityStoryTrend,
   type SecurityStoryUrgency,
 } from '../types/security-story';
+import { formatCompactMetric } from './format';
 import { BRAND_NAME } from './platform-identity';
 
-/** How each urgency reads, and what it means (appendix C). THE labels: the site, the desk, RSS and email read them. */
+/** How each urgency reads, and what it means (OpenSec's editorial guidelines, section 5). THE labels: the site, the desk, RSS and email read them. */
 export const SECURITY_STORY_URGENCY_LABELS: Record<SecurityStoryUrgency, string> = {
   act_today: 'Act today',
   this_week: 'This week',
   watch: 'Keep an eye on',
 };
 export const SECURITY_STORY_URGENCY_MEANINGS: Record<SecurityStoryUrgency, string> = {
-  act_today: 'Criminals are using it now.',
-  this_week: 'A fix exists and attacks are likely.',
-  watch: 'Worth knowing. No action yet.',
+  act_today: 'A named source reports attacks now, and there is a fix you can apply.',
+  this_week: 'A fix exists and no source reports attacks yet. Do not leave it longer.',
+  watch: 'Good to know. No action needed yet.',
 };
 /**
  * How each urgency is coloured, as a `StatusBadge` colour scheme: a filled red only for what needs action today (the
@@ -67,14 +68,20 @@ export const TRY_OPENFRAME_FREE_LABEL = 'Try OpenFrame free';
  * host's price line follows it (`FixWithMingoNote`).
  */
 export function agentLine(agentName: string): string {
-  return `${agentName} is OpenFrame's assistant. It checks first and changes nothing without your OK.`;
+  return `${agentName} is OpenFrame's assistant. ${agentActsLine('It')}`;
+}
+/**
+ * What the assistant does about a story, the same words wherever it is said (under the Fix button, in its window, on the
+ * story page, a host's hero): it acts on the threat at once, on its own (finds and checks the computers), and the fix
+ * itself waits for the person's OK. `subject` is who acts: the assistant's name, or "It" after a sentence that named it.
+ */
+export function agentActsLine(subject: string): string {
+  return `${subject} acts on a threat at once: it finds and checks your affected computers on its own, then fixes them as soon as you say OK.`;
 }
 /** What OpenFrame and its assistant are, the first words of the Fix dialog (the host's price line follows it). */
 export function fixWithAgentIntro(agentName: string): string {
   return `OpenFrame is ${BRAND_NAME}'s IT app; ${agentName} is its assistant.`;
 }
-/** The promise that closes the Fix dialog's intro. */
-export const NOTHING_CHANGES_WITHOUT_OK = 'Nothing changes without your OK.';
 /** How many stories the urgency counts hold together (the list's "All", the filter's threshold). */
 export function urgencyTotal(counts: Partial<Record<SecurityStoryUrgency, number>>): number {
   return SECURITY_STORY_URGENCIES.reduce((sum, u) => sum + (counts[u] ?? 0), 0);
@@ -112,7 +119,7 @@ export const SECURITY_STORY_MESSAGE_AUDIENCE_LABELS: Record<SecurityStoryMessage
 /** The label over what a story puts at risk (the impact box's first line), on the page and in its PDF. */
 export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 
-/** The label over a story's fix wherever it is named (the story's action rail, the weekly recap email). */
+/** The label over a story's fix wherever it is named (the story's action rail, the recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
 /** The heading over it, on the page and in the PDF; the short label is the level's. */
@@ -136,6 +143,32 @@ export const SECURITY_STORY_SECTION_TITLES = {
 
 /** The cost box's figure tiles, in order, on the page and in its PDF. */
 export const SECURITY_STORY_IMPACT_LABELS = { money: 'Money', time: 'Time', law: 'Customers and law' } as const;
+
+/** A sum of money a story states: a currency sign, then the amount, written out or in words ("$142,000", "$4.88 million"). */
+const MONEY_VALUE = /^([$€£¥])\s?(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|k|m|bn|b)?$/i;
+const MONEY_WORD_SCALE: Record<string, number> = {
+  thousand: 1e3,
+  k: 1e3,
+  million: 1e6,
+  m: 1e6,
+  billion: 1e9,
+  bn: 1e9,
+  b: 1e9,
+};
+/**
+ * THE way a story draws a sum of money: short, with K, M or B ("$142K", "$4.9M"), so a figure fits its tile whole and is
+ * never cut. A story states its money as text, so this reads the amount from it and writes it with the lib's compact
+ * money formatter (`formatCompactMetric`). A sum under a thousand, and any value that is not a plain sum (a range, a
+ * phrase), is drawn as written.
+ */
+export function compactMoneyValue(value: string): string {
+  const match = MONEY_VALUE.exec(value.trim());
+  if (!match) return value;
+  const [, sign, digits, word] = match;
+  const amount = Number(digits.replace(/,/g, '')) * (word ? MONEY_WORD_SCALE[word.toLowerCase()] : 1);
+  if (!Number.isFinite(amount) || amount < 1000) return value;
+  return formatCompactMetric(amount, 'currency', { prefix: sign });
+}
 
 /**
  * THE money figure of a story's cost box: the story's own figure, else the chosen revenue band's average (the first

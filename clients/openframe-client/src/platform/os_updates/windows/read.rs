@@ -1,9 +1,14 @@
+use std::time::Duration;
+
+use super::auto_update::AU_POLICY;
 use super::machine;
-use super::model::{ManagementSignals, RebootPending, RebootSignals, WindowsInventory};
-use super::{cim, wua};
+use super::model::{
+    ManagementSignals, RebootPending, RebootSignals, StabilitySignals, WindowsInventory,
+    HISTORY_WINDOW,
+};
+use super::{cim, event_log, group_policy, pause, wua};
 
 const WU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
-const WU_AU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
 const WU_UX_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
 const UPDATE_POLICY_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UpdatePolicy\Settings";
 const MDM_UPDATE_POLICIES: &str = r"SOFTWARE\Microsoft\PolicyManager\current\device\Update";
@@ -24,6 +29,22 @@ const CBS_REBOOT_PENDING: &str =
 const CBS_REBOOT_IN_PROGRESS: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootInProgress";
 
+/// With the two CIM reads it stays under the report's limit for the stability.
+const EVENT_LOG_LIMIT: Duration = Duration::from_secs(25);
+
+pub fn read_stability() -> StabilitySignals {
+    let read_at = chrono::Utc::now();
+    // The logs last, within their own limit: a huge one costs only its own lists.
+    let booted_at = cim::last_boot();
+    let reliability_index = cim::reliability_index();
+    StabilitySignals {
+        read_at,
+        failures: event_log::read_failures(read_at - HISTORY_WINDOW, EVENT_LOG_LIMIT),
+        reliability_index,
+        booted_at,
+    }
+}
+
 pub fn read_inventory() -> WindowsInventory {
     let started = std::time::Instant::now();
     let wua = wua::read();
@@ -37,12 +58,13 @@ pub fn read_inventory() -> WindowsInventory {
     let reboot_pending = RebootPending::from_signals(&reboot, &wua.applicable);
     let management = ManagementSignals {
         wu_policy: machine::values(WU_POLICY),
-        wu_au_policy: machine::values(WU_AU_POLICY),
+        wu_au_policy: machine::values(AU_POLICY),
         wu_ux_settings: machine::values(WU_UX_SETTINGS),
         update_policy_settings: machine::values(UPDATE_POLICY_SETTINGS),
         mdm_update_policies: machine::values(MDM_UPDATE_POLICIES),
         mdm_enrollments: machine::mdm_enrollments(),
         domain_joined: machine::domain_joined(),
+        domain_sets_updates: group_policy::domain_sets_updates(),
         entra_joined: machine::has_subkeys(ENTRA_JOIN_INFO),
         config_mgr_client: machine::key_exists(CONFIG_MGR_SERVICE),
         service_start_types: machine::service_start_types(&UPDATE_STACK_SERVICES),
@@ -66,6 +88,7 @@ pub fn read_inventory() -> WindowsInventory {
         defender: machine::defender(),
         bitlocker: cim::bitlocker(),
         write_filter,
+        pause_lifted_at: pause::lifted_at(),
         read_at: chrono::Utc::now(),
         read_duration_ms: started.elapsed().as_millis() as u64,
     }

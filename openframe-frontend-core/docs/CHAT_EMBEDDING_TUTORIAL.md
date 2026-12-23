@@ -39,7 +39,7 @@ The lib requires React 18 or 19, `@tanstack/react-query`, and a stylesheet. In y
 ```json
 {
   "dependencies": {
-    "@flamingo-stack/openframe-frontend-core": "^0.0.105",
+    "@flamingo-stack/openframe-frontend-core": "https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@<x.y.z>",
     "@tanstack/react-query": "^5.0.0",
     "react": "^18 || ^19",
     "react-dom": "^18 || ^19"
@@ -113,85 +113,38 @@ That's the whole React side. The lib handles:
 - Inline entity cards (blog posts, customer interviews, etc.)
 - Image attachments
 
-### Two-mode setup (Guide + Mingo agent)
+### One chat, on every host
 
-`<EmbeddableChat />` is the **single** chat surface used across the
-Flamingo stack. It supports two transparent transports living
-side-by-side — Guide (SSE → hub) and Mingo (NATS → OpenFrame agent).
-Histories never merge; the user flips modes via a header toggle and
-each side keeps its own thread.
+`<EmbeddableChat />` is the one chat of the Flamingo stack: one look, one welcome, one list, one composer. What differs
+between hosts is the engine behind it:
 
-Pass `modes` to opt into the new API. Configure one slot for legacy /
-single-mode hosts (toggle stays hidden), both slots for dual-mode hosts:
+| Host | Engine | What it passes |
+|---|---|---|
+| The hub, and any site embedding the hub's chat | The panel runs the hub's chat itself, from the runtime's endpoints | Nothing |
+| OpenFrame (its own agent) | One engine for the session, provided above the panel | `<ChatEngineProvider engine={useChatEngine(config)}>` |
 
 ```tsx
-import { EmbeddableChat } from '@flamingo-stack/openframe-frontend-core/components/chat'
+import { ChatEngineProvider, EmbeddableChat, useChatEngine } from '@flamingo-stack/openframe-frontend-core/components/chat'
 
-<EmbeddableChat
-  modes={{
-    guide: {
-      // Optional — overrides the lib-baked documentType → tableId map.
-      tableIdForDocumentType: (docType) => myRegistry[docType] ?? null,
-    },
-    mingo: {
-      dialogId,                          // current conversation id (null → idle)
-      getNatsWsUrl: () => natsWsUrl,     // builder, may return null
-      clientConfig: { name: 'my-app' },  // optional NATS client config
-      publishUserMessage: async (text, { hidden, dialogId }) => {
-        // Consumer-owned upstream send — typically an authenticated
-        // POST to your chat endpoint, or a NATS publish. Adapter is
-        // wire-format agnostic.
-        await fetch(`/api/mingo/${dialogId}/messages`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text, hidden }),
-        })
-      },
-      fetchChunks: async (dialogId, chatType, fromSeqId) => {
-        // Optional — back-fills missed events when the dialog activates.
-        // When omitted, the lib's default fetcher is used (see hook docs).
-        const r = await fetch(`/api/mingo/${dialogId}/chunks?from=${fromSeqId ?? ''}`)
-        return r.json()
-      },
-    },
-  }}
-  defaultActiveMode="mingo"             // initial mode for uncontrolled state
-  // Or: activeMode={mode} + onActiveModeChange={setMode} for controlled
-/>
+function AgentChat({ config }) {
+  return (
+    <ChatEngineProvider engine={useChatEngine(config)}>
+      <EmbeddableChat />
+    </ChatEngineProvider>
+  )
+}
 ```
 
-**Single-mode (legacy + guide-only embed):**
-```tsx
-// No `modes` prop → falls back to legacy guide-only behaviour. The
-// top-level `tableIdForDocumentType` prop is auto-synthesised into
-// `modes.guide`. Toggle is hidden.
-<EmbeddableChat tableIdForDocumentType={myRegistry} />
-```
-
-**Notes:**
-- The header toggle appears **only when both** `modes.guide` and
-  `modes.mingo` are configured. Single-mode hosts see no toggle.
-- Image attachments are Guide-only — the add-button is hidden when
-  active mode is Mingo regardless of `chat-identity` capability.
-- Both adapters are always mounted (React rules of hooks). The
-  inactive one stays idle: no SSE request, no NATS subscription, no
-  catchup fetch. Local message state is preserved so a mode flip
-  restores the user to where they left off.
-- `useRequiredChatRuntime()` is invoked unconditionally by the SSE
-  adapter. Mingo-only consumers (no Guide config) still need a
-  `<ChatRuntimeContext.Provider>` at the root — stub endpoints are
-  fine since the SSE adapter never makes network calls when its mode
-  isn't active.
-- Image attachments
+The name, icon, greeting and quick actions are the assistant's, read from the runtime's config endpoint. `mingoWelcome`
+replaces any of them. Image attachments are the hub chat's; an agent's files are `openframeAttachments`.
 
 ### Choosing the chat mode (OpenFrame agents — Fae / Mingo)
 
 The OpenFrame AI agents (Fae, Mingo) are GLOBAL and served on every platform by
 the public `/api/ai-agents` web service. To render a specific agent, pass
 `activeAgentSlug` — the chat fetches that agent's display config (greeting +
-suggested prompts + source chips) and works in BOTH host and embed modes. The
-host owns the picker UI via the `onAgentChange` callback; the component stays
-headless about it.
+suggested prompts + source chips) and works in BOTH host and embed modes. The host
+owns the picker UI and sets the slug; the component stays headless about it.
 
 `activeAgentSlug` is fully optional and needs ZERO endpoint wiring — the
 component defaults the route to `/api/ai-agents/<slug>` (override via
@@ -235,7 +188,7 @@ function ChatWithChooser() {
       <EmbeddableChat
         // Unset for 'platform' → today's empty-state; a slug → that agent.
         activeAgentSlug={choice === 'platform' ? undefined : choice}
-        onAgentChange={(slug) => setChoice(slug as ChatChoice)}
+
       />
     </>
   )
@@ -252,9 +205,7 @@ function ChatWithChooser() {
 - DISPLAY-only this phase: retrieval still resolves server-side from the platform.
   The agent customizes the greeting + suggested-prompt chips + source-chip grid,
   not the corpus.
-- This is orthogonal to the Guide↔Mingo TRANSPORT toggle (`activeMode` /
-  `onActiveModeChange`, above): `activeMode` picks the transport; `activeAgentSlug`
-  picks which OpenFrame agent's display config to render.
+- It picks whose identity the chat wears, never the engine behind it (above).
 
 ### Why no auth in the client?
 
@@ -267,7 +218,7 @@ This means:
 
 ### Dev-mode Vite proxy (validation pattern)
 
-If you want to mirror the validation app at `/tmp/openframe-chat-embed-test/`, use a Vite dev-server proxy to forward `/api/*` to the hub and inject the headers from env vars:
+For local work, use a Vite dev-server proxy to forward `/api/*` to the hub and inject the headers from env vars:
 
 ```ts
 // vite.config.ts
@@ -327,10 +278,10 @@ ACT_AS_AVATAR_URL=https://example.com/avatar.png
 
 ### Verify identity end-to-end
 
-The hub exposes `/api/chat/identity` for a quick capability probe:
+The hub exposes `/api/auth/identity` for a quick capability probe:
 
 ```ts
-fetch('/api/chat/identity')
+fetch('/api/auth/identity')
   .then((r) => r.json())
   .then(console.log)
 // {
@@ -496,61 +447,19 @@ The `name: ChatIdentityHeaders` reference in `application.yml` matches the facto
 
 ```bash
 # Anonymous — should pass through and the hub rejects.
-curl -i https://your-gateway/api/chat/identity
+curl -i https://your-gateway/api/auth/identity
 # HTTP/1.1 400 — CHAT_PROXY_ACT_AS_REQUIRED
 
 # With a valid OIDC session cookie:
-curl -i --cookie "session=..." https://your-gateway/api/chat/identity
+curl -i --cookie "session=..." https://your-gateway/api/auth/identity
 # HTTP/1.1 200
 # {"authTier":"bearer-act-as","user":{"email":"you@example.com","firstName":"...","lastName":"...","avatarUrl":"..."}}
 ```
 
 ---
 
-## Regression checklist for the two-mode upgrade
-
-When upgrading an existing single-mode embedder (e.g. multi-platform-hub)
-to the unified `<EmbeddableChat>`, verify these behaviours stay intact:
-
-### Multi-platform-hub (guide-only legacy path)
-
-The host passes only `tableIdForDocumentType` at the top level — no
-`modes` prop. The lib auto-synthesises `modes = { guide: { ... } }` and
-forces `activeMode = 'guide'`.
-
-- [ ] Floating "Ask AI" button still appears (legacy `showInternalTrigger` default)
-- [ ] Opening the drawer renders the Guide empty state + suggested queries
-- [ ] Slash commands (`/whoami`, `/blogs`, etc.) work
-- [ ] Inline entity cards render (blog/program/customer-interview/etc.)
-- [ ] Image attachments add-button is visible and uploads work
-- [ ] localStorage history key is unchanged (`chat:<source>`)
-- [ ] Mode toggle is NOT visible in the header
-- [ ] `discussRef` / `displayRef` from inline cards still drill into RAG retrieval
-- [ ] `currentProvider` / `currentModelLabel` propagate to `<ModelDisplay>`
-- [ ] Approval cards + tool-execution blocks render correctly
-
-### OpenFrame frontend (dual-mode new path)
-
-The host passes both `modes.guide` + `modes.mingo`. Toggle is visible.
-
-- [ ] Toggle appears in the drawer header showing "Mingo | Guide"
-- [ ] Initial mode matches `defaultActiveMode` (or first configured slot)
-- [ ] Clicking the toggle swaps message threads — each mode keeps its own history
-- [ ] Mid-stream switch: inactive mode pauses (no further chunks rendered);
-      reactivating it picks up where the stream left off (catchup for NATS,
-      partial-state for SSE)
-- [ ] Attachments add-button is hidden in Mingo mode
-- [ ] Slash menu does not surface Guide commands in Mingo mode
-      (gated automatically when NATS runtime lacks `commandsUrl`)
-- [ ] NATS subscription only opens when Mingo mode is active
-- [ ] SSE stream only fires when Guide mode is active and `sendMessage` is called
-- [ ] Both adapters return identical `UnifiedChatState` shape (TypeScript-enforced)
-
----
-
 ## References
 
 - Hub auth chain: `lib/api/route-base.ts` → `resolveChatProxyIdentity()`
-- Identity endpoint: `app/api/chat/identity/route.ts`
-- Validation app: `/tmp/openframe-chat-embed-test/` in the trunk dev environment
+- Identity endpoint: `app/api/auth/identity/route.ts`
 - Header contract is defined ONCE in `lib/api/route-base.ts` — changes there propagate to all embedders automatically (no version bump needed for additive headers)

@@ -2,8 +2,8 @@ use crate::config::update_config::ALLOW_DOWNGRADE;
 use crate::models::tool_agent_update_message::{AssetUpdate, ToolAgentUpdateMessage};
 use crate::models::{Installation, InstalledAsset, InstalledTool, ToolRecordState};
 use crate::platform::{
-    binary_writer, clear_aside_binary, detect_actual_installation, needs_migration, os_version,
-    run_migration, run_update, DirectoryManager, ToolUpdaterDeps,
+    binary_writer, detect_actual_installation, needs_migration, old_binary_running, os_version,
+    run_migration, run_update, system_service, DirectoryManager, ToolUpdaterDeps,
 };
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::tool_ops::ToolOpGuard;
@@ -104,6 +104,26 @@ impl ToolAgentUpdateService {
                 return Ok(());
             }
         };
+
+        // A service that no longer exists cannot be updated in place; the kept install message can register it again
+        if let (Installation::Service { service_name, .. }, Some(_)) = (
+            &installed_tool.installation,
+            &installed_tool.pending_install,
+        ) {
+            if system_service::service_missing(service_name).await {
+                refresh_install(&mut installed_tool.pending_install, &message);
+                if let Some(install) = installed_tool.pending_install.take() {
+                    self.installed_tools_service
+                        .mark_reinstall(tool_agent_id, install)
+                        .await?;
+                }
+                warn!(
+                    "Service {} of {} does not exist — full reinstall of version {} queued instead of an update",
+                    service_name, tool_agent_id, new_version
+                );
+                return Ok(());
+            }
+        }
 
         let was_installing = installed_tool.state == ToolRecordState::Installing;
         let agent_path = self
@@ -414,6 +434,7 @@ impl ToolAgentUpdateService {
 
                 installed_tool.version = new_version.to_string();
                 installed_tool.installation = new_installation;
+                refresh_install(&mut installed_tool.pending_install, message);
                 self.installed_tools_service
                     .save(installed_tool.clone())
                     .await
@@ -438,9 +459,9 @@ impl ToolAgentUpdateService {
         let exec_path = self
             .directory_manager
             .get_tool_executable_path(tool_agent_id, installed_tool.installation.executable_path());
-        if !clear_aside_binary(&exec_path, tool_agent_id).await {
+        if old_binary_running(&self.tool_kill_service, &exec_path, tool_agent_id).await {
             anyhow::bail!(
-                "Pre-update process still holds {}: keeping recorded version {} instead of {} — the new binary is on disk but not running, will retry",
+                "A pre-update process still runs from the old copy of {}: keeping recorded version {} instead of {} — the new binary is on disk but not running, will retry",
                 exec_path.display(),
                 installed_tool.version,
                 new_version
@@ -448,6 +469,7 @@ impl ToolAgentUpdateService {
         }
 
         installed_tool.version = new_version.to_string();
+        refresh_install(&mut installed_tool.pending_install, message);
         self.installed_tools_service
             .save(installed_tool.clone())
             .await
@@ -705,3 +727,21 @@ impl ToolAgentUpdateService {
         }
     }
 }
+
+/// Moves the kept install message to the updated version, so a self-heal reinstall does not roll the tool back.
+fn refresh_install(
+    pending_install: &mut Option<serde_json::Value>,
+    message: &ToolAgentUpdateMessage,
+) {
+    let Some(serde_json::Value::Object(install)) = pending_install.as_mut() else {
+        return;
+    };
+    install.insert("version".to_string(), message.version.as_str().into());
+    if let Ok(configs) = serde_json::to_value(&message.download_configurations) {
+        install.insert("downloadConfigurations".to_string(), configs);
+    }
+}
+
+#[cfg(test)]
+#[path = "tool_agent_update_service_tests.rs"]
+mod tests;

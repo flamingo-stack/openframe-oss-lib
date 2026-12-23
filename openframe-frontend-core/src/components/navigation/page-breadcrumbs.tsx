@@ -7,6 +7,7 @@ import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-
 import { useMediaQuery } from '../../hooks/ui/use-media-query';
 import { cn } from '../../utils/cn';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
+import { ActionsMenuDropdown } from '../ui/actions-menu';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,9 +16,10 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '../ui/breadcrumb';
+import { Button } from '../ui/button';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { useLoadingScope } from '../ui/loading-scope';
-import { type BreadcrumbFit, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
+import { type BreadcrumbFit, CRUMB_FOLDED, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
 
 /** A level above the current page: a link back to it. */
 export interface PageBreadcrumbParent {
@@ -36,9 +38,12 @@ export interface PageBreadcrumbParent {
 export interface PageBreadcrumbsProps {
   /** The levels above the current page, outermost first. */
   parents: readonly PageBreadcrumbParent[];
-  /** The current page's name. */
-  current: string;
-  /** The current page's name is still being read: a bar in its place. */
+  /**
+   * The current page's name. Omitted, the trail is the levels alone (CU-17tkuw6e71m: a row above the page's own
+   * title, which would only repeat it): the last level takes the current page's place on the ladder and stays a link.
+   */
+  current?: string;
+  /** The current page's name is still being read: a bar in its place. Ignored without `current`. */
   currentLoading?: boolean;
   className?: string;
   /** Measures a label in the trail's font. Default: a canvas in the trail's computed font. */
@@ -95,6 +100,8 @@ function sameCrumb(a: CrumbFit | undefined, b: CrumbFit | undefined): boolean {
   if (!a || !b) return a === b;
   if (a.kind === 'clip') return b.kind === 'clip' && a.width === b.width;
   if (a.kind === 'text') return b.kind === 'text' && a.text === b.text;
+  if (a.kind === 'folded') return b.kind === 'folded';
+  if (a.kind === 'hidden') return b.kind === 'hidden';
   return b.kind === 'full';
 }
 
@@ -137,12 +144,17 @@ function createRowStore() {
   };
 }
 
+/** A level folded into the "…" crumb. */
+const FOLDED_FIT: CrumbFit = { kind: 'folded' };
+
 /** Nothing is measured on the server, nor while the page hydrates: every crumb whole. */
 const unmeasured = (): TrailFit | null => null;
 
 /** The text a crumb draws for its fit, and whether that is less than its label. */
 function drawn(label: string, fit: CrumbFit | undefined) {
-  if (!fit || fit.kind === 'full') return { text: label, cut: false, maxWidth: undefined };
+  if (!fit || fit.kind === 'full' || fit.kind === 'folded' || fit.kind === 'hidden') {
+    return { text: label, cut: false, maxWidth: undefined };
+  }
   if (fit.kind === 'text') return { text: fit.text, cut: true, maxWidth: undefined };
   return { text: label, cut: true, maxWidth: fit.width };
 }
@@ -150,12 +162,25 @@ function drawn(label: string, fit: CrumbFit | undefined) {
 const isPlainClick = (event: MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
+/** A level's link click: the host's for a plain click, the browser's for a modifier one (a new tab). Drawn or folded alike. */
+function hostClick(onClick: PageBreadcrumbParent['onClick']) {
+  if (!onClick) return undefined;
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!event.defaultPrevented && isPlainClick(event)) onClick(event);
+  };
+}
+
 /**
  * The page header's breadcrumbs (CU-17tkuw6dnq7, Figma open-design-system `nav/dashboard-header`): the levels above
  * the page as grey links, `/` between them, the page itself in the primary colour. When the trail does not fit its
  * row the crumbs shrink by the ladder in `fitBreadcrumbs` (the parents first, then the page, down to "Kn.."); the
  * first crumb never moves. A parent drawn shorter than its name shows the name in a tooltip (a pointer that can
- * hover) and keeps it as its accessible name.
+ * hover) and keeps it as its accessible name. A row too narrow even for the last step folds the parents after the
+ * first into one "…" crumb, the middle ones first (CU-17tkuw6e71m), then the page's own (CU-17tkuw6egnh): a button
+ * that opens a menu of links to them, by pointer, touch or keyboard. In a row narrower still the page's own name
+ * goes and the trail ends in the "…" or the first crumb; it never ends in a separator.
+ *
+ * Without `current` the trail ends at the last level, still a link, and that level shrinks as the page's name would.
  *
  * Until the row is measured (the server's HTML, the first render) every crumb is whole and the page's name
  * truncates, so hydration matches.
@@ -169,7 +194,8 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
   const canHover = useMediaQuery(HOVER_MEDIA_QUERY) === true;
   // In a loading scope every crumb is a bar (`BreadcrumbLink` draws its own).
   const scoped = useLoadingScope();
-  const pageLoading = scoped || !!currentLoading;
+  const trailOnly = current === undefined;
+  const pageLoading = !trailOnly && (scoped || !!currentLoading);
 
   useIsomorphicLayoutEffect(() => {
     const nav = navRef.current;
@@ -210,12 +236,16 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
     if (!measure || !row || row.available <= 0) return null;
     // A loading parent is a bar of its own width, outside the ladder.
     const ready = parents.filter(parent => !scoped && !parent.loading);
+    // Without a current page its place on the ladder is the last level's, when that one is drawn.
+    const last = parents[parents.length - 1];
+    const anchor = trailOnly && last && !scoped && !last.loading ? last : undefined;
+    const laddered = anchor ? ready.slice(0, -1) : ready;
     const reserved =
       (parents.length - ready.length) * (LOADING_PARENT_PX + measure(PAGE_BREADCRUMB_SEPARATOR) + 2 * row.gap) +
       (pageLoading ? LOADING_CURRENT_PX : 0);
     const result = fitBreadcrumbs({
-      parents: ready.map(parent => parent.label),
-      current: pageLoading ? '' : current,
+      parents: laddered.map(parent => parent.label),
+      current: anchor ? anchor.label : pageLoading ? '' : (current ?? ''),
       available: row.available - SAFETY_PX,
       gap: row.gap,
       separator: PAGE_BREADCRUMB_SEPARATOR,
@@ -224,13 +254,25 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
     });
     let next = 0;
     // One fit per parent, in order; a loading one has none.
-    const perParent = parents.map(parent => (scoped || parent.loading ? undefined : result.parents[next++]));
-    return { step: result.step, current: result.current, parents: perParent };
+    const perParent = parents.map(parent =>
+      scoped || parent.loading
+        ? undefined
+        : parent === anchor
+          ? // The last level is a link: rather than leave it out, it joins the "…" menu.
+            result.current.kind === 'hidden'
+            ? FOLDED_FIT
+            : result.current
+          : result.parents[next++],
+    );
+    return { step: result.step, current: anchor ? { kind: 'full' } : result.current, parents: perParent };
   };
   // Renders again only when the drawn trail changes, not on every px the row moves.
   const fit = useSyncExternalStore(rowStore.subscribe, () => rowStore.fit(fitRow), unmeasured);
 
-  const currentDrawn = drawn(current, fit?.current);
+  const currentDrawn = drawn(current ?? '', fit?.current);
+  // Not drawn: too narrow even for its first letter, with nothing left to fold. A loading page keeps its bar.
+  const currentHidden = !trailOnly && !pageLoading && fit?.current.kind === 'hidden';
+  const runs = foldedRuns(fit?.parents ?? []);
 
   return (
     <Breadcrumb ref={navRef} className={cn('w-full min-w-0 overflow-hidden', className)} data-step={fit?.step}>
@@ -239,7 +281,21 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
         className="flex-nowrap gap-[var(--spacing-system-xsf)] whitespace-nowrap break-normal text-ods-text-panel-secondary text-shell-body content-md:gap-[var(--spacing-system-xsf)]"
       >
         {parents.map((parent, i) => {
-          const { text, cut, maxWidth } = drawn(parent.label, fit?.parents[i]);
+          const parentFit = fit?.parents[i];
+          const run = runs.get(i);
+          if (run !== undefined) {
+            // One "…" for a run of folded parents, where the run starts.
+            if (run === 0) return null;
+            const end = i + run;
+            return (
+              <FoldedCrumb
+                key={`folded:${i}`}
+                parents={parents.slice(i, end).filter(level => !level.loading)}
+                last={end === parents.length && (trailOnly || currentHidden)}
+              />
+            );
+          }
+          const { text, cut, maxWidth } = drawn(parent.label, parentFit);
           return (
             <ParentCrumb
               key={`${i}:${parent.href}`}
@@ -248,24 +304,88 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
               cut={cut}
               maxWidth={maxWidth}
               canHover={canHover}
+              last={(trailOnly || currentHidden) && i === parents.length - 1}
             />
           );
         })}
-        <BreadcrumbItem className="min-w-0">
-          {pageLoading ? (
-            <UnifiedSkeleton as="span" className="inline-block h-5 w-24" />
-          ) : (
-            <BreadcrumbPage
-              className="block min-w-0 truncate font-medium"
-              style={currentDrawn.maxWidth === undefined ? undefined : { maxWidth: currentDrawn.maxWidth }}
-              aria-label={currentDrawn.cut ? current : undefined}
-            >
-              {currentDrawn.text}
-            </BreadcrumbPage>
-          )}
-        </BreadcrumbItem>
+        {!trailOnly && !currentHidden && (
+          <BreadcrumbItem className="min-w-0">
+            {pageLoading ? (
+              <UnifiedSkeleton as="span" className="inline-block h-5 w-24" />
+            ) : (
+              <BreadcrumbPage
+                className="block min-w-0 truncate font-medium"
+                style={currentDrawn.maxWidth === undefined ? undefined : { maxWidth: currentDrawn.maxWidth }}
+                aria-label={currentDrawn.cut ? current : undefined}
+              >
+                {currentDrawn.text}
+              </BreadcrumbPage>
+            )}
+          </BreadcrumbItem>
+        )}
       </BreadcrumbList>
     </Breadcrumb>
+  );
+}
+
+/**
+ * The runs of folded parents: at a run's start its length, at the rest of it 0, nothing elsewhere. A loading parent
+ * (no fit: it is outside the ladder) between two folded ones belongs to their run, so the trail keeps one "…".
+ */
+function foldedRuns(fits: readonly (CrumbFit | undefined)[]): Map<number, number> {
+  const runs = new Map<number, number>();
+  let i = 0;
+  while (i < fits.length) {
+    if (fits[i]?.kind !== 'folded') {
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    for (let j = i + 1; j < fits.length; j++) {
+      if (fits[j]?.kind === 'folded') end = j + 1;
+      else if (fits[j] !== undefined) break;
+    }
+    runs.set(i, end - i);
+    for (let j = i + 1; j < end; j++) runs.set(j, 0);
+    i = end;
+  }
+  return runs;
+}
+
+/**
+ * Step 6's "…": the folded parents behind one button, a menu of links to them (pointer, touch and keyboard alike).
+ * `last`: nothing is drawn after it (the page's name too narrow, or a trail without one), so no separator.
+ */
+function FoldedCrumb({ parents, last = false }: { parents: readonly PageBreadcrumbParent[]; last?: boolean }) {
+  const items = parents.map((parent, i) => ({
+    id: `${i}:${parent.href}`,
+    label: parent.label,
+    href: parent.href,
+    onLinkClick: hostClick(parent.onClick),
+  }));
+  return (
+    <>
+      <BreadcrumbItem className="shrink-0">
+        <ActionsMenuDropdown
+          align="start"
+          variant="overlay"
+          groups={[{ items }]}
+          customTrigger={
+            // The trail's own type and grey, the primary on hover, as its links (`link`, tone neutral; `wrap`: no box).
+            <Button
+              type="button"
+              variant="link"
+              size="wrap"
+              data-tone="neutral"
+              aria-label={`Hidden levels: ${parents.map(parent => parent.label).join(', ')}`}
+            >
+              {CRUMB_FOLDED}
+            </Button>
+          }
+        />
+      </BreadcrumbItem>
+      {!last && <BreadcrumbSeparator className="shrink-0">{PAGE_BREADCRUMB_SEPARATOR}</BreadcrumbSeparator>}
+    </>
   );
 }
 
@@ -275,17 +395,20 @@ function ParentCrumb({
   cut,
   maxWidth,
   canHover,
+  last = false,
 }: {
   parent: PageBreadcrumbParent;
   text: string;
   cut: boolean;
   maxWidth: number | undefined;
   canHover: boolean;
+  /** The trail's end (no current page): no separator after it, and it truncates as the page's name would. */
+  last?: boolean;
 }) {
   const { label, href, loading, onClick } = parent;
   return (
     <>
-      <BreadcrumbItem className="shrink-0">
+      <BreadcrumbItem className={last ? 'min-w-0' : 'shrink-0'}>
         {loading ? (
           <BreadcrumbLink loading />
         ) : (
@@ -296,9 +419,7 @@ function ParentCrumb({
                 className="block truncate"
                 style={maxWidth === undefined ? undefined : { maxWidth }}
                 aria-label={cut ? label : undefined}
-                onClick={event => {
-                  if (onClick && !event.defaultPrevented && isPlainClick(event)) onClick(event);
-                }}
+                onClick={hostClick(onClick)}
               >
                 {text}
               </Link>
@@ -306,7 +427,7 @@ function ParentCrumb({
           </FloatingTooltip>
         )}
       </BreadcrumbItem>
-      <BreadcrumbSeparator className="shrink-0">{PAGE_BREADCRUMB_SEPARATOR}</BreadcrumbSeparator>
+      {!last && <BreadcrumbSeparator className="shrink-0">{PAGE_BREADCRUMB_SEPARATOR}</BreadcrumbSeparator>}
     </>
   );
 }

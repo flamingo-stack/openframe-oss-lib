@@ -1,14 +1,13 @@
 package com.openframe.authz.service.sso.apple;
 
-import com.openframe.audit.AuditRecorder;
 import com.openframe.authz.config.oidc.AppleSSOProperties;
-import com.openframe.authz.service.auth.strategy.AppleClientSecretFactory;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.service.auth.strategy.AppleClientSecrets;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.data.document.auth.AppleUserToken;
 import com.openframe.data.document.sso.SSOConfig;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.auth.AppleUserTokenRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -18,16 +17,11 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 
-import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.config.oidc.AppleSSOProperties.APPLE;
 import static com.openframe.authz.service.auth.strategy.AppleClientSecretFactory.APPLE_ISSUER;
 import static com.openframe.core.crypto.service.SecretPurpose.APPLE_REFRESH_TOKEN;
-import static com.openframe.data.document.audit.AuditAction.USER_APPLE_TOKEN_REVOKE;
-import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
-import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -43,25 +37,25 @@ public class AppleTokenService {
     private final AppleUserTokenRepository tokenRepository;
     private final EncryptionService encryptionService;
     private final SSOConfigService ssoConfigService;
-    private final AppleClientSecretFactory clientSecretFactory;
+    private final AppleClientSecrets clientSecrets;
     private final AppleSSOProperties appleProps;
     private final RestClient restClient;
-    private final AuditRecorder auditRecorder;
+    private final AuthAudit authAudit;
 
     public AppleTokenService(AppleUserTokenRepository tokenRepository,
                              EncryptionService encryptionService,
                              SSOConfigService ssoConfigService,
-                             AppleClientSecretFactory clientSecretFactory,
+                             AppleClientSecrets clientSecrets,
                              AppleSSOProperties appleProps,
                              RestClient.Builder restClientBuilder,
-                             AuditRecorder auditRecorder) {
+                             AuthAudit authAudit) {
         this.tokenRepository = tokenRepository;
         this.encryptionService = encryptionService;
         this.ssoConfigService = ssoConfigService;
-        this.clientSecretFactory = clientSecretFactory;
+        this.clientSecrets = clientSecrets;
         this.appleProps = appleProps;
         this.restClient = restClientBuilder.build();
-        this.auditRecorder = auditRecorder;
+        this.authAudit = authAudit;
     }
 
     /**
@@ -96,14 +90,17 @@ public class AppleTokenService {
         try {
             SSOConfig cfg = ssoConfigService.getEffectiveSSOConfig(token.getTenantId(), APPLE).orElse(null);
             if (cfg == null) {
+                if (appleProps.getKms().isEnabled()) {
+                    // KMS on without a usable default app is a broken key (CU-17tkuw6g459): keep the token for retry
+                    throw new IllegalStateException("Apple client secret signing in Cloud KMS is on but not configured");
+                }
                 // No Apple key material — nothing we can do; drop the token rather than retry forever.
                 log.warn("event=apple-token-revocation-skipped user={} reason=no-apple-config", token.getUserId());
                 tokenRepository.delete(token);
-                recordRevocation(token, false);
+                authAudit.recordAppleTokenRevoked(token, false);
                 return true;
             }
-            String pem = ssoConfigService.getDecryptedClientSecret(cfg);
-            String clientSecret = clientSecretFactory.mint(cfg.getTeamId(), cfg.getKeyId(), pem, token.getClientId());
+            String clientSecret = clientSecrets.clientSecret(cfg, token.getClientId());
 
             MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
             form.add("client_id", token.getClientId());
@@ -124,31 +121,13 @@ public class AppleTokenService {
 
             tokenRepository.delete(token);
             log.info("event=apple-token-revoked user={}", token.getUserId());
-            recordRevocation(token, true);
+            authAudit.recordAppleTokenRevoked(token, true);
             return true;
         } catch (Exception e) {
             log.warn("event=apple-token-revocation-failed user={} msg={}", token.getUserId(), e.getMessage());
-            auditRecorder.recordUnresolvedFailure(revocationOf(token)
-                    .outcome(FAILURE)
-                    .reason(UNEXPECTED_FAILURE_REASON)
-                    .build(), token.getUserId());
+            authAudit.recordAppleTokenRevokeFailed(token);
             return false;
         }
-    }
-
-    private void recordRevocation(AppleUserToken token, boolean revokedWithApple) {
-        auditRecorder.record(revocationOf(token)
-                .outcome(SUCCESS)
-                .details(Map.of("revokedWithApple", revokedWithApple))
-                .build());
-        auditRecorder.failureResolved(USER_APPLE_TOKEN_REVOKE, token.getUserId());
-    }
-
-    private static AuditEntry.AuditEntryBuilder revocationOf(AppleUserToken token) {
-        return AuditEntry.builder()
-                .action(USER_APPLE_TOKEN_REVOKE)
-                .targetId(token.getUserId())
-                .tenantId(token.getTenantId());
     }
 
     public Optional<AppleUserToken> findByUserId(String userId) {

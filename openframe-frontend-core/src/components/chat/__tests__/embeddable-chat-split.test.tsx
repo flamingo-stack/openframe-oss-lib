@@ -125,11 +125,9 @@ function renderChat(
           <EmbeddableChat
             ref={handleRef}
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
 
             {...p}
@@ -188,7 +186,7 @@ describe('EmbeddableChat split: composer only (threadContainer null)', () => {
 describe('EmbeddableChat split: quick actions over a lone composer', () => {
   const ACTIONS = [
     { id: 'qa-1', label: 'Reboot a device', prompt: 'Reboot the device I name.' },
-    { id: 'qa-2', label: 'Disk scan', prompt: 'Run a disk scan.' },
+    { id: 'qa-2', label: 'Disk scan', prompt: 'Run a disk scan.', playbook: '/disk-scan' },
   ];
 
   it("draws the page's quick actions over the composer, and a click sends the prompt where the host says", () => {
@@ -201,7 +199,9 @@ describe('EmbeddableChat split: quick actions over a lone composer', () => {
     });
     const row = screen.getByTestId('chat-composer-quick-actions');
     fireEvent.click(within(row).getByRole('button', { name: 'Reboot a device' }));
-    expect(onQuickActionSend).toHaveBeenCalledWith('Reboot the device I name.');
+    expect(onQuickActionSend).toHaveBeenCalledWith('Reboot the device I name.', undefined);
+    fireEvent.click(within(row).getByRole('button', { name: 'Disk scan' }));
+    expect(onQuickActionSend).toHaveBeenLastCalledWith('Run a disk scan.', { ref: '/disk-scan', start: 'chip' });
   });
 
   it('draws none unless the host asks: its thread may be on screen', () => {
@@ -370,6 +370,16 @@ describe('EmbeddableChat: the model row', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Claude Opus' }));
     expect(onModelClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws its skeleton, no name, while the host reads the model (modelLoading)', () => {
+    renderChat(createState({ currentModelLabel: null }), {
+      threadContainer: null,
+      modelLoading: true,
+      composerModelMenu: { disabled: true, groups: [] },
+    });
+    expect(screen.queryByText('Claude')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Claude' })).not.toBeInTheDocument();
   });
 });
 

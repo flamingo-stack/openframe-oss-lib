@@ -2,6 +2,7 @@ pub mod agent_auth_service;
 pub mod agent_configuration_service;
 pub mod agent_registration_service;
 pub mod agent_session;
+pub mod agent_work;
 pub(crate) mod backend_call_retry;
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) mod chat_channel_service;
@@ -94,7 +95,7 @@ pub use tool_kill_service::ToolKillService;
 pub use tool_ops::ToolOps;
 pub use tool_restart_service::{RestartOutcome, ToolRestartService};
 pub use tool_run_manager::ToolRunManager;
-pub use tool_uninstall_service::ToolUninstallService;
+pub use tool_uninstall_service::{ToolUninstallService, ToolsUninstalled};
 pub use tool_url_params_resolver::ToolUrlParamsResolver;
 pub use update_cleanup_service::UpdateCleanupService;
 pub use update_handler_service::UpdateHandlerService;

@@ -2,7 +2,8 @@
  * THE loading-standard rule engine: one AST reading (the TypeScript compiler API) of the loading standard, shipped in
  * the lib (`src/loading-standard/engine.mjs`, plain ESM so a host's script imports it by file path from its installed
  * copy) and used by the lib's own test (`src/__tests__/loading-standard.test.ts`) and by every host's gate
- * (openframe-frontend's `scripts/lib/loading-gate.mjs`, run as `check-page-skeletons` / `check-skeleton-full-page`).
+ * (openframe-frontend's `scripts/lib/loading-gate.mjs`, run as `check-page-skeletons` / `check-skeleton-full-page`, and
+ * the hub's `scripts/check-loading-standard.mjs`).
  * THIS HEADER IS THE ONE STATEMENT OF THE RULES: a host's gate points here and restates none of them.
  *
  * Every rule reads COMPONENTS (a function body), never lines: imports, `as` renames, local aliases
@@ -14,7 +15,9 @@
  * READ DATA is a value that is missing until a read answers: `data`, `xData`, `x.data` (and a field of them), anything
  * a data hook returns (a `use*` hook that calls a query: `useQuery`, `useInfiniteQuery`, `useSWR`, Relay's readers,
  * or a hook that calls one; a hook the indexed source does not declare counts as one), destructured or not, and a
- * local aliasing any of these. A READ FLAG is a loading flag a hook returns (`isLoading`, `isPending`, `loading`, a
+ * local aliasing any of these. A gate's, a flag's or an action requirement's answer is not read data, whatever it
+ * reads to give it (`use*Gate`, `use*Flag`, `use*Requirement`: whether the person may see or do something, not what
+ * the page shows). A READ FLAG is a loading flag a hook returns (`isLoading`, `isPending`, `loading`, a
  * `status === 'loading'`), never a context's (`use*Context`, which folds the scope itself).
  *
  * THE RULES (ids as reported; `RULES` below holds the one-line reason of each):
@@ -136,6 +139,18 @@
  *                       version of the region (after an early `if (loading) return …`, in the loaded half of
  *                       `loading ? <A /> : <B />`, or the `else` of an `if` on the loading state). A component that
  *                       reads the scope but draws no loading form is not switching.
+ * LOADING_PROP          A data container (a table's body or header, a card grid, a stat card, a pager: `DATA_CONTAINERS`
+ *                       plus a host's `config.containers`) drawn with no `loading` (or `isLoading`) in a component that
+ *                       reads data: until the read answers it draws its loaded form with nothing in it (an empty table, a
+ *                       0, a one-page pager), and the page jumps when the rows arrive. Pass it the read's loading state:
+ *                       it draws its own loading form, at its loaded height. Not counted: a spread of props, a container
+ *                       inside a `LoadingScope` / `LoadingWhen` / `LoadingFallback` / `LoadingSuspense` of the same
+ *                       component, one drawn only while loading or only once the read has answered (after an early
+ *                       `if (loading) return …`, in the loaded half of `loading ? <A /> : <B />`), and one in a
+ *                       component that reads nothing (in a page's loading scope it switches itself).
+ * PAGER_RESERVE         A pager (`UnifiedPagination`) without `reserveSpace`: a result of one page draws no pager, so the
+ *                       content above it moves when a search or a filter leaves one page. With `reserveSpace` it keeps
+ *                       its room, invisible.
  * PAGE_CODE             A host's page code (`config.pageCode` says which files) draws no skeleton: a skeleton primitive,
  *                       a `*Skeleton` declared or rendered (`components: false` allows rendering a component's exported
  *                       skeleton), a route-level `loading.tsx`.
@@ -152,7 +167,8 @@
  * that one line, and an opt-out that lifts nothing is itself a finding (OPT_OUT).
  *
  * CONFIG: `CONFIGS.lib`, `CONFIGS.frontend` and `CONFIGS.hub` hold each repository's rule set, reported trees, page
- * code, boundaries and exemptions, declared once here. `boundaries` names a host's own boundary components (built on
+ * code, boundaries, data containers and exemptions, declared once here. `containers` names a host's own data
+ * containers (LOADING_PROP), beside the lib's `DATA_CONTAINERS`. `boundaries` names a host's own boundary components (built on
  * `LoadingSuspense`) and the attribute that makes one render directly, with no boundary (`{ StreamedSection: 'cached' }`):
  * bare or with any value but the literal `false`.
  */
@@ -212,17 +228,63 @@ export const RULES = {
   HIDDEN_ITEMS: 'loading items hidden per breakpoint (a skeleton draws its full count at every width)',
   ITEM_MARK: 'a loading list with no data-loading-item (or loadingItemProps) on its items',
   OPTIONAL_MARK: 'a part left out while loading has no data-loading-optional',
+  LOADING_PROP:
+    "a data container drawn with no `loading` in a component that reads data (pass it the read's loading state: it draws its own loading form at its loaded height)",
+  PAGER_RESERVE: 'a pager without `reserveSpace` (a one-page result draws no pager, and the content above it moves)',
   PAGE_CODE: 'page code draws no skeleton (render the components: each draws its own)',
   OPT_OUT: 'an opt-out that is not `// loading-standard-ok(RULE_ID): <why>` or that lifts nothing',
 };
 
 const ALL_RULES = Object.keys(RULES);
 
+/**
+ * The lib's DATA CONTAINERS (LOADING_PROP): components that draw a read's rows or figures and take `loading` to draw
+ * their own loading form at their loaded height. A host adds its own in `config.containers`. A dotted name is matched
+ * whole (`DataTable.Body`), never by its last part.
+ */
+export const DATA_CONTAINERS = [
+  'DataTable.Body',
+  'DataTableBody',
+  'DataTable.Header',
+  'DataTableHeader',
+  'AdminContentCardGrid',
+  'DashboardInfoCard',
+  'UnifiedPagination',
+  'CursorPagination',
+  'TablePagination',
+  'QueryReportTable',
+  'LogsList',
+  'FileManagerTable',
+];
+/** The attributes that hand a data container the read's loading state. */
+const CONTAINER_LOADING_ATTR = /^(?:loading|isLoading|loadingCells)$/;
+/** The pagers that must reserve their room (PAGER_RESERVE). */
+const PAGERS = new Set(['UnifiedPagination']);
+/** The wrappers whose loading scope covers what they hold. */
+const SCOPE_WRAPPER = /^(?:LoadingScope|LoadingWhen|LoadingFallback|LoadingSuspense|AnnouncedLoadingScope)$/;
+
 /** The files a host's PAGE CODE is (its route files, every file of a route folder, its screens, its `lib/`). */
 const ROUTE_FILE = /(?:^|\/)(?:page|layout|loading|template|not-found|error)\.tsx$/;
 const SCREEN_FILE = /-page(?:-ssr|-client)?\.tsx$/;
 /** A route file whose output is a whole page or layout (PAGE_BOUNDARY). */
 const PAGE_OR_LAYOUT_FILE = /(?:^|\/)(?:page|layout)\.tsx$/;
+
+/**
+ * An app's PAGE CODE (the frontend's and the hub's): every route file under `app/`, every other `.tsx` in a ROUTE FOLDER
+ * (a folder under `app/` holding a `page.tsx` or a `layout.tsx`), every screen file (`*-page.tsx`,
+ * `*-page-client.tsx`, `*-page-ssr.tsx`) and every `.tsx` under `lib/` (which may render a component's exported
+ * skeleton).
+ */
+function appPageCode(rel, isFile) {
+  if (!rel.endsWith('.tsx')) return null;
+  if (rel.startsWith('lib/')) return { components: false };
+  if (SCREEN_FILE.test(rel) && (rel.startsWith('app/') || rel.startsWith('components/'))) return { components: true };
+  if (!rel.startsWith('app/')) return null;
+  const folder = dirname(rel);
+  if (ROUTE_FILE.test(rel) || isFile(join(folder, 'page.tsx')) || isFile(join(folder, 'layout.tsx')))
+    return { components: true };
+  return null;
+}
 
 /**
  * Each repository's rule set and exemptions. `trees` are the folders reported (relative to the tree's root; all when
@@ -234,34 +296,28 @@ export const CONFIGS = {
   frontend: {
     rules: ALL_RULES,
     trees: ['app', 'components', 'lib', 'hooks'],
-    /**
-     * Every route file under `app/`, every other `.tsx` in a ROUTE FOLDER (a folder under `app/` holding a `page.tsx`
-     * or a `layout.tsx`), every screen file (`*-page.tsx`, `*-page-client.tsx`, `*-page-ssr.tsx`) and every `.tsx`
-     * under `lib/` (which may render a component's exported skeleton).
-     */
-    pageCode(rel, isFile) {
-      if (!rel.endsWith('.tsx')) return null;
-      if (rel.startsWith('lib/')) return { components: false };
-      if (SCREEN_FILE.test(rel) && (rel.startsWith('app/') || rel.startsWith('components/')))
-        return { components: true };
-      if (!rel.startsWith('app/')) return null;
-      const folder = dirname(rel);
-      if (ROUTE_FILE.test(rel) || isFile(join(folder, 'page.tsx')) || isFile(join(folder, 'layout.tsx')))
-        return { components: true };
-      return null;
-    },
+    pageCode: appPageCode,
     exempt: [],
   },
   /**
-   * The hub (multi-platform-hub) runs the BOUNDARY rules from this engine; its own gate (`check-page-skeletons.mjs`)
-   * still holds its older skeleton checks. Its server boundary is `StreamedSection` (a read, drawn from a placeholder in
-   * a loading scope until it answers), which renders directly when told `cached`.
+   * The hub (multi-platform-hub) runs every rule, over the same page code as the frontend. Its server boundary is
+   * `StreamedSection` (a read, drawn from a placeholder in a loading scope until it answers), which renders directly
+   * when told `cached`; its own data containers are its admin table, its stat and trend cards and its timeline. Its
+   * server code (the `.ts` files of `lib/` and `app/api/`) renders nothing and is not read.
    */
   hub: {
-    rules: ['SUSPENSE_FALLBACK', 'HAND_PAIR', 'RAW_SUSPENSE', 'PAGE_BOUNDARY', 'BOUNDARY_OWNER'],
-    trees: ['app', 'components', 'lib'],
+    rules: ALL_RULES,
+    trees: ['app', 'components', 'lib', 'hooks'],
+    pageCode: appPageCode,
     boundaries: { StreamedSection: 'cached' },
-    exempt: [],
+    containers: ['AdminSectionTable', 'StatsCard', 'MetricTrendCard', 'Timeline'],
+    exempt: [
+      {
+        why: "the hub's server code (route handlers, data readers, agents, MCP tools): it renders nothing, so a read cap or a progress line in it is no loading state",
+        files: /^(?:lib|app\/api)\/.*\.ts$/,
+        rules: ALL_RULES,
+      },
+    ],
   },
   lib: {
     rules: ALL_RULES,
@@ -308,9 +364,9 @@ const SUSPENDING_READ =
 /** The read primitives a DATA HOOK calls (directly, or through another data hook). */
 const QUERY_HOOK =
   /^(?:useQuery|useQueries|useInfiniteQuery|useSuspenseQuery|useSuspenseQueries|useSuspenseInfiniteQuery|useSWR|useSWRInfinite|useLazyLoadQuery|usePreloadedQuery|useFragment|usePaginationFragment|useRefetchableFragment|useQueryLoader)$/;
-/** Hooks that never return read data (routing, forms, layout, stores, contexts). */
+/** Hooks that never return read data (routing, forms, layout, stores, contexts, gates, flags, action requirements). */
 const NOT_DATA_HOOK =
-  /^(?:useRouter|usePathname|useSearchParams|useParams|useSelectedLayoutSegments?|useTranslation|useTheme|useMediaQuery|useIsMobile|useBreakpoint|useToast|useForm|useFormContext|useFormState|useWatch|useController|useFieldArray|useSelector|useDispatch|useMutation|useQueryClient|useRelayEnvironment|useLoadingScope|use\w*(?:Context|Store|State|Mutation|Ref|Callback|Effect|Handler|Toggle|Modal|Dialog)|use\w*(?:Flag|Gate|Feature)s?)$/;
+  /^(?:useRouter|usePathname|useSearchParams|useParams|useSelectedLayoutSegments?|useTranslation|useTheme|useMediaQuery|useIsMobile|useBreakpoint|useToast|useForm|useFormContext|useFormState|useWatch|useController|useFieldArray|useSelector|useDispatch|useMutation|useQueryClient|useRelayEnvironment|useLoadingScope|use\w*(?:Context|Store|State|Mutation|Ref|Callback|Effect|Handler|Toggle|Modal|Dialog)|use\w*(?:Flag|Gate|Feature|Requirement)s?)$/;
 /** Fields of a hook's result that are not its data (flags, errors, actions). */
 const NOT_DATA_FIELD =
   /^(?:error|errors|status|refetch|fetchNextPage|fetchMore|loadMore|reset|mutate|mutateAsync|hasNextPage|hasMore|set[A-Z]\w*|on[A-Z]\w*|is[A-Z]\w*|has[A-Z]\w*)$/;
@@ -845,6 +901,7 @@ export class Project {
       new Set(),
       text => /\b(?:function|const|let)\s+use[A-Z]/.test(text),
       QUERY_HOOK,
+      NOT_DATA_HOOK,
     );
     this.suspendingHooks = this.#hooksCalling(
       new Set(),
@@ -879,9 +936,11 @@ export class Project {
 
   /**
    * The `use*` hooks whose body calls one of `hooks` (or a callee matching `seed`), to a fixed point: the scope hooks
-   * (`useLoadingScope` and every hook calling it) and the data hooks (every hook calling a query).
+   * (`useLoadingScope` and every hook calling it) and the data hooks (every hook calling a query). A hook named as one
+   * that returns no read data (`exclude`: a gate, a flag, an action requirement) is never one, so a hook calling it is
+   * not one through it either.
    */
-  #hooksCalling(hooks, candidate, seed = null) {
+  #hooksCalling(hooks, candidate, seed = null, exclude = null) {
     const paths = [...this.text].filter(([, text]) => candidate(text)).map(([path]) => path);
     for (let round = 0; round < 4; round++) {
       const before = hooks.size;
@@ -889,7 +948,8 @@ export class Project {
         walk(this.parse(path), n => {
           if (!isFunctionLike(n)) return undefined;
           const name = functionName(n);
-          if (/^use[A-Z]/.test(name) && !hooks.has(name) && this.#callsHook(n, hooks, seed)) hooks.add(name);
+          if (/^use[A-Z]/.test(name) && !exclude?.test(name) && !hooks.has(name) && this.#callsHook(n, hooks, seed))
+            hooks.add(name);
           return undefined;
         });
       }
@@ -1768,11 +1828,11 @@ function loadedListBeside(listNode, model) {
  * `exempt` lifting rules from files, and `files` (absolute paths) narrowing the run.
  *
  * @param {Project} project
- * @param {{ rules?: string[], trees?: string[], pageCode?: Function, boundaries?: Record<string, string>, exempt?: Array<{ why?: string, files: RegExp, rules: string[] }>, files?: string[] }} [config]
+ * @param {{ rules?: string[], trees?: string[], pageCode?: Function, boundaries?: Record<string, string>, containers?: string[], exempt?: Array<{ why?: string, files: RegExp, rules: string[] }>, files?: string[] }} [config]
  */
 export function analyzeProject(
   project,
-  { rules = ALL_RULES, trees, pageCode, boundaries = {}, exempt = [], files } = {},
+  { rules = ALL_RULES, trees, pageCode, boundaries = {}, containers = [], exempt = [], files } = {},
 ) {
   const enabled = new Set(rules);
   const findings = [];
@@ -1785,16 +1845,17 @@ export function analyzeProject(
     const active = new Set([...enabled].filter(r => !lifted.has(r)));
     if (!active.size) continue;
     const isFile = other => project.text.has(join(tree?.dir ?? '', other)) || existsSync(join(tree?.dir ?? '', other));
-    findings.push(...analyzeFile(project, path, active, rel, pageCode?.(rel, isFile) ?? null, boundaries));
+    findings.push(...analyzeFile(project, path, active, rel, pageCode?.(rel, isFile) ?? null, boundaries, containers));
   }
   return findings;
 }
 
 /**
  * Every finding in one file (see `analyzeProject`); `page` is the file's page-code setting, or null; `boundaries` the
- * host's own boundary components.
+ * host's own boundary components; `containers` the host's own data containers.
  */
-function analyzeFile(project, path, active, rel, page, boundaries = {}) {
+function analyzeFile(project, path, active, rel, page, boundaries = {}, containers = []) {
+  const dataContainers = new Set([...DATA_CONTAINERS, ...containers]);
   const model = project.model(path);
   const findings = [];
   const seen = new Set();
@@ -2317,6 +2378,7 @@ function analyzeFile(project, path, active, rel, page, boundaries = {}) {
     const leaf = tag.split('.').pop();
     skeletonRender(opening, opening.tagName);
     if (LOADERS.has(leaf)) report('LOADER_COMPONENT', opening, RULES.LOADER_COMPONENT);
+    checkDataContainer(opening, tag, leaf);
     if (leaf === 'StreamedPage' || leaf === 'StreamedSection') {
       for (const a of opening.attributes.properties) {
         if (ts.isJsxAttribute(a) && /^(?:skeleton|memory|remember)$/.test(a.name.getText()))
@@ -2455,10 +2517,14 @@ function analyzeFile(project, path, active, rel, page, boundaries = {}) {
     parentPicks(opening, component, `<${tag.split('.')[0]}> drawn in place of <${component}> while loading`);
   }
 
-  /** Whether a `*_SKELETON_*` count is drawn by a component whose list has a page size (it draws the page). */
+  /**
+   * Whether a `*_SKELETON_*` count is drawn by a component whose list has a page size (it draws the page). A count of a
+   * filter's OPTIONS (`skeletonOptionCount` on a pill row) counts another list, the filter's, never the page.
+   */
   function pagedSkeletonCount(count, at) {
     const name = leafName(count);
     if (!/(?:^|_)SKELETON_/.test(name)) return false;
+    if (ts.isJsxAttribute(at) && /option/i.test(at.name.getText())) return false;
     const fn = componentOf(at);
     if (!fn?.body) return false;
     // The component's own read is paged: a page size handed to one of its hooks (`useQuery({ … PAGE_SIZE … })`).
@@ -2482,6 +2548,92 @@ function analyzeFile(project, path, active, rel, page, boundaries = {}) {
       at,
       `${count.getText()} is a *_SKELETON_* count in a component whose list has a page size (a paged list draws its page size)`,
     );
+  }
+
+  /** LOADING_PROP and PAGER_RESERVE (see the header). */
+  function checkDataContainer(opening, tag, leaf) {
+    const props = opening.attributes.properties;
+    if (props.some(ts.isJsxSpreadAttribute)) return;
+    if (PAGERS.has(leaf) && !attribute(opening, 'reserveSpace'))
+      report(
+        'PAGER_RESERVE',
+        opening,
+        `<${tag}> without \`reserveSpace\` (a one-page result draws no pager, and the content above it moves)`,
+      );
+    if (!dataContainers.has(tag)) return;
+    if (props.some(a => ts.isJsxAttribute(a) && CONTAINER_LOADING_ATTR.test(a.name.getText()))) return;
+    const fn = componentOf(opening);
+    if (!fn || !componentReads(fn)) return;
+    if (
+      underScopeWrapper(opening, fn) ||
+      inLoadingContext(opening, model) ||
+      inLoadedForm(opening) ||
+      readAnswered(fn, opening)
+    )
+      return;
+    report(
+      'LOADING_PROP',
+      opening,
+      `<${tag}> drawn with no \`loading\` in a component that reads data (pass it the read's loading state: it draws its own loading form at its loaded height)`,
+    );
+  }
+
+  /** Whether a component reads data itself: it calls a data hook, or reads a read flag of its own hook. */
+  function componentReads(fn) {
+    let reads = false;
+    walk(fn.body ?? fn, n => {
+      if (reads || (n !== fn && isFunctionLike(n))) return false;
+      if (ts.isCallExpression(n) && model.project.isDataHook(dottedName(n.expression).split('.').pop())) reads = true;
+      return undefined;
+    });
+    return reads || ownReadFlag(fn.body ?? fn, fn);
+  }
+
+  /**
+   * Whether, inside `fn` and before `node`, the read has answered: a suspending read (it returns only with the data),
+   * or an early `if (…) return` on a loading flag or on the loading scope. A scope read that is only kept in a local
+   * (`const loading = useLoadingScope() || isLoading`) has answered nothing.
+   */
+  function readAnswered(fn, node) {
+    if (!fn?.body || !ts.isBlock(fn.body)) return false;
+    const pos = node.getStart();
+    const callsScope = expr => {
+      let hit = false;
+      walk(expr, n => {
+        if (hit || isFunctionLike(n)) return false;
+        if (ts.isCallExpression(n) && model.project.scopeHooks.has(dottedName(n.expression).split('.').pop()))
+          hit = true;
+        return undefined;
+      });
+      return hit;
+    };
+    let answered = false;
+    walk(fn.body, n => {
+      if (answered || n.getStart() >= pos) return false;
+      if (n !== fn && isFunctionLike(n)) return false;
+      if (ts.isCallExpression(n)) {
+        const callee = dottedName(n.expression).split('.').pop();
+        if (SUSPENDING_READ.test(callee) || model.project.suspendingHooks.has(callee)) answered = true;
+      }
+      if (
+        ts.isIfStatement(n) &&
+        n.getEnd() <= pos &&
+        (isLoadingFlag(n.expression, model) || callsScope(n.expression)) &&
+        containsReturn(n.thenStatement)
+      )
+        answered = true;
+      return undefined;
+    });
+    return answered;
+  }
+
+  /** Whether a loading scope opened inside the same component covers `node`. */
+  function underScopeWrapper(node, fn) {
+    for (let p = node.parent; p && p !== fn; p = p.parent) {
+      if (ts.isJsxElement(p) && SCOPE_WRAPPER.test(model.resolveName(p.openingElement.tagName).split('.').pop()))
+        return true;
+    }
+    return false;
   }
 
   function checkAttribute(attr) {

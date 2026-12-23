@@ -260,7 +260,7 @@ class AuditRecorderTest {
     @Test
     void wrapInCurrentContext_runOutsideTheContext_runsUnderTheCallersContext() {
         AuditContext declared = declaredContext("event-1");
-        Supplier<AuditContext> later = recorder.runInContext(declared, () -> recorder.wrapInCurrentContext(recorder::context));
+        Supplier<AuditContext> later = recorder.runInContext(declared, () -> recorder.wrapInCurrentContext(() -> recorder.context()));
 
         assertThat(later.get()).isEqualTo(declared);
     }

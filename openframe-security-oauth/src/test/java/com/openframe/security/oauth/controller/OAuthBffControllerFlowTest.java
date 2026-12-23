@@ -2,6 +2,7 @@ package com.openframe.security.oauth.controller;
 
 import com.openframe.core.constants.SsoFlowCookieNames;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.security.cookie.CookieService;
 import com.openframe.security.oauth.dto.OAuthCallbackResult;
 import com.openframe.security.oauth.dto.TokenResponse;
@@ -160,6 +161,55 @@ class OAuthBffControllerFlowTest {
         assertThat(exchanged.getStatusCode().value()).isEqualTo(204);
         assertThat(exchanged.getHeaders().toSingleValueMap()).containsValues(ACCESS, REFRESH);
         assertThat(controller.devExchange(ticket).block().getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
+    void callback_mobileLoginWithDevTicket_authCookiesNotSet() {
+        // setup
+        when(redirectTargetResolver.canReceiveDevTicket(NATIVE_APP)).thenReturn(true);
+        when(oauthBffService.handleCallback("code", "st", request))
+                .thenReturn(Mono.just(new OAuthCallbackResult("acme", NATIVE_APP, TOKENS, true)));
+
+        // execution
+        ResponseEntity<Void> response = controller.callback("code", "st", request).block();
+
+        // verifications
+        assertThat(location(response)).startsWith(NATIVE_APP + "?devTicket=");
+        assertThat(setCookies(response)).isNotEmpty()
+                .allSatisfy(c -> assertThat(c).startsWith("of_oauth_st=;").contains("Max-Age=0"));
+    }
+
+    @Test
+    void callback_mobileLoginTargetCannotTakeDevTicket_authCookiesKept() {
+        // setup
+        when(redirectTargetResolver.canReceiveDevTicket("https://acme.openframe.ai/")).thenReturn(false);
+        when(oauthBffService.handleCallback("code", "st", request))
+                .thenReturn(Mono.just(new OAuthCallbackResult("acme", "https://acme.openframe.ai/", TOKENS, true)));
+
+        // execution
+        ResponseEntity<Void> response = controller.callback("code", "st", request).block();
+
+        // verifications
+        assertThat(location(response)).isEqualTo("https://acme.openframe.ai/");
+        assertThat(setCookies(response))
+                .anyMatch(c -> c.startsWith("access_token=" + ACCESS))
+                .anyMatch(c -> c.startsWith("refresh_token=" + REFRESH));
+    }
+
+    @Test
+    void callback_webLoginWithDevTicketFlagOn_authCookiesKept() {
+        // setup
+        ReflectionTestUtils.setField(controller, "devTicketEnabled", true);
+        when(redirectTargetResolver.canReceiveDevTicket("/devices")).thenReturn(true);
+        when(oauthBffService.handleCallback("code", "st", request))
+                .thenReturn(Mono.just(new OAuthCallbackResult("acme", "/devices", TOKENS, false)));
+
+        // execution
+        ResponseEntity<Void> response = controller.callback("code", "st", request).block();
+
+        // verifications
+        assertThat(location(response)).startsWith("/devices?devTicket=");
+        assertThat(setCookies(response)).anyMatch(c -> c.startsWith("refresh_token=" + REFRESH));
     }
 
     @Test
@@ -346,7 +396,7 @@ class OAuthBffControllerFlowTest {
     @Test
     void shouldValidateAndMapMobileSignupErrors() {
         when(oauthBffService.completeSignupTicket(eq("tk"), any(), any(), any(), any()))
-                .thenReturn(Mono.error(new IllegalArgumentException("already_linked")))
+                .thenReturn(Mono.error(new BadRequestException("already_linked")))
                 .thenReturn(Mono.error(new IllegalStateException("Sign-up failed. Please try again.")));
 
         assertThat(controller.completeSignup(new OAuthBffController.SignupTicketCompleteRequest("tk", " ", "d", null), request)
@@ -426,7 +476,7 @@ class OAuthBffControllerFlowTest {
     @Test
     void shouldReturnRegistrationErrorMessageToApp() {
         when(oauthBffService.appleNativeRegisterTenant(any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(Mono.error(new IllegalArgumentException("This domain is already in use. Please try a different one.")));
+                .thenReturn(Mono.error(new BadRequestException("This domain is already in use. Please try a different one.")));
 
         ResponseEntity<Object> response = controller.appleNativeRegister(new OAuthBffController.AppleNativeRegisterRequest(
                 "id", "code", "n", null, null, "NewCo", "taken"), request).block();

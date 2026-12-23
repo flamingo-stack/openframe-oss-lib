@@ -1,8 +1,6 @@
 package com.openframe.data.service.rmm;
 
 import com.openframe.core.exception.ConflictException;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
@@ -13,7 +11,8 @@ import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.document.rmm.software.DeviceSoftware;
-import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
+import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleRepository;
@@ -27,6 +26,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.service.machine.MachineUpdate;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
@@ -38,18 +38,21 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 
+import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION;
 import static com.openframe.data.service.machine.MachineFields.ENROLLMENT_ID;
+import static com.openframe.data.service.machine.MachineFields.LOCK;
+import static com.openframe.data.service.machine.MachineFields.MDM_ENROLLMENT;
 import static com.openframe.data.service.machine.MachineFields.STATUS;
+import static com.openframe.data.service.machine.MachineFields.WIPE;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static java.util.stream.Collectors.toSet;
 
-/** Removes a deleted or wiped device's schedule memberships, software inventory and OS update data. */
+/** Removes a deleted or wiped device's schedule memberships, software inventory and OS update data, and a deleted
+ * device's MDM data. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -69,8 +72,12 @@ public class DeletedMachineCleanup {
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
     private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
+    private final MdmDeviceEventRepository mdmDeviceEventRepository;
+    private final WindowsProfileDeviceStatusRepository windowsProfileDeviceStatusRepository;
+    private final FleetHostDeletionRequests fleetHostDeletionRequests;
 
-    public record LifecycleChange(Machine machine, List<AuditEntry> scheduleRemovals) { }
+    public record LifecycleChange(Machine machine, List<String> scriptScheduleIds,
+                                  List<String> softwareScheduleIds) { }
 
     public void cleanUpDeletedMachine(String tenantId, String machineId) {
         if (tenantId == null || machineId == null) {
@@ -123,9 +130,33 @@ public class DeletedMachineCleanup {
     }
 
     private LifecycleChange deleteDevice(Machine expected) {
-        LifecycleChange deleted = writeAndClearSchedules(expected, machineUpdate().set(STATUS, DeviceStatus.DELETED));
-        cleanUpInventory(deleted.machine().getTenantId(), deleted.machine().getMachineId());
+        MachineUpdate deletion = machineUpdate()
+                .set(STATUS, DeviceStatus.DELETED)
+                .set(MDM_ENROLLMENT, null)
+                .unset(DISK_ENCRYPTION)
+                .set(LOCK, null)
+                .set(WIPE, null);
+        LifecycleChange deleted = writeAndClearSchedules(expected, deletion);
+        String tenantId = deleted.machine().getTenantId();
+        String machineId = deleted.machine().getMachineId();
+        cleanUpInventory(tenantId, machineId);
+        removeMdmData(tenantId, machineId);
+        if (expected.getStatus() == DeviceStatus.WIPED) {
+            fleetHostDeletionRequests.request(deleted.machine());
+        }
         return deleted;
+    }
+
+    private void removeMdmData(String tenantId, String machineId) {
+        if (tenantId == null || machineId == null) {
+            return;
+        }
+        long removedEvents = mdmDeviceEventRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        long removedProfiles = windowsProfileDeviceStatusRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        if (removedEvents > 0 || removedProfiles > 0) {
+            log.info("Removed {} MDM event(s) and {} Windows profile status row(s) of deleted machineId={} tenantId={}",
+                    removedEvents, removedProfiles, machineId, tenantId);
+        }
     }
 
     private LifecycleChange runLifecycleChange(Machine expected, Transaction<LifecycleChange> change) {
@@ -146,29 +177,27 @@ public class DeletedMachineCleanup {
                 .map(MachineWriteResult::after)
                 .orElseThrow(() -> statusChanged(expected));
         if (tenantId == null) {
-            return new LifecycleChange(updated, List.of());
+            return new LifecycleChange(updated, List.of(), List.of());
         }
-        List<AuditEntry> scheduleRemovals = Stream.of(
-                        removeScriptSchedules(tenantId, machineId), removeSoftwareSchedules(tenantId, machineId))
-                .flatMap(List::stream)
-                .toList();
-        return new LifecycleChange(updated, scheduleRemovals);
+        List<String> scriptScheduleIds = removeScriptSchedules(tenantId, machineId);
+        List<String> softwareScheduleIds = removeSoftwareSchedules(tenantId, machineId);
+        return new LifecycleChange(updated, scriptScheduleIds, softwareScheduleIds);
     }
 
     private static ConflictException statusChanged(Machine expected) {
         return new ConflictException("Device " + expected.getMachineId() + " changed during schedule cleanup. Try again.");
     }
 
-    private List<AuditEntry> removeScriptSchedules(String tenantId, String machineId) {
+    private List<String> removeScriptSchedules(String tenantId, String machineId) {
         if (tenantId == null || machineId == null) {
             return List.of();
         }
         List<String> scheduleIds = assignedRepository.findByTenantIdAndMachineId(tenantId, machineId).stream()
                 .map(ScheduleScriptMachineAssigned::getScriptScheduleId)
                 .toList();
-        List<AuditEntry> scheduleRemovals = scheduleRepository.findByTenantIdAndIdIn(tenantId, scheduleIds).stream()
+        List<String> listingSchedules = scheduleRepository.findByTenantIdAndIdIn(tenantId, scheduleIds).stream()
                 .filter(DeletedMachineCleanup::listsDevices)
-                .map(schedule -> removalOf(AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE, schedule.getId(), machineId))
+                .map(ScheduleScript::getId)
                 .toList();
         long removed = assignedRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedDispatch = onlineDeviceDispatchRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
@@ -179,16 +208,16 @@ public class DeletedMachineCleanup {
         if (removedDispatch > 0) {
             log.info("Removed first-online dispatch record(s) for machineId={}, count={}", machineId, removedDispatch);
         }
-        return scheduleRemovals;
+        return listingSchedules;
     }
 
-    private List<AuditEntry> removeSoftwareSchedules(String tenantId, String machineId) {
+    private List<String> removeSoftwareSchedules(String tenantId, String machineId) {
         List<String> scheduleIds = softwareAssignedRepository.findByTenantIdAndMachineId(tenantId, machineId).stream()
                 .map(SoftwareScheduleMachineAssigned::getSoftwareScheduleId)
                 .toList();
-        List<AuditEntry> scheduleRemovals = softwareScheduleRepository.findByTenantIdAndIdIn(tenantId, scheduleIds).stream()
+        List<String> listingSchedules = softwareScheduleRepository.findByTenantIdAndIdIn(tenantId, scheduleIds).stream()
                 .filter(DeletedMachineCleanup::listsDevices)
-                .map(schedule -> removalOf(AuditAction.SOFTWARE_SCHEDULE_DEVICES_REMOVE, schedule.getId(), machineId))
+                .map(SoftwareSchedule::getId)
                 .toList();
         long removedSoftware = softwareAssignedRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedReconnect = softwareOnlineDispatchRepository.deleteByTenantIdAndMachineIdAndStatus(
@@ -197,7 +226,7 @@ public class DeletedMachineCleanup {
             log.info("Removed software schedule assignments and pending reconnects for machineId={} tenantId={}: assignments={}, reconnects={}",
                     machineId, tenantId, removedSoftware, removedReconnect);
         }
-        return scheduleRemovals;
+        return listingSchedules;
     }
 
     private static boolean listsDevices(ScheduleScript schedule) {
@@ -208,15 +237,6 @@ public class DeletedMachineCleanup {
     private static boolean listsDevices(SoftwareSchedule schedule) {
         return schedule.getStatus() != ScriptStatus.DELETED
                 && schedule.getSelectionMode() == ScheduleDeviceSelectionMode.SPECIFIC;
-    }
-
-    private static AuditEntry removalOf(AuditAction action, String scheduleId, String machineId) {
-        return AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(scheduleId)
-                .details(Map.of("machineIds", List.of(machineId)))
-                .build();
     }
 
     private void cleanUpSoftwareInventory(String tenantId, String machineId) {

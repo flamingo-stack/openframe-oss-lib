@@ -22,8 +22,10 @@
 
 import type { ReactNode } from 'react';
 
+import { recordHref } from '../../../chat-protocol/record-link';
+import { PageRecord } from '../../../contexts/page-record';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
-import type { SecurityStory } from '../../../types/security-story';
+import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
 import { EmptyState } from '../../empty-state';
 import { ArticleDetailLayout } from '../../layout/article-detail-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
@@ -36,6 +38,7 @@ import {
   type SecurityStoryBackButton,
   type SecurityStoryHostFacts,
 } from './security-story-host-facts';
+import { SecurityStoryLoadError } from './security-story-load-error';
 
 const DEFAULT_ENDPOINT = '/api/stories';
 
@@ -72,10 +75,17 @@ export function SecurityStoryDetailPage({
     data: story,
     isLoading,
     error,
+    notFound,
+    reload,
   } = useSelfFetch<SecurityStory>(slug ? `${endpoint}/${encodeURIComponent(slug)}` : null, { initialData: seed });
   const scoped = useLoadingScope();
   const loading = scoped || (isLoading && !story);
 
+  if (!loading && error && !notFound) {
+    return renderShell(
+      <SecurityStoryLoadError message="Failed to load the story." onRetry={reload} backButton={backButton} />,
+    );
+  }
   if (!loading && (error || !story)) {
     return renderShell(
       <EmptyState
@@ -96,5 +106,13 @@ export function SecurityStoryDetailPage({
       relatedContent={relatedContent}
     />
   );
-  return renderShell(loading ? <LoadingFallback label="Loading the story">{page}</LoadingFallback> : page);
+  if (loading) return renderShell(<LoadingFallback label="Loading the story">{page}</LoadingFallback>);
+  return renderShell(
+    <>
+      {/* The chat beside the page offers what can be run for this story: on a site's own page, and in a host with its
+          own Mingo, whose layout is the shell. The desk's preview is about no page. */}
+      {(shell || host.runInMingo) && story && <PageRecord uri={recordHref(SECURITY_STORY_DOCUMENT_TYPE, story.id)} />}
+      {page}
+    </>,
+  );
 }

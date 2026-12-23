@@ -1,32 +1,47 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.audit.AuditAspect;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditExpressions;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.OsUpdateScanDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.spec.DeliverySeed;
+import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,15 +70,23 @@ class OsUpdateDeviceCommandServiceTest {
     @Mock
     private DeviceOsStateRepository deviceOsStateRepository;
     @Mock
+    private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
+    @Mock
     private DeliveryRouter deliveryRouter;
     @Mock
     private TenantIdProvider tenantIdProvider;
+
+    @Mock
+    private AuditedMethodRunner auditedMethodRunner;
 
     @InjectMocks
     private OsUpdateDeviceCommandService osUpdateDeviceCommandService;
 
     @Captor
     private ArgumentCaptor<DeliverySeed> deliverySeedCaptor;
+
+    @Captor
+    private ArgumentCaptor<AuditCall> auditCallCaptor;
 
     @BeforeEach
     void setUp() {
@@ -185,6 +208,8 @@ class OsUpdateDeviceCommandServiceTest {
         when(deviceService.countOnlineDevices(MACHINE_IDS)).thenReturn(1);
         when(deliveryRouter.dispatch(any())).thenReturn(true);
 
+        Instant clickedAt = Instant.now();
+
         // execution
         boolean sent = osUpdateDeviceCommandService.restartDevice(MACHINE_ID);
 
@@ -200,6 +225,8 @@ class OsUpdateDeviceCommandServiceTest {
         assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
         assertThat(seed.getCountdownSeconds()).isNull();
         assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.SKIP);
+        Duration validFor = Duration.ofMinutes(15);
+        assertThat(seed.getValidUntil()).isBetween(clickedAt.plus(validFor), Instant.now().plus(validFor));
     }
 
     @Test
@@ -262,6 +289,23 @@ class OsUpdateDeviceCommandServiceTest {
     }
 
     @Test
+    void restartDevice_agentCannotInstallOsUpdates_badRequestAndNothingSent() {
+        // setup
+        DeviceOsState deviceOsState = givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
+        deviceOsState.setOsUpdateInstall(null);
+
+        // execution
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> osUpdateDeviceCommandService.restartDevice(MACHINE_ID));
+
+        // verifications
+        assertThat(exception.getMessage())
+                .isEqualTo("The agent of the device cannot install OS updates, update the agent: " + MACHINE_ID);
+        verify(deviceService, never()).countOnlineDevices(any());
+        verifyNoInteractions(deliveryRouter);
+    }
+
+    @Test
     void verifyRestartPending_windowsWaitsForARestart_passesWithoutSending() {
         // setup
         givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
@@ -272,6 +316,70 @@ class OsUpdateDeviceCommandServiceTest {
         // verifications
         verify(deviceService).verifyDispatchable(MACHINE_ID);
         verifyNoInteractions(deliveryRouter);
+    }
+
+    @Test
+    void verifyRestartPending_reportNotYetSaysSoButTheRestartPromptIsOpen_passes() {
+        // setup
+        DeviceOsState deviceOsState = givenOsState(OsPlatform.WINDOWS, OsRebootPending.NO);
+        deviceOsState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("install-request-1").build());
+
+        // execution
+        osUpdateDeviceCommandService.verifyRestartPending(MACHINE_ID);
+
+        // verifications
+        verifyNoInteractions(osUpdateOnDeviceRepository, deliveryRouter);
+    }
+
+    @Test
+    void verifyRestartPending_reportNotYetSaysSoButAnUpdateWaitsForTheRestart_passes() {
+        // setup
+        givenOsState(OsPlatform.WINDOWS, OsRebootPending.UNKNOWN);
+        OsUpdateOnDevice restartPendingUpdate = OsUpdateOnDevice.builder()
+                .machineId(MACHINE_ID)
+                .status(OsUpdateOnDeviceStatus.RESTART_PENDING)
+                .build();
+        when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(
+                MACHINE_ID, List.of(OsUpdateOnDeviceStatus.RESTART_PENDING)))
+                .thenReturn(List.of(restartPendingUpdate));
+
+        // execution
+        osUpdateDeviceCommandService.verifyRestartPending(MACHINE_ID);
+
+        // verifications
+        verifyNoInteractions(deliveryRouter);
+    }
+
+    @Test
+    void scanOsUpdates_sent_auditedOnTheDeviceWithoutComparingIt() {
+        // setup
+        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(true);
+
+        // execution
+        audited().scanOsUpdates(MACHINE_ID);
+
+        // verifications
+        AuditCall auditCall = capturedAuditCall();
+        assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_SCAN);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(auditCall.compare()).isFalse();
+    }
+
+    @Test
+    void restartDevice_sent_auditedOnTheDeviceWithoutComparingIt() {
+        // setup
+        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(true);
+
+        // execution
+        audited().restartDevice(MACHINE_ID);
+
+        // verifications
+        AuditCall auditCall = capturedAuditCall();
+        assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_RESTART);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(auditCall.compare()).isFalse();
     }
 
     @Test
@@ -291,18 +399,32 @@ class OsUpdateDeviceCommandServiceTest {
         DeviceOsState deviceOsState = DeviceOsState.builder()
                 .machineId(MACHINE_ID)
                 .platform(platform)
+                .osUpdateInstall(true)
                 .build();
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
                 .thenReturn(Optional.of(deviceOsState));
     }
 
-    private void givenOsState(OsPlatform platform, OsRebootPending rebootPending) {
+    private DeviceOsState givenOsState(OsPlatform platform, OsRebootPending rebootPending) {
         DeviceOsState deviceOsState = DeviceOsState.builder()
                 .machineId(MACHINE_ID)
                 .platform(platform)
                 .rebootPending(rebootPending)
+                .osUpdateInstall(true)
                 .build();
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
                 .thenReturn(Optional.of(deviceOsState));
+        return deviceOsState;
+    }
+
+    private OsUpdateDeviceCommandService audited() {
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(osUpdateDeviceCommandService);
+        proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
+        return proxyFactory.getProxy();
+    }
+
+    private AuditCall capturedAuditCall() {
+        verify(auditedMethodRunner).run(auditCallCaptor.capture(), any());
+        return auditCallCaptor.getValue();
     }
 }

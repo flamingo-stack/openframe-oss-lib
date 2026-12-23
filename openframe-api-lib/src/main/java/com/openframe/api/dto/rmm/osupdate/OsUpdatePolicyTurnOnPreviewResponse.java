@@ -20,6 +20,9 @@ public class OsUpdatePolicyTurnOnPreviewResponse {
     // Left out: we cannot manage their updates.
     private int notManageableDeviceCount;
 
+    // The devices of notManageableDeviceCount, each with why.
+    private List<OsUpdateNotManageableDeviceResponse> notManageableDevices;
+
     // Left out: their agent does not report whether they are workstations or servers.
     private int productTypeNotReportedDeviceCount;
 }

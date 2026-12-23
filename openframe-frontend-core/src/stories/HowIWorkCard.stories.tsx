@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
-import { HowIWorkCard, HowIWorkCardSkeleton } from '../components/chat/entity-cards/how-i-work-card';
+import { HowIWorkCard } from '../components/chat/entity-cards/how-i-work-card';
 import { ChatColumnDecorator, makeAnchorProps } from './__fixtures__/chat-card-decorator';
 import { howIWorkEntry } from './__fixtures__/chat-cards';
 
@@ -48,6 +48,7 @@ export const NoDiscipline: Story = {
   },
 };
 
-export const Skeleton: StoryObj = {
-  render: () => <HowIWorkCardSkeleton />,
+/** While the host reads the entry: the card draws its own loading form. */
+export const Loading: Story = {
+  args: { loading: true },
 };

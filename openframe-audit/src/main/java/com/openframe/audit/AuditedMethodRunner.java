@@ -62,35 +62,67 @@ public class AuditedMethodRunner {
     @Value("${openframe.audit.enabled}")
     private final boolean enabled;
 
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)}, with no details.
+     */
     public <R> R run(AuditAction action, String targetId, Supplier<R> work) {
         return run(action, targetId, Map.of(), work);
     }
 
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)}, for the target type the action names.
+     */
     public <R> R run(AuditAction action, String targetId, Map<String, Object> details, Supplier<R> work) {
         return run(action, action.getTargetType(), targetId, details, work);
     }
 
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)}, with these details added to the event.
+     */
     public <R> R run(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                      Supplier<R> work) {
         return run(AuditCall.of(action, targetType, targetId, details), work::get);
     }
 
+    /**
+     * Like {@link #run(AuditAction, String, Supplier)} for work with no result.
+     */
     public void run(AuditAction action, String targetId, Runnable work) {
         run(action, targetId, Map.of(), work);
     }
 
+    /**
+     * Like {@link #run(AuditAction, String, Map, Supplier)} for work with no result.
+     */
     public void run(AuditAction action, String targetId, Map<String, Object> details, Runnable work) {
         run(action, action.getTargetType(), targetId, details, work);
     }
 
+    /**
+     * Like {@link #run(AuditAction, AuditTargetType, String, Map, Supplier)} for work with no result.
+     */
     public void run(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                     Runnable work) {
-        run(AuditCall.of(action, targetType, targetId, details), () -> {
+        runWithoutResult(AuditCall.of(action, targetType, targetId, details), work);
+    }
+
+    /**
+     * Like {@link #run(AuditCall, AuditedWork)} for work with no result. The work returns null, because
+     * {@link #run(AuditCall, AuditedWork)} takes work that returns a value, and a second copy of that method for work
+     * with no result would repeat all of its logic.
+     */
+    public void runWithoutResult(AuditCall auditCall, Runnable work) {
+        run(auditCall, () -> {
             work.run();
             return null;
         });
     }
 
+    /**
+     * Runs the work and stores its event. A success is stored only when the work returns true. A refusal or a failure
+     * is always stored. The target is not read before the call, so the event has no changed fields, and the target's
+     * name is the one it has after the call.
+     */
     public boolean runWhenChanged(AuditAction action, AuditTargetType targetType, String targetId,
                                   Map<String, Object> details, BooleanSupplier work) {
         AuditCall auditCall = AuditCall.of(action, targetType, targetId, details)
@@ -99,6 +131,21 @@ public class AuditedMethodRunner {
         return run(auditCall, work::getAsBoolean);
     }
 
+    /**
+     * Runs the work and stores one event of the action, with the actor, tenant and parent event from the current
+     * context.
+     * <ul>
+     *     <li>A change action reads the target before and after the call, and the event holds the fields that
+     *     changed. A success that changed nothing is not stored.</li>
+     *     <li>When the work throws, the outcome and reason come from the exception, the event is stored, and the
+     *     exception is thrown on.</li>
+     *     <li>A sensitive read of the same target by the same actor with the same details is stored once per hour,
+     *     unless the action stores every read.</li>
+     *     <li>Events recorded inside the work are stored under this event, and this event is then always stored,
+     *     even when it would otherwise be skipped.</li>
+     * </ul>
+     * The {@code AuditCall}'s {@code with…} methods change each of these steps.
+     */
     public <R, E extends Throwable> R run(AuditCall auditCall, AuditedWork<R, E> work) throws E {
         if (!enabled) {
             return work.run();
@@ -110,7 +157,7 @@ public class AuditedMethodRunner {
         List<AuditTarget<?>> rereadCandidates = before == null ? candidates : List.of(before.target());
         AuditContext context = tryGet("context", auditCall, recorder::context);
         String eventId = UlidCreator.getUlid().toString();
-        AuditContext declared = context == null ? null : context.under(eventId);
+        AuditContext declared = context == null ? null : context.withParent(eventId);
         writer.trackChildrenOf(eventId);
         String systemJobKey = recorder.systemJobKey();
         R result;
@@ -119,7 +166,7 @@ public class AuditedMethodRunner {
             result = recorder.runInContext(declared, work);
         } catch (Throwable failure) {
             LoadedTarget after = read(auditCall, rereadCandidates, targetIdBeforeCall);
-            Map<String, AuditChange> changes = isVersionConflict(failure)
+            Map<String, AuditChange> changes = savedByAnotherWriter(failure)
                     ? null : changesBetween(auditCall, compares, before, after);
             ActionOutcome failed = tryGet("outcome", auditCall, () -> outcomeResolver.ofFailure(failure));
             AuditContext failureContext = withActorOf(auditCall, context, null);
@@ -141,15 +188,16 @@ public class AuditedMethodRunner {
             recorder.failureResolved(auditCall.action(), systemJobKey);
         }
         if (succeeded && !hasChildren
-                && Boolean.FALSE.equals(tryGet("condition", auditCall, () -> auditCall.storeIf().test(result)))) {
+                && Boolean.FALSE.equals(tryGet("store if", auditCall, () -> auditCall.storeIf().test(result)))) {
             return result;
         }
         String targetId = targetIdBeforeCall != null
                 ? targetIdBeforeCall
-                : tryGet("target id", auditCall, () -> auditCall.targetIdFromResult().apply(result));
+                : tryGet("target id", auditCall, () -> auditCall.targetIdOf().apply(result));
         Map<String, Object> details = detailsOf(auditCall, result);
         boolean repeatableRead = auditCall.action().getKind() == AuditKind.SENSITIVE_READ
-                && (targetId != null || auditCall.oncePerHourWithoutTarget());
+                && !auditCall.action().isStoredOnEveryRead()
+                && targetId != null;
         String readKey = succeeded && repeatableRead
                 ? tryGet("read key", auditCall, () -> sensitiveReadKeyOf(auditCall, context, targetId, details)) : null;
         if (readKey != null && !hasChildren && recorder.isReadRecorded(readKey)) {
@@ -157,9 +205,9 @@ public class AuditedMethodRunner {
         }
         LoadedTarget after = read(auditCall, rereadCandidates, targetId);
         LoadedTarget latest = firstNonNull(after, before);
-        Map<String, AuditChange> changes = auditCall.changesFromResult() == null
+        Map<String, AuditChange> changes = auditCall.changesOf() == null
                 ? changesBetween(auditCall, compares, before, after)
-                : tryGet("changes", auditCall, () -> auditCall.changesFromResult().apply(result));
+                : tryGet("changes", auditCall, () -> auditCall.changesOf().apply(result));
         if (changedNothing(changes, outcome) && !hasChildren
                 && Boolean.FALSE.equals(tryGet("store when unchanged", auditCall,
                         () -> auditCall.storeIfUnchanged().test(result)))) {
@@ -183,10 +231,16 @@ public class AuditedMethodRunner {
         return actor == null || context == null ? context : context.withActor(actor);
     }
 
+    /**
+     * Whether audit is on. When it is off, the work runs and no event is stored.
+     */
     public boolean isEnabled() {
         return enabled;
     }
 
+    /**
+     * Whether an event of this exception is already stored, so the code that catches it does not store a second one.
+     */
     public boolean alreadyRecorded(Throwable failure) {
         return RecordedFailures.contains(failure);
     }
@@ -203,7 +257,7 @@ public class AuditedMethodRunner {
         return tryGet("target", auditCall, () -> targetRepository.load(candidates, targetId).orElse(null));
     }
 
-    private static boolean isVersionConflict(Throwable failure) {
+    private static boolean savedByAnotherWriter(Throwable failure) {
         return ExceptionUtils.indexOfType(failure, OptimisticLockingFailureException.class) >= 0;
     }
 
@@ -297,14 +351,14 @@ public class AuditedMethodRunner {
     private static Map<String, Object> detailsOf(AuditCall auditCall, Object result) {
         return AuditEntry.builder()
                 .action(auditCall.action())
-                .details(auditCall.detailsFromResult().apply(result))
+                .details(auditCall.detailsOf().apply(result))
                 .build()
                 .plainDetails();
     }
 
     private static String sensitiveReadKeyOf(AuditCall auditCall, AuditContext context, String targetId,
                                              Map<String, Object> details) {
-        String storedDetails = targetId == null || details == null ? "" : new Document(new TreeMap<>(details)).toJson();
+        String storedDetails = details == null ? "" : new Document(new TreeMap<>(details)).toJson();
         String actor = context == null ? "" : context.actor().identity();
         return String.join(":", READ_RECORDED, auditCall.action().getName(), String.valueOf(auditCall.targetType()),
                 targetId, actor, storedDetails);
@@ -321,8 +375,9 @@ public class AuditedMethodRunner {
 
     private boolean storeFailure(AuditCall auditCall, ActionOutcome failed, Throwable failure, String systemJobKey,
                                  AuditContext context, Supplier<AuditEntry> entry) {
-        boolean repeatedRefusal = failed.outcome() == AuditOutcome.REFUSED && auditCall.repeatedRefusalKey() != null;
-        BooleanSupplier store = repeatedRefusal
+        boolean oncePerKey = auditCall.repeatKey() != null
+                && (failed.outcome() == AuditOutcome.REFUSED || outcomeResolver.isThrottled(failure));
+        BooleanSupplier store = oncePerKey
                 ? () -> recordOnce(auditCall, context, entry, failure)
                 : () -> record(auditCall, context, entry);
         return systemJobKey == null
@@ -335,7 +390,7 @@ public class AuditedMethodRunner {
         try {
             String kind = refusal instanceof HasAuditReason named
                     ? named.auditReason() : ClassUtils.getShortName(refusal.getClass());
-            String key = auditCall.repeatedRefusalKey() + ":" + kind;
+            String key = auditCall.repeatKey() + ":" + kind;
             return recorder.recordAuditedOnce(entry.get(), key, context);
         } catch (RuntimeException e) {
             log.error("Audit event of {} not recorded", auditCall.action().getName(), e);

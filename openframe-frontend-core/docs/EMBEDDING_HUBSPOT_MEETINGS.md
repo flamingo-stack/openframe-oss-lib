@@ -19,7 +19,7 @@ the browser pre-sanitized.
 Install (this subpath needs BOTH optional peers):
 
 ```bash
-npm install zod @hookform/resolvers@~5.2.2 react-hook-form
+npm install zod @hookform/resolvers@~5.2.2
 ```
 
 > `@hookform/resolvers` is pinned `~5.2.2` across the Flamingo repos (the valibot
@@ -54,7 +54,7 @@ export default async function SchedulePage() {
 
 ## Minimum embed — standalone React (client mode)
 
-> Working reference: [`react-embedding-example`](../../react-embedding-example)'s
+> Working reference: the `react-embedding-example` repository's
 > `/schedule-a-call` page mounts exactly this through its `/content` proxy
 > (`src/pages/schedule-a-call.tsx` — directory picker + the widget with
 > `apiBaseUrl={CONTENT_PREFIX}`).
@@ -146,8 +146,7 @@ nothing below the block jumps across loading/page changes. See the working pair 
 
 ## Props
 
-See the sidecar (`src/components/meeting-scheduler/.index.md`) for the authoritative
-props table. Highlights: `meetingId` (required), `apiBaseUrl` (default `''`),
+The full list is `HubSpotMeetingSchedulerProps` in `src/components/meeting-scheduler/index.tsx`. Highlights: `meetingId` (required), `apiBaseUrl` (default `''`),
 `initialAvailability` (SSR seed), `title`/`description` (context-panel meeting copy —
 the host page keeps its own h1), `hosts` (override the "meet your host" identities;
 defaults to `availability.hosts`, the whitelisted display projection the host DAL builds

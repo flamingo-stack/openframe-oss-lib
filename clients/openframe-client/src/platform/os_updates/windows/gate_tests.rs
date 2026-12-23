@@ -3,7 +3,8 @@ use crate::platform::os_updates::windows::fixtures::{
     manageable, unreadable, update_service, values,
 };
 use crate::platform::os_updates::windows::model::{
-    Architecture, BitLockerFacts, MdmEnrollment, RegValues, WriteFilterFacts,
+    Architecture, BitLockerFacts, MdmEnrollment, RegValues, WriteFilterFacts, AUTO_UPDATE_MARK,
+    MARK_OVER_OFF, OUR_AU_VALUES,
 };
 use NotManageableReason::*;
 
@@ -43,6 +44,7 @@ fn bitlocker(protection_status: u32, protector_types: &[u32]) -> Option<BitLocke
 fn enrollment() -> MdmEnrollment {
     MdmEnrollment {
         provider_id: "MS DM Server".into(),
+        discovery_url: None,
         enrollment_type: Some(6),
         enrollment_state: Some(1),
     }
@@ -59,6 +61,12 @@ fn committed_editions_and_builds_are_manageable() {
         ("WinNT", "Professional", "19045", "Windows 10 22H2 Pro"),
         ("WinNT", "Enterprise", "19045", "Windows 10 22H2 Enterprise"),
         ("WinNT", "Education", "19045", "Windows 10 22H2 Education"),
+        (
+            "WinNT",
+            "EnterpriseEval",
+            "26300",
+            "Windows 11 Enterprise Evaluation",
+        ),
         (
             "WinNT",
             "Professional",
@@ -250,17 +258,33 @@ fn a_write_filter_that_is_or_will_be_on_closes_the_gate() {
 }
 
 #[test]
-fn any_update_policy_value_closes_the_gate_except_au_options_zero() {
+fn an_update_policy_value_closes_the_gate_unless_it_manages_nothing() {
     type Case = (&'static [(&'static str, u64)], Vec<NotManageableReason>);
-    let cases: [Case; 8] = [
+    let cases: [Case; 21] = [
         (&[], vec![]),
         (&[("AUOptions", 0)], vec![]),
+        (&[("NoAutoUpdate", 0)], vec![]),
+        (&[("noautoupdate", 0)], vec![]),
+        (&[("EnableFeaturedSoftware", 0)], vec![]),
+        (&[("DisableOSUpgrade", 0)], vec![]),
+        (&[("SetDisablePauseUXAccess", 0)], vec![]),
+        (&[("SetDisableUXWUAccess", 0)], vec![]),
+        (&[("NoAutoRebootWithLoggedOnUsers", 0)], vec![]),
+        (&[("NoAutoRebootWithLoggedOnUsers", 1)], vec![]),
+        (&[("NoAutoUpdate", 0), ("DisableOSUpgrade", 0)], vec![]),
+        (&[("NoAutoRebootWithLoggedOnUsers", 2)], vec![GroupPolicy]),
         (&[("AUOptions", 1)], vec![GroupPolicy]),
         (&[("AUOptions", 4)], vec![GroupPolicy]),
-        (&[("NoAutoUpdate", 0)], vec![GroupPolicy]),
-        (&[("NoAutoUpdate", 1)], vec![GroupPolicy]),
-        (&[("AUOptions", 0), ("NoAutoUpdate", 1)], vec![GroupPolicy]),
+        (&[("NoAutoUpdate", 0), ("AUOptions", 4)], vec![GroupPolicy]),
         (&[("UseWUServer", 0)], vec![GroupPolicy]),
+        (&[("DisableOSUpgrade", 1)], vec![GroupPolicy]),
+        (&[("SetDisableUXWUAccess", 1)], vec![GroupPolicy]),
+        (&[("DeferQualityUpdates", 0)], vec![GroupPolicy]),
+        (&[("TargetReleaseVersion", 1)], vec![GroupPolicy]),
+        (
+            &[("DoNotConnectToWindowsUpdateInternetLocations", 1)],
+            vec![GroupPolicy],
+        ),
     ];
     for (entries, expected) in cases {
         let in_au = reasons_after(|inventory| inventory.management.wu_au_policy = values(entries));
@@ -268,6 +292,413 @@ fn any_update_policy_value_closes_the_gate_except_au_options_zero() {
         assert_eq!(in_au, expected, "AU {entries:?}");
         assert_eq!(in_wu, expected, "WindowsUpdate {entries:?}");
     }
+}
+
+#[test]
+fn automatic_updates_only_turned_off_do_not_close_the_gate() {
+    type Case = (&'static [(&'static str, u64)], Vec<NotManageableReason>);
+    let cases: [Case; 13] = [
+        (&[("NoAutoUpdate", 1)], vec![]),
+        (&[("OpenFrameAutoUpdate", 3), ("NoAutoUpdate", 1)], vec![]),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 1),
+            ],
+            vec![],
+        ),
+        (&[("noautoupdate", 1)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 0)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 1)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 2)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 4)], vec![]),
+        (
+            &[
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 4),
+                ("NoAutoRebootWithLoggedOnUsers", 1),
+            ],
+            vec![],
+        ),
+        (
+            &[("NoAutoUpdate", 1), ("UseWUServer", 0)],
+            vec![GroupPolicy],
+        ),
+        (
+            &[("NoAutoUpdate", 1), ("ScheduledInstallDay", 0)],
+            vec![GroupPolicy],
+        ),
+        (
+            &[("NoAutoUpdate", 1), ("UseWUServer", 1)],
+            vec![Wsus, GroupPolicy],
+        ),
+        (&[("NoAutoUpdate", 2)], vec![GroupPolicy]),
+    ];
+    for (entries, expected) in cases {
+        let reasons =
+            reasons_after(|inventory| inventory.management.wu_au_policy = values(entries));
+        assert_eq!(reasons, expected, "{entries:?}");
+    }
+}
+
+#[test]
+fn a_take_over_of_automatic_updates_that_were_off_is_manageable_after_every_write() {
+    for before in [None, Some(0), Some(1), Some(2), Some(4)] {
+        let mut on_disk = RegValues::from([("NoAutoUpdate".into(), RegValue::Number(1))]);
+        if let Some(options) = before {
+            on_disk.insert("AUOptions".into(), RegValue::Number(options));
+        }
+        for (name, data) in [(AUTO_UPDATE_MARK, MARK_OVER_OFF)]
+            .into_iter()
+            .chain(OUR_AU_VALUES)
+        {
+            on_disk.insert(name.into(), RegValue::Number(data.into()));
+            let reasons = reasons_after(|inventory| {
+                inventory.management.wu_au_policy = Ok(Some(on_disk.clone()))
+            });
+            assert_eq!(reasons, [], "{on_disk:?}");
+        }
+    }
+}
+
+#[test]
+fn automatic_updates_turned_off_leave_every_other_reason() {
+    let turned_off = |change: fn(&mut WindowsInventory)| {
+        reasons_after(|inventory| {
+            inventory.management.wu_au_policy = values(&[("NoAutoUpdate", 1)]);
+            change(inventory);
+        })
+    };
+    assert_eq!(
+        turned_off(
+            |i| i.management.mdm_update_policies = Ok(Some(policies_set_by(
+                "11111111-2222-3333-4444-555555555555",
+                &[("AllowAutoUpdate", 1)],
+            )))
+        ),
+        [Mdm]
+    );
+    assert_eq!(
+        turned_off(|i| i.management.wu_policy = values(&[("TargetReleaseVersion", 1)])),
+        [GroupPolicy]
+    );
+    assert_eq!(
+        turned_off(|i| i.management.wu_policy = values(&[("NoAutoUpdate", 1)])),
+        [GroupPolicy]
+    );
+    assert_eq!(
+        turned_off(|i| i.management.domain_joined = Ok(true)),
+        [],
+        "left over on a device whose domain does not set Windows Update"
+    );
+    assert_eq!(
+        turned_off(|i| i.management.domain_sets_updates = Ok(true)),
+        [GroupPolicy],
+        "the domain's group policy may have turned them off"
+    );
+    assert_eq!(
+        turned_off(|i| {
+            i.management.wu_au_policy = values(&[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ]);
+            i.management.domain_sets_updates = Ok(true);
+        }),
+        [GroupPolicy],
+        "and turned them off again after the agent took over"
+    );
+    for mark in [3, 4] {
+        let taken_over = |domain_sets_updates| {
+            reasons_after(|inventory| {
+                inventory.management.wu_au_policy = values(&[
+                    ("OpenFrameAutoUpdate", mark),
+                    ("NoAutoUpdate", 0),
+                    ("AUOptions", 3),
+                ]);
+                inventory.management.domain_sets_updates = domain_sets_updates;
+            })
+        };
+        assert_eq!(taken_over(Ok(false)), [], "mark {mark}");
+        assert_eq!(
+            taken_over(Ok(true)),
+            [GroupPolicy],
+            "the domain's policy was seen only after the take-over, mark {mark}"
+        );
+        assert_eq!(taken_over(unreadable()), [Unreadable], "mark {mark}");
+    }
+    assert_eq!(
+        turned_off(|i| i.management.domain_sets_updates = unreadable()),
+        [Unreadable]
+    );
+}
+
+#[test]
+fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_does_not() {
+    type Case = (
+        &'static [(&'static str, u64)],
+        Vec<NotManageableReason>,
+        &'static str,
+    );
+    let cases: [Case; 15] = [
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "taken over",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+                ("NoAutoRebootWithLoggedOnUsers", 1),
+            ],
+            vec![],
+            "taken over beside a value that manages nothing",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "taken over from automatic updates that were off",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "turned off again after the agent took over",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 3),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 4),
+            ],
+            vec![],
+            "turned off again after the agent took over, with another option",
+        ),
+        (
+            &[
+                ("openframeautoupdate", 1),
+                ("noautoupdate", 0),
+                ("auoptions", 3),
+            ],
+            vec![],
+            "names in another case",
+        ),
+        (
+            &[("OpenFrameAutoUpdate", 1)],
+            vec![],
+            "a write cut after the mark",
+        ),
+        (
+            &[("OpenFrameAutoUpdate", 1), ("NoAutoUpdate", 0)],
+            vec![],
+            "a write cut before AUOptions",
+        ),
+        (
+            &[("NoAutoUpdate", 0), ("AUOptions", 3)],
+            vec![GroupPolicy],
+            "our values without the mark: a GPO could write them",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 4),
+            ],
+            vec![GroupPolicy],
+            "a GPO changed AUOptions",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 2),
+            ],
+            vec![GroupPolicy],
+            "notify-only is not our mode",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "turned off after the agent took a clean device over",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("AUOptions", 3),
+                ("ScheduledInstallDay", 0),
+            ],
+            vec![GroupPolicy],
+            "a foreign value next to ours",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 2),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "taken over from Windows Server's stock policy",
+        ),
+        (
+            &[("OpenFrameAutoUpdate", 5), ("AUOptions", 3)],
+            vec![GroupPolicy],
+            "a mark with other data",
+        ),
+    ];
+    for (entries, expected, case) in cases {
+        let reasons =
+            reasons_after(|inventory| inventory.management.wu_au_policy = values(entries));
+        assert_eq!(reasons, expected, "{case}");
+    }
+}
+
+#[test]
+fn windows_servers_stock_au_policy_alone_keeps_a_server_manageable() {
+    type Case = (
+        &'static str,
+        &'static [(&'static str, u64)],
+        Vec<NotManageableReason>,
+        &'static str,
+    );
+    let cases: [Case; 10] = [
+        ("ServerNT", &[("AUOptions", 3)], vec![], "stock Server 2016"),
+        (
+            "ServerNT",
+            &[("AUOptions", 3), ("NoAutoRebootWithLoggedOnUsers", 1)],
+            vec![],
+            "a value that manages nothing next to it",
+        ),
+        (
+            "ServerNT",
+            &[("NoAutoUpdate", 1), ("AUOptions", 3)],
+            vec![],
+            "automatic updates turned off beside the stock value",
+        ),
+        (
+            "WinNT",
+            &[("NoAutoUpdate", 1), ("AUOptions", 3)],
+            vec![],
+            "the same on a client",
+        ),
+        (
+            "ServerNT",
+            &[
+                ("OpenFrameAutoUpdate", 4),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "turned off again after the agent took over",
+        ),
+        (
+            "ServerNT",
+            &[("auoptions", 3)],
+            vec![],
+            "name in another case",
+        ),
+        (
+            "WinNT",
+            &[("AUOptions", 3)],
+            vec![GroupPolicy],
+            "a client ships no policy: someone wrote it",
+        ),
+        (
+            "ServerNT",
+            &[("AUOptions", 4)],
+            vec![GroupPolicy],
+            "Windows installs by itself",
+        ),
+        (
+            "ServerNT",
+            &[("NoAutoUpdate", 0), ("AUOptions", 3)],
+            vec![GroupPolicy],
+            "the shape a GPO writes",
+        ),
+        (
+            "ServerNT",
+            &[("AUOptions", 3), ("ScheduledInstallDay", 0)],
+            vec![GroupPolicy],
+            "a foreign value next to it",
+        ),
+    ];
+    for (product_type, entries, expected, case) in cases {
+        let reasons = reasons_after(|inventory| {
+            let system = inventory.system.as_mut().unwrap();
+            system.product_type = product_type.into();
+            system.edition_id = if product_type == "WinNT" {
+                "Professional".into()
+            } else {
+                "ServerDatacenter".into()
+            };
+            system.current_build = if product_type == "WinNT" {
+                "26100"
+            } else {
+                "14393"
+            }
+            .into();
+            inventory.management.wu_au_policy = values(entries);
+        });
+        assert_eq!(reasons, expected, "{case}");
+    }
+}
+
+#[test]
+fn windows_servers_stock_value_counts_only_in_the_au_key_of_a_readable_server() {
+    let in_wu_key = reasons_after(|inventory| {
+        let system = inventory.system.as_mut().unwrap();
+        system.product_type = "ServerNT".into();
+        system.edition_id = "ServerDatacenter".into();
+        system.current_build = "14393".into();
+        inventory.management.wu_policy = values(&[("AUOptions", 3)]);
+    });
+    let unreadable_system = reasons_after(|inventory| {
+        inventory.system = unreadable();
+        inventory.management.wu_au_policy = values(&[("AUOptions", 3)]);
+    });
+    assert_eq!(in_wu_key, [GroupPolicy]);
+    assert_eq!(unreadable_system, [Unreadable, GroupPolicy]);
+}
+
+#[test]
+fn the_agents_mark_counts_only_in_the_au_key() {
+    let reasons = reasons_after(|inventory| {
+        inventory.management.wu_policy = values(&[
+            ("OpenFrameAutoUpdate", 1),
+            ("NoAutoUpdate", 0),
+            ("AUOptions", 3),
+        ]);
+    });
+    assert_eq!(reasons, [GroupPolicy]);
+}
+
+#[test]
+fn our_au_policy_with_a_wsus_server_is_still_wsus() {
+    let reasons = reasons_after(|inventory| {
+        inventory.management.wu_au_policy = values(&[
+            ("OpenFrameAutoUpdate", 1),
+            ("AUOptions", 3),
+            ("UseWUServer", 1),
+        ]);
+    });
+    assert_eq!(reasons, [Wsus, GroupPolicy]);
 }
 
 #[test]
@@ -303,85 +734,141 @@ fn a_wsus_is_seen_by_policy_or_by_its_service() {
 }
 
 #[test]
-fn mdm_closes_the_gate_by_enrollment_or_by_update_policy() {
-    let by_enrollment = reasons_after(|inventory| {
+fn an_mdm_closes_the_gate_only_with_update_policies() {
+    let after = |enrollments: Vec<MdmEnrollment>, policies: &[(&str, u64)]| {
+        reasons_after(|inventory| {
+            inventory.management.mdm_enrollments = Ok(enrollments);
+            inventory.management.mdm_update_policies = Ok(Some(policies_set_by(
+                "11111111-2222-3333-4444-555555555555",
+                policies,
+            )));
+        })
+    };
+    assert_eq!(after(vec![enrollment()], &[]), []);
+    assert_eq!(after(vec![], &[]), []);
+    assert_eq!(after(vec![enrollment()], &[("AllowAutoUpdate", 1)]), [Mdm]);
+    assert_eq!(after(vec![], &[("AllowAutoUpdate", 1)]), [Mdm]);
+
+    let no_policy_key = reasons_after(|inventory| {
         inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
     });
-    let by_policy = reasons_after(|inventory| {
-        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
-    });
-    let by_both = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
-        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
-    });
-    let empty_key = reasons_after(|inventory| {
-        inventory.management.mdm_update_policies = values(&[]);
-    });
-    assert_eq!(by_enrollment, [Mdm]);
-    assert_eq!(by_policy, [Mdm]);
-    assert_eq!(by_both, [Mdm]);
-    assert_eq!(empty_key, []);
+    assert_eq!(no_policy_key, []);
 }
 
-fn enrolled(provider_id: &str, enrollment_type: Option<u32>) -> MdmEnrollment {
-    MdmEnrollment {
-        provider_id: provider_id.into(),
-        enrollment_type,
-        enrollment_state: Some(1),
-    }
-}
-
-fn windows_11_built_in() -> Vec<MdmEnrollment> {
-    vec![
-        enrolled("Local Authority", Some(28)),
-        enrolled("Cloud Authority", Some(31)),
-        enrolled("Deploy Authority", Some(30)),
-        enrolled("WMI_Bridge_SCCM_Server", Some(12)),
-    ]
+fn policies_set_by(provider: &str, policies: &[(&str, u64)]) -> RegValues {
+    policies
+        .iter()
+        .flat_map(|(name, data)| {
+            [
+                (name.to_string(), RegValue::Number(*data)),
+                (format!("{name}_ProviderSet"), RegValue::Number(1)),
+                (
+                    format!("{name}_WinningProvider"),
+                    RegValue::Text(provider.into()),
+                ),
+            ]
+        })
+        .collect()
 }
 
 #[test]
-fn the_enrollments_windows_11_creates_for_itself_are_not_mdm() {
-    let reasons = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(windows_11_built_in());
-    });
-    assert_eq!(reasons, []);
-}
-
-#[test]
-fn a_real_enrollment_among_the_built_in_ones_is_mdm() {
-    let reasons = reasons_after(|inventory| {
-        let mut enrollments = windows_11_built_in();
-        enrollments.push(enrollment());
-        inventory.management.mdm_enrollments = Ok(enrollments);
-    });
-    assert_eq!(reasons, [Mdm]);
-}
-
-#[test]
-fn a_built_in_enrollment_needs_both_its_name_and_its_type() {
-    for (provider_id, enrollment_type) in [
-        ("Local Authority", Some(6)),
-        ("Local Authority", Some(31)),
-        ("Local Authority", None),
-        ("local authority", Some(28)),
-        ("Some MDM", Some(28)),
-        ("MS DM Server", Some(12)),
-    ] {
+fn the_update_policies_windows_sets_itself_are_not_mdm() {
+    const WINDOWS: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
+    const AN_MDM: &str = "11111111-2222-3333-4444-555555555555";
+    let own = || {
+        policies_set_by(
+            WINDOWS,
+            &[
+                ("AllowRebootlessUpdates", 0),
+                ("DriverUpdateEnrolled", 0),
+                ("FeatureUpdateEnrolled", 0),
+                ("QualityUpdateEnrolled", 0),
+                ("QuickMachineRecoveryEnrolled", 0),
+            ],
+        )
+    };
+    let with = |more: RegValues| own().into_iter().chain(more).collect::<RegValues>();
+    let mut no_provider = own();
+    no_provider.remove("QualityUpdateEnrolled_WinningProvider");
+    let mut no_value = own();
+    no_value.remove("QualityUpdateEnrolled");
+    let mut no_set = own();
+    no_set.remove("QualityUpdateEnrolled_ProviderSet");
+    let mut unset = own();
+    unset.insert(
+        "QualityUpdateEnrolled_ProviderSet".into(),
+        RegValue::Number(0),
+    );
+    let cases = [
+        (own(), vec![], "as read on a device without MDM"),
+        (
+            with(policies_set_by(WINDOWS, &[("AllowRebootlessUpdates", 1)])),
+            vec![],
+            "as read on devices in Intune that does not manage their updates",
+        ),
+        (
+            with(policies_set_by(WINDOWS, &[("AllowRebootlessUpdates", 2)])),
+            vec![Mdm],
+            "updates without a restart set to something unknown",
+        ),
+        (
+            with(policies_set_by(AN_MDM, &[("AllowRebootlessUpdates", 1)])),
+            vec![Mdm],
+            "updates without a restart allowed by an MDM itself",
+        ),
+        (
+            with(policies_set_by(
+                WINDOWS,
+                &[("AllowRebootlessUpdates", 1), ("QualityUpdateEnrolled", 1)],
+            )),
+            vec![Mdm],
+            "updates without a restart from a service that manages the updates",
+        ),
+        (no_set, vec![Mdm], "one that names no provider set"),
+        (unset, vec![Mdm], "one whose provider is not set"),
+        (
+            with(policies_set_by(WINDOWS, &[("QualityUpdateEnrolled", 1)])),
+            vec![Mdm],
+            "enrolled",
+        ),
+        (
+            with(policies_set_by(AN_MDM, &[("QualityUpdateEnrolled", 0)])),
+            vec![Mdm],
+            "one set by an MDM, to 0 too",
+        ),
+        (
+            with(policies_set_by(AN_MDM, &[("AllowAutoUpdate", 1)])),
+            vec![Mdm],
+            "a policy of an MDM beside them",
+        ),
+        (
+            with(policies_set_by(WINDOWS, &[("AllowUpdateService", 0)])),
+            vec![Mdm],
+            "another policy, where 0 forbids updates",
+        ),
+        (
+            with(
+                [
+                    ("AllowAutoUpdate", 2),
+                    ("DeferQualityUpdatesPeriodInDays", 0),
+                    ("DeferQualityUpdatesPeriodInDays_LastWrite", 1),
+                ]
+                .map(|(name, data)| (name.to_string(), RegValue::Number(data)))
+                .into(),
+            ),
+            vec![],
+            "as read after an MDM removed its policies",
+        ),
+        (no_provider, vec![Mdm], "nobody known set it"),
+        (no_value, vec![Mdm], "set to nothing"),
+    ];
+    for (policies, expected, name) in cases {
         let reasons = reasons_after(|inventory| {
-            inventory.management.mdm_enrollments = Ok(vec![enrolled(provider_id, enrollment_type)]);
+            inventory.management.mdm_enrollments = Ok(vec![enrollment()]);
+            inventory.management.mdm_update_policies = Ok(Some(policies));
         });
-        assert_eq!(reasons, [Mdm], "{provider_id} {enrollment_type:?}");
+        assert_eq!(reasons, expected, "{name}");
     }
-}
-
-#[test]
-fn update_policies_from_mdm_close_the_gate_beside_the_built_in_enrollments() {
-    let reasons = reasons_after(|inventory| {
-        inventory.management.mdm_enrollments = Ok(windows_11_built_in());
-        inventory.management.mdm_update_policies = values(&[("AllowAutoUpdate", 1)]);
-    });
-    assert_eq!(reasons, [Mdm]);
 }
 
 #[test]
@@ -442,6 +929,12 @@ fn bitlocker_closes_the_gate_only_when_boot_needs_a_person() {
             "external key",
         ),
         (
+            bitlocker(1, &[1, 2, 3]),
+            vec![],
+            "TPM with a recovery key file",
+        ),
+        (bitlocker(1, &[8]), vec![BitLockerPreBootInput], "password"),
+        (
             bitlocker(0, &[4]),
             vec![BitLockerPreBootInput],
             "PIN, protection suspended",
@@ -456,7 +949,7 @@ fn bitlocker_closes_the_gate_only_when_boot_needs_a_person() {
 #[test]
 fn every_input_of_the_gate_closes_it_when_unreadable() {
     type Break = fn(&mut WindowsInventory);
-    let cases: [(&str, Break); 10] = [
+    let cases: [(&str, Break); 9] = [
         ("system", |i| i.system = unreadable()),
         ("write filter", |i| i.write_filter = unreadable()),
         ("bitlocker", |i| i.bitlocker = unreadable()),
@@ -467,9 +960,6 @@ fn every_input_of_the_gate_closes_it_when_unreadable() {
         }),
         ("mdm policies", |i| {
             i.management.mdm_update_policies = unreadable()
-        }),
-        ("mdm enrollments", |i| {
-            i.management.mdm_enrollments = unreadable()
         }),
         ("config mgr", |i| {
             i.management.config_mgr_client = unreadable()
@@ -486,7 +976,7 @@ fn every_input_of_the_gate_closes_it_when_unreadable() {
 #[test]
 fn readings_the_gate_does_not_use_never_close_it() {
     type Break = fn(&mut WindowsInventory);
-    let cases: [(&str, Break); 11] = [
+    let cases: [(&str, Break); 13] = [
         ("update search", |i| i.applicable = unreadable()),
         ("last scan", |i| i.last_scan = unreadable()),
         ("history", |i| i.history = unreadable()),
@@ -500,7 +990,13 @@ fn readings_the_gate_does_not_use_never_close_it() {
         ("ux settings", |i| {
             i.management.wu_ux_settings = unreadable()
         }),
-        ("domain", |i| i.management.domain_joined = Ok(true)),
+        ("mdm enrollments", |i| {
+            i.management.mdm_enrollments = unreadable()
+        }),
+        ("domain", |i| i.management.domain_joined = unreadable()),
+        ("domain policy", |i| {
+            i.management.domain_sets_updates = unreadable()
+        }),
         ("entra", |i| i.management.entra_joined = Ok(true)),
         ("cluster", |i| {
             i.system.as_mut().unwrap().cluster_node = true
@@ -521,7 +1017,10 @@ fn all_reasons_are_reported_once_and_always_in_the_same_order() {
         inventory.bitlocker = Ok(bitlocker(1, &[4, 5, 6]));
         inventory.management.config_mgr_client = Ok(true);
         inventory.management.service_start_types = unreadable();
-        inventory.management.mdm_enrollments = Ok(vec![enrollment(), enrollment()]);
+        inventory.management.mdm_update_policies = Ok(Some(policies_set_by(
+            "11111111-2222-3333-4444-555555555555",
+            &[("AllowAutoUpdate", 1)],
+        )));
         inventory.management.update_services = unreadable();
         inventory.management.wu_policy = values(&[("DeferQualityUpdates", 1)]);
         inventory.management.wu_au_policy = values(&[("UseWUServer", 1), ("NoAutoUpdate", 1)]);
@@ -577,5 +1076,26 @@ fn the_wire_names_are_the_ones_the_backend_stores() {
     assert_eq!(
         serde_json::to_value(Manageability::Manageable).unwrap(),
         serde_json::json!({ "state": "MANAGEABLE" })
+    );
+}
+
+#[test]
+fn a_reading_that_failed_is_named() {
+    let mut inventory = manageable();
+    assert!(inventory.unread().is_empty());
+
+    inventory.bitlocker = Err(crate::platform::os_updates::windows::ReadError {
+        step: "BitLocker",
+        hresult: None,
+        message: "timed out after 30s".into(),
+    });
+
+    let unread: Vec<&str> = inventory.unread().iter().map(|error| error.step).collect();
+    assert_eq!(unread, ["BitLocker"]);
+    assert_eq!(
+        manageability(&inventory),
+        Manageability::NotManageable {
+            reasons: vec![NotManageableReason::Unreadable]
+        }
     );
 }

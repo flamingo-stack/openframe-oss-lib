@@ -8,6 +8,7 @@ import com.openframe.data.document.rmm.filter.ScriptExecutionQueryFilter;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.RunningExecutionRows;
 import com.openframe.data.document.rmm.script.ScriptExecution;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
@@ -83,6 +84,9 @@ public class CustomScriptExecutionRepositoryImpl implements CustomScriptExecutio
 
     private List<ScriptExecution> save(RunningExecutionRows request, ExecutionStatus initialStatus) {
         Instant now = Instant.now();
+        // the customer each device belongs to at dispatch stays on its row when the device later moves
+        Map<String, String> organizationByMachine = MachineOrganizationLookup.currentOrganizations(
+                mongoTemplate, request.getTenantId(), request.getMachineIds());
         List<ScriptExecution> rows = request.getMachineIds().stream()
                 .map(machineId -> ScriptExecution.builder()
                         .tenantId(request.getTenantId())
@@ -90,6 +94,7 @@ public class CustomScriptExecutionRepositoryImpl implements CustomScriptExecutio
                         .scriptId(request.getScriptId())
                         .scheduleId(request.getScheduleId())
                         .machineId(machineId)
+                        .organizationId(organizationByMachine.get(machineId))
                         .privilegeLevel(request.getPrivilegeLevel())
                         .timeoutSeconds(request.getTimeoutSeconds())
                         .initiatedBy(request.getInitiatedBy())
@@ -234,6 +239,9 @@ public class CustomScriptExecutionRepositoryImpl implements CustomScriptExecutio
         if (!FIELD_MACHINE_ID.equals(excludedField)
                 && filter.getMachineIds() != null && !filter.getMachineIds().isEmpty()) {
             criteria.and(FIELD_MACHINE_ID).in(filter.getMachineIds());
+        }
+        if (filter.getExecutionIds() != null && !filter.getExecutionIds().isEmpty()) {
+            criteria.and(FIELD_EXECUTION_ID).in(filter.getExecutionIds());
         }
         // Inclusive [from, to] on dispatchedAt — never dropped by facets (not a facet field
         // itself, and the picker's range applies to every counted bucket).

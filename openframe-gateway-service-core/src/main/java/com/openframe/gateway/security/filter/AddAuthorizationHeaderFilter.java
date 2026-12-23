@@ -3,12 +3,18 @@ package com.openframe.gateway.security.filter;
 import com.openframe.security.cookie.CookieService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
+import java.util.stream.Stream;
 
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.NATS_API_WS_ENDPOINT_PATH;
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.NATS_WS_ENDPOINT_PATH;
@@ -32,6 +38,9 @@ public class AddAuthorizationHeaderFilter implements WebFilter {
     private final CookieService cookieService;
     private static final String CHAT_ENDPOINT_PATH = "/chat";
     private static final String INTERNAL_AUTH_PROBE = "/internal/authz/probe";
+    private static final List<PathPattern> PUBLIC_API_PATHS = Stream.of(INSTALLER_FILE_PATH, INSTALLER_FILE_INFO_PATH)
+            .map(PathPatternParser.defaultInstance::parse)
+            .toList();
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -63,11 +72,12 @@ public class AddAuthorizationHeaderFilter implements WebFilter {
                         || path.equals(CLIENTS_PREFIX + "/api/agents/register")
                         || path.equals(CLIENTS_PREFIX + "/api/agents/reinstall")
                         || path.equals(CLIENTS_PREFIX + "/api/agents/uninstall")
+                        || path.equals(CLIENTS_PREFIX + "/api/installer/ticket")
                         || path.equals(CLIENTS_PREFIX + "/api/release-version")
                         || path.equals(CLIENTS_PREFIX + "/oauth/token")
         );
 
-        return path.startsWith(API_PREFIX + "/")
+        return isPrivateApiPath(path)
                 || path.startsWith(TOOLS_PREFIX + "/")
                 || path.startsWith(WS_TOOLS_PREFIX + "/")
                 || path.startsWith(NATS_WS_ENDPOINT_PATH)
@@ -76,6 +86,15 @@ public class AddAuthorizationHeaderFilter implements WebFilter {
                 || path.startsWith(CONTENT_PREFIX + "/")
                 || path.startsWith(INTERNAL_AUTH_PROBE)
                 || clientPrivate;
+    }
+
+    private static boolean isPrivateApiPath(String path) {
+        return path.startsWith(API_PREFIX + "/") && !isPublicApiPath(path);
+    }
+
+    private static boolean isPublicApiPath(String path) {
+        PathContainer pathContainer = PathContainer.parsePath(path);
+        return PUBLIC_API_PATHS.stream().anyMatch(pattern -> pattern.matches(pathContainer));
     }
 
     private String resolveBearerToken(ServerWebExchange exchange) {

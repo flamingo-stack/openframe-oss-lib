@@ -31,12 +31,16 @@ export * from './page-loader';
 export * from './progress-bar';
 export * from './radio-group';
 export * from './scroll-fade';
+export * from './edge-fade-mask';
+export * from './match-highlight';
+export * from './key-hints';
 export * from './select';
 export * from './switch';
 export * from './tag-select-dropdown';
 export * from './tags-input';
 export * from './tags-manager';
 export * from './textarea';
+export { ChipTextarea, type ChipTextareaProps, type ChipTextareaRef, type TextChip } from './chip-textarea';
 // Layout components
 export * from './alert-dialog';
 export * from './aspect-ratio';
@@ -93,6 +97,7 @@ export * from '../layout/page-section';
 export * from '../layout/page-layout';
 export * from '../layout/article-detail-layout';
 export { ToggleGroup, ToggleGroupItem } from '../toggle-group';
+export * from './action-requirement';
 export * from './actions-menu';
 export * from './actions-menu-on-demand';
 export * from './actions-menu-trigger';
@@ -154,6 +159,7 @@ export * from './avatar-stack';
 export * from './people-cell';
 export * from './deleted-user-avatar';
 export * from './square-avatar';
+export * from './timeline';
 export * from './by-flamingo';
 export * from './typography';
 // THE sizes of the library's components (avatars, icons, tiles, media, text rows).
@@ -246,6 +252,7 @@ export * from './ticket-notes-section';
 export * from './marquee-wall';
 export * from './photo-wall';
 export * from './markdown';
+export * from './filter-pill';
 export * from './filter-pill-row';
 
 // Viewport-gated mounting for heavy previews (players, large images)

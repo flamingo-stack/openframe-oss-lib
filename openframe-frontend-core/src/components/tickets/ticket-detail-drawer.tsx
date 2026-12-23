@@ -40,7 +40,7 @@ import type { TicketEngagementFile } from './hooks/use-ticket-engagements';
 import { TicketLinkedDeliveryCard } from './ticket-linked-delivery-card';
 import { useOptionalTicketLive } from './ticket-live-provider';
 import { TicketReplyComposer } from './ticket-reply-composer';
-import type { AnyTicket, TicketAssignedOwner, MappedTicketActionError } from './types';
+import type { AnyTicket, MappedTicketActionError, TicketAssignedOwner, TicketCloseResult } from './types';
 import { isOptimistic, TICKET_MARK_READ_DEBOUNCE_MS } from './types';
 
 /** Identity bundle threaded through the action callbacks: local mirror
@@ -56,7 +56,9 @@ export interface TicketDetailDrawerProps {
   /** Single combined "reply" — text + optional attachments delivered as
    *  ONE Note engagement. */
   onSendMessage: (ticket: TicketRef, text: string, attachments: ChatAttachment[]) => Promise<boolean>;
-  onClose: (ticket: TicketRef, resolution?: string) => Promise<boolean>;
+  /** Resolves what the close did; the reply composer keeps the
+   *  resolution note for a retry unless it went out (`TicketCloseResult`). */
+  onClose: (ticket: TicketRef, resolution?: string) => Promise<TicketCloseResult>;
   onReopen: (ticket: TicketRef) => Promise<boolean>;
   /** Called after a successful close/reopen so the parent can collapse
    *  the drawer (status flipped — current action set is now stale). */
@@ -188,7 +190,13 @@ function TicketTimelinePanel({ ticket }: { ticket: AnyTicket }) {
   // invalidates `['ticket-engagements', id]` on stream events, so new
   // agent replies surface without any interval (polling was deleted
   // 2026-08; `refetchOnWindowFocus` remains the no-stream fallback).
-  const { engagements, isLoading } = useTicketEngagements(externalId, !!externalId);
+  const {
+    engagements,
+    isLoading,
+    hasLoaded: engagementsLoaded,
+    error: engagementsError,
+    refetch: refetchEngagements,
+  } = useTicketEngagements(externalId, !!externalId);
 
   // Read-state lifecycle — this panel mounts exactly while the drawer is
   // open, so it owns: register the open ticket (provider suppresses
@@ -307,6 +315,25 @@ function TicketTimelinePanel({ ticket }: { ticket: AnyTicket }) {
             {() => <ChatMessageRow loading displayName="" body="" data-loading-item />}
           </LoadingItems>
         </LoadingRegion>
+      </div>
+    );
+  }
+
+  // The conversation could not be read (retries spent) and no read of it ever
+  // succeeded: say so, with a Retry, rather than show the ticket body alone or
+  // "No conversation yet" as if the thread were empty. A failed background
+  // refetch keeps what an earlier read brought, even an empty conversation,
+  // so it never lands here.
+  if (engagementsError && !engagementsLoaded) {
+    return (
+      <div
+        role="alert"
+        className={`${TICKET_FEED_FRAME} ${TICKET_FEED_HEIGHT} flex flex-col items-center justify-center gap-[var(--spacing-system-sf)] p-[var(--spacing-system-xlf)] text-center`}
+      >
+        <p className="text-ods-error text-h6">Couldn&rsquo;t load the conversation. {engagementsError.message}</p>
+        <Button type="button" variant="accent" onClick={refetchEngagements}>
+          Retry
+        </Button>
       </div>
     );
   }
@@ -452,7 +479,7 @@ function TicketTimelinePanel({ ticket }: { ticket: AnyTicket }) {
               displayName={author}
               avatarUrl={avatarSrc}
               timeLabel={eng.createdAt ? formatRelativeTime(eng.createdAt) : null}
-              body={stripAttachmentsPreamble(eng.body ?? '')}
+              body={(eng.body ?? '').trim()}
               footer={
                 engAttachments.length > 0 ? (
                   <div className="mt-2">
@@ -501,21 +528,6 @@ function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/** Strip the redundant `Attachments:\n\n filename.png\n filename2.png`
- *  preamble that the server appends to Note engagement bodies. We
- *  already render the same files through `<TicketAttachmentsList>` with
- *  proper icons + download buttons — showing the raw filename list
- *  again above the chip strip is duplicate noise. The regex matches
- *  ANY trailing block that starts with "Attachments:" (case-insensitive,
- *  optional leading whitespace) and consumes everything to end-of-string,
- *  so server-side wording tweaks like "Attachments (3):" still strip
- *  cleanly. Idempotent — a body with no preamble passes through
- *  untouched. */
-const ATTACHMENTS_PREAMBLE_RE = /\s*\n\s*Attachments\b[^]*$/i;
-function stripAttachmentsPreamble(body: string): string {
-  return body.replace(ATTACHMENTS_PREAMBLE_RE, '').trim();
 }
 
 function ReopenAction({

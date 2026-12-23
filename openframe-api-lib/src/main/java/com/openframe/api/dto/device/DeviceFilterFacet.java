@@ -26,6 +26,8 @@ public enum DeviceFilterFacet {
     TAG_KEYS("tagKeys"),
     DIRECTORY_SOURCES("directorySources"),
     USER_LINKS("userLinks"),
+    MDM_STATUSES("mdmStatuses"),
+    DISK_ENCRYPTION_STATES("diskEncryptionStates"),
     FILTERED_COUNT("filteredCount");
 
     /**
@@ -41,6 +43,9 @@ public enum DeviceFilterFacet {
      * facets ({@link #DIRECTORY_SOURCES}, {@link #USER_LINKS}), which its DTO does not expose.
      * Listed explicitly so a facet added later stays off the REST path until the DTO exposes it.
      */
+    public static final Set<DeviceFilterFacet> WINDOWS_MDM =
+            Collections.unmodifiableSet(EnumSet.of(MDM_STATUSES, DISK_ENCRYPTION_STATES));
+
     public static final Set<DeviceFilterFacet> REST =
             Collections.unmodifiableSet(EnumSet.of(
                     STATUSES, CONNECTIVITY, CLIENT_OUTDATED, DEVICE_TYPES, OS_TYPES, ORGANIZATION_IDS, TAG_KEYS,

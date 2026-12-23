@@ -4,6 +4,7 @@ import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceToolAgentUpdateResponseItem;
 import com.openframe.api.dto.update.ForceToolAgentUpdateRequest;
 import com.openframe.api.dto.update.ForceToolAgentUpdateResponse;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.document.toolagent.ToolOsSupport;
@@ -15,11 +16,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
-import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_UPDATE;
 import static org.apache.commons.lang3.ObjectUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
@@ -74,7 +72,7 @@ public class ForceToolAgentUpdateService {
     private ForceAgentStatus sendToEveryMachine(String toolAgentId) {
         try {
             IntegratedToolAgent toolAgent = loadToolAgent(toolAgentId);
-            boolean carried = deviceCommandSender.send(DEVICE_TOOL_AGENT_UPDATE, null, details(toolAgent),
+            boolean carried = deviceCommandSender.updateToolAgent(null, toolAgent,
                     () -> ToolUpdateDeliverySeed.forEveryMachine(toolAgent));
             return outcomeOf(carried);
         } catch (Exception e) {
@@ -85,13 +83,13 @@ public class ForceToolAgentUpdateService {
 
     private void validateToolAgentId(String toolAgentId) {
         if (isBlank(toolAgentId)) {
-            throw new IllegalArgumentException("No tool agent id provided");
+            throw new BadRequestException("No tool agent id provided");
         }
     }
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 
@@ -101,7 +99,7 @@ public class ForceToolAgentUpdateService {
             if (isUnsupported(machineId, toolAgent)) {
                 return buildResponseItem(machineId, toolAgentId, ForceAgentStatus.NOT_SUPPORTED);
             }
-            boolean carried = deviceCommandSender.send(DEVICE_TOOL_AGENT_UPDATE, machineId, details(toolAgent),
+            boolean carried = deviceCommandSender.updateToolAgent(machineId, toolAgent,
                     () -> ToolUpdateDeliverySeed.forMachine(machineId, toolAgent));
             ForceAgentStatus outcome = outcomeOf(carried);
             return buildResponseItem(machineId, toolAgentId, outcome);
@@ -120,13 +118,6 @@ public class ForceToolAgentUpdateService {
     private IntegratedToolAgent loadToolAgent(String toolAgentId) {
         return toolAgentRepository.findByKey(toolAgentId)
                 .orElseThrow(() -> new IllegalStateException("Not found tool agent configuration for " + toolAgentId));
-    }
-
-    private static Map<String, Object> details(IntegratedToolAgent toolAgent) {
-        Map<String, Object> details = new HashMap<>();
-        details.put("toolAgentIds", List.of(toolAgent.getKey()));
-        details.put("version", toolAgent.getVersion());
-        return details;
     }
 
     private static ForceAgentStatus outcomeOf(boolean carried) {

@@ -3,6 +3,7 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSettingsInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSettingsResponse;
 import com.openframe.api.mapper.OsUpdateSettingsResponseMapper;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -20,6 +21,7 @@ public class OsUpdateSettingsService {
     private final TenantIdProvider tenantIdProvider;
     private final OsUpdateSettingsRepository osUpdateSettingsRepository;
     private final OsUpdateSettingsResponseMapper osUpdateSettingsResponseMapper;
+    private final OsUpdatePolicyValidator osUpdatePolicyValidator;
 
     public OsUpdateSettingsResponse getSettings() {
         OsUpdateSettings osUpdateSettings = findOrDefault();
@@ -27,15 +29,31 @@ public class OsUpdateSettingsService {
     }
 
     public OsUpdateSettingsResponse updateSettings(OsUpdateSettingsInput osUpdateSettingsInput) {
+        OsUpdateIncidentSettings incidentDefaults = osUpdateSettingsInput.getIncidentDefaults();
+        if (incidentDefaults != null) {
+            osUpdatePolicyValidator.validateIncidentDefaults(incidentDefaults);
+        }
         Instant now = Instant.now();
         OsUpdateSettings osUpdateSettings = findOrDefault();
         if (osUpdateSettings.getCreatedAt() == null) {
             osUpdateSettings.setCreatedAt(now);
         }
-        osUpdateSettings.setAddNewDevicesAutomatically(osUpdateSettingsInput.getAddNewDevicesAutomatically());
+        Boolean addNewDevicesAutomatically = osUpdateSettingsInput.getAddNewDevicesAutomatically();
+        if (addNewDevicesAutomatically != null) {
+            osUpdateSettings.setAddNewDevicesAutomatically(addNewDevicesAutomatically);
+        }
+        if (incidentDefaults != null) {
+            osUpdateSettings.setIncidentDefaults(incidentDefaults);
+        }
         osUpdateSettings.setUpdatedAt(now);
         OsUpdateSettings savedOsUpdateSettings = osUpdateSettingsRepository.save(osUpdateSettings);
         return osUpdateSettingsResponseMapper.toResponse(savedOsUpdateSettings);
+    }
+
+    // A tenant that saved none gets no incident.
+    public OsUpdateIncidentSettings findIncidentDefaults() {
+        OsUpdateIncidentSettings incidentDefaults = findOrDefault().getIncidentDefaults();
+        return incidentDefaults == null ? new OsUpdateIncidentSettings() : incidentDefaults;
     }
 
     // A tenant that saved no settings has no document: it gets the defaults, stored at its first update.

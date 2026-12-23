@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -15,6 +16,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +66,8 @@ class OsUpdatePolicyInstallServiceTest {
     @Mock private OsUpdateInstallDispatchService osUpdateInstallDispatchService;
     @Mock private TenantIdProvider tenantIdProvider;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(meterRegistry);
     private OsUpdatePolicyInstallService service;
     private OsUpdateInstallWindow nightWindow;
     private OsUpdatePolicy nightPolicy;
@@ -72,7 +76,7 @@ class OsUpdatePolicyInstallServiceTest {
     void setUp() {
         service = new OsUpdatePolicyInstallService(osUpdatePolicyRepository, deviceOsStateRepository,
                 machineRepository, osUpdateOnDeviceRepository, osUpdateInstallWindowService,
-                osUpdateInstallDispatchService, tenantIdProvider);
+                osUpdateInstallDispatchService, tenantIdProvider, osUpdateInstallMetrics);
         nightWindow = OsUpdateInstallWindow.builder()
                 .daysOfWeek(List.of(DayOfWeek.MONDAY))
                 .fromTime("22:00")
@@ -103,6 +107,30 @@ class OsUpdatePolicyInstallServiceTest {
 
         // verifications
         assertThat(sentCount).isEqualTo(1);
+    }
+
+    @Test
+    void sendDueInstalls_updateInstalledBeforeAndOfferedAgain_countedAsAReinstall() {
+        // setup
+        OsUpdatePolicy anyTimePolicy = policy(POLICY_ID, true, null);
+        stubPolicies(anyTimePolicy);
+        stubDevicesOfPolicy(POLICY_ID, MACHINE_ID, OTHER_MACHINE_ID);
+        List<String> machineIds = List.of(MACHINE_ID, OTHER_MACHINE_ID);
+        OsUpdateOnDevice installedBefore = notInstalled(MACHINE_ID, IDENTIFIER, NOW.minus(Duration.ofHours(1)));
+        OsUpdateOnDevice neverInstalled = notInstalled(OTHER_MACHINE_ID, IDENTIFIER, null);
+        OsUpdateOnDevice notSendable = notInstalled(OTHER_MACHINE_ID, "update-b:1", NOW.minus(Duration.ofHours(1)));
+        when(osUpdateOnDeviceRepository.findByMachineIdInAndStatus(machineIds, OsUpdateOnDeviceStatus.NOT_INSTALLED))
+                .thenReturn(List.of(installedBefore, neverInstalled, notSendable));
+        List<OsUpdateIdentifiersOfMachine> sendable = toIdentifiersOfMachines(List.of(installedBefore, neverInstalled));
+        when(osUpdateInstallDispatchService.findSendableOfPolicy(anyList(), any(Instant.class))).thenReturn(sendable);
+        when(osUpdateInstallDispatchService.dispatchOfPolicy(sendable, anyTimePolicy, Map.of())).thenReturn(dispatched(2));
+
+        // execution
+        service.sendDueInstalls(NOW);
+
+        // verifications
+        assertThat(updatesSent("true")).isEqualTo(1);
+        assertThat(updatesSent("false")).isEqualTo(1);
     }
 
     @Test
@@ -179,7 +207,7 @@ class OsUpdatePolicyInstallServiceTest {
         OsUpdatePolicy broken = policy(POLICY_ID, true, null);
         OsUpdatePolicy working = policy(OTHER_POLICY_ID, true, null);
         stubPolicies(broken, working);
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdOrderByIdAsc(POLICY_ID, PAGE_LIMIT))
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(POLICY_ID, PAGE_LIMIT))
                 .thenThrow(new IllegalStateException("mongo away"));
         stubDevicesOfPolicy(OTHER_POLICY_ID, OTHER_MACHINE_ID);
         List<OsUpdateIdentifiersOfMachine> waiting = stubNotInstalled(List.of(OTHER_MACHINE_ID));
@@ -202,8 +230,10 @@ class OsUpdatePolicyInstallServiceTest {
                 .mapToObj(index -> deviceOsState("state-" + index, "machine-p" + index))
                 .toList();
         String lastId = fullPage.getLast().getId();
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdOrderByIdAsc(POLICY_ID, PAGE_LIMIT)).thenReturn(fullPage);
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndIdGreaterThanOrderByIdAsc(POLICY_ID, lastId, PAGE_LIMIT))
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(POLICY_ID, PAGE_LIMIT))
+                .thenReturn(fullPage);
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueAndIdGreaterThanOrderByIdAsc(
+                POLICY_ID, lastId, PAGE_LIMIT))
                 .thenReturn(List.of());
         when(osUpdateOnDeviceRepository.findByMachineIdInAndStatus(anyList(), eq(OsUpdateOnDeviceStatus.NOT_INSTALLED)))
                 .thenReturn(List.of());
@@ -214,7 +244,8 @@ class OsUpdatePolicyInstallServiceTest {
 
         // verifications
         verify(deviceOsStateRepository)
-                .findByOsUpdatePolicyIdAndIdGreaterThanOrderByIdAsc(POLICY_ID, lastId, PAGE_LIMIT);
+                .findByOsUpdatePolicyIdAndOsUpdateInstallTrueAndIdGreaterThanOrderByIdAsc(
+                        POLICY_ID, lastId, PAGE_LIMIT);
     }
 
     private void stubPolicies(OsUpdatePolicy... osUpdatePolicies) {
@@ -226,7 +257,8 @@ class OsUpdatePolicyInstallServiceTest {
         List<DeviceOsState> deviceOsStates = IntStream.range(0, machineIds.length)
                 .mapToObj(index -> deviceOsState("state-" + index, machineIds[index]))
                 .toList();
-        when(deviceOsStateRepository.findByOsUpdatePolicyIdOrderByIdAsc(osUpdatePolicyId, PAGE_LIMIT))
+        when(deviceOsStateRepository.findByOsUpdatePolicyIdAndOsUpdateInstallTrueOrderByIdAsc(
+                osUpdatePolicyId, PAGE_LIMIT))
                 .thenReturn(deviceOsStates);
     }
 
@@ -283,5 +315,22 @@ class OsUpdatePolicyInstallServiceTest {
                 .deviceCount(deviceCount)
                 .createdAt(NOW)
                 .build();
+    }
+
+    private static OsUpdateOnDevice notInstalled(String machineId, String identifier, Instant installedAt) {
+        return OsUpdateOnDevice.builder()
+                .machineId(machineId)
+                .platform(OsPlatform.WINDOWS)
+                .identifier(identifier)
+                .status(OsUpdateOnDeviceStatus.NOT_INSTALLED)
+                .installedAt(installedAt)
+                .build();
+    }
+
+    private double updatesSent(String reinstall) {
+        return meterRegistry.get("openframe.rmm.os_update.auto_update.updates_sent")
+                .tag("reinstall", reinstall)
+                .counter()
+                .count();
     }
 }

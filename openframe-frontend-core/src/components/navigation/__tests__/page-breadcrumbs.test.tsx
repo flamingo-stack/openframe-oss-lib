@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOVER_MEDIA_QUERY } from '../../../hooks/ui/use-clipped-label-tooltip';
@@ -208,5 +208,238 @@ describe('PageBreadcrumbs', () => {
     expect(screen.getByRole('navigation').hasAttribute('data-step')).toBe(false);
     expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent('Knowledge Base');
     expect(screen.getByText(CURRENT).className).toContain('truncate');
+  });
+  describe('a trail too deep for the last step (CU-17tkuw6e71m)', () => {
+    const SEVEN = ['Knowledge Base', 'Engineering', 'Platform', 'Runbooks', 'Printers', 'Office', 'Floor 2'].map(
+      (label, i) => ({ label, href: `/knowledge-base/folders?id=${i}` }),
+    );
+
+    it('folds the middle levels into one "…" button and keeps the rest as links', () => {
+      row(401);
+      render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+      expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('6');
+      expect(screen.getByRole('button', { name: 'Hidden levels: Engineering, Platform' })).toHaveTextContent('…');
+      expect(screen.queryByRole('link', { name: 'Engineering' })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Runbooks' })).toHaveAttribute('href', '/knowledge-base/folders?id=3');
+      // One separator per crumb: five parents, the "…" crumb.
+      expect(screen.getAllByText('/')).toHaveLength(6);
+    });
+
+    it('opens a menu of links to the folded levels by keyboard', async () => {
+      row(401);
+      render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+      fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
+      expect(await screen.findByRole('menuitem', { name: 'Engineering' })).toHaveAttribute(
+        'href',
+        '/knowledge-base/folders?id=1',
+      );
+      expect(screen.getByRole('menuitem', { name: 'Platform' })).toHaveAttribute(
+        'href',
+        '/knowledge-base/folders?id=2',
+      );
+    });
+
+    it("hands a plain click on a folded level to the host, as a drawn one does; a modifier click is the browser's", async () => {
+      row(401);
+      const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+      const parents = SEVEN.map((parent, i) => (i === 1 ? { ...parent, onClick } : parent));
+      render(<PageBreadcrumbs parents={parents} current={CURRENT} measureText={measure} />);
+      const openMenu = () => fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
+
+      openMenu();
+      // The host's preventDefault keeps the menu's link from navigating: the host routes it.
+      expect(fireEvent.click(await screen.findByRole('menuitem', { name: 'Engineering' }))).toBe(false);
+      expect(onClick).toHaveBeenCalledOnce();
+
+      openMenu();
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Engineering' }), { metaKey: true });
+      expect(onClick).toHaveBeenCalledOnce();
+    });
+
+    it('opens the same menu on a touch screen, which has no tooltips', async () => {
+      pointer(false);
+      row(401);
+      render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+      fireEvent.pointerDown(screen.getByRole('button', { name: /Hidden levels/ }), { button: 0, pointerType: 'touch' });
+      expect(await screen.findByRole('menuitem', { name: 'Engineering' })).toBeInTheDocument();
+    });
+
+    describe('from the keyboard (CU-17tkuw6fm0v)', () => {
+      const trigger = () => screen.getByRole('button', { name: /Hidden levels/ });
+      const level = (name: string) => screen.getByRole('menuitem', { name });
+
+      async function openByKeyboard() {
+        trigger().focus();
+        fireEvent.keyDown(trigger(), { key: 'Enter' });
+        await waitFor(() => expect(level('Engineering')).toHaveFocus());
+      }
+
+      it('gives the first level the focus when Enter opens the menu, and the arrows move it between levels', async () => {
+        row(401);
+        render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+        expect(screen.getByRole('menu')).toContainElement(level('Engineering'));
+
+        fireEvent.keyDown(level('Engineering'), { key: 'ArrowDown' });
+        expect(level('Platform')).toHaveFocus();
+        fireEvent.keyDown(level('Platform'), { key: 'ArrowDown' });
+        expect(level('Engineering')).toHaveFocus();
+        fireEvent.keyDown(level('Engineering'), { key: 'ArrowUp' });
+        expect(level('Platform')).toHaveFocus();
+        fireEvent.keyDown(level('Platform'), { key: 'Home' });
+        expect(level('Engineering')).toHaveFocus();
+        fireEvent.keyDown(level('Engineering'), { key: 'End' });
+        expect(level('Platform')).toHaveFocus();
+      });
+
+      it('opens a level on Space as on a click: the host routes it and the menu closes', async () => {
+        row(401);
+        const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+        const parents = SEVEN.map((parent, i) => (i === 2 ? { ...parent, onClick } : parent));
+        render(<PageBreadcrumbs parents={parents} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+
+        fireEvent.keyDown(level('Engineering'), { key: 'ArrowDown' });
+        fireEvent.keyDown(level('Platform'), { key: ' ' });
+        expect(onClick).toHaveBeenCalledOnce();
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      });
+
+      it('keeps each level a link to its folder, so Enter follows it', async () => {
+        row(401);
+        render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+        expect(level('Engineering').tagName).toBe('A');
+        expect(level('Engineering')).toHaveAttribute('href', '/knowledge-base/folders?id=1');
+      });
+
+      it('closes on Escape and gives the focus back to "…"', async () => {
+        row(401);
+        render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+        await openByKeyboard();
+        fireEvent.keyDown(level('Engineering'), { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+        expect(trigger()).toHaveFocus();
+      });
+    });
+  });
+
+  describe('a row narrower than the last step (CU-17tkuw6egnh)', () => {
+    // "Kn.." and "Do.." are 28px, "Print…" 60px, "…" 10px; a crumb's separator and gaps 26px; 1px kept free.
+    const strip = () => screen.getByRole('navigation');
+
+    it("folds the page's own parent, the module staying first and the page keeping its 5 characters", () => {
+      row(153);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().getAttribute('data-step')).toBe('6');
+      const folded = screen.getByRole('button', { name: 'Hidden levels: Docs' });
+      expect(folded).toHaveTextContent('…');
+      expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent(/^Kn\.\.$/);
+      expect(screen.getByText('Print…')).toBeInTheDocument();
+      // The first crumb never moves.
+      expect(strip().textContent).toBe('Kn../…/Print…');
+    });
+
+    it('leaves the page out when even its first letter does not fit, ending in the "…" and never in "/"', async () => {
+      // "Kn.." (28) + "…" (10) + two crumbs' separators and gaps (52) + "P…" (20) = 110, with 1px kept free.
+      row(111);
+      const { unmount } = render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().textContent).toBe('Kn../…/P…');
+      unmount();
+      row(110);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+      expect(strip().textContent).toBe('Kn../…');
+      expect(screen.queryAllByText('/')).toHaveLength(1);
+      fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
+      expect(await screen.findByRole('menuitem', { name: 'Docs' })).toHaveAttribute('href', '/knowledge-base/docs');
+    });
+
+    it('never folds a single parent: with the page left out the trail ends in it, not in "/"', () => {
+      row(60);
+      render(<PageBreadcrumbs parents={[KB]} current={CURRENT} measureText={measure} />);
+      expect(screen.queryByRole('button', { name: /Hidden levels/ })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent(/^Kn\.\.$/);
+      expect(strip().textContent).toBe('Kn..');
+      expect(screen.queryAllByText('/')).toHaveLength(0);
+    });
+
+    it('keeps one "…" when a level still being read sits between two folded ones', () => {
+      row(260);
+      render(
+        <PageBreadcrumbs
+          parents={[
+            KB,
+            { label: 'Engineering', href: '/knowledge-base/engineering' },
+            { label: '', href: '/knowledge-base/loading', loading: true },
+            DOCS,
+          ]}
+          current={CURRENT}
+          measureText={measure}
+        />,
+      );
+      expect(screen.getAllByRole('button', { name: /Hidden levels/ })).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Hidden levels: Engineering, Docs' })).toBeInTheDocument();
+      expect(strip().textContent).toBe('Kn../…/Print…');
+    });
+
+    it('without the current page folds the last level, rather than leave it out, and keeps the first', () => {
+      row(30);
+      render(
+        <PageBreadcrumbs
+          parents={[KB, { label: CURRENT, href: '/knowledge-base/articles?id=1' }]}
+          measureText={measure}
+        />,
+      );
+      expect(screen.getByRole('button', { name: `Hidden levels: ${CURRENT}` })).toBeInTheDocument();
+      expect(strip().textContent).toBe('Kn../…');
+    });
+  });
+
+  describe('without the current page: the levels alone (CU-17tkuw6e71m)', () => {
+    const GUIDE = { label: CURRENT, href: '/knowledge-base/articles?id=1' };
+
+    it('ends at the last level, still a link, with no separator after it', () => {
+      row(1000);
+      render(<PageBreadcrumbs parents={[KB, DOCS]} measureText={measure} />);
+      expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Knowledge Base', 'Docs']);
+      expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/knowledge-base/docs');
+      expect(screen.queryByRole('link', { current: 'page' })).toBeNull();
+      expect(screen.getAllByText('/')).toHaveLength(1);
+      expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('0');
+    });
+
+    it('shrinks the last level as the page would be: at the last step "Print…", its whole name kept', () => {
+      row(LAST_STEP_ROW);
+      render(<PageBreadcrumbs parents={[KB, DOCS, GUIDE]} measureText={measure} />);
+      expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('5');
+      expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent(/^Kn\.\.$/);
+      expect(screen.getByRole('link', { name: 'Docs' })).toHaveTextContent(/^Do\.\.$/);
+      expect(screen.getByRole('link', { name: CURRENT })).toHaveTextContent(/^Print…$/);
+    });
+
+    it('folds a deep trail as it would with the page, keeping the last level a link', () => {
+      const levels = ['Knowledge Base', 'Engineering', 'Platform', 'Runbooks', 'Printers', 'Office', 'Floor 2'].map(
+        (label, i) => ({ label, href: `/knowledge-base/folders?id=${i}` }),
+      );
+      row(401);
+      render(<PageBreadcrumbs parents={[...levels, GUIDE]} measureText={measure} />);
+      expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('6');
+      expect(screen.getByRole('button', { name: 'Hidden levels: Engineering, Platform' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: CURRENT })).toHaveAttribute('href', GUIDE.href);
+      // One separator after every crumb but the last: five levels and the "…" crumb.
+      expect(screen.getAllByText('/')).toHaveLength(6);
+    });
+
+    it('draws a last level still being read as a bar, with no separator after it', () => {
+      row(1000);
+      render(
+        <PageBreadcrumbs
+          parents={[KB, { label: '', href: '/knowledge-base/docs', loading: true }]}
+          measureText={measure}
+        />,
+      );
+      expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Knowledge Base']);
+      expect(screen.getAllByText('/')).toHaveLength(1);
+    });
   });
 });

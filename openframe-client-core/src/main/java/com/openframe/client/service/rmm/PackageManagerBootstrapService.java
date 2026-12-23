@@ -95,7 +95,7 @@ public class PackageManagerBootstrapService {
             }
         }
 
-        String executionId = dispatch(tenantId, machineId, packageManager, script);
+        String executionId = dispatch(machine, packageManager, script);
         return BootstrapDispatch.running(executionId);
     }
 
@@ -110,7 +110,9 @@ public class PackageManagerBootstrapService {
         return dispatchedAt != null && dispatchedAt.isAfter(cooldownStart);
     }
 
-    private String dispatch(String tenantId, String machineId, PackageManagerType packageManager, Script script) {
+    private String dispatch(Machine machine, PackageManagerType packageManager, Script script) {
+        String tenantId = machine.getTenantId();
+        String machineId = machine.getMachineId();
         String executionId = UUID.randomUUID().toString();
         Instant now = Instant.now();
 
@@ -119,6 +121,7 @@ public class PackageManagerBootstrapService {
                 .executionId(executionId)
                 .scriptId(script.getId())
                 .machineId(machineId)
+                .organizationId(machine.getOrganizationId())
                 .privilegeLevel(script.getPrivilegeLevel())
                 .timeoutSeconds(script.getDefaultTimeoutSeconds())
                 .source(ExecutionSource.SYSTEM_BOOTSTRAP)

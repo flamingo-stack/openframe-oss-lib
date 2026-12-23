@@ -9,12 +9,13 @@ import { securityStoryFacts } from './security-story-figures';
 import { SecurityStorySoftwareLogo } from './security-story-software-logo';
 
 /** The row keeps a logo's height whether or not the story has one, so a row (and its skeleton) is one height. */
-const META_ROW_CLASS = 'flex min-h-8 flex-wrap items-center gap-[var(--spacing-system-sf)]';
+export const META_ROW_CLASS = 'flex min-h-8 flex-wrap items-center gap-[var(--spacing-system-sf)]';
 
 /**
  * THE first line of a story, above its title on a card and on its page: the software's directory logo (when the
- * directory lists it), the urgency and the facts line. Its loading form (`loading`, or a loading scope) is the badge's
- * box and the facts' bar.
+ * directory lists it), the urgency and the facts line. Its loading form (`loading`, or a loading scope) is the badge's box
+ * and the facts' bar. Who fact checked a story is said in its card's foot and its page's byline, never here: a face
+ * more made this row wrap to a second line on a phone's card, so a card's height depended on its story.
  */
 export function SecurityStoryMetaRow({
   story,
@@ -29,6 +30,7 @@ export function SecurityStoryMetaRow({
     | 'title'
     | 'urgency'
     | 'firstReportedAt'
+    | 'publishedAt'
     | 'checkedAt'
     | 'postCount'
     | 'linkCount'

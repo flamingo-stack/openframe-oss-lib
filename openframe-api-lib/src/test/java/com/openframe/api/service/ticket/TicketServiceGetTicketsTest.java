@@ -1,13 +1,12 @@
 package com.openframe.api.service.ticket;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.PositionPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.core.exception.InvalidCursorException;
@@ -42,7 +41,6 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -77,6 +75,8 @@ class TicketServiceGetTicketsTest {
     @Mock private TicketLifecycleService ticketLifecycleService;
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
+    @Mock private TicketRequesters ticketRequesters;
+    @Mock private TicketRequesterReader ticketRequesterReader;
 
     private final Query query = new Query();
 
@@ -84,9 +84,11 @@ class TicketServiceGetTicketsTest {
 
     @BeforeEach
     void setUp() {
+        TicketQueryFilterMapper ticketQueryFilterMapper = new TicketQueryFilterMapper(ticketStalenessResolver, ticketRequesterReader);
         ticketService = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
-                ticketStalenessResolver, machineRepository, organizationRepository, userRepository, assignmentService,
-                ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class, CALLS_REAL_METHODS));
+                ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
+                ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), mock(ApiAudit.class),
+                ticketRequesters);
     }
 
     @ParameterizedTest

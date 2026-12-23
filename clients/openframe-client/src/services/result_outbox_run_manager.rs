@@ -59,6 +59,9 @@ async fn flush_pass<P: ResultPublisher>(
     publisher: &P,
     publish_timeout: Duration,
 ) {
+    if !publisher.connected().await {
+        return;
+    }
     let keys = match store.pending_keys().await {
         Ok(keys) => keys,
         Err(e) => {

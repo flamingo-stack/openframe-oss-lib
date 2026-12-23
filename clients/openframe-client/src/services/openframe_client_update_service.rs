@@ -4,11 +4,15 @@ use crate::models::openframe_client_update_message::OpenFrameClientUpdateMessage
 use crate::models::update_state::{UpdatePhase, UpdateState};
 use crate::platform::binary_version;
 use crate::platform::directories::get_update_staging_directory;
-use crate::platform::updater_launcher::{self, EarlyExit, LaunchedUpdater, UpdaterParams};
+use crate::platform::updater_launcher::{
+    self, EarlyExit, EarlyExitCause, LaunchedUpdater, UpdaterParams,
+};
 use crate::service::FULL_SERVICE_NAME;
+use crate::services::agent_work::WindowsRestart;
 use crate::services::github_download_service::GithubDownloadService;
 use crate::services::last_known_good_service::LastKnownGoodService;
 use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
+use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::services::update_handler_service::UpdateHandlerService;
@@ -58,6 +62,8 @@ pub struct OpenFrameClientUpdateService {
     tool_run_manager: ToolRunManager,
     tool_ops: ToolOps,
     package_upgrades: InProgressView,
+    os_update_installs: WindowsInstallsView,
+    windows_restart: WindowsRestart,
     update_handler_service: UpdateHandlerService,
     /// Set from the update request until the updater is done with this process
     update_in_progress: Arc<AtomicBool>,
@@ -73,6 +79,8 @@ impl OpenFrameClientUpdateService {
         tool_run_manager: ToolRunManager,
         tool_ops: ToolOps,
         package_upgrades: InProgressView,
+        os_update_installs: WindowsInstallsView,
+        windows_restart: WindowsRestart,
         update_handler_service: UpdateHandlerService,
     ) -> Self {
         Self {
@@ -83,6 +91,8 @@ impl OpenFrameClientUpdateService {
             tool_run_manager,
             tool_ops,
             package_upgrades,
+            os_update_installs,
+            windows_restart,
             update_handler_service,
             update_in_progress: Arc::new(AtomicBool::new(false)),
         }
@@ -126,6 +136,10 @@ impl OpenFrameClientUpdateService {
             Some("Tool operation")
         } else if self.package_upgrades.is_active() {
             Some("Package upgrade")
+        } else if self.os_update_installs.is_active() {
+            Some("Windows update install")
+        } else if self.windows_restart.is_pending() {
+            Some("Windows restart")
         } else {
             None
         }
@@ -273,9 +287,12 @@ impl OpenFrameClientUpdateService {
         );
 
         // 2. Download and extract binary using GithubDownloadService
-        let binary_bytes = match self
+        let download = self
             .github_download_service
-            .download_and_extract(download_config)
+            .download_and_extract(download_config);
+        let binary_bytes = match self
+            .tool_run_manager
+            .keep_client_update_pending(download)
             .await
         {
             Ok(bytes) => bytes,
@@ -331,6 +348,7 @@ impl OpenFrameClientUpdateService {
             transcript_path: self
                 .last_known_good_service
                 .new_transcript_path(&update_state.target_version),
+            stop_claim_path: staged_path.with_extension("stop-claim"),
             rollback_only: false,
         };
 
@@ -390,7 +408,14 @@ impl OpenFrameClientUpdateService {
         let this = self.clone();
         tokio::spawn(async move {
             let _guard = guard;
-            if let Ok(Some(early_exit)) = exit_watch.await {
+            if exit_watch.left_running.await.is_ok() {
+                error!(
+                    "Updater for {} is stuck and left running: resuming the tools, but until it exits or the service restarts, client and tool updates are refused and package updates and restarts wait",
+                    target_version
+                );
+                this.resume_tools(&target_version).await;
+            }
+            if let Ok(Some(early_exit)) = exit_watch.exit.await {
                 this.handle_updater_early_exit(early_exit, &staged_path, &target_version)
                     .await;
             }
@@ -404,8 +429,8 @@ impl OpenFrameClientUpdateService {
         staged_path: &Path,
         target_version: &str,
     ) {
-        let EarlyExit { status, output } = early_exit;
-        if status.success() {
+        let EarlyExit { cause, output } = early_exit;
+        if matches!(&cause, EarlyExitCause::Exited(status) if status.success()) {
             warn!(
                 "Updater for {} reported success while this process is still running, leaving the update state to the next boot",
                 target_version
@@ -446,12 +471,9 @@ impl OpenFrameClientUpdateService {
         if !matches!(state.phase, UpdatePhase::Failed | UpdatePhase::RolledBack) {
             state.set_phase(UpdatePhase::Failed);
             state.last_error = Some(if output.is_empty() {
-                format!("updater exited with {} before stopping the service", status)
+                format!("updater {} before stopping the service", cause)
             } else {
-                format!(
-                    "updater exited with {} before stopping the service: {}",
-                    status, output
-                )
+                format!("updater {} before stopping the service: {}", cause, output)
             });
         }
 
@@ -463,9 +485,13 @@ impl OpenFrameClientUpdateService {
         }
 
         self.tool_run_manager.clear_client_update_pending();
+        self.resume_tools(target_version).await;
+    }
+
+    async fn resume_tools(&self, target_version: &str) {
         if let Err(e) = self.tool_run_manager.resume_after_update_failure().await {
             warn!(
-                "Failed to resume tool supervision after the aborted update to {}: {:#}",
+                "Failed to resume tool supervision after the update to {} did not stop the service: {:#}",
                 target_version, e
             );
         }
@@ -502,10 +528,13 @@ impl OpenFrameClientUpdateService {
             .with_context(|| format!("Failed to parse version: {}", version))
     }
 
-    /// Refuses the staged binary only when it clearly reports another version; one that cannot tell is installed unverified
+    /// Refuses the staged binary when it crashes on `--version` or clearly reports another version; one that cannot tell is installed unverified
     async fn verify_staged_version(staged_path: &Path, expected: &Version) -> Result<()> {
         let limit = Duration::from_secs(STAGED_VERSION_PROBE_TIMEOUT_SECS);
-        let Some(reported) = binary_version::reported_version(staged_path, limit).await else {
+        let Some(reported) = binary_version::reported_version(staged_path, limit)
+            .await
+            .context("Downloaded binary does not run; not installing it")?
+        else {
             warn!(
                 "Could not read the version of the staged binary, installing it unverified as {}",
                 expected

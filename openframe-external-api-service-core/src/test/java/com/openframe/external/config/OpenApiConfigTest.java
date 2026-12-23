@@ -48,6 +48,27 @@ class OpenApiConfigTest {
         assertTrue(info.getVersion().matches("\\d+\\.\\d+\\.\\d+"), "not a semantic version: " + info.getVersion());
     }
 
+    @Test
+    void versionAndChangelogAnnounceTheTicketConversation() {
+        Info info = config.openAPI().getInfo();
+
+        assertTrue(info.getDescription().contains("**1.4.0**"), "changelog lost its 1.4.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/conversation"),
+                "changelog does not name the conversation endpoint");
+    }
+
+    @Test
+    void openApi_requesterOnTickets_version170InTheChangelog() {
+        // setup
+
+        // execution
+        Info info = config.openAPI().getInfo();
+
+        // verifications
+        assertTrue(info.getDescription().contains("**1.7.0**"));
+        assertTrue(info.getDescription().contains("`requesterId`"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Devices", "Customers", "Tickets", "Knowledge Base", "Logs", "Tools"})
     void descriptionListsEveryResource(String resource) {
@@ -250,5 +271,51 @@ class OpenApiConfigTest {
 
     private static Operation operation() {
         return new Operation().responses(new ApiResponses());
+    }
+
+    @Test
+    void openApi_changelog_1_5_0_announcesThePsaReference() {
+        Info info = config.openAPI().getInfo();
+
+        assertTrue(info.getDescription().contains("**1.5.0**"), "changelog has no 1.5.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/external-ref"),
+                "changelog does not name the external-ref endpoint");
+    }
+
+    @Test
+    void openApi_changelog_announcesTheUpdatedFromFilter() {
+        Info info = config.openAPI().getInfo();
+
+        assertTrue(info.getDescription().contains("**1.6.0**"), "changelog has no 1.6.0 entry");
+        assertTrue(info.getDescription().contains("updatedFrom"), "changelog does not name the updatedFrom filter");
+    }
+
+    @Test
+    void openApi_version_1_9_0_announcesTheTicketFileDownload() {
+        Info info = config.openAPI().getInfo();
+
+        assertEquals("1.9.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.9.0**"), "changelog has no 1.9.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{ticketId}/attachments/{attachmentId}/download-url"),
+                "changelog does not name the download-url endpoint");
+    }
+
+    @Test
+    void openApi_changelog_1_8_0_announcesTheAlertDedupKey() {
+        Info info = config.openAPI().getInfo();
+
+        assertTrue(info.getDescription().contains("**1.8.0**"), "changelog has no 1.8.0 entry");
+        assertTrue(info.getDescription().contains("dedupKey"), "changelog does not name the dedupKey field");
+    }
+
+    @Test
+    void dedupKeyFieldRecommendsAToolPrefix() throws Exception {
+        io.swagger.v3.oas.annotations.media.Schema schema = com.openframe.external.dto.ticket.CreateTicketRequest.class
+                .getDeclaredField("dedupKey")
+                .getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class);
+
+        assertNotNull(schema);
+        assertTrue(schema.description().contains("prefix"), "dedupKey does not recommend a tool prefix");
+        assertTrue(schema.description().contains("open"), "dedupKey does not explain repeats on the open ticket");
     }
 }

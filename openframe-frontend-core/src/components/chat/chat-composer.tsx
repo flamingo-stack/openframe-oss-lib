@@ -47,7 +47,8 @@ export interface ChatComposerProps {
   onSend: NonNullable<ChatInputProps['onSend']>;
   /** The most characters a message may have (`ChatInputProps.maxLength`). Omit for no limit. */
   maxLength?: number;
-  onStop: () => void;
+  /** Omit while there is nothing to stop: `sending` then only holds Send. */
+  onStop?: () => void;
   sending: boolean;
   placeholder: string;
   autoFocus?: boolean;
@@ -105,7 +106,8 @@ export interface ChatComposerProps {
   /** `@`-trigger callback forwarded to the input. */
   onMentionQueryChange?: (query: string | null) => void;
   /** Fires on every draft value change — threaded to `ChatInput.onValueChange`
-   *  so the host can keep record links in sync with context chips. */
+   *  so the panel knows whether the composer is empty, and keeps record links in
+   *  sync with context chips. */
   onValueChange?: (value: string) => void;
   /** Non-destructive ghost preview shown in the empty composer (e.g. a hovered
    *  quick-action's full prompt). Forwarded to `ChatInput.previewText`. */
@@ -272,7 +274,19 @@ export function ChatComposer({
       autoFocus={locked ? false : autoFocus}
       slashCommands={slashCommands}
       onMentionQueryChange={contextEnabled ? onMentionQueryChange : undefined}
-      onValueChange={contextEnabled ? onValueChange : undefined}
+      // A `+` menu a tap opened leaves focus here, so its Esc arrives here: it closes the menu and the caret stays
+      // (the on-screen keyboard stays up). Only the first level can be open with focus here: a row that opens a level
+      // moves focus into the menu, whose own Esc then goes back a level. An `@`-opened menu is the input's own Esc.
+      onEscape={
+        contextEnabled
+          ? () => {
+              if (!contextPickerOpen) return false;
+              onCloseContextPicker?.();
+              return true;
+            }
+          : undefined
+      }
+      onValueChange={onValueChange}
       hideBorder={contextEnabled}
       endIcon={menu}
       openframeAttachments={openframeAttachments}
@@ -393,7 +407,7 @@ export function ChatComposer({
 
       {showFooterRow && (
         <div className="flex w-full items-center gap-2">
-          {/* Legacy (Guide-mode, no context picker) inline attachment `+`. With the
+          {/* The hub chat's (no context picker) inline attachment `+`. With the
               context picker on, uploads live in the in-input `+` menu instead. */}
           {showLegacyAttach && onAddFiles && (
             <ChatAttachmentAddButton

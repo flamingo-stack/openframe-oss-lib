@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { setEmbedAuthAdapter } from '../../../../utils/embed-authed-fetch';
 import { RichMarkdownRenderer, SimpleMarkdownRenderer } from '../index';
 
@@ -64,6 +65,28 @@ describe('notice placement: wherever markdown can put an image', () => {
         content={'![one](https://attacker.example/same.png)\n\n![two](https://attacker.example/same.png)'}
       />,
     );
+    expect(notices()).toHaveLength(2);
+  });
+});
+
+describe("the host's own storage, named by its chat runtime", () => {
+  const FILE = 'https://proj.supabase.co/storage/v1/object/public/blog/post.png';
+  const content = `![ours](${FILE})\n\n![theirs](https://attacker.example/x.png)`;
+  const runtime = { endpoints: { supabaseStorageOrigin: 'https://proj.supabase.co' } } as unknown as ChatRuntime;
+
+  it('draws its public pictures and still blocks every other site', () => {
+    render(
+      <ChatRuntimeContext.Provider value={runtime}>
+        <SimpleMarkdownRenderer content={content} />
+      </ChatRuntimeContext.Provider>,
+    );
+    expect(imgSrcs()).toEqual([FILE]);
+    expect(notices()).toEqual(['From attacker.example. Images from other sites are blocked for your privacy.']);
+  });
+
+  it('blocks them where no runtime names it', () => {
+    render(<SimpleMarkdownRenderer content={content} />);
+    expect(imgSrcs()).toEqual([]);
     expect(notices()).toHaveLength(2);
   });
 });

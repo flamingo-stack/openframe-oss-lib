@@ -4,6 +4,9 @@ import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.netflix.graphql.dgs.springgraphql.autoconfig.DgsSpringGraphQLAutoConfiguration;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +55,30 @@ class GraphQLExceptionHandlerDgsTest {
                 .extracting(GraphQLError::getMessage, error -> error.getExtensions().get("code"),
                         error -> error.getExtensions().get("httpStatus"))
                 .containsExactly(tuple("Access denied", "FORBIDDEN", 403));
+    }
+
+    @Test
+    void handleException_permissionRefused_namesThePermission() {
+        signIn("DEVICES_VIEW");
+
+        ExecutionResult result = queryExecutor.execute("{ devicesManage }");
+
+        assertThat(result.getErrors()).singleElement().satisfies(error -> {
+            assertThat(error.getMessage()).isEqualTo("Access denied");
+            assertThat(error.getExtensions()).containsKeys("code", "httpStatus", "timestamp", "permission")
+                    .containsEntry("code", "FORBIDDEN").containsEntry("httpStatus", 403)
+                    .containsEntry("permission", Permissions.DEVICES_MANAGE);
+        });
+    }
+
+    @Test
+    void handleException_ruleWithoutOnePermission_namesNone() {
+        signIn("AGENT");
+
+        ExecutionResult result = queryExecutor.execute("{ adminOnly }");
+
+        assertThat(result.getErrors()).singleElement()
+                .satisfies(error -> assertThat(error.getExtensions()).doesNotContainKey("permission"));
     }
 
     @Test
@@ -116,8 +143,14 @@ class GraphQLExceptionHandlerDgsTest {
         }
 
         @DgsQuery
+        @RequiresPermission(Permissions.DEVICES_MANAGE)
+        String devicesManage() {
+            return "managed";
+        }
+
+        @DgsQuery
         String required() {
-            throw new IllegalArgumentException("countdownSeconds must be positive");
+            throw new BadRequestException("countdownSeconds must be positive");
         }
     }
 }

@@ -2,9 +2,11 @@ package com.openframe.data.repository.device;
 
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.config.ClientVersionThreshold;
+import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.device.filter.DeviceFacetDimension;
@@ -17,6 +19,7 @@ import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
+import com.openframe.data.repository.device.mdm.WindowsMdmCriteria;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
@@ -588,6 +591,11 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     }
 
     @Override
+    public Map<String, String> findCurrentOrganizationIds(String tenantId, Collection<String> machineIds) {
+        return MachineOrganizationLookup.currentOrganizations(mongoTemplate, tenantId, machineIds);
+    }
+
+    @Override
     public List<String> findMachineIdsByName(String tenantId, String name) {
         Criteria named = namePatternCriteria(Pattern.quote(name));
         Query query = withTenant(tenantId, new Query(named));
@@ -828,6 +836,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
             }
             addNameCriteria(criteriaList, filter);
             addDirectoryCriteria(criteriaList, filter);
+            addMdmCriteria(criteriaList, filter);
         }
 
         if (search != null && !search.isEmpty()) {
@@ -883,6 +892,18 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
             matching.add(null);
         }
         criteriaList.add(Criteria.where(DIRECTORY_USER_LINK_FIELD).in(matching));
+    }
+
+    private static void addMdmCriteria(List<Criteria> criteriaList, MachineQueryFilter filter) {
+        List<DeviceMdmStatus> mdmStatuses = filter.getMdmStatuses();
+        if (!isEmpty(mdmStatuses)) {
+            Criteria[] each = mdmStatuses.stream().map(WindowsMdmCriteria::mdmStatusIn).toArray(Criteria[]::new);
+            criteriaList.add(new Criteria().orOperator(each));
+        }
+        List<DiskEncryptionState> diskEncryptionStates = filter.getDiskEncryptionStates();
+        if (!isEmpty(diskEncryptionStates)) {
+            criteriaList.add(WindowsMdmCriteria.inDiskEncryption(diskEncryptionStates));
+        }
     }
 
     private List<Criteria> exactNameCriteria(MachineQueryFilter filter) {
@@ -1013,4 +1034,10 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         return new Criteria().orOperator(anyManageable.toArray(new Criteria[0]));
     }
 
+
+    @Override
+    public long countWindowsInMdm(String tenantId) {
+        Criteria inMdm = WindowsMdmCriteria.inMdm(tenantId);
+        return mongoTemplate.count(Query.query(inMdm), Machine.class);
+    }
 }

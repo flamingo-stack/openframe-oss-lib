@@ -11,6 +11,7 @@ import { Chevron02DownIcon } from '../icons-v2-generated';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { CountPill } from './count-pill';
+import { NavigationItemBadge } from './navigation-item-badge';
 import { accessibleName, EASE, EXPANDED_ONLY, FOCUS_RING, HOVER_LAYER, sizedIcon } from './navigation-sidebar-grouped';
 import { UnreadDot } from './unread-dot';
 
@@ -122,14 +123,17 @@ export function useFoldedNavigationSections(activeSectionId: string | null, stor
   return [folded, toggleSection] as const;
 }
 
-/** The label column: 14px, clipped labels show their full text in a tooltip. */
+/** The label column: 14px, clipped labels show their full text in a tooltip; the entry's stamp stands after it. */
 function SectionedLabel({
   label,
+  badge,
   showLabel,
   className,
   children,
 }: {
   label: string;
+  /** `NavigationSidebarItem.badge`. */
+  badge?: string;
   showLabel: boolean;
   className?: string;
   children?: React.ReactNode;
@@ -154,6 +158,7 @@ function SectionedLabel({
           {label}
         </span>
       </FloatingTooltip>
+      {badge && <NavigationItemBadge label={badge} compact />}
       {children}
     </span>
   );
@@ -205,7 +210,7 @@ function SectionedRow({ item, isActive, isPending, showLabel, disabled, onClick,
   const content = (
     <>
       <SectionedIcon item={item} className={lit ? 'text-ods-accent' : idleIconClass(inSection)} />
-      <SectionedLabel label={item.label} showLabel={showLabel}>
+      <SectionedLabel label={item.label} badge={item.badge} showLabel={showLabel}>
         {unreadCount > 0 && <CountPill count={unreadCount} className="ml-auto" />}
       </SectionedLabel>
     </>
@@ -266,7 +271,7 @@ function Section({
         className={cn(CATEGORY_CLASSES, disabled && 'cursor-not-allowed opacity-50')}
       >
         <SectionedIcon item={item} />
-        <SectionedLabel label={item.label} showLabel={showLabel}>
+        <SectionedLabel label={item.label} badge={item.badge} showLabel={showLabel}>
           <Chevron02DownIcon
             size={20}
             className={cn(

@@ -12,6 +12,8 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.data.document.tag.Tag;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.dataloader.DataLoader;
 import org.springframework.security.core.Authentication;
@@ -69,12 +71,14 @@ public class ScriptDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_VIEW)
     public ScriptResponse script(@InputArgument @NotBlank String id) {
         String scriptId = relayIdCodec.decode(id, SCRIPT);
         return scriptService.get(scriptId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptResponse>> scripts(
             @InputArgument @Valid ScriptFilterInput filter,
             @InputArgument String search,
@@ -95,6 +99,7 @@ public class ScriptDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_VIEW)
     public ScriptFilters scriptFilters(@InputArgument @Valid ScriptFilterInput filter) {
         decodeFilterIds(filter);
         ScriptFilters filters = scriptFilterService.getScriptFilters(filter);
@@ -106,6 +111,7 @@ public class ScriptDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_MANAGE)
     public ScriptResponse createScript(@InputArgument @Valid CreateScriptInput input) {
         List<String> tagGlobalIds = input.getTagIds();
         List<String> tagIds = relayIdCodec.decodeAll(tagGlobalIds, TAG);
@@ -115,6 +121,7 @@ public class ScriptDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_MANAGE)
     public ScriptResponse updateScript(@InputArgument @Valid UpdateScriptInput input) {
         String scriptGlobalId = input.getId();
         List<String> tagGlobalIds = input.getTagIds();
@@ -126,6 +133,7 @@ public class ScriptDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_MANAGE)
     public String deleteScript(@InputArgument @NotBlank String id) {
         String scriptId = relayIdCodec.decode(id, SCRIPT);
         return scriptService.delete(scriptId);
@@ -133,6 +141,7 @@ public class ScriptDataFetcher {
 
     @DgsMutation
     @Audited(action = SCRIPT_ARCHIVE, targetId = "rawId(#id)")
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_MANAGE)
     public ScriptResponse archiveScript(@InputArgument @NotBlank String id) {
         String scriptId = relayIdCodec.decode(id, SCRIPT);
         return scriptService.archive(scriptId);
@@ -140,27 +149,30 @@ public class ScriptDataFetcher {
 
     @DgsMutation
     @Audited(action = SCRIPT_UNARCHIVE, targetId = "rawId(#id)")
+    @RequiresPermission(Permissions.SCRIPT_LIBRARY_MANAGE)
     public ScriptResponse unarchiveScript(@InputArgument @NotBlank String id) {
         String scriptId = relayIdCodec.decode(id, SCRIPT);
         return scriptService.unarchive(scriptId);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public DispatchResponse runScript(@InputArgument @Valid RunScriptInput input) {
         String scriptGlobalId = input.getScriptId();
         String scriptId = relayIdCodec.decode(scriptGlobalId, SCRIPT);
         input.setScriptId(scriptId);
         String userId = getCurrentUserId();
-        return scriptDispatchService.runScript(input, userId, ExecutionSource.MANUAL);
+        return scriptDispatchService.runScript(input, userId, ExecutionSource.MANUAL).response();
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SCRIPT_RUNS_MANAGE)
     public DispatchResponse batchRunScript(@InputArgument @Valid BatchRunScriptInput input) {
         String scriptGlobalId = input.getScriptId();
         String scriptId = relayIdCodec.decode(scriptGlobalId, SCRIPT);
         input.setScriptId(scriptId);
         String userId = getCurrentUserId();
-        return scriptDispatchService.batchRunScript(input, userId, ExecutionSource.MANUAL);
+        return scriptDispatchService.batchRunScript(input, userId, ExecutionSource.MANUAL).response();
     }
 
     // tagIds / authorIds arrive as Relay global ids (Tag / User) — decode to raw before filtering.
@@ -197,7 +209,7 @@ public class ScriptDataFetcher {
 
     @DgsData(parentType = "Script", field = "scriptBody")
     @Audited(action = SCRIPT_OUTPUT_VIEW, targetType = AuditTargetType.SCRIPT, targetId = "#dfe.source.id",
-            condition = "#result != null && #dfe.operationDefinition.operation.name() != 'MUTATION'")
+            storeIf = "#result != null && #dfe.operationDefinition.operation.name() != 'MUTATION'")
     public String scriptBody(DgsDataFetchingEnvironment dfe) {
         ScriptResponse script = dfe.getSource();
         return script.getScriptBody();

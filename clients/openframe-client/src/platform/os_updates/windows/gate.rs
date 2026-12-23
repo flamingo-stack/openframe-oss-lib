@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    Manageability, NotManageableReason, Reading, RegValue, SystemFacts, WindowsInventory,
-    DOMAIN_CONTROLLER, WINDOWS_11_FIRST_BUILD,
+    auto_update_off, domain_may_set, manages_nothing, ours_au, stock_server_au, Manageability,
+    NotManageableReason, Reading, RegValue, RegValues, SystemFacts, WindowsInventory,
+    DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
 
-const GENERAL_EDITIONS: [&str; 12] = [
+const GENERAL_EDITIONS: [&str; 13] = [
     "Professional",
     "ProfessionalN",
     "ProfessionalWorkstation",
@@ -14,6 +15,7 @@ const GENERAL_EDITIONS: [&str; 12] = [
     "ProfessionalEducationN",
     "Enterprise",
     "EnterpriseN",
+    "EnterpriseEval",
     "Education",
     "EducationN",
     "IoTEnterprise",
@@ -26,15 +28,11 @@ const WINDOWS_10_22H2_BUILD: u32 = 19045;
 const LTSC_BUILDS: [u32; 2] = [17763, 19044];
 const SERVER_BUILDS: [u32; 3] = [14393, 17763, 20348];
 const WINDOWS_24H2_BUILD: u32 = 26100;
-const BUILT_IN_ENROLLMENTS: [(&str, u32); 4] = [
-    ("WMI_Bridge_SCCM_Server", 12),
-    ("Local Authority", 28),
-    ("Deploy Authority", 30),
-    ("Cloud Authority", 31),
-];
 const ENGINE_SERVICES: [&str; 2] = ["wuauserv", "TrustedInstaller"];
 const DISABLED_START: u32 = 4;
-const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [2, 4, 5, 6];
+const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [4, 5, 6, 8];
+const TPM_PROTECTOR: u32 = 1;
+const EXTERNAL_KEY_PROTECTOR: u32 = 2;
 
 #[derive(Clone, Copy)]
 enum Channel {
@@ -49,7 +47,9 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     let mut reasons = BTreeSet::new();
     let management = &inventory.management;
 
-    if let Some(system) = known(&inventory.system, &mut reasons) {
+    let system = known(&inventory.system, &mut reasons);
+    let server = matches!(system.and_then(channel), Some(Channel::Server));
+    if let Some(system) = system {
         match channel(system) {
             None => {
                 reasons.insert(UnsupportedEdition);
@@ -74,6 +74,12 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
 
     let wu_policy = known(&management.wu_policy, &mut reasons).and_then(Option::as_ref);
     let wu_au_policy = known(&management.wu_au_policy, &mut reasons).and_then(Option::as_ref);
+    let domain_policy = wu_au_policy.is_some_and(domain_may_set)
+        && known(&management.domain_sets_updates, &mut reasons) == Some(&true);
+    let wu_au_policy = wu_au_policy.filter(|values| {
+        domain_policy
+            || !(auto_update_off(values) || ours_au(values) || server && stock_server_au(values))
+    });
     if matches!(
         wu_au_policy.and_then(|values| values.get("UseWUServer")),
         Some(RegValue::Number(1))
@@ -89,23 +95,13 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
         .into_iter()
         .flatten()
         .flatten()
-        .any(|(name, value)| !(name == "AUOptions" && matches!(value, RegValue::Number(0))))
+        .any(|(name, value)| !manages_nothing(name, value))
     {
         reasons.insert(GroupPolicy);
     }
 
     if let Some(Some(values)) = known(&management.mdm_update_policies, &mut reasons) {
-        if !values.is_empty() {
-            reasons.insert(Mdm);
-        }
-    }
-    if let Some(enrollments) = known(&management.mdm_enrollments, &mut reasons) {
-        let managed = enrollments.iter().any(|enrollment| {
-            !BUILT_IN_ENROLLMENTS.iter().any(|(provider_id, kind)| {
-                enrollment.provider_id == *provider_id && enrollment.enrollment_type == Some(*kind)
-            })
-        });
-        if managed {
+        if !windows_own_mdm_policies(values) {
             reasons.insert(Mdm);
         }
     }
@@ -124,10 +120,11 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     if let Some(Some(bitlocker)) = known(&inventory.bitlocker, &mut reasons) {
-        if bitlocker
-            .protector_types
+        let kinds = &bitlocker.protector_types;
+        if kinds
             .iter()
             .any(|kind| PRE_BOOT_INPUT_PROTECTORS.contains(kind))
+            || kinds.contains(&EXTERNAL_KEY_PROTECTOR) && !kinds.contains(&TPM_PROTECTOR)
         {
             reasons.insert(BitLockerPreBootInput);
         }
@@ -152,13 +149,53 @@ fn known<'a, T>(
     reading.as_ref().ok()
 }
 
+/// Windows' own provider of MDM update policies, there without an MDM too.
+const WINDOWS_OWN_MDM_PROVIDER: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
+/// It only allows updates that need no restart: 1 also on a device in an Intune that does not
+/// manage its updates.
+const REBOOTLESS_UPDATES: &str = "AllowRebootlessUpdates";
+/// What else it writes: 0 while no cloud update service manages the device.
+const WINDOWS_OWN_MDM_POLICIES: [&str; 4] = [
+    "DriverUpdateEnrolled",
+    "FeatureUpdateEnrolled",
+    "QualityUpdateEnrolled",
+    "QuickMachineRecoveryEnrolled",
+];
+
+/// The MDM update policies are only those Windows writes itself, none of which says that a service
+/// manages the updates, and what stays of a policy an MDM removed: a value nobody provides.
+fn windows_own_mdm_policies(values: &RegValues) -> bool {
+    values.keys().all(|name| {
+        let policy = name
+            .strip_suffix("_ProviderSet")
+            .or_else(|| name.strip_suffix("_WinningProvider"))
+            .unwrap_or(name);
+        let holds = |name: &str, data: u64| matches!(values.get(name), Some(RegValue::Number(number)) if *number == data);
+        let nothing_managed = if policy == REBOOTLESS_UPDATES {
+            holds(policy, 0) || holds(policy, 1)
+        } else {
+            WINDOWS_OWN_MDM_POLICIES.contains(&policy) && holds(policy, 0)
+        };
+        let provider_set = format!("{policy}_ProviderSet");
+        let winning_provider = format!("{policy}_WinningProvider");
+        let removed = !values.contains_key(&provider_set) && !values.contains_key(&winning_provider);
+        removed
+            || nothing_managed
+                && holds(&provider_set, 1)
+                && matches!(
+                    values.get(&winning_provider),
+                    Some(RegValue::Text(provider)) if provider.eq_ignore_ascii_case(WINDOWS_OWN_MDM_PROVIDER)
+                )
+    })
+}
+
 fn channel(system: &SystemFacts) -> Option<Channel> {
     let edition = system.edition_id.as_str();
     match system.product_type.as_str() {
-        "WinNT" if GENERAL_EDITIONS.contains(&edition) => Some(Channel::General),
-        "WinNT" if LTSC_EDITIONS.contains(&edition) => Some(Channel::Ltsc),
-        "ServerNT" if edition == MULTI_SESSION_EDITION => Some(Channel::General),
-        "ServerNT" | DOMAIN_CONTROLLER
+        WORKSTATION if GENERAL_EDITIONS.contains(&edition) => Some(Channel::General),
+        WORKSTATION if LTSC_EDITIONS.contains(&edition) => Some(Channel::Ltsc),
+        SERVER if edition == MULTI_SESSION_EDITION => Some(Channel::General),
+        SERVER | DOMAIN_CONTROLLER
             if edition.starts_with("Server") && !AZURE_SERVER_EDITIONS.contains(&edition) =>
         {
             Some(Channel::Server)

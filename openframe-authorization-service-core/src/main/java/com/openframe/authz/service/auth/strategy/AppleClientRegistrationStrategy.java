@@ -24,9 +24,9 @@ import static org.springframework.security.oauth2.core.ClientAuthenticationMetho
  * Sign in with Apple. Differs from a plain OIDC provider in exactly the ways the base class
  * exposes as hooks:
  * <ul>
- *   <li>The {@code client_secret} is an ES256 JWT minted per request from the tenant's .p8 key
- *       (stored in the config's {@code clientSecret} field), not a static string — see
- *       {@link AppleClientSecretFactory}. Building the registration per request via
+ *   <li>The {@code client_secret} is an ES256 JWT from {@link AppleClientSecrets}, not a static string:
+ *       signed with the .p8 key in the config's {@code clientSecret} field, or for the default app with a
+ *       Cloud KMS key when {@code openframe.sso.apple.kms.enabled} is on. Building the registration per request via
  *       {@code DynamicClientRegistrationRepository} makes Apple's 6-month secret-expiry a non-issue.</li>
  *   <li>Apple's token endpoint only accepts {@code client_secret_post}.</li>
  * </ul>
@@ -39,14 +39,14 @@ import static org.springframework.security.oauth2.core.ClientAuthenticationMetho
 public class AppleClientRegistrationStrategy extends BaseOidcClientRegistrationStrategy {
 
     private final AppleSSOProperties appleProps;
-    private final AppleClientSecretFactory clientSecretFactory;
+    private final AppleClientSecrets clientSecrets;
 
     public AppleClientRegistrationStrategy(SSOConfigService ssoConfigService,
                                            AppleSSOProperties appleProps,
-                                           AppleClientSecretFactory clientSecretFactory) {
+                                           AppleClientSecrets clientSecrets) {
         super(ssoConfigService);
         this.appleProps = appleProps;
-        this.clientSecretFactory = clientSecretFactory;
+        this.clientSecrets = clientSecrets;
     }
 
     @Override
@@ -66,7 +66,7 @@ public class AppleClientRegistrationStrategy extends BaseOidcClientRegistrationS
 
     @Override
     protected String clientSecret(SSOConfig cfg) {
-        return clientSecretFactory.mint(cfg.getTeamId(), cfg.getKeyId(), super.clientSecret(cfg), cfg.getClientId());
+        return clientSecrets.clientSecret(cfg, cfg.getClientId());
     }
 
     @Override

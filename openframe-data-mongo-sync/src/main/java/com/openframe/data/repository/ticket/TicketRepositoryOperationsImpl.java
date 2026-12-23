@@ -5,6 +5,7 @@ import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
 import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
@@ -36,6 +37,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,9 +66,15 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_ASSIGNED_TO = "assignedTo";
     private static final String FIELD_DEVICE_ID = "deviceId";
     private static final String FIELD_CREATION_SOURCE = "creationSource";
+    private static final String FIELD_TYPE = "type";
+    private static final String FIELD_EXTERNAL_SYSTEM = "externalRef.system";
+    private static final String FIELD_EXTERNAL_ID = "externalRef.externalId";
     private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
     private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String FIELD_REQUESTER_ACCOUNT_ID = "requester.accountId";
+    private static final String FIELD_REQUESTER_PROFILE_ID = "requesterPerson.profileId";
+    private static final String FIELD_REQUESTER_NAME = "requesterPerson.name";
+    private static final String FIELD_REQUESTER_PHONE = "requesterPerson.phone";
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_DEVICE_HOSTNAME = "deviceHostname";
     private static final String FIELD_ORGANIZATION_NAME = "organizationName";
@@ -80,6 +88,11 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_LAST_ACTIVITY_AT = "lastActivityAt";
     private static final String FIELD_AWAITING_CLIENT_SINCE = "awaitingClientSince";
     private static final String FIELD_VERSION = "version";
+    private static final String FIELD_DEDUP_KEY = "dedupKey";
+    private static final String FIELD_DEDUP_KEY_ACTIVE = "dedupKeyActive";
+    private static final String FIELD_REPEAT_COUNT = "repeatCount";
+    private static final String FIELD_LAST_REPEAT_AT = "lastRepeatAt";
+    private static final String FIELD_LAST_REPEAT_DIGEST = "lastRepeatDigest";
     private static final String FIELD_ESCALATED_BY_USER = "escalatedByUser";
     private static final String FIELD_HAS_PENDING_APPROVAL = "hasPendingApproval";
 
@@ -127,9 +140,14 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             addCriteriaIfNotEmpty(query, FIELD_ORGANIZATION_ID, filter.getOrganizationIds());
             addCriteriaIfNotEmpty(query, FIELD_ASSIGNED_TO, filter.getAssigneeIds());
             addCriteriaIfNotEmpty(query, FIELD_DEVICE_ID, filter.getDeviceIds());
+            addCriteriaIfNotEmpty(query, FIELD_REQUESTER_PROFILE_ID, filter.getRequesterIds());
             addCriteriaIfNotEmpty(query, FIELD_CREATION_SOURCE, filter.getCreationSources());
+            addCriteriaIfNotEmpty(query, FIELD_TYPE, typesWithLegacy(filter.getTypes()));
             applyFlag(query, FIELD_ESCALATED_BY_USER, filter.getEscalatedByUser());
             applyFlag(query, FIELD_HAS_PENDING_APPROVAL, filter.getHasPendingApproval());
+            applyExternalRef(query, filter);
+            Optional.ofNullable(filter.getDedupKey())
+                    .ifPresent(dedupKey -> query.addCriteria(Criteria.where(FIELD_DEDUP_KEY).is(dedupKey)));
         }
 
         applyIdRestriction(query, restrictToTicketIds);
@@ -137,8 +155,9 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         Optional<Criteria> visibleUnion = applyOwnerScope(query, ownerScope);
         applyCreatedAtRange(query, createdAtFrom(filter, ownerScope), filter == null ? null : filter.getCreatedAtTo());
         Optional<Criteria> activity = activityCriteria(filter);
+        Optional<Criteria> updatedFrom = updatedFromCriteria(filter);
         Optional<Criteria> searchText = searchCriteria(search);
-        List<Criteria> keyless = Stream.of(visibleUnion, activity, searchText)
+        List<Criteria> keyless = Stream.of(visibleUnion, activity, updatedFrom, searchText)
                 .flatMap(Optional::stream)
                 .toList();
         boolean hasVisibleUnion = visibleUnion.isPresent();
@@ -209,6 +228,28 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     }
 
 
+    // Messages stamp only lastActivityAt (updatedAt means "the ticket itself changed"), so either one counts.
+    private static Optional<Criteria> updatedFromCriteria(TicketQueryFilter filter) {
+        Instant from = filter == null ? null : filter.getUpdatedFrom();
+        if (from == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Criteria().orOperator(
+                Criteria.where(FIELD_UPDATED_AT).gte(from),
+                Criteria.where(FIELD_LAST_ACTIVITY_AT).gte(from)));
+    }
+
+    private void applyExternalRef(Query query, TicketQueryFilter filter) {
+        if (hasExternalRef(filter)) {
+            query.addCriteria(Criteria.where(FIELD_EXTERNAL_SYSTEM).is(filter.getExternalSystem())
+                    .and(FIELD_EXTERNAL_ID).is(filter.getExternalId()));
+        }
+    }
+
+    private static boolean hasExternalRef(TicketQueryFilter filter) {
+        return filter.getExternalSystem() != null && filter.getExternalId() != null;
+    }
+
     // Inactivity auto-escalations and older tickets carry no value, and the field means false then.
     // A false filter also keeps tickets that never carried the flag.
     private void applyFlag(Query query, String field, Boolean wanted) {
@@ -262,6 +303,20 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             return false;
         }
         return value.chars().allMatch(Character::isDigit);
+    }
+
+    // Tickets stored before the type existed carry no value and are support requests.
+    private static List<TicketType> typesWithLegacy(List<TicketType> types) {
+        if (!hasSupportRequestType(types)) {
+            return types;
+        }
+        List<TicketType> withLegacy = new ArrayList<>(types);
+        withLegacy.add(null);
+        return withLegacy;
+    }
+
+    private static boolean hasSupportRequestType(List<TicketType> types) {
+        return types != null && types.contains(TicketType.SUPPORT_REQUEST);
     }
 
     private void addCriteriaIfNotEmpty(Query query, String field, List<?> values) {
@@ -689,6 +744,39 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         return updateCopiedField(FIELD_DEVICE_ID, deviceId, FIELD_DEVICE_HOSTNAME, deviceHostname);
     }
 
+    @Override
+    public long moveRequester(Collection<String> fromProfileIds, String toProfileId) {
+        Update moved = new Update().set(FIELD_REQUESTER_PROFILE_ID, toProfileId);
+        return updateTicketsOfRequesters(fromProfileIds, moved);
+    }
+
+    @Override
+    public long keepRemovedRequester(Collection<String> profileIds, String name, String phone) {
+        Update kept = new Update().set(FIELD_REQUESTER_NAME, name);
+        if (phone == null) {
+            kept.unset(FIELD_REQUESTER_PHONE);
+        } else {
+            kept.set(FIELD_REQUESTER_PHONE, phone);
+        }
+        return updateTicketsOfRequesters(profileIds, kept);
+    }
+
+    @Override
+    public long countByRequesters(Collection<String> profileIds) {
+        Query ofRequesters = ticketsOfRequesters(profileIds);
+        return mongoTemplate.count(ofRequesters, Ticket.class);
+    }
+
+    private long updateTicketsOfRequesters(Collection<String> profileIds, Update update) {
+        Query ofRequesters = ticketsOfRequesters(profileIds);
+        return mongoTemplate.updateMulti(ofRequesters, update, Ticket.class).getModifiedCount();
+    }
+
+    private static Query ticketsOfRequesters(Collection<String> profileIds) {
+        Criteria ofRequesters = Criteria.where(FIELD_REQUESTER_PROFILE_ID).in(profileIds);
+        return new Query(ofRequesters);
+    }
+
     // Passing Ticket.class makes Spring add $inc on @Version, so a stale copy of a renamed ticket fails to save.
     private long updateCopiedField(String sourceField, String sourceId, String copyField, String value) {
         Criteria outdatedCopies = Criteria.where(sourceField).is(sourceId).and(copyField).ne(value);
@@ -730,6 +818,35 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         update.inc(FIELD_VERSION, 0);
         FindAndModifyOptions options = FindAndModifyOptions.options().returnNew(true);
         return Optional.ofNullable(mongoTemplate.findAndModify(query, update, options, Ticket.class));
+    }
+
+    // Like a chat message, a repeat keeps the version, so an alert storm never makes a technician's save conflict.
+    @Override
+    public Optional<Ticket> recordRepeat(String dedupKey, Instant at) {
+        Update update = new Update()
+                .inc(FIELD_REPEAT_COUNT, 1)
+                .set(FIELD_LAST_REPEAT_AT, at)
+                .set(FIELD_LAST_ACTIVITY_AT, at);
+        return stamp(new Query(openDedupKeyHolder(dedupKey)), update);
+    }
+
+    @Override
+    public boolean isDedupKeyHeldByAnotherOpenTicket(String dedupKey, String ticketId) {
+        return mongoTemplate.exists(new Query(openDedupKeyHolder(dedupKey).and(ID_FIELD).ne(ticketId)), Ticket.class);
+    }
+
+    @Override
+    public boolean updateLastRepeatDigest(String ticketId, String expectedDigest, String digest) {
+        Query query = new Query(Criteria.where(ID_FIELD).is(ticketId).and(FIELD_LAST_REPEAT_DIGEST).is(expectedDigest));
+        Update update = new Update().set(FIELD_LAST_REPEAT_DIGEST, digest).inc(FIELD_VERSION, 0);
+        return mongoTemplate.updateFirst(query, update, Ticket.class).getModifiedCount() == 1;
+    }
+
+    // The tickets the tenant_open_dedup_key index covers.
+    private static Criteria openDedupKeyHolder(String dedupKey) {
+        return Criteria.where(FIELD_DEDUP_KEY).is(dedupKey)
+                .and(FIELD_DEDUP_KEY_ACTIVE).is(true)
+                .and(FIELD_STATUS_KIND).in(TicketStatusKind.OPEN_KINDS);
     }
 
     @Override

@@ -59,6 +59,9 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     Optional<Machine> findByTenantIdAndMachineId(String tenantId, String machineId);
 
+    @Query(fields = "{ 'mdmEnrollment': 1 }")
+    Optional<Machine> findMdmEnrollmentByTenantIdAndMachineId(String tenantId, String machineId);
+
     @ReadPreference("primary")
     boolean existsByTenantIdAndMachineIdAndWipeState(String tenantId, String machineId, DeviceWipeState wipeState);
 
@@ -76,6 +79,9 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
     long countByMachineIdInAndTelemetryStatus(Collection<String> machineIds, TelemetryStatus telemetryStatus);
 
     List<Machine> findByMachineIdInAndStatusIn(Collection<String> machineIds, Collection<DeviceStatus> statuses);
+
+    List<MachineIdView> findMachineIdsByMachineIdInAndStatusIn(Collection<String> machineIds,
+                                                               Collection<DeviceStatus> statuses);
 
     List<Machine> findByMachineIdInAndStatusInAndTelemetryStatus(Collection<String> machineIds,
                                                                  Collection<DeviceStatus> statuses,
@@ -117,4 +123,7 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     List<MachineIdView> findByStatusInAndOsTypeInAndMachineIdIn(Collection<DeviceStatus> statuses,
                                                                 Collection<OsType> osTypes, Collection<String> machineIds);
+
+    List<MachineIdView> findByStatusInAndOsTypeAndOrganizationIdIn(Collection<DeviceStatus> statuses, OsType osType,
+                                                                  Collection<String> organizationIds);
 }

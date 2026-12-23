@@ -29,9 +29,10 @@ const IMPACT_TILE_LABELS = [
 ] as const;
 /**
  * The tiles: three a row on a tablet, and on a wide screen every tile in one row (`grid-flow-col`), so the grid is one
- * row high whether the story has three tiles or four (a law tile and the disruption tile both).
+ * row high whether the story has three tiles or four (a law tile and the disruption tile both). A CVE's page's figures
+ * are this grid too.
  */
-const IMPACT_GRID_CLASS =
+export const IMPACT_GRID_CLASS =
   'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3 content-lg:grid-flow-col content-lg:auto-cols-fr content-lg:grid-cols-none';
 /** The tile's caption: the cost of FIXING, so it never reads as what the attack disrupts. */
 const FIX_COST_CAPTION = 'Cost of fixing it';
@@ -47,7 +48,6 @@ function DisruptionTile({ disruption, loading }: { disruption?: FixDisruption | 
     <SecurityStoryImpactTile
       caption={FIX_COST_CAPTION}
       headline={loading || !level ? undefined : DISRUPTION_LEVEL_LABELS[level]}
-      largeHeadline
       label={`${DISRUPTION_LABEL.toLowerCase()} while you apply the fix`}
       meter={
         disruption && level
@@ -74,10 +74,10 @@ function DisruptionTile({ disruption, loading }: { disruption?: FixDisruption | 
 const AT_RISK_FRAME_CLASS = 'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]';
 
 /**
- * "What it could cost a company like yours": first what THIS story puts at risk (the story's own fact), then the industry
- * averages as context under their own caption (the figure tiles, one anatomy: label, figure, what it counts, its
+ * "What it could cost a company like yours": first what THIS story puts at risk (the story's own fact), then the figures
+ * studies state for this kind of incident as context under their own caption (the figure tiles, one anatomy: label, figure, what it counts, its
  * study), the note, and the honesty line. When the story states no money figure of its
- * own, the reader picks their revenue (the lib's filter pills, the one selected-pill style) and the money tile follows.
+ * own and a study states it by revenue, the reader picks their revenue (the lib's filter pills, the one selected-pill style) and the money tile follows.
  */
 export function StoryImpact({
   impact,
@@ -158,9 +158,11 @@ export function StoryImpact({
           className="border-t border-ods-border pt-[var(--spacing-system-mf)]"
         />
       )}
-      <P tone="secondary">
-        From insurance claims and industry studies, not a quote for your company. Big-company averages are left out.
-      </P>
+      {(tiles.length > 0 || impact.note) && (
+        <P tone="secondary" data-loading-optional>
+          From the studies named here, not a quote for your company. Big-company averages are left out.
+        </P>
+      )}
     </div>
   );
 }

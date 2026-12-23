@@ -169,6 +169,42 @@ describe('AppLayoutWorkArea raise', () => {
   });
 });
 
+describe('AppLayout around a raised page', () => {
+  // WebKit composites a fixed overlay clipped to the nearest ancestor box that clips (Chrome does not):
+  // the layout's clipping boxes around the page column clip only while nothing in the page holds the raise.
+  const layout = (marked: boolean) => (
+    <AppLayout
+      sidebarConfig={{ items: [], onNavigate: () => undefined }}
+      headerProps={{}}
+      mobileBurgerMenuProps={{}}
+      chatColumn={<h2>Thread</h2>}
+      workAreaMode="split"
+    >
+      <div data-testid="overlay" {...(marked ? { [WORK_AREA_RAISE_ATTRIBUTE]: '' } : {})}>
+        Remote screen
+      </div>
+    </AppLayout>
+  );
+  const UNCLIP = `has-[[${WORK_AREA_RAISE_ATTRIBUTE}]]:overflow-visible`;
+  // Selectors over the overlay's ancestors: no node walking, the overlay answers whether one matches.
+  const overlayUnder = (ancestor: string) => screen.getByTestId('overlay').matches(`${ancestor} *`);
+
+  it('stops clipping above the page column exactly while the page holds the raise attribute', () => {
+    rowWidth(1000);
+    const { rerender } = render(layout(false));
+    // The two clipping boxes around the work area, both unclipped by the raise, and none without it.
+    expect(overlayUnder('.overflow-clip .overflow-clip')).toBe(true);
+    expect(overlayUnder(`.overflow-clip:not([class~="${UNCLIP}"])`)).toBe(false);
+    expect(overlayUnder(`.overflow-clip:has([${WORK_AREA_RAISE_ATTRIBUTE}])`)).toBe(false);
+
+    rerender(layout(true));
+    expect(overlayUnder(`.overflow-clip:not(:has([${WORK_AREA_RAISE_ATTRIBUTE}]))`)).toBe(false);
+
+    rerender(layout(false));
+    expect(overlayUnder(`.overflow-clip:has([${WORK_AREA_RAISE_ATTRIBUTE}])`)).toBe(false);
+  });
+});
+
 describe('AppLayoutWorkArea squeezeFloor', () => {
   /** A column's body that says whether its column is squeezed. */
   function Column({ name }: { name: string }) {

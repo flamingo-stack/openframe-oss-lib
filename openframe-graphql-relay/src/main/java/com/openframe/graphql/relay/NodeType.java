@@ -44,6 +44,9 @@ public enum NodeType {
     GUARDRAIL_POLICY("GuardrailPolicy", "id"),
     MAILBOX("Mailbox", "id"),
     HELD_EMAIL("HeldEmail", "id"),
+    MINGO_MEMORY_ENTRY("MingoMemoryEntry", "id"),
+    MINGO_MEMORY_REVISION("MingoMemoryRevision", "id"),
+    TOOL_APPROVAL_RULE("ToolApprovalRule", "id"),
     EMAIL_BLOCK_LIST_ENTRY("EmailBlockListEntry", "id");
 
     private static final String UNKNOWN_NODE_TYPE = "Unknown Node type: ";

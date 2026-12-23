@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher.rmm;
 
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
+import com.openframe.api.dataloader.DeviceOsUpdateStabilityKey;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
@@ -13,9 +14,12 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
+import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
@@ -67,6 +71,9 @@ class OsUpdateDataFetcherTest {
     @Mock private DgsDataFetchingEnvironment dfe;
     @Mock private DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader;
     @Mock private DataLoader<String, Machine> machineDataLoader;
+    @Mock private DataLoader<String, UserResponse> userDataLoader;
+    @Mock private DataLoader<String, OsUpdateTenantStability> tenantStabilityDataLoader;
+    @Mock private DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader;
 
     @InjectMocks private OsUpdateDataFetcher dataFetcher;
 
@@ -325,6 +332,41 @@ class OsUpdateDataFetcherTest {
         assertThat(found).isCompletedWithValue(machine);
     }
 
+    @Test
+    void stability_update_tenantStabilityOfTheLoaderByItsIdentifier() {
+        // setup
+        OsUpdateResponse osUpdate = OsUpdateResponse.builder().identifier("kb-1").build();
+        OsUpdateTenantStability tenantStability = OsUpdateTenantStability.builder().ratedDeviceCount(4).build();
+        doReturn(osUpdate).when(dfe).getSource();
+        doReturn(tenantStabilityDataLoader).when(dfe).getDataLoader("osUpdateTenantStabilityDataLoader");
+        when(tenantStabilityDataLoader.load("kb-1")).thenReturn(CompletableFuture.completedFuture(tenantStability));
+
+        // execution
+        CompletableFuture<OsUpdateTenantStability> found = dataFetcher.stability(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(tenantStability);
+    }
+
+    @Test
+    void deviceStability_deviceOfAnUpdate_stabilityOfTheDeviceLoaderByItsMachineAndTheUpdate() {
+        // setup
+        OsUpdateOnDeviceResponse device = OsUpdateOnDeviceResponse.builder()
+                .machineId(MACHINE_ID).identifier("kb-1").build();
+        OsUpdateStabilityResponse stability = OsUpdateStabilityResponse.builder().score(3.8).build();
+        DeviceOsUpdateStabilityKey key = DeviceOsUpdateStabilityKey.builder()
+                .machineId(MACHINE_ID).identifier("kb-1").build();
+        doReturn(device).when(dfe).getSource();
+        doReturn(deviceStabilityDataLoader).when(dfe).getDataLoader("deviceOsUpdateStabilityDataLoader");
+        when(deviceStabilityDataLoader.load(key)).thenReturn(CompletableFuture.completedFuture(stability));
+
+        // execution
+        CompletableFuture<OsUpdateStabilityResponse> found = dataFetcher.deviceStability(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(stability);
+    }
+
     private void stubDeviceCounts() {
         OsUpdateDeviceCounts deviceCounts =
                 OsUpdateDeviceCounts.builder().pendingDeviceCount(7).installedDeviceCount(3).failedDeviceCount(1)
@@ -336,5 +378,34 @@ class OsUpdateDataFetcherTest {
                         .osUpdateDeviceScope(OsUpdateDeviceScope.EVERY_DEVICE).build();
         when(deviceCountsDataLoader.load(osUpdateDeviceCountsKey))
                 .thenReturn(CompletableFuture.completedFuture(deviceCounts));
+    }
+
+    @Test
+    void skippedByUser_skippedUpdate_userOfTheUserLoaderByItsId() {
+        // setup
+        OsUpdateResponse skippedOsUpdate = OsUpdateResponse.builder().skippedBy("user-1").build();
+        UserResponse userResponse = UserResponse.builder().id("user-1").build();
+        doReturn(skippedOsUpdate).when(dfe).getSource();
+        doReturn(userDataLoader).when(dfe).getDataLoader("userDataLoader");
+        when(userDataLoader.load("user-1")).thenReturn(CompletableFuture.completedFuture(userResponse));
+
+        // execution
+        CompletableFuture<UserResponse> found = dataFetcher.skippedByUser(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(userResponse);
+    }
+
+    @Test
+    void skippedByUser_updateNotSkipped_nullAndNoUserLoaded() {
+        // setup
+        doReturn(OsUpdateResponse.builder().build()).when(dfe).getSource();
+
+        // execution
+        CompletableFuture<UserResponse> found = dataFetcher.skippedByUser(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(null);
+        verifyNoInteractions(userDataLoader);
     }
 }

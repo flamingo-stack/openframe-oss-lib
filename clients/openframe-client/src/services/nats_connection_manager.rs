@@ -1,5 +1,5 @@
 use crate::services::agent_configuration_service::AgentConfigurationService;
-use crate::services::deactivation_service::DeactivationService;
+use crate::services::deactivation_service::{DeactivationService, SUSPENDED_RECONNECT_DELAY};
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
 use crate::services::{
     AgentAuthService, InitialConfigurationService, MachineIdService, MACHINE_ID_HEADER,
@@ -13,9 +13,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, watch};
 use tokio::time::{interval, timeout, MissedTickBehavior};
 use tracing::{error, info, warn};
-
-/// Reconnect delay while suspended (gone or 403), instead of the 5s storm; reverts to 5s on recovery.
-const SUSPENDED_RECONNECT_DELAY: Duration = Duration::from_secs(5 * 60);
 
 const PROBE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_PROBE_GAP: Duration = Duration::from_secs(45);
@@ -46,6 +43,7 @@ pub struct NatsConnectionManager {
     auth_service: AgentAuthService,
     deactivation: Arc<DeactivationService>,
     machine_id_service: MachineIdService,
+    reconnect_delay: Duration,
 }
 
 impl NatsConnectionManager {
@@ -74,7 +72,14 @@ impl NatsConnectionManager {
             auth_service,
             deactivation,
             machine_id_service,
+            reconnect_delay: Duration::from_secs(5),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_reconnect_delay(mut self, delay: Duration) -> Self {
+        self.reconnect_delay = delay;
+        self
     }
 
     pub fn subscribe_reconnect(&self) -> broadcast::Receiver<()> {
@@ -107,6 +112,7 @@ impl NatsConnectionManager {
         let reconnect_tx = self.reconnect_tx.clone();
         let last_activity = self.last_activity.clone();
         let connected_once = Arc::new(AtomicBool::new(false));
+        let reconnect_delay = self.reconnect_delay;
 
         // TODO: token fallback and connection retry
         let mut connect_options = async_nats::ConnectOptions::new()
@@ -129,7 +135,7 @@ impl NatsConnectionManager {
                     hostname = %nats_server_url_for_reconnect,
                     "NATS reconnect attempt"
                 );
-                Duration::from_secs(5)
+                reconnect_delay
             })
             .ping_interval(Duration::from_secs(10))
             .event_callback(move |event| {

@@ -40,6 +40,8 @@ export interface AskAiOpenDetail {
   source: string;
   /** A question to send as soon as the chat is open. Absent: the chat only opens. */
   prompt?: string;
+  /** The playbook the question starts (`/name`), sent beside it. */
+  playbook?: string;
 }
 
 /**
@@ -48,9 +50,12 @@ export interface AskAiOpenDetail {
  * own `runtime.source ?? ''` comparison (undefined !== '' would make the panel
  * silently ignore the event).
  */
-export function openAskAi(source?: string, options?: { prompt?: string }): void {
+export function openAskAi(source?: string, options?: { prompt?: string; playbook?: string }): void {
   const prompt = options?.prompt?.trim();
-  const detail: AskAiOpenDetail = prompt ? { source: source ?? '', prompt } : { source: source ?? '' };
+  const playbook = prompt ? options?.playbook?.trim() : undefined;
+  const detail: AskAiOpenDetail = prompt
+    ? { source: source ?? '', prompt, ...(playbook ? { playbook } : {}) }
+    : { source: source ?? '' };
   window.dispatchEvent(new CustomEvent<AskAiOpenDetail>(ASK_AI_OPEN_EVENT, { detail }));
 }
 

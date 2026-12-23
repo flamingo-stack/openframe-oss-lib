@@ -25,6 +25,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toList;
+
 /** Creates and updates each recipient's inbox state. */
 @Slf4j
 @Service
@@ -145,6 +149,23 @@ public class NotificationReadStateService {
         return archived;
     }
 
+    public long markEntitiesAsReadForAllRecipients(@NotNull NotificationEntityType entityType,
+                                                   @NotNull Collection<String> entityIds) {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<NotificationReadState> unreadRows = repository.findUnreadByEntities(entityType, entityIds, tenantId);
+        if (unreadRows.isEmpty()) {
+            return 0L;
+        }
+        List<String> rowIds = unreadRows.stream().map(NotificationReadState::getId).toList();
+        long flipped = repository.markRowsAsRead(tenantId, rowIds);
+        Map<Recipient, List<String>> notificationIdsByRecipient = unreadRows.stream()
+                .collect(groupingBy(row -> new Recipient(row.getRecipientId(), row.getRecipientType()),
+                        mapping(NotificationReadState::getNotificationId, toList())));
+        notificationIdsByRecipient.forEach((recipient, notificationIds) ->
+                publish(recipient.id(), recipient.type(), notificationIds, NotificationReadEvent.Transition.READ));
+        return flipped;
+    }
+
     public boolean deleteNotification(@NotBlank String recipientId,
                                       @NotNull RecipientType recipientType,
                                       @NotBlank String notificationId) {
@@ -215,14 +236,21 @@ public class NotificationReadStateService {
                                  @NotNull RecipientType recipientType,
                                  @NotNull NotificationEntityType entityType,
                                  @NotBlank String entityId) {
+        return markEntitiesAsRead(recipientId, recipientType, entityType, List.of(entityId));
+    }
+
+    public long markEntitiesAsRead(@NotBlank String recipientId,
+                                   @NotNull RecipientType recipientType,
+                                   @NotNull NotificationEntityType entityType,
+                                   @NotNull Collection<String> entityIds) {
         String tenantId = tenantIdProvider.getTenantId();
-        List<NotificationReadState> notYetReadRows = repository.findByRecipientIdAndRecipientTypeAndEntity(
-                recipientId, recipientType, entityType, entityId, UNREAD_OR_ARCHIVED, tenantId);
+        List<NotificationReadState> notYetReadRows = repository.findByRecipientIdAndRecipientTypeAndEntities(
+                recipientId, recipientType, entityType, entityIds, UNREAD_OR_ARCHIVED, tenantId);
         List<String> notYetReadIds = notificationIds(notYetReadRows);
         if (notYetReadIds.isEmpty()) {
             return 0L;
         }
-        // Flip the snapshot, not the entity: whatever turns read here is exactly what gets published,
+        // Flip the snapshot, not the entities: whatever turns read here is exactly what gets published,
         // so no notification can end up read with its push banner still on someone's phone.
         long flipped = repository.markAsReadByIds(tenantId, recipientId, recipientType, notYetReadIds, UNREAD_OR_ARCHIVED);
         publish(recipientId, recipientType, notYetReadIds, NotificationReadEvent.Transition.READ);
@@ -248,5 +276,8 @@ public class NotificationReadStateService {
 
     private static List<String> notificationIds(List<NotificationReadState> rows) {
         return rows.stream().map(NotificationReadState::getNotificationId).toList();
+    }
+
+    private record Recipient(String id, RecipientType type) {
     }
 }

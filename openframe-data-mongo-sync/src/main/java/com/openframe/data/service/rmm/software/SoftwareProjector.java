@@ -74,7 +74,7 @@ public class SoftwareProjector {
         software.setDevicesCount(rollup.devicesCount());
         software.setCveCount(rollup.cveCount());
         software.setUpdatedAt(Instant.now());
-        softwareRepository.save(software);
+        softwareRepository.upsertByTitle(software);
         return rollup.devicesCount();
     }
 

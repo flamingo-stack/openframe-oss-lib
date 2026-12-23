@@ -9,6 +9,7 @@ import com.openframe.data.repository.cursor.KeysetCursor;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -57,6 +58,12 @@ public interface TicketRepositoryOperations {
 
     long updateDeviceHostname(String deviceId, String deviceHostname);
 
+    long moveRequester(Collection<String> fromProfileIds, String toProfileId);
+
+    long keepRemovedRequester(Collection<String> profileIds, String name, String phone);
+
+    long countByRequesters(Collection<String> profileIds);
+
     void updatePendingApproval(String ticketId, boolean pending);
 
     /**
@@ -70,6 +77,15 @@ public interface TicketRepositoryOperations {
     Optional<Ticket> updateActivityAndAwaiting(String ticketId, Instant lastActivityAt, Instant awaitingSince);
 
     boolean isSortableField(String field);
+
+    /** Counts a repeat on the open ticket that holds the dedup key; empty when no open ticket holds it. */
+    Optional<Ticket> recordRepeat(String dedupKey, Instant at);
+
+    /** Whether an open ticket other than {@code ticketId} holds the dedup key. */
+    boolean isDedupKeyHeldByAnotherOpenTicket(String dedupKey, String ticketId);
+
+    /** Replaces the last repeat digest if it is still {@code expectedDigest}; false when another repeat got there first. */
+    boolean updateLastRepeatDigest(String ticketId, String expectedDigest, String digest);
 
     String getDefaultSortField();
 }

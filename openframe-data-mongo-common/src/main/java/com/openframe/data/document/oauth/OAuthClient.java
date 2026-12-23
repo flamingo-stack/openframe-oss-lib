@@ -4,6 +4,9 @@ import lombok.Data;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
+
+import java.time.Instant;
+
 @Data
 @Document(collection = "oauth_clients")
 public class OAuthClient implements TenantScoped {
@@ -19,4 +22,5 @@ public class OAuthClient implements TenantScoped {
     private String[] scopes;
     private String[] roles = new String[]{};
     private boolean enabled = true;
+    private Instant refreshTokensNotBefore;
 }

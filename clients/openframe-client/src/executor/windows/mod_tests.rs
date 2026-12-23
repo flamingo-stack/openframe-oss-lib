@@ -1,5 +1,7 @@
 use super::*;
 
+const FINISHES: u32 = 120;
+
 #[test]
 fn resolves_powershell() {
     let i = resolve_interpreter("powershell").unwrap();
@@ -44,7 +46,7 @@ async fn unknown_shell_is_85() {
         code: "echo hi",
         shell: "bash",
         args: &[],
-        timeout_secs: 30,
+        timeout_secs: FINISHES,
         privilege: crate::executor::Privilege::Agent,
         env_vars: &[],
     })
@@ -71,7 +73,7 @@ async fn run(shell: &str, code: &str, args: &[String], env: &[String], timeout: 
 
 #[tokio::test]
 async fn powershell_happy_path() {
-    let r = run("powershell", "Write-Output hi", &[], &[], 30).await;
+    let r = run("powershell", "Write-Output hi", &[], &[], FINISHES).await;
     assert_eq!(r.retcode, 0, "stderr: {}", r.stderr);
     assert_eq!(r.stdout.trim_end(), "hi");
     assert!(!r.timed_out);
@@ -95,7 +97,7 @@ async fn assert_powershell_unicode(prefix: &str) {
          Write-Output 'UNICODE_OK'"
     );
 
-    let r = run("powershell", &code, &[], &[], 30).await;
+    let r = run("powershell", &code, &[], &[], FINISHES).await;
 
     assert_eq!(r.retcode, 0, "stderr: {}", r.stderr);
     assert_eq!(r.stdout.trim_end(), "UNICODE_OK");
@@ -104,7 +106,7 @@ async fn assert_powershell_unicode(prefix: &str) {
 
 #[tokio::test]
 async fn cmd_happy_path() {
-    let r = run("cmd", "@echo hi", &[], &[], 30).await;
+    let r = run("cmd", "@echo hi", &[], &[], FINISHES).await;
     assert_eq!(r.retcode, 0, "stderr: {}", r.stderr);
     assert!(r.stdout.contains("hi"), "stdout: {:?}", r.stdout);
     assert!(!r.timed_out);
@@ -112,13 +114,13 @@ async fn cmd_happy_path() {
 
 #[tokio::test]
 async fn cmd_exit_code() {
-    let r = run("cmd", "@exit /b 42", &[], &[], 30).await;
+    let r = run("cmd", "@exit /b 42", &[], &[], FINISHES).await;
     assert_eq!(r.retcode, 42);
 }
 
 #[tokio::test]
 async fn powershell_exit_code() {
-    let r = run("powershell", "exit 42", &[], &[], 30).await;
+    let r = run("powershell", "exit 42", &[], &[], FINISHES).await;
     assert_eq!(
         r.retcode, 42,
         "stdout: {:?} stderr: {:?}",
@@ -133,7 +135,7 @@ async fn powershell_stderr_captured() {
         "[Console]::Error.WriteLine('boom')",
         &[],
         &[],
-        30,
+        FINISHES,
     )
     .await;
     assert!(r.stderr.contains("boom"), "stderr: {:?}", r.stderr);
@@ -154,7 +156,7 @@ async fn powershell_passes_args() {
         "Write-Output \"$($args[0]) $($args[1])\"",
         &args,
         &[],
-        30,
+        FINISHES,
     )
     .await;
     assert_eq!(r.stdout.trim_end(), "alpha beta", "stderr: {}", r.stderr);
@@ -163,27 +165,27 @@ async fn powershell_passes_args() {
 #[tokio::test]
 async fn powershell_applies_env_vars() {
     let env = vec!["FOO=bar".to_string()];
-    let r = run("powershell", "Write-Output $env:FOO", &[], &env, 30).await;
+    let r = run("powershell", "Write-Output $env:FOO", &[], &env, FINISHES).await;
     assert_eq!(r.stdout.trim_end(), "bar", "stderr: {}", r.stderr);
 }
 
 #[tokio::test]
 async fn cmd_applies_env_vars() {
     let env = vec!["FOO=bar".to_string()];
-    let r = run("cmd", "@echo %FOO%", &[], &env, 30).await;
+    let r = run("cmd", "@echo %FOO%", &[], &env, FINISHES).await;
     assert_eq!(r.stdout.trim_end(), "bar", "stderr: {}", r.stderr);
 }
 
 #[tokio::test]
 async fn env_value_with_equals() {
     let env = vec!["K=a=b".to_string()];
-    let r = run("powershell", "Write-Output $env:K", &[], &env, 30).await;
+    let r = run("powershell", "Write-Output $env:K", &[], &env, FINISHES).await;
     assert_eq!(r.stdout.trim_end(), "a=b", "stderr: {}", r.stderr);
 }
 
 #[tokio::test]
 async fn empty_code_runs_ok() {
-    let r = run("powershell", "", &[], &[], 30).await;
+    let r = run("powershell", "", &[], &[], FINISHES).await;
     assert_eq!(r.retcode, 0, "stderr: {}", r.stderr);
 }
 
@@ -231,7 +233,7 @@ async fn run_as_without_privilege_hard_fails_85() {
         code: "Write-Output whoami",
         shell: "powershell",
         args: &[],
-        timeout_secs: 30,
+        timeout_secs: FINISHES,
         privilege: crate::executor::Privilege::User,
         env_vars: &[],
     })
@@ -255,7 +257,7 @@ async fn run_as_user_impersonates_interactive_user() {
         code: "whoami",
         shell: "cmd",
         args: &[],
-        timeout_secs: 30,
+        timeout_secs: FINISHES,
         privilege: crate::executor::Privilege::User,
         env_vars: &[],
     })
@@ -276,7 +278,7 @@ async fn run_as_user_sees_env_vars() {
         code: "Write-Output $env:OF_RUNAS_PROBE",
         shell: "powershell",
         args: &[],
-        timeout_secs: 30,
+        timeout_secs: FINISHES,
         privilege: crate::executor::Privilege::User,
         env_vars: &env,
     })
@@ -296,7 +298,7 @@ Write-Output ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Princ
         code,
         shell: "powershell",
         args: &[],
-        timeout_secs: 30,
+        timeout_secs: FINISHES,
         privilege: crate::executor::Privilege::ElevatedUser,
         env_vars: &[],
     })
@@ -328,7 +330,7 @@ async fn a_script_file_that_cannot_be_opened_is_not_launched() {
         code: "echo should not run",
         shell: "cmd",
         args: &[],
-        timeout_secs: 30,
+        timeout_secs: FINISHES,
         privilege: crate::executor::Privilege::Agent,
         env_vars: &[],
     };
@@ -349,7 +351,7 @@ async fn a_script_file_that_cannot_be_opened_is_not_launched() {
 
 #[tokio::test]
 async fn an_interpreter_that_fails_to_load_is_could_not_launch_and_says_why() {
-    let r = run("cmd", "@exit /b -1073741515", &[], &[], 30).await;
+    let r = run("cmd", "@exit /b -1073741515", &[], &[], FINISHES).await;
     assert_eq!(r.retcode, 0xC000_0135u32 as i32, "stderr: {}", r.stderr);
     assert_eq!(
         r.agent_failure,

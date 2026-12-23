@@ -7,7 +7,11 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.ForceClientUninstallService;
+import com.openframe.api.service.InstalledAgentService;
+import com.openframe.api.service.ToolConnectionService;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
 import com.openframe.data.document.device.DeviceStatus;
@@ -23,6 +27,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
+import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -125,7 +130,10 @@ class MachineFieldLevelWritesIT {
         when(deliveryRouter.dispatch(any())).thenReturn(true);
         ForceClientUninstallService service =
                 new ForceClientUninstallService(interleavingMachines, machineWriter, deliveryRouter,
-                        mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+                        mock(DeviceService.class), mock(ToolConnectionService.class),
+                        mock(InstalledAgentService.class),
+                        new ApiServiceAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
+                                mock(AuditRecorder.class)));
         ForceClientUninstallRequest request = new ForceClientUninstallRequest();
         request.setMachineIds(List.of(MACHINE_ID));
 
@@ -140,11 +148,11 @@ class MachineFieldLevelWritesIT {
     void updateStatusByMachineId_concurrentDirectoryAndFleetSetAfterTheRead_survives() {
         // setup
         DeviceService service = new DeviceService(interleavingMachines, mock(DeletedMachineCleanup.class),
-                mock(AuditRecorder.class), mock(DeviceSoftwareConnectivitySync.class), machineWriter,
+                mock(ApiAudit.class), mock(DeviceSoftwareConnectivitySync.class), machineWriter,
                 mock(TagRepository.class),
                 mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class),
-                mock(TenantIdProvider.class), mock(ApplicationEventPublisher.class));
+                mock(TenantIdProvider.class), mock(ApplicationEventPublisher.class), mock(DeliveryTracker.class));
 
         // execution
         service.updateStatusByMachineId(MACHINE_ID, DeviceStatus.ARCHIVED);

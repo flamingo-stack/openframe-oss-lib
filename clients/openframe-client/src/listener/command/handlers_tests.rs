@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::os_updates::update::WindowsInstalls;
 use crate::services::tool_run_manager::{
     ClientUpdatePendingFlag, CLIENT_UPDATE_PENDING, TOOL_BUSY,
 };
@@ -88,6 +89,46 @@ fn a_tool_command_reserves_the_tool_as_busy_unless_taken_or_behind_a_client_upda
         Begin::Busy(reason) if reason == CLIENT_UPDATE_PENDING
     ));
     assert!(!tool_ops.is_busy("osquery"));
+}
+
+#[test]
+fn a_remote_uninstall_is_left_to_the_backend_retry_while_windows_installs_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let installs = WindowsInstalls::default();
+    let handler = ClientUninstallHandler::new(
+        DeactivationService::new(&crate::test_support::directories(&dir)),
+        installs.view(),
+        WindowsRestart::default(),
+    );
+
+    let install = installs.begin(None);
+    assert!(matches!(
+        handler.begin(&IgnoredAny),
+        Begin::Busy(reason) if reason == OS_UPDATE_INSTALLING
+    ));
+
+    drop(install);
+    assert!(matches!(handler.begin(&IgnoredAny), Begin::Accepted(())));
+}
+
+#[test]
+fn a_remote_uninstall_is_left_to_the_backend_retry_while_windows_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let restart = WindowsRestart::default();
+    let handler = ClientUninstallHandler::new(
+        DeactivationService::new(&crate::test_support::directories(&dir)),
+        WindowsInstalls::default().view(),
+        restart.clone(),
+    );
+
+    restart.expect(std::time::Duration::from_secs(60));
+    assert!(matches!(
+        handler.begin(&IgnoredAny),
+        Begin::Busy(reason) if reason == WINDOWS_RESTARTING
+    ));
+
+    restart.set(None);
+    assert!(matches!(handler.begin(&IgnoredAny), Begin::Accepted(())));
 }
 
 #[tokio::test]

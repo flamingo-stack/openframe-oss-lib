@@ -82,13 +82,7 @@ function renderChat(shell: EmbeddableChatProps['shell']) {
     <QueryClientProvider client={client}>
       <ChatRuntimeContext.Provider value={runtime}>
         <ChatEngineProvider engine={state}>
-          <EmbeddableChat
-            shell={shell}
-            appearance="v2"
-            defaultOpen
-            defaultActiveMode="mingo"
-            showInternalTrigger={false}
-          />
+          <EmbeddableChat shell={shell} defaultOpen showInternalTrigger={false} />
         </ChatEngineProvider>
       </ChatRuntimeContext.Provider>
     </QueryClientProvider>,

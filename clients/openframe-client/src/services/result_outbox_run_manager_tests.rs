@@ -8,6 +8,7 @@ use super::*;
 struct FakePublisher {
     max_payload: Option<usize>,
     published: Mutex<Vec<(String, usize)>>,
+    connected: bool,
 }
 
 impl ResultPublisher for FakePublisher {
@@ -25,6 +26,10 @@ impl ResultPublisher for FakePublisher {
 
     async fn max_payload(&self) -> Option<usize> {
         self.max_payload
+    }
+
+    async fn connected(&self) -> bool {
+        self.connected
     }
 }
 
@@ -52,6 +57,7 @@ async fn an_entry_over_the_limit_is_dropped_and_the_rest_still_go_out() {
     let publisher = FakePublisher {
         max_payload: None,
         published: Mutex::new(Vec::new()),
+        connected: true,
     };
 
     flush_pass(&store, &publisher, Duration::from_secs(5)).await;
@@ -78,6 +84,31 @@ async fn an_entry_over_a_small_server_limit_but_under_the_frame_limit_is_kept() 
     let publisher = FakePublisher {
         max_payload: Some(512 * 1024),
         published: Mutex::new(Vec::new()),
+        connected: true,
+    };
+
+    flush_pass(&store, &publisher, Duration::from_secs(5)).await;
+
+    assert_eq!(store.pending_keys().await.unwrap().len(), 1);
+    assert!(publisher.published.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn nothing_is_published_while_the_agent_is_offline() {
+    let dir = tempdir().unwrap();
+    let store = ResultStore::open_or_degrade(dir.path().join("outbox.redb"));
+    store
+        .enqueue(
+            "result".to_string(),
+            "machine.m.os-update-install.result".to_string(),
+            vec![b'x'; 10],
+        )
+        .await
+        .unwrap();
+    let publisher = FakePublisher {
+        max_payload: None,
+        published: Mutex::new(Vec::new()),
+        connected: false,
     };
 
     flush_pass(&store, &publisher, Duration::from_secs(5)).await;
@@ -105,6 +136,10 @@ impl ResultPublisher for RequeueingPublisher {
 
     async fn max_payload(&self) -> Option<usize> {
         None
+    }
+
+    async fn connected(&self) -> bool {
+        true
     }
 }
 

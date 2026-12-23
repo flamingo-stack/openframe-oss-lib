@@ -2,7 +2,8 @@ package com.openframe.authz.config;
 
 import com.nimbusds.jose.jwk.RSAKey;
 import com.openframe.authz.config.tenant.TenantContextFilter;
-import com.openframe.authz.keys.TenantKeyService;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.openframe.authz.keys.signing.TenantSigningKeys;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
@@ -61,7 +62,7 @@ class AuthorizationServerSessionTest {
     @Autowired
     private WebApplicationContext context;
     @Autowired
-    private TenantKeyService tenantKeyService;
+    private TenantSigningKeys tenantSigningKeys;
     @Autowired
     private RegisteredClientRepository registeredClientRepository;
 
@@ -74,7 +75,7 @@ class AuthorizationServerSessionTest {
         var pair = generator.generateKeyPair();
         RSAKey key = new RSAKey.Builder((RSAPublicKey) pair.getPublic())
                 .privateKey((RSAPrivateKey) pair.getPrivate()).keyID("kid-test").build();
-        when(tenantKeyService.getOrCreateActiveKey(anyString())).thenReturn(key);
+        when(tenantSigningKeys.publishedKeys(anyString())).thenReturn(new JWKSet(key.toPublicJWK()));
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(new TenantContextFilter())
                 .apply(springSecurity())
@@ -145,7 +146,7 @@ class AuthorizationServerSessionTest {
     @Import(AuthorizationServerConfig.class)
     static class Wiring {
 
-        @Bean TenantKeyService tenantKeyService() { return mock(TenantKeyService.class); }
+        @Bean TenantSigningKeys tenantSigningKeys() { return mock(TenantSigningKeys.class); }
         @Bean RegisteredClientRepository registeredClientRepository() { return mock(RegisteredClientRepository.class); }
         @Bean OAuth2AuthorizationService authorizationService() { return mock(OAuth2AuthorizationService.class); }
         @Bean SsoProviderRegistry ssoProviderRegistry() { return mock(SsoProviderRegistry.class); }

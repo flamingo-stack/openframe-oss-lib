@@ -10,9 +10,10 @@
  */
 
 import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
-import { MESSAGE_TYPE } from '../components/chat/types/message.types';
+import { type ChatApprovalRuleScope, MESSAGE_TYPE, SCROLL_ANCHOR } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
+import { appliedRulesOf } from './applied-rules';
 import {
   parseMessageMetadata,
   parseStoredParts,
@@ -27,6 +28,7 @@ import {
 } from './chat-message';
 import { openFrameMessageAttachmentsOf } from './openframe-message-attachments';
 import { openFrameTicketFilesReceiptOf, openFrameTicketFilesText } from './openframe-ticket-files';
+import { PLAYBOOK_FORM_TOOL, PLAYBOOK_STEP_TOOL, parsePlaybookSteps } from './playbook';
 import { policyReviewField } from './policy-review';
 import { normalizeRecordUris, normalizeSourceId } from './record-link';
 import type { ChatStreamEntry, UiChunk } from './ui-chunks';
@@ -59,6 +61,11 @@ export interface MingoDecoder {
 
 function str(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
+}
+
+/** A standing approval's scope, or nothing for any other value. */
+function ruleScopeOf(value: unknown): ChatApprovalRuleScope | undefined {
+  return value === 'SESSION' || value === 'ALWAYS' ? value : undefined;
 }
 
 function nonEmpty(value: unknown): string | undefined {
@@ -133,14 +140,15 @@ function chipIconOf(icons: unknown): QuickActionIconSpec | undefined {
   };
 }
 
-function withChipIcons(groups: unknown): unknown {
+/** The hub's `list_quick_actions` chips as the chat's own: `icons` is the chip's icon, `ref` the playbook it starts. */
+function suggestionGroupsOf(groups: unknown): unknown {
   if (!Array.isArray(groups)) return groups;
   return (groups as unknown[]).map((group): unknown =>
     isRecord(group) && Array.isArray(group.prompts)
       ? {
           ...group,
           prompts: (group.prompts as unknown[]).map((chip): unknown =>
-            isRecord(chip) ? { ...chip, icon: chipIconOf(chip.icons) } : chip,
+            isRecord(chip) ? { ...chip, icon: chipIconOf(chip.icons), playbook: chip.ref } : chip,
           ),
         }
       : group,
@@ -164,10 +172,19 @@ function toolAnswerParts(result: unknown): ChatPart[] {
   if (!answer) return nonEmpty(result) ? [{ type: 'text', text: result as string }] : [];
   const parts = parseStoredParts([
     { type: 'text', text: nonEmpty(answer.text) },
-    { type: 'data-suggestions', data: { groups: withChipIcons(answer.groups), note: answer.note } },
+    { type: 'data-suggestions', data: { groups: suggestionGroupsOf(answer.groups), note: answer.note } },
+    { type: 'data-playbook-inputs', data: answer.form },
   ]);
   if (parts.length > 0) return parts;
   return [{ type: 'text', text: `\`\`\`json\n${JSON.stringify(answer, null, 2)}\n\`\`\`` }];
+}
+
+/** A run's progress, from the agent's report of it; null when the report failed or says nothing this build can draw. */
+function playbookStepsChunk(data: Record<string, unknown>): UiChunk | null {
+  const run = data.success === false ? null : jsonObjectOf(data.result);
+  const runId = nonEmpty(run?.runId);
+  const steps = parsePlaybookSteps(run);
+  return runId && steps ? { type: 'data-playbook-steps', id: runId, data: steps } : null;
 }
 
 export function createMingoDecoder(options: { now?: () => string } = {}): MingoDecoder {
@@ -213,6 +230,12 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
     return rows.map(sourcePartOfRow).filter((part): part is ChatSourcePart => part !== null);
   }
 
+  // The backend once stringified absent arguments, and stored rows still carry that "null".
+  function runParameters(parameters: unknown): Record<string, unknown> {
+    if (!isRecord(parameters)) return {};
+    return Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== 'null'));
+  }
+
   function toolInput(data: Record<string, unknown>, toolCallId: string): UiChunk {
     const metadata: ChatToolMetadata = {
       started: true,
@@ -227,7 +250,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
       type: 'tool-input-available',
       toolCallId,
       toolName: str(data.toolFunction) ?? '',
-      input: isRecord(data.parameters) ? data.parameters : {},
+      input: runParameters(data.parameters),
       dynamic: true,
       ...(title ? { title } : {}),
       toolMetadata: metadata,
@@ -237,6 +260,20 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
   /** A running tool grants its own gate: a tool only runs after its gate was granted. */
   function grantOfRun(toolCallId: string): UiChunk {
     return { type: 'tool-approval-response', approvalId: toolCallId, approved: true };
+  }
+
+  /** A tool's result as the turn's answer, once per call. */
+  function answerWith(toolCallId: string, result: unknown, out: UiChunk[]): void {
+    if (answeredTools.has(toolCallId)) return;
+    answeredTools.add(toolCallId);
+    for (const part of toolAnswerParts(result)) {
+      if (part.type === 'text') {
+        writeText(part.text, out);
+        closeText(out);
+      } else if (part.type === 'data-suggestions' || part.type === 'data-playbook-inputs') {
+        out.push(part);
+      }
+    }
   }
 
   function approvalChunks(data: Record<string, unknown>, isRow: boolean, out: UiChunk[]): void {
@@ -253,19 +290,25 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         ...(explanation ? { toolExplanation: explanation } : {}),
         ...policyReviewField(call.policyReview),
         ...(requiresApproval ? {} : { batchId: requestId }),
+        ...ruleScopeFields(call),
       };
       const title = nonEmpty(call.toolTitle);
+      const proposedArguments = isRecord(call.toolCallArguments) ? call.toolCallArguments : {};
       out.push({
         type: 'tool-input-available',
         toolCallId: id,
         toolName: str(call.toolName) ?? '',
-        input: isRecord(call.toolCallArguments) ? call.toolCallArguments : {},
+        input: proposedArguments,
         dynamic: true,
         ...(title ? { title } : {}),
         ...(Object.keys(metadata).length > 0 ? { toolMetadata: metadata } : {}),
       });
       if (requiresApproval) {
-        const descriptor: ChatApprovalDescriptor = { approvalType, batchId: requestId };
+        const descriptor: ChatApprovalDescriptor = {
+          approvalType,
+          batchId: requestId,
+          ...(Object.keys(proposedArguments).length > 0 ? { proposedArguments } : {}),
+        };
         out.push({
           type: 'tool-approval-request',
           approvalId: id,
@@ -275,6 +318,16 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         });
       }
     }
+  }
+
+  /** The standing approvals a call allows (`allowedApprovalRuleScopes`). */
+  function ruleScopeFields(call: Record<string, unknown>): Partial<ChatToolMetadata> {
+    const scopes = Array.isArray(call.allowedApprovalRuleScopes)
+      ? call.allowedApprovalRuleScopes.flatMap(scope => ruleScopeOf(scope) ?? [])
+      : [];
+    return {
+      ...(scopes.length > 0 ? { allowedApprovalRuleScopes: scopes } : {}),
+    };
   }
 
   function escalationStatus(state: unknown): 'pending' | 'approved' | 'rejected' | 'cancelled' | null {
@@ -343,6 +396,10 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 
       case MESSAGE_TYPE.TEXT:
         if (typeof raw.text === 'string' && raw.text !== '') {
+          // A record shown whole is read from its top, like the hub's own display answer.
+          if (!isRow && raw.scrollAnchor === SCROLL_ANCHOR.TOP) {
+            out.push({ type: 'message-metadata', messageMetadata: { scrollAnchor: SCROLL_ANCHOR.TOP } });
+          }
           writeText(raw.text, out);
           if (isRow) closeText(out);
         }
@@ -374,6 +431,22 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         break;
       }
 
+      case MESSAGE_TYPE.APPLIED_RULES: {
+        const messageId = nonEmpty(raw.messageId);
+        if (!messageId) break;
+        const lastChunkStreamSeq = raw.lastChunkStreamSeq;
+        out.push({
+          type: 'data-applied-rules',
+          id: messageId,
+          data: {
+            messageId,
+            ...(typeof lastChunkStreamSeq === 'number' ? { lastChunkStreamSeq } : {}),
+            ...(Array.isArray(raw.appliedMingoRules) ? { rules: appliedRulesOf(raw.appliedMingoRules) } : {}),
+          },
+        });
+        break;
+      }
+
       // An ask card is only one with something to pick; its intro sentence is ordinary answer text in front of it.
       case MESSAGE_TYPE.ASK: {
         const question = typeof raw.question === 'string' ? raw.question.trim() : '';
@@ -387,7 +460,9 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 
       case MESSAGE_TYPE.EXECUTING_TOOL: {
         const toolCallId = nonEmpty(raw.toolExecutionRequestId);
-        if (!toolCallId) break;
+        // Neither playbook tool opens a row while it runs: a run's report is its step list, and a playbook's question
+        // is the turn's answer, known only from the result. A get_playbook that is not an answer gets its row then.
+        if (!toolCallId || raw.toolFunction === PLAYBOOK_STEP_TOOL || raw.toolFunction === PLAYBOOK_FORM_TOOL) break;
         closeOpen(out);
         out.push(grantOfRun(toolCallId), toolInput(raw, toolCallId));
         break;
@@ -396,7 +471,20 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
       case MESSAGE_TYPE.EXECUTED_TOOL: {
         const toolCallId = nonEmpty(raw.toolExecutionRequestId);
         if (!toolCallId) break;
+        // A run's report is its step list; a report that failed or cannot be read is a tool row like any other, so its
+        // error is in the thread rather than nowhere.
+        const steps = raw.toolFunction === PLAYBOOK_STEP_TOOL ? playbookStepsChunk(raw) : null;
+        if (steps) {
+          closeOpen(out);
+          out.push(steps);
+          break;
+        }
         closeOpen(out);
+        // A playbook's question is the whole answer: its card says what the tool's row would.
+        if (raw.toolFunction === PLAYBOOK_FORM_TOOL && raw.resultIsAnswer === true && raw.success !== false) {
+          answerWith(toolCallId, raw.result, out);
+          break;
+        }
         out.push(grantOfRun(toolCallId));
         // A result can be all that reached this reader: its row still has to exist to take it.
         if (!seenTools.has(toolCallId)) out.push(toolInput(raw, toolCallId));
@@ -404,17 +492,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
           out.push({ type: 'tool-output-error', toolCallId, dynamic: true, errorText: str(raw.result) ?? '' });
         } else {
           out.push({ type: 'tool-output-available', toolCallId, dynamic: true, output: raw.result ?? null });
-          if (raw.resultIsAnswer === true && !answeredTools.has(toolCallId)) {
-            answeredTools.add(toolCallId);
-            for (const part of toolAnswerParts(raw.result)) {
-              if (part.type === 'text') {
-                writeText(part.text, out);
-                closeText(out);
-              } else if (part.type === 'data-suggestions') {
-                out.push(part);
-              }
-            }
-          }
+          if (raw.resultIsAnswer === true) answerWith(toolCallId, raw.result, out);
         }
         break;
       }
@@ -428,11 +506,16 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         const approvalId = nonEmpty(raw.approvalRequestId);
         if (!approvalId) break;
         const approved = raw.approved === true;
+        const approvedRuleScope = approved ? ruleScopeOf(raw.ruleScope) : undefined;
+        const toolMetadata: ChatToolMetadata = {
+          ...(resolvedByName !== undefined ? { resolvedByName } : {}),
+          ...(approvedRuleScope ? { approvedRuleScope } : {}),
+        };
         out.push({
           type: 'tool-approval-response',
           approvalId,
           approved,
-          ...(resolvedByName !== undefined ? { toolMetadata: { resolvedByName } } : {}),
+          ...(Object.keys(toolMetadata).length > 0 ? { toolMetadata } : {}),
         });
         if (!approved) out.push({ type: 'tool-output-denied', toolCallId: approvalId });
         break;
@@ -563,6 +646,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         const ownerType = str(raw.ownerType);
         const displayName = str(raw.displayName);
         const userId = str(raw.userId);
+        const playbookCommand = str(raw.playbookCommand);
         const said = str(raw.text) ?? '';
         out.push({
           type: 'data-chat-participant',
@@ -574,6 +658,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
             ...(displayName !== undefined ? { displayName } : {}),
             ...(userId !== undefined ? { userId } : {}),
             ...(contextItems ? { contextItems } : {}),
+            ...(playbookCommand ? { playbookCommand } : {}),
             ...(attachments ? { attachments } : {}),
           },
         });

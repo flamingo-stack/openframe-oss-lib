@@ -16,7 +16,10 @@ public enum NotificationSettingGroup {
     APPROVAL_TICKET("Approval required ticket"),
     APPROVAL_MINGO("Approval required Mingo"),
     INSIGHTS("Insights"),
-    EMAIL_TO_TICKET("Email to ticket");
+    EMAIL_TO_TICKET("Email to ticket"),
+    OS_UPDATE_INSTALL_FAILED("OS update install failed"),
+    OS_UPDATE_UNSTABLE("Unstable after OS update"),
+    DEVICE_LOCKED_OR_WIPED("Device locked or wiped");
 
     private final String label;
 }

@@ -6,11 +6,17 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
+import com.openframe.security.jwt.AgentTokenIssuers;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.JwtConfig;
+import com.openframe.security.jwt.SharedKeyUse;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.unix.Errors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
@@ -24,7 +30,6 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerReactiveAuthenticationManagerResolver;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
-import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -89,7 +94,7 @@ public class JwtAuthConfig {
 
     @Bean
     public LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache(
-            ReactiveJwtAuthenticationConverter converter,
+            @Qualifier(GatewaySecurityConfig.JWT_CONVERTER) Converter<Jwt, Mono<AbstractAuthenticationToken>> converter,
             JwtConfig jwtConfig,
             IssuerUrlProvider issuerUrlProvider,
             RevokedKeyRegistry revokedKeyRegistry) {
@@ -124,6 +129,24 @@ public class JwtAuthConfig {
                     jwtManager.setJwtAuthenticationConverter(converter);
                     return jwtManager;
                 });
+    }
+
+    private static ReactiveAuthenticationManager tenantKeyManager(TenantKeyAuthentication tenantKeyAuthentication,
+                                                                  TokenRevocationChecker tokenRevocationChecker) {
+        return authentication -> tenantKeyAuthentication.authenticate(authentication)
+                .flatMap(authenticated -> rejectRevoked(authenticated, tokenRevocationChecker));
+    }
+
+    private static boolean isAccepted(String issuer,
+                                      JwtConfig jwtConfig,
+                                      AgentTokenProperties agentTokenProperties,
+                                      IssuerUrlProvider issuerUrlProvider) {
+        String sharedKeyIssuer = jwtConfig.getIssuer();
+        if (issuer.equals(sharedKeyIssuer)) {
+            SharedKeyUse sharedKey = agentTokenProperties.getSharedKey();
+            return sharedKey.isAccepted();
+        }
+        return issuerUrlProvider.accepts(issuer);
     }
 
     /**
@@ -203,17 +226,25 @@ public class JwtAuthConfig {
             LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache,
             JwtConfig jwtConfig,
             IssuerUrlProvider issuerUrlProvider,
-            TokenRevocationChecker tokenRevocationChecker) {
+            TokenRevocationChecker tokenRevocationChecker,
+            AgentTokenIssuers agentTokenIssuers,
+            AgentTokenProperties agentTokenProperties,
+            TenantKeyAuthentication tenantKeyAuthentication) {
 
+        ReactiveAuthenticationManager tenantKeyManager = tenantKeyManager(tenantKeyAuthentication, tokenRevocationChecker);
         Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder()
                 .maximumSize(maximumSize)
                 .expireAfterWrite(discoveryFailureTtl)
                 .build();
 
         return new JwtIssuerReactiveAuthenticationManagerResolver(issuer -> {
+            if (agentTokenIssuers.isOfTenant(issuer)) {
+                return Mono.just(tenantKeyManager);
+            }
             // Empty makes Spring answer 401 "Invalid issuer"; checked first so an untrusted token
             // never reaches the cache or the network.
-            if (!issuer.equals(jwtConfig.getIssuer()) && !issuerUrlProvider.accepts(issuer)) {
+            boolean accepted = isAccepted(issuer, jwtConfig, agentTokenProperties, issuerUrlProvider);
+            if (!accepted) {
                 return Mono.empty();
             }
             if (unreachableIssuers.getIfPresent(issuer) != null) {

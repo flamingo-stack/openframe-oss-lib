@@ -4,18 +4,23 @@ import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.ticket.CreateTicketInput;
+import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.service.ticket.*;
 import com.openframe.core.dto.ErrorResponse;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.ticket.Ticket;
+import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.external.web.ApiCaller;
 import com.openframe.external.dto.ticket.*;
 import com.openframe.external.mapper.TicketMapper;
 import com.openframe.external.security.ApiKeyPrincipalResolver;
 import com.openframe.external.service.TicketReadService;
 import com.openframe.external.util.ExternalCursors;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,20 +32,27 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.springframework.http.HttpStatus.*;
+import static org.springframework.util.StringUtils.hasText;
 
 /**
  * External REST API for tickets. Runs the shared ticket domain services (openframe-api-lib) on
  * behalf of the API key owner, so behaviour — numbering, lifecycle rules, notifications — is the
  * same as in the dashboard.
  */
+@RequiresPermission(Permissions.TICKETS_VIEW)
 @RestController
 @RequestMapping("/api/v1/tickets")
 @RequiredArgsConstructor
@@ -59,6 +71,7 @@ public class TicketController {
     private final TicketReadService ticketReadService;
     private final TicketMapper ticketMapper;
     private final ApiKeyPrincipalResolver principalResolver;
+    private final TicketDedupService ticketDedupService;
 
     @Operation(summary = "Get list of tickets",
             description = "Retrieve a cursor-paginated list of tickets with optional filtering, search and sorting. " +
@@ -84,15 +97,33 @@ public class TicketController {
             @RequestParam(required = false) String sortField,
             @Parameter(description = "Sort direction (ASC or DESC), default: DESC")
             @RequestParam(required = false, defaultValue = "DESC") String sortDirection,
+            @Parameter(description = "PSA system of the reference to look up; requires externalId")
+            @RequestParam(required = false) @Size(max = 50) String externalSystem,
+            @Parameter(description = "PSA ticket id of the reference to look up; requires externalSystem")
+            @RequestParam(required = false) @Size(max = 100) String externalId,
+            @Parameter(description = "Only tickets changed at or after this time (ISO-8601): edited, moved or with a new message")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant updatedFrom,
+            @Parameter(description = "Alert dedup key the ticket was created with")
+            @RequestParam(required = false) @Size(max = 200) String dedupKey,
             @Parameter(hidden = true) ApiCaller caller) {
+        if (hasText(externalSystem) != hasText(externalId)) {
+            throw new ValidationException("externalSystem and externalId must be given together");
+        }
 
         log.debug("Getting tickets - userId: {}, apiKeyId: {}, limit: {}, cursor: {}, search: {}, sortField: {}, sortDirection: {}",
                 caller.userId(), caller.apiKeyId(), limit, cursor, search, sortField, sortDirection);
 
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        TicketFilterInput filter = filter(statusIds, customerIds, assigneeIds, tagIds);
+        if (hasText(externalSystem)) {
+            filter.setExternalSystem(externalSystem);
+            filter.setExternalId(externalId);
+        }
+        filter.setUpdatedFrom(updatedFrom);
+        filter.setDedupKey(dedupKey);
         CountedGenericQueryResult<Ticket> result = ticketService.getTickets(
                 principal,
-                filter(statusIds, customerIds, assigneeIds, tagIds),
+                filter,
                 CursorPaginationCriteria.builder().cursor(ExternalCursors.requireTicketCursor(cursor)).limit(limit).build(),
                 search,
                 SortInput.from("customerName".equals(sortField) ? "organizationName" : sortField, sortDirection));
@@ -172,14 +203,16 @@ public class TicketController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Ticket created",
                     content = @Content(schema = @Schema(implementation = TicketResponse.class))),
-            @ApiResponse(responseCode = "404", description = "An assignee, device, customer, status or tag in the request does not exist",
+            @ApiResponse(responseCode = "200", description = "Alert repeat added to the open ticket with the same dedupKey",
+                    content = @Content(schema = @Schema(implementation = TicketResponse.class))),
+            @ApiResponse(responseCode = "404", description = "An assignee, requester, device, customer, status or tag in the request does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "The device does not belong to the selected customer",
+            @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping
-    @ResponseStatus(CREATED)
-    public TicketResponse createTicket(
+    public ResponseEntity<TicketResponse> createTicket(
             @Valid @RequestBody CreateTicketRequest request,
             @Parameter(hidden = true) ApiCaller caller) {
 
@@ -192,20 +225,28 @@ public class TicketController {
                 .deviceId(request.deviceId())
                 .organizationId(request.customerId())
                 .assigneeId(request.assigneeId())
+                .requesterId(request.requesterId())
                 .tagIds(request.tagIds())
+                .creationSource(TicketCreationSource.API)
+                .externalRef(ticketMapper.toExternalRef(request.externalRef()))
+                .dedupKey(request.dedupKey())
                 .build();
-        return ticketReadService.toResponse(principal, ticketService.createTicket(principal, input));
+        TicketCreation creation = ticketDedupService.createOrRepeat(principal, input);
+        TicketResponse body = ticketReadService.toResponse(principal, creation.ticket());
+        HttpStatus status = creation.created() ? CREATED : OK;
+        return ResponseEntity.status(status).body(body);
     }
 
     @Operation(summary = "Update a ticket",
             description = "Partially update title, description, linked device/customer, assignee and tags. " +
                     "Use the transition endpoint to change the status.")
     @ApiResponses({
-            @ApiResponse(responseCode = "404", description = "Ticket not found, or an assignee, device, customer or tag in the request does not exist",
+            @ApiResponse(responseCode = "404", description = "Ticket not found, or an assignee, requester, device, customer or tag in the request does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "The device does not belong to the selected customer",
+            @ApiResponse(responseCode = "409", description = "The device or the requester does not belong to the selected customer, the person cannot be a requester, or requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PatchMapping("/{id}")
     @ResponseStatus(OK)
     public TicketResponse updateTicket(
@@ -222,6 +263,7 @@ public class TicketController {
                 .deviceId(request.deviceId())
                 .organizationId(request.customerId())
                 .assigneeId(request.assigneeId())
+                .requesterId(request.requesterId())
                 .tagIds(request.tagIds())
                 .build();
         return ticketReadService.toResponse(principal, ticketService.updateTicket(principal, id, input));
@@ -236,6 +278,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "Transition not allowed from the current status",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping("/{id}/transition")
     @ResponseStatus(OK)
     public TicketResponse transitionTicket(
@@ -253,11 +296,52 @@ public class TicketController {
         return ticketReadService.toResponse(principal, ticketLifecycleService.transition(principal, input));
     }
 
+    @Operation(summary = "Set the ticket's PSA reference",
+            description = "Set or replace the reference to the ticket's counterpart in your PSA. " +
+                    "Find the ticket by it later with GET /api/v1/tickets?externalSystem=&externalId=.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "404", description = "Ticket not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "The reference is already set on another ticket; the message names it",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
+    @PutMapping("/{id}/external-ref")
+    @ResponseStatus(OK)
+    public TicketResponse setExternalRef(
+            @Parameter(description = "Ticket ID") @PathVariable String id,
+            @Valid @RequestBody TicketExternalRefRequest request,
+            @Parameter(hidden = true) ApiCaller caller) {
+
+        log.info("Setting external ref of ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
+        AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        return ticketReadService.toResponse(principal,
+                ticketService.setExternalRef(principal, id, ticketMapper.toExternalRef(request)));
+    }
+
+    @Operation(summary = "Clear the ticket's PSA reference")
+    @ApiResponses({
+            @ApiResponse(responseCode = "404", description = "Ticket not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
+    @DeleteMapping("/{id}/external-ref")
+    @ResponseStatus(OK)
+    public TicketResponse clearExternalRef(
+            @Parameter(description = "Ticket ID") @PathVariable String id,
+            @Parameter(hidden = true) ApiCaller caller) {
+
+        log.info("Clearing external ref of ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
+        AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        return ticketReadService.toResponse(principal, ticketService.clearExternalRef(principal, id));
+    }
+
     @Operation(summary = "Assign a ticket", description = "Assign the ticket to a user (the assignee is notified)")
     @ApiResponses({
             @ApiResponse(responseCode = "404", description = "Ticket not found, or the assignee does not exist",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PutMapping("/{id}/assignee")
     @ResponseStatus(OK)
     public TicketResponse assignTicket(
@@ -275,6 +359,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/assignee")
     @ResponseStatus(OK)
     public TicketResponse unassignTicket(
@@ -291,6 +376,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/device")
     @ResponseStatus(OK)
     public TicketResponse unlinkDevice(
@@ -302,12 +388,32 @@ public class TicketController {
         return ticketReadService.toResponse(principal, ticketService.unlinkDeviceFromTicket(principal, id));
     }
 
+    @Operation(summary = "Unlink the requester", description = "Remove the person who raised the ticket from the ticket")
+    @ApiResponses({
+            @ApiResponse(responseCode = "404", description = "Ticket not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "Requesters are not turned on",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @DeleteMapping("/{id}/requester")
+    @ResponseStatus(OK)
+    public TicketResponse unlinkRequester(
+            @Parameter(description = "Ticket ID") @PathVariable String id,
+            @Parameter(hidden = true) ApiCaller caller) {
+
+        log.info("Unlinking requester from ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
+        AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        Ticket unlinked = ticketService.unlinkRequesterFromTicket(principal, id);
+        return ticketReadService.toResponse(principal, unlinked);
+    }
+
     @Operation(summary = "Unlink the customer",
             description = "Remove the linked customer (and, as a consequence, the linked device) from the ticket")
     @ApiResponses({
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/customer")
     @ResponseStatus(OK)
     public TicketResponse unlinkCustomer(
@@ -324,6 +430,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping("/{id}/tags/{tagId}")
     @ResponseStatus(OK)
     public TicketResponse addTag(
@@ -343,6 +450,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/tags/{tagId}")
     @ResponseStatus(OK)
     public TicketResponse removeTag(
@@ -364,6 +472,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PostMapping("/{id}/notes")
     @ResponseStatus(CREATED)
     public TicketNoteResponse addNote(
@@ -384,6 +493,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Note not found on this ticket",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @PutMapping("/{id}/notes/{noteId}")
     @ResponseStatus(OK)
     public TicketNoteResponse updateNote(
@@ -405,6 +515,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Note not found on this ticket",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/notes/{noteId}")
     @ResponseStatus(NO_CONTENT)
     public void deleteNote(

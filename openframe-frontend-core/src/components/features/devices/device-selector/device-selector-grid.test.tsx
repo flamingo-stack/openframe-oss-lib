@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DataTablePinning, TABLE_PIN_UNDER_TOOLBAR_CLASS } from '../../../ui/data-table';
 import { DEVICE_SELECTOR, IdleIntersectionObserver } from '../../feature-tables.fixtures';
 import { DeviceSelector } from './device-selector';
 
@@ -14,6 +16,11 @@ function deviceCells(container: HTMLElement): string[] {
   return [...container.querySelectorAll('[data-grid-col="device"]')]
     .filter(cell => !cell.hasAttribute('data-grid-header-cell'))
     .map(cell => cell.className);
+}
+
+/** The grid header's opening tag. */
+function gridHeader(html: string): string {
+  return /<div data-grid-header[^>]*>/.exec(html)?.[0] ?? 'no header';
 }
 
 /** Moves keyboard focus onto the control (the tooltip opens on focus, as on hover) and returns the tooltip it opens. */
@@ -36,6 +43,21 @@ describe('DeviceSelector grid', () => {
     }
   });
 
+  it('pins its search row with the column header where the app pins headers, and pins neither elsewhere', () => {
+    const plain = renderToStaticMarkup(<DeviceSelector {...DEVICE_SELECTOR.loaded} layout="grid" />);
+    expect(plain).not.toContain('data-table-frame');
+    expect(gridHeader(plain)).not.toContain('sticky');
+
+    const pinned = renderToStaticMarkup(
+      <DataTablePinning>
+        <DeviceSelector {...DEVICE_SELECTOR.loaded} layout="grid" />
+      </DataTablePinning>,
+    );
+    // The search row is the frame's own child: a sticky element sticks only while its parent is in view.
+    expect(pinned).toMatch(/<div data-table-frame=[^>]*><div data-table-frame-toolbar=[^>]*\bsticky\b[^>]*>/);
+    expect(gridHeader(pinned)).toContain(TABLE_PIN_UNDER_TOOLBAR_CLASS);
+  });
+
   it('names the device in the add button’s tooltip', async () => {
     render(<DeviceSelector {...DEVICE_SELECTOR.loaded} layout="grid" />);
     const add = screen.getByRole('button', { name: 'Add reception-01' });
@@ -52,5 +74,18 @@ describe('DeviceSelector grid', () => {
     );
     const blocked = screen.getByLabelText('Add maya-mba: Already in this policy');
     expect(await focusTooltip(blocked)).toHaveTextContent('Add maya-mba: Already in this policy');
+  });
+
+  it("draws the host's columns after its own and before the add control", () => {
+    const extraColumns = [
+      { id: 'policy', header: 'CURRENT POLICY', cell: () => 'Workstations', meta: { label: 'Current Policy' } },
+    ];
+    const html = renderToStaticMarkup(
+      <DeviceSelector {...DEVICE_SELECTOR.loaded} layout="grid" extraColumns={extraColumns} />,
+    );
+    const order = new Set([...html.matchAll(/data-grid-col="(\w+)"/g)].map(match => match[1]));
+    expect([...order]).toEqual(['device', 'organization', 'os', 'status', 'policy']);
+    expect(html.match(/>Workstations</g)).toHaveLength(DEVICE_SELECTOR.loaded.devices.length);
+    expect(html.lastIndexOf('>Workstations<')).toBeLessThan(html.lastIndexOf('aria-label="Add '));
   });
 });

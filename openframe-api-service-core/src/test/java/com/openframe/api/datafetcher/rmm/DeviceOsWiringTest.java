@@ -1,12 +1,16 @@
 package com.openframe.api.datafetcher.rmm;
 
+import com.openframe.api.dataloader.DeviceOsProductTypeDataLoader;
+import com.openframe.api.dataloader.DeviceOsUpdatePolicyDataLoader;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsDataLoader;
+import com.openframe.api.dataloader.OsUpdateOsProductNamesDataLoader;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.mapper.OsVersionResponseMapper;
+import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.rmm.osupdate.OsVersionService;
 import com.openframe.api.service.rmm.osupdate.release.WindowsEditionGroupResolver;
 import com.openframe.api.service.rmm.osupdate.release.WindowsReleaseMatcher;
@@ -16,9 +20,12 @@ import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateDeliveryRefresher;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
+import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
@@ -41,6 +48,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +59,8 @@ class DeviceOsWiringTest {
     private static final String FLAG = "openframe.rmm.os-update.enabled";
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withInitializer(context ->
+                    context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             .withBean(MachineRepository.class, () -> mock(MachineRepository.class))
             .withBean(DeviceOsStateRepository.class, () -> mock(DeviceOsStateRepository.class))
             .withBean(DeviceOsPendingUpdateRepository.class, () -> mock(DeviceOsPendingUpdateRepository.class))
@@ -63,11 +73,17 @@ class DeviceOsWiringTest {
             .withBean(OsUpdatePolicyRepository.class, () -> mock(OsUpdatePolicyRepository.class))
             .withBean(OsUpdateSettingsRepository.class, () -> mock(OsUpdateSettingsRepository.class))
             .withBean(GraphQLDeviceMapper.class, () -> mock(GraphQLDeviceMapper.class))
+            .withBean(OsUpdateRestartPromptService.class, () -> mock(OsUpdateRestartPromptService.class))
+            .withBean(OsUpdateDeliveryRefresher.class, () -> mock(OsUpdateDeliveryRefresher.class))
+            .withBean(WindowsProfileTicketRuleValidator.class, () -> mock(WindowsProfileTicketRuleValidator.class))
+            .withBean(OrganizationRepository.class, () -> mock(OrganizationRepository.class))
             .withUserConfiguration(DeviceOsDataFetcher.class, DeviceOsStateService.class,
                     DeviceOsPendingUpdateService.class, DeviceOsUpdateHistoryService.class, CursorPageAssembler.class,
                     DeviceOsResponseMapper.class, DeviceOsGraphQLMapper.class,
                     OsUpdateDataFetcher.class, OsUpdateService.class, OsUpdateOnDeviceService.class, OsUpdateResponseMapper.class,
                     OsUpdateGraphQLMapper.class, OsUpdateDeviceCountsDataLoader.class,
+                    OsUpdateOsProductNamesDataLoader.class,
+                    DeviceOsProductTypeDataLoader.class, DeviceOsUpdatePolicyDataLoader.class,
                     OsUpdatePolicyDataFetcher.class, OsUpdatePolicyService.class,
                     OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class,
                     OsUpdateSettingsDataFetcher.class, OsUpdateSettingsService.class,
@@ -94,6 +110,9 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateResponseMapper.class)
                 .doesNotHaveBean(OsUpdateGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
+                .doesNotHaveBean(OsUpdateOsProductNamesDataLoader.class)
+                .doesNotHaveBean(DeviceOsProductTypeDataLoader.class)
+                .doesNotHaveBean(DeviceOsUpdatePolicyDataLoader.class)
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
@@ -126,6 +145,9 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateResponseMapper.class)
                 .doesNotHaveBean(OsUpdateGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
+                .doesNotHaveBean(OsUpdateOsProductNamesDataLoader.class)
+                .doesNotHaveBean(DeviceOsProductTypeDataLoader.class)
+                .doesNotHaveBean(DeviceOsUpdatePolicyDataLoader.class)
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
@@ -158,6 +180,9 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdateResponseMapper.class)
                 .hasSingleBean(OsUpdateGraphQLMapper.class)
                 .hasSingleBean(OsUpdateDeviceCountsDataLoader.class)
+                .hasSingleBean(OsUpdateOsProductNamesDataLoader.class)
+                .hasSingleBean(DeviceOsProductTypeDataLoader.class)
+                .hasSingleBean(DeviceOsUpdatePolicyDataLoader.class)
                 .hasSingleBean(OsUpdatePolicyDataFetcher.class)
                 .hasSingleBean(OsUpdatePolicyService.class)
                 .hasSingleBean(OsUpdatePolicyValidator.class)

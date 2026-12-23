@@ -12,6 +12,7 @@ use crate::models::{ToolInstallationMessage, ToolRecordState};
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::tool_installation_service::ToolInstallationService;
 use crate::services::tool_ops::ToolOps;
+use crate::services::tool_os_gate::ToolChange;
 use crate::services::tool_run_manager::ClientUpdatePending;
 use crate::services::{InstalledToolsService, ToolKillService};
 
@@ -174,9 +175,11 @@ impl ToolInstallRetryService {
             }
         };
         warn!("Retrying the unfinished install of {}", tool_agent_id);
-        self.installation.install_reserved(message, op).await?;
-        // A success saves the record Installed; a refusal (e.g. NotSupported) will not change on replay
-        self.clear_pending(tool_agent_id).await;
+        // A success saves the record Installed with the message kept; a refusal (e.g. NotSupported) will not change on replay
+        if let ToolChange::NotSupported(_) = self.installation.install_reserved(message, op).await?
+        {
+            self.clear_pending(tool_agent_id).await;
+        }
         Ok(true)
     }
 

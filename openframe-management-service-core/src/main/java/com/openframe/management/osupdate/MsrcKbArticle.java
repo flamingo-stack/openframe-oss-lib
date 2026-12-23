@@ -16,4 +16,6 @@ public class MsrcKbArticle {
     // Null = no CVE of the KB has a rating.
     OsUpdateSeverity severity;
     boolean exploited;
+    // The highest CVSS base score of its CVEs. Null = no CVE of the KB has one.
+    Double cvssScore;
 }

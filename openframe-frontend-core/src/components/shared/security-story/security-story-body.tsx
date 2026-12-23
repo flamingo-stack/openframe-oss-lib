@@ -5,12 +5,12 @@ import { Fragment, type ReactNode, useRef } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
 import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
+  agentActsLine,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
-import { securityStoryMingoCommand } from '../../../utils/security-story-url';
-import { AgentNameText } from '../../agent-identity';
+import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
 import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
@@ -22,7 +22,11 @@ import { SecurityStoryHeader } from './security-story-header';
 import { StoryHelps } from './security-story-helps';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
 import { StoryHistory } from './security-story-history';
-import type { SecurityStoryBackButton, SecurityStoryHostFacts } from './security-story-host-facts';
+import {
+  securityStoryReaderCopy,
+  type SecurityStoryBackButton,
+  type SecurityStoryHostFacts,
+} from './security-story-host-facts';
 import { StoryImpact } from './security-story-impact';
 import { StoryItDetails } from './security-story-it-details';
 import { SecurityStoryMingoRun } from './security-story-mingo-run';
@@ -39,7 +43,7 @@ import { useSecurityStoryPhoneBar } from './use-security-story-phone-bar';
  * carries the stage's one action while neither the meta row nor the fix card is on screen.
  */
 export function SecurityStoryBody({
-  story,
+  story: givenStory,
   backButton,
   host,
   relatedContent,
@@ -50,15 +54,31 @@ export function SecurityStoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
+  // On a host without the checkers' pages nobody has an address: the byline and the timeline then name them in plain text.
+  const story =
+    host.checkerPages === false
+      ? { ...givenStory, checkers: givenStory.checkers?.map(checker => ({ ...checker, href: null })) }
+      : givenStory;
+  const agentName = useAgentIdentityName(MINGO);
   // The phone's bottom bar: between the meta row and the fix card.
   const metaRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const barVisible = useSecurityStoryPhoneBar({ metaRef, railRef });
   const sources = story.evidence.map(item => ({ item }));
+  const copy = securityStoryReaderCopy(host);
+  // A site's: it follows the window's scroll and spans the window. In OpenFrame the page scrolls inside the app, and the
+  // chat's message box holds that edge.
+  const phoneBar = host.runInMingo ? null : <SecurityStoryPhoneActionBar story={story} visible={barVisible} />;
 
   return (
     <article className="flex w-full flex-col gap-[var(--spacing-system-xl)]">
-      <SecurityStoryHeader story={story} backButton={backButton} pdfUrl={host.pdfUrl} metaRef={metaRef} />
+      <SecurityStoryHeader
+        story={story}
+        backButton={backButton}
+        pdfUrl={host.pdfUrl}
+        factCheckPolicyHref={host.factCheckPolicyHref}
+        metaRef={metaRef}
+      />
 
       {/* Who it touches, said plainly and always shown (no self-check: readers scan, and steps are never folded). */}
       <PageSection title={SECURITY_STORY_SECTION_TITLES.affects}>
@@ -92,14 +112,13 @@ export function SecurityStoryBody({
         <PageSection
           title={
             <>
-              Or let <AgentNameText agent={MINGO} /> do it
+              Or let <AgentNameText agent={MINGO} /> act on it now
             </>
           }
         >
           <SecurityStoryMingoRun
-            slug={story.slug}
             script={story.script}
-            mcp={host.mcpUrl ? { storyId: story.id, url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
+            mcp={host.mcpUrl ? { url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
             loading={loading}
           />
           {story.script && story.fixDisruption && (
@@ -107,8 +126,8 @@ export function SecurityStoryBody({
           )}
           {story.script && (
             <P data-loading-optional tone="secondary">
-              Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
-              {securityStoryMingoCommand(story.slug)} in <AgentNameText agent={MINGO} />
+              {agentName ? `${agentActsLine(agentName)} ` : null}The same playbook runs as {story.script.command} in{' '}
+              <AgentNameText agent={MINGO} />
               {host.mcpLine ? `, ${host.mcpLine}` : ''}.
             </P>
           )}
@@ -130,7 +149,7 @@ export function SecurityStoryBody({
       {!loading && story.software.length > 0 && (
         <PageSection title={SECURITY_STORY_SECTION_TITLES.software}>
           <div data-loading-optional>
-            <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
+            <StorySoftware software={story.software} />
           </div>
         </PageSection>
       )}
@@ -144,9 +163,9 @@ export function SecurityStoryBody({
       )}
 
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
-        <PageSection title={SECURITY_STORY_SECTION_TITLES.itDetails}>
+        <PageSection title={copy.itDetailsTitle}>
           <div data-loading-optional>
-            <StoryItDetails story={story} />
+            <StoryItDetails story={story} cveBasePath={host.cveBasePath} cveHref={host.cveHref} />
           </div>
         </PageSection>
       )}
@@ -159,7 +178,7 @@ export function SecurityStoryBody({
         </PageSection>
       )}
 
-      {!loading && <SecurityStoryPhoneActionBar story={story} visible={barVisible} />}
+      {!loading && phoneBar}
 
       {/* Keyed for the same reason as the release page's slot (a server-built slot crossing the RSC boundary). */}
       <Fragment key="related-content">{relatedContent}</Fragment>

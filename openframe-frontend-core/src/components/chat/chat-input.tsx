@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   forwardRef,
   useCallback,
+  useId,
   useEffect,
   useMemo,
   type ReactNode,
@@ -22,20 +23,19 @@ import { Button } from '../ui/button';
 import { Tag } from '../ui/tag';
 import { ChatInputLengthNote, showsLengthNote } from './chat-input-length-note';
 import { ChatTypingIndicator } from './chat-typing-indicator';
+import { useComposerPopups } from './hooks/use-composer-popups';
+import { placeCaretAtEnd, useEditorCaret } from './hooks/use-editor-caret';
 import { useOpenFrameDropZone, useOpenFrameFilePicker } from './hooks/use-openframe-file-intake';
+import { useSlashSuggestions } from './hooks/use-slash-suggestions';
 import { OpenFrameAttachButton } from './openframe-attach-button';
 import { OpenFrameAttachmentCounter } from './openframe-attachment-counter';
 import { OpenFrameAttachmentNotes } from './openframe-attachment-notes';
 import { OpenFrameAttachmentTray } from './openframe-attachment-tray';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
-import { SlashCommandSuggestions } from './slash-command-suggestions';
+import { RecordPicker } from './record-picker';
+import { SlashCommandSuggestions, slashRowId } from './slash-command-suggestions';
 import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } from './types';
-import { CHAT_APPEARANCE } from './types/chat.types';
 import { summarizeOpenFrameTray } from './utils/openframe-attachment-view';
-
-/** SHARED with `lib/config/slash-commands-config.ts` AND the chat-route slash
- *  dispatch parser. Keep all three in sync. */
-const SLASH_INPUT_TRIGGER = /^\/([a-z][a-z0-9-]*)?$/;
 
 /** A committed `@`-mention is a RECORD LINK in the draft text (`[MacBook Pro](record://device/<id>)`,
  *  `chat-protocol/record-link.ts`), the one grammar a record is named by: the user's message carries the same link an
@@ -132,18 +132,6 @@ function rebuildDom(el: HTMLElement, value: string, meta: Map<string, MentionMet
   if (needsLinePlaceholder(value)) el.appendChild(document.createElement('br'));
 }
 
-function placeCaretAtEnd(el: HTMLElement): void {
-  const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-  if (!sel) return;
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  // Before the line placeholder: that is the empty last line.
-  if (el.lastChild?.nodeName === 'BR') range.setEndBefore(el.lastChild);
-  range.collapse(false);
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
-
 /** Place the caret at a character offset in a PLAIN-text editor (no chips) —
  *  used only by `setValueAndCursor` (slash prefill). */
 function placeCaretAtOffset(el: HTMLElement, offset: number): void {
@@ -204,7 +192,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     awaitingResponse = false,
     awaitingTeam,
     awaitingTeamCount,
-    appearance = CHAT_APPEARANCE.CLASSIC,
     placeholder = 'Enter your Request...',
     reserveAvatarOffset: _reserveAvatarOffset,
     disabled = false,
@@ -213,6 +200,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     fullWidth = false,
     allowEmptySend = false,
     onMentionQueryChange,
+    onEscape,
     onValueChange,
     startIcon,
     endIcon,
@@ -276,6 +264,9 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   const attachmentsBlockSend = attachmentSummary?.sendBlocked ?? false;
   const hasSendableAttachments = (attachmentSummary?.messageCount ?? 0) > 0;
 
+  // The editor keeps its own caret, the way a textarea does (`useEditorCaret`).
+  const editorCaret = useEditorCaret(editorRef);
+  const { rememberCaret } = editorCaret;
   const focusEditor = useCallback(() => {
     if (disabled) return;
     editorRef.current?.focus({ preventScroll: true });
@@ -319,22 +310,24 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   // Apply a NEW draft value to BOTH the DOM (imperative rebuild) and state. Used
   // by every imperative mutation (commit, setValue, clear, remove). Typing does
   // NOT go through here — the browser owns the DOM and we only read it back.
-  const applyValue = useCallback((next: string, caret: 'end' | number = 'end') => {
-    const el = editorRef.current;
-    if (el) {
-      rebuildDom(el, next, metaRef.current);
-      if (document.activeElement === el || caret === 'end') {
+  const applyValue = useCallback(
+    (next: string, caret: 'end' | number = 'end') => {
+      const el = editorRef.current;
+      if (el) {
+        rebuildDom(el, next, metaRef.current);
         if (typeof caret === 'number') placeCaretAtOffset(el, caret);
         else placeCaretAtEnd(el);
+        rememberCaret();
+        setHasChips(el.querySelector('[data-token]') !== null);
       }
-      setHasChips(el.querySelector('[data-token]') !== null);
-    }
-    // Advance the mirror HERE, not only on the next render: `fire` clears the
-    // draft and then reads it back within the same tick to decide whether a
-    // refused send may restore it.
-    valueRef.current = next;
-    setValue(next);
-  }, []);
+      // Advance the mirror HERE, not only on the next render: `fire` clears the
+      // draft and then reads it back within the same tick to decide whether a
+      // refused send may restore it.
+      valueRef.current = next;
+      setValue(next);
+    },
+    [rememberCaret],
+  );
 
   // ── send ──────────────────────────────────────────────────────────────────
   const fire = useCallback(
@@ -446,56 +439,39 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   }, [mentionEnabled, mentionQuery, onMentionQueryChange]);
 
   // ── slash-command autocomplete ──────────────────────────────────────────────
-  const slashMatch = useMemo(() => (slashCommands ? value.match(SLASH_INPUT_TRIGGER) : null), [value, slashCommands]);
-  const slashPrefix = slashMatch ? (slashMatch[1] ?? '') : null;
-  const [slashSuggestions, setSlashSuggestions] = useState<SlashCommandSummary[]>([]);
-  const [highlightedIdx, setHighlightedIdx] = useState(0);
-
-  useEffect(() => {
-    if (slashPrefix == null || !slashCommands) {
-      setSlashSuggestions([]);
-      return undefined;
-    }
-    let cancelled = false;
-    const ctrl = new AbortController();
-    // Named async function rather than an async timer callback: `setTimeout`
-    // discards its callback's return value, so a rejection would escape as an
-    // unhandled one instead of reaching the handler on the call site below.
-    const runFetch = async () => {
-      try {
-        const next = await slashCommands.fetchCommands(slashPrefix, ctrl.signal);
-        if (!cancelled) {
-          setSlashSuggestions(next);
-          setHighlightedIdx(0);
-        }
-      } catch (err) {
-        if (!cancelled && (err as Error)?.name !== 'AbortError') {
-          console.warn('[chat-input] slash-command fetch failed:', err);
-        }
-      }
-    };
-    const handle = setTimeout(() => {
-      runFetch().catch((err: unknown) => {
-        console.warn('[chat-input] slash-command fetch threw unexpectedly:', err);
-      });
-    }, 150);
-    return () => {
-      cancelled = true;
-      ctrl.abort();
-      clearTimeout(handle);
-    };
-  }, [slashPrefix, slashCommands]);
+  const slash = useSlashSuggestions(value, slashCommands);
+  const { rows: slashRows, highlightedIdx, setHighlightedIdx, clear: clearSlash } = slash;
 
   const acceptSuggestion = useCallback(
     (cmd: SlashCommandSummary) => {
       metaRef.current = new Map();
       const next = `/${cmd.id} `;
       applyValue(next, next.length);
-      setSlashSuggestions([]);
+      clearSlash();
       requestAnimationFrame(() => focusEditor());
     },
-    [applyValue, focusEditor],
+    [applyValue, focusEditor, clearSlash],
   );
+
+  // ── the `/` list and the record picker (the combobox rule) ─────────────────────
+  const {
+    composerFocused,
+    onComposerFocus,
+    onComposerBlur,
+    slashOpen,
+    dismissSlash,
+    recordCommand,
+    canPickRecord,
+    pickRecord,
+    closeRecordPicker,
+  } = useComposerPopups({
+    draft: value,
+    slashCommands,
+    slashPrefix: slash.prefix,
+    slashCount: slashRows.length,
+    applyValue,
+    focusEditor,
+  });
 
   // ── editor events ───────────────────────────────────────────────────────────
   const syncFromDom = useCallback(() => {
@@ -537,29 +513,30 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   }, [onStop, isStopping]);
 
   const isStopMode = sending && !!onStop;
+  const slashMenuId = useId();
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
-      if (slashSuggestions.length > 0 && slashPrefix !== null) {
+      if (slashOpen) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setSlashSuggestions([]);
+          dismissSlash(valueRef.current);
           return;
         }
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          setHighlightedIdx(i => (i + 1) % slashSuggestions.length);
+          setHighlightedIdx(i => (i + 1) % slashRows.length);
           return;
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault();
-          setHighlightedIdx(i => (i - 1 + slashSuggestions.length) % slashSuggestions.length);
+          setHighlightedIdx(i => (i - 1 + slashRows.length) % slashRows.length);
           return;
         }
         if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
           e.preventDefault();
-          const sel = slashSuggestions[highlightedIdx];
-          if (sel) acceptSuggestion(sel);
+          const sel = slashRows[highlightedIdx];
+          if (sel) acceptSuggestion(sel.command);
           return;
         }
       }
@@ -576,17 +553,19 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         }
       }
 
+      // No Esc is ours while an IME composition ends: that Esc cancels the composition (WebKit fires compositionend
+      // before that keydown, so keyCode 229 is the only sign of it there).
+      const escape = e.key === 'Escape' && !isComposingRef.current && !e.nativeEvent.isComposing && e.keyCode !== 229;
+
+      // The host's layer over the input first (the `+` menu a tap opened), so one Esc closes the top thing only.
+      if (escape && onEscape?.()) {
+        e.preventDefault();
+        return;
+      }
+
       // Esc stops the reply exactly as the Stop button does, and only when it is armed: the stop endpoint answers 409
-      // with nothing running. Not while an IME composition ends (WebKit fires compositionend before that keydown, so
-      // keyCode 229 is the only sign of it there). preventDefault tells a host's own Esc (the Mingo sheet closing)
-      // that this one is taken.
-      if (
-        e.key === 'Escape' &&
-        isStopMode &&
-        !isComposingRef.current &&
-        !e.nativeEvent.isComposing &&
-        e.keyCode !== 229
-      ) {
+      // with nothing running. preventDefault tells a host's own Esc (the Mingo sheet closing) that this one is taken.
+      if (escape && isStopMode) {
         e.preventDefault();
         void handleStop();
         return;
@@ -604,14 +583,17 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       }
     },
     [
-      slashSuggestions,
-      slashPrefix,
+      slashRows,
+      slashOpen,
       highlightedIdx,
+      setHighlightedIdx,
+      dismissSlash,
       acceptSuggestion,
       handleSubmit,
       mentionQuery,
       applyValue,
       syncFromDom,
+      onEscape,
       isStopMode,
       handleStop,
     ],
@@ -707,12 +689,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         className,
       )}
     >
-      {awaitingResponse && appearance === CHAT_APPEARANCE.CLASSIC ? (
-        <div className="relative flex items-center justify-center gap-[var(--spacing-system-xs)] rounded-md border border-ods-border bg-ods-card px-[var(--spacing-system-s)] py-[var(--spacing-system-s)] transition-colors">
-          <ChatTypingIndicator size="sm" dotClassName="bg-ods-text-primary" />
-          <p className="text-ods-text-secondary text-h4">Waiting for Technician Response</p>
-        </div>
-      ) : awaitingResponse ? (
+      {awaitingResponse ? (
         // Hand-off bar (fae chat v2): who has the conversation now, and that a
         // reply is on its way. Same 48px height as the editor row it replaces,
         // so the thread above does not jump when the chat is handed off.
@@ -733,17 +710,30 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
           <ChatTypingIndicator size="sm" dotClassName="bg-ods-text-secondary" />
         </div>
       ) : (
-        <div className="relative" {...dropZone.handlers}>
+        <div className="relative" {...dropZone.handlers} onFocus={onComposerFocus} onBlur={onComposerBlur}>
           {attachments && openframeDropZone && <OpenFrameDropOverlay visible={dropZone.dragging} />}
           {filePicker.input}
           <SlashCommandSuggestions
-            commands={slashPrefix !== null ? slashSuggestions : []}
+            id={slashMenuId}
+            rows={slashOpen ? slashRows : []}
+            query={slash.prefix ?? ''}
             highlightedIdx={highlightedIdx}
             onHover={setHighlightedIdx}
             onSelect={acceptSuggestion}
-            resolveSourceIcon={slashCommands?.resolveSourceIcon}
             onAction={slashCommands?.onAction}
           />
+          {composerFocused && recordCommand?.command.recordSource && canPickRecord && (
+            <RecordPicker
+              key={recordCommand.command.id}
+              command={recordCommand.command.id}
+              source={recordCommand.command.recordSource}
+              noun={recordCommand.command.recordType}
+              initialQuery={recordCommand.typed}
+              onPick={pickRecord}
+              onClose={closeRecordPicker}
+              className="right-0 mb-[var(--spacing-system-xsf)] w-auto max-w-none"
+            />
+          )}
           {/* Mouse-only focus proxy for the contenteditable — deliberately has
               no key handler: keyboard users tab straight into the editor. */}
           {renderBox(
@@ -829,6 +819,13 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   data-editor
                   role="textbox"
                   aria-multiline="true"
+                  // The `/` menu is the editor's popup: focus stays here, and a screen reader is told which menu it opens
+                  // and the row the arrow keys are on (a textbox owns `aria-activedescendant`; it has no `aria-expanded`).
+                  aria-haspopup="menu"
+                  aria-controls={slashOpen ? slashMenuId : undefined}
+                  aria-activedescendant={
+                    slashOpen && slashRows[highlightedIdx] ? slashRowId(slashMenuId, highlightedIdx) : undefined
+                  }
                   // Named by what it shows: locked, the lock's copy is the name.
                   aria-label={
                     disabled ? disabledPlaceholder : typeof placeholder === 'string' ? placeholder : 'Message'
@@ -848,12 +845,17 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   // no-op until the send button lights back up. Only `disabled` —
                   // the transport is gone — takes the editor out of service.
                   contentEditable={!disabled}
+                  // In the tab order already, but its `tabIndex` reads -1 unless set, and code that looks for the next
+                  // control (a menu's Tab, a modal's trap) goes by that.
+                  tabIndex={disabled ? undefined : 0}
                   suppressContentEditableWarning
                   spellCheck
                   onInput={handleInput}
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
                   onMouseDown={handleEditorMouseDown}
+                  onPointerDown={editorCaret.onPointerDown}
+                  onPointerUp={editorCaret.onPointerUp}
                   onCompositionStart={() => {
                     isComposingRef.current = true;
                   }}
@@ -861,8 +863,14 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                     isComposingRef.current = false;
                     syncFromDom();
                   }}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
+                  onFocus={() => {
+                    setFocused(true);
+                    editorCaret.onFocus();
+                  }}
+                  onBlur={() => {
+                    rememberCaret();
+                    setFocused(false);
+                  }}
                   className={cn(
                     'max-h-[160px] overflow-y-auto overscroll-contain whitespace-pre-wrap break-words outline-none',
                     // While a ghost preview shows, the editor stays IN FLOW (it

@@ -1,3 +1,4 @@
+use crate::services::os_updates::update::WindowsInstalls;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -21,6 +22,7 @@ use crate::models::{
     PackageUpdateStatusMessage, ToolConnection, ToolRecordState, UpdateStatus,
 };
 use crate::platform::{DirectoryManager, DmgExtractor};
+use crate::services::agent_work::{AgentWork, RestartSignals};
 use crate::services::delivery_results::DeliveryResults;
 use crate::services::execution_service::ExecutionService;
 use crate::services::feature_flags_service::FeatureFlagsService;
@@ -32,9 +34,7 @@ use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
 use crate::services::openframe_client_update_service::OpenFrameClientUpdateService;
 use crate::services::package_manager::adopt::PackageAdoptRunner;
 use crate::services::package_manager::brew::BrewLock;
-use crate::services::package_manager::package_update::{
-    OrderStore, RestartSignals, StatusReporter,
-};
+use crate::services::package_manager::package_update::{OrderStore, StatusReporter};
 use crate::services::package_manager::{is_supported, ManagerId};
 use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
 use crate::services::result_store::{LedgerState, ResultStore};
@@ -58,7 +58,7 @@ use openframe_common::protocol::InstalledAgentMessage;
 const MACHINE: &str = "it-machine";
 const BOUND: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(500);
-const PROBE: &str = "probe";
+const REINSTALL_BOUND: Duration = Duration::from_secs(30);
 const VERSION: &str = "1.5.1";
 
 struct Agent {
@@ -154,10 +154,14 @@ impl Agent {
 
     fn context(&self) -> (RestartGate, CommandContext) {
         let gate = RestartGate::new(
-            ToolOps::default().busy_tools(),
-            ExecutionService::new(&crate::models::FeatureFlags::default()).running_scripts(),
-            self.tool_run_manager.client_update_pending(),
-            InProgress::default().view(),
+            AgentWork {
+                busy_tools: ToolOps::default().busy_tools(),
+                running_scripts: ExecutionService::new(&crate::models::FeatureFlags::default())
+                    .running_scripts(),
+                client_update: self.tool_run_manager.client_update_pending(),
+                package_upgrades: InProgress::default().view(),
+            },
+            WindowsInstalls::default().view(),
             Latch::default(),
         );
         let context = CommandContext::new(
@@ -185,7 +189,7 @@ impl Agent {
             .start()
             .await
             .unwrap();
-        self.until_listening().await;
+        self.until_listening::<FeatureFlagsHandler>().await;
         (gate, service)
     }
 
@@ -194,20 +198,31 @@ impl Agent {
         self.launch().await
     }
 
-    async fn until_listening(&mut self) {
+    // The server handles one connection's messages in order, so the echo arrives first only when the
+    // listener is subscribed. The probe has no delivery block: the listener drops it and stores nothing.
+    async fn until_listening<H: CommandHandler>(&self) {
+        let inbox = self.tester.new_inbox();
+        let mut replies = self.tester.subscribe(inbox.clone()).await.unwrap();
         timeout(BOUND, async {
             loop {
-                self.send(command(PROBE, Some(0), json!({}))).await;
-                if timeout(Duration::from_millis(200), self.next_result(PROBE))
+                self.tester
+                    .publish_with_reply(H::subject(MACHINE), inbox.clone(), "{}".into())
                     .await
-                    .is_ok()
-                {
+                    .unwrap();
+                self.tester
+                    .publish(inbox.clone(), "echo".into())
+                    .await
+                    .unwrap();
+                let first = replies.next().await.expect("probe subscription ended");
+                if first.status != Some(async_nats::StatusCode::NO_RESPONDERS) {
                     return;
                 }
+                replies.next().await.expect("probe subscription ended");
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await
-        .expect("the flags listener never answered");
+        .unwrap_or_else(|_| panic!("the {} listener never subscribed", H::KIND));
     }
 
     async fn launch_fake(&mut self) -> FakeHandler {
@@ -224,22 +239,7 @@ impl Agent {
             .start()
             .await
             .unwrap();
-        // a probe id of its own, so a late answer to another listener's probe cannot pass for this one
-        let probe = format!("{PROBE}-{}", H::KIND);
-        timeout(BOUND, async {
-            loop {
-                self.send_to(H::subject(MACHINE), fake(&probe, Some(0), "done"))
-                    .await;
-                if timeout(Duration::from_millis(200), self.next_result(&probe))
-                    .await
-                    .is_ok()
-                {
-                    return;
-                }
-            }
-        })
-        .await
-        .expect("the fake listener never answered");
+        self.until_listening::<H>().await;
         (handler, gate)
     }
 
@@ -287,7 +287,16 @@ impl Agent {
         dispatch_id: &str,
         expected: DeliveryResult,
     ) -> DeliveryResultMessage {
-        let result = timeout(BOUND, self.next_result(dispatch_id))
+        self.expect_within(BOUND, dispatch_id, expected).await
+    }
+
+    async fn expect_within(
+        &mut self,
+        bound: Duration,
+        dispatch_id: &str,
+        expected: DeliveryResult,
+    ) -> DeliveryResultMessage {
+        let result = timeout(bound, self.next_result(dispatch_id))
             .await
             .unwrap_or_else(|_| panic!("no {expected:?} for {dispatch_id}"));
         assert_eq!(result.result, expected, "{dispatch_id}: {result:?}");
@@ -344,6 +353,8 @@ impl Agent {
             self.tool_run_manager.clone(),
             self.tool_ops.clone(),
             InProgress::default().view(),
+            WindowsInstalls::default().view(),
+            crate::services::agent_work::WindowsRestart::default(),
             update_handler,
         )
     }
@@ -399,6 +410,7 @@ impl Agent {
             self.installed_agent_publisher(),
             connections,
         )
+        .without_settle_for_tests()
     }
 
     fn tool_uninstall_handler(&self) -> ToolUninstallHandler {
@@ -631,13 +643,8 @@ async fn a_message_without_delivery_gets_no_answer() {
         .await;
 
     let first = timeout(BOUND, async {
-        loop {
-            let message = agent.results.next().await.unwrap();
-            let result: DeliveryResultMessage = serde_json::from_slice(&message.payload).unwrap();
-            if result.delivery.dispatch_id != PROBE {
-                return result;
-            }
-        }
+        let message = agent.results.next().await.unwrap();
+        serde_json::from_slice::<DeliveryResultMessage>(&message.payload).unwrap()
     })
     .await
     .unwrap();
@@ -1372,6 +1379,8 @@ async fn launch_package_adopt(agent: &mut Agent) -> async_nats::Subscriber {
         RestartSignals {
             client_update: agent.tool_run_manager.client_update_pending(),
             agent_restart: Latch::default().view(),
+            windows_restart: crate::services::agent_work::WindowsRestart::default(),
+            uninstall: crate::utils::latch::Latch::default().view(),
         },
         InProgress::default(),
         BrewLock::default(),
@@ -1596,7 +1605,7 @@ async fn an_update_to_the_installed_version_reports_it_again() {
 
 #[cfg(target_os = "windows")]
 #[tokio::test]
-async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorded_version() {
+async fn an_update_whose_old_binary_is_only_held_open_is_done_and_records_the_new_version() {
     use std::io::Write;
     use std::os::windows::fs::OpenOptionsExt;
 
@@ -1615,7 +1624,7 @@ async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorde
     let binary = agent.directories.get_tool_executable_path(TOOL, None);
     let aside = crate::platform::binary_writer::aside_path(&binary);
     std::fs::write(&aside, b"agent").unwrap();
-    let _running = std::fs::OpenOptions::new()
+    let _held = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(0)
         .open(&aside)
@@ -1654,19 +1663,180 @@ async fn an_update_whose_old_binary_is_still_running_fails_and_keeps_the_recorde
         .await;
 
     agent.expect("t1", DeliveryResult::Acked).await;
-    let failed = agent.expect("t1", DeliveryResult::Failed).await;
-    assert!(
-        failed.error.as_deref().unwrap().contains("still holds"),
-        "{failed:?}"
-    );
+    agent.expect("t1", DeliveryResult::Done).await;
     assert_eq!(std::fs::read(&binary).unwrap(), new_agent);
+    assert!(aside.exists());
     let recorded = InstalledToolsService::new(agent.directories.clone())
         .unwrap()
         .get_by_tool_agent_id(TOOL)
         .await
         .unwrap()
         .expect("record kept");
-    assert_eq!(recorded.version, "0.4.16");
+    assert_eq!(recorded.version, "0.4.18");
+}
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn a_service_update_whose_old_binary_is_only_held_open_goes_on_to_start_the_service() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const TOOL: &str = "it-locked-service";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(InstalledTool {
+            installation: Installation::Service {
+                service_name: "it-no-such-service".into(),
+                executable_path: None,
+            },
+            ..installed_tool(TOOL, "1.0.0", ToolRecordState::Installed, Vec::new())
+        })
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    let aside = crate::platform::binary_writer::aside_path(&binary);
+    std::fs::write(&aside, b"agent").unwrap();
+    let _held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&aside)
+        .unwrap();
+    let new_agent = agent_bytes();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &new_agent)]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let _reports = agent.installed_agents().await;
+    agent.launch_tool_updates().await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "SERVICE",
+                "serviceName": "it-no-such-service",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("Failed to start service: it-no-such-service"),
+        "{failed:?}"
+    );
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
+}
+
+/// Keeps a process running from `path`, starting it again whenever it exits, until dropped.
+#[cfg(target_os = "windows")]
+struct Respawning {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(target_os = "windows")]
+impl Respawning {
+    fn from(path: &std::path::Path) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (path, stopped) = (path.to_path_buf(), stop.clone());
+        let thread = std::thread::spawn(move || {
+            while !stopped.load(Ordering::SeqCst) {
+                let mut child = std::process::Command::new(&path)
+                    .args(["-n", "60", "127.0.0.1"])
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap();
+                while child.try_wait().unwrap().is_none() {
+                    if stopped.load(Ordering::SeqCst) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for Respawning {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn an_update_whose_old_binary_still_runs_fails_and_keeps_the_old_version() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const TOOL: &str = "it-old-still-running";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    let aside = crate::platform::binary_writer::aside_path(&binary);
+    std::fs::copy(r"C:\Windows\System32\PING.EXE", &aside).unwrap();
+    let _undeletable = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&aside)
+        .unwrap();
+    let _old = Respawning::from(&aside);
+    let new_agent = agent_bytes();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &new_agent)]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let _reports = agent.installed_agents().await;
+    agent.launch_tool_updates().await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "STANDARD",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("A pre-update process still runs from the old copy"),
+        "{failed:?}"
+    );
+    assert_eq!(std::fs::read(&binary).unwrap(), new_agent);
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -1871,7 +2041,9 @@ async fn a_reinstall_that_fails_after_the_uninstall_keeps_its_install_for_a_retr
         .await;
 
     agent.expect("i1", DeliveryResult::Acked).await;
-    agent.expect("i1", DeliveryResult::Failed).await;
+    agent
+        .expect_within(REINSTALL_BOUND, "i1", DeliveryResult::Failed)
+        .await;
     let recorded = InstalledToolsService::new(agent.directories.clone())
         .unwrap()
         .get_by_tool_agent_id(TOOL)
@@ -2793,4 +2965,304 @@ async fn an_unreachable_asset_download_does_not_block_the_repair_of_a_missing_to
         ToolRecordState::Installed
     );
     assert_eq!(tool_release.requests().len(), 1);
+}
+
+/// The restart prompt across NATS: the agent asks, a chat answers on the same subject, a backend
+/// answers that with ASK or FORCE. Windows is a fake: nothing restarts.
+#[tokio::test]
+async fn the_restart_prompt_goes_round_the_agent_the_chat_and_the_backend() {
+    use crate::models::{
+        os_update_restart_status_subject, OsUpdateRestartState, OsUpdateRestartStatusMessage,
+    };
+    use crate::platform::os_updates::windows::{Presence, RebootPending};
+    use crate::services::os_updates::install::{InstallQueue, InstallWorker, Prompt};
+    use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World};
+    use crate::services::os_updates::update::updater_over;
+    use crate::utils::{boot_clock, server_clock::ServerClock};
+
+    if !cfg!(target_os = "windows") {
+        return;
+    }
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    let jetstream = async_nats::jetstream::new(agent.tester.clone());
+    jetstream
+        .create_stream(async_nats::jetstream::stream::Config {
+            name: "OS_UPDATE_RESTART_STATUS".into(),
+            subjects: vec!["machine.*.os-update.restart-status".into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let subject = os_update_restart_status_subject(MACHINE);
+    let mut statuses = agent.tester.subscribe(subject.clone()).await.unwrap();
+    agent.tester.flush().await.unwrap();
+
+    let mut world = World::default();
+    world.gate.reboot_pending = RebootPending::Yes;
+    let machine = Arc::new(FakeMachine {
+        session: FakeSession(Arc::new(std::sync::Mutex::new(world))),
+        presence: std::sync::Mutex::new(vec![Ok(Presence::Active)]),
+        ..FakeMachine::default()
+    });
+    let updater = Arc::new(updater_over(machine.clone(), InProgress::default().view()));
+    let queue = Arc::new(InstallQueue::load(agent.dir.path().join("q.json")));
+    let clock = ServerClock::default();
+    clock.set(chrono::Utc::now(), boot_clock::now());
+    agent
+        .launch_command(super::OsUpdateRestartHandler::new(
+            updater.clone(),
+            queue.clone(),
+            clock.clone(),
+        ))
+        .await;
+    let chats = Arc::new(AtomicI64::new(0));
+    let woken = chats.clone();
+    InstallWorker::new(
+        queue.clone(),
+        updater,
+        clock,
+        agent.publisher.clone(),
+        agent.store.clone(),
+        agent.flush.clone(),
+        Arc::new(move || {
+            woken.fetch_add(1, Ordering::SeqCst);
+        }),
+    )
+    .start();
+
+    async fn next(statuses: &mut async_nats::Subscriber) -> OsUpdateRestartStatusMessage {
+        let message = timeout(Duration::from_secs(40), statuses.next())
+            .await
+            .expect("a status within the bound")
+            .unwrap();
+        serde_json::from_slice(&message.payload).unwrap()
+    }
+    let answer = |state: OsUpdateRestartState| {
+        let jetstream = jetstream.clone();
+        let subject = subject.clone();
+        async move {
+            let answer = json!({
+                "eventId": uuid::Uuid::new_v4().to_string(),
+                "requestId": "r-1",
+                "machineId": MACHINE,
+                "at": "2026-12-14T10:00:00.000Z",
+                "state": state,
+            });
+            jetstream
+                .publish(subject, serde_json::to_vec(&answer).unwrap().into())
+                .await
+                .unwrap()
+                .await
+                .unwrap();
+        }
+    };
+    let restart = |dispatch_id: &str, mode: &str| {
+        json!({
+            "delivery": {
+                "type": "OS_UPDATE_RESTART",
+                "targetId": "r-1",
+                "dispatchId": dispatch_id,
+            },
+            "requestId": "r-1",
+            "mode": mode,
+            "countdownSeconds": 0,
+        })
+    };
+
+    // An install left an update waiting for a restart.
+    queue
+        .set_prompt(Some(Prompt {
+            machine_id: MACHINE.into(),
+            request_id: "r-1".into(),
+            event_id: None,
+            sent: false,
+            seen_at: None,
+        }))
+        .unwrap();
+    let asked = next(&mut statuses).await;
+    assert_eq!(
+        (asked.state, asked.restart_now, asked.request_id.as_str()),
+        (OsUpdateRestartState::Asked, Some(true), "r-1")
+    );
+    assert_eq!(chats.load(Ordering::SeqCst), 1, "started before the ASKED");
+
+    // The chat: Later. The backend answers it a day later with ASK; the agent asks again at once.
+    answer(OsUpdateRestartState::Postponed).await;
+    assert_eq!(
+        next(&mut statuses).await.state,
+        OsUpdateRestartState::Postponed,
+        "no copy of the ASKED after the answer"
+    );
+    agent
+        .send_to(
+            super::OsUpdateRestartHandler::subject(MACHINE),
+            restart("ask-1", "ASK"),
+        )
+        .await;
+    agent.expect("ask-1", DeliveryResult::Acked).await;
+    agent.expect("ask-1", DeliveryResult::Done).await;
+    let asked_again = next(&mut statuses).await;
+    assert_eq!(asked_again.state, OsUpdateRestartState::Asked);
+    assert_ne!(asked_again.event_id, asked.event_id);
+    assert!(machine.restart.lock().unwrap().is_empty());
+
+    // The chat: Restart now. The backend answers it with FORCE; Windows is asked, with the warning.
+    answer(OsUpdateRestartState::RestartNow).await;
+    agent
+        .send_to(
+            super::OsUpdateRestartHandler::subject(MACHINE),
+            restart("force-1", "FORCE"),
+        )
+        .await;
+    agent.expect("force-1", DeliveryResult::Acked).await;
+    agent.expect("force-1", DeliveryResult::Done).await;
+    assert_eq!(*machine.restart.lock().unwrap(), [Duration::from_secs(60)]);
+}
+
+/// An install command across NATS: taken in, answered, then one result per update through the
+/// outbox. Windows is a fake: nothing is installed.
+#[tokio::test]
+async fn an_os_update_install_command_is_done_and_sends_one_result_per_update() {
+    use crate::models::{
+        os_update_install_result_subject, OsUpdateInstallOutcome, OsUpdateInstallResultMessage,
+    };
+    use crate::services::os_updates::install::{InstallQueue, InstallWorker};
+    use crate::services::os_updates::update::fake::{
+        offered, FakeMachine, FakeSession, World, LCU, NET,
+    };
+    use crate::services::os_updates::update::updater_over;
+    use crate::utils::{boot_clock, server_clock::ServerClock};
+
+    if !cfg!(target_os = "windows") {
+        return;
+    }
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    let subject = os_update_install_result_subject(MACHINE);
+    async_nats::jetstream::new(agent.tester.clone())
+        .create_stream(async_nats::jetstream::stream::Config {
+            name: "OS_UPDATE_INSTALL_RESULT".into(),
+            subjects: vec![subject.clone()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let mut results = agent.tester.subscribe(subject).await.unwrap();
+    agent.tester.flush().await.unwrap();
+
+    let machine = Arc::new(FakeMachine {
+        session: FakeSession(Arc::new(Mutex::new(World {
+            updates: vec![offered(LCU), offered(NET)],
+            ..World::default()
+        }))),
+        ..FakeMachine::default()
+    });
+    let queue = Arc::new(InstallQueue::load(agent.dir.path().join("q.json")));
+    let clock = ServerClock::default();
+    clock.set(chrono::Utc::now(), boot_clock::now());
+    agent
+        .launch_command(super::OsUpdateInstallHandler::new(
+            queue.clone(),
+            clock.clone(),
+        ))
+        .await;
+    InstallWorker::new(
+        queue,
+        Arc::new(updater_over(machine.clone(), InProgress::default().view())),
+        clock,
+        agent.publisher.clone(),
+        agent.store.clone(),
+        agent.flush.clone(),
+        Arc::new(|| {}),
+    )
+    .start();
+
+    let install = |dispatch_id: &str| {
+        json!({
+            "delivery": {
+                "type": "OS_UPDATE_INSTALL",
+                "targetId": "r-1",
+                "dispatchId": dispatch_id,
+            },
+            "requestId": "r-1",
+            "identifiers": [LCU, NET],
+            "startBefore": (chrono::Utc::now() + chrono::TimeDelta::hours(1)).to_rfc3339(),
+        })
+    };
+    let to = super::OsUpdateInstallHandler::subject(MACHINE);
+    agent.send_to(to.clone(), install("install-1")).await;
+    agent.expect("install-1", DeliveryResult::Acked).await;
+    agent.expect("install-1", DeliveryResult::Done).await;
+
+    let mut answered = Vec::new();
+    for _ in 0..2 {
+        let message = timeout(BOUND, results.next())
+            .await
+            .expect("a result per update")
+            .unwrap();
+        let result: OsUpdateInstallResultMessage =
+            serde_json::from_slice(&message.payload).unwrap();
+        assert_eq!(result.request_id, "r-1");
+        assert_eq!(result.outcome, OsUpdateInstallOutcome::Installed);
+        answered.push(result.identifier);
+    }
+    assert_eq!(answered, [LCU, NET]);
+
+    agent.send_to(to, install("install-2")).await;
+    agent.expect("install-2", DeliveryResult::Acked).await;
+    agent.expect("install-2", DeliveryResult::Done).await;
+    assert!(
+        timeout(QUIET, results.next()).await.is_err(),
+        "a repeat of a finished request installs and answers nothing"
+    );
+    assert_eq!(machine.session.world().installs.len(), 1);
+}
+
+#[tokio::test]
+async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches() {
+    if !cfg!(target_os = "windows") {
+        return;
+    }
+    for patching in [true, false] {
+        let Some((mut agent, _gate)) = Agent::start().await else {
+            return;
+        };
+        let report = Arc::new(Notify::new());
+        let (_gate, context) = agent.context();
+        CommandListener::new(
+            super::OsUpdateScanHandler::new(report.clone(), patching),
+            context,
+        )
+        .start()
+        .await
+        .unwrap();
+        agent.until_listening::<super::OsUpdateScanHandler>().await;
+        let scan = json!({
+            "delivery": {
+                "type": "OS_UPDATE_SCAN",
+                "targetId": "r-1",
+                "dispatchId": "scan-1",
+            },
+            "requestId": "r-1",
+        });
+        agent
+            .send_to(super::OsUpdateScanHandler::subject(MACHINE), scan)
+            .await;
+        agent.expect("scan-1", DeliveryResult::Acked).await;
+        let done = agent.expect("scan-1", DeliveryResult::Done).await;
+        assert_eq!(
+            done.error
+                .is_some_and(|error| error.starts_with("NOT_SUPPORTED")),
+            !patching
+        );
+
+        assert_eq!(
+            timeout(QUIET, report.notified()).await.is_ok(),
+            patching,
+            "the report answers a scan"
+        );
+    }
 }

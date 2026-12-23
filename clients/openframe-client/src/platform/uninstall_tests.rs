@@ -34,7 +34,7 @@ fn removes_update_leftovers_next_to_windows_binary() {
         touch(dir.path(), name);
     }
 
-    remove_binary_siblings(&dir.path().join("openframe-client.exe"));
+    remove_binary_siblings(&dir.path().join("openframe-client.exe"), None);
 
     assert_eq!(
         remaining(dir.path()),
@@ -61,7 +61,7 @@ fn removes_update_leftovers_next_to_unix_binary() {
         touch(dir.path(), name);
     }
 
-    remove_binary_siblings(&dir.path().join("openframe-client"));
+    remove_binary_siblings(&dir.path().join("openframe-client"), None);
 
     assert_eq!(
         remaining(dir.path()),
@@ -70,9 +70,29 @@ fn removes_update_leftovers_next_to_unix_binary() {
 }
 
 #[test]
+fn a_reinstall_keeps_the_old_binary_it_still_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [
+        "openframe-client",
+        "openframe-client.replaced",
+        "openframe-client.prev",
+    ] {
+        touch(dir.path(), name);
+    }
+    let target = dir.path().join("openframe-client");
+
+    remove_binary_siblings(&target, Some(&dir.path().join("openframe-client.replaced")));
+
+    assert_eq!(
+        remaining(dir.path()),
+        vec!["openframe-client", "openframe-client.replaced"]
+    );
+}
+
+#[test]
 fn missing_directory_is_ignored() {
     let dir = tempfile::tempdir().unwrap();
-    remove_binary_siblings(&dir.path().join("missing").join("openframe-client"));
+    remove_binary_siblings(&dir.path().join("missing").join("openframe-client"), None);
 }
 
 #[tokio::test]
@@ -153,4 +173,38 @@ fn legacy_alias_keeps_the_openframe_cli_binary() {
     remove_legacy_alias(&dir.path().join("openframe-client"));
 
     assert_eq!(remaining(dir.path()), vec!["openframe", "openframe-client"]);
+}
+
+mod mdm {
+    use super::super::mdm_kept_because;
+    use crate::services::ToolsUninstalled;
+
+    fn failed(tools: &[&str]) -> anyhow::Result<ToolsUninstalled> {
+        Ok(ToolsUninstalled {
+            failed: tools.iter().map(|tool| tool.to_string()).collect(),
+        })
+    }
+
+    #[test]
+    fn the_device_leaves_mdm_once_fleetd_is_uninstalled() {
+        assert_eq!(mdm_kept_because(true, &failed(&[])), None);
+        assert_eq!(
+            mdm_kept_because(true, &failed(&["meshcentral-agent"])),
+            None
+        );
+    }
+
+    #[test]
+    fn the_device_stays_in_mdm_while_fleetd_may_be_installed() {
+        assert!(mdm_kept_because(true, &failed(&["fleetmdm-agent"])).is_some());
+        assert!(
+            mdm_kept_because(true, &failed(&["meshcentral-agent", "FleetMDM-Agent"])).is_some()
+        );
+        assert!(mdm_kept_because(true, &Err(anyhow::anyhow!("tools unreadable"))).is_some());
+    }
+
+    #[test]
+    fn a_reinstall_keeps_the_device_in_mdm() {
+        assert!(mdm_kept_because(false, &failed(&[])).is_some());
+    }
 }

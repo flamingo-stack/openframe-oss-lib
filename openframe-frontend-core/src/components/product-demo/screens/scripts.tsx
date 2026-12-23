@@ -39,10 +39,24 @@ const WIDE_HIDDEN_COLUMNS = ['result', 'open', 'initiatorId'];
  * frame's: the frame is a content area, and `content-sm:` would read a
  * tablet's ~580px card and change it too. The card's width follows the
  * window on the product page's carousel (most of the page's width).
+ *
+ * A failed run's status cell holds its reason too ("Timed out"). The product
+ * lays the two out in one wrapping line, the reason beside the tag; a cell
+ * sized by its content (this column, below 640px) then claims the width of
+ * both side by side (tag, gap and reason: about 107px), wraps the reason under
+ * the tag anyway, and leaves the device its floor ("SAM…"). Below 640px the
+ * card stacks the reason under its tag, so the column is as wide as the wider
+ * of the two, as it was before the reason moved beside the tag. The selector
+ * reaches the cell through the reason it holds (`data-part="reason"`): a run
+ * without one keeps its single tag, and the product's own table is untouched.
  */
 const COMPACT_COLUMNS: readonly ScriptsTableColumnLayout[] = [
   { ...EXECUTION_COLUMNS.machineId, width: 'flex-1 min-w-[4.5rem]', hideAt: undefined },
-  { ...EXECUTION_COLUMNS.status, width: 'min-w-0 sm:w-[120px]' },
+  {
+    ...EXECUTION_COLUMNS.status,
+    width:
+      'min-w-0 sm:w-[120px] [&_div:has(>[data-part=reason])]:flex-col [&_div:has(>[data-part=reason])]:items-start sm:[&_div:has(>[data-part=reason])]:flex-row sm:[&_div:has(>[data-part=reason])]:items-center',
+  },
 ];
 const COMPACT_ROWS = 4;
 

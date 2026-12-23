@@ -249,6 +249,9 @@ exports[`processHistoricalMessages — golden corpus > processes the full record
           "descriptor": {
             "approvalType": "CLIENT",
             "batchId": "batch-1",
+            "proposedArguments": {
+              "subject": "Printer down",
+            },
           },
           "id": "exec-a",
         },

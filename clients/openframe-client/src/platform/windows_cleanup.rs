@@ -1,9 +1,14 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use sysinfo::{Pid, ProcessRefreshKind, System, UpdateKind};
 use tracing::{info, warn};
 
 use super::directories::get_update_staging_directory;
-use super::{get_powershell_path, run_script_from_stdin};
+use super::{get_powershell_path, process_kill, run_script_from_stdin};
+
+const SCRIPT_STOP_TIMEOUT: Duration = Duration::from_secs(5);
+const SCRIPT_STOP_POLL: Duration = Duration::from_millis(100);
 
 /// PowerShell script that cleans up the OpenFrame binary after process exit
 ///
@@ -146,11 +151,11 @@ fn binary_cleanup_command(
 /// PowerShell reads the script from stdin and runs it detached; it waits for the
 /// current process to exit and then cleans up the binary.
 pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathBuf>) -> Result<()> {
+    use super::process_command::{std_command, CREATE_NO_WINDOW};
     use std::io::Write;
     use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
-    const CREATE_NO_WINDOW: u32 = 0x08000000;
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x01000000;
     const ERROR_ACCESS_DENIED: i32 = 5;
 
@@ -168,7 +173,7 @@ pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathB
     info!("Using PowerShell: {}", ps_path);
 
     let spawn = |flags: u32| {
-        Command::new(&ps_path)
+        std_command(&ps_path)
             .args([
                 "-NoProfile",
                 "-WindowStyle",
@@ -202,6 +207,71 @@ pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathB
 
     info!("Binary cleanup script started successfully");
     Ok(())
+}
+
+/// Stop the cleanup scripts of earlier uninstalls: one that is still running deletes the binary a new install copies in.
+pub async fn stop_binary_cleanup_scripts(install_path: &Path) {
+    let install_path = install_path.display().to_string().to_lowercase();
+    let stopped = stop_scripts(move |command| {
+        // Older agents ran the script from a file with this name.
+        command.contains("openframe_binary_cleanup_")
+            || (command.contains("-binarypath") && command.contains(&install_path))
+    })
+    .await;
+    if stopped == StoppedScripts::StillRunning {
+        warn!("A binary cleanup script may still be running");
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum StoppedScripts {
+    None,
+    All,
+    StillRunning,
+}
+
+/// Stops the PowerShell scripts whose lowercase command line matches `is_ours`.
+pub(crate) async fn stop_scripts(
+    is_ours: impl Fn(&str) -> bool + Send + 'static,
+) -> StoppedScripts {
+    tokio::task::spawn_blocking(move || {
+        let own_pid = Pid::from_u32(std::process::id());
+        let deadline = Instant::now() + SCRIPT_STOP_TIMEOUT;
+        let mut stopped = StoppedScripts::None;
+        loop {
+            let mut sys = System::new();
+            sys.refresh_processes_specifics(ProcessRefreshKind::new().with_cmd(UpdateKind::Always));
+            let scripts: Vec<u32> = sys
+                .processes()
+                .iter()
+                .filter(|(pid, process)| {
+                    **pid != own_pid
+                        && process.name().eq_ignore_ascii_case("powershell.exe")
+                        && is_ours(&process.cmd().join(" ").to_lowercase())
+                })
+                .map(|(pid, _)| pid.as_u32())
+                .collect();
+            if scripts.is_empty() {
+                return stopped;
+            }
+            if Instant::now() >= deadline {
+                return StoppedScripts::StillRunning;
+            }
+            stopped = StoppedScripts::All;
+            for pid in scripts {
+                info!("Stopping OpenFrame script {pid}");
+                if let Err(e) = process_kill::terminate_tree(pid) {
+                    warn!("Failed to stop OpenFrame script {pid}: {e}");
+                }
+            }
+            std::thread::sleep(SCRIPT_STOP_POLL);
+        }
+    })
+    .await
+    .unwrap_or_else(|e| {
+        warn!("Stopping OpenFrame scripts failed: {e}");
+        StoppedScripts::StillRunning
+    })
 }
 
 #[cfg(test)]

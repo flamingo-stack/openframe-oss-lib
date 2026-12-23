@@ -1,6 +1,7 @@
 package com.openframe.external.mapper;
 
 import com.openframe.api.dto.CountedGenericQueryResult;
+import com.openframe.api.dto.ticket.ShownRequester;
 import com.openframe.api.dto.ticket.TicketFilterOption;
 import com.openframe.api.dto.ticket.TicketFilters;
 import com.openframe.api.dto.ticket.TicketStatistics;
@@ -8,6 +9,7 @@ import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
+import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketAttachment;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.document.ticket.TicketOwner;
@@ -16,6 +18,7 @@ import com.openframe.external.dto.ticket.*;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
 
 @Component
 public class TicketMapper extends BaseRestMapper {
@@ -25,14 +28,16 @@ public class TicketMapper extends BaseRestMapper {
                                   List<TicketNote> notes,
                                   List<TicketAttachment> attachments,
                                   TicketStatusDefinition statusDefinition,
-                                  List<TicketStatusDefinition> availableTransitions) {
+                                  List<TicketStatusDefinition> availableTransitions,
+                                  ShownRequester requester) {
         public static TicketRelations empty() {
-            return new TicketRelations(List.of(), List.of(), List.of(), null, null);
+            return new TicketRelations(List.of(), List.of(), List.of(), null, null, null);
         }
     }
 
     public TicketResponse toTicketResponse(Ticket ticket, TicketRelations relations) {
         TicketRelations rel = relations != null ? relations : TicketRelations.empty();
+        ShownRequester requester = rel.requester();
         return TicketResponse.builder()
                 .id(ticket.getId())
                 .ticketNumber(ticket.getTicketNumber())
@@ -42,6 +47,10 @@ public class TicketMapper extends BaseRestMapper {
                 .statusDefinition(toStatusResponse(rel.statusDefinition()))
                 .availableTransitions(rel.availableTransitions() == null ? null : toStatusResponses(rel.availableTransitions()))
                 .creationSource(ticket.getCreationSource())
+                .externalRef(toExternalRefResponse(ticket.getExternalRef()))
+                .dedupKey(ticket.getDedupKey())
+                .repeatCount(Objects.requireNonNullElse(ticket.getRepeatCount(), 0))
+                .lastRepeatAt(ticket.getLastRepeatAt())
                 .owner(toOwnerResponse(ticket.getOwner()))
                 .deviceId(ticket.getDeviceId())
                 .deviceHostname(ticket.getDeviceHostname())
@@ -49,6 +58,9 @@ public class TicketMapper extends BaseRestMapper {
                 .customerName(ticket.getOrganizationName())
                 .reporterId(ticket.getReporterId())
                 .reporterName(ticket.getReporterName())
+                .requesterId(requester == null ? null : requester.getProfileId())
+                .requesterName(requester == null ? null : requester.getDisplayName())
+                .requesterSource(requester == null ? null : requester.getSource())
                 .assignedTo(ticket.getAssignedTo())
                 .assignedName(ticket.getAssignedName())
                 .escalatedByUser(ticket.getEscalatedByUser())
@@ -64,6 +76,14 @@ public class TicketMapper extends BaseRestMapper {
                 .resolvedByName(ticket.getResolvedByName())
                 .reopenCount(ticket.getReopenCount())
                 .build();
+    }
+
+    public TicketExternalRefResponse toExternalRefResponse(TicketExternalRef ref) {
+        return ref == null ? null : new TicketExternalRefResponse(ref.getSystem(), ref.getExternalId(), ref.getUrl());
+    }
+
+    public TicketExternalRef toExternalRef(TicketExternalRefRequest request) {
+        return request == null ? null : new TicketExternalRef(request.system(), request.id(), request.url());
     }
 
     public TicketsResponse toTicketsResponse(CountedGenericQueryResult<Ticket> result, List<TicketResponse> tickets) {

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { cn } from '../utils/cn';
 import { faqItemAnchor } from '../utils/faq-anchor';
+import { FaqAnswer } from './faq/faq-answer';
 import { Chevron02DownIcon } from './icons-v2-generated/arrows/chevron-02-down-icon';
 import { TextLineSkeleton } from './loading/unified-skeleton';
 import { LoadingItems, useLoadingScope } from './ui/loading-scope';
@@ -10,6 +11,7 @@ import { LoadingItems, useLoadingScope } from './ui/loading-scope';
 export interface FaqItem {
   id: number | string;
   question: string;
+  /** Markdown. */
   answer: string;
 }
 
@@ -21,6 +23,12 @@ interface FaqAccordionProps {
   /** Rows the skeleton draws: the questions the host reads. Default the items' count, else
    *  `FAQ_ACCORDION_SKELETON_ROWS`. */
   skeletonCount?: number;
+  /**
+   * The skeleton rows' lines on a phone, a pattern repeated down the list, when the host knows its questions' length (a
+   * security story's questions, "Is my company affected by the … flaw?", take two or three). Default
+   * `FAQ_PHONE_LINES`.
+   */
+  skeletonPhoneLines?: readonly number[];
 }
 
 /** The accordion's layout, read by the accordion and by its skeleton, so the skeleton is the accordion's size. */
@@ -37,16 +45,28 @@ const CHEVRON_CLASS = 'shrink-0 text-ods-text-primary';
  */
 export const FAQ_ACCORDION_SKELETON_ROWS = 12;
 /**
- * Whether a skeleton row's question takes two lines on a phone (one from `content-md`, where a question fits a line).
- * Typically about every other question wraps on a phone: the skeleton alternates, starting with a wrapping row.
+ * A skeleton row's question lines on a phone (one from `content-md`, where a question fits a line), a pattern repeated
+ * down the list: typically about every other question wraps on a phone, so the skeleton alternates, starting with a
+ * wrapping row.
  */
-const wrapsOnPhone = (index: number) => index % 2 === 0;
+export const FAQ_PHONE_LINES: readonly number[] = [2, 1];
+const phoneLinesAt = (pattern: readonly number[], index: number) =>
+  pattern.length > 0 ? pattern[index % pattern.length] : 1;
 
-export function FaqAccordion({ items, defaultOpenIds = [], loading: loadingProp, skeletonCount }: FaqAccordionProps) {
+export function FaqAccordion({
+  items,
+  defaultOpenIds = [],
+  loading: loadingProp,
+  skeletonCount,
+  skeletonPhoneLines,
+}: FaqAccordionProps) {
   const [openSet, setOpenSet] = useState<Set<string | number>>(new Set(defaultOpenIds));
   // In a loading scope the items are the empty record: the accordion is its skeleton.
   const loading = useLoadingScope() || !!loadingProp;
-  if (loading) return <FaqAccordionSkeleton count={skeletonCount ?? (items.length || undefined)} />;
+  if (loading)
+    return (
+      <FaqAccordionSkeleton count={skeletonCount ?? (items.length || undefined)} phoneLines={skeletonPhoneLines} />
+    );
 
   const toggle = (id: string | number) => {
     setOpenSet(prev => {
@@ -110,12 +130,13 @@ export function FaqAccordion({ items, defaultOpenIds = [], loading: loadingProp,
               className="grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none"
               style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', opacity: isOpen ? 1 : 0 }}
             >
-              {/* break-words: FAQ answers render as plain text, so a long URL or
-                  token has no wrap opportunity — and the row is overflow-hidden,
-                  which would CLIP it past the viewport on mobile. Mirrors the
-                  markdown-renderer overflow-wrap fix. */}
-              <div className="overflow-hidden">
-                <div className="break-words px-6 pb-4 text-ods-text-primary text-h4">{item.answer}</div>
+              {/* `inert` while closed: a link in an answer nobody sees takes no keyboard focus.
+                  break-words: a long URL or token has no wrap opportunity — and the row is
+                  overflow-hidden, which would CLIP it past the viewport on mobile. */}
+              <div className="overflow-hidden" inert={!isOpen}>
+                <div className="break-words px-6 pb-4 text-ods-text-primary text-h4">
+                  <FaqAnswer answer={item.answer} />
+                </div>
               </div>
             </div>
           </div>
@@ -131,9 +152,11 @@ export function FaqAccordion({ items, defaultOpenIds = [], loading: loadingProp,
  */
 function FaqAccordionSkeleton({
   count = FAQ_ACCORDION_SKELETON_ROWS,
+  phoneLines = FAQ_PHONE_LINES,
   className,
 }: {
   count?: number;
+  phoneLines?: readonly number[];
   className?: string;
 }) {
   return (
@@ -143,10 +166,15 @@ function FaqAccordionSkeleton({
           <div className={ROW_FRAME_CLASS} data-loading-item>
             <div className={ROW_HEADER_CLASS}>
               <h3 className={QUESTION_CLASS}>
-                {/* A typical question's lines: `wrapsOnPhone` on a phone, one from `content-md`. */}
-                {wrapsOnPhone(i) ? (
+                {/* A typical question's lines: `phoneLines` on a phone; one from `content-md`. */}
+                {phoneLinesAt(phoneLines, i) > 1 ? (
                   <>
-                    <TextLineSkeleton type="inherit" as="span" lines={2} className="w-5/6 content-md:hidden" />
+                    <TextLineSkeleton
+                      type="inherit"
+                      as="span"
+                      lines={phoneLinesAt(phoneLines, i)}
+                      className="w-5/6 content-md:hidden"
+                    />
                     <TextLineSkeleton type="inherit" as="span" className="hidden w-5/6 content-md:block" />
                   </>
                 ) : (

@@ -49,21 +49,12 @@ extend type Query {
         after: String
     ): MdmProfileDeviceConnection!
 
-    """What happened to one device in MDM, newest first: enrollment, removal, encryption, recovery key views, lock,
+    """What happened to one device in MDM, newest first: enrollment, encryption, recovery key views, lock,
     unlock, wipe, and profiles taken off or brought back."""
     mdmDeviceEvents(machineId: String!, first: Int, after: String): MdmDeviceEventConnection!
 }
 
 extend type Mutation {
-    """Takes OpenFrame's profiles off the PC and stops managing it. The PC turns LEAVING, unenrolls at its next
-    check-in and then stays REMOVED until addDeviceToMdm; the agent keeps working, BitLocker stays on and the recovery
-    key stays in OpenFrame."""
-    removeDeviceFromMdm(machineId: String!): Machine!
-
-    """Brings back a PC that removeDeviceFromMdm took out. It turns PENDING and enrolls once it is online
-    and someone signs in to Windows."""
-    addDeviceToMdm(machineId: String!): Machine!
-
     """Sets which organizations' PCs in MDM must encrypt. An organization taken out decrypts nothing: BitLocker stays on
     at its PCs and their recovery keys stay in OpenFrame; OpenFrame stops checking them."""
     updateWindowsDiskEncryption(input: UpdateWindowsDiskEncryptionInput!): WindowsDiskEncryption!
@@ -130,8 +121,8 @@ extend type Organization {
 }
 
 extend type Machine {
-    """MDM details for this device. A Windows PC confirmed to be unmanaged has state UNENROLLED.
-    Null when MDM details are unavailable, including when Windows enrollment cannot be determined."""
+    """Set for every Windows PC: its state says why one is not managed. Null for any other device, which the MDM
+    column shows as Not supported."""
     mdm: DeviceMdm
 }
 
@@ -139,7 +130,8 @@ extend type DeviceFilters {
     """MDM column filter options, one per MdmStatus name that occurs, each with its count. LOCK_PENDING and
     WIPE_PENDING are options of their own: they are not counted under LOCKED or WIPED."""
     mdmStatuses: [DeviceFilterOption!]!
-    """Disk encryption column filter options, by DiskEncryptionState name. Empty until the filter is available."""
+    """Disk encryption column filter options, one per DiskEncryptionState name that occurs, each with its count. A
+    device that is not a Windows PC in MDM counts as NOT_MANAGED."""
     diskEncryptionStates: [DeviceFilterOption!]!
 }
 
@@ -147,7 +139,7 @@ extend input DeviceFilterInput {
     """Only devices whose mdm.status is one of these; NOT_SUPPORTED also matches devices without mdm. LOCKED does not
     match LOCK_PENDING, and WIPED does not match WIPE_PENDING."""
     mdmStatuses: [MdmStatus!]
-    """Only devices whose mdm.diskEncryption.state is one of these. Not available yet: a non-empty list is rejected."""
+    """Only devices whose mdm.diskEncryption.state is one of these; NOT_MANAGED also matches devices without mdm."""
     diskEncryptionStates: [DiskEncryptionState!]
 }
 
@@ -165,15 +157,10 @@ type MdmPlatformStatus {
 
 enum MdmEnrollmentState {
     MANAGED
-    """Left MDM without removeDeviceFromMdm, e.g. unenrolled on the PC itself."""
+    """Left MDM, e.g. unenrolled on the PC itself."""
     UNENROLLED
     """The agent enrolls the PC once it is online and someone signs in to Windows."""
     PENDING
-    """A technician took it out with removeDeviceFromMdm. Unenrolls at its next check-in; nothing new is
-    sent until then."""
-    LEAVING
-    """Unenrolled after removeDeviceFromMdm. It stays out until addDeviceToMdm brings it back."""
-    REMOVED
     """This PC can never enroll; notSupportedReason says why."""
     NOT_SUPPORTED
     """The PC reports that another MDM manages it (otherMdmName); OpenFrame does not try to enroll it."""
@@ -203,11 +190,6 @@ type DeviceMdm {
     notSupportedReason: MdmNotSupportedReason
     """The other MDM's name as the PC reports it, e.g. Microsoft Intune; set when state is OTHER_MDM."""
     otherMdmName: String
-    """When and by whom removeDeviceFromMdm took the PC out. removedBy is the raw User.id."""
-    removedAt: Instant
-    removedBy: String
-    """The user removedBy names; null once that user is gone."""
-    removedByUser: User
     """The PC's reason when state is ENROLLMENT_FAILED, as Windows reports it: free text, not a code."""
     enrollmentError: String
     """Every action of the device menu, in menu order, each with whether it can run now and why not. Show the
@@ -233,8 +215,6 @@ type DeviceMdm {
 enum MdmStatus {
     ENROLLED
     PENDING
-    LEAVING
-    REMOVED
     NOT_SUPPORTED
     OTHER_MDM
     LOCK_PENDING
@@ -247,12 +227,13 @@ enum MdmStatus {
 type MdmDeviceActionAvailability {
     action: MdmDeviceAction!
     available: Boolean!
-    """Set when available is false."""
+    """Set when available is false, except UNLOCK on a PC that is neither locked nor wiped: the menu shows LOCK in its
+    place."""
     unavailableReason: MdmActionUnavailableReason
 }
 
 enum MdmActionUnavailableReason {
-    """Lock needs BitLocker on the system drive and its recovery key in OpenFrame."""
+    """Lock and View recovery key need BitLocker on the system drive and its recovery key in OpenFrame."""
     NOT_ENCRYPTED
     """Commands can't reach a PC on the BitLocker recovery screen."""
     LOCKED
@@ -307,9 +288,9 @@ enum MdmScope {
 }
 
 type WindowsDiskEncryption {
-    """The organizations whose PCs in MDM must encrypt."""
+    """The organizations whose PCs in MDM must encrypt, archived ones included."""
     organizationIds: [String!]!
-    """Every organization of the workspace, whether it must encrypt or not, sorted by name."""
+    """Every active organization of the workspace, whether it must encrypt or not, sorted by name."""
     organizations: [DiskEncryptionOrganization!]!
     """PC counts of the organizations that must encrypt, by DiskEncryptionState. Null until OpenFrame reads the PCs'
     encryption states."""
@@ -335,7 +316,8 @@ type DiskEncryptionOrganization {
     encryptedDevices: Int
 }
 
-"""Rejected when an id is not an organization of the workspace."""
+"""Rejected when an id is not an active organization of the workspace, unless it already must encrypt. An archived
+organization that must encrypt keeps encrypting until it is active again and taken out; a deleted one is dropped."""
 input UpdateWindowsDiskEncryptionInput {
     organizationIds: [String!]!
 }
@@ -376,8 +358,8 @@ enum MdmDeviceAction {
     """No command reaches a locked PC: it opens the recovery key (revealRecoveryKey) to read to the person at the PC."""
     UNLOCK
     WIPE
-    REMOVE_FROM_MDM
-    ADD_TO_MDM
+    """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not, and never on a
+    wiped PC."""
     VIEW_RECOVERY_KEY
 }
 
@@ -441,10 +423,12 @@ type RecoveryKey {
     machineId: String!
     """48 digits in eight groups of six, as the BitLocker recovery screen asks for them."""
     key: String!
-    """The Key ID the BitLocker recovery screen shows for this key."""
+    """The Key ID of this key, e.g. {3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}. The BitLocker recovery screen shows its first
+    8 characters, so the person at the PC and the technician can tell they have the same key. Null for a key the PC sent
+    before its Fleet agent sent Key IDs, until it sends a new key."""
     keyProtectorId: String
-    """The drive the key opens, e.g. C:."""
-    drive: String
+    """The drive the key opens: C:, the only drive OpenFrame encrypts."""
+    drive: String!
     storedAt: Instant!
 }
 
@@ -652,8 +636,6 @@ type MdmProfileDeviceEdge {
 enum MdmDeviceEventType {
     ENROLLED
     UNENROLLED
-    REMOVED_FROM_MDM
-    ADDED_TO_MDM
     RECOVERY_KEY_STORED
     RECOVERY_KEY_VIEWED
     ENCRYPTION_FAILED

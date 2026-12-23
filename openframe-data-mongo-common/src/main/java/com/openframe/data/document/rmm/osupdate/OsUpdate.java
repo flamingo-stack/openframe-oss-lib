@@ -73,10 +73,19 @@ public class OsUpdate implements TenantScoped, Persistable<String> {
 
     private Boolean browseOnly;
 
+    // Null on an update stored before the backend read it.
+    private Boolean canRequestUserInput;
+
+    // As the device's last report has it. Null on an update stored before the backend read it.
+    private Boolean eulaAccepted;
+
     private Instant firstSeenAt;
 
     // A CVE of the update is known to be exploited: by the vendor's bulletin or the CISA KEV catalog.
     private Boolean exploited;
+
+    // The highest CVSS base score of its CVEs for the products it fixes, from the vendor's bulletin.
+    private Double cvssScore;
 
     // Null = never checked against the vendor's bulletin. Set also when the bulletin has no data for the update.
     private Instant enrichedAt;

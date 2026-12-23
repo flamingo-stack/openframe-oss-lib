@@ -18,4 +18,6 @@ public final class PathConstants {
     public static final String WS_TOOLS_PREFIX = "/ws/tools";
     public static final String CHAT_PREFIX = "/chat";
     public static final String CONTENT_PREFIX = "/content";
+    public static final String INSTALLER_FILE_PATH = API_PREFIX + "/installer/file/{token:[A-Za-z0-9]{32}}";
+    public static final String INSTALLER_FILE_INFO_PATH = INSTALLER_FILE_PATH + "/info";
 }
