@@ -11,6 +11,7 @@ import com.openframe.data.nats.delivery.ClientUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.repository.clientconfiguration.OpenFrameClientConfigurationRepository;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 @Slf4j
 public class ForceClientUpdateService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final OpenFrameClientConfigurationRepository clientConfigurationRepository;
     private final MachineRepository machineRepository;
     private final DeviceCommandSender deviceCommandSender;
@@ -31,6 +33,7 @@ public class ForceClientUpdateService {
     public ForceClientUpdateResponse process(ForceClientUpdateRequest request) {
         List<String> machineIds = request.getMachineId();
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force client update request for machines {}", machineIds);
 
@@ -53,14 +56,24 @@ public class ForceClientUpdateService {
                 .toList();
         log.info("Found {} machines to process", machineIds.size());
 
-        ForceAgentStatus outcome = sendToEveryMachine();
-        List<ForceClientUpdateResponseItem> responseItems = machineIds.stream()
-                .map(machineId -> buildResponseItem(machineId, outcome))
-                .toList();
+        List<ForceClientUpdateResponseItem> responseItems = CallerCustomers.restriction().isPresent()
+                ? machineIds.stream().map(this::processMachine).toList()
+                : everyMachine(machineIds);
 
         ForceClientUpdateResponse response = new ForceClientUpdateResponse();
         response.setItems(responseItems);
         return response;
+    }
+
+    /**
+     * One hand-off that reaches every device of the tenant. Only for a caller with every customer: a caller limited
+     * to some customers gets one hand-off per device they can see instead, the broadcast would reach the others.
+     */
+    private List<ForceClientUpdateResponseItem> everyMachine(List<String> machineIds) {
+        ForceAgentStatus outcome = sendToEveryMachine();
+        return machineIds.stream()
+                .map(machineId -> buildResponseItem(machineId, outcome))
+                .toList();
     }
 
     private ForceAgentStatus sendToEveryMachine() {

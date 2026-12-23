@@ -13,6 +13,7 @@ import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.clientconfiguration.OpenFrameClientConfigurationRepository;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.delivery.spec.DeliveryAudience;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -27,6 +29,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,9 +50,14 @@ class ForceClientUpdateServiceTest {
     private OpenFrameClientConfiguration configuration;
     private ForceClientUpdateRequest request;
 
+    @AfterEach
+    void clearCaller() {
+        SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
-        service = new ForceClientUpdateService(clientConfigurationRepository, machineRepository,
+        service = new ForceClientUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), clientConfigurationRepository, machineRepository,
                 new DeviceCommandSender(deliveryRouter, natsAudit));
         configuration = OpenFrameClientConfiguration.builder().version("1.5.40").build();
         request = new ForceClientUpdateRequest();
@@ -105,6 +113,24 @@ class ForceClientUpdateServiceTest {
         assertThat(seed.getMachineId()).isNull();
         assertThat(response.getItems()).extracting(ForceClientUpdateResponseItem::getMachineId).containsExactly(MACHINE_ID, OTHER_MACHINE_ID);
         assertThat(response.getItems()).extracting(ForceClientUpdateResponseItem::getStatus).containsOnly(ForceAgentStatus.PROCESSED);
+    }
+
+    @Test
+    void processAll_callerLimitedToSomeCustomers_oneDeliveryPerVisibleMachineAndNoBroadcast() {
+        // setup: the template hands back only the caller's devices
+        ScopedTestCallers.signInScopedTo("org-a");
+        sendsThroughTheRouter();
+        when(deliveryRouter.dispatch(any())).thenReturn(true);
+        when(machineRepository.findAll()).thenReturn(List.of(machine(MACHINE_ID)));
+
+        // execution
+        ForceClientUpdateResponse response = service.processAll();
+
+        // verifications: a broadcast would reach the other customers' devices
+        verify(deliveryRouter).dispatch(seedCaptor.capture());
+        assertThat(seedCaptor.getValue().getAudience()).isEqualTo(DeliveryAudience.MACHINE);
+        assertThat(seedCaptor.getValue().getMachineId()).isEqualTo(MACHINE_ID);
+        assertThat(response.getItems()).extracting(ForceClientUpdateResponseItem::getMachineId).containsExactly(MACHINE_ID);
     }
 
     @Test

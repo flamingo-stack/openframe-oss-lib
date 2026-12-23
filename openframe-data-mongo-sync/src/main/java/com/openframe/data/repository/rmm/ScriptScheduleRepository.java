@@ -36,6 +36,15 @@ public interface ScriptScheduleRepository
     @Update(pipeline = "{ '$set': { 'updatedAt': { '$max': ['$$NOW', { '$add': ['$updatedAt', 1] }] } } }")
     long markSpecificAssignmentChange(String tenantId, String id, ScriptStatus deletedStatus, ScheduleDeviceSelectionMode criteriaMode);
 
+    /**
+     * Records the customers of a device-list schedule's devices in {@code deviceCriteria.organizationIds}, the field
+     * customer scope reads; the runner ignores the criteria of a device-list schedule, so targeting is unchanged.
+     */
+    @Query("{ 'tenantId': ?0, '_id': ?1, 'selectionMode': { '$ne': ?3 } }")
+    @Update("{ '$set': { 'deviceCriteria.organizationIds': ?2 } }")
+    long setDeviceListCustomers(String tenantId, String id, List<String> organizationIds,
+                                ScheduleDeviceSelectionMode criteriaMode);
+
     List<ScheduleScript> findByTenantIdAndIdIn(String tenantId, Collection<String> ids);
 
     Optional<ScheduleScript> findByTenantIdAndName(String tenantId, String name);

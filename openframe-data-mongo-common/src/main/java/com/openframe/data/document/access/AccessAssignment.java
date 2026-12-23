@@ -24,4 +24,13 @@ public class AccessAssignment {
 
     /** The customers the holder may touch. */
     private ScopeAssignment scope;
+
+    /**
+     * Whether the holder is limited to named customers: a scope of {@code ORGANIZATIONS} on a role other than the
+     * locked Owner and Admin, which always hold every customer (the access resolver's rule, {@code BuiltInRole}).
+     */
+    public boolean isLimitedToCustomers() {
+        boolean lockedRole = "OWNER".equals(roleId) || "ADMIN".equals(roleId);
+        return !lockedRole && scope != null && scope.getType() == ScopeType.ORGANIZATIONS;
+    }
 }

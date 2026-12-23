@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.repository.ticket.TicketRepository;
@@ -41,6 +42,6 @@ public class TicketDataLoader implements BatchLoader<String, Ticket> {
             return ticketIds.stream()
                     .map(id -> id == null ? null : ticketMap.get(id))
                     .collect(Collectors.toList());
-        });
+        }, SecurityContextExecutors.commonPool());
     }
 }

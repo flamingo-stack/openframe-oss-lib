@@ -1,5 +1,6 @@
 package com.openframe.data.config;
 
+import com.openframe.data.mongo.CustomerScopeBypass;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
@@ -27,6 +28,7 @@ import java.util.Optional;
 
 @Slf4j
 @Configuration
+@CustomerScopeBypass("index maintenance at startup (collMod on a TTL index), no record is read or written")
 public class MongoIndexConfig implements SmartLifecycle {
 
     /**

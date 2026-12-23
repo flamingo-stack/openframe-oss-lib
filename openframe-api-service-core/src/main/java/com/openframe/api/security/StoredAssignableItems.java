@@ -3,6 +3,7 @@ package com.openframe.api.security;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.graphql.relay.NodeType;
+import com.openframe.security.access.CallerCustomers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -29,9 +30,20 @@ public class StoredAssignableItems {
         this.lookups = List.copyOf(all);
     }
 
-    /** The type {@code rawId} is stored as among the known assignable types; empty when none of them has it. */
+    /**
+     * The type {@code rawId} is stored as among the known assignable types; empty when none of them has it. Read
+     * across every customer, so an item the customer filter hides still has its type.
+     */
     public Optional<NodeType> typeOf(String rawId) {
-        return lookups.stream().filter(lookup -> lookup.exists(rawId)).map(AssignableItemLookup::type).findFirst();
+        return CallerCustomers.asSystem(() -> lookups.stream()
+                .filter(lookup -> lookup.exists(rawId))
+                .map(AssignableItemLookup::type)
+                .findFirst());
+    }
+
+    /** Whether the caller can see the item {@code rawId}: the lookups read through the customer filter. */
+    public boolean isVisible(String rawId) {
+        return lookups.stream().anyMatch(lookup -> lookup.exists(rawId));
     }
 
     private static AssignableItemLookup lookup(NodeType type, Predicate<String> exists) {

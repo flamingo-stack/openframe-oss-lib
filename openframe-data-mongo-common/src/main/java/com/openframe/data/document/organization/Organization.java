@@ -1,4 +1,5 @@
 package com.openframe.data.document.organization;
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,6 +27,7 @@ import java.time.LocalDate;
 @FieldNameConstants
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "organizations")
 public class Organization implements TenantScoped {
     @Id
