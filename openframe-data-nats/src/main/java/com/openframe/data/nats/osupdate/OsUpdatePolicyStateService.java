@@ -70,9 +70,13 @@ public class OsUpdatePolicyStateService {
 
     private static OsUpdatePolicyStateDeliverySeed toSeed(DeviceOsState deviceOsState,
                                                           Set<String> enabledOsUpdatePolicyIds) {
-        String osUpdatePolicyId = deviceOsState.getOsUpdatePolicyId();
-        boolean autoUpdateByPolicy = osUpdatePolicyId != null && enabledOsUpdatePolicyIds.contains(osUpdatePolicyId);
+        boolean autoUpdateByPolicy = isOfAnEnabledPolicy(deviceOsState, enabledOsUpdatePolicyIds);
         return new OsUpdatePolicyStateDeliverySeed(deviceOsState.getMachineId(), autoUpdateByPolicy);
+    }
+
+    private static boolean isOfAnEnabledPolicy(DeviceOsState deviceOsState, Set<String> enabledOsUpdatePolicyIds) {
+        String osUpdatePolicyId = deviceOsState.getOsUpdatePolicyId();
+        return osUpdatePolicyId != null && enabledOsUpdatePolicyIds.contains(osUpdatePolicyId);
     }
 
     private Set<String> findEnabledOsUpdatePolicyIds(String tenantId) {
