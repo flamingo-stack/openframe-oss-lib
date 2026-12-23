@@ -4306,7 +4306,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
                   aria-label="More actions"
                   class="relative gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 text-ods-text-primary active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 w-11 p-[var(--spacing-system-sf)] md:h-12 md:w-12 [&_svg]:h-4 [&_svg]:w-4 md:[&_svg]:h-6 md:[&_svg]:w-6 flex items-center justify-center border-ods-border bg-ods-card hover:bg-ods-bg-hover"
                   data-state="closed"
-                  id="radix-_r_f_"
+                  id="radix-_r_a_"
                   type="button"
                 >
                   <span
@@ -4445,7 +4445,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
                   aria-label="More actions"
                   class="relative gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 text-ods-text-primary active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 w-11 p-[var(--spacing-system-sf)] md:h-12 md:w-12 [&_svg]:h-4 [&_svg]:w-4 md:[&_svg]:h-6 md:[&_svg]:w-6 flex items-center justify-center border-ods-border bg-ods-card hover:bg-ods-bg-hover"
                   data-state="closed"
-                  id="radix-_r_h_"
+                  id="radix-_r_c_"
                   type="button"
                 >
                   <span

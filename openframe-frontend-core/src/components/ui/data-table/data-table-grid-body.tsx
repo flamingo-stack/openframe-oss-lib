@@ -216,9 +216,18 @@ export function DataTableGridBody<T = unknown>({
           );
         })}
         {loadMorePageSize > 0 && (
-          <LoadingItems count={loadMorePageSize}>
-            {() => <DataTableGridRow row={null} layout={layout} data-loading-item />}
-          </LoadingItems>
+          // One skipped group too, once the rows are grouped: a whole page of loading rows comes and goes per page read.
+          <div
+            data-grid-loading-group
+            className={cn(groupCount > 0 && GRID_ROW_GROUP_CLASS, GRID_STACK_CLASS)}
+            style={
+              groupCount > 0 ? { containIntrinsicHeight: `auto ${loadMorePageSize * GRID_ROW_HEIGHT}px` } : undefined
+            }
+          >
+            <LoadingItems count={loadMorePageSize}>
+              {() => <DataTableGridRow row={null} layout={layout} data-loading-item />}
+            </LoadingItems>
+          </div>
         )}
       </div>
     );

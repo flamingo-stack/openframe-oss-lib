@@ -66,4 +66,15 @@ describe('the groups of a long grid table', () => {
     const { container } = render(<Table count={230} loadingMore />);
     expect(groups(container.innerHTML).map(tag => tag.includes(LAST_LINE))).toEqual([false, false, false]);
   });
+
+  it('lets the browser skip the loading rows of the next page too, once the rows are grouped', () => {
+    const loading = (count: number) =>
+      /<div data-grid-loading-group[^>]*>/.exec(render(<Table count={count} loadingMore />).container.innerHTML)?.[0] ??
+      '';
+    expect(loading(230)).toContain('[content-visibility:auto]');
+    expect(loading(230)).toContain('contain-intrinsic-height: auto 144px');
+    // A short list is drawn as it is.
+    expect(loading(20)).not.toBe('');
+    expect(loading(20)).not.toContain('[content-visibility:auto]');
+  });
 });
