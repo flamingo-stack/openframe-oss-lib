@@ -65,6 +65,7 @@ class NotificationSettingsServiceTest {
         assertThat(view.getTypeSettings())
                 .extracting(NotificationTypeSetting::getGroup, NotificationTypeSetting::isEnabled)
                 .contains(tuple(NotificationSettingGroup.MINGO_MESSAGES, false),
+                        tuple(NotificationSettingGroup.MINGO_MEMORY, true),
                         tuple(NotificationSettingGroup.TICKET_ASSIGNED, true));
     }
 
@@ -84,6 +85,7 @@ class NotificationSettingsServiceTest {
                         tuple(NotificationSettingGroup.CUSTOMER_REPLIED, "Customer replied"),
                         tuple(NotificationSettingGroup.ADMIN_REPLIED, "Admin replied"),
                         tuple(NotificationSettingGroup.MINGO_MESSAGES, "New messages from Mingo"),
+                        tuple(NotificationSettingGroup.MINGO_MEMORY, "Memory"),
                         tuple(NotificationSettingGroup.APPROVAL_TICKET, "Approval required ticket"),
                         tuple(NotificationSettingGroup.APPROVAL_MINGO, "Approval required Mingo"),
                         tuple(NotificationSettingGroup.INSIGHTS, "Insights"),
