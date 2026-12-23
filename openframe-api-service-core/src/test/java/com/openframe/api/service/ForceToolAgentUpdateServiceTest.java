@@ -31,6 +31,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -56,7 +57,7 @@ class ForceToolAgentUpdateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceToolAgentUpdateService(toolAgentRepository, machineRepository,
+        service = new ForceToolAgentUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), toolAgentRepository, machineRepository,
                 new DeviceCommandSender(deliveryRouter, natsAudit));
         toolAgent = new IntegratedToolAgent();
         toolAgent.setKey(TOOL_AGENT_KEY);

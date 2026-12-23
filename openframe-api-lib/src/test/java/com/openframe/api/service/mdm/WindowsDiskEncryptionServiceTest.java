@@ -1,5 +1,14 @@
 package com.openframe.api.service.mdm;
 
+import com.openframe.core.access.SystemJob;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;
@@ -516,6 +525,64 @@ class WindowsDiskEncryptionServiceTest {
 
         // verifications
         assertThat(result.getOrganizationIds()).isEmpty();
+    }
+
+    @Test
+    void updateWindowsDiskEncryption_personLimitedToNorthwind_keepsHarborsRequirementAndItsHostsInFleet() {
+        // setup
+        signInScopedTo(NORTHWIND);
+        givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(generation(settings(NORTHWIND, HARBOR), 3L)));
+        List<Boolean> lookedUpAsSystem = new ArrayList<>();
+        when(windowsDiskEncryptionHosts.fleetHostIds(argThat((Collection<String> ids) -> ids != null
+                && Set.copyOf(ids).equals(Set.of(NORTHWIND, HARBOR))))).thenAnswer(call -> {
+                    lookedUpAsSystem.add(SystemJob.isRunning());
+                    return List.of(7L, 9L);
+                });
+        givenFleet();
+        when(fleet.replaceHostDiskEncryption(List.of(7L, 9L), 4L)).thenReturn(new DiskEncryptionHosts(2, 0, 0));
+        givenSaves();
+
+        // execution
+        WindowsDiskEncryption result = service.updateWindowsDiskEncryption(List.of(NORTHWIND), USER_ID);
+
+        // verifications
+        assertThat(saves.getFirst().organizationIds()).containsExactlyInAnyOrder(NORTHWIND, HARBOR);
+        assertThat(lookedUpAsSystem).containsExactly(true);
+        verify(fleet).replaceHostDiskEncryption(List.of(7L, 9L), 4L);
+        assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND);
+    }
+
+    @Test
+    void updateWindowsDiskEncryption_personLimitedToNorthwindTurnsItOff_onlyNorthwindIsLifted() {
+        // setup
+        signInScopedTo(NORTHWIND);
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(generation(settings(NORTHWIND, HARBOR), 3L)));
+        givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
+        givenHosts(Set.of(HARBOR), 9L);
+        givenFleet();
+        when(fleet.replaceHostDiskEncryption(List.of(9L), 4L)).thenReturn(new DiskEncryptionHosts(1, 0, 1));
+        givenSaves();
+
+        // execution
+        WindowsDiskEncryption result = service.updateWindowsDiskEncryption(List.of(), USER_ID);
+
+        // verifications
+        assertThat(saves.getFirst().organizationIds()).containsExactly(HARBOR);
+        verify(fleet).replaceHostDiskEncryption(List.of(9L), 4L);
+        assertThat(result.getOrganizationIds()).isEmpty();
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void signInScopedTo(String... organizationIds) {
+        AuthPrincipal principal = AuthPrincipal.builder().id(USER_ID).roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationIds)));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
     }
 
     private void givenOrganizations(Organization... organizations) {

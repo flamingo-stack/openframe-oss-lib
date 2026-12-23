@@ -5,6 +5,8 @@ import com.openframe.data.config.TenantAwareSyncConfig;
 import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
+import com.openframe.data.mongo.CustomerScopeProvider;
+import com.openframe.security.access.AccessModeEnforceCondition;
 import com.openframe.security.access.AccessModeOnCondition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +21,8 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+
+import java.util.Locale;
 
 /**
  * The resolver, its cache invalidation and the token access, only when {@code openframe.access.mode} is
@@ -48,6 +52,47 @@ public class AccessAutoConfiguration {
     TokenAccess tokenAccessResolver(AccessResolver resolver,
                                             @Value("${openframe.security.jwt.super-tenant-id:}") String superTenantId) {
         return new TokenAccess(resolver, superTenantId);
+    }
+
+    /**
+     * The caller's customers for the Mongo customer filter. Enforce only: shadow answers with today's access, which
+     * is every customer. A thread with no caller that touches a customer-scoped collection fails unless it is a
+     * declared system job; {@code openframe.access.customer-scope.missing-caller=log} only logs it.
+     */
+    @Bean
+    @Conditional(AccessModeEnforceCondition.class)
+    CustomerScopeProvider customerScopeProvider(
+            @Value("${openframe.access.customer-scope.missing-caller:fail}") String missingCaller) {
+        return new SecurityContextCustomerScope(
+                SecurityContextCustomerScope.MissingCaller.valueOf(missingCaller.trim().toUpperCase(Locale.ROOT)));
+    }
+
+    /** Schedulers and {@code @RunsAsSystem} methods run as system jobs, which the backstop lets through. Enforce only. */
+    @Bean
+    @Conditional(AccessModeEnforceCondition.class)
+    @ConditionalOnClass(name = "org.aspectj.lang.annotation.Aspect")
+    SystemEntryPoints systemEntryPoints() {
+        return new SystemEntryPoints();
+    }
+
+    /** Kafka and Debezium consumers run as system jobs. Enforce only, and only where spring-kafka is present. */
+    @Configuration(proxyBeanMethods = false)
+    @Conditional(AccessModeEnforceCondition.class)
+    @ConditionalOnClass(name = {"org.aspectj.lang.annotation.Aspect",
+            "org.springframework.kafka.annotation.KafkaListener"})
+    static class KafkaSystemEntryPoints {
+
+        @Bean
+        SystemEntryPoints.Kafka kafkaSystemEntryPoints() {
+            return new SystemEntryPoints.Kafka();
+        }
+    }
+
+    /** Decision 7: a customer a limited person creates joins their scope. Enforce only, like the filter. */
+    @Bean
+    @Conditional(AccessModeEnforceCondition.class)
+    CreatorJoinsCustomerScope creatorJoinsCustomerScope(UserRepository users, AccessCacheInvalidation invalidation) {
+        return new CreatorJoinsCustomerScope(users, invalidation);
     }
 
     /** Local eviction always; other pods are told only when Redis is on. */

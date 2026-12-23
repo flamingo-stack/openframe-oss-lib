@@ -1,5 +1,17 @@
 package com.openframe.api.controller;
 
+import java.util.Set;
+import java.util.Optional;
+import java.util.List;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.Access;
+import com.openframe.data.service.OrganizationService;
+import com.openframe.api.service.CustomerScopeGuard;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
 import com.openframe.api.exception.InstallerFileUnavailableException;
@@ -16,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
@@ -49,14 +60,17 @@ class InstallerDownloadControllerTest {
 
     @Mock
     private InstallerDownloadService installerDownloadService;
+    @Mock
+    private OrganizationService organizationService;
 
-    @InjectMocks
     private InstallerDownloadController controller;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
+        controller = new InstallerDownloadController(installerDownloadService,
+                new CustomerScopeGuard(organizationService));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new AdminPrincipalResolver())
                 .setControllerAdvice(new BaseGlobalExceptionHandler())
@@ -189,6 +203,44 @@ class InstallerDownloadControllerTest {
         // verifications
         assertThat(rule).isNotNull();
         assertThat(rule.value()).isEqualTo(Permissions.DEVICES_MANAGE);
+    }
+
+    @Test
+    void download_personLimitedToA_installerOfCustomerB_notFoundAndNothingCreated() throws Exception {
+        // setup
+        signInScopedTo("org-a");
+        when(organizationService.getOrganizationByOrganizationId("org-b")).thenReturn(Optional.empty());
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", "org-b").param("platform", "windows"))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(installerDownloadService);
+    }
+
+    @Test
+    void download_callerNotLimited_customerNotLookedUp() throws Exception {
+        // setup
+        when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID))
+                .thenReturn(new InstallerDownload(CODE_ID, FILE_NAME, FILE));
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID).param("platform", "windows"))
+                .andExpect(status().isOk());
+        verifyNoInteractions(organizationService);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void signInScopedTo(String... organizationIds) {
+        AuthPrincipal principal = AuthPrincipal.builder().id(USER_ID).roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationIds)));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
     }
 
     private static class AdminPrincipalResolver implements HandlerMethodArgumentResolver {

@@ -24,6 +24,7 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 @Slf4j
 public class ForceClientUpdateService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final OpenFrameClientConfigurationRepository clientConfigurationRepository;
     private final MachineRepository machineRepository;
     private final DeviceCommandSender deviceCommandSender;
@@ -31,6 +32,7 @@ public class ForceClientUpdateService {
     public ForceClientUpdateResponse process(ForceClientUpdateRequest request) {
         List<String> machineIds = request.getMachineId();
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force client update request for machines {}", machineIds);
 

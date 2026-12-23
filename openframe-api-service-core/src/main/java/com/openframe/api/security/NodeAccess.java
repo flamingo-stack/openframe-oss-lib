@@ -4,6 +4,7 @@ import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.ParsedRelayId;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.AccessCheck;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.access.Area;
 import com.openframe.security.access.Level;
 import com.openframe.security.access.PrincipalType;
@@ -68,18 +69,25 @@ public class NodeAccess {
 
     /**
      * The level on the area of the type the item is stored as. Assignments are keyed by the raw id, so a Relay id whose
-     * type is not the stored one (a knowledge base article labelled as a ticket) is refused. When the stored type is
-     * not known (a raw id, a type no assignment hangs on, or a raw id no registered lookup recognises, such as an
-     * insight where the insight lookup is absent) the level is needed on every assignable area: the check fails closed.
+     * type is not the stored one (a knowledge base article labelled as a ticket) is refused, and so is an item a person
+     * limited to some customers cannot see. When the stored type is not known (a raw id, a type no assignment hangs on,
+     * or a raw id no registered lookup recognises, such as an insight where the insight lookup is absent) the level is
+     * needed on every assignable area: the check fails closed.
      */
     private boolean holdsForItem(String itemId, Authentication authentication, Level level) {
         Optional<ParsedRelayId> parsed = relayIdCodec.parse(itemId);
         Optional<NodeType> claimed = parsed.flatMap(NodeAccess::typeOf).filter(ASSIGNABLE_ITEM_TYPES::contains);
         Optional<NodeType> stored = claimed.flatMap(type -> storedItems.typeOf(parsed.get().getRawId()));
         if (stored.isEmpty()) {
-            return ASSIGNABLE_ITEM_AREAS.stream().allMatch(area -> holds(authentication, area, level));
+            // nothing to check the customer on either, so a person limited to some customers is refused too
+            return CallerCustomers.restriction().isEmpty()
+                    && ASSIGNABLE_ITEM_AREAS.stream().allMatch(area -> holds(authentication, area, level));
         }
         if (stored.get() != claimed.get()) {
+            return false;
+        }
+        // assignments carry no customer: a person limited to some customers reaches only an item they can see
+        if (CallerCustomers.restriction().isPresent() && !storedItems.isVisible(parsed.get().getRawId())) {
             return false;
         }
         return NodeAreas.of(stored.get()).map(area -> holds(authentication, area, level)).orElse(false);

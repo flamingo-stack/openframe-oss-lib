@@ -68,7 +68,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.List;
+import java.util.Collections;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -463,6 +468,29 @@ class SoftwareInventoryServiceTest {
         v.setVersion("1.0");
         t.setVersions(List.of(v));
         return t;
+    }
+
+    @Test
+    @DisplayName("listVulnerabilitiesForSoftware: each CVE lookup runs with the caller's security context, which a parallel stream dropped")
+    void listVulnerabilitiesForSoftware_cveLookupsKeepTheCallersContext() {
+        SoftwareTitle title = new SoftwareTitle();
+        title.setId(42L);
+        title.setVersions(List.of(versionWithCve("1.0", "CVE-1"), versionWithCve("2.0", "CVE-2")));
+        when(fleet.getSoftwareTitle(42L)).thenReturn(title);
+        List<Authentication> seen = Collections.synchronizedList(new ArrayList<>());
+        when(fleet.getVulnerability(org.mockito.ArgumentMatchers.anyString())).thenAnswer(call -> {
+            seen.add(SecurityContextHolder.getContext().getAuthentication());
+            return new com.openframe.sdk.fleetmdm.model.Vulnerability();
+        });
+        Authentication caller = new TestingAuthenticationToken("user-1", "n/a");
+        SecurityContextHolder.getContext().setAuthentication(caller);
+        try {
+            service.listVulnerabilitiesForSoftware("42", null, null, 0, 50, null, true);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(seen).hasSize(2).containsOnly(caller);
     }
 
     @Test
