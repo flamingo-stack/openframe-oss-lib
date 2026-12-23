@@ -254,6 +254,42 @@ describe('useSseChatAdapter — managed conversation list', () => {
     ]);
   });
 
+  it('starts a new chat with its first message from an open one: sent at once, in a chat the server names', async () => {
+    window.localStorage.setItem(CONVERSATION_KEY, JSON.stringify({ conversationId: 'a' }));
+    const { calls } = mockFetch({ list: () => listPayload(['a']), streams: [wireTurn('conv-new', 'Here you go.')] });
+    const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(managedRuntime) });
+    await waitFor(() => expect(result.current.messages.length).toBe(2));
+    const playbook: PlaybookRequest = { ref: '/what-can-you-do', start: 'chip' };
+
+    for (let time = 0; time < 2; time += 1) {
+      await act(async () => {
+        await result.current.startNewDialog({ prompt: 'What can you do?', playbook });
+      });
+      expect(result.current.activeDialogId).toBe('conv-new');
+      expect(result.current.messages.map(m => textOfParts(m.parts))).toEqual(['What can you do?', 'Here you go.']);
+    }
+
+    const bodies = calls
+      .filter(call => call.url === '/api/docs/chat')
+      .map(call => JSON.parse(String(call.init.body)) as { id: string; playbook?: unknown });
+    expect(bodies.map(body => body.playbook)).toEqual([playbook, playbook]);
+    expect(bodies.map(body => body.id)).not.toContain('a');
+    expect(bodies[1]?.id).not.toBe('conv-new');
+  });
+
+  it('starts an empty new chat when there is nothing to send', async () => {
+    window.localStorage.setItem(CONVERSATION_KEY, JSON.stringify({ conversationId: 'a' }));
+    const { calls } = mockFetch({ list: () => listPayload(['a']) });
+    const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(managedRuntime) });
+    await waitFor(() => expect(result.current.messages.length).toBe(2));
+    await act(async () => {
+      await result.current.startNewDialog();
+    });
+    expect(result.current.activeDialogId).toBeNull();
+    expect(result.current.messages).toEqual([]);
+    expect(urlsOf(calls, '/api/docs/chat').filter(url => url === '/api/docs/chat')).toEqual([]);
+  });
+
   it('rename / archive / restore hit the PATCH wire; archiving the open chat drops to draft', async () => {
     window.localStorage.setItem(CONVERSATION_KEY, JSON.stringify({ conversationId: 'a' }));
     const { calls } = mockFetch({ list: () => listPayload(['a', 'b']) });

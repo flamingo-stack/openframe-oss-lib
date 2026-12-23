@@ -63,6 +63,40 @@ describe('the command a message started', () => {
     expect(sent[0]?.metadata?.playbookCommand).toBe(COMMAND);
   });
 
+  it.each([
+    ['its echo', 'MESSAGE_REQUEST', '/slow-laptop'],
+    ['no echo of a command', 'MESSAGE_REQUEST', undefined],
+  ])('is on a typed message once the server says so in %s', (_what, type, playbookCommand) => {
+    const reducer = createChatStreamReducer({ ownEchoIncludesAdmin: true });
+    reducer.pushOptimisticSend('/slow-laptop');
+    expect(reducer.state.messages[0]?.metadata?.playbookCommand).toBeUndefined();
+    reducer.apply(
+      createMingoDecoder().decode({
+        type,
+        text: '/slow-laptop',
+        ownerType: 'ADMIN',
+        ...(playbookCommand ? { playbookCommand } : {}),
+      }),
+    );
+    expect(reducer.state.messages[0]?.metadata?.playbookCommand).toBe(playbookCommand);
+  });
+
+  it("is on the question when a stream's answer opens with it, and never on the answer", () => {
+    const reducer = createChatStreamReducer();
+    reducer.beginSseSend({ text: '/slow-laptop' });
+    reducer.apply({
+      chunks: [
+        { type: 'start', messageId: 'a1', messageMetadata: { conversationId: 'c1', playbookCommand: COMMAND } },
+        { type: 'text-delta', id: 't', delta: 'Done.' },
+      ],
+    });
+    expect(reducer.state.messages.map(m => [m.role, m.metadata?.playbookCommand])).toEqual([
+      ['user', COMMAND],
+      ['assistant', undefined],
+    ]);
+    expect(reducer.state.messages[1]?.metadata?.conversationId).toBe('c1');
+  });
+
   it('leaves the answer in the bubble already waiting for it', () => {
     const reducer = createChatStreamReducer({ ownEchoIncludesAdmin: true });
     const decoder = createMingoDecoder();
@@ -90,40 +124,18 @@ describe('the command a message started', () => {
     expect(screen.getByText(text => text.endsWith(` · ${written}`))).toBeTruthy();
   });
 
-  describe('in a thread where a form was asked', () => {
-    const said = (id: string, playbookCommand: string, text = WORDS): ChatMessage => ({
+  it('is written on every message that started one, a form it answers included', () => {
+    const said = (id: string, playbookCommand?: string): ChatMessage => ({
       id,
       role: 'user',
-      metadata: { createdAt: '2026-12-19T20:00:00Z', playbookCommand },
-      parts: [{ type: 'text', text }],
+      metadata: { createdAt: '2026-12-19T20:00:00Z', ...(playbookCommand ? { playbookCommand } : {}) },
+      parts: [{ type: 'text', text: WORDS }],
     });
-    const drawn = (form: string, next: string, text?: string) => {
-      const asked: ChatMessage = {
-        id: 'a1',
-        role: 'assistant',
-        parts: [{ type: 'data-playbook-inputs', data: { ref: form, title: 'Find old devices', fields: [] } }],
-      };
-      render(<ChatMessageList messages={[said('u1', '/customers find-old-devices'), asked, said('u2', next, text)]} />);
-      return screen.getAllByText(/ · \//).map(label => label.textContent?.split(' · ')[1]);
-    };
-
-    it.each([
-      ['its answers', '/find-old-devices'],
-      ['its answers, with the record picked in it', '/find-old-devices Acme'],
-    ])('is not written again on %s', (_what, answered) => {
-      expect(drawn('/find-old-devices', answered)).toEqual(['/customers find-old-devices']);
-    });
-
-    it('is written on the same command typed again', () => {
-      expect(drawn('/find-old-devices', '/find-old-devices Acme', '/find-old-devices Acme')).toHaveLength(2);
-    });
-
-    it('is written on another playbook started instead', () => {
-      expect(drawn('/find-old-devices', '/find-old-devices-by-site')).toEqual([
-        '/customers find-old-devices',
-        '/find-old-devices-by-site',
-      ]);
-    });
+    render(<ChatMessageList messages={[said('u1', '/devices find-old'), said('u2'), said('u3', '/find-old Acme')]} />);
+    expect(screen.getAllByText(/ · \//).map(label => label.textContent?.split(' · ')[1])).toEqual([
+      '/devices find-old',
+      '/find-old Acme',
+    ]);
   });
 
   it('is never written to the end user, nor where none was recorded', () => {

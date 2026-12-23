@@ -2,6 +2,10 @@
  * Playbooks on the chat's wire (CU-17tkuw6dcd9): one thing a chat can do, started by a chip, a `/name` command or a
  * command with one record after it, on every host.
  *
+ * Two words, one meaning each, in every name here and in the chat: a PLAYBOOK is what runs, and a (slash) COMMAND is how
+ * one is written and typed (`/name`, `/group name`). So a message has the playbook it started, `metadata.playbookCommand`
+ * is that playbook's command, and the `/` menu lists the commands. Which of them a message started is the server's to say.
+ *
  * A turn says which playbook it starts with `playbook` on the request. The answer may carry two data parts, the AI SDK's
  * app slot: `data-playbook-inputs`, the one form card for what is still missing, and `data-playbook-steps`, the run's
  * progress. Both are stored with the message, so a reload shows the same run. Server-safe: no React, no browser APIs.
@@ -40,12 +44,6 @@ const COMMAND = new RegExp(`^/(${PLAYBOOK_NAME_PATTERN})(?:\\s([\\s\\S]*))?$`);
 export function readPlaybookCommand(text: string): { name: string; typed: string | null } | null {
   const match = COMMAND.exec(text);
   return match && { name: match[1], typed: match[2] ?? null };
-}
-
-/** Whether a started playbook is a form's own, sent again with its answers: `Start` repeats the address the form was asked
- *  for, with the record picked in it when it asked for one. */
-export function answersForm(form: { ref: string }, started: string): boolean {
-  return started === form.ref || started.startsWith(`${form.ref} `);
 }
 
 /** How a run started, for its figures. */

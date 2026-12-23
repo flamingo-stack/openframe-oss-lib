@@ -759,6 +759,17 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
   // A turn opening and ending
   // ===========================================================================
 
+  /** An answer that opens by saying which playbook its question started: that is the question's to show, not its own. */
+  function keepAskedPlaybook(chunk: Extract<UiChunk, { type: 'start' }>): Extract<UiChunk, { type: 'start' }> {
+    if (!chunk.messageMetadata?.playbookCommand) return chunk;
+    const { playbookCommand, ...messageMetadata } = chunk.messageMetadata;
+    keepPlaybookCommand(
+      [...messages].reverse().find(m => m.role === 'user'),
+      playbookCommand,
+    );
+    return { ...chunk, messageMetadata };
+  }
+
   function applyStart(chunk: Extract<UiChunk, { type: 'start' }>): void {
     isInStream = true;
     // A backlog turn began before this tab subscribed: its arrival time says nothing about a send made since.
@@ -881,6 +892,12 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     return true;
   }
 
+  /** The server's word on the playbook a send started, put on the row the send drew. */
+  function keepPlaybookCommand(sent: ChatMessage | undefined, playbookCommand: string | undefined): void {
+    if (!sent || !playbookCommand || sent.metadata?.playbookCommand === playbookCommand) return;
+    setMessagesInternal(messages.map(m => (m === sent ? { ...m, metadata: { ...m.metadata, playbookCommand } } : m)));
+  }
+
   function applyUserMessage(data: ChatParticipantChunk['data'], seq: number | undefined, at: number | undefined): void {
     const { text, attachments } = data;
     const key = openFrameMessageContentKey(text, attachments);
@@ -912,7 +929,14 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     // send's own echo, so the entry goes first, as before.
     const dated = typeof seq === 'number' && at !== undefined;
     if (dated && isReplayOfTrailingPrompt(key, authorType, seq, at)) return;
-    if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) return;
+    if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) {
+      // Its echo draws no row of its own.
+      keepPlaybookCommand(
+        [...messages].reverse().find(m => m.role === 'user' && openFrameRowContentKey(m) === key),
+        data.playbookCommand,
+      );
+      return;
+    }
     if (typeof seq === 'number' && !dated && isReplayOfTrailingPrompt(key, authorType, seq, undefined)) return;
     if (
       typeof seq !== 'number' &&
@@ -1107,7 +1131,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
 
     switch (chunk.type) {
       case 'start':
-        applyStart(chunk);
+        applyStart(keepAskedPlaybook(chunk));
         break;
 
       case 'finish':

@@ -239,12 +239,9 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
   /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip. */
   openframeTicketFiles?: OpenFrameTicketFilesReceipt;
-  /** The command the message started (`metadata.playbookCommand`), typed or tapped: written beside its time, and never to
-   *  the end user (`approvalVariant` `client`). */
+  /** The playbook the message started, as the server says it (`metadata.playbookCommand`): written beside its time, and
+   *  never to the end user (`approvalVariant` `client`). */
   playbookCommand?: string;
-  /** Where this chat's commands are asked for (`endpoints.commandsUrl`): a typed command is written beside the time only
-   *  when the chat has one of that name. Absent (a transcript of another chat): the stored command is written as is. */
-  commandsUrl?: string;
 }
 
 // ========== Chat Message List Props ==========
@@ -252,8 +249,6 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
 export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
   messages: ChatMessage[];
   dialogId?: string;
-  /** Where the thread's own chat lists its commands; see `ChatMessageEnhancedProps.commandsUrl`. */
-  commandsUrl?: string;
   /** The thread is still loading: the list draws its own loading state. Inside a `LoadingScope` it does so whatever
    *  this says. */
   isLoading?: boolean;
@@ -426,10 +421,12 @@ export interface SlashCommandSummary {
   iconName?: string;
   /** The menu section the command is listed under, as the server names it (its key and heading). */
   section?: SlashCommandSection;
+  /** The server offers the command in the chat's own list too, beside "Start New Chat". */
+  pinned?: boolean;
   /** Empty-state chip-grid sort key. Undefined = NOT a chip (utility /
    *  thematic command — autocomplete dropdown only). Lower = earlier. */
   displayOrder?: number;
-  /** The playbook's address (`/release-email`). */
+  /** Its address, what a tap on it starts (`/release-email`). */
   ref?: string;
   /** The kind of record the command takes after it, in words ("release"). A space after such a command searches them. */
   recordType?: string;

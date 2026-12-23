@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Client-side hook + helper for the slash-command autocomplete.
+ * The chat's slash commands, as the server lists them: the playbooks a person can type (`chat-protocol/playbook`), for the
+ * `/` menu and for the ones the server pins beside the chat list.
  *
  * `fetchSlashCommands` is a stateless wrapper around the host's
  * commands endpoint. The caller threads the URL — the lib never
@@ -14,8 +15,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { WHAT_CAN_YOU_DO_COMMAND } from '../../../chat-protocol/what-can-you-do';
+import { useEffect, useMemo, useState } from 'react';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import type { SlashCommandSummary } from '../types/component.types';
 
@@ -52,7 +52,15 @@ export async function fetchSlashCommands(
   topic?: string,
 ): Promise<SlashCommandSummary[]> {
   try {
-    return await readSlashCommands(prefix, signal, commandsUrl, topic);
+    const url = new URL(commandsUrl, window.location.origin);
+    if (prefix) url.searchParams.set('q', prefix);
+    if (topic) url.searchParams.set('topic', topic);
+    // `headers: {}` opts out of the default `Content-Type: application/json`
+    // — this is a bare GET with no body, so no content-type is needed.
+    const res = await embedAuthedFetch(url.toString(), { signal, headers: {} });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { commands?: SlashCommandSummary[] };
+    return data.commands ?? [];
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats
     // it as cancelled, not as a successful empty result. Every OTHER failure
@@ -63,39 +71,6 @@ export async function fetchSlashCommands(
     console.warn('[chat] slash-commands fetch failed, showing none:', err);
     return [];
   }
-}
-
-/** The same read, for a caller that must tell "none" from "could not be read": a failure is thrown. */
-async function readSlashCommands(
-  prefix: string,
-  signal: AbortSignal | undefined,
-  commandsUrl: string,
-  topic?: string,
-): Promise<SlashCommandSummary[]> {
-  const url = new URL(commandsUrl, window.location.origin);
-  if (prefix) url.searchParams.set('q', prefix);
-  if (topic) url.searchParams.set('topic', topic);
-  // `headers: {}` opts out of the default `Content-Type: application/json`
-  // — this is a bare GET with no body, so no content-type is needed.
-  const res = await embedAuthedFetch(url.toString(), { signal, headers: {} });
-  if (!res.ok) throw new Error(`commands answered ${res.status}`);
-  const data = (await res.json()) as { commands?: SlashCommandSummary[] };
-  return data.commands ?? [];
-}
-
-/**
- * Whether the chat has a command of this name, asked once per name: the server answers an exact name first. Undefined
- * until it has answered; a read that failed says yes, because it proves nothing about the command.
- */
-export function useIsChatCommand(name: string, commandsUrl: string): boolean | undefined {
-  const { data, isError } = useQuery({
-    queryKey: ['chat-slash-command', commandsUrl, name],
-    queryFn: async ({ signal }) =>
-      (await readSlashCommands(name, signal, commandsUrl)).some(command => command.id === name),
-    staleTime: Infinity,
-    retry: false,
-  });
-  return isError ? true : data;
 }
 
 /**
@@ -191,23 +166,39 @@ export function useSlashCommandRegistry(
     retry: false,
   });
   return {
-    commands: query.data ?? [],
+    commands: query.data ?? NO_COMMANDS,
     loading: query.isLoading,
     // "Loaded" = the fetch has settled, or it isn't running (disabled).
     loaded: !query.isLoading,
   };
 }
 
-/**
- * The "What to ask?" command (`/what-can-you-do`) as this chat's catalog serves it, or null when the server lists none:
- * the entry is shown only then, under the command's own label (`whatToAskLabelOf`). Shares the catalog's one cache entry.
- */
-export function useWhatToAskCommand(commandsUrl: string | undefined): SlashCommandSummary | null {
-  const { commands } = useSlashCommandRegistry(commandsUrl ?? '', { enabled: Boolean(commandsUrl) });
-  return commands.find(command => command.id === WHAT_CAN_YOU_DO_COMMAND) ?? null;
+/** A command the server pins, as the chip a tap on it is (`sentByChip`). */
+export interface PinnedCommand {
+  id: string;
+  label: string;
+  /** Its address (`/what-can-you-do`). */
+  playbook: string;
 }
 
-/** The entry's label: the command's own, as the server names it. */
-export function whatToAskLabelOf(command: SlashCommandSummary): string {
-  return command.label ?? `/${command.id}`;
+export interface PinnedCommands {
+  commands: PinnedCommand[];
+  /** The commands are still read, so what is pinned is not known yet. */
+  loading: boolean;
+}
+
+/**
+ * The commands the server offers in the chat's own list, beside "Start New Chat" ("What to ask?"): which ones, and what
+ * each is called, is the server's to say. Shares the registry's one cache entry.
+ */
+export function usePinnedCommands(commandsUrl: string | undefined): PinnedCommands {
+  const { commands, loading } = useSlashCommandRegistry(commandsUrl ?? '', { enabled: Boolean(commandsUrl) });
+  const pinned = useMemo(
+    () =>
+      commands.flatMap(({ id, label, ref, pinned: isPinned }) =>
+        isPinned && ref ? [{ id, label: label ?? ref, playbook: ref }] : [],
+      ),
+    [commands],
+  );
+  return { commands: pinned, loading };
 }

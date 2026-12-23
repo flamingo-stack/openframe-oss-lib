@@ -15,6 +15,7 @@ const NOW = new Date(2026, 9, 15, 12, 0); // 15 Oct 2026, local noon
 
 /** The entry's label, as the server's command catalog names it. */
 const WHAT_TO_ASK = 'What can you do?';
+const PINNED = { id: 'what-can-you-do', label: WHAT_TO_ASK, playbook: '/what-can-you-do' };
 
 const DIALOGS: DialogItem[] = [
   { id: 'a', title: 'osquery check', timestamp: new Date(2026, 9, 15, 9, 30) },
@@ -167,13 +168,13 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onOpenArchive={vi.fn()}
-        whatToAsk={{ label: WHAT_TO_ASK, onOpen: onWhatToAsk }}
+        pinned={{ commands: [PINNED], loading: false, onStart: onWhatToAsk }}
       />,
     );
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More' }), { button: 0, pointerType: 'mouse' });
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Chat archive', WHAT_TO_ASK]);
     fireEvent.click(screen.getByRole('menuitem', { name: WHAT_TO_ASK }));
-    expect(onWhatToAsk).toHaveBeenCalledTimes(1);
+    expect(onWhatToAsk).toHaveBeenCalledExactlyOnceWith(PINNED);
   });
 
   it("ends the ⋯ menu with the host's own items", () => {
@@ -183,7 +184,7 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onOpenArchive={vi.fn()}
-        whatToAsk={{ label: WHAT_TO_ASK, onOpen: vi.fn() }}
+        pinned={{ commands: [PINNED], loading: false, onStart: vi.fn() }}
         moreMenuItems={[{ id: 'reset', label: 'Reset Onboarding', onClick: onReset }]}
       />,
     );
@@ -501,7 +502,7 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onNewChat={vi.fn()}
-        whatToAsk={{ label: WHAT_TO_ASK, onOpen: vi.fn() }}
+        pinned={{ commands: [PINNED], loading: false, onStart: vi.fn() }}
         panel={{ onExpand: vi.fn() }}
       />,
     );
@@ -518,13 +519,25 @@ describe('MingoChatRail default variant', () => {
   });
 
   it("keeps the entry's place, named, while the label is read", () => {
-    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} whatToAsk={{ label: null, onOpen: vi.fn() }} />);
+    render(
+      <MingoChatRail
+        dialogs={DIALOGS}
+        onNewChat={vi.fn()}
+        pinned={{ commands: [], loading: true, onStart: vi.fn() }}
+      />,
+    );
     expect(screen.queryByRole('button', { name: WHAT_TO_ASK })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Loading what to ask')).toBeInTheDocument();
+    expect(screen.getByLabelText('Loading')).toBeInTheDocument();
   });
 
   it('is still the v2 rail', () => {
-    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} whatToAsk={{ label: WHAT_TO_ASK, onOpen: vi.fn() }} />);
+    render(
+      <MingoChatRail
+        dialogs={DIALOGS}
+        onNewChat={vi.fn()}
+        pinned={{ commands: [PINNED], loading: false, onStart: vi.fn() }}
+      />,
+    );
     expect(screen.getByRole('complementary', { name: 'Mingo chats' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start New Chat' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: WHAT_TO_ASK })).toBeInTheDocument();

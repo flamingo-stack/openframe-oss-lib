@@ -20,9 +20,7 @@ import {
   isSourcePart,
   isToolPart,
   writingMessageIndex,
-  textOfParts,
 } from '../../chat-protocol/chat-message';
-import { answersForm } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { DotsLoaderIcon, Arrow02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
@@ -141,16 +139,6 @@ function holdsOnlyCardsOfAnotherTier(
   );
 }
 
-/** The command a message started. A form's answers send the form's playbook again, which the message that asked for it
- *  already named; the same command typed again is a new ask. */
-function startedByMessage(messages: readonly ChatMessage[], index: number): string | undefined {
-  const message = messages[index];
-  const started = message?.metadata?.playbookCommand;
-  const form = messages[index - 1]?.parts.find(part => part.type === 'data-playbook-inputs');
-  const answers = started && form && answersForm(form.data, started) && textOfParts(message.parts).trim() !== started;
-  return answers ? undefined : started;
-}
-
 /**
  * The last part of a turn still working, when it does not say so. A single card that was approved and whose tool has not
  * answered: unlike a batch's row it has no icon of its own, and the turn's stage rows sit at the top of the message, above
@@ -227,7 +215,6 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       renderAfterMessage,
       actions,
       displayApprovalTypes,
-      commandsUrl,
       NavLinkAnchor,
       onOpenAttachment,
       resolveAttachmentPreview,
@@ -1150,8 +1137,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                           nameEveryTurn={nameEveryTurn}
                           assistantIcon={message.role !== 'user' ? assistantIcon : undefined}
                           contextItems={metadata?.contextItems}
-                          playbookCommand={startedByMessage(messages, index)}
-                          commandsUrl={commandsUrl}
+                          playbookCommand={metadata?.playbookCommand}
                           resolveContextIcon={resolveContextIcon}
                           renderContextItem={renderContextItem}
                           renderRecordChip={renderRecordChip}

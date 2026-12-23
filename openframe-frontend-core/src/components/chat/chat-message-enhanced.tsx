@@ -48,7 +48,6 @@ import {
   CHAT_MESSAGE_USER_BUBBLE_CLASS,
   CHAT_MESSAGE_USER_ROW_CLASS,
 } from './chat-message-layout';
-import { ChatMessageSentAt } from './chat-message-sent-at';
 import type { ChatRef } from './chat-ref.types';
 import { CitationChip } from './citation-chip';
 import { ContextCompactionDisplay } from './context-compaction-display';
@@ -72,6 +71,7 @@ import type { ChatMessageEnhancedProps } from './types';
 import type { ChatApprovalOptions, ChatMessageActions } from './types/message.types';
 import { chatFilePartMarkdown } from './utils/chat-attachment-markdown';
 import { sourceRowInputOf, sourceTitleOf } from './utils/cited-sources';
+import { commandWithoutRecord } from './utils/command-record';
 import {
   approvalBatchViewOf,
   failedBeforeRunning,
@@ -213,7 +213,6 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       resolveAttachmentPreview,
       openframeTicketFiles,
       playbookCommand,
-      commandsUrl,
       ...props
     },
     ref,
@@ -459,16 +458,14 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // The command the message started, for an operator.
+    // The playbook the message started, for an operator.
     const startedPlaybook = approvalVariant === 'client' ? undefined : (playbookCommand ?? undefined);
-    const sentAt = timestamp && (
-      <ChatMessageSentAt
-        time={formatMessageTimestamp(timestamp)}
-        command={startedPlaybook}
-        text={textOfParts(parts)}
-        commandsUrl={commandsUrl}
-      />
-    );
+    const sentAt = [
+      timestamp && formatMessageTimestamp(timestamp),
+      startedPlaybook && commandWithoutRecord(startedPlaybook),
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;
     const files = bodyParts.filter((part): part is ChatFilePart => part.type === 'file');
@@ -780,7 +777,6 @@ const MemoizedChatMessageEnhanced = memo(ChatMessageEnhanced, (prevProps, nextPr
     prevProps.assistantType === nextProps.assistantType &&
     prevProps.approvalVariant === nextProps.approvalVariant &&
     prevProps.playbookCommand === nextProps.playbookCommand &&
-    prevProps.commandsUrl === nextProps.commandsUrl &&
     prevProps.authorType === nextProps.authorType &&
     prevProps.selfAuthorType === nextProps.selfAuthorType &&
     prevProps.nameEveryTurn === nextProps.nameEveryTurn &&

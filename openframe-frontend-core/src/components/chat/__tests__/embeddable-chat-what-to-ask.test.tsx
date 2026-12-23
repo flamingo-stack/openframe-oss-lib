@@ -1,33 +1,29 @@
 /**
- * The v2 list's "What to ask?" is the `/what-can-you-do` slash command. The entry is the command catalog's: shown only
- * when the chat's commands list it, under the command's label. A click opens a new chat - never the open conversation -
- * and starts the command there as a chip does, by its label with the command beside it; the server answers it as a turn. A suggestion chip in that answer sends its prompt through
- * the panel. The ⋯ menu takes the host's extra items after the chat's own.
+ * The commands the server pins beside the chat list ("What to ask?"): shown only when it pins one, under the name it
+ * gives. A click starts it in a new chat - never the open conversation - as a chip does. A suggestion chip in an answer
+ * sends its prompt through the panel. The ⋯ menu takes the host's extra items after the chat's own.
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createRef, type Ref, useState } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** What the chat's command catalog lists (`commandsUrl`), per test. */
 let catalog: unknown[] = [];
-/** Until when the catalog's answer is held back, per test. */
-let catalogRead: Promise<void> = Promise.resolve();
 vi.mock('../../../utils/embed-authed-fetch', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   embedAuthedFetch: vi.fn((url: string) =>
     String(url).includes('/api/docs/commands')
-      ? catalogRead.then(() => new Response(JSON.stringify({ commands: catalog })))
+      ? Promise.resolve(new Response(JSON.stringify({ commands: catalog })))
       : new Promise(() => {}),
   ),
 }));
 
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import type { PlaybookRequest } from '../../../chat-protocol/playbook';
-import { WHAT_CAN_YOU_DO_COMMAND } from '../../../chat-protocol/what-can-you-do';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
-import { EmbeddableChat, type EmbeddableChatHandle } from '../embeddable-chat';
+import { EmbeddableChat } from '../embeddable-chat';
 import { ChatEngineProvider } from '../engine/chat-engine-context';
 import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
@@ -46,9 +42,11 @@ const runtime: ChatRuntime = {
 
 const ENTRY_LABEL = 'What can you do?';
 /** What goes beside the label: the command the entry starts. */
-const STARTS_COMMAND = { ref: `/${WHAT_CAN_YOU_DO_COMMAND}`, start: 'chip' };
+const STARTS_COMMAND = { ref: '/what-can-you-do', start: 'chip' };
 const COMMAND = {
-  id: WHAT_CAN_YOU_DO_COMMAND,
+  id: 'what-can-you-do',
+  ref: '/what-can-you-do',
+  pinned: true,
   label: ENTRY_LABEL,
   description: 'Every quick action.',
   actions: [],
@@ -80,16 +78,17 @@ function Host({
   initialDialogId = null,
   onReset,
   onSend,
+  onStart,
   onAdapterSend,
   locked = false,
   openChat = [HELLO],
   busy = false,
-  onWhatToAsk,
-  handleRef,
 }: {
   initialDialogId?: string | null;
   onReset?: () => void;
   onSend?: (text: string, playbook?: PlaybookRequest) => void;
+  /** A new chat was started with these words. */
+  onStart?: (prompt: string, playbook?: PlaybookRequest) => void;
   /** The adapter's own `actions`: nothing in the panel may reach past the panel's send to them. */
   onAdapterSend?: (text: string) => void;
   /** The chat cannot take a message. */
@@ -98,9 +97,6 @@ function Host({
   openChat?: ChatMessage[];
   /** A turn is running in the open chat. */
   busy?: boolean;
-  /** The host's own "What to ask?" surface. */
-  onWhatToAsk?: () => void;
-  handleRef?: Ref<EmbeddableChatHandle>;
 }) {
   const [activeDialogId, setActiveDialogId] = useState<string | null>(initialDialogId);
   const [sent, setSent] = useState<ChatMessage[]>([]);
@@ -133,7 +129,12 @@ function Host({
     dialogs: [{ id: 'd-1', title: 'First' }, ...(activeDialogId === 'd-new' ? [{ id: 'd-new', title: 'Sent' }] : [])],
     activeDialogId,
     selectDialog: setActiveDialogId,
-    startNewDialog: () => Promise.resolve(null),
+    startNewDialog: ({ prompt = '', playbook } = {}) => {
+      onStart?.(prompt, playbook);
+      setSent([{ id: 'sent', role: 'user', parts: [{ type: 'text', text: prompt }] }]);
+      setActiveDialogId('d-new');
+      return Promise.resolve('d-new');
+    },
     deleteDialog: asyncNoop,
     renameDialog: asyncNoop,
     archiveDialog: asyncNoop,
@@ -160,13 +161,11 @@ function Host({
   return (
     <ChatEngineProvider engine={state}>
       <EmbeddableChat
-        ref={handleRef}
         shell="inline"
         defaultOpen
         showInternalTrigger={false}
 
         composerLock={locked ? { placeholder: 'Out of balance' } : null}
-        onWhatToAsk={onWhatToAsk}
         chatMenuExtraItems={onReset ? [{ id: 'reset', label: 'Reset Onboarding', onClick: onReset }] : undefined}
       />
     </ChatEngineProvider>
@@ -185,76 +184,30 @@ function renderHost(props: Parameters<typeof Host>[0] = {}, chatRuntime: ChatRun
 }
 
 const entry = () => screen.findByRole('button', { name: COMMAND.label });
-const currentRows = () =>
-  screen
-    .getAllByRole('button')
-    .filter(button => button.getAttribute('aria-current') === 'true')
-    .map(button => button.textContent);
 
 describe('EmbeddableChat - What to ask', () => {
   // Wide enough for the list beside the chat (jsdom measures 0 otherwise).
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1400);
     catalog = [COMMAND];
-    catalogRead = Promise.resolve();
   });
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it('opens a new chat and sends the command there, not in the open conversation', async () => {
-    const onSend = vi.fn();
-    renderHost({ initialDialogId: 'd-1', onSend });
+    const onStart = vi.fn();
+    renderHost({ initialDialogId: 'd-1', onStart });
 
     fireEvent.click(await entry());
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
-    expect(onSend).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
+    expect(onStart).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
   });
 
-  /** Holds the catalog's answer, and gives what lets it go. */
-  const holdCatalog = () => {
-    let release = () => {};
-    catalogRead = new Promise(resolve => {
-      release = resolve;
-    });
-    return () => act(() => Promise.resolve(release()));
-  };
-
-  it('waits for the catalog that names it, and never sends the bare command', async () => {
-    const release = holdCatalog();
-    const handle = createRef<EmbeddableChatHandle>();
-    const onSend = vi.fn();
-    renderHost({ handleRef: handle, onSend });
-
-    await act(() => Promise.resolve(handle.current?.showWhatToAsk()));
-    expect(onSend).not.toHaveBeenCalled();
-
-    await release();
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
-    expect(onSend).toHaveBeenCalledTimes(1);
-  });
-
-  it('is dropped when the person opens another chat while it waits, and stays out of the next new chat', async () => {
-    const release = holdCatalog();
-    const handle = createRef<EmbeddableChatHandle>();
-    const onSend = vi.fn();
-    renderHost({ handleRef: handle, onSend });
-
-    await act(() => Promise.resolve(handle.current?.showWhatToAsk()));
-    fireEvent.click(await screen.findByRole('button', { name: 'First' }));
-    expect(await screen.findByText('hello')).toBeInTheDocument();
-    await release();
-    await entry();
-    await act(() => Promise.resolve(handle.current?.startNewChat()));
-
-    expect(screen.queryByText('hello')).not.toBeInTheDocument();
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it('shows no entry when the catalog lists no such command', async () => {
-    catalog = [{ id: 'blogs', label: 'Blogs', description: 'Blog posts.', actions: [] }];
+  it('shows no entry for a command the server does not pin', async () => {
+    catalog = [{ ...COMMAND, pinned: undefined }];
     renderHost({ initialDialogId: 'd-1' });
 
     await screen.findByRole('button', { name: 'Chat Archive' });
@@ -262,23 +215,23 @@ describe('EmbeddableChat - What to ask', () => {
   });
 
   it('sends the command from a new chat while a turn runs in the open one', async () => {
-    const onSend = vi.fn();
-    renderHost({ initialDialogId: 'd-1', busy: true, onSend });
+    const onStart = vi.fn();
+    renderHost({ initialDialogId: 'd-1', busy: true, onStart });
 
     fireEvent.click(await entry());
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
   });
 
   it('opens a new chat from the archive list, not into the chat open before it', async () => {
-    const onSend = vi.fn();
-    renderHost({ initialDialogId: 'd-1', onSend });
+    const onStart = vi.fn();
+    renderHost({ initialDialogId: 'd-1', onStart });
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat Archive' }));
     await screen.findAllByText(/archived/i);
     fireEvent.click(await entry());
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
   });
 
@@ -312,30 +265,5 @@ describe('EmbeddableChat - What to ask', () => {
     expect(items).toContain('Rename Chat');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Reset Onboarding' }));
     expect(onReset).toHaveBeenCalledTimes(1);
-  });
-
-  it("hands the list's entry to the host's own page when it has one", async () => {
-    const onSend = vi.fn();
-    const onWhatToAsk = vi.fn();
-    renderHost({ initialDialogId: 'd-1', onSend, onWhatToAsk });
-
-    fireEvent.click(await entry());
-
-    expect(onWhatToAsk).toHaveBeenCalledTimes(1);
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it("runs the command from the handle (the host's page), even when the host takes the entry", async () => {
-    const handle = createRef<EmbeddableChatHandle>();
-    const onSend = vi.fn();
-    const onWhatToAsk = vi.fn();
-    renderHost({ initialDialogId: 'd-1', handleRef: handle, onSend, onWhatToAsk });
-
-    act(() => handle.current?.showWhatToAsk());
-
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith(ENTRY_LABEL, STARTS_COMMAND));
-    expect(onWhatToAsk).not.toHaveBeenCalled();
-    expect(screen.queryByText('hello')).not.toBeInTheDocument();
-    expect(currentRows()).not.toContain('First');
   });
 });

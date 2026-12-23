@@ -73,9 +73,8 @@ import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
 import { useComposerScope } from './hooks/use-composer-scope';
 import { type EmptyStateIcon, type EmptyStateQuickAction, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
-import { fetchSlashCommands } from './hooks/use-slash-commands';
+import { fetchSlashCommands, type PinnedCommand, usePinnedCommands } from './hooks/use-slash-commands';
 import { useUnifiedChat } from './hooks/use-unified-chat';
-import { useWhatToAsk } from './hooks/use-what-to-ask';
 import { MingoArchiveList } from './mingo-archive-list';
 import { MingoChatHeader, type MingoChatHeaderAction } from './mingo-chat-header';
 import type { MingoDialogStatus } from './mingo-chat-list-shared';
@@ -358,12 +357,6 @@ export interface EmbeddableChatProps {
    * scroll. `null`/unset leaves the layout as it was.
    */
   aboveComposer?: React.ReactNode;
-  /**
-   * What the list's "What to ask?" entry opens, for a host that shows it on a page of its own (which then calls the
-   * handle's `showWhatToAsk`). Default: a new chat that sends the `/what-can-you-do` command. The entry is shown only
-   * when the chat's command catalog lists that command, under the command's label.
-   */
-  onWhatToAsk?: () => void;
   /**
    * Items in the chat's ⋯ menu after its own, past a separator - actions
    * that are not about the chat (e.g. the host's onboarding reset). Shown in
@@ -742,11 +735,6 @@ export interface EmbeddableChatHandle {
    */
   prefillDraft: (draft: ChatPrefillDraft) => void;
   /**
-   * "What to ask?" itself: a new chat that sends the `/what-can-you-do` command (the server answers it as a turn), for
-   * a host that draws its own entry or page. Leaves the archive.
-   */
-  showWhatToAsk: () => void;
-  /**
    * Opens the composer's context picker, as its `+` does, for a host that draws its
    * own entry ("+ Add context" in the composer's context strip). Nothing without a
    * `contextPicker`, nor on the hub's chat, which sends no context items.
@@ -799,7 +787,6 @@ function EmbeddableChatInner({
   aboveComposer,
   onQuickActionSend,
   composerQuickActions: showComposerQuickActions = false,
-  onWhatToAsk,
   chatMenuExtraItems,
   chatMenuItems,
   rail = 'auto',
@@ -1019,6 +1006,7 @@ function EmbeddableChatInner({
     activeDialogId,
     activeDialog: hostActiveDialog,
     selectDialog,
+    startNewDialog,
     renameDialog,
     archiveDialog,
     isDialogsLoading,
@@ -1340,8 +1328,6 @@ function EmbeddableChatInner({
   // `sendPrompt` goes through a ref: what it sends with is declared further
   // down (`sendPromptRef.current` is set next to `handleSend`).
   const sendPromptRef = useRef<(text: string, options?: UnifiedSendMessageOptions) => void>(() => {});
-  // "What to ask?" as of the last render, for the handle (`showWhatToAsk`).
-  const whatToAskEntryRef = useRef<() => void>(() => {});
   const chatPanelHandle = useMemo<ChatPanelHandle>(
     () => ({
       closeChat: handleNavigationClose,
@@ -1409,6 +1395,7 @@ function EmbeddableChatInner({
     [rawMessages, assistant.name, headerUserName, viewerAvatar, runsHubChat],
   );
 
+  const pinned = usePinnedCommands(commandsUrl);
   const messages = hostMessages;
 
   const handleSend = useCallback(
@@ -1970,16 +1957,6 @@ function EmbeddableChatInner({
     activeDialogStatus === 'approval' ||
     awaitsDecision(hostMessages, displayApprovalTypes);
 
-  const whatToAsk = useWhatToAsk({
-    commandsUrl,
-    isNewChat: activeDialogId == null && !chatLoading,
-    startNewChat: () => {
-      resetToNewChat();
-      setComposeOpen(true);
-    },
-    send: sendMessage,
-  });
-
   // A suggestion chip: what it sends goes out on its own, like a quick action (whatever is staged in the composer stays
   // staged), into the chat the chip sits in - not while that chat is blocked.
   useEffect(() => {
@@ -2097,7 +2074,6 @@ function EmbeddableChatInner({
         mentionKeysRef.current.clear();
         setPendingDraft({ text, mentions: mentions.slice(0, contextMaxItems) });
       },
-      showWhatToAsk: () => whatToAskEntryRef.current(),
       openContextPicker: () => {
         if (composerContextPicker) openContextPicker();
       },
@@ -2143,26 +2119,27 @@ function EmbeddableChatInner({
       if (archiveOpen) closeArchive();
       action();
     };
-  // The list's "What to ask?" entry: the host's page when it has one, else the command here. The handle's
-  // `showWhatToAsk` always runs the command (a host page calls it).
-  const openWhatToAsk = () => leaveArchiveThen(onWhatToAsk ?? whatToAsk.ask)();
-  useEffect(() => {
-    whatToAskEntryRef.current = () => leaveArchiveThen(whatToAsk.ask)();
-  });
+  // A pinned command starts as a tap on any chip does, in a new chat of its own.
+  const startPinned = (command: PinnedCommand) =>
+    leaveArchiveThen(() => {
+      setComposeOpen(true);
+      const { text, playbook } = sentByChip(command);
+      void startNewDialog({ prompt: text, playbook }).catch((err: unknown) => {
+        console.error('[EmbeddableChat] pinned command failed:', err);
+      });
+    })();
   const mingoRailProps = {
     dialogs,
     // The archive takes the chat column: the open chat stays selected (closing
     // the archive returns to it) but is not what the list marks as on screen.
     activeDialogId: archiveOpen ? undefined : (activeDialogId ?? undefined),
     // Beside a new chat (wide only: narrow, the list is its own screen).
-    // A new chat holding only "What to ask?" exchanges is still that new chat.
     draftTitle: wideMingo && !hasConversation && !archiveOpen ? FRESH_CHAT_TITLE : undefined,
     onSelectDialog: (id: string) => leaveArchiveThen(() => handleSelectDialog(id))(),
     onNewChat: leaveArchiveThen(handleNewChat),
     onOpenArchive: headerOnOpenArchive && (archiveOpen ? closeArchive : headerOnOpenArchive),
     archiveActive: archiveOpen,
-    // The entry keeps its place, as a loading row, while the catalog that names it is read.
-    whatToAsk: whatToAsk.entry && { ...whatToAsk.entry, onOpen: openWhatToAsk },
+    pinned: { ...pinned, onStart: startPinned },
     statusOf: dialogStatusOf,
     onRequestRename: mingoCaps.canRename ? setRenameTarget : undefined,
     onRequestArchive: mingoCaps.canArchive ? setArchiveTarget : undefined,
@@ -2281,8 +2258,6 @@ function EmbeddableChatInner({
             <RecordActionsProvider value={recordActions}>
               <ChatMessageList
                 messages={messages}
-                // A scripted demo asks the server nothing.
-                commandsUrl={previewMode ? undefined : commandsUrl}
                 isLoading={messagesInitialLoading}
                 fill={previewMode}
                 // The split layout's column: the thread fades out into the composer under it.

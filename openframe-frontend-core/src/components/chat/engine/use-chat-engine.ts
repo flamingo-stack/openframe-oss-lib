@@ -40,7 +40,6 @@ import {
   type ChatMessage,
   type ChatMessageMetadata,
 } from '../../../chat-protocol/chat-message';
-import { playbookOfMessage } from '../../../chat-protocol/playbook';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
 import type { ChatRef } from '../chat-ref.types';
 import { useChunkCatchup } from '../hooks/use-chunk-catchup';
@@ -1076,9 +1075,9 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       for (const id of [...firstPageWaitersRef.current.keys()])
         if (id !== dialogId) settleFirstPageWaiters(id, 'unread');
       // A send made while this dialog was being created is in its thread before this commit, held for its first page.
-      const holdsSend = dialogId !== null && heldSendsRef.current.has(dialogId);
+      const holdsSend = heldSendsRef.current.has(dialogId ?? DRAFT_DIALOG_KEY);
       heldSendsRef.current.clear();
-      if (holdsSend) heldSendsRef.current.add(dialogId);
+      if (holdsSend && dialogId) heldSendsRef.current.add(dialogId);
       if (firstPageForRef.current !== dialogId) firstPageForRef.current = null;
       if (serverTurnForRef.current !== dialogId) serverTurnForRef.current = null;
       if (dialogId && createdDialogsRef.current.delete(dialogId)) {
@@ -1494,7 +1493,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         }
         const { onSendFailed: _onSendFailed, inOpenDialog: _inOpenDialog, ...publishOptions } = sendOptions;
         // A command's record goes with it, whether it was picked, came with a chip or was pasted.
-        const contextItems = withCommandRecords(publishOptions.playbook?.ref, publishOptions.contextItems);
+        const contextItems = withCommandRecords(publishOptions.playbook?.ref ?? text, publishOptions.contextItems);
         const sent = await port.publish(text, {
           ...publishOptions,
           ...(contextItems ? { contextItems } : {}),
@@ -1520,9 +1519,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   );
 
   const sendMessage = useCallback(
-    async (text: string, asked?: UnifiedSendMessageOptions): Promise<boolean> => {
-      const playbook = playbookOfMessage(text, asked?.playbook);
-      const sendOptions = playbook ? { ...asked, playbook } : asked;
+    async (text: string, sendOptions?: UnifiedSendMessageOptions): Promise<boolean> => {
       if (isStream) return sendTurn(text, sendOptions);
       const hidden = sendOptions?.hidden ?? false;
       const send = { ...sendOptions, hidden };
@@ -1530,7 +1527,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       const optimistic = {
         hidden,
         openframeAttachments: sendOptions?.openframeAttachments,
-        playbookCommand: playbook?.ref,
+        playbookCommand: sendOptions?.playbook?.ref,
         email: portsRef.current.emailOfSend?.(),
       };
       // A send made while a dialog is being created goes into that one (a launcher's click, then a message sent before
@@ -1611,17 +1608,43 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   const selectDialog = openDialog;
 
+  /** A new dialog on a stream: the draft, which the server mints on its first send. The send goes out in the draft at
+   *  once, never in the dialog being left. */
+  const startStreamDialog = useCallback(
+    async ({ prompt, playbook }: ChatNewDialogOptions): Promise<void> => {
+      if (isControlled) return;
+      abortStream();
+      store.flush();
+      const draftKey = keyOfDialogRef.current(null);
+      store.restart(draftKey);
+      if (currentDialogIdRef.current !== null) {
+        // Entering the draft clears its thread, unless a send is in it already.
+        if (prompt) heldSendsRef.current.add(DRAFT_DIALOG_KEY);
+        openDialog(null);
+        currentDialogIdRef.current = null;
+        dialogKeyRef.current = draftKey;
+      }
+      if (prompt) await sendTurn(prompt, playbook ? { playbook } : undefined);
+    },
+    [isControlled, abortStream, store, openDialog, sendTurn],
+  );
+
   /**
    * A new dialog: created and opened, named when the app names it (renamed once it exists, so the list never shows it as
    * a new chat), and sent its first message when a launcher gives one. With no options and nothing to create one with,
-   * it is the draft: no dialog open, the next send creates it.
+   * it is the draft: no dialog open, the next send creates it. On a stream every new dialog is that draft, and null is
+   * the answer: the server names it once the first send is under way.
    */
   const startNewDialog = useCallback(
     async (start: ChatNewDialogOptions = {}): Promise<string | null> => {
+      if (isStream) {
+        await startStreamDialog(start);
+        return null;
+      }
       if (isCreatingDialog) return null;
       const { history: backend } = portsRef.current;
       if (!backend.createDialog) return null;
-      const { prompt } = start;
+      const { prompt, playbook } = start;
       if (!prompt && !start.title && !start.intent) {
         openDialog(null);
         return null;
@@ -1636,14 +1659,13 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         }
       }
       if (prompt) {
-        const playbook = playbookOfMessage(prompt, start.playbook);
         const newKey = keyOfDialogRef.current(newId);
         const userRowId = store.pushOptimisticSend(newKey, prompt, { playbookCommand: playbook?.ref });
         await publishInto(newKey, newId, prompt, { hidden: false, ...(playbook ? { playbook } : {}) }, userRowId);
       }
       return newId;
     },
-    [isCreatingDialog, openDialog, createAndOpenDialog, publishInto, store],
+    [isStream, startStreamDialog, isCreatingDialog, openDialog, createAndOpenDialog, publishInto, store],
   );
 
   const loadMoreMessages = useCallback(async (): Promise<void> => {

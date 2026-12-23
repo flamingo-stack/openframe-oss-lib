@@ -182,24 +182,26 @@ describe('useChatEngine: a dialog this chat creates', () => {
     expect(history.fetchDialogMessages).not.toHaveBeenCalled();
   });
 
-  it('a typed command goes out as a tapped one does: named beside its words, in a new dialog and in an open one', async () => {
-    const createDialog = vi.fn(() => Promise.resolve({ dialogId: 'typed' }));
+  it('names a tapped playbook beside its words, in a new dialog and in an open one, and sends typed words as they are', async () => {
+    const createDialog = vi.fn(() => Promise.resolve({ dialogId: 'tapped' }));
     const { result, transport } = setup({ history: { createDialog } });
+    const playbook = { ref: '/faqs setup-time', start: 'chip' as const };
     await act(async () => {
-      await result.current.startNewDialog({ prompt: '/faqs setup-time' });
+      await result.current.startNewDialog({ prompt: 'How long?', playbook });
     });
     await act(async () => {
+      await result.current.sendMessage('How long?', { playbook });
       await result.current.sendMessage('/devices disk-scan ACME');
-      await result.current.sendMessage('How long?', { playbook: { ref: '/faqs setup-time', start: 'chip' } });
-      await result.current.sendMessage('how long does it take?');
     });
     const { calls } = vi.mocked(transport.publish).mock;
     expect(calls.map(([text, options]) => [text, options.playbook])).toEqual([
-      ['/faqs setup-time', { ref: '/faqs setup-time' }],
-      ['/devices disk-scan ACME', { ref: '/devices disk-scan ACME' }],
-      ['How long?', { ref: '/faqs setup-time', start: 'chip' }],
-      ['how long does it take?', undefined],
+      ['How long?', playbook],
+      ['How long?', playbook],
+      // Which command typed words are is the server's to say.
+      ['/devices disk-scan ACME', undefined],
     ]);
+    const asked = result.current.messages.filter(m => m.role === 'user').map(m => m.metadata?.playbookCommand);
+    expect(asked).toEqual([playbook.ref, playbook.ref, undefined]);
   });
 
   it("a tapped command's device goes with the message, as a typed one's does", async () => {

@@ -30,7 +30,7 @@ import { filePartOfAttachment } from '../../../chat-protocol/attachment';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import { messageOfStoredRow } from '../../../chat-protocol/message-decoder';
 import { openFrameRecordKindOf } from '../../../chat-protocol/openframe-record-types';
-import type { PlaybookRequest } from '../../../chat-protocol/playbook';
+import { type PlaybookRequest, playbookOfMessage } from '../../../chat-protocol/playbook';
 import { parseRecordHref } from '../../../chat-protocol/record-link';
 import { readServerErrorMessage } from '../../../chat-protocol/server-error';
 import { readUiChunks, type UiChunk } from '../../../chat-protocol/ui-chunks';
@@ -99,7 +99,7 @@ export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStrea
       attachments.map(attachment => filePartOfAttachment(attachment, endpoints.attachmentViewUrlPrefix)),
     openTurn: async (turn, signal) => {
       // `source` is NOT in the body: the chat route resolves it server-side, a tamper-proof binding.
-      const playbook = turn.kind === 'message' ? onPageRecord(turn.playbook) : undefined;
+      const playbook = turn.kind === 'message' ? onPageRecord(playbookOfMessage(turn.text, turn.playbook)) : undefined;
       const body =
         turn.kind === 'message'
           ? {

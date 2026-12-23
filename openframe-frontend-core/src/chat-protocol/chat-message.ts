@@ -209,7 +209,7 @@ export interface ChatSuggestionGroup {
 /**
  * Quick actions the assistant offers inline, as chips grouped under captions (`SuggestionsDisplay`); picking one sends
  * its `prompt` (else its `label`). THE one shape for inline quick actions: a turn carries it (the server's answer to
- * `/what-can-you-do`, the command the chat's "What to ask?" sends).
+ * "What to ask?").
  */
 export interface ChatSuggestionsPart {
   type: 'data-suggestions';
@@ -444,7 +444,8 @@ export interface ChatMessageMetadata {
   progress?: ChatProgressRow[];
   author?: ChatMessageAuthor;
   contextItems?: ChatContextItem[];
-  /** The command this message started, typed or tapped (`/slow-laptop`): operators see it beside the time. */
+  /** The playbook this message started, typed or tapped (`/slow-laptop`), as the server says it: operators see it beside
+   *  the time. An answer's `start` chunk carries its question's. */
   playbookCommand?: string;
   /** The files an OpenFrame (Mingo, Fae) user message carries, as the host maps its backend parts into them. */
   openframeAttachments?: OpenFrameMessageAttachment[];
@@ -934,11 +935,11 @@ const METADATA_FIELDS: Record<'stored-row' | 'stream', Record<string, FieldReade
     kind: value => (value === 'approval_receipt' ? value : undefined),
     aborted: value => (value === true ? value : undefined),
     sourceCount: numberField,
-    /** On a person's message: the playbook it started (`/name`), kept on the message's own row. */
     playbookCommand: stringField,
   },
   stream: {
     conversationId: stringField,
+    playbookCommand: stringField,
     model: stringField,
     modelLabel: stringField,
     provider: stringField,
