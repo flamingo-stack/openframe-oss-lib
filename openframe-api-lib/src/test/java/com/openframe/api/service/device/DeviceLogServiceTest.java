@@ -13,6 +13,13 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.openframe.data.loki.client.LokiClient;
 import com.openframe.data.loki.model.LokiDirection;
 import com.openframe.data.loki.model.LokiLogEntry;
@@ -253,6 +260,27 @@ class DeviceLogServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("50 devices");
         verifyNoInteractions(lokiClient);
+    }
+
+    @Test
+    void tenantWideLogsOfATechnicianLimitedToOneCustomer_readOnlyThatCustomersLines_namedDevicesStayWhole() {
+        AuthPrincipal principal = AuthPrincipal.builder().id("user-1").roles(List.of()).build();
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null,
+                new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                        BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of("org-1")))));
+        try {
+            service.queryLogs(null, null, DeviceLogFilterCriteria.builder().to(TO).build(), page(null, null));
+            service.queryLogs(List.of(MACHINE_ID), null, DeviceLogFilterCriteria.builder().to(TO).build(), page(null, null));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        verify(lokiClient).queryRange(
+                "{job=\"agent-logs\", tenant_domain=\"acme.openframe.ai\"} | organization_id=\"org-1\"",
+                TO_NANOS - Duration.ofDays(1).toNanos(), TO_NANOS + 1, 101, LokiDirection.BACKWARD, TENANT_DOMAIN);
+        verify(lokiClient).queryRange(
+                eq("{job=\"agent-logs\", tenant_domain=\"acme.openframe.ai\"} | machine_id=\"machine-1\""),
+                anyLong(), anyLong(), eq(101), eq(LokiDirection.BACKWARD), eq(TENANT_DOMAIN));
     }
 
     @Test

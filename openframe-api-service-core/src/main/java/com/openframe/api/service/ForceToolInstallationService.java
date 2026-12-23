@@ -25,6 +25,7 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 @Slf4j
 public class ForceToolInstallationService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final IntegratedToolAgentService integratedToolAgentService;
     private final ToolInstallationService toolInstallationService;
     private final MachineRepository machineRepository;
@@ -36,6 +37,7 @@ public class ForceToolInstallationService {
 
         validateToolAgentId(toolAgentId);
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force tool {} installation request for machines {}", toolAgentId, machineIds);
 
@@ -77,6 +79,7 @@ public class ForceToolInstallationService {
 
         validateToolAgentId(toolAgentId);
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force tool {} reinstallation request for machines {}", toolAgentId, machineIds);
 

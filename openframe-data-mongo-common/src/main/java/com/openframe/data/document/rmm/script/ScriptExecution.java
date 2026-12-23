@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.script;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.software.SoftwareAction;
@@ -18,6 +19,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "script_executions")
 @CompoundIndex(
         name = "tenant_executionId_machineId_scriptId_unique",

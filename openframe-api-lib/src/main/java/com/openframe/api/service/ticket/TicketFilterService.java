@@ -1,5 +1,6 @@
 package com.openframe.api.service.ticket;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TicketFilterOption;
 import com.openframe.api.dto.ticket.TicketFilters;
@@ -36,13 +37,13 @@ public class TicketFilterService {
         log.debug("Fetching ticket filters with current filter: {}", filter);
 
         CompletableFuture<List<TicketFilterOption>> statusFuture =
-                CompletableFuture.supplyAsync(this::getStatusOptions);
+                CompletableFuture.supplyAsync(this::getStatusOptions, SecurityContextExecutors.commonPool());
         CompletableFuture<List<TicketFilterOption>> orgFuture =
-                CompletableFuture.supplyAsync(this::getOrganizationOptions);
+                CompletableFuture.supplyAsync(this::getOrganizationOptions, SecurityContextExecutors.commonPool());
         CompletableFuture<List<TicketFilterOption>> assigneeFuture =
-                CompletableFuture.supplyAsync(this::getAssigneeOptions);
+                CompletableFuture.supplyAsync(this::getAssigneeOptions, SecurityContextExecutors.commonPool());
         CompletableFuture<List<TicketFilterOption>> tagFuture =
-                CompletableFuture.supplyAsync(this::getTagOptions);
+                CompletableFuture.supplyAsync(this::getTagOptions, SecurityContextExecutors.commonPool());
 
         return CompletableFuture.allOf(statusFuture, orgFuture, assigneeFuture, tagFuture)
                 .thenApply(v -> TicketFilters.builder()

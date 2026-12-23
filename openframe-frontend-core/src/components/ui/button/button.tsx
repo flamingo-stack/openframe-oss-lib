@@ -447,6 +447,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function ButtonI
         className={cn(classes, isDisabled && 'pointer-events-none')}
         onClick={onClick as unknown as React.MouseEventHandler<HTMLAnchorElement> | undefined}
         aria-label={props['aria-label']}
+        {...loadingItemProps(props)}
       >
         {content}
       </Link>
@@ -478,6 +479,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function ButtonI
         tabIndex={isDisabled ? -1 : undefined}
         className={cn(classes, isDisabled && 'pointer-events-none')}
         onClick={anchor.onClick}
+        // The look's own attributes (`data-tone`, `data-state`) and a list's markers survive on an anchor too.
+        {...loadingItemProps(props)}
       >
         {content}
       </Link>

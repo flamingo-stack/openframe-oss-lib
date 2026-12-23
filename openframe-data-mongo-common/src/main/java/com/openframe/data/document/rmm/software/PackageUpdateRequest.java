@@ -14,6 +14,14 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.Instant;
 import java.util.List;
 
+/**
+ * One order to install, update or adopt a package on some devices, as sent to them.
+ * <p>
+ * Customer scope (design doc #55): a request carries no customer. It is written only after every device it names was
+ * read through the customer filter ({@code DeviceService.verifyDispatchable}) or by system work (schedules, bundles
+ * sent when a device comes online, auto-update), and read only for the devices of a page already read through the
+ * filter ({@code SoftwareAdoptionService}) or by the client service.
+ */
 @Data
 @Builder
 @NoArgsConstructor

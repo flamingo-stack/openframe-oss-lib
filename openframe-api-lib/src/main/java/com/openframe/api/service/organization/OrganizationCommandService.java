@@ -14,11 +14,15 @@ import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
 import com.openframe.data.service.OrganizationService;
+import com.openframe.security.access.CallerCustomers;
+import com.openframe.security.access.CustomerCreatedInScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 
 import static com.openframe.data.document.audit.AuditAction.ORGANIZATION_CREATE;
 import static com.openframe.data.document.audit.AuditAction.ORGANIZATION_STATUS_CHANGE;
@@ -40,6 +44,7 @@ public class OrganizationCommandService {
 
     private final OrganizationService organizationService;
     private final OrganizationMapper organizationMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Create a new organization from DTO.
@@ -52,7 +57,16 @@ public class OrganizationCommandService {
         log.debug("Creating organization from request: {}", request.name());
         
         Organization organization = organizationMapper.toEntity(request);
-        return organizationService.createOrganization(organization);
+        if (CallerCustomers.restriction().isEmpty()) {
+            return organizationService.createOrganization(organization);
+        }
+        Optional<String> limitedCreator = CallerCustomers.limitedPersonId();
+        // decision 7: the new customer is allowed for this write and then joins the creator's scope
+        Organization created = CallerCustomers.allowing(organization.getOrganizationId(),
+                () -> organizationService.createOrganization(organization));
+        limitedCreator.ifPresent(person ->
+                eventPublisher.publishEvent(new CustomerCreatedInScope(person, created.getOrganizationId())));
+        return created;
     }
 
     /**

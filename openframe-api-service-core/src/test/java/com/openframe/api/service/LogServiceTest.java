@@ -15,6 +15,14 @@ import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.pinot.model.LogProjection;
 import com.openframe.data.pinot.model.LogSortPosition;
 import com.openframe.data.pinot.model.OrganizationOption;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import com.openframe.data.pinot.repository.PinotClientLogRepository;
 import com.openframe.data.pinot.repository.PinotLogRepository;
 import com.openframe.data.repository.cursor.CursorBase64;
@@ -358,6 +366,23 @@ class LogServiceTest {
                 .severities(List.of("INFO", "WARNING"))
                 .organizations(List.of(new OrganizationFilterOption("org-7", "Acme")))
                 .build());
+    }
+
+    @Test
+    void getLogFilters_technicianLimitedToOneCustomer_offersOnlyThatCustomer() {
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(
+                AuthPrincipal.builder().id("user-1").roles(List.of()).build(), null,
+                new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                        BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(java.util.Set.of("org-7")))));
+        when(pinotLogRepository.getOrganizationOptions(eq("t1"), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(new OrganizationOption("org-7", "Acme"), new OrganizationOption("org-8", "Other")));
+        try {
+            LogFilters filters = service.getLogFilters(LogFilterCriteria.builder().build());
+
+            assertThat(filters.getOrganizations()).containsExactly(new OrganizationFilterOption("org-7", "Acme"));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @ParameterizedTest

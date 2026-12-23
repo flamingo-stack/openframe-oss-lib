@@ -2,6 +2,7 @@ package com.openframe.data.repository.packagesearch;
 
 import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
+import com.openframe.data.mongo.CustomerScopeBypass;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ import static org.springframework.util.StringUtils.hasText;
 
 @Slf4j
 @RequiredArgsConstructor
+@CustomerScopeBypass("the package catalogue is shared by every customer: its bulk upsert carries no customer data")
 public class PackageCatalogRepositoryImpl implements PackageCatalogRepositoryCustom {
 
     private static final String NAME = "name";

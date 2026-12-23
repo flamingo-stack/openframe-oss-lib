@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../../utils/cn';
+import { ArrowRightUpIcon } from '../icons-v2-generated/arrows/arrow-right-up-icon';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { AssigneeDropdown, type AssigneeDropdownProps } from './assignee-dropdown';
 import { Button } from './button';
@@ -29,7 +30,7 @@ export interface InfoSectionTextValue {
    * affordances (cmd/ctrl-click, "open in new tab") work as usual.
    */
   href?: string;
-  /** Force the link to always open in a new tab (sets `target="_blank"`). */
+  /** Force the link to always open in a new tab (sets `target="_blank"`), and say so with an arrow after the text. */
   openInNewTab?: boolean;
 }
 
@@ -92,9 +93,11 @@ function TextValue({ value }: { value: InfoSectionTextValue }) {
           href={href}
           openInNewTab={openInNewTab}
           onClick={href ? undefined : onClick}
+          rightIcon={href && openInNewTab ? <ArrowRightUpIcon aria-hidden="true" /> : undefined}
           className="min-w-0"
         >
-          <span className="truncate" title={text}>
+          {/* The size of a plain value: the compact button's own label is a step smaller. */}
+          <span className="truncate text-h4" title={text}>
             {text}
           </span>
         </Button>

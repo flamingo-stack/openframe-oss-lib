@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ColumnFiltersState } from '../../../ui';
+import type { ColumnDef, ColumnFiltersState } from '../../../ui';
 import type { FeatureTableLayoutProps } from '../../feature-table-layout';
 import type { DeviceFilters, DeviceRow } from '../types';
 
@@ -132,6 +132,11 @@ export interface DeviceSelectorProps<T extends DeviceRow = DeviceRow> extends Fe
   showToolbar?: boolean;
   /** Column ids to drop from the table (e.g. `['organization', 'status']` to leave only device + os). */
   hideColumns?: string[];
+  /**
+   * The host's own columns, drawn after the picker's and before the add / remove control (e.g. the policy a device is
+   * in now). Pass a stable array: a new one on every render rebuilds the table's columns.
+   */
+  extraColumns?: ColumnDef<T>[];
   /**
    * Server-side size of the list on screen, for the header's row count. Only
    * needed when the rows are paged but `server` is not in play (the criteria

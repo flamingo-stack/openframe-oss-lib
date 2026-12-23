@@ -40,6 +40,7 @@ class ForceToolInstallationServiceTest {
     @Mock private ToolInstallationService toolInstallationService;
     @Mock private MachineRepository machineRepository;
     @Mock private ApiServiceAudit apiServiceAudit;
+    @Mock private MachineScopeGuard machineScopeGuard;
 
     @InjectMocks private ForceToolInstallationService service;
 
