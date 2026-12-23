@@ -88,7 +88,11 @@ enum Commands {
     #[command(hide = true)]
     CheckPermissions,
     /// Run environment health check (reads config from installed agent)
-    Doctor,
+    Doctor {
+        /// Print the report as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Stop and start the client service (run detached by the client to apply feature flags)
     #[command(hide = true, name = RESTART_SERVICE_SUBCOMMAND)]
     RestartService,
@@ -104,7 +108,7 @@ pub fn run() -> Result<()> {
     match cli.command {
         Some(Commands::Install(args)) => install::run(args, &rt),
         Some(Commands::Auth(args)) => auth::run(args, &rt),
-        Some(Commands::Doctor) => healthcheck::run(&rt),
+        Some(Commands::Doctor { json }) => healthcheck::run(json, &rt),
         Some(Commands::Uninstall) => uninstall::run(&rt),
         Some(Commands::RunAsService) => agent::run_as_service(),
         Some(Commands::CheckPermissions) => permissions::run(),

@@ -42,7 +42,8 @@ impl fmt::Display for Code {
 }
 
 /// From best to worst, so the worst of several is their `max`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Status {
     Pass,
     Info,
@@ -57,12 +58,14 @@ pub enum Remediation {
     InstallDotnet48,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct Finding {
     pub code: Code,
     pub status: Status,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub advice: Option<String>,
+    #[serde(skip)]
     pub remediation: Option<Remediation>,
 }
 

@@ -1,12 +1,17 @@
 use std::fmt;
 
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+
 use super::{Finding, Status};
 
 /// A finished run: what each check found and what the admin does next.
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct DoctorReport {
     command: &'static str,
     status: Status,
+    client_version: &'static str,
+    created_at: DateTime<Utc>,
     findings: Vec<Finding>,
 }
 
@@ -19,6 +24,8 @@ impl DoctorReport {
                 .map(|finding| finding.status)
                 .max()
                 .unwrap_or(Status::Pass),
+            client_version: env!("OPENFRAME_VERSION"),
+            created_at: Utc::now(),
             findings,
         }
     }
@@ -30,6 +37,10 @@ impl DoctorReport {
     /// The agent cannot work. Every command takes its exit code from this.
     pub(crate) fn failed(&self) -> bool {
         self.status == Status::Fail
+    }
+
+    pub(crate) fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).expect("a report holds only text, names and a date")
     }
 
     fn count(&self, status: Status) -> usize {

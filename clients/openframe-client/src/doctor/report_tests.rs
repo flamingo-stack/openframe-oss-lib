@@ -75,3 +75,30 @@ fn the_next_step_fits_the_command_and_the_worst_status() {
         );
     }
 }
+
+#[test]
+fn the_json_holds_the_run_and_each_finding() {
+    let mut report = report("doctor", &[Status::Pass, Status::Warn]);
+    report.created_at = "2026-12-23T10:00:00Z".parse().unwrap();
+    report.findings[1].remediation = Some(crate::doctor::Remediation::InstallWebview2);
+
+    let json: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "command": "doctor",
+            "status": "warn",
+            "client_version": env!("OPENFRAME_VERSION"),
+            "created_at": "2026-12-23T10:00:00Z",
+            "findings": [
+                {"code": "admin", "status": "pass", "title": "Admin privileges"},
+                {
+                    "code": "tcp",
+                    "status": "warn",
+                    "title": "TCP acme:443",
+                    "advice": "Check the firewall."
+                }
+            ]
+        })
+    );
+}
