@@ -34,7 +34,7 @@ export interface CommentMarkdownProps {
 /**
  * THE comment body: a comment's markdown drawn by the one markdown engine (its sanitizer included), at comment scale.
  * Every comment surface draws its bodies with it (the comment card, read in full or as a three-line tile) and the
- * comment box previews with it, so what is typed is what is posted.
+ * comment box previews with it, so what is typed is what is posted. An FAQ answer is drawn with it too.
  */
 export function CommentMarkdown({ content, className }: CommentMarkdownProps) {
   return (
