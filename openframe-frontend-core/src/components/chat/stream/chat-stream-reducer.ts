@@ -764,10 +764,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
   function settleAskedPlaybook(chunk: Extract<UiChunk, { type: 'start' }>): Extract<UiChunk, { type: 'start' }> {
     if (chunk.messageMetadata?.playbookCommand === undefined) return chunk;
     const { playbookCommand, ...messageMetadata } = chunk.messageMetadata;
-    settlePlaybookCommand(
-      () => true,
-      playbookCommand,
-    );
+    settlePlaybookCommand(() => true, playbookCommand);
     return { ...chunk, messageMetadata };
   }
 
