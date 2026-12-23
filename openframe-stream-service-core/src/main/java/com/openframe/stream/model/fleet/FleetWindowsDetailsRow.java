@@ -1,0 +1,31 @@
+package com.openframe.stream.model.fleet;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Data;
+
+@Data
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class FleetWindowsDetailsRow {
+
+    @JsonProperty("host_id")
+    private Long hostId;
+
+    @JsonProperty("software_id")
+    private Long softwareId;
+
+    @JsonProperty("arp_key")
+    private String arpKey;
+
+    @JsonProperty("package_family_name")
+    private String packageFamilyName;
+
+    @JsonProperty("system_component")
+    private Boolean systemComponent;
+
+    @JsonProperty("installer_type")
+    private String installerType;
+
+    @JsonProperty("winget_id")
+    private String wingetId;
+}

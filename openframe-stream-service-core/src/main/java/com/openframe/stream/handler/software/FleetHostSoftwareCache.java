@@ -6,6 +6,8 @@ import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.IntegratedToolId;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import com.openframe.sdk.fleetmdm.model.FleetSoftware;
+import com.openframe.sdk.fleetmdm.model.Host;
 import com.openframe.sdk.fleetmdm.model.HostSoftwareResponse;
 import com.openframe.sdk.fleetmdm.model.HostSoftwareTitle;
 import com.openframe.stream.service.FleetBaseUrlResolver;
@@ -48,6 +50,17 @@ public class FleetHostSoftwareCache {
     public FleetHostSoftware hostSoftware(String tenantId, long hostId, String commit) {
         String key = tenantId + ":" + hostId + ":" + commit;
         return cache.get(key, k -> load(tenantId, hostId));
+    }
+
+    public List<Long> installedSoftwareIds(String tenantId, long hostId) {
+        FleetMdmClient client = clientFor(tenantId);
+        Host host = client.getHostById(hostId);
+        if (host == null || host.getSoftware() == null) {
+            return List.of();
+        }
+        return host.getSoftware().stream()
+                .map(FleetSoftware::getId)
+                .toList();
     }
 
     private FleetHostSoftware load(String tenantId, long hostId) {

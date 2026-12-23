@@ -1,175 +1,174 @@
 package com.openframe.stream.service.software;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.openframe.data.document.rmm.software.DeviceSoftware;
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.document.rmm.software.InstalledVersion;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
-import com.openframe.sdk.fleetmdm.model.HostSoftwareTitle;
 import com.openframe.stream.handler.software.FleetHostResolver;
 import com.openframe.stream.handler.software.FleetHostResolver.FleetHostRef;
-import com.openframe.stream.handler.software.FleetHostSoftware;
-import com.openframe.stream.handler.software.FleetHostSoftwareCache;
 import com.openframe.stream.handler.software.MachineFleetMembership;
-import com.openframe.stream.model.fleet.FleetHostSoftwareEvent;
+import com.openframe.stream.model.fleet.FleetHostSoftwareRow;
+import com.openframe.stream.model.fleet.FleetRowEvent;
+import com.openframe.stream.model.fleet.FleetSoftwareTitle;
+import com.openframe.stream.model.fleet.FleetSoftwareVersion;
+import com.openframe.stream.model.fleet.FleetWindowsDetailsRow;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 @Service
 @ConditionalOnProperty(name = "openframe.fleet.software-cdc.enabled", havingValue = "true")
 @RequiredArgsConstructor
-@Slf4j
 public class DeviceSoftwareService {
-
-    private static final Duration HANDLED_CHANGE_WINDOW = Duration.ofHours(24);
-    private static final long HANDLED_CHANGE_CAPACITY = 100_000;
 
     private final FleetHostResolver fleetHostResolver;
     private final MachineFleetMembership machineFleetMembership;
-    private final FleetHostSoftwareCache fleetHostSoftwareCache;
+    private final FleetSoftwareRepository fleetSoftwareRepository;
     private final DeviceSoftwareRepository deviceSoftwareRepository;
-    private final MachineRepository machineRepository;
+    private final DeviceOrganizationResolver deviceOrganizationResolver;
+    private final DeviceSoftwareFullSync deviceSoftwareFullSync;
 
-    private final Cache<String, Boolean> handledChanges = Caffeine.newBuilder()
-            .expireAfterWrite(HANDLED_CHANGE_WINDOW)
-            .maximumSize(HANDLED_CHANGE_CAPACITY)
-            .build();
-
-    public void syncHostSoftware(FleetHostSoftwareEvent event) {
-        if (!event.hasSoftwareChanges() || isHandled(event)) {
+    public void syncHostSoftware(FleetRowEvent<FleetHostSoftwareRow> event) {
+        if (!event.hasTrackedChanges()) {
             return;
         }
-        String fleetHostId = String.valueOf(event.getHostId());
+        FleetHostSoftwareRow row = event.getRow();
+        Long softwareId = row.getSoftwareId();
+        Consumer<FleetHostRef> change = event.isDelete()
+                ? host -> removeVersion(host, softwareId)
+                : host -> addVersion(host, softwareId);
+        applyToDevice(row.getHostId(), change);
+    }
+
+    public void syncWindowsDetails(FleetRowEvent<FleetWindowsDetailsRow> event) {
+        if (event.isDelete() || !event.hasTrackedChanges()) {
+            return;
+        }
+        FleetWindowsDetailsRow details = event.getRow();
+        applyToDevice(details.getHostId(), host -> saveDetails(host, details));
+    }
+
+    public void moveToTitle(FleetSoftwareVersion software) {
+        Long softwareId = software.getId();
+        deviceSoftwareRepository.findByInstalledVersionsSoftwareId(softwareId).stream()
+                .filter(row -> !row.getSoftwareTitleId().equals(software.getTitleId()))
+                .forEach(row -> moveVersion(row, software));
+    }
+
+    private void applyToDevice(Long hostId, Consumer<FleetHostRef> change) {
+        String fleetHostId = String.valueOf(hostId);
         if (!fleetHostResolver.isResolvable(fleetHostId)) {
-            log.debug("[software-cdc] Fleet host {} is not connected to a machine, skipping", fleetHostId);
             return;
         }
         FleetHostRef host = fleetHostResolver.resolve(fleetHostId);
-        if (machineFleetMembership.isInFleet(host)) {
-            saveReportedSoftware(host, event);
+        if (!machineFleetMembership.isInFleet(host)) {
+            return;
+        }
+        if (isSynced(host)) {
+            change.accept(host);
         } else {
-            log.debug("[software-cdc] machine {} of Fleet host {} is out of the fleet, skipping",
-                    host.machineId(), fleetHostId);
-        }
-        markHandled(event);
-    }
-
-    private boolean isHandled(FleetHostSoftwareEvent event) {
-        String key = changeKey(event);
-        return handledChanges.getIfPresent(key) != null;
-    }
-
-    private void markHandled(FleetHostSoftwareEvent event) {
-        String key = changeKey(event);
-        handledChanges.put(key, Boolean.TRUE);
-    }
-
-    private static String changeKey(FleetHostSoftwareEvent event) {
-        return event.getHostId() + ":" + event.getCommit();
-    }
-
-    private void saveReportedSoftware(FleetHostRef host, FleetHostSoftwareEvent event) {
-        FleetHostSoftware reported = reportedSoftware(host, event);
-        Map<Long, DeviceSoftware> storedByTitle = storedByTitle(host);
-        Optional<String> organizationId = currentOrganizationId(host);
-
-        List<DeviceSoftware> reportedRows = reportedRows(host, reported, storedByTitle);
-        organizationId.ifPresent(id -> reportedRows.forEach(row -> row.setOrganizationId(id)));
-        List<DeviceSoftware> changedRows = changedRows(reportedRows, storedByTitle);
-        List<String> removedIds = removedIds(reported, storedByTitle);
-
-        persist(changedRows, removedIds);
-    }
-
-    private FleetHostSoftware reportedSoftware(FleetHostRef host, FleetHostSoftwareEvent event) {
-        String tenantId = host.tenantId();
-        Long hostId = event.getHostId();
-        String commit = event.getCommit();
-        return fleetHostSoftwareCache.hostSoftware(tenantId, hostId, commit);
-    }
-
-    private Map<Long, DeviceSoftware> storedByTitle(FleetHostRef host) {
-        String tenantId = host.tenantId();
-        String machineId = host.machineId();
-        return deviceSoftwareRepository.findByTenantIdAndMachineId(tenantId, machineId).stream()
-                .collect(Collectors.toMap(DeviceSoftware::getSoftwareTitleId, Function.identity(), (first, second) -> second));
-    }
-
-    private Optional<String> currentOrganizationId(FleetHostRef host) {
-        String tenantId = host.tenantId();
-        String machineId = host.machineId();
-        List<String> machineIds = List.of(machineId);
-        Map<String, String> organizationIds = machineRepository.findCurrentOrganizationIds(tenantId, machineIds);
-        String organizationId = organizationIds.get(machineId);
-        return Optional.ofNullable(organizationId);
-    }
-
-    private void persist(List<DeviceSoftware> changedRows, List<String> removedIds) {
-        if (!changedRows.isEmpty()) {
-            deviceSoftwareRepository.upsertByTitle(changedRows);
-        }
-        if (!removedIds.isEmpty()) {
-            deviceSoftwareRepository.deleteAllById(removedIds);
+            deviceSoftwareFullSync.sync(host, hostId);
         }
     }
 
-    private static List<DeviceSoftware> reportedRows(FleetHostRef host, FleetHostSoftware reported,
-                                                     Map<Long, DeviceSoftware> storedByTitle) {
-        return reported.titles().stream()
-                .map(title -> reportedRow(host, title, storedByTitle))
-                .toList();
+    private boolean isSynced(FleetHostRef host) {
+        return deviceSoftwareRepository.existsByTenantIdAndMachineIdAndInstalledVersionsNotNull(host.tenantId(), host.machineId());
     }
 
-    private static DeviceSoftware reportedRow(FleetHostRef host, HostSoftwareTitle title,
-                                              Map<Long, DeviceSoftware> storedByTitle) {
+    private void addVersion(FleetHostRef host, Long softwareId) {
+        if (findRowOfVersion(host, softwareId).isPresent()) {
+            return;
+        }
+        FleetSoftwareVersion software = copiedSoftware(softwareId);
+        InstalledVersion installedVersion = DeviceSoftwareRowMapper.toInstalledVersion(software);
+        putVersion(host, software, installedVersion);
+    }
+
+    private void saveDetails(FleetHostRef host, FleetWindowsDetailsRow details) {
+        Long softwareId = details.getSoftwareId();
+        Optional<InstalledVersion> stored = findRowOfVersion(host, softwareId).map(row -> versionOf(row, softwareId));
+        FleetSoftwareVersion software = copiedSoftware(softwareId);
+        InstalledVersion installedVersion = stored.orElseGet(() -> DeviceSoftwareRowMapper.toInstalledVersion(software));
+        InstalledVersion detailed = DeviceSoftwareRowMapper.withDetails(installedVersion, details);
+        if (stored.filter(detailed::equals).isEmpty()) {
+            putVersion(host, software, detailed);
+        }
+    }
+
+    private void removeVersion(FleetHostRef host, Long softwareId) {
+        findRowOfVersion(host, softwareId).ifPresent(row -> removeVersion(row, softwareId));
+    }
+
+    private void removeVersion(DeviceSoftware row, Long softwareId) {
+        List<InstalledVersion> remaining = versionsWithout(row, softwareId);
+        if (remaining.isEmpty()) {
+            deviceSoftwareRepository.deleteById(row.getId());
+        } else {
+            save(row, remaining);
+        }
+    }
+
+    private void moveVersion(DeviceSoftware row, FleetSoftwareVersion software) {
+        Long softwareId = software.getId();
+        FleetHostRef host = new FleetHostRef(row.getTenantId(), row.getMachineId());
+        InstalledVersion installedVersion = versionOf(row, softwareId);
+        putVersion(host, software, installedVersion);
+        removeVersion(row, softwareId);
+    }
+
+    private void putVersion(FleetHostRef host, FleetSoftwareVersion software, InstalledVersion installedVersion) {
+        DeviceSoftware row = findRowOfTitle(host, software).orElseGet(() -> newRow(host, software));
+        List<InstalledVersion> others = versionsWithout(row, software.getId());
+        List<InstalledVersion> installedVersions = Stream.concat(others.stream(), Stream.of(installedVersion)).toList();
+        save(row, installedVersions);
+    }
+
+    private void save(DeviceSoftware row, List<InstalledVersion> installedVersions) {
+        DeviceSoftwareRowMapper.applyVersions(row, installedVersions);
+        row.setUpdatedAt(Instant.now());
+        deviceSoftwareRepository.upsertByTitle(List.of(row));
+    }
+
+    private DeviceSoftware newRow(FleetHostRef host, FleetSoftwareVersion software) {
+        FleetSoftwareTitle title = fleetSoftwareRepository.findTitle(software.getTitleId())
+                .orElseThrow(() -> new FleetSoftwareNotCopiedException(List.of(software.getId())));
         DeviceSoftware row = DeviceSoftwareRowMapper.toRow(host, title);
-        Long titleId = title.getId();
-        DeviceSoftware stored = storedByTitle.get(titleId);
-        if (stored != null) {
-            row.setId(stored.getId());
-            row.setOrganizationId(stored.getOrganizationId());
-            row.setUpdatedAt(stored.getUpdatedAt());
-        }
+        deviceOrganizationResolver.organizationIdOf(host).ifPresent(row::setOrganizationId);
         return row;
     }
 
-    private static List<DeviceSoftware> changedRows(List<DeviceSoftware> reportedRows,
-                                                    Map<Long, DeviceSoftware> storedByTitle) {
-        List<DeviceSoftware> changedRows = reportedRows.stream()
-                .filter(row -> isChanged(row, storedByTitle))
-                .toList();
-        Instant now = Instant.now();
-        changedRows.forEach(row -> row.setUpdatedAt(now));
-        return changedRows;
+    private FleetSoftwareVersion copiedSoftware(Long softwareId) {
+        return fleetSoftwareRepository.findSoftware(softwareId)
+                .filter(software -> software.getTitleId() != null)
+                .orElseThrow(() -> new FleetSoftwareNotCopiedException(List.of(softwareId)));
     }
 
-    private static boolean isChanged(DeviceSoftware row, Map<Long, DeviceSoftware> storedByTitle) {
-        Long titleId = row.getSoftwareTitleId();
-        DeviceSoftware stored = storedByTitle.get(titleId);
-        return !row.equals(stored);
+    private Optional<DeviceSoftware> findRowOfVersion(FleetHostRef host, Long softwareId) {
+        return deviceSoftwareRepository.findFirstByTenantIdAndMachineIdAndInstalledVersionsSoftwareId(
+                host.tenantId(), host.machineId(), softwareId);
     }
 
-    private static List<String> removedIds(FleetHostSoftware reported, Map<Long, DeviceSoftware> storedByTitle) {
-        if (!reported.complete()) {
-            return List.of();
-        }
-        Set<Long> reportedTitleIds = reported.titles().stream()
-                .map(HostSoftwareTitle::getId)
-                .collect(Collectors.toSet());
-        return storedByTitle.values().stream()
-                .filter(row -> !reportedTitleIds.contains(row.getSoftwareTitleId()))
-                .map(DeviceSoftware::getId)
+    private Optional<DeviceSoftware> findRowOfTitle(FleetHostRef host, FleetSoftwareVersion software) {
+        return deviceSoftwareRepository.findByTenantIdAndMachineIdAndSoftwareTitleId(
+                host.tenantId(), host.machineId(), software.getTitleId());
+    }
+
+    private static InstalledVersion versionOf(DeviceSoftware row, Long softwareId) {
+        return row.getInstalledVersions().stream()
+                .filter(version -> softwareId.equals(version.getSoftwareId()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No version " + softwareId + " in row " + row.getId()));
+    }
+
+    private static List<InstalledVersion> versionsWithout(DeviceSoftware row, Long softwareId) {
+        return Optional.ofNullable(row.getInstalledVersions()).stream()
+                .flatMap(List::stream)
+                .filter(version -> !softwareId.equals(version.getSoftwareId()))
                 .toList();
     }
 }
