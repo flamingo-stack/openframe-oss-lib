@@ -12,6 +12,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.AgentVersionService;
 import com.openframe.delivery.agent.AgentVersionFloor;
 import com.openframe.delivery.agent.AgentVersionFloorResolver;
+import com.openframe.delivery.audit.DeliveryAudit;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryTestPolicies;
 import com.openframe.delivery.dispatch.DeliveryPayloadJson;
@@ -27,6 +28,8 @@ import com.openframe.delivery.spec.TestPayload;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -39,8 +42,10 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -70,17 +75,21 @@ class DeliveryRolloutServiceTest {
     @Mock private DeliverySink sink;
     @Mock private DeliverySpec<DeliverySeed, DeliveryPayload> spec;
     @Mock private DeliveryMetrics metrics;
+    @Mock private DeliveryAudit deliveryAudit;
 
     @Captor private ArgumentCaptor<DeliveryRequest<?>> requestCaptor;
 
     private DeliveryRolloutService service;
     private MachineDeliveryRollout rollout;
+    private boolean commandTaken;
 
     @BeforeEach
     void setUp() {
         DeliveryProperties properties = DeliveryTestPolicies.properties();
         properties.getSweep().setBatchSize(BATCH_SIZE);
-        service = new DeliveryRolloutService(repository, machineRepository, agentVersions, floors, registry, properties, new DeliveryPayloadJson(new JsonMapper()), sink, metrics);
+        lenient().doAnswer(answerVoid((Object _, Object _, BooleanSupplier work) -> commandTaken = work.getAsBoolean()))
+                .when(deliveryAudit).runDelivery(any(), any(), any());
+        service = new DeliveryRolloutService(repository, machineRepository, agentVersions, floors, registry, properties, new DeliveryPayloadJson(new JsonMapper()), sink, metrics, deliveryAudit);
         TestPayload payload = new TestPayload();
         payload.setValue("1.5.11");
         payload.setDelivery(new DeliveryRef(DeliveryType.CLIENT_UPDATE, TARGET_ID, "d-rollout"));
@@ -124,6 +133,40 @@ class DeliveryRolloutServiceTest {
         verify(repository, never()).finish(any(), anyInt(), anyInt());
         verify(metrics).recordRolloutMachines(DeliveryType.CLIENT_UPDATE, 2);
         verify(metrics, never()).recordRolloutFinished(any(), any());
+    }
+
+    @Test
+    void advance_machineOfARollout_commandLinkedToTheEventOfItsSending() {
+        // setup
+        when(deliveryAudit.parentEventId()).thenReturn("event-sending");
+        when(deliveryAudit.rootEventId()).thenReturn("event-root");
+        Machine machine = machine("m-1");
+        when(machineRepository.findByStatusInAndIdGreaterThanOrderByIdAsc(DELIVERABLE, DeliveryRolloutRecorder.BEFORE_FIRST_MACHINE, Limit.of(BATCH_SIZE)))
+                .thenReturn(List.of(machine));
+
+        // execution
+        service.advance();
+
+        // verifications
+        verify(deliveryAudit).runDelivery(eq(rollout), eq(machine), any());
+        verify(sink).accept(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().getParentEventId()).isEqualTo("event-sending");
+        assertThat(requestCaptor.getValue().getRootEventId()).isEqualTo("event-root");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void advance_machineOfARollout_auditToldWhetherTheCommandWasTaken(boolean taken) {
+        // setup
+        when(machineRepository.findByStatusInAndIdGreaterThanOrderByIdAsc(DELIVERABLE, DeliveryRolloutRecorder.BEFORE_FIRST_MACHINE, Limit.of(BATCH_SIZE)))
+                .thenReturn(List.of(machine("m-1")));
+        when(sink.accept(any())).thenReturn(taken);
+
+        // execution
+        service.advance();
+
+        // verifications
+        assertThat(commandTaken).isEqualTo(taken);
     }
 
     @Test
@@ -180,7 +223,7 @@ class DeliveryRolloutServiceTest {
         // setup
         when(machineRepository.findByStatusInAndIdGreaterThanOrderByIdAsc(DELIVERABLE, DeliveryRolloutRecorder.BEFORE_FIRST_MACHINE, Limit.of(BATCH_SIZE)))
                 .thenReturn(List.of(machine("m-1"), machine("m-2")));
-        doThrow(new IllegalStateException("bad machine")).doNothing().when(sink).accept(any());
+        doThrow(new IllegalStateException("bad machine")).doReturn(true).when(sink).accept(any());
 
         // execution
         service.advance();

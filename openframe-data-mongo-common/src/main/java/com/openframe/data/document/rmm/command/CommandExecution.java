@@ -85,6 +85,9 @@ public class CommandExecution implements TenantScoped {
 
     private String initiatedBy;
 
+    private String parentEventId;
+    private String rootEventId;
+
     private ExecutionStatus status;
     private ExecutionFailureReason failureReason;
 

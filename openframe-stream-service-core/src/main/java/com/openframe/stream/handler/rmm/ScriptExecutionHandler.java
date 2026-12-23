@@ -9,6 +9,7 @@ import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
+import com.openframe.stream.audit.StreamAudit;
 import com.openframe.stream.handler.MessageHandler;
 import com.openframe.stream.metrics.RmmExecutionMetrics;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
@@ -45,6 +46,7 @@ public class ScriptExecutionHandler implements MessageHandler<DeserializedDebezi
     private final DeviceOnlineDispatchRepository deviceOnlineDispatchRepository;
     private final RmmExecutionMetrics executionMetrics;
     private final ExecutionOutcomeClassifier outcomeClassifier;
+    private final StreamAudit streamAudit;
 
     @Override
     public EventHandlerType getType() {
@@ -159,6 +161,7 @@ public class ScriptExecutionHandler implements MessageHandler<DeserializedDebezi
         row.setStderrTruncated(truncStderr.truncated);
 
         scriptExecutionRepository.save(row);
+        streamAudit.recordRunEnd(row);
         executionMetrics.recordScriptCompleted(outcome, row.getSource(), row.getPackageManager(), row.getDispatchedAt(), now);
         log.info("Transitioned Execution row: executionId={} status={}→{} failureReason={} exitCode={} timedOut={}",
                 row.getExecutionId(), previous, newStatus, outcome.failureReason(), exitCode, timedOut);

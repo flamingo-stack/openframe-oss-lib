@@ -104,8 +104,9 @@ class AgentLogKeyServiceTest {
         when(keyGenerator.generate()).thenReturn(PLAIN_KEY);
         when(logKeyRepository.save(any(AgentLogKey.class))).then(returnsFirstArg());
 
-        service.createIfMissing();
+        boolean created = service.createIfMissing();
 
+        assertThat(created).isTrue();
         verify(logKeyRepository).save(logKeyCaptor.capture());
         AgentLogKey saved = logKeyCaptor.getValue();
         assertThat(saved.getEncryptedKey()).doesNotContain(PLAIN_KEY);
@@ -133,8 +134,9 @@ class AgentLogKeyServiceTest {
     void skipsGenerationWhenLogKeyExists() {
         when(logKeyRepository.existsAny()).thenReturn(true);
 
-        service.createIfMissing();
+        boolean created = service.createIfMissing();
 
+        assertThat(created).isFalse();
         verify(logKeyRepository, never()).save(any());
         verifyNoInteractions(keyGenerator);
     }

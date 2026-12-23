@@ -62,4 +62,7 @@ public class OsUpdateInstallRequestDevice implements TenantScoped {
 
     // User.id of the technician who asked for the install. Null = the policy's auto-update.
     private String requestedBy;
+
+    private String parentEventId;
+    private String rootEventId;
 }

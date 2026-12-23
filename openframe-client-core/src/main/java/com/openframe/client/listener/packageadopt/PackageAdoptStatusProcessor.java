@@ -2,6 +2,7 @@ package com.openframe.client.listener.packageadopt;
 
 import com.openframe.client.listener.packageupdate.PackageUpdateDeviceStateReducer;
 import com.openframe.client.listener.packageupdate.PackageUpdateExecutionRecorder;
+import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.document.device.Machine;
@@ -39,6 +40,7 @@ public class PackageAdoptStatusProcessor {
     static final String ALREADY_MANAGED_SUMMARY = "Already managed by Homebrew.";
     static final String RESTART_HINT = " Restart the app.";
     static final String FAILED_ERROR = "Adoption failed";
+    private static final String NOT_SUPPORTED_REASON = "NOT_SUPPORTED";
 
     private final MachineRepository machineRepository;
     private final PackageUpdateRequestRepository packageUpdateRequestRepository;
@@ -59,17 +61,23 @@ public class PackageAdoptStatusProcessor {
             complete(request, machineId, summary);
             return;
         }
-        String error = failedErrorOf(event);
-        fail(request, machineId, error);
+        fail(request, machineId, event);
     }
 
     public void failByEngine(PackageUpdateRequest request, String machineId, String error) {
         String requestId = request.getRequestId();
-        if (!failInProgress(request, machineId, error)) {
+        boolean failed = packageUpdateDeviceStateRepository.finishInProgress(request.getTenantId(), requestId,
+                machineId, SoftwareActionStatus.FAILED, error);
+        if (!failed) {
             log.info("[package-adopt] engine failure for requestId={} machineId={} not adopting any more — ignored",
                     requestId, machineId);
             return;
         }
+        DeliveryFailure failure = deliveryTracker.find(DeliveryType.PACKAGE_ADOPT, requestId, machineId)
+                .map(MachineDelivery::getFailure)
+                .orElse(null);
+        packageUpdateExecutionRecorder.recordAdoptUndelivered(request, machineId, error, failure);
+        rollUp(request);
         log.warn("[package-adopt] adoption failed by the engine requestId={} machineId={} softwareId={} error={}",
                 requestId, machineId, request.getSoftwareId(), error);
     }
@@ -122,29 +130,28 @@ public class PackageAdoptStatusProcessor {
                 request.getSoftwareId());
     }
 
-    private void fail(PackageUpdateRequest request, String machineId, String error) {
+    private void fail(PackageUpdateRequest request, String machineId, PackageAdoptStatusMessage event) {
         String requestId = request.getRequestId();
-        if (!failInProgress(request, machineId, error)) {
+        String error = failedErrorOf(event);
+        boolean failed = packageUpdateDeviceStateRepository.finishInProgress(request.getTenantId(), requestId,
+                machineId, SoftwareActionStatus.FAILED, error);
+        if (!failed) {
             log.info("[package-adopt] FAILED for requestId={} machineId={} that is not adopting any more — ignored",
                     requestId, machineId);
             return;
         }
+        if (NOT_SUPPORTED_REASON.equals(event.getReason())) {
+            packageUpdateExecutionRecorder.recordNotSupported(request, machineId, error);
+        } else {
+            packageUpdateExecutionRecorder.recordFailed(request, machineId, error);
+        }
+        rollUp(request);
         deliveryTracker.find(DeliveryType.PACKAGE_ADOPT, requestId, machineId)
                 .map(MachineDelivery::getDispatchId)
                 .map(dispatchId -> new DeliveryRef(DeliveryType.PACKAGE_ADOPT, requestId, dispatchId))
                 .ifPresent(delivery -> deliveryTracker.fail(delivery, machineId, error));
         log.warn("[package-adopt] adoption failed requestId={} machineId={} softwareId={} error={}",
                 requestId, machineId, request.getSoftwareId(), error);
-    }
-
-    private boolean failInProgress(PackageUpdateRequest request, String machineId, String error) {
-        boolean failed = packageUpdateDeviceStateRepository.finishInProgress(request.getTenantId(),
-                request.getRequestId(), machineId, SoftwareActionStatus.FAILED, error);
-        if (failed) {
-            packageUpdateExecutionRecorder.recordFailed(request, machineId, error);
-            rollUp(request);
-        }
-        return failed;
     }
 
     public void rollUp(PackageUpdateRequest request) {

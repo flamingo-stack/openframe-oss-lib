@@ -1,5 +1,6 @@
 package com.openframe.client.listener.packageupdate;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.software.PackageAutoUpdatePolicy;
@@ -51,6 +52,7 @@ class PackageAutoUpdateRetryTest {
 
     @Mock private PackageAutoUpdatePolicyRepository policyRepository;
     @Mock private DeliveryDispatcher deliveryDispatcher;
+    @Mock private AgentAudit agentAudit;
 
     @InjectMocks private PackageAutoUpdateRetry retry;
 
@@ -198,6 +200,7 @@ class PackageAutoUpdateRetryTest {
         retry.turnOffIfPackageRemoved(failed("NOT_INSTALLED"), request);
 
         verify(policyRepository).disable(eq("p1"), eq(VERSION), eq("package-auto-update"), any());
+        verify(agentAudit).recordAutoUpdateTurnedOff(policy, request);
     }
 
     @Test
@@ -207,6 +210,7 @@ class PackageAutoUpdateRetryTest {
         retry.turnOffIfPackageRemoved(failed("NOT_INSTALLED"), request);
 
         verify(policyRepository).disable(eq("p1"), eq(VERSION), eq("package-auto-update"), any());
+        verifyNoInteractions(agentAudit);
     }
 
     @ParameterizedTest

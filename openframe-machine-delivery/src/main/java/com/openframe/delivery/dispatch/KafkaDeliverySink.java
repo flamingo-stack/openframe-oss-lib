@@ -32,7 +32,7 @@ public class KafkaDeliverySink implements DeliverySink {
     private final String topic;
 
     @Override
-    public void accept(DeliveryRequest<? extends DeliveryPayload> request) {
+    public boolean accept(DeliveryRequest<? extends DeliveryPayload> request) {
         DeliveryType type = request.getType();
         DeliveryDispatchMessage message = toMessage(request);
         String key = keyOf(request);
@@ -43,6 +43,7 @@ public class KafkaDeliverySink implements DeliverySink {
             throw kafkaDown;
         }
         recordHandedOff(request);
+        return true;
     }
 
     // one record per batch, the batches cut by size. A batch that does not leave stops the ones after it:
@@ -118,12 +119,17 @@ public class KafkaDeliverySink implements DeliverySink {
     }
 
     private DeliveryDispatchMessage toMessage(DeliveryRequest<? extends DeliveryPayload> request) {
-        DeliveryAudience audience = request.getAudience();
-        String machineId = request.getMachineId();
-        DeliveryPayload payload = request.getPayload();
-        JsonNode command = objectMapper.valueToTree(payload);
-        return new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt(),
-                request.getOfflineBehavior(), request.getReconnectWindowSeconds());
+        JsonNode command = objectMapper.valueToTree(request.getPayload());
+        return DeliveryDispatchMessage.builder()
+                .audience(request.getAudience())
+                .machineId(request.getMachineId())
+                .payload(command)
+                .dueAt(request.getDueAt())
+                .offlineBehavior(request.getOfflineBehavior())
+                .reconnectWindowSeconds(request.getReconnectWindowSeconds())
+                .parentEventId(request.getParentEventId())
+                .rootEventId(request.getRootEventId())
+                .build();
     }
 
     private void recordHandedOff(DeliveryRequest<? extends DeliveryPayload> request) {

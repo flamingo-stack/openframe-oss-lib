@@ -44,32 +44,32 @@ class SoftwareInstallUpdatedDataFetcherAuditTest {
     void installSoftware_refused_keepsTheAskedDevicesAndEachPackageByNameOrElseSoftwareId() {
         audited().installSoftware(halfResolvedInput());
 
-        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "machineIds", MACHINE_IDS, "packages", List.of("Mozilla.Firefox", "sw-2")));
+        AuditCall call = capturedCall();
+        assertThat(call.targetNameOf().apply(null)).isEqualTo("Mozilla.Firefox, sw-2");
+        assertThat(call.detailsOf().apply(null)).isEqualTo(Map.of("machineIds", MACHINE_IDS));
     }
 
     @Test
     void updateSoftware_refused_keepsTheAskedDevicesAndEachPackageByNameOrElseSoftwareId() {
         audited().updateSoftware(halfResolvedInput());
 
-        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "machineIds", MACHINE_IDS, "packages", List.of("Mozilla.Firefox", "sw-2")));
+        AuditCall call = capturedCall();
+        assertThat(call.targetNameOf().apply(null)).isEqualTo("Mozilla.Firefox, sw-2");
+        assertThat(call.detailsOf().apply(null)).isEqualTo(Map.of("machineIds", MACHINE_IDS));
     }
 
     @Test
     void installSoftware_onePackageSkipped_listsOnlyTheSentPackage() {
         audited().installSoftware(firefoxForWindowsAndMacInput());
 
-        assertThat(capturedCall().detailsOf().apply(FIREFOX_SENT))
-                .containsEntry("packages", List.of("Mozilla.Firefox"));
+        assertThat(capturedCall().targetNameOf().apply(FIREFOX_SENT)).isEqualTo("Mozilla.Firefox");
     }
 
     @Test
     void updateSoftware_onePackageSkipped_listsOnlyTheSentPackage() {
         audited().updateSoftware(firefoxForWindowsAndMacInput());
 
-        assertThat(capturedCall().detailsOf().apply(FIREFOX_SENT))
-                .containsEntry("packages", List.of("Mozilla.Firefox"));
+        assertThat(capturedCall().targetNameOf().apply(FIREFOX_SENT)).isEqualTo("Mozilla.Firefox");
     }
 
     @Test
@@ -87,31 +87,31 @@ class SoftwareInstallUpdatedDataFetcherAuditTest {
     }
 
     @Test
-    void installSoftware_oneDevice_targetsThatDevice() {
+    void installSoftware_oneDevice_storesThatDevice() {
         audited().installSoftware(oneDeviceInput());
 
-        assertThat(capturedCall().targetIdBeforeCall().get()).isEqualTo("m1");
+        assertThat(capturedCall().deviceIdOf().apply(null)).isEqualTo("m1");
     }
 
     @Test
-    void installSoftware_severalDevices_targetsNoDevice() {
+    void installSoftware_severalDevices_storesNoSingleDevice() {
         audited().installSoftware(firefoxForWindowsAndMacInput());
 
-        assertThat(capturedCall().targetIdBeforeCall().get()).isNull();
+        assertThat(capturedCall().deviceIdOf().apply(null)).isNull();
     }
 
     @Test
-    void updateSoftware_oneDevice_targetsThatDevice() {
+    void updateSoftware_oneDevice_storesThatDevice() {
         audited().updateSoftware(oneDeviceInput());
 
-        assertThat(capturedCall().targetIdBeforeCall().get()).isEqualTo("m1");
+        assertThat(capturedCall().deviceIdOf().apply(null)).isEqualTo("m1");
     }
 
     @Test
-    void updateSoftware_severalDevices_targetsNoDevice() {
+    void updateSoftware_severalDevices_storesNoSingleDevice() {
         audited().updateSoftware(firefoxForWindowsAndMacInput());
 
-        assertThat(capturedCall().targetIdBeforeCall().get()).isNull();
+        assertThat(capturedCall().deviceIdOf().apply(null)).isNull();
     }
 
     private SoftwareInstallUpdatedDataFetcher audited() {

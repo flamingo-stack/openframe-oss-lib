@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,4 +20,10 @@ public class SoftwareBundlePackage {
     private BrewPackageType brewPackageType;
     private String version;
     private String softwareId;
+
+    public static List<String> namesOf(List<SoftwareBundlePackage> packages) {
+        return packages.stream()
+                .map(SoftwareBundlePackage::getPackageName)
+                .toList();
+    }
 }
