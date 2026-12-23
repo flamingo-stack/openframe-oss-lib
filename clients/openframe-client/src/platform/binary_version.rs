@@ -9,8 +9,24 @@ use std::time::Duration;
 use tokio::time::timeout;
 use tracing::warn;
 
-/// Runs `<binary> --version`; an error when it crashes or exits with a failure, None when it cannot be started, hangs past `limit` or prints no client version.
+/// The version in [`version_output`]; None also when that is no client version.
 pub async fn reported_version(binary: &Path, limit: Duration) -> Result<Option<Version>> {
+    let Some(output) = version_output(binary, limit).await? else {
+        return Ok(None);
+    };
+    let version = parse_reported_version(&output);
+    if version.is_none() {
+        warn!(
+            "{} --version printed no client version: {:?}",
+            binary.display(),
+            output.trim()
+        );
+    }
+    Ok(version)
+}
+
+/// Runs `<binary> --version`; an error when it crashes or fails, None when it cannot start or hangs past `limit`.
+pub(crate) async fn version_output(binary: &Path, limit: Duration) -> Result<Option<String>> {
     if let Err(e) = set_executable_permissions(binary).await {
         warn!("{} cannot be made executable: {:#}", binary.display(), e);
         return Ok(None);
@@ -53,15 +69,7 @@ pub async fn reported_version(binary: &Path, limit: Duration) -> Result<Option<V
             String::from_utf8_lossy(&output.stderr).trim()
         );
     }
-    let version = parse_reported_version(&stdout);
-    if version.is_none() {
-        warn!(
-            "{} --version printed no client version: {:?}",
-            binary.display(),
-            stdout.trim()
-        );
-    }
-    Ok(version)
+    Ok(Some(stdout.into_owned()))
 }
 
 /// Reads the `openframe-client <version>` line clap prints for `--version`.

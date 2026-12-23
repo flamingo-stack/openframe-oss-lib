@@ -429,13 +429,14 @@ fn silent() -> Option<OsUpdates> {
     closed(NO_ANSWER, &[NotManageableReason::Unreadable])
 }
 
-/// Automatic updates are turned off, and the domain that decides about them could not be read.
+/// Automatic updates are turned off, and the domain's policy that decides about them could not be
+/// read.
 fn without_domain(read: Option<OsUpdates>, hresult: Option<i32>) -> Option<OsUpdates> {
     let (mut inventory, manageability) = read?;
     inventory.management.wu_au_policy = Ok(Some(
         [("NoAutoUpdate".to_string(), RegValue::Number(1))].into(),
     ));
-    inventory.management.domain_joined = Err(ReadError {
+    inventory.management.domain_sets_updates = Err(ReadError {
         step: "NetGetJoinInformation",
         hresult,
         message: String::new(),

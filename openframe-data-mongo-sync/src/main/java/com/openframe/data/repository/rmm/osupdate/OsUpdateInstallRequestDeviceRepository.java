@@ -28,6 +28,12 @@ public interface OsUpdateInstallRequestDeviceRepository extends MongoRepository<
     List<OsUpdateInstallRequestDevice> findByStatusAndMachineIdAndCreatedAtAfter(
             OsUpdateInstallRequestDeviceStatus status, String machineId, Instant createdAt);
 
+    List<OsUpdateInstallRequestDevice> findByStatusAndMachineIdIn(OsUpdateInstallRequestDeviceStatus status,
+                                                                  Collection<String> machineIds);
+
+    List<OsUpdateInstallRequestDevice> findByStatusAndIdentifiersIn(OsUpdateInstallRequestDeviceStatus status,
+                                                                    Collection<String> identifiers);
+
     List<OsUpdateInstallRequestDevice> findByStatusAndMachineIdInAndCreatedAtAfter(
             OsUpdateInstallRequestDeviceStatus status, Collection<String> machineIds, Instant createdAt);
 }

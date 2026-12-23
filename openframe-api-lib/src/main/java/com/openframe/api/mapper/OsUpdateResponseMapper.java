@@ -55,6 +55,7 @@ public class OsUpdateResponseMapper {
 
     private static final String KB_ARTICLE_URL = "https://support.microsoft.com/help/";
     private static final Pattern KB_ARTICLE_ID = Pattern.compile("(?i)(?:KB)?(\\d+)");
+    private static final Pattern KB_ARTICLE_IN_TITLE = Pattern.compile("(?i)\\bKB(\\d+)\\b");
     private static final Set<OsUpdateOnDeviceStatus> PENDING_STATUSES = EnumSet.of(
             OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.INSTALLING, OsUpdateOnDeviceStatus.FAILED,
             OsUpdateOnDeviceStatus.RESTART_PENDING);
@@ -85,6 +86,7 @@ public class OsUpdateResponseMapper {
                 .enrichedAt(osUpdate.getEnrichedAt())
                 .firstSeenAt(osUpdate.getFirstSeenAt())
                 .skippedAt(osUpdate.getSkippedAt())
+                .skippedBy(osUpdate.getSkippedBy())
                 .cursor(cursor)
                 .build();
     }
@@ -129,6 +131,7 @@ public class OsUpdateResponseMapper {
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
+                .failedInstallCount(osUpdateOnDevice.getFailedInstallCount())
                 .lastScanAt(lastScanAt)
                 .scanState(scanState)
                 .cursor(cursor)
@@ -143,16 +146,19 @@ public class OsUpdateResponseMapper {
                                                          String cursor) {
         String displayName = osUpdateResponse == null ? null : osUpdateResponse.getDisplayName();
         String title = isBlank(displayName) ? historyTitle : displayName;
+        List<String> kbArticleIds = toKbArticleIds(osUpdateResponse, title);
         return DeviceOsUpdateResponse.builder()
                 .machineId(osUpdateOnDevice.getMachineId())
                 .identifier(osUpdateOnDevice.getIdentifier())
                 .osUpdate(osUpdateResponse)
                 .title(title)
+                .kbArticleIds(kbArticleIds)
                 .status(osUpdateOnDevice.getStatus())
                 .pendingSince(osUpdateOnDevice.getPendingSince())
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
+                .failedInstallCount(osUpdateOnDevice.getFailedInstallCount())
                 .cursor(cursor)
                 .build();
     }
@@ -346,6 +352,21 @@ public class OsUpdateResponseMapper {
                 .label(value)
                 .count(count)
                 .build();
+    }
+
+    // An update the device only has in its install history has no KB article ids: its title names the article.
+    private static List<String> toKbArticleIds(OsUpdateResponse osUpdateResponse, String title) {
+        List<String> kbArticleIds = osUpdateResponse == null ? null : osUpdateResponse.getKbArticleIds();
+        if (!isEmpty(kbArticleIds)) {
+            return kbArticleIds;
+        }
+        if (title == null) {
+            return List.of();
+        }
+        return KB_ARTICLE_IN_TITLE.matcher(title).results()
+                .map(kbArticle -> kbArticle.group(1))
+                .distinct()
+                .toList();
     }
 
     // Null = the update names no KB article (a driver, for one): there is nothing to link to.

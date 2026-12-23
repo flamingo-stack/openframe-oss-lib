@@ -38,6 +38,7 @@ import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.dispatch.DeliveryRefresher;
 import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
@@ -75,6 +76,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         basePackages = "com.openframe.data.repository",
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
                 ".*\\.MachineRepository",
+                ".*\\.OrganizationRepository",
                 ".*\\.ScriptScheduleMachineAssignedRepository",
                 ".*\\.ScriptScheduleRepository",
                 ".*\\.SoftwareScheduleMachineAssignedRepository",
@@ -238,5 +240,10 @@ public class DeviceOsReadTestApplication {
     @Bean
     DeliveryTracker deliveryTracker() {
         return Mockito.mock(DeliveryTracker.class);
+    }
+
+    @Bean
+    DeliveryRefresher deliveryRefresher() {
+        return Mockito.mock(DeliveryRefresher.class);
     }
 }

@@ -43,5 +43,7 @@ public class OsUpdateResponse {
     private Instant firstSeenAt;
     // Null = not skipped.
     private Instant skippedAt;
+    // User.id of the technician who skipped it. Null = not skipped.
+    private String skippedBy;
     private String cursor;
 }

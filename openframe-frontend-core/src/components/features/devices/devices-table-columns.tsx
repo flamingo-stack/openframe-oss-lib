@@ -400,6 +400,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
     status: statusFilterOptions,
     connectivity: connectivityFilterOptions,
     agentVersion: agentVersionFilterOptions,
+    mdm: mdmFilterOptions,
     os: osFilterOptions,
     organization: orgFilterOptions,
     user: userFilterOptions,
@@ -445,7 +446,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
   // funnel from the start keeps the label from shifting when they arrive. The dropdown stays shut while it is empty.
   const statusFilter = {
     options: statusFilterOptions,
-    sections: statusExtraGroups(agentVersionFilterOptions, connectivityFilterOptions),
+    sections: statusExtraGroups(agentVersionFilterOptions, connectivityFilterOptions, mdmFilterOptions),
     pending: filtersPending,
   };
   // The lifecycle display (Figma 5262-159608) has no STATUS column: the status is the tag after the name, the status

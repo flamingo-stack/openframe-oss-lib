@@ -1,5 +1,5 @@
 //! The device's MDM enrollments as Windows lists them, and which of them is OpenFrame's own Fleet.
-//! The OS update gate and the uninstall both decide from these.
+//! The uninstall decides from these; the OS updates only log them.
 
 use serde::Serialize;
 
@@ -18,8 +18,10 @@ pub(crate) use read::{read, ENROLLMENTS};
 
 #[cfg(target_os = "windows")]
 pub(crate) use owner::server_host;
+#[cfg(test)]
+use owner::{built_in, ours};
 #[cfg(any(target_os = "windows", test))]
-pub(crate) use owner::{built_in, describe, has_fleet, ours, standing, MdmStanding};
+pub(crate) use owner::{describe, has_fleet, standing, MdmStanding};
 
 #[cfg(any(target_os = "windows", test))]
 mod owner {

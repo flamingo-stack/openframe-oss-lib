@@ -1,6 +1,6 @@
 use super::*;
 use crate::platform::os_updates::windows::NotManageableReason;
-use NotManageableReason::{Mdm, Unreadable, Wsus};
+use NotManageableReason::{GroupPolicy, Mdm, Unreadable, Wsus};
 
 fn not_manageable(reasons: &[NotManageableReason]) -> Manageability {
     Manageability::NotManageable {
@@ -15,8 +15,15 @@ fn a_manageable_device_is_taken_over() {
 
 #[test]
 fn a_device_that_is_not_manageable_is_left_as_it_is() {
-    for reasons in [&[Mdm][..], &[Wsus], &[Unreadable], &[Unreadable, Mdm]] {
+    for reasons in [&[GroupPolicy][..], &[Wsus], &[Unreadable]] {
         assert_eq!(action(true, &not_manageable(reasons)), Action::Leave);
+    }
+}
+
+#[test]
+fn a_device_whose_updates_an_mdm_manages_gets_its_automatic_updates_back() {
+    for reasons in [&[Mdm][..], &[Unreadable, Mdm], &[GroupPolicy, Mdm]] {
+        assert_eq!(action(true, &not_manageable(reasons)), Action::GiveBack);
     }
 }
 
