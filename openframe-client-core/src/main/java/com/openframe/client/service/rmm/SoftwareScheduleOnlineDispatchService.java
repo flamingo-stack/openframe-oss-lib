@@ -90,7 +90,7 @@ public class SoftwareScheduleOnlineDispatchService {
             log.info("Software schedule reconnect expired: machineId={} scheduleId={} tenantId={}", machineId, scheduleId, tenantId);
             if (expiredCount > 0) {
                 findActiveSchedule(tenantId, scheduleId)
-                        .ifPresent(schedule -> agentAudit.recordScheduleMissed(schedule, machineId));
+                        .ifPresent(schedule -> agentAudit.recordScheduleMissed(schedule, List.of(machineId)));
             }
             return;
         }

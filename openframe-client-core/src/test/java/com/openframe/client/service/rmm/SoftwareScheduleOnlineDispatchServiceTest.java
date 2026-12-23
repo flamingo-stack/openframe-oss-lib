@@ -110,7 +110,7 @@ class SoftwareScheduleOnlineDispatchServiceTest {
         verify(dispatchRepository).transitionIfNew(eq(TENANT), eq(online.getId()), eq(DeviceOnlineDispatchStatus.DISPATCHED), any());
         verify(dispatchRepository).transitionIfNew(eq(TENANT), eq(expired.getId()), eq(DeviceOnlineDispatchStatus.EXPIRED), isNull());
         verify(dispatchRepository, never()).transitionIfNew(eq(TENANT), eq(offline.getId()), any(), any());
-        verify(agentAudit).recordScheduleMissed(schedule, "m-expired");
+        verify(agentAudit).recordScheduleMissed(schedule, List.of("m-expired"));
     }
 
     @Test

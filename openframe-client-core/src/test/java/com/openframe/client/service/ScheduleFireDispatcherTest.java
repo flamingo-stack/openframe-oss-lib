@@ -38,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -53,6 +54,7 @@ import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -352,11 +354,11 @@ class ScheduleFireDispatcherTest {
         assertThat(rowsCaptor.getValue()).extracting(ScriptExecution::getMachineId).containsExactly("m-online");
 
         ArgumentCaptor<ScriptScheduleDeliverySeed> seedCaptor = ArgumentCaptor.forClass(ScriptScheduleDeliverySeed.class);
-        verify(deliveryRouter).dispatch(seedCaptor.capture());
+        InOrder sentThenStored = inOrder(deliveryRouter, agentAudit);
+        sentThenStored.verify(deliveryRouter).dispatch(seedCaptor.capture());
+        sentThenStored.verify(agentAudit).recordScheduleMissed(schedule, List.of("m-offline"));
         assertThat(seedCaptor.getValue().getMachineId()).isEqualTo("m-online");
         verifyNoInteractions(dispatchRepository);   // SKIP does not arm reconnect sentinels
-        verify(agentAudit).recordScheduleMissed(schedule, "m-offline");
-        verify(agentAudit, never()).recordScheduleMissed(schedule, "m-online");
     }
 
     @Test
@@ -447,7 +449,7 @@ class ScheduleFireDispatcherTest {
         verify(dispatchRepository, times(2)).save(any(DeviceFirstOnlineDispatch.class));
         verify(scheduleScriptExecutionRepository, never()).save(any());   // no online target → no fire
         verify(deliveryRouter, never()).dispatch(any());   // the router is asked which route holds a machine, nothing is sent
-        verifyNoInteractions(agentAudit);
+        verify(agentAudit).recordScheduleMissed(schedule, List.of());
     }
 
     @Test

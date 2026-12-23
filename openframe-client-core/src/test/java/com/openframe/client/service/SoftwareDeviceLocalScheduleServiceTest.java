@@ -117,7 +117,7 @@ class SoftwareDeviceLocalScheduleServiceTest {
         ArgumentCaptor<ScheduleLocalMachineTimeDispatch> sentinel = ArgumentCaptor.forClass(ScheduleLocalMachineTimeDispatch.class);
         verify(dispatchRepository).save(sentinel.capture());
         assertThat(sentinel.getValue().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
-        verify(agentAudit).recordScheduleMissed(any(SoftwareSchedule.class), eq("m-1"));
+        verify(agentAudit).recordScheduleMissed(any(SoftwareSchedule.class), eq(List.of("m-1")));
     }
 
     @Test

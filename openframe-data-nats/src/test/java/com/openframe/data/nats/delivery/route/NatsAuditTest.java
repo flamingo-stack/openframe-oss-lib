@@ -168,6 +168,58 @@ class NatsAuditTest {
     }
 
     @Test
+    void rollOutToolAgent_newVersion_updateForNoDeviceStoredByTheRollout() {
+        // setup
+        IntegratedToolAgent toolAgent = new IntegratedToolAgent();
+        toolAgent.setKey("fleetmdm-agent");
+        toolAgent.setVersion("1.5.40");
+        jobRuns(AuditSystemActor.TOOL_AGENT_UPDATE_ROLLOUT, "fleetmdm-agent:1.5.40");
+        when(auditedMethodRunner.run(callCaptor.capture(), any())).thenReturn(true);
+
+        // execution
+        natsAudit.rollOutToolAgent(toolAgent, DISPATCH);
+
+        // verifications
+        AuditCall call = callCaptor.getValue();
+        assertThat(call.action()).isEqualTo(AuditAction.DEVICE_TOOL_AGENT_UPDATE);
+        assertThat(call.deviceIdOf().apply(true)).isNull();
+        assertThat(call.detailsOf().apply(true)).isEqualTo(DETAILS);
+    }
+
+    @Test
+    void rollOutClientUpdate_newVersion_updateForNoDeviceStoredByTheRollout() {
+        // setup
+        jobRuns(AuditSystemActor.CLIENT_UPDATE_ROLLOUT, "1.5.40");
+        when(auditedMethodRunner.runWhenChanged(DEVICE_CLIENT_UPDATE, DEVICE, null, DETAILS, DISPATCH))
+                .thenReturn(true);
+
+        // execution
+        natsAudit.rollOutClientUpdate(CONFIGURATION, DISPATCH);
+
+        // verifications
+        verify(auditedMethodRunner).runWhenChanged(DEVICE_CLIENT_UPDATE, DEVICE, null, DETAILS, DISPATCH);
+    }
+
+    @Test
+    void rollOutFeatureFlags_notDispatchedToEveryMachine_falseAndAFailureStored() {
+        // setup
+        Map<String, ClientFeatureFlag> flags = Map.of("alpha", ClientFeatureFlag.builder().enabled(false).build());
+        Map<String, Object> details = Map.of("flags", List.of("alpha:false"));
+        jobRuns(AuditSystemActor.CLIENT_FEATURE_FLAGS_ROLLOUT, "alpha:false");
+        when(auditedMethodRunner.runWhenChanged(DEVICE_FEATURE_FLAGS_SET, DEVICE, null, details, DISPATCH))
+                .thenReturn(false);
+
+        // execution
+        boolean sent = natsAudit.rollOutFeatureFlags(flags, DISPATCH);
+
+        // verifications
+        assertThat(sent).isFalse();
+        assertThat(recordedEntry())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getDetails)
+                .containsExactly(DEVICE_FEATURE_FLAGS_SET, AuditOutcome.FAILURE, details);
+    }
+
+    @Test
     void installOsUpdatesOfPolicy_oneDevice_storedForThatDeviceWithoutACount() {
         // setup
         policyJobRuns();
@@ -333,12 +385,16 @@ class NatsAuditTest {
     }
 
     private void policyJobRuns() {
-        AuditActor policyJob = AuditActor.system(AuditSystemActor.OS_UPDATE_POLICY_INSTALL);
-        AuditContext policyContext = new AuditContext(policyJob, null, null);
-        when(auditRecorder.context(policyJob)).thenReturn(policyContext);
-        when(auditRecorder.runInContext(eq(policyContext), any(AuditedWork.class)))
+        jobRuns(AuditSystemActor.OS_UPDATE_POLICY_INSTALL, POLICY_ID);
+    }
+
+    private void jobRuns(AuditSystemActor systemActor, String jobKey) {
+        AuditActor job = AuditActor.system(systemActor);
+        AuditContext jobContext = new AuditContext(job, null, null);
+        when(auditRecorder.context(job)).thenReturn(jobContext);
+        when(auditRecorder.runInContext(eq(jobContext), any(AuditedWork.class)))
                 .thenAnswer(RUNS_THE_WORK);
-        when(auditRecorder.runAsSystemJob(eq(POLICY_ID), any(AuditedWork.class)))
+        when(auditRecorder.runAsSystemJob(eq(jobKey), any(AuditedWork.class)))
                 .thenAnswer(RUNS_THE_WORK);
     }
 

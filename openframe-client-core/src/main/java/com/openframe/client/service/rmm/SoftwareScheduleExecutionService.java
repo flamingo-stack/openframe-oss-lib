@@ -100,20 +100,25 @@ public class SoftwareScheduleExecutionService {
                 .collect(Collectors.partitioningBy(DeviceDispatchEligibility::isDispatchable));
         List<String> online = connectedDevices.get(true).stream().map(Machine::getMachineId).toList();
         List<Machine> offline = connectedDevices.get(false);
+        List<String> missed;
 
         if (shouldArmReconnect(schedule)) {
             try {
-                armReconnect(schedule, offline, now);
+                missed = armReconnect(schedule, offline, now);
                 online = onlineTargetsForOccurrence(schedule, online, !offline.isEmpty());
             } catch (TransientDataAccessException conflict) {
                 log.warn("Retrying software schedule {} for tenant {}", schedule.getId(), schedule.getTenantId(), conflict);
                 return false;
             }
         } else {
-            offline.forEach(machine -> agentAudit.recordScheduleMissed(schedule, machine.getMachineId()));
+            missed = offline.stream().map(Machine::getMachineId).toList();
         }
-        if (!online.isEmpty()) {
-            fireDispatcher.dispatch(schedule, online);
+        try {
+            if (!online.isEmpty()) {
+                fireDispatcher.dispatch(schedule, online);
+            }
+        } finally {
+            agentAudit.recordScheduleMissed(schedule, missed);
         }
         return true;
     }
@@ -147,19 +152,19 @@ public class SoftwareScheduleExecutionService {
         return direct.stream().filter(managed::contains).filter(assigned::contains).toList();
     }
 
-    private void armReconnect(SoftwareSchedule schedule, List<Machine> offlineMachines, Instant now) {
+    private List<String> armReconnect(SoftwareSchedule schedule, List<Machine> offlineMachines, Instant now) {
         if (offlineMachines.isEmpty()) {
-            return;
+            return List.of();
         }
         Instant expiresAt = now.plusSeconds(schedule.getReconnectWindowSeconds());
         Map<Boolean, List<Machine>> machinesByArmed = offlineMachines.stream()
                 .collect(Collectors.partitioningBy(machine -> armReconnectForDevice(schedule, machine, now, expiresAt)));
         log.info("Software schedule scheduleId={}: armed {} offline device(s) for reconnect-retry until {}",
                 schedule.getId(), machinesByArmed.get(true).size(), expiresAt);
-        machinesByArmed.get(false).stream()
+        return machinesByArmed.get(false).stream()
                 .map(Machine::getMachineId)
                 .filter(machineId -> waitedOnlyForEarlierRun(schedule, machineId))
-                .forEach(machineId -> agentAudit.recordScheduleMissed(schedule, machineId));
+                .toList();
     }
 
     private boolean waitedOnlyForEarlierRun(SoftwareSchedule schedule, String machineId) {

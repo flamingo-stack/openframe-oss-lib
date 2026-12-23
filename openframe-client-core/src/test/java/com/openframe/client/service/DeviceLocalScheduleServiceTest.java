@@ -166,7 +166,7 @@ class DeviceLocalScheduleServiceTest {
 
         verifyNoInteractions(fireDispatcher);
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
-        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq("m-off"));
+        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq(List.of("m-off")));
     }
 
     @Test
@@ -217,7 +217,7 @@ class DeviceLocalScheduleServiceTest {
 
         verifyNoInteractions(fireDispatcher);
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
-        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq("m-off"));
+        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq(List.of("m-off")));
     }
 
     @Test
@@ -248,7 +248,7 @@ class DeviceLocalScheduleServiceTest {
 
         // verifications
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
-        verify(agentAudit).recordScheduleMissed(schedule, "m-off");
+        verify(agentAudit).recordScheduleMissed(schedule, List.of("m-off"));
     }
 
     private ScheduleLocalMachineTimeDispatch capturedSave() {

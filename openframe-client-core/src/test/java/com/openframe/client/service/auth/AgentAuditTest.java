@@ -18,9 +18,13 @@ import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditSystemActor;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.installer.InstallCode;
+import com.openframe.data.document.packagesearch.PackageManagerType;
+import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.schedule.ScheduleScript;
+import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.rmm.software.PackageAutoUpdatePolicy;
 import com.openframe.data.document.rmm.software.PackageUpdateRequest;
@@ -31,8 +35,12 @@ import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditConstants;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.delivery.audit.DeliveryFailureReason;
+import org.apache.commons.lang3.function.TriConsumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
@@ -44,21 +52,26 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditAction.DEVICE_AUTH_FAIL;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_CLIENT_SECRET_REPLACE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_DELIVERY_END;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_PACKAGE_MANAGER_INSTALL;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER_FAIL;
 import static com.openframe.data.document.audit.AuditAction.EXECUTION_END;
 import static com.openframe.data.document.audit.AuditAction.EXECUTION_EXPIRE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_RUN;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_INSTALL;
+import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_RUN;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,6 +90,13 @@ class AgentAuditTest {
     private static final String ROOT_EVENT_ID = "event-root";
     private static final AuditActor SCHEDULE_JOB =
             AuditActor.system(AuditSystemActor.SCRIPT_SCHEDULE_FIRE, CREATOR_ID);
+    private static final AuditActor SOFTWARE_SCHEDULE_JOB =
+            AuditActor.system(AuditSystemActor.SOFTWARE_SCHEDULE_FIRE, CREATOR_ID);
+    private static final AuditActor DEVICE = AuditActor.fromAgent(MACHINE_ID, List.of(), TENANT_ID);
+    private static final Map<String, Object> OS_UPDATE_DETAILS = Map.of(
+            "deliveryType", DeliveryType.OS_UPDATE_INSTALL,
+            "requestId", "request-1",
+            "osUpdateId", "update-1");
     private static final Runnable AUTO_UPDATE = () -> { };
     private static final Answer<?> RUNS_THE_WORK = call -> call.<AuditedWork<?, ?>>getArgument(1).run();
     private static final Answer<Void> RUNS_THE_ACTION =
@@ -93,6 +113,7 @@ class AgentAuditTest {
     @Captor private ArgumentCaptor<Map<String, Object>> detailsCaptor;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<AuditEntry> entryCaptor;
+    @Captor private ArgumentCaptor<List<AuditEntry>> entriesCaptor;
     @InjectMocks private AgentAudit audit;
 
     private Object fetched;
@@ -374,6 +395,51 @@ class AgentAuditTest {
     }
 
     @Test
+    void runSoftwareSchedule_sentToItsDevices_storedWithTheActionAndThePackages() {
+        // setup
+        contextOf(SOFTWARE_SCHEDULE_JOB);
+        jobRunsItsWork();
+        SentRuns sent = new SentRuns(List.of(MACHINE_ID, "mach-8"), List.of("execution-1"), List.of("firefox"));
+
+        // execution
+        audit.runSoftwareSchedule(softwareSchedule(), List.of(MACHINE_ID, "mach-8"), () -> sent);
+
+        // verifications
+        AuditCall call = capturedCall();
+        assertThat(call.action()).isEqualTo(SOFTWARE_SCHEDULE_RUN);
+        assertThat(call.targetIdBeforeCall().get()).isEqualTo("schedule-2");
+        assertThat(call.deviceIdOf().apply(sent)).isNull();
+        assertThat(call.detailsOf().apply(sent)).isEqualTo(Map.of(
+                "softwareAction", SoftwareAction.INSTALL,
+                "machineIds", List.of(MACHINE_ID, "mach-8"),
+                "executionIds", List.of("execution-1"),
+                "packages", List.of("firefox")));
+    }
+
+    @Test
+    void installPackageManager_scriptSent_storedForTheDeviceWithItsRun() {
+        // setup
+        contextOf(AuditActor.system(AuditSystemActor.PACKAGE_MANAGER_BOOTSTRAP));
+        jobRunsItsWork();
+        Machine machine = new Machine();
+        machine.setMachineId(MACHINE_ID);
+        machine.setTenantId(TENANT_ID);
+
+        // execution
+        String executionId =
+                audit.installPackageManager(machine, PackageManagerType.CHOCO, "script-1", () -> "execution-1");
+
+        // verifications
+        assertThat(executionId).isEqualTo("execution-1");
+        AuditCall call = capturedCall();
+        assertThat(call.action()).isEqualTo(DEVICE_PACKAGE_MANAGER_INSTALL);
+        assertThat(call.targetNameOf().apply(executionId)).isEqualTo("CHOCO");
+        assertThat(call.deviceIdOf().apply(executionId)).isEqualTo(MACHINE_ID);
+        assertThat(call.tenantIdOf().apply(executionId)).isEqualTo(TENANT_ID);
+        assertThat(call.detailsOf().apply(executionId)).isEqualTo(Map.of("executionIds", List.of("execution-1")));
+    }
+
+    @Test
     void runScriptSchedule_nothingSent_refusedOnceAndTheRunItselfNotStored() {
         // setup
         AuditContext scheduleContext = contextOf(SCHEDULE_JOB);
@@ -395,19 +461,39 @@ class AgentAuditTest {
     }
 
     @Test
-    void recordScheduleMissed_deviceNotOnlineInTime_failureOfThatDevice() {
+    void recordScheduleMissed_severalDevicesNotOnlineInTime_oneFailurePerDevice() {
         // setup
-        AuditContext scheduleContext = contextOf(SCHEDULE_JOB);
+        contextRuns(contextOf(SCHEDULE_JOB));
 
         // execution
-        audit.recordScheduleMissed(schedule(), MACHINE_ID);
+        audit.recordScheduleMissed(schedule(), List.of(MACHINE_ID, "mach-8"));
 
         // verifications
-        assertThat(entryRecordedIn(scheduleContext))
+        String reason = "the device was not online in time for the run";
+        assertThat(entriesRecorded())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
-                        AuditEntry::getTargetId, AuditEntry::getDeviceId)
-                .containsExactly(SCRIPT_SCHEDULE_RUN, AuditOutcome.FAILURE,
-                        "the device was not online in time for the run", "schedule-1", MACHINE_ID);
+                        AuditEntry::getTargetId, AuditEntry::getDeviceId, AuditEntry::getDetails)
+                .containsExactly(
+                        tuple(SCRIPT_SCHEDULE_RUN, AuditOutcome.FAILURE, reason, "schedule-1", MACHINE_ID,
+                                Map.of("machineIds", List.of(MACHINE_ID))),
+                        tuple(SCRIPT_SCHEDULE_RUN, AuditOutcome.FAILURE, reason, "schedule-1", "mach-8",
+                                Map.of("machineIds", List.of("mach-8"))));
+    }
+
+    @Test
+    void recordScheduleMissed_softwareSchedule_failureNamesTheActionOfTheSchedule() {
+        // setup
+        contextRuns(contextOf(SOFTWARE_SCHEDULE_JOB));
+
+        // execution
+        audit.recordScheduleMissed(softwareSchedule(), List.of(MACHINE_ID));
+
+        // verifications
+        assertThat(entriesRecorded())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getDetails)
+                .containsExactly(tuple(SOFTWARE_SCHEDULE_RUN, "schedule-2", Map.of(
+                        "softwareAction", SoftwareAction.INSTALL,
+                        "machineIds", List.of(MACHINE_ID))));
     }
 
     @Test
@@ -496,8 +582,7 @@ class AgentAuditTest {
     @Test
     void recordRunDeliveryFailed_deviceReportedTheError_endReportedByTheDevice() {
         // setup
-        AuditActor device = AuditActor.fromAgent(MACHINE_ID, List.of(), TENANT_ID);
-        contextOf(device);
+        contextOf(DEVICE);
         when(deliveryFailureReason.of(DeliveryFailure.AGENT_ERROR, DeliveryType.SCRIPT_SCHEDULE))
                 .thenReturn("reported by the device");
 
@@ -505,7 +590,7 @@ class AgentAuditTest {
         audit.recordRunDeliveryFailed(run(), DeliveryType.SCRIPT_SCHEDULE, DeliveryFailure.AGENT_ERROR);
 
         // verifications
-        assertThat(entryRecordedIn(childContextOf(device)))
+        assertThat(entryRecordedIn(childContextOf(DEVICE)))
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason)
                 .containsExactly(EXECUTION_END, AuditOutcome.FAILURE, "reported by the device");
     }
@@ -528,29 +613,141 @@ class AgentAuditTest {
     }
 
     @Test
-    void recordOsUpdateFailed_deviceAnswersForOneUpdate_storedOncePerCommandDeviceAndUpdate() {
+    void recordRunSuperseded_newerRequestTookOver_failureReportedByTheDevice() {
         // setup
-        AuditActor device = AuditActor.fromAgent(MACHINE_ID, List.of(), TENANT_ID);
-        contextOf(device);
-        OsUpdateInstallRequestDevice command = OsUpdateInstallRequestDevice.builder()
-                .requestId("request-1")
-                .machineId(MACHINE_ID)
-                .tenantId(TENANT_ID)
+        contextOf(DEVICE);
+
+        // execution
+        audit.recordRunSuperseded(run());
+
+        // verifications
+        assertThat(entryRecordedIn(childContextOf(DEVICE)))
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason)
+                .containsExactly(EXECUTION_END, AuditOutcome.FAILURE, "a newer update request replaced this one");
+    }
+
+    @Test
+    void recordRunNotSupported_oldAgent_refusedByTheDevice() {
+        // setup
+        contextOf(DEVICE);
+
+        // execution
+        audit.recordRunNotSupported(run());
+
+        // verifications
+        assertThat(entryRecordedIn(childContextOf(DEVICE)))
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason)
+                .containsExactly(EXECUTION_END, AuditOutcome.REFUSED, "the device does not support this command");
+    }
+
+    @Test
+    void recordRunExpired_silentCommand_failureOfTheWatchdogForTheTechnician() {
+        // setup
+        AuditActor watchdog = AuditActor.system(AuditSystemActor.COMMAND_EXECUTION_WATCHDOG, CREATOR_ID);
+        contextOf(watchdog);
+        CommandExecution command = CommandExecution.builder()
+                .id("command-1")
+                .initiatedBy(CREATOR_ID)
                 .parentEventId(PARENT_EVENT_ID)
                 .rootEventId(ROOT_EVENT_ID)
                 .build();
 
         // execution
-        audit.recordOsUpdateFailed(command, "update-1");
+        audit.recordRunExpired(command, AuditSystemActor.COMMAND_EXECUTION_WATCHDOG, "no answer");
+
+        // verifications
+        assertThat(entryRecordedIn(childContextOf(watchdog)))
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
+                        AuditEntry::getTargetId)
+                .containsExactly(EXECUTION_EXPIRE, AuditOutcome.FAILURE, "no answer", "command-1");
+    }
+
+    @Test
+    void recordForcedUpdateNotDelivered_deviceOffline_failureOfTheSweepOnThatDevice() {
+        // setup
+        AuditActor sweep = AuditActor.system(AuditSystemActor.DELIVERY_SWEEP, CREATOR_ID);
+        contextOf(sweep);
+        when(deliveryFailureReason.of(DeliveryFailure.OFFLINE, DeliveryType.PACKAGE_UPDATE)).thenReturn("offline");
+        PackageUpdateRequest request = PackageUpdateRequest.builder()
+                .tenantId(TENANT_ID)
+                .initiatedBy(CREATOR_ID)
+                .parentEventId(PARENT_EVENT_ID)
+                .rootEventId(ROOT_EVENT_ID)
+                .build();
+
+        // execution
+        audit.recordForcedUpdateNotDelivered(request, MACHINE_ID, "request-1", DeliveryFailure.OFFLINE);
+
+        // verifications
+        assertThat(entryRecordedIn(childContextOf(sweep)))
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
+                        AuditEntry::getTargetId, AuditEntry::getDetails)
+                .containsExactly(DEVICE_DELIVERY_END, AuditOutcome.FAILURE, "offline", MACHINE_ID, Map.of(
+                        "deliveryType", DeliveryType.PACKAGE_UPDATE,
+                        "requestId", "request-1"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("osUpdateAnswers")
+    void recordOsUpdateAnswer_deviceAnswersForOneUpdate_storedOncePerCommandDeviceAndUpdate(
+            TriConsumer<AgentAudit, OsUpdateInstallRequestDevice, String> answer, AuditOutcome outcome, String reason) {
+        // setup
+        contextOf(DEVICE);
+
+        // execution
+        answer.accept(audit, osUpdateCommand(), "update-1");
 
         // verifications
         verify(auditRecorder).recordOnce(entryCaptor.capture(), eq("request-1:mach-7:update-1"),
-                eq(childContextOf(device)), eq(AuditConstants.ONCE_WINDOW));
+                eq(childContextOf(DEVICE)), eq(AuditConstants.ONCE_WINDOW));
         assertThat(entryCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
-                        AuditEntry::getTargetId)
-                .containsExactly(DEVICE_DELIVERY_END, AuditOutcome.FAILURE,
-                        "the device could not install the update", MACHINE_ID);
+                        AuditEntry::getTargetId, AuditEntry::getDetails)
+                .containsExactly(DEVICE_DELIVERY_END, outcome, reason, MACHINE_ID, OS_UPDATE_DETAILS);
+    }
+
+    @Test
+    void recordOsUpdateUnanswered_deviceSilentTillTheTimeout_failureOfTheSweepForTheTechnician() {
+        // setup
+        AuditActor sweep = AuditActor.system(AuditSystemActor.OS_UPDATE_INSTALL_SWEEP, CREATOR_ID);
+        contextOf(sweep);
+
+        // execution
+        audit.recordOsUpdateUnanswered(osUpdateCommand(), "update-1", Duration.ofMinutes(90));
+
+        // verifications
+        assertThat(entryRecordedIn(childContextOf(sweep)))
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
+                        AuditEntry::getDetails)
+                .containsExactly(DEVICE_DELIVERY_END, AuditOutcome.FAILURE, "No answer in 90 minutes",
+                        OS_UPDATE_DETAILS);
+    }
+
+    static Stream<Arguments> osUpdateAnswers() {
+        return Stream.of(
+                osUpdateAnswer(AgentAudit::recordOsUpdateInstalled, AuditOutcome.SUCCESS, null),
+                osUpdateAnswer(AgentAudit::recordOsUpdateFailed, AuditOutcome.FAILURE,
+                        "the device could not install the update"),
+                osUpdateAnswer(AgentAudit::recordOsUpdateNotStarted, AuditOutcome.FAILURE,
+                        "the device did not start the install"),
+                osUpdateAnswer(AgentAudit::recordOsUpdateFailedAtRestart, AuditOutcome.FAILURE,
+                        "the update failed during the device's restart"));
+    }
+
+    private static Arguments osUpdateAnswer(TriConsumer<AgentAudit, OsUpdateInstallRequestDevice, String> answer,
+                                            AuditOutcome outcome, String reason) {
+        return Arguments.of(answer, outcome, reason);
+    }
+
+    private static OsUpdateInstallRequestDevice osUpdateCommand() {
+        return OsUpdateInstallRequestDevice.builder()
+                .requestId("request-1")
+                .machineId(MACHINE_ID)
+                .tenantId(TENANT_ID)
+                .requestedBy(CREATOR_ID)
+                .parentEventId(PARENT_EVENT_ID)
+                .rootEventId(ROOT_EVENT_ID)
+                .build();
     }
 
     private static AgentRegistrationRequest request() {
@@ -593,6 +790,15 @@ class AgentAuditTest {
         return new AutoUpdateOrder(TENANT_ID, "execution-1", "Google.Chrome", "1.2.3", machineIds);
     }
 
+    private void contextRuns(AuditContext actorContext) {
+        doAnswer(RUNS_THE_ACTION).when(auditRecorder).runInContext(eq(actorContext), any(Runnable.class));
+    }
+
+    private List<AuditEntry> entriesRecorded() {
+        verify(auditRecorder).recordAll(entriesCaptor.capture());
+        return entriesCaptor.getValue();
+    }
+
     private AuditEntry entryRecordedIn(AuditContext actorContext) {
         verify(auditRecorder).record(entryCaptor.capture(), eq(actorContext));
         return entryCaptor.getValue();
@@ -604,6 +810,15 @@ class AgentAuditTest {
         schedule.setTenantId(TENANT_ID);
         schedule.setCreatedBy(CREATOR_ID);
         return schedule;
+    }
+
+    private static SoftwareSchedule softwareSchedule() {
+        return SoftwareSchedule.builder()
+                .id("schedule-2")
+                .tenantId(TENANT_ID)
+                .createdBy(CREATOR_ID)
+                .action(SoftwareAction.INSTALL)
+                .build();
     }
 
     private static ScriptExecution run() {

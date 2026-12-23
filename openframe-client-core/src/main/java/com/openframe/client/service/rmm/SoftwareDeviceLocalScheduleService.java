@@ -180,7 +180,7 @@ public class SoftwareDeviceLocalScheduleService {
         }
         if (now.isAfter(latestFireAt.plusSeconds(window))) {
             if (record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.MISSED, sentinel)) {
-                agentAudit.recordScheduleMissed(schedule, machineId);
+                agentAudit.recordScheduleMissed(schedule, List.of(machineId));
             }
             log.warn("DEVICE_LOCAL software scheduleId={} machineId={} offline past fire window — MISSED",
                     schedule.getId(), machineId);

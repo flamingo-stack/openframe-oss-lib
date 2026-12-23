@@ -41,6 +41,7 @@ import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import com.openframe.delivery.audit.DeliveryAuditEntries;
 import com.openframe.delivery.audit.DeliveryFailureReason;
 import lombok.RequiredArgsConstructor;
+import lombok.With;
 import org.apache.commons.lang3.Strings;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.stereotype.Component;
@@ -360,7 +361,7 @@ public class AgentAudit {
 
     private record ScheduleRun(AuditAction action, AuditSystemActor job, AuditDetailKey scriptsOrPackagesKey,
                                String nothingToRunReason, String scheduleId, String tenantId, String createdBy,
-                               Map<String, Object> scheduleDetails, List<String> machineIds) {
+                               Map<String, Object> scheduleDetails, @With List<String> machineIds) {
     }
 
     public void runScriptSchedule(ScheduleScript schedule, List<String> machineIds, Supplier<SentRuns> work) {
@@ -432,16 +433,20 @@ public class AgentAudit {
                 schedule.getId(), schedule.getTenantId(), schedule.getCreatedBy(), scheduleDetails, machineIds);
     }
 
-    public void recordScheduleMissed(ScheduleScript schedule, String machineId) {
-        recordMissed(scheduleRunOf(schedule, List.of(machineId)));
+    public void recordScheduleMissed(ScheduleScript schedule, List<String> machineIds) {
+        recordMissed(scheduleRunOf(schedule, machineIds));
     }
 
     private void recordMissed(ScheduleRun run) {
-        auditRecorder.record(notSentEntryOf(run, AuditOutcome.FAILURE, NOT_ONLINE_IN_TIME), scheduleContextOf(run));
+        List<AuditEntry> entries = run.machineIds().stream()
+                .map(machineId -> run.withMachineIds(List.of(machineId)))
+                .map(missed -> notSentEntryOf(missed, AuditOutcome.FAILURE, NOT_ONLINE_IN_TIME))
+                .toList();
+        auditRecorder.runInContext(scheduleContextOf(run), () -> auditRecorder.recordAll(entries));
     }
 
-    public void recordScheduleMissed(SoftwareSchedule schedule, String machineId) {
-        recordMissed(scheduleRunOf(schedule, List.of(machineId)));
+    public void recordScheduleMissed(SoftwareSchedule schedule, List<String> machineIds) {
+        recordMissed(scheduleRunOf(schedule, machineIds));
     }
 
     public void sendBundle(SoftwareBundle bundle, String machineId, Supplier<SentRuns> work) {

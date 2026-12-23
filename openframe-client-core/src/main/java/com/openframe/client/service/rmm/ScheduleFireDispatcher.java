@@ -73,13 +73,12 @@ public class ScheduleFireDispatcher {
         // the route before the engine is held here, the way it was, until that route is gone
         List<String> unheld = targets.stream().filter(machineId -> !isHeldOnRoute(machineId)).toList();
         Set<String> notOnline = notOnlineAmong(schedule.getTenantId(), unheld);
-        if (!notOnline.isEmpty()) {
-            List<String> heldHere = List.copyOf(notOnline);
-            handleNotOnlineTargets(schedule, heldHere, now);
-        }
+        List<String> missed = notOnline.isEmpty()
+                ? List.of() : handleNotOnlineTargets(schedule, List.copyOf(notOnline), now);
 
         List<String> toDispatch = targets.stream().filter(machineId -> !notOnline.contains(machineId)).toList();
         dispatch(schedule, toDispatch, now);
+        agentAudit.recordScheduleMissed(schedule, missed);
     }
 
     // one fire for a machine that is offline at its own moment: the batch waits on its route until the deadline
@@ -117,14 +116,14 @@ public class ScheduleFireDispatcher {
                 .collect(Collectors.toSet());
     }
 
-    private void handleNotOnlineTargets(ScheduleScript schedule, List<String> notOnline, Instant now) {
+    private List<String> handleNotOnlineTargets(ScheduleScript schedule, List<String> notOnline, Instant now) {
         if (isRetryOnReconnect(schedule)) {
             armReconnectRetry(schedule, notOnline, now);
-        } else {
-            log.info("Skipping {} non-online device(s) for schedule scheduleId={} tenantId={} (offlineBehavior=SKIP)",
-                    notOnline.size(), schedule.getId(), schedule.getTenantId());
-            notOnline.forEach(machineId -> agentAudit.recordScheduleMissed(schedule, machineId));
+            return List.of();
         }
+        log.info("Skipping {} non-online device(s) for schedule scheduleId={} tenantId={} (offlineBehavior=SKIP)",
+                notOnline.size(), schedule.getId(), schedule.getTenantId());
+        return notOnline;
     }
 
     private void armReconnectRetry(ScheduleScript schedule, List<String> machineIds, Instant now) {

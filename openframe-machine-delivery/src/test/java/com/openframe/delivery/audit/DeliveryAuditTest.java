@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,8 +68,11 @@ class DeliveryAuditTest {
 
         // verifications
         assertThat(entryRecordedBy(DEVICE))
-                .extracting(AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId, AuditEntry::getTenantId)
-                .containsExactly(AuditOutcome.SUCCESS, null, MACHINE_ID, TENANT_ID);
+                .extracting(AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId,
+                        AuditEntry::getTenantId, AuditEntry::getDetails)
+                .containsExactly(AuditOutcome.SUCCESS, null, MACHINE_ID, TENANT_ID, Map.of(
+                        "deliveryType", DeliveryType.CLIENT_UNINSTALL,
+                        "requestId", TARGET_ID));
     }
 
     @Test

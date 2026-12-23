@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Instant;
@@ -32,11 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SoftwareScheduleExecutionServiceTest {
@@ -169,7 +170,7 @@ class SoftwareScheduleExecutionServiceTest {
         assertThat(sentinel.getValue().getScheduleId()).isEqualTo("ss-1");
         assertThat(sentinel.getValue().getStatus()).isEqualTo(DeviceOnlineDispatchStatus.NEW);
         assertThat(sentinel.getValue().getExpiresAt()).isNotNull();
-        verifyNoInteractions(agentAudit);
+        verify(agentAudit).recordScheduleMissed(schedule, List.of());
     }
 
     @Test
@@ -305,7 +306,7 @@ class SoftwareScheduleExecutionServiceTest {
 
         verify(fireDispatcher, never()).dispatch(any(), any());
         verify(onlineDispatchRepository, never()).insert(any(SoftwareScheduleOnlineDispatch.class));
-        verify(agentAudit).recordScheduleMissed(schedule, "m-off");
+        verify(agentAudit).recordScheduleMissed(schedule, List.of("m-off"));
     }
 
     @Test
@@ -344,6 +345,26 @@ class SoftwareScheduleExecutionServiceTest {
     }
 
     @Test
+    void runDueSchedules_sendingToTheOnlineDeviceFails_missedRunOfTheOfflineOneStoredAfterIt() {
+        // setup
+        SoftwareSchedule schedule = SoftwareSchedule.builder()
+                .id("ss-1").tenantId(TENANT).nextRunAt(Instant.now().minusSeconds(30)).build();
+        due(schedule);
+        when(targetResolver.resolveMachineIds(schedule)).thenReturn(List.of("m-on", "m-off"));
+        when(machineRepository.findOnPrimaryByTenantIdAndMachineIdIn(eq(TENANT), any()))
+                .thenReturn(List.of(machine("m-on", DeviceStatus.ONLINE), machine("m-off", DeviceStatus.OFFLINE)));
+        doThrow(new DuplicateKeyException("run id taken")).when(fireDispatcher).dispatch(schedule, List.of("m-on"));
+
+        // execution
+        service.runDueSchedules();
+
+        // verifications
+        InOrder sentThenStored = inOrder(fireDispatcher, agentAudit);
+        sentThenStored.verify(fireDispatcher).dispatch(schedule, List.of("m-on"));
+        sentThenStored.verify(agentAudit).recordScheduleMissed(schedule, List.of("m-off"));
+    }
+
+    @Test
     void runDueSchedules_deviceClosedItsWaitForAnEarlierRun_missedRunStored() {
         // setup
         SoftwareSchedule schedule = dueRetryScheduleWithWait(DeviceOnlineDispatchStatus.EXPIRED, 3600);
@@ -352,31 +373,31 @@ class SoftwareScheduleExecutionServiceTest {
         service.runDueSchedules();
 
         // verifications
-        verify(agentAudit).recordScheduleMissed(schedule, "m-off");
+        verify(agentAudit).recordScheduleMissed(schedule, List.of("m-off"));
     }
 
     @Test
     void runDueSchedules_deviceStillWaitsForAnEarlierRun_noMissedRunStored() {
         // setup
-        dueRetryScheduleWithWait(DeviceOnlineDispatchStatus.NEW, 3600);
+        SoftwareSchedule schedule = dueRetryScheduleWithWait(DeviceOnlineDispatchStatus.NEW, 3600);
 
         // execution
         service.runDueSchedules();
 
         // verifications
-        verifyNoInteractions(agentAudit);
+        verify(agentAudit).recordScheduleMissed(schedule, List.of());
     }
 
     @Test
     void runDueSchedules_deviceAlreadyGotThisRun_noMissedRunStored() {
         // setup
-        dueRetryScheduleWithWait(DeviceOnlineDispatchStatus.DISPATCHED, 0);
+        SoftwareSchedule schedule = dueRetryScheduleWithWait(DeviceOnlineDispatchStatus.DISPATCHED, 0);
 
         // execution
         service.runDueSchedules();
 
         // verifications
-        verifyNoInteractions(agentAudit);
+        verify(agentAudit).recordScheduleMissed(schedule, List.of());
     }
 
     private SoftwareSchedule dueRetryScheduleWithWait(DeviceOnlineDispatchStatus waitStatus, long secondsBeforeThisRun) {

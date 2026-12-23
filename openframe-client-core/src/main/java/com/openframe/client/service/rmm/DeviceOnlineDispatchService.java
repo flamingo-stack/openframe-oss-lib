@@ -93,7 +93,7 @@ public class DeviceOnlineDispatchService {
                     log.info("Reconnect-retry expired (device never reconnected in window): machineId={} scheduleId={} tenantId={}",
                             row.getMachineId(), row.getScheduleId(), tenantId);
                     if (schedule != null) {
-                        agentAudit.recordScheduleMissed(schedule, row.getMachineId());
+                        agentAudit.recordScheduleMissed(schedule, List.of(row.getMachineId()));
                     }
                     continue;
                 }
