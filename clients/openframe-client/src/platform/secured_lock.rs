@@ -7,6 +7,9 @@ use super::DirectoryManager;
 /// What a lock run found, each by its path and the SID of the non-administrator that owned it, or `None` for a link it removed, and the run's first error.
 pub type Locked = (Vec<(PathBuf, Option<String>)>, Result<()>);
 
+/// Paths a run logs one by one; the rest only as a count.
+const LOGGED_ENTRIES: usize = 20;
+
 /// Leaves `secured` to root, SYSTEM and Administrators; on Windows also stops users writing anywhere in the data folder.
 pub async fn apply(directories: &DirectoryManager) -> Locked {
     // Dev mode keeps everything in the developer's own folder, which a lock would take from them.
@@ -21,7 +24,7 @@ pub async fn apply(directories: &DirectoryManager) -> Locked {
     {
         let root = directories.app_support_dir().to_path_buf();
         let secured = directories.secured_dir().to_path_buf();
-        tokio::task::spawn_blocking(move || windows::apply(&root, &secured))
+        tokio::task::spawn_blocking(move || windows::apply(&root, &secured, windows::Depth::Full))
             .await
             .unwrap_or_else(|e| (vec![], Err(e.into())))
     }
@@ -32,13 +35,37 @@ pub async fn apply(directories: &DirectoryManager) -> Locked {
     }
 }
 
-/// The Windows lock on this thread, for logging setup, which writes into the data folder before any runtime exists.
+/// On this thread, only what logging setup writes in: the data folder, `secured` and the logs folder with its entries; the rest waits for [`apply`] once the service runs.
 #[cfg(windows)]
-pub fn apply_blocking(directories: &DirectoryManager) -> Locked {
+pub fn apply_top(directories: &DirectoryManager) -> Locked {
     if directories.is_development_mode() {
         return (vec![], Ok(()));
     }
-    windows::apply(directories.app_support_dir(), directories.secured_dir())
+    windows::apply(
+        directories.app_support_dir(),
+        directories.secured_dir(),
+        windows::Depth::Logs(directories.logs_dir()),
+    )
+}
+
+/// Logs what a run found, the first [`LOGGED_ENTRIES`] by path, and its error.
+pub fn log((found, result): &Locked) {
+    for (path, owner) in found.iter().take(LOGGED_ENTRIES) {
+        match owner {
+            Some(owner) => tracing::warn!(
+                "Locked an entry a non-administrator owned in the data folder: {} ({})",
+                path.display(),
+                owner
+            ),
+            None => tracing::warn!("Removed a link from the data folder: {}", path.display()),
+        }
+    }
+    if let Some(more) = found.len().checked_sub(LOGGED_ENTRIES).filter(|n| *n > 0) {
+        tracing::warn!("Locked or removed {more} more entries in the data folder");
+    }
+    if let Err(e) = result {
+        tracing::error!("Failed to lock the data folder: {:#}", e);
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -153,14 +180,26 @@ mod windows {
         }
     }
 
-    pub(super) fn apply(root: &Path, secured: &Path) -> super::Locked {
+    /// What a run locks below the data folder and `secured` themselves.
+    pub(super) enum Depth<'a> {
+        Full,
+        /// Only the logs folder and its own entries, when it lies in the data folder.
+        Logs(&'a Path),
+    }
+
+    pub(super) fn apply(root: &Path, secured: &Path, depth: Depth) -> super::Locked {
         let mut found = vec![];
-        let result = walk(root, secured, &mut found);
+        let result = walk(root, secured, depth, &mut found);
         (found, result)
     }
 
     // Every entry is opened by its file id, or by its name in an open parent, so no path is resolved again and no link is followed.
-    fn walk(root: &Path, secured: &Path, found: &mut Vec<(PathBuf, Option<String>)>) -> Result<()> {
+    fn walk(
+        root: &Path,
+        secured: &Path,
+        depth: Depth,
+        found: &mut Vec<(PathBuf, Option<String>)>,
+    ) -> Result<()> {
         ensure!(
             secured.parent() == Some(root),
             "{} is not directly in {}",
@@ -179,12 +218,22 @@ mod windows {
             .with_context(|| format!("cannot lock {}", secured.display()))?;
         let secured_id = file_id(&secured_dir)?;
 
-        let mut results = vec![];
+        let full = matches!(depth, Depth::Full);
         // `secured` is walked on its own, so a root that cannot be listed still leaves it locked.
-        let mut dirs = vec![
-            (file_id(&root_dir)?, &root_acl, root.to_path_buf()),
-            (secured_id, &secured_acl, secured.to_path_buf()),
-        ];
+        let mut dirs = match depth {
+            Depth::Full => vec![
+                (file_id(&root_dir)?, &root_acl, root.to_path_buf()),
+                (secured_id, &secured_acl, secured.to_path_buf()),
+            ],
+            Depth::Logs(logs) if logs.parent() == Some(root) => {
+                let logs_dir = real_dir(logs, found)?;
+                set(&logs_dir, &root_acl.dir)
+                    .with_context(|| format!("cannot lock {}", logs.display()))?;
+                vec![(file_id(&logs_dir)?, &root_acl, logs.to_path_buf())]
+            }
+            Depth::Logs(_) => vec![],
+        };
+        let mut results = vec![];
         while let Some((dir_id, region, dir_path)) = dirs.pop() {
             let listed =
                 open_id(&root_dir, dir_id, DIR_ACCESS).and_then(|dir| Ok((list(&dir)?, dir)));
@@ -199,8 +248,8 @@ mod windows {
                 let acl = if is_dir { &region.dir } else { &region.file };
                 let path = dir_path.join(name);
                 match lock(&dir, id, is_dir, &path, acl, found) {
-                    Ok(true) => dirs.push((id, region, path)),
-                    Ok(false) => {}
+                    Ok(true) if full => dirs.push((id, region, path)),
+                    Ok(_) => {}
                     Err(e) => results
                         .push(Err(e).with_context(|| format!("cannot lock {}", path.display()))),
                 }

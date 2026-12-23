@@ -38,7 +38,8 @@ The OpenFrame agent:
 2. Validates directory permissions on startup
 3. Locks the data folder on every start: the secured directory is left to root, SYSTEM and Administrators; on Windows
    the whole data folder (`%ProgramData%\OpenFrame`) is owned by Administrators and read-only for Users, and links
-   planted in it are removed
+   planted in it are removed. The folders logging writes in are locked before the first log line, the rest of the data
+   folder once the service has started (and before `install` and `auth` save anything)
 
 Each time it prepares its directories (at start and in its services) it also resets the logs and data folders to `755`
 on macOS and Linux, and `secured` to `700` and root on Linux.
@@ -76,10 +77,10 @@ The agent logs permission-related events to its own log, `openframe.log` in the 
 
 Common log messages:
 - `[ERROR] Directory health check failed`
-- `[ERROR] Failed to lock the data folder` (Windows, when logging starts)
-- `[ERROR] Failed to lock the secured directory` (service start and install)
+- `[ERROR] Failed to lock the data folder`
 - `[WARN] Removed a link from the data folder`
 - `[WARN] Locked an entry a non-administrator owned in the data folder`
+- `[WARN] Locked or removed N more entries in the data folder` (after the first 20 paths)
 
 ## Security Considerations
 

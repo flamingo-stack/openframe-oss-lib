@@ -243,11 +243,16 @@ impl Service {
         }
     }
 
+    /// The whole data folder locked, and what the lock found logged; on Windows logging setup locks only its top folders.
+    pub(crate) async fn lock_data_folder(dir_manager: &DirectoryManager) {
+        crate::platform::secured_lock::log(
+            &crate::platform::secured_lock::apply(dir_manager).await,
+        );
+    }
+
     /// The data folder before initial_config.json lands in secured: locked and, on Windows, `secured` emptied.
     async fn prepare_data_folder(dir_manager: &DirectoryManager) -> Result<()> {
-        if let (_, Err(e)) = crate::platform::secured_lock::apply(dir_manager).await {
-            error!("Failed to lock the secured directory: {:#}", e);
-        }
+        Self::lock_data_folder(dir_manager).await;
         // Users could write there before the lock, and agent state they planted would run as SYSTEM.
         #[cfg(windows)]
         for entry in std::fs::read_dir(dir_manager.secured_dir())
@@ -604,9 +609,7 @@ impl Service {
             return Err(e.into());
         }
         // Before registration and the awaiting-auth gate, so no secret is ever readable by users.
-        if let (_, Err(e)) = crate::platform::secured_lock::apply(&dir_manager).await {
-            error!("Failed to lock the secured directory: {:#}", e);
-        }
+        Self::lock_data_folder(&dir_manager).await;
 
         // Repair PATH registry type if corrupted by a previous version
         #[cfg(target_os = "windows")]

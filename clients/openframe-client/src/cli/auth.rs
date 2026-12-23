@@ -17,6 +17,7 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
 
     let report = preflight(&params, rt);
     super::init_file_logging();
+    rt.block_on(Service::lock_data_folder(&DirectoryManager::new()));
     super::heal_if_needed(&report.results, rt);
 
     save_authentication(params);

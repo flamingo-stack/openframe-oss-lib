@@ -257,27 +257,12 @@ fn init_inner(
         // The health check writes into the data folder, so a link a user planted there must go first.
         #[cfg(windows)]
         let locked = crate::platform::PermissionUtils::is_admin()
-            .then(|| crate::platform::secured_lock::apply_blocking(&dir_manager));
+            .then(|| crate::platform::secured_lock::apply_top(&dir_manager));
         // The lock runs before there is a log, so what it did is logged once there is one.
         let log_lock = || {
             #[cfg(windows)]
-            if let Some((found, result)) = &locked {
-                for (path, owner) in found {
-                    match owner {
-                        Some(owner) => tracing::warn!(
-                            "Locked an entry a non-administrator owned in the data folder: {} ({})",
-                            path.display(),
-                            owner
-                        ),
-                        None => tracing::warn!(
-                            "Removed a link from the data folder: {}",
-                            path.display()
-                        ),
-                    }
-                }
-                if let Err(e) = result {
-                    tracing::error!("Failed to lock the data folder: {:#}", e);
-                }
+            if let Some(locked) = &locked {
+                crate::platform::secured_lock::log(locked);
             }
         };
 

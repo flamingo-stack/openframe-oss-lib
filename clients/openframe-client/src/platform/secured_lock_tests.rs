@@ -334,6 +334,41 @@ mod windows {
         assert!(victim.exists() && !outside.join("secured").exists());
     }
 
+    #[test]
+    fn the_top_lock_covers_the_logs_folder_and_leaves_the_tool_folders_to_the_full_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let logs = root.join("logs");
+        let tool = root.join("tool");
+        for path in [&logs, &tool, &root.join("secured")] {
+            std::fs::create_dir_all(path).unwrap();
+        }
+        let log = logs.join("openframe.log");
+        let planted = tool.join("planted.dll");
+        for path in [&log, &planted] {
+            std::fs::write(path, "x").unwrap();
+            icacls(path, &["/setowner", USERS]);
+        }
+        let (outside, _) = outside(dir.path());
+        let link = logs.join("link");
+        mklink(&["/J"], &link, &outside);
+        let before = acl(&planted);
+        let directories =
+            DirectoryManager::with_custom_dirs(logs.clone(), root.clone(), root.join("secured"));
+
+        let (mut found, result) = super::super::apply_top(&directories);
+        result.unwrap();
+
+        assert_eq!(acl(&root), ROOT_TOP);
+        assert_eq!(acl(&root.join("secured")), SECURED_TOP);
+        assert_eq!(acl(&logs), ROOT_DIR);
+        assert_eq!(acl(&log), ROOT_FILE);
+        assert!(std::fs::symlink_metadata(&link).is_err());
+        assert_eq!(acl(&planted), before);
+        found.sort();
+        assert_eq!(found, [(link, None), (log, Some("BU".to_string()))]);
+    }
+
     #[tokio::test]
     async fn lock_sets_folders_a_handle_holds_with_no_sharing() {
         for held in ["root", "secured", "tool"] {
