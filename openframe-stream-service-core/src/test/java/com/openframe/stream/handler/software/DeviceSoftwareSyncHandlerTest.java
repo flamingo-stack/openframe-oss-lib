@@ -3,7 +3,6 @@ package com.openframe.stream.handler.software;
 import com.openframe.data.document.rmm.software.DeviceSoftware;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.kafka.model.debezium.DebeziumMessage;
 import com.openframe.sdk.fleetmdm.model.HostSoftwareInstalledVersion;
 import com.openframe.sdk.fleetmdm.model.HostSoftwareTitle;
@@ -25,6 +24,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +35,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -44,7 +43,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class DeviceSoftwareHandlerTest {
+class DeviceSoftwareSyncHandlerTest {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final long COMMIT_TS = 1_793_700_000_000L;
@@ -56,17 +55,16 @@ class DeviceSoftwareHandlerTest {
     @Mock private MachineFleetMembership machineFleetMembership;
     @Mock private FleetHostSoftwareCache fleetHostSoftwareCache;
     @Mock private DeviceSoftwareRepository deviceSoftwareRepository;
-    @Mock private SoftwareProjectionTrigger projectionTrigger;
     @Mock private MachineRepository machineRepository;
 
     @Captor private ArgumentCaptor<List<DeviceSoftware>> savedCaptor;
 
-    private DeviceSoftwareHandler handler;
+    private DeviceSoftwareSyncHandler handler;
 
     @BeforeEach
     void setUp() {
-        handler = new DeviceSoftwareHandler(fleetHostResolver, machineFleetMembership, fleetHostSoftwareCache,
-                deviceSoftwareRepository, machineRepository, projectionTrigger, Set.of(SKIPPED_HOST));
+        handler = new DeviceSoftwareSyncHandler(fleetHostResolver, machineFleetMembership, fleetHostSoftwareCache,
+                deviceSoftwareRepository, machineRepository, Set.of(SKIPPED_HOST));
         lenient().when(machineFleetMembership.isInFleet(any())).thenReturn(true);
         lenient().when(fleetHostSoftwareCache.hostSoftware(anyString(), anyLong(), anyString())).thenReturn(answer());
     }
@@ -163,7 +161,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(message, null);
 
         // verifications
-        verifyNoInteractions(fleetHostResolver, fleetHostSoftwareCache, deviceSoftwareRepository, projectionTrigger);
+        verifyNoInteractions(fleetHostResolver, fleetHostSoftwareCache, deviceSoftwareRepository);
     }
 
     @Test
@@ -184,11 +182,11 @@ class DeviceSoftwareHandlerTest {
 
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
-        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository, projectionTrigger);
+        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository);
     }
 
     @Test
-    void handle_reconcile_upsertsSnapshotTitlesDeletesStaleAndProjects() {
+    void handle_reconcile_savesReportedTitlesAndDeletesStale() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(answer(
@@ -210,12 +208,10 @@ class DeviceSoftwareHandlerTest {
         assertThat(saved.isMachineConnected()).isTrue();
 
         verify(deviceSoftwareRepository).deleteAllById(List.of("ds-99"));
-
-        verify(projectionTrigger).titlesChanged("t1", Set.of(42L, 99L));
     }
 
     @Test
-    void handle_reconcile_setsVulnerabilitiesAndProjectsAffectedCves() {
+    void handle_reconcile_setsVulnerabilities() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, String.valueOf(COMMIT_TS))).thenReturn(answer(
@@ -225,9 +221,6 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
         assertThat(savedRow().getVulnerabilities()).containsExactly("CVE-1", "CVE-2");
-
-        verify(projectionTrigger).titlesChanged("t1", Set.of(42L));
-        verify(projectionTrigger).cvesChanged("t1", Set.of("CVE-1", "CVE-2"));
     }
 
     @Test
@@ -242,7 +235,6 @@ class DeviceSoftwareHandlerTest {
 
         verify(deviceSoftwareRepository, never()).upsertByTitle(any());
         verify(deviceSoftwareRepository).deleteAllById(List.of("ds-42"));
-        verify(projectionTrigger).titlesChanged(eq("t1"), eq(Set.of(42L)));
     }
 
     // a later commit on the same host must not reuse the list fetched for an earlier one
@@ -277,7 +269,8 @@ class DeviceSoftwareHandlerTest {
         verify(fleetHostSoftwareCache, times(1)).hostSoftware("t1", 100L, String.valueOf(COMMIT_TS));
         verify(fleetHostSoftwareCache, times(1)).hostSoftware("t1", 101L, String.valueOf(COMMIT_TS));
         verify(fleetHostResolver, times(1)).resolve("100");
-        verify(projectionTrigger, times(2)).titlesChanged(eq("t1"), any());
+        verify(deviceSoftwareRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
+        verify(deviceSoftwareRepository, times(1)).findByTenantIdAndMachineId("t1", "m2");
     }
 
     @Test
@@ -293,7 +286,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("r", null, row().put("host_id", 100)), null);
 
         verify(fleetHostSoftwareCache, times(2)).hostSoftware("t1", 100L, String.valueOf(COMMIT_TS));
-        verify(projectionTrigger).titlesChanged(eq("t1"), any());
+        verify(deviceSoftwareRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
     }
 
     @Test
@@ -305,7 +298,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("r", null, row().put("host_id", 100).put("software_id", 3)), null);
 
         verify(fleetHostResolver, times(1)).isResolvable("100");
-        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository, projectionTrigger);
+        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository);
     }
 
     @Test
@@ -349,8 +342,6 @@ class DeviceSoftwareHandlerTest {
         verify(fleetHostResolver, times(1)).resolve("100");
         verify(fleetHostSoftwareCache, times(1)).hostSoftware("t1", 100L, String.valueOf(COMMIT_TS));
         verify(deviceSoftwareRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
-        verify(projectionTrigger, times(1)).titlesChanged(eq("t1"), any());
-        verify(projectionTrigger, times(1)).cvesChanged(eq("t1"), any());
     }
 
     @Test
@@ -382,7 +373,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
         verify(fleetHostSoftwareCache, times(2)).hostSoftware("t1", 100L, String.valueOf(COMMIT_TS));
-        verify(projectionTrigger, times(1)).titlesChanged(eq("t1"), any());
+        verify(deviceSoftwareRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
     }
 
     @Test
@@ -409,7 +400,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(first, null);
         handler.handle(second, null);
 
-        verify(fleetHostSoftwareCache, times(2)).hostSoftware("t1", 100L, DeviceSoftwareHandler.NO_COMMIT);
+        verify(fleetHostSoftwareCache, times(2)).hostSoftware("t1", 100L, DeviceSoftwareSyncHandler.NO_COMMIT);
     }
 
     @Test
@@ -422,7 +413,7 @@ class DeviceSoftwareHandlerTest {
 
         verify(fleetHostSoftwareCache).hostSoftware("t1", 100L, GTID_1);
         verify(fleetHostSoftwareCache).hostSoftware("t1", 100L, GTID_2);
-        verify(projectionTrigger, times(2)).titlesChanged(eq("t1"), any());
+        verify(deviceSoftwareRepository, times(2)).findByTenantIdAndMachineId("t1", "m1");
     }
 
     @Test
@@ -434,7 +425,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msgIn("c", null, row().put("host_id", 100).put("software_id", 2), COMMIT_TS + 1, GTID_1), null);
 
         verify(fleetHostSoftwareCache, times(1)).hostSoftware("t1", 100L, GTID_1);
-        verify(projectionTrigger, times(1)).titlesChanged(eq("t1"), any());
+        verify(deviceSoftwareRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
     }
 
     @Test
@@ -616,7 +607,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msgIn("u", lastOpened(100, "21:00"), lastOpened(100, "22:00"), COMMIT_TS + 1, GTID_2), null);
 
         verify(fleetHostResolver, times(1)).isResolvable("100");
-        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository, projectionTrigger);
+        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository);
     }
 
     @Test
@@ -654,7 +645,7 @@ class DeviceSoftwareHandlerTest {
     }
 
     @Test
-    void handle_reconcile_unchangedRowsAreNeitherWrittenNorProjected() {
+    void handle_reconcile_unchangedRowsAreNotWritten() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
@@ -666,8 +657,6 @@ class DeviceSoftwareHandlerTest {
 
         verify(deviceSoftwareRepository, never()).upsertByTitle(any());
         verify(deviceSoftwareRepository, never()).deleteAllById(any());
-        verify(projectionTrigger).titlesChanged("t1", Set.of());
-        verify(projectionTrigger).cvesChanged("t1", Set.of());
     }
 
     @Test
@@ -684,13 +673,15 @@ class DeviceSoftwareHandlerTest {
     }
 
     @Test
-    void handle_reconcile_unchangedRowOfAMovedDevice_isRestampedButNotProjected() {
+    void handle_reconcile_unchangedRowOfAMovedDevice_isRestampedAndKeepsItsUpdateTime() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
                 titleWithCves(42L, "Google Chrome", "1.0", "CVE-1")));
         DeviceSoftware storedForOldCustomer = stored("ds-42", 42L, "Google Chrome", "1.0", "CVE-1");
         storedForOldCustomer.setOrganizationId("org-old");
+        Instant updatedAt = Instant.parse("2026-11-17T22:00:00Z");
+        storedForOldCustomer.setUpdatedAt(updatedAt);
         when(deviceSoftwareRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(List.of(storedForOldCustomer));
         when(machineRepository.findCurrentOrganizationIds("t1", List.of("m1"))).thenReturn(Map.of("m1", "org-new"));
 
@@ -699,8 +690,7 @@ class DeviceSoftwareHandlerTest {
         DeviceSoftware saved = savedRow();
         assertThat(saved.getId()).isEqualTo("ds-42");
         assertThat(saved.getOrganizationId()).isEqualTo("org-new");
-        verify(projectionTrigger).titlesChanged("t1", Set.of());
-        verify(projectionTrigger).cvesChanged("t1", Set.of());
+        assertThat(saved.getUpdatedAt()).isEqualTo(updatedAt);
     }
 
     @Test
@@ -752,7 +742,7 @@ class DeviceSoftwareHandlerTest {
     }
 
     @Test
-    void handle_reconcile_changedRowKeepsItsIdAndProjectsOldAndNewCves() {
+    void handle_reconcile_changedRowKeepsItsId() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer(
@@ -768,10 +758,9 @@ class DeviceSoftwareHandlerTest {
         assertThat(saved.getId()).isEqualTo("ds-42");
         assertThat(saved.isMachineConnected()).isTrue();
         assertThat(saved.getVersions()).containsExactly("2.0");
+        assertThat(saved.getVulnerabilities()).containsExactly("CVE-2");
         assertThat(saved.getUpdatedAt()).isNotNull();
         verify(deviceSoftwareRepository, never()).deleteAllById(any());
-        verify(projectionTrigger).titlesChanged("t1", Set.of(42L));
-        verify(projectionTrigger).cvesChanged("t1", Set.of("CVE-1", "CVE-2"));
     }
 
     @Test
@@ -788,11 +777,10 @@ class DeviceSoftwareHandlerTest {
 
         assertThat(savedRow().getVersions()).containsExactly("4.1");
         verify(deviceSoftwareRepository, never()).deleteAllById(any());
-        verify(projectionTrigger).titlesChanged("t1", Set.of(43L));
     }
 
     @Test
-    void handle_reconcile_removedTitleProjectsItsCves() {
+    void handle_reconcile_removedTitleIsDeleted() {
         when(fleetHostResolver.isResolvable("100")).thenReturn(true);
         when(fleetHostResolver.resolve("100")).thenReturn(new FleetHostRef("t1", "m1"));
         when(fleetHostSoftwareCache.hostSoftware("t1", 100L, GTID_1)).thenReturn(answer());
@@ -802,8 +790,6 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msgIn("d", row().put("host_id", 100), null, COMMIT_TS, GTID_1), null);
 
         verify(deviceSoftwareRepository).deleteAllById(List.of("ds-42"));
-        verify(projectionTrigger).titlesChanged("t1", Set.of(42L));
-        verify(projectionTrigger).cvesChanged("t1", Set.of("CVE-1"));
     }
 
     @Test
@@ -821,7 +807,6 @@ class DeviceSoftwareHandlerTest {
         DeviceSoftware saved = savedRow();
         assertThat(saved.getId()).isEqualTo("ds-42");
         assertThat(saved.isMachineConnected()).isTrue();
-        verify(projectionTrigger).titlesChanged("t1", Set.of(42L));
     }
 
     @Test
@@ -835,7 +820,7 @@ class DeviceSoftwareHandlerTest {
         handler.handle(msg("c", null, row().put("host_id", 100)), null);
 
         // verifications
-        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository, projectionTrigger);
+        verifyNoInteractions(fleetHostSoftwareCache, deviceSoftwareRepository);
     }
 
     @Test
@@ -1073,7 +1058,6 @@ class DeviceSoftwareHandlerTest {
         DeviceSoftware saved = savedRow();
         assertThat(saved.getId()).isEqualTo("ds-42");
         assertThat(saved.getTopLevelApp()).isTrue();
-        verify(projectionTrigger).titlesChanged("t1", Set.of(42L));
     }
 
     private DeviceSoftware storedApp(boolean topLevelApp) {
