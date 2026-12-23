@@ -222,16 +222,9 @@ pub fn get_update_staging_directory() -> PathBuf {
 
 /// Sets the correct platform-specific permissions on a directory
 pub fn set_directory_permissions(path: &Path) -> io::Result<()> {
+    // Windows: outside dev mode, platform::secured_lock sets the data folder's ACLs.
     #[cfg(target_os = "windows")]
-    {
-        // On Windows, we rely on default permissions from the system
-        // When running as Administrator, directories inherit proper permissions automatically
-        info!(
-            "Windows directory created, using default system permissions: {}",
-            path.display()
-        );
-        // No explicit permission setting needed
-    }
+    info!("Windows directory created: {}", path.display());
 
     #[cfg(target_os = "macos")]
     {
@@ -278,18 +271,12 @@ pub fn set_secured_directory_permissions(path: &Path) -> io::Result<()> {
     // Windows and macOS: locked at startup by platform::secured_lock.
     #[cfg(target_os = "windows")]
     {
-        info!(
-            "Windows secured directory created, using default system permissions: {}",
-            path.display()
-        );
+        info!("Windows secured directory created: {}", path.display());
     }
 
     #[cfg(target_os = "macos")]
     {
-        info!(
-            "macOS secured directory created with default permissions: {}",
-            path.display()
-        );
+        info!("macOS secured directory created: {}", path.display());
     }
 
     #[cfg(target_os = "linux")]
