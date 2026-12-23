@@ -672,7 +672,7 @@ pub const AUTO_UPDATE_OFF: (&str, u32) = ("NoAutoUpdate", 1);
 pub const STOCK_SERVER_AU: (&str, u32) = ("AUOptions", 3);
 
 /// Zero says no more than having no value.
-const ZERO_MANAGES_NOTHING: [&str; 7] = [
+const ZERO_MANAGES_NOTHING: [&str; 10] = [
     "NoAutoUpdate",
     "AUOptions",
     "NoAutoRebootWithLoggedOnUsers",
@@ -680,14 +680,26 @@ const ZERO_MANAGES_NOTHING: [&str; 7] = [
     "DisableOSUpgrade",
     "SetDisablePauseUXAccess",
     "SetDisableUXWUAccess",
+    "DisableUXWUAccess",
+    "SetUpdateNotificationLevel",
+    "UpdateNotificationLevel",
 ];
-/// 1 holds back only the restarts of Windows' own automatic updates, not the agent's.
-const NO_AUTO_REBOOT: (&str, u32) = ("NoAutoRebootWithLoggedOnUsers", 1);
+/// What only holds back the restarts of Windows' own automatic updates, not the agent's, or hides
+/// Windows Update and its notifications from the user.
+const MANAGES_NOTHING: [(&str, u32); 6] = [
+    ("NoAutoRebootWithLoggedOnUsers", 1),
+    ("SetDisablePauseUXAccess", 1),
+    ("SetDisableUXWUAccess", 1),
+    ("SetUpdateNotificationLevel", 1),
+    ("UpdateNotificationLevel", 1),
+    ("UpdateNotificationLevel", 2),
+];
 
 /// An update policy value that leaves the updates to whoever installs them.
 pub fn manages_nothing(name: &str, value: &RegValue) -> bool {
-    let (no_auto_reboot, on) = NO_AUTO_REBOOT;
-    name.eq_ignore_ascii_case(no_auto_reboot) && dword(value, on)
+    MANAGES_NOTHING
+        .iter()
+        .any(|(found, data)| found.eq_ignore_ascii_case(name) && dword(value, *data))
         || dword(value, 0)
             && ZERO_MANAGES_NOTHING
                 .iter()
