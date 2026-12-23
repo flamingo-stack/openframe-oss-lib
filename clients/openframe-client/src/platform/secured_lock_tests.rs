@@ -392,4 +392,32 @@ mod windows {
         let entries: Vec<_> = std::fs::read_dir(&outside).unwrap().collect();
         assert_eq!(entries.len(), 1, "{entries:?}");
     }
+
+    #[test]
+    fn an_entry_that_leaves_its_name_after_the_listing_is_skipped() {
+        use super::super::windows::{file_id, lock};
+
+        let dir = tempfile::tempdir().unwrap();
+        let deleted = dir.path().join("deleted.txt");
+        std::fs::write(&deleted, "x").unwrap();
+        let link = dir.path().join("link");
+        mklink(&["/J"], &link, &dir.path().join("target"));
+        let listed = [&deleted, &link]
+            .map(|path| file_id(&hold(path, FILE_SHARE_READ | FILE_SHARE_WRITE)).unwrap());
+        std::fs::remove_file(&deleted).unwrap();
+        std::fs::rename(&link, dir.path().join("renamed")).unwrap();
+        let parent = hold(dir.path(), FILE_SHARE_READ | FILE_SHARE_WRITE);
+        let acl = crate::utils::windows_helpers::SecurityDescriptor::from_sddl(ROOT_FILE).unwrap();
+        let mut found = vec![];
+
+        for (id, path) in listed.into_iter().zip([&deleted, &link]) {
+            let locked = lock(&parent, id, false, path, &acl, &mut found);
+            assert!(
+                matches!(locked, Ok(false)),
+                "{}: {locked:?}",
+                path.display()
+            );
+        }
+        assert!(found.is_empty(), "{found:?}");
+    }
 }

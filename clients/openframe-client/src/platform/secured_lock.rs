@@ -210,7 +210,7 @@ mod windows {
     }
 
     /// Deletes the entry if it is a link; otherwise sets its owner and DACL and records it if a non-administrator owned it. True for a folder to walk into.
-    fn lock(
+    pub(super) fn lock(
         parent: &File,
         id: i64,
         is_dir: bool,
@@ -218,8 +218,12 @@ mod windows {
         acl: &SecurityDescriptor,
         found: &mut Vec<(PathBuf, Option<String>)>,
     ) -> Result<bool> {
-        // Any handle on the volume serves to open by id.
-        let entry = open_id(parent, id, FILE_ACCESS)?;
+        let name = path.file_name().unwrap_or_default();
+        // Any handle on the volume serves to open by id; the tools keep writing while the lock runs.
+        let entry = match open_id(parent, id, FILE_ACCESS) {
+            Err(_) if gone(parent, name, id) => return Ok(false),
+            entry => entry?,
+        };
         if !is_link(&entry)? {
             let owner = owner(&entry)?;
             set(&entry, acl)?;
@@ -230,7 +234,10 @@ mod windows {
         }
         drop(entry);
         // A handle opened by file id cannot delete, so the link is opened again by its name in the parent.
-        let link = open_child(parent, path.file_name().unwrap_or_default(), DELETE_ACCESS)?;
+        let link = match open_child(parent, name, DELETE_ACCESS) {
+            Err(e) if not_found(&e) => return Ok(false),
+            link => link?,
+        };
         ensure!(
             file_id(&link)? == id && is_link(&link)?,
             "it changed while being locked"
@@ -345,7 +352,20 @@ mod windows {
             && info.ReparseTag & NAME_SURROGATE != 0)
     }
 
-    fn file_id(file: &File) -> Result<i64> {
+    // An id no longer in use fails with ERROR_INVALID_PARAMETER, so the entry is looked up by its name.
+    fn gone(parent: &File, name: &OsStr, id: i64) -> bool {
+        match open_child(parent, name, FILE_READ_ATTRIBUTES.0 | SYNCHRONIZE.0) {
+            Ok(entry) => file_id(&entry).is_ok_and(|found| found != id),
+            Err(e) => not_found(&e),
+        }
+    }
+
+    fn not_found(e: &anyhow::Error) -> bool {
+        e.downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == ErrorKind::NotFound)
+    }
+
+    pub(super) fn file_id(file: &File) -> Result<i64> {
         let mut info = BY_HANDLE_FILE_INFORMATION::default();
         unsafe { GetFileInformationByHandle(raw(file), &mut info) }?;
         Ok(((u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow)) as i64)
