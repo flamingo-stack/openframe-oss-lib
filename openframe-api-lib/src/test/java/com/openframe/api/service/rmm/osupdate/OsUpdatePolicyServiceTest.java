@@ -24,6 +24,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.api.dto.CountedGenericQueryResult;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
@@ -108,6 +110,7 @@ class OsUpdatePolicyServiceTest {
     @Mock private OsUpdateSettingsService osUpdateSettingsService;
     @Mock private OrganizationRepository organizationRepository;
     @Mock private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
+    @Mock private OsUpdatePolicyStateService osUpdatePolicyStateService;
     @Captor private ArgumentCaptor<OsUpdatePolicy> savedOsUpdatePolicy;
 
     private OsUpdatePolicyService osUpdatePolicyService;
@@ -127,7 +130,7 @@ class OsUpdatePolicyServiceTest {
                 osUpdatePolicyValidator, osUpdatePolicyDeviceChecker, new OsUpdatePolicyResponseMapper(), deviceService,
                 deviceOsStateRepository, osUpdatePolicyTurnOnPlanner, osUpdatePolicyTurnOnResponseMapper,
                 osUpdatePolicyDeviceAssigner, osUpdateSettingsService, new OsUpdateResponseMapper(),
-                organizationRepository, osUpdateDeliveryRefresher);
+                organizationRepository, osUpdateDeliveryRefresher, osUpdatePolicyStateService);
         laptopsPolicy = policy("policy-laptops", "Laptops");
         kiosksPolicy = policy("policy-kiosks", "Kiosks");
         storedDeviceOsStates = new ArrayList<>(List.of(
@@ -452,6 +455,37 @@ class OsUpdatePolicyServiceTest {
         // verifications
         verify(osUpdateDeliveryRefresher)
                 .withdrawOfPolicy(List.of("machine-3", "machine-4"), "the policy is turned off");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    void updatePolicy_turnedOffOrOn_policyStateSentToTheStoredDevicesAfterTheSave(
+            boolean storedEnabled, boolean enabled) {
+        // setup
+        kiosksPolicy.setEnabled(storedEnabled);
+        OsUpdatePolicyInput turned = osUpdatePolicyInput.toBuilder().enabled(enabled).build();
+        InOrder saveThenSend = inOrder(osUpdatePolicyRepository, osUpdatePolicyStateService);
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", turned, null);
+
+        // verifications
+        saveThenSend.verify(osUpdatePolicyRepository).save(kiosksPolicy);
+        saveThenSend.verify(osUpdatePolicyStateService).sendToDevices(List.of("machine-1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void updatePolicy_enabledStaysAsItIs_noPolicyStateSent(boolean enabled) {
+        // setup
+        kiosksPolicy.setEnabled(enabled);
+        OsUpdatePolicyInput sameEnabled = osUpdatePolicyInput.toBuilder().enabled(enabled).build();
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", sameEnabled, null);
+
+        // verifications
+        verifyNoInteractions(osUpdatePolicyStateService);
     }
 
     @Test
@@ -1457,6 +1491,20 @@ class OsUpdatePolicyServiceTest {
         assertThat(laptopsPolicy.isEnabled()).isTrue();
         assertThat(laptopsPolicy.getUpdatedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
         assertThat(joinedPolicies).extracting(OsUpdatePolicyResponse::isEnabled).containsExactly(true);
+    }
+
+    @Test
+    void turnOnForAll_disabledStoredPolicyTarget_policyStateSentToItsStoredDevices() {
+        // setup
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
+                turnOnPlan(turnOnTarget(laptopsPolicy, List.of("machine-5")));
+        stubTurnOnPlan(tenantDeviceOsStates, osUpdatePolicyTurnOnPlan);
+
+        // execution
+        osUpdatePolicyService.turnOnForAll(EVERY_ORGANIZATION);
+
+        // verifications
+        verify(osUpdatePolicyStateService).sendToDevices(List.of("machine-2"));
     }
 
     @Test
