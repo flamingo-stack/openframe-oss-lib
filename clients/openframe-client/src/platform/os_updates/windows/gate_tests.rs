@@ -258,15 +258,33 @@ fn a_write_filter_that_is_or_will_be_on_closes_the_gate() {
 }
 
 #[test]
-fn any_update_policy_value_closes_the_gate_except_au_options_zero() {
+fn an_update_policy_value_closes_the_gate_unless_it_manages_nothing() {
     type Case = (&'static [(&'static str, u64)], Vec<NotManageableReason>);
-    let cases: [Case; 6] = [
+    let cases: [Case; 21] = [
         (&[], vec![]),
         (&[("AUOptions", 0)], vec![]),
+        (&[("NoAutoUpdate", 0)], vec![]),
+        (&[("noautoupdate", 0)], vec![]),
+        (&[("EnableFeaturedSoftware", 0)], vec![]),
+        (&[("DisableOSUpgrade", 0)], vec![]),
+        (&[("SetDisablePauseUXAccess", 0)], vec![]),
+        (&[("SetDisableUXWUAccess", 0)], vec![]),
+        (&[("NoAutoRebootWithLoggedOnUsers", 0)], vec![]),
+        (&[("NoAutoRebootWithLoggedOnUsers", 1)], vec![]),
+        (&[("NoAutoUpdate", 0), ("DisableOSUpgrade", 0)], vec![]),
+        (&[("NoAutoRebootWithLoggedOnUsers", 2)], vec![GroupPolicy]),
         (&[("AUOptions", 1)], vec![GroupPolicy]),
         (&[("AUOptions", 4)], vec![GroupPolicy]),
-        (&[("NoAutoUpdate", 0)], vec![GroupPolicy]),
+        (&[("NoAutoUpdate", 0), ("AUOptions", 4)], vec![GroupPolicy]),
         (&[("UseWUServer", 0)], vec![GroupPolicy]),
+        (&[("DisableOSUpgrade", 1)], vec![GroupPolicy]),
+        (&[("SetDisableUXWUAccess", 1)], vec![GroupPolicy]),
+        (&[("DeferQualityUpdates", 0)], vec![GroupPolicy]),
+        (&[("TargetReleaseVersion", 1)], vec![GroupPolicy]),
+        (
+            &[("DoNotConnectToWindowsUpdateInternetLocations", 1)],
+            vec![GroupPolicy],
+        ),
     ];
     for (entries, expected) in cases {
         let in_au = reasons_after(|inventory| inventory.management.wu_au_policy = values(entries));
@@ -279,7 +297,7 @@ fn any_update_policy_value_closes_the_gate_except_au_options_zero() {
 #[test]
 fn automatic_updates_only_turned_off_do_not_close_the_gate() {
     type Case = (&'static [(&'static str, u64)], Vec<NotManageableReason>);
-    let cases: [Case; 11] = [
+    let cases: [Case; 13] = [
         (&[("NoAutoUpdate", 1)], vec![]),
         (&[("OpenFrameAutoUpdate", 3), ("NoAutoUpdate", 1)], vec![]),
         (
@@ -293,10 +311,22 @@ fn automatic_updates_only_turned_off_do_not_close_the_gate() {
         (&[("noautoupdate", 1)], vec![]),
         (&[("NoAutoUpdate", 1), ("AUOptions", 0)], vec![]),
         (&[("NoAutoUpdate", 1), ("AUOptions", 1)], vec![]),
-        (&[("NoAutoUpdate", 1), ("AUOptions", 2)], vec![GroupPolicy]),
-        (&[("NoAutoUpdate", 1), ("AUOptions", 4)], vec![GroupPolicy]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 2)], vec![]),
+        (&[("NoAutoUpdate", 1), ("AUOptions", 4)], vec![]),
         (
-            &[("NoAutoUpdate", 1), ("NoAutoRebootWithLoggedOnUsers", 1)],
+            &[
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 4),
+                ("NoAutoRebootWithLoggedOnUsers", 1),
+            ],
+            vec![],
+        ),
+        (
+            &[("NoAutoUpdate", 1), ("UseWUServer", 0)],
+            vec![GroupPolicy],
+        ),
+        (
+            &[("NoAutoUpdate", 1), ("ScheduledInstallDay", 0)],
             vec![GroupPolicy],
         ),
         (
@@ -314,7 +344,7 @@ fn automatic_updates_only_turned_off_do_not_close_the_gate() {
 
 #[test]
 fn a_take_over_of_automatic_updates_that_were_off_is_manageable_after_every_write() {
-    for before in [None, Some(0), Some(1)] {
+    for before in [None, Some(0), Some(1), Some(2), Some(4)] {
         let mut on_disk = RegValues::from([("NoAutoUpdate".into(), RegValue::Number(1))]);
         if let Some(options) = before {
             on_disk.insert("AUOptions".into(), RegValue::Number(options));
@@ -359,8 +389,13 @@ fn automatic_updates_turned_off_leave_every_other_reason() {
     );
     assert_eq!(
         turned_off(|i| i.management.domain_joined = Ok(true)),
+        [],
+        "left over on a device whose domain does not set Windows Update"
+    );
+    assert_eq!(
+        turned_off(|i| i.management.domain_sets_updates = Ok(true)),
         [GroupPolicy],
-        "a domain's group policy may have turned them off"
+        "the domain's group policy may have turned them off"
     );
     assert_eq!(
         turned_off(|i| {
@@ -369,13 +404,32 @@ fn automatic_updates_turned_off_leave_every_other_reason() {
                 ("NoAutoUpdate", 1),
                 ("AUOptions", 3),
             ]);
-            i.management.domain_joined = Ok(true);
+            i.management.domain_sets_updates = Ok(true);
         }),
         [GroupPolicy],
         "and turned them off again after the agent took over"
     );
+    for mark in [3, 4] {
+        let taken_over = |domain_sets_updates| {
+            reasons_after(|inventory| {
+                inventory.management.wu_au_policy = values(&[
+                    ("OpenFrameAutoUpdate", mark),
+                    ("NoAutoUpdate", 0),
+                    ("AUOptions", 3),
+                ]);
+                inventory.management.domain_sets_updates = domain_sets_updates;
+            })
+        };
+        assert_eq!(taken_over(Ok(false)), [], "mark {mark}");
+        assert_eq!(
+            taken_over(Ok(true)),
+            [GroupPolicy],
+            "the domain's policy was seen only after the take-over, mark {mark}"
+        );
+        assert_eq!(taken_over(unreadable()), [Unreadable], "mark {mark}");
+    }
     assert_eq!(
-        turned_off(|i| i.management.domain_joined = unreadable()),
+        turned_off(|i| i.management.domain_sets_updates = unreadable()),
         [Unreadable]
     );
 }
@@ -387,7 +441,7 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
         Vec<NotManageableReason>,
         &'static str,
     );
-    let cases: [Case; 14] = [
+    let cases: [Case; 15] = [
         (
             &[
                 ("OpenFrameAutoUpdate", 1),
@@ -396,6 +450,16 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
             ],
             vec![],
             "taken over",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+                ("NoAutoRebootWithLoggedOnUsers", 1),
+            ],
+            vec![],
+            "taken over beside a value that manages nothing",
         ),
         (
             &[
@@ -421,8 +485,8 @@ fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_doe
                 ("NoAutoUpdate", 1),
                 ("AUOptions", 4),
             ],
-            vec![GroupPolicy],
-            "set to install by itself after the agent took over",
+            vec![],
+            "turned off again after the agent took over, with another option",
         ),
         (
             &[
@@ -514,8 +578,14 @@ fn windows_servers_stock_au_policy_alone_keeps_a_server_manageable() {
         Vec<NotManageableReason>,
         &'static str,
     );
-    let cases: [Case; 9] = [
+    let cases: [Case; 10] = [
         ("ServerNT", &[("AUOptions", 3)], vec![], "stock Server 2016"),
+        (
+            "ServerNT",
+            &[("AUOptions", 3), ("NoAutoRebootWithLoggedOnUsers", 1)],
+            vec![],
+            "a value that manages nothing next to it",
+        ),
         (
             "ServerNT",
             &[("NoAutoUpdate", 1), ("AUOptions", 3)],
@@ -525,7 +595,7 @@ fn windows_servers_stock_au_policy_alone_keeps_a_server_manageable() {
         (
             "WinNT",
             &[("NoAutoUpdate", 1), ("AUOptions", 3)],
-            vec![GroupPolicy],
+            vec![],
             "the same on a client",
         ),
         (
@@ -906,7 +976,7 @@ fn every_input_of_the_gate_closes_it_when_unreadable() {
 #[test]
 fn readings_the_gate_does_not_use_never_close_it() {
     type Break = fn(&mut WindowsInventory);
-    let cases: [(&str, Break); 12] = [
+    let cases: [(&str, Break); 13] = [
         ("update search", |i| i.applicable = unreadable()),
         ("last scan", |i| i.last_scan = unreadable()),
         ("history", |i| i.history = unreadable()),
@@ -923,7 +993,10 @@ fn readings_the_gate_does_not_use_never_close_it() {
         ("mdm enrollments", |i| {
             i.management.mdm_enrollments = unreadable()
         }),
-        ("domain", |i| i.management.domain_joined = Ok(true)),
+        ("domain", |i| i.management.domain_joined = unreadable()),
+        ("domain policy", |i| {
+            i.management.domain_sets_updates = unreadable()
+        }),
         ("entra", |i| i.management.entra_joined = Ok(true)),
         ("cluster", |i| {
             i.system.as_mut().unwrap().cluster_node = true

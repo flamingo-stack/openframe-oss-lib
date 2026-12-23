@@ -205,10 +205,9 @@ impl WindowsInventory {
     /// Why the readings the gate decides by could not be made: one is enough for it to refuse.
     pub fn unread(&self) -> Vec<&ReadError> {
         let (management, reboot) = (&self.management, &self.reboot);
-        // The gate asks for the domain only beside automatic updates that are turned off.
         let domain_decides = matches!(
             &management.wu_au_policy,
-            Ok(Some(values)) if auto_update_off(values) || stock_server_au_off(values)
+            Ok(Some(values)) if domain_may_set(values)
         );
         [
             self.system.as_ref().err(),
@@ -217,7 +216,7 @@ impl WindowsInventory {
             management.wu_policy.as_ref().err(),
             management.wu_au_policy.as_ref().err(),
             management
-                .domain_joined
+                .domain_sets_updates
                 .as_ref()
                 .err()
                 .filter(|_| domain_decides),
@@ -657,7 +656,8 @@ pub const MARK_OVER_STOCK: u32 = 2;
 /// The mark's data when someone had only turned Windows' automatic updates off before the agent:
 /// giving back turns them off again.
 pub const MARK_OVER_OFF: u32 = 3;
-/// The mark's data when automatic updates were turned off beside Windows Server's stock policy:
+/// The mark's data when automatic updates were turned off beside Windows Server's stock policy, or
+/// beside the same value on a client:
 /// giving back restores both.
 pub const MARK_OVER_STOCK_OFF: u32 = 4;
 pub const MARKS: [u32; 4] = [
@@ -671,10 +671,34 @@ pub const AUTO_UPDATE_OFF: (&str, u32) = ("NoAutoUpdate", 1);
 /// same mode the agent sets.
 pub const STOCK_SERVER_AU: (&str, u32) = ("AUOptions", 3);
 
-/// The AU policy key holds the agent's mark and nothing but the agent's own values.
+/// Zero says no more than having no value.
+const ZERO_MANAGES_NOTHING: [&str; 7] = [
+    "NoAutoUpdate",
+    "AUOptions",
+    "NoAutoRebootWithLoggedOnUsers",
+    "EnableFeaturedSoftware",
+    "DisableOSUpgrade",
+    "SetDisablePauseUXAccess",
+    "SetDisableUXWUAccess",
+];
+/// 1 holds back only the restarts of Windows' own automatic updates, not the agent's.
+const NO_AUTO_REBOOT: (&str, u32) = ("NoAutoRebootWithLoggedOnUsers", 1);
+
+/// An update policy value that leaves the updates to whoever installs them.
+pub fn manages_nothing(name: &str, value: &RegValue) -> bool {
+    let (no_auto_reboot, on) = NO_AUTO_REBOOT;
+    name.eq_ignore_ascii_case(no_auto_reboot) && dword(value, on)
+        || dword(value, 0)
+            && ZERO_MANAGES_NOTHING
+                .iter()
+                .any(|zero| zero.eq_ignore_ascii_case(name))
+}
+
+/// The AU policy key holds the agent's mark and its own values, and nothing else that manages.
 pub fn ours_au(values: &RegValues) -> bool {
     let ours = |name: &str, value: &RegValue| {
         mark(name, value)
+            || manages_nothing(name, value)
             || OUR_AU_VALUES
                 .iter()
                 .any(|(our_name, data)| our_name.eq_ignore_ascii_case(name) && dword(value, *data))
@@ -683,37 +707,48 @@ pub fn ours_au(values: &RegValues) -> bool {
         && values.iter().all(|(name, value)| ours(name, value))
 }
 
-/// The AU policy key is the one Windows Server ships, untouched.
+/// The AU policy key is the one Windows Server ships; beside it `NoAutoUpdate` is a policy's.
 pub fn stock_server_au(values: &RegValues) -> bool {
     let (stock_name, stock_data) = STOCK_SERVER_AU;
-    values.len() == 1
-        && values
-            .iter()
-            .all(|(name, value)| name.eq_ignore_ascii_case(stock_name) && dword(value, stock_data))
+    holds(values, stock_name, stock_data)
+        && values.iter().all(|(name, value)| {
+            name.eq_ignore_ascii_case(stock_name)
+                || !name.eq_ignore_ascii_case(AUTO_UPDATE_OFF.0) && manages_nothing(name, value)
+        })
 }
 
 /// Automatic updates are only turned off beside the policy Windows Server ships.
 pub fn stock_server_au_off(values: &RegValues) -> bool {
-    values.len() == 2
-        && [STOCK_SERVER_AU, AUTO_UPDATE_OFF]
-            .iter()
-            .all(|(name, data)| holds(values, name, *data))
+    let stock = [STOCK_SERVER_AU, AUTO_UPDATE_OFF];
+    stock.iter().all(|(name, data)| holds(values, name, *data))
+        && values.iter().all(|(name, value)| {
+            stock
+                .iter()
+                .any(|(found, _)| found.eq_ignore_ascii_case(name))
+                || manages_nothing(name, value)
+        })
 }
 
 /// The AU policy key only turns Windows' automatic updates off, as a tool that patched the device
-/// before leaves it; `AUOptions` 0 or 1 beside it says nothing more. With the agent's mark they
-/// were turned off again after a take-over, or one was cut short: the agent's `AUOptions` may
-/// stand beside it then.
+/// before leaves it; `AUOptions` beside it says nothing while they are off.
 pub fn auto_update_off(values: &RegValues) -> bool {
     let (off_name, off_data) = AUTO_UPDATE_OFF;
-    let marked = values.iter().any(|(name, value)| mark(name, value));
     holds(values, off_name, off_data)
         && values.iter().all(|(name, value)| {
             name.eq_ignore_ascii_case(off_name)
                 || mark(name, value)
-                || name.eq_ignore_ascii_case("AUOptions")
-                    && (dword(value, 0) || dword(value, 1) || marked && dword(value, 3))
+                || manages_nothing(name, value)
+                || name.eq_ignore_ascii_case("AUOptions") && matches!(value, RegValue::Number(_))
         })
+}
+
+/// Automatic updates are off, or were when the agent took them over: in a domain its group policy
+/// may be what turned them off. Asked after a take-over too, for the policy may come late.
+pub fn domain_may_set(values: &RegValues) -> bool {
+    auto_update_off(values)
+        || [MARK_OVER_OFF, MARK_OVER_STOCK_OFF]
+            .iter()
+            .any(|data| holds(values, AUTO_UPDATE_MARK, *data))
 }
 
 fn mark(name: &str, value: &RegValue) -> bool {
@@ -740,6 +775,8 @@ pub struct ManagementSignals {
     pub mdm_update_policies: Reading<Option<RegValues>>,
     pub mdm_enrollments: Reading<Vec<MdmEnrollment>>,
     pub domain_joined: Reading<bool>,
+    /// In a domain whose group policy sets Windows Update now.
+    pub domain_sets_updates: Reading<bool>,
     pub entra_joined: Reading<bool>,
     pub config_mgr_client: Reading<bool>,
     pub service_start_types: Reading<BTreeMap<String, Option<u32>>>,

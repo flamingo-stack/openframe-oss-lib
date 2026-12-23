@@ -6,7 +6,7 @@ use super::model::{
     ManagementSignals, RebootPending, RebootSignals, StabilitySignals, WindowsInventory,
     HISTORY_WINDOW,
 };
-use super::{cim, event_log, pause, wua};
+use super::{cim, event_log, group_policy, pause, wua};
 
 const WU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
 const WU_UX_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
@@ -64,6 +64,7 @@ pub fn read_inventory() -> WindowsInventory {
         mdm_update_policies: machine::values(MDM_UPDATE_POLICIES),
         mdm_enrollments: machine::mdm_enrollments(),
         domain_joined: machine::domain_joined(),
+        domain_sets_updates: group_policy::domain_sets_updates(),
         entra_joined: machine::has_subkeys(ENTRA_JOIN_INFO),
         config_mgr_client: machine::key_exists(CONFIG_MGR_SERVICE),
         service_start_types: machine::service_start_types(&UPDATE_STACK_SERVICES),

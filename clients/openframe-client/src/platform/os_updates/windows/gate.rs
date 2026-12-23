@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    auto_update_off, ours_au, stock_server_au, stock_server_au_off, Manageability,
+    auto_update_off, domain_may_set, manages_nothing, ours_au, stock_server_au, Manageability,
     NotManageableReason, Reading, RegValue, RegValues, SystemFacts, WindowsInventory,
     DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
@@ -74,12 +74,12 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
 
     let wu_policy = known(&management.wu_policy, &mut reasons).and_then(Option::as_ref);
     let wu_au_policy = known(&management.wu_au_policy, &mut reasons).and_then(Option::as_ref);
-    let turned_off = wu_au_policy
-        .is_some_and(|values| auto_update_off(values) || server && stock_server_au_off(values));
-    // In a domain a live group policy may be what turned them off.
-    let left_off = turned_off && known(&management.domain_joined, &mut reasons) != Some(&true);
-    let wu_au_policy = wu_au_policy
-        .filter(|values| !(left_off || ours_au(values) || server && stock_server_au(values)));
+    let domain_policy = wu_au_policy.is_some_and(domain_may_set)
+        && known(&management.domain_sets_updates, &mut reasons) == Some(&true);
+    let wu_au_policy = wu_au_policy.filter(|values| {
+        domain_policy
+            || !(auto_update_off(values) || ours_au(values) || server && stock_server_au(values))
+    });
     if matches!(
         wu_au_policy.and_then(|values| values.get("UseWUServer")),
         Some(RegValue::Number(1))
@@ -95,7 +95,7 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
         .into_iter()
         .flatten()
         .flatten()
-        .any(|(name, value)| !(name == "AUOptions" && matches!(value, RegValue::Number(0))))
+        .any(|(name, value)| !manages_nothing(name, value))
     {
         reasons.insert(GroupPolicy);
     }
@@ -171,7 +171,7 @@ fn windows_own_mdm_policies(values: &RegValues) -> bool {
             .or_else(|| name.strip_suffix("_WinningProvider"))
             .unwrap_or(name);
         let holds = |name: &str, data: u64| matches!(values.get(name), Some(RegValue::Number(number)) if *number == data);
-        let manages_nothing = if policy == REBOOTLESS_UPDATES {
+        let nothing_managed = if policy == REBOOTLESS_UPDATES {
             holds(policy, 0) || holds(policy, 1)
         } else {
             WINDOWS_OWN_MDM_POLICIES.contains(&policy) && holds(policy, 0)
@@ -180,7 +180,7 @@ fn windows_own_mdm_policies(values: &RegValues) -> bool {
         let winning_provider = format!("{policy}_WinningProvider");
         let removed = !values.contains_key(&provider_set) && !values.contains_key(&winning_provider);
         removed
-            || manages_nothing
+            || nothing_managed
                 && holds(&provider_set, 1)
                 && matches!(
                     values.get(&winning_provider),
