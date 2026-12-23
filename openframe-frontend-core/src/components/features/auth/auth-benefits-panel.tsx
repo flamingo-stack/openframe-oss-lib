@@ -19,10 +19,10 @@ export interface AuthBenefitsPanelProps {
   className?: string;
 }
 
-const DEFAULT_TITLE = 'The All-in-One Open Platform for MSPs';
+const DEFAULT_TITLE = 'The AI-native platform for MSPs and IT teams';
 
 const DEFAULT_DESCRIPTION =
-  'All your core ops in one place - built for MSPs who are done duct-taping tools together. Unified stack, AI-ready, no vendor tax. Just solid software that lets you run lean and fast.';
+  'AI agents automate tickets, patching, remote access and security. Approve each fix from your phone.';
 
 /**
  * Marketing panel shown alongside the auth forms — title, blurb, benefit chips

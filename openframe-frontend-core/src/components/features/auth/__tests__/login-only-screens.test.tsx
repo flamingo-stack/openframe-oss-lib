@@ -34,7 +34,7 @@ describe('CompactAuthShell', () => {
       </CompactAuthShell>,
     );
     expect(screen.getByText('card')).toBeTruthy();
-    expect(screen.getByText('All your MSP ops in one place.')).toBeTruthy();
+    expect(screen.getByText('The AI-native platform')).toBeTruthy();
   });
 
   it('renders no tagline when the tagline is explicitly empty', () => {
@@ -43,7 +43,7 @@ describe('CompactAuthShell', () => {
         <div>card</div>
       </CompactAuthShell>,
     );
-    expect(screen.queryByText('All your MSP ops in one place.')).toBeNull();
+    expect(screen.queryByText('The AI-native platform')).toBeNull();
   });
 });
 
