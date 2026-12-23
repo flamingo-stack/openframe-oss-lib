@@ -459,7 +459,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       );
 
     // The playbook the message started, for an operator.
-    const startedPlaybook = approvalVariant === 'client' ? undefined : (playbookCommand ?? undefined);
+    const startedPlaybook = approvalVariant === 'client' ? undefined : playbookCommand;
     const sentAt = [
       timestamp && formatMessageTimestamp(timestamp),
       startedPlaybook && commandWithoutRecord(startedPlaybook),

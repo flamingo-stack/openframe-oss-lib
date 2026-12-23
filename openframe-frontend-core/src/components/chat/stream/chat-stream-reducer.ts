@@ -468,6 +468,14 @@ function signalsAgentBusy(chunks: readonly UiChunk[]): boolean {
   return working;
 }
 
+/** What a sent row says about itself, on either transport. */
+function sentMetadata(
+  createdAt: string,
+  { hidden, playbookCommand }: { hidden?: boolean; playbookCommand?: string },
+): NonNullable<ChatMessage['metadata']> {
+  return { createdAt, ...(hidden ? { hidden: true } : {}), ...(playbookCommand ? { playbookCommand } : {}) };
+}
+
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -1367,12 +1375,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
               {
                 id: userRowId,
                 role: 'user',
-                metadata: {
-                  createdAt,
-                  ...(hidden ? { hidden: true } : {}),
-                  ...(playbookCommand ? { playbookCommand } : {}),
-                  ...optimistic.files,
-                },
+                metadata: { ...sentMetadata(createdAt, { hidden, playbookCommand }), ...optimistic.files },
                 parts: optimistic.parts,
               },
             ] satisfies ChatMessage[])
@@ -1423,11 +1426,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
               {
                 id: `user-${now}`,
                 role: 'user',
-                metadata: {
-                  createdAt,
-                  ...(hidden ? { hidden: true } : {}),
-                  ...(playbookCommand ? { playbookCommand } : {}),
-                },
+                metadata: sentMetadata(createdAt, { hidden, playbookCommand }),
                 parts: [...(text.length > 0 ? [{ type: 'text' as const, text }] : []), ...files],
               },
             ] satisfies ChatMessage[])
