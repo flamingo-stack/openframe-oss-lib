@@ -307,6 +307,17 @@ public class TicketService {
     @Audited(action = TICKET_CREATE, targetId = "#result.id",
             details = @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIALOG.value"))
     public Ticket createTicketFromDialog(AuthPrincipal principal) {
+        return newDialogTicket(principal, null);
+    }
+
+    @Transactional
+    @Audited(action = TICKET_CREATE, targetId = "#result.id",
+            details = @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIALOG.value"))
+    public Ticket createTicketFromDialog(AuthPrincipal principal, ClientTicketOwner chatOwner) {
+        return newDialogTicket(principal, chatOwner);
+    }
+
+    private Ticket newDialogTicket(AuthPrincipal principal, ClientTicketOwner chatOwner) {
         log.info("Creating ticket from dialog for {}", principal.getDisplayName());
 
         Ticket ticket = Ticket.builder()
@@ -314,13 +325,22 @@ public class TicketService {
                 .creationSource(TicketCreationSource.FAE_DIALOG)
                 .build();
 
-        populateClientOrigin(ticket, principal);
+        populateClientOrigin(ticket, principal, chatOwner);
         applyInitialStatus(ticket, TicketStatusKind.AI_ASSISTANCE);
 
         Ticket savedTicket = saveAtTopOfStatusColumn(ticket);
         log.info("Created ticket #{} from dialog", savedTicket.getTicketNumber());
 
         return savedTicket;
+    }
+
+    @Transactional
+    @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
+            details = @AuditDetail(key = VIA,
+                    value = "T(com.openframe.data.document.audit.AuditVia).ESCALATION.value"))
+    public Ticket createEscalationTicket(AuthPrincipal principal, ClientTicketOwner chatOwner, String title,
+                                         String description) {
+        return newEscalationTicket(principal, chatOwner, title, description);
     }
 
     @Transactional
@@ -355,6 +375,11 @@ public class TicketService {
             details = @AuditDetail(key = VIA,
                     value = "T(com.openframe.data.document.audit.AuditVia).ESCALATION.value"))
     public Ticket createEscalationTicket(AuthPrincipal principal, String title, String description) {
+        return newEscalationTicket(principal, null, title, description);
+    }
+
+    private Ticket newEscalationTicket(AuthPrincipal principal, ClientTicketOwner chatOwner, String title,
+                                       String description) {
         log.info("Creating escalation ticket from dialog for {}", principal.getDisplayName());
 
         Ticket ticket = Ticket.builder()
@@ -364,7 +389,7 @@ public class TicketService {
                 .creationSource(TicketCreationSource.FAE_DIALOG)
                 .build();
 
-        populateClientOrigin(ticket, principal);
+        populateClientOrigin(ticket, principal, chatOwner);
         applyInitialStatus(ticket, TicketStatusKind.TECH_REQUIRED);
 
         Ticket savedTicket = saveAtTopOfStatusColumn(ticket);
@@ -735,15 +760,53 @@ public class TicketService {
         }
 
         Machine device = requireMachine(machineId);
-        ticket.setOwner(new ClientTicketOwner(device.getMachineId(), device.getOrganizationId()));
-        setDevice(ticket, device);
+        String deviceMachineId = device.getMachineId();
+        String organizationId = device.getOrganizationId();
+        String personId = principal.getPersonId();
+        ClientTicketOwner owner = new ClientTicketOwner(deviceMachineId, organizationId, personId);
+        populateOwnerOrigin(ticket, owner, device);
+    }
 
-        if (device.getOrganizationId() != null) {
-            Organization org = requireOrganization(device.getOrganizationId());
-            setOrganization(ticket, org);
+    private void populateClientOrigin(Ticket ticket, AuthPrincipal principal, ClientTicketOwner chatOwner) {
+        if (chatOwner == null) {
+            populateClientOrigin(ticket, principal);
+            return;
         }
+        String chatMachineId = chatOwner.getMachineId();
+        String chatOrganizationId = chatOwner.getOrganizationId();
+        String chatPersonId = chatOwner.getPersonId();
+        Machine device = existingDevice(chatMachineId).orElse(null);
+        if (device == null) {
+            ClientTicketOwner storedOwner = new ClientTicketOwner(chatMachineId, chatOrganizationId, chatPersonId);
+            populateOwnerOrigin(ticket, storedOwner);
+            log.debug("Device {} of the chat no longer exists, the ticket keeps the stored owner", chatMachineId);
+            return;
+        }
+        String deviceMachineId = device.getMachineId();
+        String organizationId = chatOrganizationId == null ? device.getOrganizationId() : chatOrganizationId;
+        ClientTicketOwner owner = new ClientTicketOwner(deviceMachineId, organizationId, chatPersonId);
+        populateOwnerOrigin(ticket, owner, device);
+    }
+
+    private void populateOwnerOrigin(Ticket ticket, ClientTicketOwner owner, Machine device) {
+        setDevice(ticket, device);
+        populateOwnerOrigin(ticket, owner);
         log.debug("Auto-populated device {} and org {} for AGENT ticket",
                 device.preferredName(), ticket.getOrganizationName());
+    }
+
+    private void populateOwnerOrigin(Ticket ticket, ClientTicketOwner owner) {
+        ticket.setOwner(owner);
+
+        String organizationId = owner.getOrganizationId();
+        if (organizationId != null) {
+            Organization org = requireOrganization(organizationId);
+            setOrganization(ticket, org);
+        }
+        String personId = owner.getPersonId();
+        if (personId != null) {
+            ticketRequesters.fillFromSignIn(ticket, personId);
+        }
     }
 
     private void populateAdminFields(Ticket ticket, CreateTicketInput input) {

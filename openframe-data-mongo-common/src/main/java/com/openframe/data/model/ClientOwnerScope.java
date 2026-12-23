@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
+import static org.springframework.util.StringUtils.hasText;
+
 @Getter
 @ToString
 @EqualsAndHashCode
@@ -23,6 +25,8 @@ public class ClientOwnerScope {
     private final String organizationId;
     private final Instant organizationAssignedAt;
     private final Set<String> requesterAccountIds;
+    @ToString.Exclude
+    private final String personId;
 
     public ClientOwnerScope(String machineId, String organizationId, Instant organizationAssignedAt) {
         this(machineId, organizationId, organizationAssignedAt, Set.of());
@@ -30,10 +34,21 @@ public class ClientOwnerScope {
 
     public ClientOwnerScope(String machineId, String organizationId, Instant organizationAssignedAt,
                             Set<String> requesterAccountIds) {
+        this(machineId, organizationId, organizationAssignedAt, requesterAccountIds, null);
+    }
+
+    private ClientOwnerScope(String machineId, String organizationId, Instant organizationAssignedAt,
+                             Set<String> requesterAccountIds, String personId) {
         this.machineId = machineId;
         this.organizationId = organizationId;
         this.organizationAssignedAt = organizationAssignedAt;
         this.requesterAccountIds = requesterAccountIds == null ? Set.of() : Set.copyOf(requesterAccountIds);
+        this.personId = personId;
+    }
+
+    public ClientOwnerScope withPerson(String signedInPersonId) {
+        String signedIn = hasText(signedInPersonId) ? signedInPersonId : null;
+        return new ClientOwnerScope(machineId, organizationId, organizationAssignedAt, requesterAccountIds, signedIn);
     }
 
     public static ClientOwnerScope of(String machineId, Machine machine, Set<String> requesterAccountIds) {
@@ -55,18 +70,29 @@ public class ClientOwnerScope {
     }
 
     public boolean allows(TicketOwner owner, Instant createdAt) {
-        return owner instanceof ClientTicketOwner client
-                && allows(client.getMachineId(), client.getOrganizationId(), createdAt);
-    }
-
-    public boolean allows(String ownerMachineId, String ownerOrganizationId, Instant createdAt) {
-        if (ownerMachineId == null || !ownerMachineId.equals(machineId)) {
+        if (!(owner instanceof ClientTicketOwner client)) {
             return false;
         }
-        boolean sameCustomer = organizationId == null
-                || ownerOrganizationId == null
-                || organizationId.equals(ownerOrganizationId);
-        return sameCustomer && isSinceAssignment(createdAt);
+        String ownerMachineId = client.getMachineId();
+        String ownerOrganizationId = client.getOrganizationId();
+        String ownerPersonId = client.getPersonId();
+        return allows(ownerMachineId, ownerOrganizationId, ownerPersonId, createdAt);
+    }
+
+    public boolean allows(String ownerMachineId, String ownerOrganizationId, String ownerPersonId,
+                          Instant createdAt) {
+        if (ownerPersonId != null) {
+            return ownerPersonId.equals(personId);
+        }
+        return isOnOwnerDevice(ownerMachineId) && isOfSameCustomer(ownerOrganizationId) && isSinceAssignment(createdAt);
+    }
+
+    public boolean isOnOwnerDevice(String ownerMachineId) {
+        return ownerMachineId != null && ownerMachineId.equals(machineId);
+    }
+
+    private boolean isOfSameCustomer(String ownerOrganizationId) {
+        return organizationId == null || ownerOrganizationId == null || organizationId.equals(ownerOrganizationId);
     }
 
     private boolean isOwnerMachineTicket(Ticket ticket) {

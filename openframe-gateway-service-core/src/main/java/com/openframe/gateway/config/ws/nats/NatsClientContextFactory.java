@@ -10,6 +10,9 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.util.context.ContextView;
 
 import java.util.List;
+import java.util.Optional;
+
+import static org.springframework.util.StringUtils.hasText;
 
 /**
  * Builds the {@link NatsClientContext} of a session once, at the upgrade. Every client logs in to
@@ -39,6 +42,9 @@ public class NatsClientContextFactory {
     public NatsClientContext create(ServerWebExchange exchange, String path, String tenantId, ContextView reactorContext) {
         NatsClientIdentity identity = identityOf(exchange);
         NatsSubjectPolicy policy = natsSubjectPolicyFactory.policyFor(identity);
+        Optional<NatsClientPerson> person = pinnedPersonOf(exchange, identity);
+        String personId = person.map(NatsClientPerson::getPersonId).orElse(null);
+        String personSessionId = person.map(NatsClientPerson::getPersonSessionId).orElse(null);
         return NatsClientContext.builder()
                 .identity(identity)
                 .tenantId(tenantId)
@@ -46,7 +52,26 @@ public class NatsClientContextFactory {
                 .policy(policy)
                 .consumerRegistry(new SessionConsumerRegistry())
                 .reactorContext(reactorContext)
+                .personId(personId)
+                .personSessionId(personSessionId)
                 .build();
+    }
+
+    private static Optional<NatsClientPerson> pinnedPersonOf(ServerWebExchange exchange, NatsClientIdentity identity) {
+        if (identity.getKind() != NatsClientKind.DEVICE) {
+            return Optional.empty();
+        }
+        Object marked = exchange.getAttribute(NatsClientPerson.EXCHANGE_ATTRIBUTE);
+        return Optional.ofNullable(marked)
+                .filter(NatsClientPerson.class::isInstance)
+                .map(NatsClientPerson.class::cast)
+                .filter(NatsClientContextFactory::isComplete);
+    }
+
+    private static boolean isComplete(NatsClientPerson person) {
+        String personId = person.getPersonId();
+        String personSessionId = person.getPersonSessionId();
+        return hasText(personId) && hasText(personSessionId);
     }
 
     private NatsClientIdentity identityOf(ServerWebExchange exchange) {

@@ -3,6 +3,7 @@ package com.openframe.security.authentication;
 import com.openframe.security.jwt.PersonTokenClaims;
 import lombok.Builder;
 import lombok.Data;
+import lombok.ToString;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -17,7 +18,7 @@ import static java.util.Collections.emptyList;
  * Provides clean access to user claims without working with raw JWT.
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 public class AuthPrincipal implements Serializable {
 
     @Serial
@@ -72,6 +73,18 @@ public class AuthPrincipal implements Serializable {
      * Actor type based on roles: ADMIN or AGENT
      */
     private final ActorType actorType;
+
+    @ToString.Exclude
+    private final String personId;
+
+    @ToString.Exclude
+    private final String personSessionId;
+
+    public AuthPrincipal withSignedInPerson(SignedInPerson person) {
+        String signedInPersonId = person.getPersonId();
+        String signedInSessionId = person.getSessionId();
+        return toBuilder().personId(signedInPersonId).personSessionId(signedInSessionId).build();
+    }
 
     /**
      * Creates AuthPrincipal from JWT token
