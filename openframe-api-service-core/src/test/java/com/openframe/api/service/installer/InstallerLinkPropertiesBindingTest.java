@@ -33,9 +33,7 @@ class InstallerLinkPropertiesBindingTest {
         // setup
         TestPropertyValues.of(
                 PREFIX + "per-ip-limit=12",
-                PREFIX + "window=2m",
-                PREFIX + "email-daily-limit=7",
-                PREFIX + "email-template-id=123456789"
+                PREFIX + "window=2m"
         ).applyTo(context);
 
         // execution
@@ -44,9 +42,8 @@ class InstallerLinkPropertiesBindingTest {
 
         // verifications
         assertThat(properties)
-                .extracting(InstallerLinkProperties::getPerIpLimit, InstallerLinkProperties::getWindow,
-                        InstallerLinkProperties::getEmailDailyLimit, InstallerLinkProperties::getEmailTemplateId)
-                .containsExactly(12, Duration.ofMinutes(2), 7, "123456789");
+                .extracting(InstallerLinkProperties::getPerIpLimit, InstallerLinkProperties::getWindow)
+                .containsExactly(12, Duration.ofMinutes(2));
     }
 
     @Test
@@ -59,8 +56,7 @@ class InstallerLinkPropertiesBindingTest {
 
         // verifications
         assertThat(properties)
-                .extracting(InstallerLinkProperties::getPerIpLimit, InstallerLinkProperties::getWindow,
-                        InstallerLinkProperties::getEmailDailyLimit, InstallerLinkProperties::getEmailTemplateId)
-                .containsExactly(30, Duration.ofMinutes(1), 50, null);
+                .extracting(InstallerLinkProperties::getPerIpLimit, InstallerLinkProperties::getWindow)
+                .containsExactly(30, Duration.ofMinutes(1));
     }
 }

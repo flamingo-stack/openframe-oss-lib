@@ -156,6 +156,7 @@ class OsUpdateResponseMapperTest {
                 .enrichedAt(FIRST_SEEN_AT)
                 .firstSeenAt(FIRST_SEEN_AT)
                 .skippedAt(SKIPPED_AT)
+                .skippedBy("user-1")
                 .cursor(CURSOR)
                 .build();
 
@@ -257,6 +258,7 @@ class OsUpdateResponseMapperTest {
                 .installedAt(null)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
+                .failedInstallCount(2)
                 .build();
         OsUpdateResponse osUpdateResponse = OsUpdateResponse.builder()
                 .id(OS_UPDATE_ID)
@@ -268,10 +270,12 @@ class OsUpdateResponseMapperTest {
                 .identifier(IDENTIFIER)
                 .osUpdate(osUpdateResponse)
                 .title("Name of the update")
+                .kbArticleIds(List.of())
                 .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
+                .failedInstallCount(2)
                 .build();
 
         // execution
@@ -280,6 +284,27 @@ class OsUpdateResponseMapperTest {
 
         // verifications
         assertThat(response).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "2026-12 Cumulative Update for Windows 11 (KB5072033),5072033",
+            "Security Update kb890830 - v5.120,890830",
+            "Intel - Display - 31.0.101,null",
+            "null,null"})
+    void toDeviceUpdateResponse_updateOnlyInTheHistory_kbReadFromItsTitle(String title, String kbArticleId) {
+        // setup
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
+                .identifier(IDENTIFIER)
+                .status(OsUpdateOnDeviceStatus.INSTALLED)
+                .build();
+        List<String> expected = kbArticleId == null ? List.of() : List.of(kbArticleId);
+
+        // execution
+        DeviceOsUpdateResponse response = mapper.toDeviceUpdateResponse(osUpdateOnDevice, null, title, null);
+
+        // verifications
+        assertThat(response.getKbArticleIds()).isEqualTo(expected);
     }
 
     @Test
@@ -322,6 +347,7 @@ class OsUpdateResponseMapperTest {
                 .identifier(IDENTIFIER)
                 .osUpdate(null)
                 .title("Title of the history")
+                .kbArticleIds(List.of())
                 .status(OsUpdateOnDeviceStatus.INSTALLED)
                 .installedAt(PUBLISHED_AT)
                 .build();

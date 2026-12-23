@@ -6,6 +6,7 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.DeviceOsUpdatePolicyDataLoader;
 import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
@@ -15,6 +16,7 @@ import com.openframe.api.dto.device.DeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAssignableDevicesScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilters;
@@ -80,23 +82,47 @@ public class OsUpdatePolicyDataFetcher {
             @InputArgument DeviceFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
             @InputArgument Integer last, @InputArgument String before,
-            @InputArgument String search, @InputArgument SortInput sort) {
+            @InputArgument String search, @InputArgument SortInput sort,
+            @InputArgument boolean withDevicesOfOtherPolicies, @InputArgument String policyId) {
+        OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope =
+                toAssignableDevicesScope(withDevicesOfOtherPolicies, policyId);
         DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
         ConnectionArgs connectionArgs = ConnectionArgs.builder()
                 .first(first).after(after).last(last).before(before)
                 .build();
         CursorPaginationCriteria cursorPaginationCriteria = graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs);
         CountedGenericQueryResult<Machine> assignableDevices = osUpdatePolicyService.queryAssignableDevices(
-                deviceFilterCriteria, cursorPaginationCriteria, search, sort);
+                osUpdatePolicyAssignableDevicesScope, deviceFilterCriteria, cursorPaginationCriteria, search, sort);
         return graphQLDeviceMapper.toDeviceConnection(assignableDevices);
     }
 
     @DgsQuery
     @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public DeviceFilters osUpdatePolicyAssignableDeviceFilters(@InputArgument DeviceFilterInput filter,
-                                                               @InputArgument String search) {
+                                                               @InputArgument String search,
+                                                               @InputArgument boolean withDevicesOfOtherPolicies,
+                                                               @InputArgument String policyId) {
+        OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope =
+                toAssignableDevicesScope(withDevicesOfOtherPolicies, policyId);
         DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
-        return osUpdatePolicyService.getAssignableDeviceFilters(deviceFilterCriteria, search);
+        return osUpdatePolicyService.getAssignableDeviceFilters(
+                osUpdatePolicyAssignableDevicesScope, deviceFilterCriteria, search);
+    }
+
+    private static OsUpdatePolicyAssignableDevicesScope toAssignableDevicesScope(boolean withDevicesOfOtherPolicies,
+                                                                                 String policyId) {
+        return OsUpdatePolicyAssignableDevicesScope.builder()
+                .withDevicesOfOtherPolicies(withDevicesOfOtherPolicies)
+                .osUpdatePolicyId(policyId)
+                .build();
+    }
+
+    @DgsData(parentType = "Machine", field = "osUpdatePolicy")
+    public CompletableFuture<OsUpdatePolicyResponse> osUpdatePolicyOfMachine(DgsDataFetchingEnvironment dfe) {
+        Machine machine = dfe.getSource();
+        DataLoader<String, OsUpdatePolicyResponse> deviceOsUpdatePolicyDataLoader =
+                dfe.getDataLoader(DeviceOsUpdatePolicyDataLoader.NAME);
+        return deviceOsUpdatePolicyDataLoader.load(machine.getMachineId());
     }
 
     @DgsQuery

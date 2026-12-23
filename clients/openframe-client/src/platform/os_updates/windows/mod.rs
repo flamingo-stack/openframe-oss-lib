@@ -16,6 +16,8 @@ mod defender;
 #[cfg(target_os = "windows")]
 mod event_log;
 #[cfg(target_os = "windows")]
+mod group_policy;
+#[cfg(target_os = "windows")]
 mod machine;
 #[cfg(target_os = "windows")]
 mod pause;
