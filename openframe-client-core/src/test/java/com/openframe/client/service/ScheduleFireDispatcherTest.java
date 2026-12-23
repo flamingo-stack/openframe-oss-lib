@@ -1,5 +1,7 @@
 package com.openframe.client.service;
 
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.SentRuns;
 import com.openframe.client.support.TestEncryption;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -43,12 +46,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -76,14 +82,18 @@ class ScheduleFireDispatcherTest {
     @Mock private MachineRepository machineRepository;
     @Mock private DeviceOnlineDispatchRepository dispatchRepository;
     @Mock private com.openframe.client.service.rmm.ScriptDeliveryRetryStore retryStore;
+    @Mock private AgentAudit agentAudit;
 
     private ScheduleFireDispatcher dispatcher;
+    private SentRuns sentRuns;
 
     @BeforeEach
     void setUp() {
         dispatcher = new ScheduleFireDispatcher(targetResolver, scriptRepository,
                 scriptExecutionRepository, scheduleScriptExecutionRepository, deliveryRouter,
-                machineRepository, dispatchRepository, retryStore);
+                machineRepository, dispatchRepository, retryStore, agentAudit);
+        lenient().doAnswer(answerVoid((Object _, Object _, Supplier<SentRuns> work) -> sentRuns = work.get()))
+                .when(agentAudit).runScriptSchedule(any(), any(), any());
     }
 
     @Test
@@ -126,6 +136,8 @@ class ScheduleFireDispatcherTest {
                 .thenReturn(List.of(script("script-a", ScriptShell.BASH), script("script-b", ScriptShell.POWERSHELL)));
         when(machineRepository.findCurrentOrganizationIds(TENANT, List.of("m1", "m2")))
                 .thenReturn(Map.of("m1", "org-b", "m2", "org-a"));
+        when(agentAudit.parentEventId()).thenReturn("event-parent");
+        when(agentAudit.rootEventId()).thenReturn("event-root");
 
         dispatcher.dispatch(schedule, now);
 
@@ -155,6 +167,8 @@ class ScheduleFireDispatcherTest {
             assertThat(r.getDispatchedAt()).isNotNull();
             assertThat(r.getScheduleId()).isEqualTo(SCHEDULE_ID);
             assertThat(r.getExecutionId()).isEqualTo(runExecutionId);
+            assertThat(r.getParentEventId()).isEqualTo("event-parent");
+            assertThat(r.getRootEventId()).isEqualTo("event-root");
         });
         assertThat(allRows).extracting(ScriptExecution::getScriptId).containsExactlyInAnyOrder(
                 "script-a", "script-a", "script-b", "script-b");
@@ -177,6 +191,8 @@ class ScheduleFireDispatcherTest {
         assertThat(seedCaptor.getAllValues()).extracting(ScriptScheduleDeliverySeed::getMachineId)
                 .containsExactlyInAnyOrder("m1", "m2");
         verify(retryStore, times(2)).store(eq(runExecutionId), anyString(), any(), any());
+        assertThat(sentRuns).isEqualTo(new SentRuns(List.of("m1", "m2"), List.of(runExecutionId),
+                List.of("script-a", "script-b")));
     }
 
     @Test
@@ -203,6 +219,7 @@ class ScheduleFireDispatcherTest {
         verify(scheduleScriptExecutionRepository, never()).save(any());
         verify(scriptExecutionRepository, never()).saveAll(any());
         verify(deliveryRouter, never()).dispatch(any());   // the router is asked which route holds a machine, nothing is sent
+        assertThat(sentRuns).isEqualTo(SentRuns.none());
     }
 
     @Test
@@ -337,7 +354,9 @@ class ScheduleFireDispatcherTest {
         assertThat(rowsCaptor.getValue()).extracting(ScriptExecution::getMachineId).containsExactly("m-online");
 
         ArgumentCaptor<ScriptScheduleDeliverySeed> seedCaptor = ArgumentCaptor.forClass(ScriptScheduleDeliverySeed.class);
-        verify(deliveryRouter).dispatch(seedCaptor.capture());
+        InOrder sentThenStored = inOrder(deliveryRouter, agentAudit);
+        sentThenStored.verify(deliveryRouter).dispatch(seedCaptor.capture());
+        sentThenStored.verify(agentAudit).recordScheduleMissed(schedule, List.of("m-offline"));
         assertThat(seedCaptor.getValue().getMachineId()).isEqualTo("m-online");
         verifyNoInteractions(dispatchRepository);   // SKIP does not arm reconnect sentinels
     }
@@ -430,6 +449,7 @@ class ScheduleFireDispatcherTest {
         verify(dispatchRepository, times(2)).save(any(DeviceFirstOnlineDispatch.class));
         verify(scheduleScriptExecutionRepository, never()).save(any());   // no online target → no fire
         verify(deliveryRouter, never()).dispatch(any());   // the router is asked which route holds a machine, nothing is sent
+        verify(agentAudit).recordScheduleMissed(schedule, List.of());
     }
 
     @Test

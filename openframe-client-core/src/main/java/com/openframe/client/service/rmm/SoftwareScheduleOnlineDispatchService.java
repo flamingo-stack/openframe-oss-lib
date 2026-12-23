@@ -1,7 +1,7 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.device.Machine;
-
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleOnlineDispatch;
@@ -42,6 +42,7 @@ public class SoftwareScheduleOnlineDispatchService {
     private final SoftwareScheduleRepository scheduleRepository;
     private final SoftwareScheduleTargetResolver targetResolver;
     private final SoftwareScheduleFireDispatcher fireDispatcher;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.rmm.software.schedule.online-dispatch.batch-size:500}")
     private int batchSize;
@@ -85,8 +86,12 @@ public class SoftwareScheduleOnlineDispatchService {
         String machineId = row.getMachineId();
         String scheduleId = row.getScheduleId();
         if (row.getExpiresAt() != null && row.getExpiresAt().isBefore(now)) {
-            dispatchRepository.transitionIfNew(tenantId, row.getId(), DeviceOnlineDispatchStatus.EXPIRED, null);
+            long expiredCount = dispatchRepository.transitionIfNew(tenantId, row.getId(), DeviceOnlineDispatchStatus.EXPIRED, null);
             log.info("Software schedule reconnect expired: machineId={} scheduleId={} tenantId={}", machineId, scheduleId, tenantId);
+            if (expiredCount > 0) {
+                findActiveSchedule(tenantId, scheduleId)
+                        .ifPresent(schedule -> agentAudit.recordScheduleMissed(schedule, List.of(machineId)));
+            }
             return;
         }
         if (!DeviceDispatchEligibility.isDispatchable(machine)) {
@@ -97,8 +102,7 @@ public class SoftwareScheduleOnlineDispatchService {
         if (currentMachine.isEmpty()) {
             return;
         }
-        Optional<SoftwareSchedule> activeSchedule = Optional.ofNullable(scheduleId)
-                .flatMap(id -> scheduleRepository.findOnPrimaryByTenantIdAndIdAndStatus(tenantId, id, ScriptStatus.ACTIVE));
+        Optional<SoftwareSchedule> activeSchedule = findActiveSchedule(tenantId, scheduleId);
         if (activeSchedule.isEmpty()) {
             dispatchRepository.transitionIfNew(tenantId, row.getId(), DeviceOnlineDispatchStatus.DISPATCHED, now);
             log.warn("Software schedule reconnect: schedule missing/inactive scheduleId={} machineId={} tenantId={} — draining",
@@ -115,9 +119,13 @@ public class SoftwareScheduleOnlineDispatchService {
         if (!dispatchRepository.existsOnPrimaryByTenantIdAndIdAndStatus(tenantId, row.getId(), DeviceOnlineDispatchStatus.NEW)) {
             return;
         }
-        fireDispatcher.dispatch(schedule, List.of(machineId), now);
+        fireDispatcher.dispatch(schedule, List.of(machineId));
         dispatchRepository.transitionIfNew(tenantId, row.getId(), DeviceOnlineDispatchStatus.DISPATCHED, now);
         log.info("Software schedule reconnect dispatched: machineId={} scheduleId={} tenantId={}", machineId, scheduleId, tenantId);
     }
 
+    private Optional<SoftwareSchedule> findActiveSchedule(String tenantId, String scheduleId) {
+        return Optional.ofNullable(scheduleId)
+                .flatMap(id -> scheduleRepository.findOnPrimaryByTenantIdAndIdAndStatus(tenantId, id, ScriptStatus.ACTIVE));
+    }
 }

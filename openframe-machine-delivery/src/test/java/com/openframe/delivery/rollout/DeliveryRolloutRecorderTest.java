@@ -84,6 +84,26 @@ class DeliveryRolloutRecorderTest {
         assertThat(rollout.getPayloadJson()).contains("1.5.11");
         verify(metrics).recordRolloutStarted(DeliveryType.CLIENT_UPDATE);
     }
+
+    @Test
+    void record_requestOfAnAuditedAction_linkToItsEventSavedOnTheRollout() {
+        // setup
+        DeliveryRequest<TestPayload> linked = request.toBuilder()
+                .parentEventId("event-parent")
+                .rootEventId("event-root")
+                .build();
+        when(tenants.getTenantId()).thenReturn(TENANT_ID);
+
+        // execution
+        recorder.record(linked);
+
+        // verifications
+        verify(repository).save(rolloutCaptor.capture());
+        MachineDeliveryRollout rollout = rolloutCaptor.getValue();
+        assertThat(rollout.getParentEventId()).isEqualTo("event-parent");
+        assertThat(rollout.getRootEventId()).isEqualTo("event-root");
+    }
+
     @Test
     void record_sameBodyWhileTheRolloutRuns_repeatIgnoredNothingRestarted() {
         // setup

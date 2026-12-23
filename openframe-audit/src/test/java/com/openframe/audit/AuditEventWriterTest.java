@@ -245,6 +245,20 @@ class AuditEventWriterTest {
     }
 
     @Test
+    void write_severalEntriesOfOneTarget_readsItOnce() {
+        // setup
+        when(targetRepository.load(List.of(TICKET_TARGET), "ticket-1")).thenReturn(storedTicket());
+
+        // execution
+        writer(targetsOf(TICKET_TARGET)).write(List.of(ticketArchive(), ticketArchive()), JOB_CONTEXT, true);
+
+        // verifications
+        assertThat(savedEvents()).extracting(AuditEvent::getTargetName)
+                .containsExactly("Printer offline", "Printer offline");
+        verify(targetRepository).load(List.of(TICKET_TARGET), "ticket-1");
+    }
+
+    @Test
     void write_targetNameAndCustomerGiven_keepsThemOverTheStoredOnes() {
         when(targetRepository.load(List.of(TICKET_TARGET), "ticket-1")).thenReturn(storedTicket());
 

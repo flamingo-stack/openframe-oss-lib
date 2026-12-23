@@ -1,5 +1,6 @@
 package com.openframe.stream.audit;
 
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.redis.CachedMachineInfo;
@@ -11,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
@@ -288,11 +288,9 @@ class FleetAuditEventsTest {
         DeserializedDebeziumMessage message = message(type, rowOfJane(details));
         Map<String, Object> firstDetails = Map.of(
                 "toolEventType", type,
-                "name", "Uptime",
                 "critical", true);
         Map<String, Object> secondDetails = Map.of(
                 "toolEventType", type,
-                "name", "Disk",
                 "critical", false);
 
         // execution
@@ -438,20 +436,56 @@ class FleetAuditEventsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ran_script_batch", "scheduled_script_batch", "canceled_script_batch",
-            "resent_configuration_profile_batch", "live_query"})
-    void eventsOf_rowForManyHosts_targetsTheTenant(String type) {
+    @CsvSource(delimiter = '|', textBlock = """
+            installed_software                 | {"software_title":"Slack"}      | FLEET_SOFTWARE | Slack
+            uninstalled_software               | {"software_title":"Slack"}      | FLEET_SOFTWARE | Slack
+            ran_script                         | {"script_name":"logs.ps1"}      | FLEET_SCRIPT   | logs.ps1
+            ran_script_batch                   | {"script_name":"logs.ps1"}      | FLEET_SCRIPT   | logs.ps1
+            resent_configuration_profile_batch | {"profile_name":"Wi-Fi"}        | FLEET_PROFILE  | Wi-Fi
+            created_user                       | {"user_name":"Oleg Petrenko"}   | TOOL_ACCOUNT   | Oleg Petrenko
+            user_failed_login                  | {"email":"oleg@example.com"}    | TOOL_ACCOUNT   | oleg@example.com
+            """)
+    void eventsOf_rowThatNamesItsTarget_keepsTheNameOnlyAsTheTarget(String type, String details,
+                                                                   AuditTargetType targetType, String name) {
+        // execution
+        List<ToolAuditEvent> events = fleetAuditEvents.eventsOf(message(type, rowOfJane(details)), WITH_DEVICE);
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::entry)
+                .extracting(AuditEntry::getTargetType, AuditEntry::getTargetName, AuditEntry::getDeviceId,
+                        AuditEntry::getDetails)
+                .containsExactly(tuple(targetType, name, MACHINE_ID, Map.of("toolEventType", type)));
+    }
+
+    @Test
+    void eventsOf_liveQuery_targetsTheTenant() {
         // setup
         ObjectNode row = rowOfJane("""
-                {"host_count":3}""");
+                {"targets_count":3}""");
 
         // execution
-        List<ToolAuditEvent> events = fleetAuditEvents.eventsOf(message(type, row), NO_DEVICE);
+        List<ToolAuditEvent> events = fleetAuditEvents.eventsOf(message("live_query", row), NO_DEVICE);
 
         // verifications
         assertThat(events).extracting(ToolAuditEvent::entry)
                 .extracting(AuditEntry::getTargetType, AuditEntry::getTargetId)
                 .containsExactly(tuple(TENANT, TENANT_ID));
+    }
+
+    @Test
+    void eventsOf_allSelfServiceSoftwareInstalled_targetsTheDevice() {
+        // setup
+        ObjectNode row = rowWithoutUser("""
+                {"host_id":1523,"software_titles_count":4}""");
+
+        // execution
+        List<ToolAuditEvent> events =
+                fleetAuditEvents.eventsOf(message("installed_all_self_service_software", row), WITH_DEVICE);
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::entry)
+                .extracting(AuditEntry::getTargetType, AuditEntry::getTargetId)
+                .containsExactly(tuple(DEVICE, MACHINE_ID));
     }
 
     private DeserializedDebeziumMessage failedSignIn() {
