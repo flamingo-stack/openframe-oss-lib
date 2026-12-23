@@ -94,41 +94,48 @@ pub fn check_dir_writable(path: &Path, label: &str) -> CheckResult {
 }
 
 pub fn check_disk_space(path: &Path, min_mb: u64) -> CheckResult {
-    use sysinfo::Disks;
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let available = available_at(
+        path,
+        disks.iter().map(|d| (d.mount_point(), d.available_space())),
+    );
 
-    let disks = Disks::new_with_refreshed_list();
-    let path_str = path.to_string_lossy();
-
-    let disk = disks
-        .iter()
-        .filter(|d| path_str.starts_with(d.mount_point().to_string_lossy().as_ref()))
-        .max_by_key(|d| d.mount_point().as_os_str().len());
-
-    match disk {
-        Some(d) => {
-            let available_mb = d.available_space() / (1024 * 1024);
-            if available_mb >= min_mb {
-                CheckResult::pass(
-                    CheckCategory::Disk,
-                    &format!("Disk: {} GB free", available_mb / 1024),
-                )
-            } else {
-                CheckResult::fail(
-                    CheckCategory::Disk,
-                    &format!("Disk: {} MB free", available_mb),
-                    format!(
-                        "Low disk space: {}MB available, at least {}MB recommended.",
-                        available_mb, min_mb
-                    ),
-                )
-            }
-        }
-        None => CheckResult::fail(
+    let Some(available) = available else {
+        return CheckResult::warn(
             CheckCategory::Disk,
-            "Disk: space check",
-            "Could not determine available disk space.",
-        ),
+            "Disk: free space unknown",
+            format!(
+                "Could not determine the free space for {}. At least {}MB is recommended.",
+                path.display(),
+                min_mb
+            ),
+        );
+    };
+    let available_mb = available / (1024 * 1024);
+    if available_mb >= min_mb {
+        CheckResult::pass(
+            CheckCategory::Disk,
+            &format!("Disk: {} GB free", available_mb / 1024),
+        )
+    } else {
+        CheckResult::fail(
+            CheckCategory::Disk,
+            &format!("Disk: {} MB free", available_mb),
+            format!(
+                "Low disk space: {}MB available, at least {}MB recommended.",
+                available_mb, min_mb
+            ),
+        )
     }
+}
+
+/// Free bytes of the disk that holds `path`, out of `(mount point, free bytes)` pairs.
+fn available_at<'a>(path: &Path, disks: impl Iterator<Item = (&'a Path, u64)>) -> Option<u64> {
+    // Compared as paths, not text: Windows may spell the drive letter of the two in different case.
+    disks
+        .filter(|(mount_point, _)| path.starts_with(mount_point))
+        .max_by_key(|(mount_point, _)| mount_point.components().count())
+        .map(|(_, available)| available)
 }
 
 pub fn check_service_config_writable() -> CheckResult {
@@ -336,3 +343,7 @@ fn service_config_dir() -> std::path::PathBuf {
         crate::platform::directories::get_install_directory().join("bin")
     }
 }
+
+#[cfg(test)]
+#[path = "checks_tests.rs"]
+mod tests;
