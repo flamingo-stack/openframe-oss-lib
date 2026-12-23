@@ -215,9 +215,9 @@ public class SoftwareBundleDataFetcher {
         return deviceService.getAvailableDeviceFilters(null, filterOptions, search, softwareMachineIds);
     }
 
-    // the devices of a Software are known only from the software read model: without it softwareId is ignored
+    // the devices of a Software are known only from our own copy of the inventory: without it softwareId is ignored
     private boolean isNarrowedBySoftware(String softwareId) {
-        return softwareId != null && softwareInventoryService.isSoftwareReadModelEnabled();
+        return softwareId != null && softwareInventoryService.isDevicesOfSoftwareKnown();
     }
 
     private List<String> findDeviceIdsWithSoftware(String softwareId, DeviceFilterCriteria filterOptions,

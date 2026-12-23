@@ -116,6 +116,7 @@ class SoftwareInventoryServiceTest {
     @Mock private com.openframe.data.repository.tool.IntegratedToolRepository integratedToolRepository;
     @Mock private DeviceHostInventoryLoader deviceHostInventoryLoader;
     @Mock private DeviceSoftwareReadModelQuery deviceSoftwareReadModelQuery;
+    @Mock private FleetSoftwareQuery fleetSoftwareQuery;
     @Mock private TenantSoftwareReadModelQuery tenantSoftwareReadModelQuery;
     @Mock private SoftwareAutoUpdateService autoUpdateService;
     @Mock private SoftwareCatalogStatus catalogStatus;
@@ -136,7 +137,7 @@ class SoftwareInventoryServiceTest {
     @BeforeEach
     void setUp() {
         service = new SoftwareInventoryService(integratedToolRepository, deviceCountEnricher, hostMachineResolver,
-                tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery, tenantSoftwareReadModelQuery,
+                tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery, fleetSoftwareQuery, tenantSoftwareReadModelQuery,
                 autoUpdateService, catalogStatus, tagAssignmentRepository, organizationRepository,
                 softwareScheduleRepository, softwareScheduleTargetResolver,
                 softwareAdoptionService, packageManagerAvailability, packageAdoptReach);
@@ -146,12 +147,12 @@ class SoftwareInventoryServiceTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void isSoftwareReadModelEnabled_flagOfTheConfig_returnedAsIs(boolean enabled) {
+    void isDevicesOfSoftwareKnown_flagOfTheConfig_returnedAsIs(boolean enabled) {
         // setup
         ReflectionTestUtils.setField(service, "softwareReadModel", enabled);
 
         // execution
-        boolean result = service.isSoftwareReadModelEnabled();
+        boolean result = service.isDevicesOfSoftwareKnown();
 
         // verifications
         assertThat(result).isEqualTo(enabled);

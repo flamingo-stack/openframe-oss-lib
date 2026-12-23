@@ -1,6 +1,8 @@
 package com.openframe.stream.service.software;
 
-import com.openframe.data.document.rmm.software.DeviceSoftware;
+import com.openframe.data.document.fleet.FleetHostSoftware;
+import com.openframe.data.document.fleet.FleetHostSoftwareWindowsDetails;
+import com.openframe.data.document.fleet.FleetSoftware;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,9 +15,10 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "openframe.fleet.software-cdc.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class DeviceSoftwareCascadeIndexInitializer implements SmartLifecycle {
+public class FleetSoftwareIndexInitializer implements SmartLifecycle {
 
     private static final int BEFORE_KAFKA_LISTENERS = 0;
+    private static final String SOFTWARE_ID = "softwareId";
 
     private final MongoTemplate mongoTemplate;
 
@@ -29,8 +32,10 @@ public class DeviceSoftwareCascadeIndexInitializer implements SmartLifecycle {
 
     @Override
     public void start() {
-        createIndex("title", "softwareTitleId");
-        createIndex("installed_software", "installedVersions.softwareId");
+        createIndex(FleetSoftware.class, "title", "titleId");
+        createIndex(FleetSoftware.class, "source", "source");
+        createIndex(FleetHostSoftware.class, "software_host", SOFTWARE_ID, "hostId");
+        createIndex(FleetHostSoftwareWindowsDetails.class, "software", SOFTWARE_ID);
         running = true;
     }
 
@@ -39,8 +44,11 @@ public class DeviceSoftwareCascadeIndexInitializer implements SmartLifecycle {
         running = false;
     }
 
-    private void createIndex(String name, String field) {
-        Index index = new Index().named(name).on(field, Sort.Direction.ASC);
-        mongoTemplate.indexOps(DeviceSoftware.class).createIndex(index);
+    private void createIndex(Class<?> document, String name, String... fields) {
+        Index index = new Index().named(name);
+        for (String field : fields) {
+            index.on(field, Sort.Direction.ASC);
+        }
+        mongoTemplate.indexOps(document).createIndex(index);
     }
 }

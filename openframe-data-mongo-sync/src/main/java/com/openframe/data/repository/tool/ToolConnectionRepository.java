@@ -60,6 +60,8 @@ public interface ToolConnectionRepository extends MongoRepository<ToolConnection
 
     List<ToolConnection> findByToolType(ToolType toolType);
 
+    List<ToolConnection> findByTenantIdAndToolTypeAndStatus(String tenantId, ToolType toolType, ConnectionStatus status);
+
     List<ToolConnection> findByAgentToolIdInAndToolType(List<String> agentToolIds, ToolType toolType);
 
     // The Fleet host facts backfill reads the connections of the machines it is due to try, through the

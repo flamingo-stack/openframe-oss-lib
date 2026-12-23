@@ -82,6 +82,7 @@ class SoftwareInventoryServiceFleetPagingTest {
     @Mock private IntegratedToolRepository integratedToolRepository;
     @Mock private DeviceHostInventoryLoader deviceHostInventoryLoader;
     @Mock private DeviceSoftwareReadModelQuery deviceSoftwareReadModelQuery;
+    @Mock private FleetSoftwareQuery fleetSoftwareQuery;
     @Mock private TenantSoftwareReadModelQuery tenantSoftwareReadModelQuery;
     @Mock private SoftwareAutoUpdateService autoUpdateService;
     @Mock private SoftwareCatalogStatus catalogStatus;
@@ -98,7 +99,7 @@ class SoftwareInventoryServiceFleetPagingTest {
     @BeforeEach
     void setUp() {
         service = new SoftwareInventoryService(integratedToolRepository, deviceCountEnricher, hostMachineResolver,
-                tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery, tenantSoftwareReadModelQuery,
+                tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery, fleetSoftwareQuery, tenantSoftwareReadModelQuery,
                 autoUpdateService, catalogStatus, tagAssignmentRepository, organizationRepository,
                 softwareScheduleRepository, softwareScheduleTargetResolver,
                 softwareAdoptionService, packageManagerAvailability, packageAdoptReach);

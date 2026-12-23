@@ -18,8 +18,4 @@ public class FleetRowEvent<T> {
     public boolean isDelete() {
         return operation == FleetRowOperation.DELETE;
     }
-
-    public boolean hasTrackedChanges() {
-        return operation != FleetRowOperation.UPDATE || !after.equals(before);
-    }
 }

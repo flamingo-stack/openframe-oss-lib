@@ -134,6 +134,7 @@ public class SoftwareInventoryService {
     private final TenantIdProvider tenantIdProvider;
     private final DeviceHostInventoryLoader deviceHostInventoryLoader;
     private final DeviceSoftwareReadModelQuery deviceSoftwareReadModelQuery;
+    private final FleetSoftwareQuery fleetSoftwareQuery;
     private final TenantSoftwareReadModelQuery tenantSoftwareReadModelQuery;
     private final SoftwareAutoUpdateService autoUpdateService;
     private final SoftwareCatalogStatus catalogStatus;
@@ -156,6 +157,9 @@ public class SoftwareInventoryService {
 
     @Value("${openframe.features.software-read-model.enabled}")
     private boolean softwareReadModel;
+
+    @Value("${openframe.features.fleet-software-copy.enabled:false}")
+    private boolean fleetSoftwareCopy;
 
     private FleetMdmClient fleet;
 
@@ -185,6 +189,7 @@ public class SoftwareInventoryService {
                     }
                     List<SoftwareResponse> rows = List.of(row);
                     applyStatuses(rows);
+                    applyAdoptionCountsOfCopy(rows);
                     return row;
                 });
     }
@@ -227,6 +232,9 @@ public class SoftwareInventoryService {
     // path every device stays
     public List<String> withoutCopiesNotToAdopt(String softwareId, SoftwareBundlePackage adoptionPackage,
                                                 List<String> machineIds) {
+        if (fleetSoftwareCopy) {
+            return withoutCask(machineIds, adoptionPackage);
+        }
         if (!softwareReadModel) {
             return machineIds;
         }
@@ -241,16 +249,36 @@ public class SoftwareInventoryService {
                 .toList();
     }
 
+    private List<String> withoutCask(List<String> machineIds, SoftwareBundlePackage adoptionPackage) {
+        String tenantId = tenantIdProvider.getTenantId();
+        Set<String> withCask = machinesWithCask(tenantId, machineIds, adoptionPackage);
+        return machineIds.stream()
+                .filter(machineId -> !withCask.contains(machineId))
+                .toList();
+    }
+
     private Set<String> machinesWithCask(String tenantId, Collection<String> machineIds,
                                          SoftwareBundlePackage adoptionPackage) {
         String cask = caskTokenOf(adoptionPackage);
         if (cask == null) {
             return Set.of();
         }
-        return deviceSoftwareReadModelQuery.caskTokensByMachineId(tenantId, machineIds).entrySet().stream()
+        return caskTokensByMachineId(tenantId, machineIds).entrySet().stream()
                 .filter(casksOnMachine -> casksOnMachine.getValue().contains(cask))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
+    }
+
+    private Map<String, Set<String>> caskTokensByMachineId(String tenantId, Collection<String> machineIds) {
+        return fleetSoftwareCopy
+                ? fleetSoftwareQuery.caskTokensByMachineId(tenantId, machineIds)
+                : deviceSoftwareReadModelQuery.caskTokensByMachineId(tenantId, machineIds);
+    }
+
+    private Map<Long, List<String>> adoptionMachinesByTitleId(String tenantId, List<Long> titleIds) {
+        return fleetSoftwareCopy
+                ? fleetSoftwareQuery.machineIdsByTitleId(tenantId, titleIds)
+                : deviceSoftwareReadModelQuery.machinesOutsideUserApplicationsByTitleId(tenantId, titleIds);
     }
 
     private static String caskTokenOf(SoftwareBundlePackage adoptionPackage) {
@@ -336,7 +364,10 @@ public class SoftwareInventoryService {
             return readModelPage;
         }
         if (fleetPaging) {
-            return withStatuses(softwarePageFromFleet(search, page, perPage, sort, vulnerable));
+            PageResult<SoftwareResponse> fleetPage =
+                    withStatuses(softwarePageFromFleet(search, page, perPage, sort, vulnerable));
+            applyAdoptionCountsOfCopy(fleetPage.items());
+            return fleetPage;
         }
 
         List<SoftwareTitle> titles = fetchAllTitles(search, vulnerable);
@@ -359,7 +390,9 @@ public class SoftwareInventoryService {
                 ? chosen
                 : chosen.stream().sorted(comparatorFor(field, desc)).toList();
         PageResult<SoftwareResponse> result = paginateList(ordered, page, perPage);
-        return statusesOnEveryRow ? result : withStatuses(result);
+        PageResult<SoftwareResponse> ready = statusesOnEveryRow ? result : withStatuses(result);
+        applyAdoptionCountsOfCopy(ready.items());
+        return ready;
     }
 
     private PageResult<SoftwareResponse> readModelSoftwareOfVersionStatuses(String search, int page, Integer perPage,
@@ -399,7 +432,13 @@ public class SoftwareInventoryService {
         return filter == null || selected(filter.getVersionStatuses(), row.getVersionStatus());
     }
 
-    // read model only: a device counts where adoptSoftware would send the order
+    private void applyAdoptionCountsOfCopy(List<SoftwareResponse> rows) {
+        if (fleetSoftwareCopy) {
+            applyAdoptionCounts(rows);
+        }
+    }
+
+    // a device counts where adoptSoftware would send the order
     private void applyAdoptionCounts(List<SoftwareResponse> rows) {
         rows.forEach(row -> row.setAdoptionCount(0));
         List<SoftwareResponse> adoptable = rows.stream().filter(row -> row.getAdoptionPackage() != null).toList();
@@ -409,7 +448,7 @@ public class SoftwareInventoryService {
         String tenantId = tenantIdProvider.getTenantId();
         List<Long> titleIds = adoptable.stream().map(SoftwareResponse::getId).map(Long::valueOf).toList();
         Map<Long, List<String>> machinesByTitleId =
-                deviceSoftwareReadModelQuery.machinesOutsideUserApplicationsByTitleId(tenantId, titleIds);
+                adoptionMachinesByTitleId(tenantId, titleIds);
         List<String> machineIds = machinesByTitleId.values().stream().flatMap(List::stream).distinct().toList();
         if (machineIds.isEmpty()) {
             return;
@@ -421,7 +460,7 @@ public class SoftwareInventoryService {
                 .collect(Collectors.toMap(Function.identity(),
                         manager -> Set.copyOf(packageManagerAvailability.adoptableOn(reachable, manager))));
         Map<String, Set<String>> casksByMachineId =
-                deviceSoftwareReadModelQuery.caskTokensByMachineId(tenantId, reachable);
+                caskTokensByMachineId(tenantId, reachable);
         for (SoftwareResponse row : adoptable) {
             Long titleId = Long.valueOf(row.getId());
             List<String> titleMachineIds = machinesByTitleId.getOrDefault(titleId, List.of());
@@ -685,14 +724,23 @@ public class SoftwareInventoryService {
         return rows;
     }
 
-    public boolean isSoftwareReadModelEnabled() {
-        return softwareReadModel;
+    public boolean isDevicesOfSoftwareKnown() {
+        return softwareReadModel || fleetSoftwareCopy;
     }
 
-    // reads the read model whatever the flag: check isSoftwareReadModelEnabled() first, an unfilled one lists no device
+    // check isDevicesOfSoftwareKnown() first: an unfilled model lists no device
     public List<String> listMachineIdsForSoftware(String softwareId) {
         String tenantId = tenantIdProvider.getTenantId();
-        return tenantSoftwareReadModelQuery.machineIdsForSoftware(tenantId, softwareId);
+        return fleetSoftwareCopy
+                ? machineIdsOfCopy(tenantId, softwareId)
+                : tenantSoftwareReadModelQuery.machineIdsForSoftware(tenantId, softwareId);
+    }
+
+    private List<String> machineIdsOfCopy(String tenantId, String softwareId) {
+        List<Long> titleIds = parseNumericId(softwareId).stream().toList();
+        return fleetSoftwareQuery.machineIdsByTitleId(tenantId, titleIds).values().stream()
+                .flatMap(List::stream)
+                .toList();
     }
 
     private static boolean isManagedWithoutPolicy(SoftwareOnDeviceResponse row) {

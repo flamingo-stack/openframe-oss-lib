@@ -26,6 +26,12 @@ public class FleetWindowsDetailsRow {
     @JsonProperty("installer_type")
     private String installerType;
 
+    @JsonProperty("install_scope")
+    private String installScope;
+
+    @JsonProperty("install_arch")
+    private String installArch;
+
     @JsonProperty("winget_id")
     private String wingetId;
 }

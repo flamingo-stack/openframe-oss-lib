@@ -7,13 +7,12 @@ import com.openframe.stream.mapping.FleetRowEventMapper;
 import com.openframe.stream.model.fleet.FleetHostSoftwareRow;
 import com.openframe.stream.model.fleet.FleetRowEvent;
 import com.openframe.stream.model.fleet.FleetSoftwareTable;
-import com.openframe.stream.model.fleet.FleetSoftwareTitle;
-import com.openframe.stream.model.fleet.FleetSoftwareVersion;
+import com.openframe.stream.model.fleet.FleetSoftwareTitleRow;
+import com.openframe.stream.model.fleet.FleetSoftwareRow;
 import com.openframe.stream.model.fleet.FleetWindowsDetailsRow;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
 import com.openframe.stream.model.fleet.debezium.IntegratedToolEnrichedData;
-import com.openframe.stream.service.software.DeviceSoftwareService;
-import com.openframe.stream.service.software.FleetSoftwareCatalogService;
+import com.openframe.stream.service.software.FleetSoftwareService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -21,11 +20,10 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "openframe.fleet.software-cdc.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDebeziumMessage, IntegratedToolEnrichedData> {
+public class FleetSoftwareSyncHandler implements MessageHandler<DeserializedDebeziumMessage, IntegratedToolEnrichedData> {
 
     private final FleetRowEventMapper eventMapper;
-    private final DeviceSoftwareService deviceSoftwareService;
-    private final FleetSoftwareCatalogService fleetSoftwareCatalogService;
+    private final FleetSoftwareService fleetSoftwareService;
 
     @Override
     public EventHandlerType getType() {
@@ -50,21 +48,21 @@ public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDeb
 
     private void syncHostSoftware(DeserializedDebeziumMessage message) {
         FleetRowEvent<FleetHostSoftwareRow> event = eventMapper.toEvent(message, FleetHostSoftwareRow.class);
-        deviceSoftwareService.syncHostSoftware(event);
+        fleetSoftwareService.syncHostSoftware(event);
     }
 
     private void syncWindowsDetails(DeserializedDebeziumMessage message) {
         FleetRowEvent<FleetWindowsDetailsRow> event = eventMapper.toEvent(message, FleetWindowsDetailsRow.class);
-        deviceSoftwareService.syncWindowsDetails(event);
+        fleetSoftwareService.syncWindowsDetails(event);
     }
 
     private void syncSoftware(DeserializedDebeziumMessage message) {
-        FleetRowEvent<FleetSoftwareVersion> event = eventMapper.toEvent(message, FleetSoftwareVersion.class);
-        fleetSoftwareCatalogService.syncSoftware(event);
+        FleetRowEvent<FleetSoftwareRow> event = eventMapper.toEvent(message, FleetSoftwareRow.class);
+        fleetSoftwareService.syncSoftware(event);
     }
 
     private void syncSoftwareTitle(DeserializedDebeziumMessage message) {
-        FleetRowEvent<FleetSoftwareTitle> event = eventMapper.toEvent(message, FleetSoftwareTitle.class);
-        fleetSoftwareCatalogService.syncSoftwareTitle(event);
+        FleetRowEvent<FleetSoftwareTitleRow> event = eventMapper.toEvent(message, FleetSoftwareTitleRow.class);
+        fleetSoftwareService.syncSoftwareTitle(event);
     }
 }

@@ -54,8 +54,6 @@ public class DeviceSoftware implements TenantScoped {
 
     private List<String> versions;
 
-    private List<InstalledVersion> installedVersions;
-
     private List<String> vulnerabilities;
 
     private String source;

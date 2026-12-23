@@ -164,7 +164,7 @@ class SoftwareBundleDataFetcherTest {
         stubPicker();
         List<String> softwareMachineIds = List.of(ASSIGNED_MACHINE_ID, OTHER_MACHINE_ID);
         CountedGenericQueryResult<Machine> page = page(machine(ASSIGNED_MACHINE_ID), machine(OTHER_MACHINE_ID));
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(true);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(true);
         when(softwareInventoryService.listMachineIdsForSoftware(SOFTWARE_ID)).thenReturn(softwareMachineIds);
         when(deviceService.queryAvailableDevicesForSchedule(null, ASSIGNED_MACHINE_IDS, manageableDevices, firstPage,
                 SEARCH, softwareMachineIds)).thenReturn(page);
@@ -186,7 +186,7 @@ class SoftwareBundleDataFetcherTest {
         stubPicker();
         List<String> noMachineIds = List.of();
         CountedGenericQueryResult<Machine> emptyPage = page();
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(true);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(true);
         when(softwareInventoryService.listMachineIdsForSoftware(SOFTWARE_ID)).thenReturn(noMachineIds);
         when(deviceService.queryAvailableDevicesForSchedule(null, ASSIGNED_MACHINE_IDS, manageableDevices, firstPage,
                 SEARCH, noMachineIds)).thenReturn(emptyPage);
@@ -204,7 +204,7 @@ class SoftwareBundleDataFetcherTest {
         // setup
         stubPicker();
         CountedGenericQueryResult<Machine> page = page(machine(ASSIGNED_MACHINE_ID), machine(OTHER_MACHINE_ID));
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(false);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(false);
         when(deviceService.queryAvailableDevicesForSchedule(null, ASSIGNED_MACHINE_IDS, manageableDevices, firstPage,
                 SEARCH)).thenReturn(page);
 
@@ -244,7 +244,7 @@ class SoftwareBundleDataFetcherTest {
         List<String> softwareMachineIds = List.of(OTHER_MACHINE_ID);
         DeviceFilters filters = DeviceFilters.builder().filteredCount(1).build();
         when(packageManagerAvailability.enabledManagers()).thenReturn(ENABLED_MANAGERS);
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(true);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(true);
         when(softwareInventoryService.listMachineIdsForSoftware(SOFTWARE_ID)).thenReturn(softwareMachineIds);
         when(deviceService.getAvailableDeviceFilters(null, manageableDevices, SEARCH, softwareMachineIds))
                 .thenReturn(filters);
@@ -261,7 +261,7 @@ class SoftwareBundleDataFetcherTest {
         // setup
         DeviceFilters filters = DeviceFilters.builder().filteredCount(2).build();
         when(packageManagerAvailability.enabledManagers()).thenReturn(ENABLED_MANAGERS);
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(false);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(false);
         when(deviceService.getAvailableDeviceFilters(null, manageableDevices, SEARCH)).thenReturn(filters);
 
         // execution
@@ -293,7 +293,7 @@ class SoftwareBundleDataFetcherTest {
         List<String> softwareMachineIds = List.of(ASSIGNED_MACHINE_ID, OTHER_MACHINE_ID);
         List<String> matchingMachineIds = List.of(OTHER_MACHINE_ID);
         when(packageManagerAvailability.enabledManagers()).thenReturn(ENABLED_MANAGERS);
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(true);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(true);
         when(softwareInventoryService.listMachineIdsForSoftware(SOFTWARE_ID)).thenReturn(softwareMachineIds);
         when(deviceService.findAllDeviceIds(manageableDevices, SEARCH, softwareMachineIds))
                 .thenReturn(matchingMachineIds);
@@ -312,7 +312,7 @@ class SoftwareBundleDataFetcherTest {
         // setup
         List<String> noMachineIds = List.of();
         when(packageManagerAvailability.enabledManagers()).thenReturn(ENABLED_MANAGERS);
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(true);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(true);
         when(softwareInventoryService.listMachineIdsForSoftware(SOFTWARE_ID)).thenReturn(noMachineIds);
         when(deviceService.findAllDeviceIds(manageableDevices, SEARCH, noMachineIds)).thenReturn(noMachineIds);
         when(softwareBundleService.addDevices(RAW_BUNDLE_ID, noMachineIds, ACTING_USER_ID)).thenReturn(bundle);
@@ -330,7 +330,7 @@ class SoftwareBundleDataFetcherTest {
         // setup
         List<String> matchingMachineIds = List.of(ASSIGNED_MACHINE_ID, OTHER_MACHINE_ID);
         when(packageManagerAvailability.enabledManagers()).thenReturn(ENABLED_MANAGERS);
-        when(softwareInventoryService.isSoftwareReadModelEnabled()).thenReturn(false);
+        when(softwareInventoryService.isDevicesOfSoftwareKnown()).thenReturn(false);
         when(deviceService.findAllDeviceIds(manageableDevices, SEARCH)).thenReturn(matchingMachineIds);
         when(softwareBundleService.addDevices(RAW_BUNDLE_ID, matchingMachineIds, ACTING_USER_ID)).thenReturn(bundle);
 
