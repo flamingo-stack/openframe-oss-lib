@@ -261,11 +261,6 @@ impl Service {
             let entry = entry?;
             let path = entry.path();
             let file_type = entry.file_type()?;
-            let removed = if file_type.is_dir() {
-                std::fs::remove_dir_all(&path)
-            } else {
-                std::fs::remove_file(&path)
-            };
             // A tool process the old install left running may still hold the files the agent writes for tools, never its state.
             let tool_input = entry.file_name() == openframe_common::auth::shared_token::FILE_NAME
                 || path.extension()
@@ -276,10 +271,31 @@ impl Service {
             // A runtime install the doctor started before the install can still be running.
             let runtime_install =
                 crate::doctor::healing::is_runtime_install_file(dir_manager.secured_dir(), &path);
-            match removed {
-                Err(e) if file_type.is_file() && (tool_input || runtime_install) => {
-                    warn!("Leaving {}, still in use: {:#}", path.display(), e)
+            let may_stay = file_type.is_file() && (tool_input || runtime_install);
+            let mut attempt = 1;
+            let removed = loop {
+                let removed = if file_type.is_dir() {
+                    std::fs::remove_dir_all(&path)
+                } else {
+                    std::fs::remove_file(&path)
+                };
+                match removed {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => break Ok(()),
+                    // Antivirus can briefly hold what the old agent left, as in recreate_directories.
+                    Err(e) if !may_stay && attempt < DIRECTORY_ATTEMPTS => {
+                        warn!(
+                            "Failed to remove {} (attempt {attempt}): {:#}",
+                            path.display(),
+                            e
+                        );
+                        attempt += 1;
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    }
+                    removed => break removed,
                 }
+            };
+            match removed {
+                Err(e) if may_stay => warn!("Leaving {}, still in use: {:#}", path.display(), e),
                 removed => {
                     removed.with_context(|| format!("Failed to empty {}", path.display()))?
                 }

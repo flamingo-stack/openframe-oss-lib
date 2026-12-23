@@ -51,7 +51,7 @@ async fn install_empties_secured_after_the_lock() {
 }
 
 #[cfg(windows)]
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn install_empties_secured_around_what_a_leftover_tool_or_runtime_install_holds() {
     use std::os::windows::fs::OpenOptionsExt;
     use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
@@ -105,4 +105,37 @@ async fn install_empties_secured_around_what_a_leftover_tool_or_runtime_install_
     assert!(super::Service::prepare_data_folder(&directories)
         .await
         .is_err());
+}
+
+#[cfg(windows)]
+#[tokio::test(start_paused = true)]
+async fn install_empties_secured_once_a_state_file_held_for_a_moment_is_released() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let secured = root.join("secured");
+    std::fs::create_dir_all(&secured).unwrap();
+    std::fs::write(secured.join("installed_tools.json"), "{}").unwrap();
+    let directories = crate::platform::DirectoryManager::with_custom_dirs(
+        root.join("logs"),
+        root.clone(),
+        secured.clone(),
+    );
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+        .open(secured.join("installed_tools.json"))
+        .unwrap();
+    // The paused clock gets here only once the first removal failed and its retry waits.
+    let release = async move {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        drop(held);
+    };
+
+    let (prepared, ()) = tokio::join!(super::Service::prepare_data_folder(&directories), release);
+
+    prepared.unwrap();
+    assert_eq!(std::fs::read_dir(&secured).unwrap().count(), 0);
 }
