@@ -31,6 +31,7 @@ public class ForceToolAgentUpdateService {
     private final IntegratedToolAgentRepository toolAgentRepository;
     private final MachineRepository machineRepository;
     private final DeviceCommandSender deviceCommandSender;
+    private final ApiServiceAudit apiServiceAudit;
 
     public ForceToolAgentUpdateResponse process(ForceToolAgentUpdateRequest request) {
         String toolAgentId = request.getToolAgentId();
@@ -110,6 +111,7 @@ public class ForceToolAgentUpdateService {
         try {
             IntegratedToolAgent toolAgent = loadToolAgent(toolAgentId);
             if (isUnsupported(machineId, toolAgent)) {
+                apiServiceAudit.recordToolAgentUpdateNotSupported(machineId, toolAgent);
                 return buildResponseItem(machineId, toolAgentId, ForceAgentStatus.NOT_SUPPORTED);
             }
             boolean carried = deviceCommandSender.updateToolAgent(machineId, toolAgent,

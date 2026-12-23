@@ -35,6 +35,8 @@ class DeliveryResultListenerTest {
             "{\"delivery\":{\"type\":\"TOOL_INSTALLATION\",\"targetId\":\"fleetmdm-agent\",\"dispatchId\":\"d-1\"},\"result\":\"ACKED\"}";
     private static final String DONE =
             "{\"delivery\":{\"type\":\"TOOL_INSTALLATION\",\"targetId\":\"fleetmdm-agent\",\"dispatchId\":\"d-1\"},\"result\":\"DONE\"}";
+    private static final String DONE_NOT_SUPPORTED =
+            "{\"delivery\":{\"type\":\"TOOL_INSTALLATION\",\"targetId\":\"fleetmdm-agent\",\"dispatchId\":\"d-1\"},\"result\":\"DONE\",\"error\":\"not supported\"}";
     private static final String FAILED =
             "{\"delivery\":{\"type\":\"TOOL_INSTALLATION\",\"targetId\":\"fleetmdm-agent\",\"dispatchId\":\"d-1\"},\"result\":\"FAILED\",\"error\":\"download failed\"}";
     private static final String WITHOUT_DISPATCH_ID =
@@ -80,8 +82,20 @@ class DeliveryResultListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verify(deliveryTracker).done(REF, MACHINE_ID);
+        verify(deliveryTracker).done(REF, MACHINE_ID, null);
         verify(message).ack();
+    }
+
+    @Test
+    void handleMessage_doneWithAnError_errorHandedToTheTracker() {
+        // setup
+        stubMessage(DONE_NOT_SUPPORTED);
+
+        // execution
+        listener.handleMessage(message);
+
+        // verifications
+        verify(deliveryTracker).done(REF, MACHINE_ID, "not supported");
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
@@ -60,6 +61,7 @@ public class OsUpdateInstallDispatchService {
     private final DeliveryProperties deliveryProperties;
     private final DeliveryTracker deliveryTracker;
     private final TenantIdProvider tenantIdProvider;
+    private final NatsAudit natsAudit;
 
     public List<OsUpdateIdentifiersOfMachine> toIdentifiersOfMachines(List<OsUpdateOnDevice> osUpdateOnDevices) {
         return osUpdateOnDevices.stream()
@@ -101,11 +103,18 @@ public class OsUpdateInstallDispatchService {
     public OsUpdateInstallDispatch dispatchOfPolicy(List<OsUpdateIdentifiersOfMachine> sendable,
                                                     OsUpdatePolicy osUpdatePolicy,
                                                     Map<String, Instant> startBeforeByMachineId) {
+        return natsAudit.installOsUpdatesOfPolicy(osUpdatePolicy, toMachineIds(sendable),
+                () -> sendOfPolicy(sendable, osUpdatePolicy, startBeforeByMachineId));
+    }
+
+    private OsUpdateInstallDispatch sendOfPolicy(List<OsUpdateIdentifiersOfMachine> sendable,
+                                                 OsUpdatePolicy osUpdatePolicy,
+                                                 Map<String, Instant> startBeforeByMachineId) {
         String requestId = UUID.randomUUID().toString();
         Instant createdAt = Instant.now();
         List<OsUpdateInstallRequestDevice> commands =
                 toCommands(sendable, requestId, createdAt, startBeforeByMachineId);
-        return dispatch(requestId, createdAt, commands, machineId -> osUpdatePolicy);
+        return dispatch(requestId, createdAt, commands, _ -> osUpdatePolicy);
     }
 
     private static boolean isAllowedToTechnician(OsUpdate osUpdate) {
@@ -250,8 +259,15 @@ public class OsUpdateInstallDispatchService {
     private void withdrawPassed(List<OsUpdateInstallRequestDevice> sentCommands, Instant now) {
         sentCommands.stream()
                 .filter(sentCommand -> !isStartable(sentCommand, now))
-                .forEach(passedCommand -> deliveryTracker.cancelUndelivered(DeliveryType.OS_UPDATE_INSTALL,
-                        passedCommand.getRequestId(), passedCommand.getMachineId(), "its install window passed"));
+                .forEach(this::withdraw);
+    }
+
+    private void withdraw(OsUpdateInstallRequestDevice passedCommand) {
+        boolean withdrawn = deliveryTracker.cancelUndelivered(DeliveryType.OS_UPDATE_INSTALL,
+                passedCommand.getRequestId(), passedCommand.getMachineId(), "its install window passed");
+        if (withdrawn) {
+            natsAudit.recordInstallWindowPassed(passedCommand);
+        }
     }
 
     private static List<OsUpdateInstallRequestDevice> keepStartable(List<OsUpdateInstallRequestDevice> sentCommands,
@@ -323,6 +339,8 @@ public class OsUpdateInstallDispatchService {
                 .status(OsUpdateInstallRequestDeviceStatus.SENT)
                 .createdAt(createdAt)
                 .startBefore(startBeforeByMachineId.get(machineId))
+                .parentEventId(natsAudit.parentEventId())
+                .rootEventId(natsAudit.rootEventId())
                 .build();
     }
 

@@ -55,6 +55,7 @@ import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.audit.DeliveryFailureReason;
 import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -248,7 +249,7 @@ class MachineFieldLevelWritesIT {
 
         Services(MachineRepository machines) {
             this(new MachineStatusService(machines, machineWriter, mock(DeviceLifecycleService.class),
-                            mock(ApplicationEventPublisher.class), true),
+                            mock(ApplicationEventPublisher.class), agentAudit(), true),
                     new MachineTimezoneService(machines, machineWriter),
                     new MachineHostnameService(machines, machineWriter),
                     uninstallService(machines),
@@ -292,7 +293,7 @@ class MachineFieldLevelWritesIT {
 
         private static AgentAudit agentAudit() {
             return new AgentAudit(mock(AuditRecorder.class, CALLS_REAL_METHODS), mock(AuditOutcomeResolver.class),
-                    mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+                    mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(DeliveryFailureReason.class));
         }
 
         private static OAuthClientRepository knownClient(boolean concurrentWriteAfterTheRead) {

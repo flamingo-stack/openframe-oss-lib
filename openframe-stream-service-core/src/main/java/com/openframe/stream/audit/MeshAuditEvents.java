@@ -14,7 +14,6 @@ import com.openframe.stream.model.fleet.debezium.IntegratedToolEnrichedData;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.JsonNode;
@@ -53,7 +52,6 @@ import static org.apache.commons.lang3.ObjectUtils.firstNonNull;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "openframe.audit.enabled", havingValue = "true")
 public class MeshAuditEvents {
 
     private static final String MESHCENTRAL = "MeshCentral";

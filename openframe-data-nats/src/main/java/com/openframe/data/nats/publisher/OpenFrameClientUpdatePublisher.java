@@ -3,6 +3,7 @@ package com.openframe.data.nats.publisher;
 import com.openframe.data.document.clientconfiguration.OpenFrameClientConfiguration;
 import com.openframe.data.nats.delivery.ClientUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.service.OpenFrameClientConfigurationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,11 +19,12 @@ public class OpenFrameClientUpdatePublisher {
 
     private final OpenFrameClientConfigurationService openFrameClientConfigurationService;
     private final DeliveryRouter deliveryRouter;
+    private final NatsAudit natsAudit;
 
     public void publish(OpenFrameClientConfiguration configuration) {
         String configurationVersion = configuration.getVersion();
         try {
-            sendToEveryMachine(configuration);
+            natsAudit.rollOutClientUpdate(configuration, () -> sendToEveryMachine(configuration));
         } catch (Exception e) {
             log.error("Publish failed for client configuration version {}, will be retried by scheduler",
                     configurationVersion, e);
@@ -41,11 +43,12 @@ public class OpenFrameClientUpdatePublisher {
         }
     }
 
-    private void sendToEveryMachine(OpenFrameClientConfiguration configuration) {
+    private boolean sendToEveryMachine(OpenFrameClientConfiguration configuration) {
         ClientUpdateDeliverySeed seed = ClientUpdateDeliverySeed.forEveryMachine(configuration);
         boolean carried = deliveryRouter.dispatch(seed);
         if (!carried) {
             throw new IllegalStateException("No delivery route carries the client update to every machine");
         }
+        return true;
     }
 }

@@ -62,6 +62,8 @@ public class DeliveryRolloutRecorder {
                 .cursor(BEFORE_FIRST_MACHINE)
                 .dispatched(0)
                 .startedAt(Instant.now())
+                .parentEventId(request.getParentEventId())
+                .rootEventId(request.getRootEventId())
                 .build();
         repository.save(rollout);
         metrics.recordRolloutStarted(type);
