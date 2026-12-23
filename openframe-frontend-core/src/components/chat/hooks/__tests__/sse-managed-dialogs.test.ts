@@ -249,7 +249,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
       { ref: '/opensec', page: 'record://security_story/s1' },
       { ...chip, page: 'record://security_story/s1' },
       undefined,
-      undefined,
+      { ref: '/opensec' },
       chip,
     ]);
   });

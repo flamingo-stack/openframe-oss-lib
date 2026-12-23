@@ -239,8 +239,8 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
   /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip. */
   openframeTicketFiles?: OpenFrameTicketFilesReceipt;
-  /** The playbook a quick action started with the message (`metadata.playbookCommand`): written beside its time, except
-   *  where the message is the command itself, and never to the end user (`approvalVariant` `client`). */
+  /** The command the message started (`metadata.playbookCommand`), typed or tapped: written beside its time, and never to
+   *  the end user (`approvalVariant` `client`). */
   playbookCommand?: string;
 }
 

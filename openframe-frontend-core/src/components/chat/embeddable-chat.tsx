@@ -41,9 +41,9 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
-import { type PlaybookRequest, playbookCommand, playbookStartedByChip, sentByChip } from '../../chat-protocol/playbook';
+import { type PlaybookRequest, playbookStartedByChip, sentByChip } from '../../chat-protocol/playbook';
 import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
-import { WHAT_CAN_YOU_DO_COMMAND } from '../../chat-protocol/what-can-you-do';
+import { sentByWhatToAsk } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
 import { usePageTopic } from '../../contexts/page-topics-context';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
@@ -1987,11 +1987,7 @@ function EmbeddableChatInner({
   // meanwhile has moved on: it is not sent then, nor in a later new chat.
   const whatToAskQueuedRef = useRef<'for a new chat' | 'for the catalog' | null>(null);
   const sendWhatToAsk = useCallback(() => {
-    const command = whatToAskCommand ?? { id: WHAT_CAN_YOU_DO_COMMAND };
-    const { text, playbook } = sentByChip({
-      label: whatToAskLabelOf(command),
-      playbook: playbookCommand({ name: command.id }),
-    });
+    const { text, playbook } = sentByWhatToAsk(whatToAskCommand ? whatToAskLabelOf(whatToAskCommand) : undefined);
     void sendMessage(text, { playbook }).catch((err: unknown) => {
       console.error('[EmbeddableChat] what to ask failed:', err);
     });

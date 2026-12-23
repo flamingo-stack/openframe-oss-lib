@@ -444,7 +444,7 @@ export interface ChatMessageMetadata {
   progress?: ChatProgressRow[];
   author?: ChatMessageAuthor;
   contextItems?: ChatContextItem[];
-  /** The playbook a quick action started with this message (`/slow-laptop`): operators see it beside the time. */
+  /** The command this message started, typed or tapped (`/slow-laptop`): operators see it beside the time. */
   playbookCommand?: string;
   /** The files an OpenFrame (Mingo, Fae) user message carries, as the host maps its backend parts into them. */
   openframeAttachments?: OpenFrameMessageAttachment[];

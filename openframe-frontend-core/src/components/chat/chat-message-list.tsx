@@ -20,6 +20,7 @@ import {
   isSourcePart,
   isToolPart,
   writingMessageIndex,
+  textOfParts,
 } from '../../chat-protocol/chat-message';
 import { answersForm } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
@@ -140,12 +141,14 @@ function holdsOnlyCardsOfAnotherTier(
   );
 }
 
-/** The playbook a message started. A form's answers send the form's playbook again, which the message that asked for it
- *  already named. */
+/** The command a message started. A form's answers send the form's playbook again, which the message that asked for it
+ *  already named; the same command typed again is a new ask. */
 function startedByMessage(messages: readonly ChatMessage[], index: number): string | undefined {
-  const started = messages[index]?.metadata?.playbookCommand;
+  const message = messages[index];
+  const started = message?.metadata?.playbookCommand;
   const form = messages[index - 1]?.parts.find(part => part.type === 'data-playbook-inputs');
-  return started && form && answersForm(form.data, started) ? undefined : started;
+  const answers = started && form && answersForm(form.data, started) && textOfParts(message.parts).trim() !== started;
+  return answers ? undefined : started;
 }
 
 /**

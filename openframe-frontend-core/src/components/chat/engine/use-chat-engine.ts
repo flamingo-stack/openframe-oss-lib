@@ -40,6 +40,7 @@ import {
   type ChatMessage,
   type ChatMessageMetadata,
 } from '../../../chat-protocol/chat-message';
+import { playbookOfMessage } from '../../../chat-protocol/playbook';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
 import type { ChatRef } from '../chat-ref.types';
 import { useChunkCatchup } from '../hooks/use-chunk-catchup';
@@ -1493,7 +1494,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         }
         const { onSendFailed: _onSendFailed, inOpenDialog: _inOpenDialog, ...publishOptions } = sendOptions;
         // A command's record goes with it, whether it was picked, came with a chip or was pasted.
-        const contextItems = withCommandRecords(text, publishOptions.contextItems);
+        const contextItems = withCommandRecords(publishOptions.playbook?.ref, publishOptions.contextItems);
         const sent = await port.publish(text, {
           ...publishOptions,
           ...(contextItems ? { contextItems } : {}),
@@ -1519,7 +1520,9 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   );
 
   const sendMessage = useCallback(
-    async (text: string, sendOptions?: UnifiedSendMessageOptions): Promise<boolean> => {
+    async (text: string, asked?: UnifiedSendMessageOptions): Promise<boolean> => {
+      const playbook = playbookOfMessage(text, asked?.playbook);
+      const sendOptions = playbook ? { ...asked, playbook } : asked;
       if (isStream) return sendTurn(text, sendOptions);
       const hidden = sendOptions?.hidden ?? false;
       const send = { ...sendOptions, hidden };
@@ -1617,7 +1620,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (isCreatingDialog) return null;
       const { history: backend } = portsRef.current;
       if (!backend.createDialog) return null;
-      const { prompt, playbook } = start;
+      const { prompt } = start;
       if (!prompt && !start.title && !start.intent) {
         openDialog(null);
         return null;
@@ -1632,6 +1635,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         }
       }
       if (prompt) {
+        const playbook = playbookOfMessage(prompt, start.playbook);
         const newKey = keyOfDialogRef.current(newId);
         const userRowId = store.pushOptimisticSend(newKey, prompt);
         await publishInto(newKey, newId, prompt, { hidden: false, ...(playbook ? { playbook } : {}) }, userRowId);

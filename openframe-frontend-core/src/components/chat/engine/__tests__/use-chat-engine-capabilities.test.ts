@@ -182,6 +182,40 @@ describe('useChatEngine: a dialog this chat creates', () => {
     expect(history.fetchDialogMessages).not.toHaveBeenCalled();
   });
 
+  it('a typed command goes out as a tapped one does: named beside its words, in a new dialog and in an open one', async () => {
+    const createDialog = vi.fn(() => Promise.resolve({ dialogId: 'typed' }));
+    const { result, transport } = setup({ history: { createDialog } });
+    await act(async () => {
+      await result.current.startNewDialog({ prompt: '/faqs setup-time' });
+    });
+    await act(async () => {
+      await result.current.sendMessage('/devices disk-scan ACME');
+      await result.current.sendMessage('How long?', { playbook: { ref: '/faqs setup-time', start: 'chip' } });
+      await result.current.sendMessage('how long does it take?');
+    });
+    const { calls } = vi.mocked(transport.publish).mock;
+    expect(calls.map(([text, options]) => [text, options.playbook])).toEqual([
+      ['/faqs setup-time', { ref: '/faqs setup-time' }],
+      ['/devices disk-scan ACME', { ref: '/devices disk-scan ACME' }],
+      ['How long?', { ref: '/faqs setup-time', start: 'chip' }],
+      ['how long does it take?', undefined],
+    ]);
+  });
+
+  it("a tapped command's device goes with the message, as a typed one's does", async () => {
+    const { result, transport } = setup({ history: { createDialog: () => Promise.resolve({ dialogId: 'd' }) } });
+    const ref = '/disk-cleanup [ACME-LT-042](record://device/d1)';
+    await act(async () => {
+      await result.current.startNewDialog({ prompt: ref });
+    });
+    await act(async () => {
+      await result.current.sendMessage('Disk cleanup', { playbook: { ref, start: 'chip' } });
+    });
+    const { calls } = vi.mocked(transport.publish).mock;
+    const device = { type: 'DEVICE', id: 'd1', label: 'ACME-LT-042' };
+    expect(calls.map(([, options]) => options.contextItems)).toEqual([[device], [device]]);
+  });
+
   it("a new intent dialog the server does not serve yet is read again, and its greeting shows: it isn't left", async () => {
     const greeting: HistoricalMessage[] = [
       {

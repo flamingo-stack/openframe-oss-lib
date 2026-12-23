@@ -96,6 +96,16 @@ export function sentByChip(chip: PlaybookChip & { label: string; prompt?: string
   return playbook ? { text: chip.label, playbook } : { text: chip.prompt ?? chip.label };
 }
 
+/**
+ * THE rule for the playbook a message starts, whoever sends it: the one named beside it (a tap, a form's answers), else
+ * the command the message itself is. So a typed command is sent, stored and shown exactly as a tapped one.
+ */
+export function playbookOfMessage(text: string, named?: PlaybookRequest): PlaybookRequest | undefined {
+  if (named) return named;
+  const ref = text.trim();
+  return readPlaybookCommand(ref) && ref.length <= PLAYBOOK_WIRE_LIMITS.ref ? { ref } : undefined;
+}
+
 /** A playbook as a list shows it: the same row for a chip, the `/` menu, `find_playbooks` and the follow-ups. */
 export interface PlaybookSummary {
   /** Its address: `/name`, `/name <record>`. */

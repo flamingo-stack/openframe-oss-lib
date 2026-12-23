@@ -28,7 +28,7 @@ it("puts the command's record before the ones picked, so a host's limit never dr
   expect(withCommandRecords(named, [picked, item])).toEqual([item, picked]);
 });
 
-it('attaches nothing for a plain message or a record of the hub', () => {
-  expect(withCommandRecords('Look at [ACME](record://device/d1)', undefined)).toBeUndefined();
+it('attaches nothing for a message that starts no command or for a record of the hub', () => {
+  expect(withCommandRecords(undefined, undefined)).toBeUndefined();
   expect(withCommandRecords('/release-email [1.9](record://product_release/v1.9.0)', undefined)).toBeUndefined();
 });

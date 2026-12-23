@@ -55,11 +55,10 @@ export function nameAnswerRecords(
  * first, so a host that keeps only its first items keeps the record the playbook is filled from.
  */
 export function withCommandRecords(
-  text: string,
+  command: string | undefined,
   attached: ChatContextItem[] | undefined,
 ): ChatContextItem[] | undefined {
-  const command = text.trim();
-  if (!readPlaybookCommand(command)) return attached;
+  if (!command) return attached;
   const record = commandWithAddress(command)?.record;
   const named: ChatContextItem[] = [];
   for (const { type, id, label } of record ? [{ ...record, label: record.id }] : extractRecordLinks(command)) {

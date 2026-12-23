@@ -16,7 +16,6 @@ import {
 } from '../../chat-protocol/chat-message';
 import { parseCitationHref, textWithCitationChips } from '../../chat-protocol/citations';
 import { openFrameTicketFilesText } from '../../chat-protocol/openframe-ticket-files';
-import { readPlaybookCommand } from '../../chat-protocol/playbook';
 import {
   normalizeRecordUri,
   parseRecordHref,
@@ -464,12 +463,12 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // The command behind a person's message, for an operator: the one typed, as it was typed, else the one a tap started.
-    // The record linked in it is the message's or the page's own, and is not written again.
-    const firstLine = isHuman ? textOfParts(parts).trim().split('\n', 1)[0] : '';
-    const command = readPlaybookCommand(firstLine) ? firstLine : playbookCommand;
+    // The command the message started, for an operator. The record linked in it is the message's or the page's own, and
+    // is not written again.
     const startedPlaybook =
-      command && approvalVariant !== 'client' ? replaceRecordLinks(command, () => '').trim() : undefined;
+      playbookCommand && approvalVariant !== 'client'
+        ? replaceRecordLinks(playbookCommand, () => '').trim()
+        : undefined;
     const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;

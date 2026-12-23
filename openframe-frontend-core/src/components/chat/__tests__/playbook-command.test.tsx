@@ -20,7 +20,7 @@ const row = (over: object) => (
   />
 );
 
-describe('the playbook a quick action started with a message', () => {
+describe('the command a message started', () => {
   it('is read with the history only where it is asked for', async () => {
     const post = vi.fn().mockResolvedValue({ messages: null });
 
@@ -88,19 +88,19 @@ describe('the playbook a quick action started with a message', () => {
   });
 
   describe('in a thread where a form was asked', () => {
-    const said = (id: string, playbookCommand: string): ChatMessage => ({
+    const said = (id: string, playbookCommand: string, text = WORDS): ChatMessage => ({
       id,
       role: 'user',
       metadata: { createdAt: '2026-12-19T20:00:00Z', playbookCommand },
-      parts: [{ type: 'text', text: WORDS }],
+      parts: [{ type: 'text', text }],
     });
-    const drawn = (form: string, next: string) => {
+    const drawn = (form: string, next: string, text?: string) => {
       const asked: ChatMessage = {
         id: 'a1',
         role: 'assistant',
         parts: [{ type: 'data-playbook-inputs', data: { ref: form, title: 'Find old devices', fields: [] } }],
       };
-      render(<ChatMessageList messages={[said('u1', '/customers find-old-devices'), asked, said('u2', next)]} />);
+      render(<ChatMessageList messages={[said('u1', '/customers find-old-devices'), asked, said('u2', next, text)]} />);
       return screen.getAllByText(/ · \//).map(label => label.textContent?.split(' · ')[1]);
     };
 
@@ -111,6 +111,10 @@ describe('the playbook a quick action started with a message', () => {
       expect(drawn('/find-old-devices', answered)).toEqual(['/customers find-old-devices']);
     });
 
+    it('is written on the same command typed again', () => {
+      expect(drawn('/find-old-devices', '/find-old-devices Acme', '/find-old-devices Acme')).toHaveLength(2);
+    });
+
     it('is written on another playbook started instead', () => {
       expect(drawn('/find-old-devices', '/find-old-devices-by-site')).toEqual([
         '/customers find-old-devices',
@@ -119,25 +123,9 @@ describe('the playbook a quick action started with a message', () => {
     });
   });
 
-  it.each([
-    ['as it was typed', '/faqs where-is-my-data-hosted', undefined, '/faqs where-is-my-data-hosted'],
-    [
-      'with the record as it was typed, not its id',
-      `${COMMAND} ACME-LT-042`,
-      `${COMMAND} 0a3d99bf`,
-      `${COMMAND} ACME-LT-042`,
-    ],
-    ['without the lines after it', `${COMMAND}\nWhich one? ACME`, undefined, COMMAND],
-  ])('is written beside the time of a typed command too: %s', (_what, text, playbookCommand, written) => {
-    render(row({ playbookCommand, parts: [{ type: 'text', text }] }));
-    expect(screen.getByText(label => label.endsWith(` · ${written}`))).toBeTruthy();
-  });
-
-  it('is never written to the end user, nor on words that start nothing, nor on an answer', () => {
+  it('is never written to the end user, nor where none was recorded', () => {
     render(row({ playbookCommand: COMMAND, approvalVariant: 'client' }));
-    render(row({ approvalVariant: 'client', parts: [{ type: 'text', text: COMMAND }] }));
     render(row({}));
-    render(row({ role: 'assistant', parts: [{ type: 'text', text: COMMAND }] }));
     expect(screen.queryByText(/ · \//)).toBeNull();
   });
 });

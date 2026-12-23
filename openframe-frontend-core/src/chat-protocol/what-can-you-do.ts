@@ -4,7 +4,13 @@
  * (`resultIsAnswer`), which the decoder reads into the same parts. The chat's entry sends it, the server registers it
  * under this id and lists it in the command catalog, whose label the entry shows. One id, here, for both sides.
  */
+import { sentByChip } from './playbook';
+
 export const WHAT_CAN_YOU_DO_COMMAND = 'what-can-you-do';
 
-/** The message the chat's "What to ask?" entry sends. */
+/** The command as it is typed. */
 export const WHAT_CAN_YOU_DO_MESSAGE = `/${WHAT_CAN_YOU_DO_COMMAND}`;
+
+/** What the "What to ask?" entry sends, wherever a host draws it: a tap on a chip, with the entry's label as its words. */
+export const sentByWhatToAsk = (label: string = WHAT_CAN_YOU_DO_MESSAGE) =>
+  sentByChip({ label, playbook: WHAT_CAN_YOU_DO_MESSAGE });
