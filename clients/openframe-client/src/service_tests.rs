@@ -139,3 +139,29 @@ async fn install_empties_secured_once_a_state_file_held_for_a_moment_is_released
     prepared.unwrap();
     assert_eq!(std::fs::read_dir(&secured).unwrap().count(), 0);
 }
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn the_start_lock_leaves_secured_and_its_files_to_their_owner() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let secured = dir.path().join("secured");
+    let file = secured.join("agent_config.json");
+    std::fs::create_dir(&secured).unwrap();
+    std::fs::write(&file, "{}").unwrap();
+    for (path, mode) in [(&secured, 0o755), (&file, 0o644)] {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    let directories = crate::platform::DirectoryManager::with_custom_dirs(
+        dir.path().join("logs"),
+        dir.path().to_path_buf(),
+        secured.clone(),
+    );
+
+    super::Service::lock_data_folder(&directories).await;
+
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode(&secured), mode(&file)), (0o700, 0o600));
+}
