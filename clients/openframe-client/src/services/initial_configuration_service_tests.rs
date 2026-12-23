@@ -32,13 +32,15 @@ fn not_configured_when_file_is_corrupt() {
 }
 
 #[test]
-fn not_configured_when_server_host_is_blank() {
-    let dir = TempDir::new().unwrap();
-    write_config(
-        &dir,
-        r#"{"server_host":"  ","initial_key":"k","local_mode":false}"#,
-    );
-    assert!(!service_in(&dir).is_configured());
+fn not_configured_without_a_host() {
+    for typed in ["  ", "https://"] {
+        let dir = TempDir::new().unwrap();
+        write_config(
+            &dir,
+            &format!(r#"{{"server_host":"{typed}","initial_key":"k","local_mode":false}}"#),
+        );
+        assert!(!service_in(&dir).is_configured(), "{typed:?}");
+    }
 }
 
 #[test]
@@ -49,6 +51,64 @@ fn configured_when_server_host_is_present() {
         r#"{"server_host":"acme.openframe.ai","initial_key":"k","local_mode":false,"org_id":"o"}"#,
     );
     assert!(service_in(&dir).is_configured());
+}
+
+#[test]
+fn server_host_keeps_only_the_host_and_port() {
+    let cases = [
+        ("plain", "acme.openframe.ai", "acme.openframe.ai"),
+        ("scheme", "https://acme.openframe.ai", "acme.openframe.ai"),
+        (
+            "other scheme",
+            "HTTP://acme.openframe.ai",
+            "acme.openframe.ai",
+        ),
+        (
+            "trailing slash",
+            "https://acme.openframe.ai/",
+            "acme.openframe.ai",
+        ),
+        ("path", "acme.openframe.ai/devices/new", "acme.openframe.ai"),
+        (
+            "port and path",
+            "https://localhost:8443/api",
+            "localhost:8443",
+        ),
+        (
+            "query",
+            "https://acme.openframe.ai?a=b",
+            "acme.openframe.ai",
+        ),
+        (
+            "URL in the query",
+            "acme.openframe.ai/?next=https://other.example",
+            "acme.openframe.ai",
+        ),
+        ("fragment", "acme.openframe.ai#top", "acme.openframe.ai"),
+        (
+            "spaces",
+            "  https://acme.openframe.ai/ ",
+            "acme.openframe.ai",
+        ),
+        ("scheme only", "https://", ""),
+        ("blank", "  ", ""),
+    ];
+    for (name, typed, host) in cases {
+        assert_eq!(server_host(typed), host, "{name}");
+    }
+}
+
+#[test]
+fn a_saved_url_reads_back_as_the_host_the_agent_connects_to() {
+    let dir = TempDir::new().unwrap();
+    write_config(
+        &dir,
+        r#"{"server_host":"https://acme.openframe.ai/","initial_key":"k","local_mode":false}"#,
+    );
+    assert_eq!(
+        service_in(&dir).get_server_url().unwrap(),
+        "acme.openframe.ai"
+    );
 }
 
 #[test]

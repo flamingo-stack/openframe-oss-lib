@@ -5,6 +5,7 @@ pub mod runtimes;
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::DirectoryManager;
 use crate::service::Service;
+use crate::services::initial_configuration_service::server_host;
 use crate::services::MachineIdService;
 use checks::*;
 
@@ -181,9 +182,9 @@ pub async fn run_preinstall(params: &InstallConfigParams) -> DoctorReport {
 
     results.push(check_service_config_writable());
 
-    let server_url = params.server_url.as_deref().unwrap_or_default();
+    let host = server_host(params.server_url.as_deref().unwrap_or_default());
     let machine_id = local_machine_id(&dir_manager);
-    run_network_checks(&mut results, server_url, machine_id.as_deref()).await;
+    run_network_checks(&mut results, host, machine_id.as_deref()).await;
 
     DoctorReport {
         results,
@@ -270,9 +271,9 @@ pub async fn run_auth(params: &InstallConfigParams) -> DoctorReport {
     let dir_manager = DirectoryManager::new();
     results.push(check_disk_space(dir_manager.app_support_dir(), 200));
 
-    let server_url = params.server_url.as_deref().unwrap_or_default();
+    let host = server_host(params.server_url.as_deref().unwrap_or_default());
     let machine_id = local_machine_id(&dir_manager);
-    run_network_checks(&mut results, server_url, machine_id.as_deref()).await;
+    run_network_checks(&mut results, host, machine_id.as_deref()).await;
 
     DoctorReport {
         results,
@@ -297,14 +298,18 @@ pub async fn run_healthcheck() -> DoctorReport {
     let dir_manager = DirectoryManager::new();
     let config_path = dir_manager.secured_dir().join("initial_config.json");
 
-    let server_url = match std::fs::read_to_string(&config_path) {
+    let host = match std::fs::read_to_string(&config_path) {
         Ok(json) => match serde_json::from_str::<serde_json::Value>(&json) {
             Ok(val) => {
                 results.push(CheckResult::pass(
                     CheckCategory::Command,
                     "Config: initial_config.json loaded",
                 ));
-                match val["server_host"].as_str().filter(|s| !s.trim().is_empty()) {
+                match val["server_host"]
+                    .as_str()
+                    .map(server_host)
+                    .filter(|host| !host.is_empty())
+                {
                     Some(host) => host.to_string(),
                     None => {
                         results.push(CheckResult::fail(
@@ -362,7 +367,7 @@ pub async fn run_healthcheck() -> DoctorReport {
     };
 
     let machine_id = local_machine_id(&dir_manager);
-    run_network_checks(&mut results, &server_url, machine_id.as_deref()).await;
+    run_network_checks(&mut results, &host, machine_id.as_deref()).await;
 
     DoctorReport {
         results,
@@ -378,19 +383,15 @@ fn local_machine_id(dir_manager: &DirectoryManager) -> Option<String> {
         .filter(|id| reqwest::header::HeaderValue::from_str(id).is_ok())
 }
 
-async fn run_network_checks(
-    results: &mut Vec<CheckResult>,
-    server_url: &str,
-    machine_id: Option<&str>,
-) {
-    results.push(check_dns_resolve(server_url));
+async fn run_network_checks(results: &mut Vec<CheckResult>, host: &str, machine_id: Option<&str>) {
+    results.push(check_dns_resolve(host));
     if results.last().unwrap().status == CheckStatus::Fail {
         return;
     }
 
-    results.push(check_tcp_connect(server_url));
-    results.push(check_tls_handshake(server_url, machine_id).await);
-    results.push(check_websocket_upgrade(server_url, machine_id).await);
+    results.push(check_tcp_connect(host));
+    results.push(check_tls_handshake(host, machine_id).await);
+    results.push(check_websocket_upgrade(host, machine_id).await);
 
     if let Some(proxy) = check_proxy_env() {
         results.push(proxy);

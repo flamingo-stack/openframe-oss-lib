@@ -5,6 +5,7 @@ use std::time::Duration;
 use super::{CheckCategory, CheckResult};
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::permissions::PermissionUtils;
+use crate::services::initial_configuration_service::server_host;
 use crate::services::MACHINE_ID_HEADER;
 
 pub fn check_required_args(params: &InstallConfigParams) -> CheckResult {
@@ -12,7 +13,7 @@ pub fn check_required_args(params: &InstallConfigParams) -> CheckResult {
     if params
         .server_url
         .as_ref()
-        .is_none_or(|s| s.trim().is_empty())
+        .is_none_or(|url| server_host(url).is_empty())
     {
         missing.push("--serverUrl");
     }
@@ -135,15 +136,8 @@ pub fn check_service_config_writable() -> CheckResult {
     check_dir_writable(&path, &path.display().to_string())
 }
 
-pub fn check_dns_resolve(server_url: &str) -> CheckResult {
-    let host = strip_scheme(server_url);
-    let addr = if host.contains(':') {
-        host.to_string()
-    } else {
-        format!("{}:443", host)
-    };
-
-    let resolved = addr
+pub fn check_dns_resolve(host: &str) -> CheckResult {
+    let resolved = address(host)
         .to_socket_addrs()
         .map(|mut a| a.next().is_some())
         .unwrap_or(false);
@@ -165,15 +159,8 @@ pub fn check_dns_resolve(server_url: &str) -> CheckResult {
     }
 }
 
-pub fn check_tcp_connect(server_url: &str) -> CheckResult {
-    let host = strip_scheme(server_url);
-    let addr = if host.contains(':') {
-        host.to_string()
-    } else {
-        format!("{}:443", host)
-    };
-
-    let port_display = addr.split(':').next_back().unwrap_or("443");
+pub fn check_tcp_connect(host: &str) -> CheckResult {
+    let addr = address(host);
 
     match addr.to_socket_addrs() {
         Ok(addrs) => {
@@ -184,26 +171,22 @@ pub fn check_tcp_connect(server_url: &str) -> CheckResult {
             if connected {
                 CheckResult::pass(
                     CheckCategory::Network,
-                    &format!(
-                        "Network: TCP {}:{} reachable",
-                        strip_port(host),
-                        port_display
-                    ),
+                    &format!("Network: TCP {} reachable", addr),
                 )
             } else {
                 CheckResult::warn(
                     CheckCategory::Network,
-                    &format!("Network: TCP {}:{}", strip_port(host), port_display),
+                    &format!("Network: TCP {}", addr),
                     format!(
-                        "Cannot reach {} on port {}. Please check that your firewall allows outbound connections on this port.",
-                        strip_port(host), port_display
+                        "Cannot reach {}. Please check that your firewall allows outbound connections on this port.",
+                        addr
                     ),
                 )
             }
         }
         Err(_) => CheckResult::warn(
             CheckCategory::Network,
-            &format!("Network: TCP {}:{}", strip_port(host), port_display),
+            &format!("Network: TCP {}", addr),
             format!("Cannot resolve '{}' for TCP connection.", host),
         ),
     }
@@ -220,8 +203,8 @@ fn with_machine_id(
     }
 }
 
-pub async fn check_tls_handshake(server_url: &str, machine_id: Option<&str>) -> CheckResult {
-    let url = ensure_https(server_url);
+pub async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> CheckResult {
+    let url = format!("https://{}", host);
 
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
@@ -244,7 +227,7 @@ pub async fn check_tls_handshake(server_url: &str, machine_id: Option<&str>) -> 
             "Network: TLS handshake",
             format!(
                 "TLS handshake failed with {}. If behind a corporate proxy, you may need to add a CA certificate.",
-                strip_scheme(server_url)
+                host
             ),
         ),
         Err(_) => CheckResult::warn(
@@ -252,7 +235,7 @@ pub async fn check_tls_handshake(server_url: &str, machine_id: Option<&str>) -> 
             "Network: TLS handshake",
             format!(
                 "Could not connect to {}. Please verify the server is running.",
-                strip_scheme(server_url)
+                host
             ),
         ),
     }
@@ -261,9 +244,8 @@ pub async fn check_tls_handshake(server_url: &str, machine_id: Option<&str>) -> 
 /// We send a WebSocket upgrade request to /ws/nats without auth.
 /// Any HTTP response (even 401/403) means the path is reachable.
 /// A connection error means a proxy or firewall is blocking WebSocket.
-pub async fn check_websocket_upgrade(server_url: &str, machine_id: Option<&str>) -> CheckResult {
-    let base = ensure_https(server_url);
-    let ws_url = format!("{}/ws/nats", base.trim_end_matches('/'));
+pub async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> CheckResult {
+    let ws_url = format!("https://{}/ws/nats", host);
 
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
@@ -307,7 +289,7 @@ pub async fn check_websocket_upgrade(server_url: &str, machine_id: Option<&str>)
             "Network: WebSocket upgrade",
             format!(
                 "WebSocket connection to {} was blocked. If behind a proxy, ensure it supports WebSocket upgrade (HTTP 101).",
-                strip_scheme(server_url)
+                host
             ),
         ),
     }
@@ -331,21 +313,12 @@ pub fn check_proxy_env() -> Option<CheckResult> {
     }
 }
 
-fn strip_scheme(url: &str) -> &str {
-    url.strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .unwrap_or(url)
-}
-
-fn strip_port(host: &str) -> &str {
-    host.split(':').next().unwrap_or(host)
-}
-
-fn ensure_https(server_url: &str) -> String {
-    if server_url.starts_with("http://") || server_url.starts_with("https://") {
-        server_url.to_string()
+/// `host:port` the agent connects to: port 443 unless the server URL names one.
+fn address(host: &str) -> String {
+    if host.contains(':') {
+        host.to_string()
     } else {
-        format!("https://{}", server_url)
+        format!("{}:443", host)
     }
 }
 
