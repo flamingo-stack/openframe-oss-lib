@@ -12,6 +12,7 @@ import { useViewportCollisionPadding, withViewportPadding } from '../../hooks/ui
 import { cn } from '../../utils/cn';
 import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
 import { CheckFillIcon, Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
+import { type ActionRequirement, applyItemRequirement } from './action-requirement';
 import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
 import { Button } from './button';
@@ -101,6 +102,11 @@ export interface ActionsMenuItem {
   onHoverStart?: () => void;
   /** The pointer or the focus leaves the row. */
   onHoverEnd?: () => void;
+  /**
+   * What running the row needs (a permission, say). Unmet, the row is disabled and its secondary line is the reason,
+   * in place of `description`; met, the row is drawn as without it. A submenu's rows inherit it.
+   */
+  requires?: ActionRequirement;
 }
 
 /**
@@ -114,6 +120,11 @@ export interface ActionsMenuGroup {
   id?: string;
   items: ActionsMenuItem[];
   separator?: boolean;
+  /**
+   * What every row of the group needs: the rows of one area that one permission guards (Edit, Delete, Archive need
+   * Manage). Each row is drawn as with its own `requires`; a row's own requirement is checked first.
+   */
+  requires?: ActionRequirement;
 }
 
 export interface ActionsMenuProps {
@@ -752,7 +763,11 @@ export const ActionsMenu: React.FC<ActionsMenuProps> = ({
           return (
             <React.Fragment key={groupKey}>
               {group.items.map((item, itemIndex) => (
-                <MenuItem key={item.id || `${groupKey}-${itemIndex}`} item={item} onItemClick={onItemClick} />
+                <MenuItem
+                  key={item.id || `${groupKey}-${itemIndex}`}
+                  item={applyItemRequirement(item, group.requires)}
+                  onItemClick={onItemClick}
+                />
               ))}
               {group.separator && groupIndex < groups.length - 1 && <GroupSeparator />}
             </React.Fragment>

@@ -30,6 +30,14 @@ class LegacyRolesTest {
     }
 
     @Test
+    void anAdminRoleKey_hasNoLegacyRole() {
+        Access key = new Access.WithRole(PrincipalType.API_KEY, BuiltInRole.ADMIN.getId(),
+                BuiltInRole.ADMIN.getTemplateLevels(), CustomerScope.allCustomers());
+
+        assertThat(LegacyRoles.of(key)).isEmpty();
+    }
+
+    @Test
     void rolesBelowAdmin_haveNoLegacyRole() {
         assertThat(LegacyRoles.of(Access.staff(BuiltInRole.TECHNICIAN))).isEmpty();
         assertThat(LegacyRoles.of(Access.staff(BuiltInRole.READ_ONLY))).isEmpty();

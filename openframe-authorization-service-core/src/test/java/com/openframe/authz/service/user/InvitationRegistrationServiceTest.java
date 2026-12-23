@@ -92,8 +92,8 @@ class InvitationRegistrationServiceTest {
         auditRunsTheAccept();
         AuthUser created = activeUser("new", "target", "invitee@acme.com");
         when(userService.findActiveByEmail("invitee@acme.com")).thenReturn(Optional.empty());
-        when(userService.registerUserFromInvitation("target", "invitee@acme.com", "In", "Vitee", "Str0ng-password!",
-                List.of(UserRole.ADMIN))).thenReturn(created);
+        when(userService.registerMemberFromInvitation("target", "invitee@acme.com", "In", "Vitee", "Str0ng-password!",
+                MemberAccess.legacy(List.of(UserRole.ADMIN)))).thenReturn(created);
 
         assertThat(service.registerByInvitation(request(null))).isSameAs(created);
         assertThat(invitation.getStatus()).isEqualTo(InvitationStatus.ACCEPTED);
@@ -109,7 +109,7 @@ class InvitationRegistrationServiceTest {
 
         assertThat(service.registerByInvitation(request(null))).isSameAs(member);
         verify(userService).markEmailVerified("member", "invitation");
-        verify(userService, never()).registerUserFromInvitation(any(), any(), any(), any(), any(), any());
+        verify(userService, never()).registerMemberFromInvitation(any(), any(), any(), any(), any(), any(MemberAccess.class));
     }
 
     @Test
@@ -141,7 +141,7 @@ class InvitationRegistrationServiceTest {
         auditRunsTheAccept();
         AuthUser old = activeUser("old-user", "old", "invitee@acme.com");
         when(userService.findActiveByEmail("invitee@acme.com")).thenReturn(Optional.of(old));
-        when(userService.registerUserFromInvitation(any(), any(), any(), any(), any(), any()))
+        when(userService.registerMemberFromInvitation(any(), any(), any(), any(), any(), any(MemberAccess.class)))
                 .thenReturn(activeUser("new-user", "target", "invitee@acme.com"));
 
         service.registerByInvitation(request(true));
@@ -150,7 +150,7 @@ class InvitationRegistrationServiceTest {
         order.verify(userService).deactivateUser(old);
         order.verify(ssoIdentityService).removeUserLinks("old-user");
         order.verify(userDeactivationProcessor).postProcessDeactivation(old);
-        order.verify(userService).registerUserFromInvitation(any(), any(), any(), any(), any(), any());
+        order.verify(userService).registerMemberFromInvitation(any(), any(), any(), any(), any(), any(MemberAccess.class));
     }
 
     @Test
@@ -160,7 +160,7 @@ class InvitationRegistrationServiceTest {
         doThrow(new IllegalStateException("mongo")).when(ssoIdentityService).removeUserLinks("old-user");
 
         assertThatThrownBy(() -> service.registerByInvitation(request(true))).isInstanceOf(IllegalStateException.class);
-        verify(userService, never()).registerUserFromInvitation(any(), any(), any(), any(), any(), any());
+        verify(userService, never()).registerMemberFromInvitation(any(), any(), any(), any(), any(), any(MemberAccess.class));
         assertThat(invitation.getStatus()).isEqualTo(InvitationStatus.PENDING);
     }
 
@@ -182,7 +182,7 @@ class InvitationRegistrationServiceTest {
 
         assertThatThrownBy(() -> service.registerByInvitationWithPassword(request(null)))
                 .isInstanceOf(AuthFlowException.class);
-        verify(userService, never()).registerUserFromInvitation(any(), any(), any(), any(), any(), any());
+        verify(userService, never()).registerMemberFromInvitation(any(), any(), any(), any(), any(), any(MemberAccess.class));
         verify(invitationRepository, never()).save(any());
     }
 

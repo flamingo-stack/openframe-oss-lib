@@ -144,59 +144,82 @@ export function clientOutdatedFilter(agentVersion: readonly string[]): boolean |
 }
 
 /**
+ * The MDM filter's options, in order: a lock or a wipe that is done. One only sent (`LOCK_PENDING`, `WIPE_PENDING`) is
+ * another status, which neither option counts or matches.
+ */
+export const DEVICE_MDM_FILTER_OPTIONS = [
+  { value: 'LOCKED', label: 'Locked' },
+  { value: 'WIPED', label: 'Wiped' },
+] as const;
+
+/**
+ * The MDM group's id: its key in a filter window, and the prefix of its picks in the STATUS column's filter value,
+ * `mdmStatuses:LOCKED` (`joinStatusFilterValue`), like Connectivity's.
+ */
+export const DEVICE_MDM_FILTER_SECTION = 'mdmStatuses';
+
+/**
  * The STATUS column's filter value for lifecycle statuses plus the picks of its other groups: connectivity
- * (`connectivity:ONLINE`) and agent version (`agentVersion:OUTDATED`).
+ * (`connectivity:ONLINE`), agent version (`agentVersion:OUTDATED`) and MDM (`mdmStatuses:LOCKED`).
  */
 export function joinStatusFilterValue(
   statuses: readonly string[],
   connectivity: readonly string[] = [],
   agentVersion: readonly string[] = [],
+  mdmStatuses: readonly string[] = [],
 ): string[] {
   return [
     ...statuses,
     ...connectivity.map(value => filterSectionValue(DEVICE_CONNECTIVITY_FILTER_SECTION, value)),
     ...agentVersion.map(value => filterSectionValue(DEVICE_AGENT_VERSION_FILTER_SECTION, value)),
+    ...mdmStatuses.map(value => filterSectionValue(DEVICE_MDM_FILTER_SECTION, value)),
   ];
 }
 
-/** The STATUS column's filter value split back into lifecycle statuses, connectivity and agent version picks. */
+/** The STATUS column's filter value split back into lifecycle statuses, connectivity, agent version and MDM picks. */
 export function splitStatusFilterValue(values: readonly string[] | undefined): {
   statuses: string[];
   connectivity: string[];
   agentVersion: string[];
+  mdmStatuses: string[];
 } {
   const { own, sections } = splitFilterSectionValues(values, [
     DEVICE_CONNECTIVITY_FILTER_SECTION,
     DEVICE_AGENT_VERSION_FILTER_SECTION,
+    DEVICE_MDM_FILTER_SECTION,
   ]);
   return {
     statuses: own,
     connectivity: sections[DEVICE_CONNECTIVITY_FILTER_SECTION] ?? [],
     agentVersion: sections[DEVICE_AGENT_VERSION_FILTER_SECTION] ?? [],
+    mdmStatuses: sections[DEVICE_MDM_FILTER_SECTION] ?? [],
   };
 }
 
 /**
- * The STATUS, Connectivity and Agent version picks as a filter window or the grid's dropdowns take them, by group. The
- * lifecycle display has a Connectivity group of its own; the legacy one (`DeviceStatusDisplay`) offers Online / Offline
- * inside STATUS, so its picks ride there as `connectivity:ONLINE`, as they do in the table's funnel. Agent version is a
- * group of its own in either display.
+ * The STATUS, Connectivity, Agent version and MDM picks as a filter window or the grid's dropdowns take them, by group.
+ * The lifecycle display has a Connectivity group of its own; the legacy one (`DeviceStatusDisplay`) offers Online /
+ * Offline inside STATUS, so its picks ride there as `connectivity:ONLINE`, as they do in the table's funnel. Agent
+ * version and MDM are groups of their own in either display; MDM's only for a host that passes `mdmStatuses`.
  */
 export function deviceStatusFilterGroups(
   statuses: readonly string[],
   connectivity: readonly string[],
   display: DeviceStatusDisplay,
   agentVersion: readonly string[] = [],
+  mdmStatuses?: readonly string[],
 ): {
   status: string[];
   [DEVICE_CONNECTIVITY_FILTER_SECTION]?: string[];
   [DEVICE_AGENT_VERSION_FILTER_SECTION]: string[];
+  [DEVICE_MDM_FILTER_SECTION]?: string[];
 } {
   return {
     ...(display === 'legacy'
       ? { status: joinStatusFilterValue(statuses, connectivity) }
       : { status: [...statuses], [DEVICE_CONNECTIVITY_FILTER_SECTION]: [...connectivity] }),
     [DEVICE_AGENT_VERSION_FILTER_SECTION]: [...agentVersion],
+    ...(mdmStatuses && { [DEVICE_MDM_FILTER_SECTION]: [...mdmStatuses] }),
   };
 }
 

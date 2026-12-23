@@ -50,6 +50,8 @@ import com.openframe.data.document.notification.NotificationEntityType;
 import com.openframe.data.service.ToolOsSupportService;
 import com.openframe.data.service.ToolOsSupportService.AgentWithToolType;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import jakarta.validation.Valid;
@@ -89,6 +91,7 @@ public class DeviceDataFetcher {
     private final WindowsMdmProfilesFlag windowsMdm;
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public CompletableFuture<DeviceFilters> deviceFilters(@InputArgument @Valid DeviceFilterInput filter,
                                                           DgsDataFetchingEnvironment dfe) {
         DeviceFilterCriteria filterOptions = mapper.toDeviceFilterCriteria(filter);
@@ -135,6 +138,7 @@ public class DeviceDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public CountedGenericConnection<GenericEdge<Machine>> devices(
             @InputArgument @Valid DeviceFilterInput filter,
             @InputArgument Integer first,
@@ -154,6 +158,7 @@ public class DeviceDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public Machine deviceById(@InputArgument @NotBlank String id) {
         String machineId = relayIdCodec.decode(id, MACHINE);
         log.debug("Fetching device by global ID: {}, machineId: {}", id, machineId);
@@ -161,12 +166,14 @@ public class DeviceDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public Machine device(@InputArgument @NotBlank String machineId) {
         log.debug("Fetching device with machineId: {}", machineId);
         return deviceService.findByMachineId(machineId).orElse(null);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public Machine updateDeviceNickname(@InputArgument @NotBlank String machineId,
                                         @InputArgument String nickname) {
         log.debug("Updating nickname for machineId: {}", machineId);

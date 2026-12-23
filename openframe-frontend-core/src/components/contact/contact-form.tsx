@@ -119,6 +119,12 @@ export interface ContactFormProps {
   title?: string;
   subtitle?: string;
   footerText?: string;
+  /** The empty message box's hint. Defaults to the open-source question the
+   *  MSP sites ask; a site with another subject states its own. */
+  messagePlaceholder?: string;
+  /** A line of its own above the footer row (the footer text and the submit
+   *  button): what to leave out of a message, with its links. Omitted: no line. */
+  submitNote?: ReactNode;
   noBorder?: boolean;
   noPadding?: boolean;
   buttonVariant?: ButtonProps['variant'];
@@ -154,6 +160,8 @@ export function ContactForm({
   title = 'Hit Us Up',
   subtitle,
   footerText = 'We typically respond within 24 hours. We respect your privacy – no spam, ever.',
+  messagePlaceholder = 'Share your current challenges or questions about open-source alternatives...',
+  submitNote,
   noBorder = false,
   noPadding = false,
   buttonVariant = 'accent',
@@ -473,7 +481,7 @@ export function ContactForm({
             <Textarea
               id="message"
               {...register('message')}
-              placeholder="Share your current challenges or questions about open-source alternatives..."
+              placeholder={messagePlaceholder}
               aria-invalid={!!errors.message}
               aria-required
               aria-describedby="message-error"
@@ -510,6 +518,8 @@ export function ContactForm({
             </div>
           </div>
         )}
+
+        {submitNote && <p className="text-ods-text-secondary text-h6">{submitNote}</p>}
 
         <div className="mt-auto flex w-full flex-col items-center justify-end gap-4 pt-2 content-md:flex-row content-md:gap-6">
           {footerText && (

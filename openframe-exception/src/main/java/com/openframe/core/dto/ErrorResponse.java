@@ -15,6 +15,10 @@ public class ErrorResponse {
     private String timestamp;
     private String path;
     private List<FieldError> fieldErrors;
+    /** For a refused access: the catalogue permission the check required, e.g. {@code DEVICES_MANAGE}. */
+    private String permission;
+    /** For a refusal that says why: its machine-readable reason, e.g. a grant rule's {@code SELF}. */
+    private String reason;
 
     public ErrorResponse() {}
 
@@ -56,6 +60,10 @@ public class ErrorResponse {
     public void setPath(String path) { this.path = path; }
     public List<FieldError> getFieldErrors() { return fieldErrors; }
     public void setFieldErrors(List<FieldError> fieldErrors) { this.fieldErrors = fieldErrors; }
+    public String getPermission() { return permission; }
+    public void setPermission(String permission) { this.permission = permission; }
+    public String getReason() { return reason; }
+    public void setReason(String reason) { this.reason = reason; }
 
     public static class ErrorResponseBuilder {
         private String code;
@@ -64,6 +72,8 @@ public class ErrorResponse {
         private String timestamp;
         private String path;
         private List<FieldError> fieldErrors;
+        private String permission;
+        private String reason;
 
         public ErrorResponseBuilder code(String code) { this.code = code; return this; }
         public ErrorResponseBuilder message(String message) { this.message = message; return this; }
@@ -71,9 +81,14 @@ public class ErrorResponse {
         public ErrorResponseBuilder timestamp(String timestamp) { this.timestamp = timestamp; return this; }
         public ErrorResponseBuilder path(String path) { this.path = path; return this; }
         public ErrorResponseBuilder fieldErrors(List<FieldError> fieldErrors) { this.fieldErrors = fieldErrors; return this; }
+        public ErrorResponseBuilder permission(String permission) { this.permission = permission; return this; }
+        public ErrorResponseBuilder reason(String reason) { this.reason = reason; return this; }
 
         public ErrorResponse build() {
-            return new ErrorResponse(code, message, status, timestamp, path, fieldErrors);
+            ErrorResponse response = new ErrorResponse(code, message, status, timestamp, path, fieldErrors);
+            response.setPermission(permission);
+            response.setReason(reason);
+            return response;
         }
     }
 

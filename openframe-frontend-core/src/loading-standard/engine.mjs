@@ -15,7 +15,9 @@
  * READ DATA is a value that is missing until a read answers: `data`, `xData`, `x.data` (and a field of them), anything
  * a data hook returns (a `use*` hook that calls a query: `useQuery`, `useInfiniteQuery`, `useSWR`, Relay's readers,
  * or a hook that calls one; a hook the indexed source does not declare counts as one), destructured or not, and a
- * local aliasing any of these. A READ FLAG is a loading flag a hook returns (`isLoading`, `isPending`, `loading`, a
+ * local aliasing any of these. A gate's, a flag's or an action requirement's answer is not read data, whatever it
+ * reads to give it (`use*Gate`, `use*Flag`, `use*Requirement`: whether the person may see or do something, not what
+ * the page shows). A READ FLAG is a loading flag a hook returns (`isLoading`, `isPending`, `loading`, a
  * `status === 'loading'`), never a context's (`use*Context`, which folds the scope itself).
  *
  * THE RULES (ids as reported; `RULES` below holds the one-line reason of each):
@@ -362,9 +364,9 @@ const SUSPENDING_READ =
 /** The read primitives a DATA HOOK calls (directly, or through another data hook). */
 const QUERY_HOOK =
   /^(?:useQuery|useQueries|useInfiniteQuery|useSuspenseQuery|useSuspenseQueries|useSuspenseInfiniteQuery|useSWR|useSWRInfinite|useLazyLoadQuery|usePreloadedQuery|useFragment|usePaginationFragment|useRefetchableFragment|useQueryLoader)$/;
-/** Hooks that never return read data (routing, forms, layout, stores, contexts). */
+/** Hooks that never return read data (routing, forms, layout, stores, contexts, gates, flags, action requirements). */
 const NOT_DATA_HOOK =
-  /^(?:useRouter|usePathname|useSearchParams|useParams|useSelectedLayoutSegments?|useTranslation|useTheme|useMediaQuery|useIsMobile|useBreakpoint|useToast|useForm|useFormContext|useFormState|useWatch|useController|useFieldArray|useSelector|useDispatch|useMutation|useQueryClient|useRelayEnvironment|useLoadingScope|use\w*(?:Context|Store|State|Mutation|Ref|Callback|Effect|Handler|Toggle|Modal|Dialog)|use\w*(?:Flag|Gate|Feature)s?)$/;
+  /^(?:useRouter|usePathname|useSearchParams|useParams|useSelectedLayoutSegments?|useTranslation|useTheme|useMediaQuery|useIsMobile|useBreakpoint|useToast|useForm|useFormContext|useFormState|useWatch|useController|useFieldArray|useSelector|useDispatch|useMutation|useQueryClient|useRelayEnvironment|useLoadingScope|use\w*(?:Context|Store|State|Mutation|Ref|Callback|Effect|Handler|Toggle|Modal|Dialog)|use\w*(?:Flag|Gate|Feature|Requirement)s?)$/;
 /** Fields of a hook's result that are not its data (flags, errors, actions). */
 const NOT_DATA_FIELD =
   /^(?:error|errors|status|refetch|fetchNextPage|fetchMore|loadMore|reset|mutate|mutateAsync|hasNextPage|hasMore|set[A-Z]\w*|on[A-Z]\w*|is[A-Z]\w*|has[A-Z]\w*)$/;
@@ -899,6 +901,7 @@ export class Project {
       new Set(),
       text => /\b(?:function|const|let)\s+use[A-Z]/.test(text),
       QUERY_HOOK,
+      NOT_DATA_HOOK,
     );
     this.suspendingHooks = this.#hooksCalling(
       new Set(),
@@ -933,9 +936,11 @@ export class Project {
 
   /**
    * The `use*` hooks whose body calls one of `hooks` (or a callee matching `seed`), to a fixed point: the scope hooks
-   * (`useLoadingScope` and every hook calling it) and the data hooks (every hook calling a query).
+   * (`useLoadingScope` and every hook calling it) and the data hooks (every hook calling a query). A hook named as one
+   * that returns no read data (`exclude`: a gate, a flag, an action requirement) is never one, so a hook calling it is
+   * not one through it either.
    */
-  #hooksCalling(hooks, candidate, seed = null) {
+  #hooksCalling(hooks, candidate, seed = null, exclude = null) {
     const paths = [...this.text].filter(([, text]) => candidate(text)).map(([path]) => path);
     for (let round = 0; round < 4; round++) {
       const before = hooks.size;
@@ -943,7 +948,8 @@ export class Project {
         walk(this.parse(path), n => {
           if (!isFunctionLike(n)) return undefined;
           const name = functionName(n);
-          if (/^use[A-Z]/.test(name) && !hooks.has(name) && this.#callsHook(n, hooks, seed)) hooks.add(name);
+          if (/^use[A-Z]/.test(name) && !exclude?.test(name) && !hooks.has(name) && this.#callsHook(n, hooks, seed))
+            hooks.add(name);
           return undefined;
         });
       }

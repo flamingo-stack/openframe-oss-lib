@@ -162,13 +162,14 @@ public class ScheduleDeliveryRefresher {
         }
     }
 
-    // a sibling of the machine's own leaves: same fire, same machine, the fire's dispatch time
+    // a sibling of the machine's own leaves: same fire, same machine, the fire's dispatch time and customer
     private static ScriptExecution newLeaf(ScriptExecution own, String machineId, Script script, Instant now) {
         return ScriptExecution.builder()
                 .tenantId(own.getTenantId())
                 .executionId(own.getExecutionId())
                 .scheduleId(own.getScheduleId())
                 .machineId(machineId)
+                .organizationId(own.getOrganizationId())
                 .scriptId(script.getId())
                 .privilegeLevel(script.getPrivilegeLevel())
                 .timeoutSeconds(script.getDefaultTimeoutSeconds())

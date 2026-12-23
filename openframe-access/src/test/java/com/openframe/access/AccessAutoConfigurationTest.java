@@ -43,6 +43,20 @@ class AccessAutoConfigurationTest {
         });
     }
 
+    /** A service that component-scans {@code com.openframe} registers the nested Redis configuration on its own. */
+    @Test
+    void modeOff_redisInvalidationScannedOnItsOwnWithRedisOn_loadsNothing() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(AccessAutoConfiguration.RedisInvalidation.class)
+                .withPropertyValues("spring.redis.enabled=true")
+                .withBean(StringRedisTemplate.class, () -> mock(StringRedisTemplate.class))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(AccessChangePublisher.class);
+                    assertThat(context).doesNotHaveBean(RedisMessageListenerContainer.class);
+                });
+    }
+
     @Test
     void inShadowMode_theTokenAccessExists() {
         withRepositories().withPropertyValues("openframe.access.mode=shadow")
@@ -171,5 +185,12 @@ class AccessAutoConfigurationTest {
                 .withBean(UserRepository.class, () -> mock(UserRepository.class))
                 .withBean(ApiKeyRepository.class, () -> mock(ApiKeyRepository.class))
                 .withBean(RoleRepository.class, () -> mock(RoleRepository.class));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", " "})
+    void blankMode_isOffAsTheConvertersReadIt(String mode) {
+        withRepositories().withPropertyValues("openframe.access.mode=" + mode)
+                .run(context -> assertThat(context).doesNotHaveBean(AccessResolver.class));
     }
 }

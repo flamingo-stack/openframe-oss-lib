@@ -1,5 +1,7 @@
 package com.openframe.authz.service.user;
 
+import com.openframe.data.document.access.ScopeAssignment;
+import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.processor.UserEmailVerifiedProcessor;
 import com.openframe.data.document.audit.AuditVia;
@@ -66,6 +68,50 @@ class UserServiceTest {
         assertThat(user.getStatus()).isEqualTo(UserStatus.DELETED);
         verify(repository).save(user);
         verify(apiKeyRepository).disableAllByTenantIdAndUserId(eq("tenant-a"), eq("u-1"), any(Instant.class));
+    }
+
+    @Test
+    void registerMemberFromInvitation_storesTheAssignmentAndTheRolesItStandsFor() {
+        when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.empty());
+        AccessAssignment technician = AccessAssignment.builder().roleId("TECHNICIAN")
+                .scope(ScopeAssignment.allCustomers()).build();
+
+        AuthUser created = service.registerMemberFromInvitation("t", "ada@acme.com", "Ada", "L", "Str0ng-password!",
+                MemberAccess.of(technician));
+
+        assertThat(created.getAccess()).isEqualTo(technician);
+        assertThat(created.getRoles()).isEmpty();
+    }
+
+    @Test
+    void registerUserFromInvitation_legacyRoles_noAssignmentAsToday() {
+        when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.empty());
+
+        AuthUser created = service.registerUserFromInvitation("t", "ada@acme.com", "Ada", "L", "Str0ng-password!",
+                List.of(UserRole.ADMIN));
+
+        assertThat(created.getAccess()).isNull();
+        assertThat(created.getRoles()).containsExactly(UserRole.ADMIN);
+    }
+
+    @Test
+    void reactivation_dropsAnAssignmentFromTheAccountsPreviousLife() {
+        AuthUser previous = deleted("ada@acme.com");
+        previous.setAccess(AccessAssignment.builder().roleId("ADMIN").scope(ScopeAssignment.allCustomers()).build());
+        when(repository.findByEmailAndTenantId("ada@acme.com", "t")).thenReturn(Optional.of(previous));
+        // the audit runs the restore it records
+        when(authAudit.restoreUser(any(AuthUser.class), anyString(), any()))
+                .thenAnswer(invocation -> invocation.<Supplier<AuthUser>>getArgument(2).get());
+
+        AccessAssignment readOnly = AccessAssignment.builder().roleId("READ_ONLY")
+                .scope(ScopeAssignment.allCustomers()).build();
+
+        AuthUser restored = service.registerOrReactivateMemberFromSso("t", "ada@acme.com", "Ada", "L",
+                MemberAccess.of(readOnly), "google");
+
+        assertThat(restored.getAccess()).isEqualTo(readOnly);
+        assertThat(restored.getRoles()).isEmpty();
+        assertThat(restored.getStatus()).isEqualTo(UserStatus.ACTIVE);
     }
 
     private static AuthUser deleted(String email) {
