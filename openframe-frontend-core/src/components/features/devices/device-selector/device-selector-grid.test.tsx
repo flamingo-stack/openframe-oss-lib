@@ -75,4 +75,17 @@ describe('DeviceSelector grid', () => {
     const blocked = screen.getByLabelText('Add maya-mba: Already in this policy');
     expect(await focusTooltip(blocked)).toHaveTextContent('Add maya-mba: Already in this policy');
   });
+
+  it("draws the host's columns after its own and before the add control", () => {
+    const extraColumns = [
+      { id: 'policy', header: 'CURRENT POLICY', cell: () => 'Workstations', meta: { label: 'Current Policy' } },
+    ];
+    const html = renderToStaticMarkup(
+      <DeviceSelector {...DEVICE_SELECTOR.loaded} layout="grid" extraColumns={extraColumns} />,
+    );
+    const order = new Set([...html.matchAll(/data-grid-col="(\w+)"/g)].map(match => match[1]));
+    expect([...order]).toEqual(['device', 'organization', 'os', 'status', 'policy']);
+    expect(html.match(/>Workstations</g)).toHaveLength(DEVICE_SELECTOR.loaded.devices.length);
+    expect(html.lastIndexOf('>Workstations<')).toBeLessThan(html.lastIndexOf('aria-label="Add '));
+  });
 });
