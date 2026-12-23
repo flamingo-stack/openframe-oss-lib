@@ -25,7 +25,9 @@ class AccessChangeRow {
     private static final String FIELD_OTHER_PROFILE_NAME = "otherProfileName";
     private static final String FIELD_FOLDED_NAME = "foldedName";
     private static final String FIELD_DEVICE_NAME = "deviceName";
+    private static final String FIELD_SESSION_ID = "sessionId";
     private static final String UNNAMED_PERSON = "a person";
+    private static final String EVERY_CUSTOMER = "every customer";
     private static final String UNNAMED_DEVICE = "a device";
 
     static final List<String> DETAILS_OF_EVERY_ACTION = List.of(FIELD_ACTOR_TYPE, "actorUserId", "targetPersonId");
@@ -37,6 +39,9 @@ class AccessChangeRow {
     static final List<String> JOIN_DETAILS = List.of("foldedProfileId", FIELD_FOLDED_NAME, "reasons");
     static final List<String> DEVICE_DETAILS = List.of(FIELD_MACHINE_ID, FIELD_DEVICE_NAME);
     static final List<String> DEVICE_USE_DETAILS = List.of(FIELD_MACHINE_ID, FIELD_DEVICE_NAME, "previousUse");
+    static final List<String> SUSPENSION_DETAILS = List.of(FIELD_REASON, "cause", "expectedBackOn");
+    static final List<String> SESSION_DETAILS = List.of(FIELD_SESSION_ID, FIELD_MACHINE_ID, FIELD_DEVICE_NAME);
+    static final List<String> SIGN_IN_SETTING_DETAILS = List.of("setting", "oldValue", "newValue", FIELD_REASON);
     static final List<String> NO_DETAILS = List.of();
 
     private final JsonNode after;
@@ -50,7 +55,15 @@ class AccessChangeRow {
     }
 
     String primaryUser() {
-        return textOr(FIELD_TARGET_PERSON_NAME, UNNAMED_PERSON);
+        return namedPerson();
+    }
+
+    String accountOwner() {
+        return namedPerson();
+    }
+
+    String customer() {
+        return textOr(FIELD_ORGANIZATION_NAME, EVERY_CUSTOMER);
     }
 
     String device() {
@@ -83,6 +96,10 @@ class AccessChangeRow {
 
     String changedFields() {
         return text(FIELD_CHANGED_FIELDS);
+    }
+
+    private String namedPerson() {
+        return textOr(FIELD_TARGET_PERSON_NAME, UNNAMED_PERSON);
     }
 
     private String textOr(String field, String fallback) {
