@@ -1,7 +1,5 @@
 package com.openframe.data.nats.publisher;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.nats.delivery.ToolUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
@@ -16,11 +14,13 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.function.BooleanSupplier;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,6 +32,7 @@ class ToolAgentUpdateUpdatePublisherTest {
 
     @Mock private IntegratedToolAgentService integratedToolAgentService;
     @Mock private DeliveryRouter deliveryRouter;
+    @Mock private NatsAudit natsAudit;
     @Captor private ArgumentCaptor<ToolUpdateDeliverySeed> seedCaptor;
 
     private ToolAgentUpdateUpdatePublisher publisher;
@@ -39,12 +40,12 @@ class ToolAgentUpdateUpdatePublisherTest {
 
     @BeforeEach
     void setUp() {
-        NatsAudit natsAudit = new NatsAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-                mock(AuditRecorder.class, CALLS_REAL_METHODS));
         publisher = new ToolAgentUpdateUpdatePublisher(integratedToolAgentService, deliveryRouter, natsAudit);
         toolAgent = new IntegratedToolAgent();
         toolAgent.setKey(TOOL_AGENT_KEY);
         toolAgent.setVersion("1.2.3");
+        doAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean())
+                .when(natsAudit).rollOutToolAgent(any(), any());
     }
 
     @Test
@@ -62,6 +63,7 @@ class ToolAgentUpdateUpdatePublisherTest {
         assertThat(seed.getToolAgent()).isSameAs(toolAgent);
         assertThat(seed.getTargetId()).isEqualTo(TOOL_AGENT_KEY);
         verify(integratedToolAgentService).markAsPublished(toolAgent);
+        verify(natsAudit).rollOutToolAgent(eq(toolAgent), any());
     }
 
     @Test

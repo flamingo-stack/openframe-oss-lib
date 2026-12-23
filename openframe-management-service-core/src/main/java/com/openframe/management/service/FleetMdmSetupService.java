@@ -3,13 +3,10 @@ package com.openframe.management.service;
 import com.openframe.data.document.apikey.APIKeyType;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolApiKey;
-import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-
-import java.util.Optional;
 
 @Slf4j
 @Service
@@ -23,7 +20,7 @@ public class FleetMdmSetupService {
     private final ManagementAudit managementAudit;
 
     public void setupAndSaveApiToken(IntegratedTool tool) {
-        if (hasApiToken(tool)) {
+        if (FleetApiKeyResolver.hasApiToken(tool)) {
             log.debug("Fleet MDM tool already has API token, skipping setup");
             return;
         }
@@ -43,13 +40,5 @@ public class FleetMdmSetupService {
 
         tool.getCredentials().setApiKey(apiKey);
         return toolRepository.save(tool);
-    }
-
-    private boolean hasApiToken(IntegratedTool tool) {
-        return Optional.ofNullable(tool.getCredentials())
-                .map(ToolCredentials::getApiKey)
-                .map(ToolApiKey::getKey)
-                .map(key -> !key.isEmpty())
-                .orElse(false);
     }
 }

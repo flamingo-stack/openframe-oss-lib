@@ -10,6 +10,7 @@ import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.RerunPublication;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -210,6 +211,37 @@ class CustomMachineDeliveryRepositoryImplTest {
                 .contains("finishedAt")
                 .contains("failure")
                 .contains("error");
+    }
+
+    @Test
+    void upsertPending_newOrderWithoutAnEvent_eventsOfThePreviousOrderUnset() {
+        // setup
+        MachineDelivery delivery = MachineDelivery.builder().id(ID).machineId(MACHINE_ID).build();
+        stubConverterAndTenant();
+
+        // execution
+        repository.upsertPending(delivery);
+
+        // verifications
+        assertThat(unsetFieldsOfTheUpsert()).containsKeys("parentEventId", "rootEventId");
+    }
+
+    @Test
+    void upsertPending_newOrderUnderAnEvent_itsEventsKept() {
+        // setup
+        MachineDelivery delivery = MachineDelivery.builder()
+                .id(ID)
+                .machineId(MACHINE_ID)
+                .parentEventId("event-parent")
+                .rootEventId("event-root")
+                .build();
+        stubConverterAndTenant();
+
+        // execution
+        repository.upsertPending(delivery);
+
+        // verifications
+        assertThat(unsetFieldsOfTheUpsert()).doesNotContainKeys("parentEventId", "rootEventId");
     }
 
     @Test
@@ -475,5 +507,15 @@ class CustomMachineDeliveryRepositoryImplTest {
         assertThat(updateCaptor.getValue().getUpdateObject().toString())
                 .contains("offlineBehavior=SKIP")
                 .contains("reconnectWindowSeconds=" + WINDOW_SECONDS);
+    }
+
+    private void stubConverterAndTenant() {
+        when(mongoTemplate.getConverter()).thenReturn(converter);
+        when(mongoTemplate.tenantId()).thenReturn(TENANT_ID);
+    }
+
+    private Document unsetFieldsOfTheUpsert() {
+        verify(mongoTemplate).upsert(any(Query.class), updateCaptor.capture(), eq(MachineDelivery.class));
+        return updateCaptor.getValue().getUpdateObject().get("$unset", Document.class);
     }
 }

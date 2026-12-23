@@ -27,7 +27,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -51,19 +50,11 @@ public class SoftwareScheduleFireDispatcher {
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService;
     private final AgentAudit agentAudit;
 
-    public void dispatch(SoftwareSchedule schedule, List<String> machineIds, Instant now) {
-        if (machineIds == null || machineIds.isEmpty()) {
-            log.info("Software schedule scheduleId={} has no target devices — nothing dispatched", schedule.getId());
-            return;
-        }
+    public void dispatch(SoftwareSchedule schedule, List<String> machineIds) {
         agentAudit.runSoftwareSchedule(schedule, machineIds, () -> dispatchPackages(schedule, machineIds));
     }
 
     private SentRuns dispatchPackages(SoftwareSchedule schedule, List<String> machineIds) {
-        if (schedule.getPackages() == null || schedule.getPackages().isEmpty()) {
-            log.info("Software schedule scheduleId={} has no packages — nothing dispatched", schedule.getId());
-            return SentRuns.none();
-        }
         Map<String, OsType> osTypes = machinePlatformResolver.osTypesByMachineId(machineIds);
         Set<String> orderMachines = packageUpdateEligibility.eligibleMachines(schedule.getAction(), machineIds);
         List<SentRuns> sentRuns = new ArrayList<>();
@@ -128,26 +119,29 @@ public class SoftwareScheduleFireDispatcher {
         }
 
         List<String> args = handler.buildArgs(pkg.getPackageName(), pkg.getBrewPackageType());
-        scriptExecutionRepository.saveQueued(rows.toBuilder().machineIds(scriptTargets).build());
+        RunningExecutionRows scriptRows = rows.toBuilder().machineIds(scriptTargets).build();
+        scriptExecutionRepository.saveQueued(scriptRows);
 
-        scriptTargets.forEach(machineId -> {
-            ScriptMessage message = ScriptMessage.builder()
-                    .executionId(executionId)
-                    .scriptId(script.getId())
-                    .machineId(machineId)
-                    .code(script.getScriptBody())
-                    .shell(script.getShell())
-                    .privilegeLevel(script.getPrivilegeLevel())
-                    .args(args)
-                    .timeoutSeconds(script.getDefaultTimeoutSeconds())
-                    .build();
-            softwareNatsPublisher.publishSoftware(machineId, message);
-            retryStore.store(executionId, machineId, DeliveryChannel.SOFTWARE, message);
-        });
+        scriptTargets.forEach(machineId -> sendScript(executionId, script, args, machineId));
 
         log.info("Dispatched software schedule fire scheduleId={} executionId={} package={} manager={} action={} machines={}",
                 schedule.getId(), executionId, pkg.getPackageName(), pkg.getPackageManager(), schedule.getAction(),
                 scriptTargets.size());
         return sent;
+    }
+
+    private void sendScript(String executionId, Script script, List<String> args, String machineId) {
+        ScriptMessage message = ScriptMessage.builder()
+                .executionId(executionId)
+                .scriptId(script.getId())
+                .machineId(machineId)
+                .code(script.getScriptBody())
+                .shell(script.getShell())
+                .privilegeLevel(script.getPrivilegeLevel())
+                .args(args)
+                .timeoutSeconds(script.getDefaultTimeoutSeconds())
+                .build();
+        softwareNatsPublisher.publishSoftware(machineId, message);
+        retryStore.store(executionId, machineId, DeliveryChannel.SOFTWARE, message);
     }
 }

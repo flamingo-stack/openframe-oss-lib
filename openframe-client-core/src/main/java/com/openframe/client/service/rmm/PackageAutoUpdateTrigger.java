@@ -108,17 +108,14 @@ public class PackageAutoUpdateTrigger {
     }
 
     private void sendOrder(AutoUpdateOrder order, PackageKey pkg, List<PackageAutoUpdatePolicy> due) {
-        String tenantId = order.tenantId();
-        String executionId = order.executionId();
-        String version = order.version();
-        Script script = updateScript(tenantId, pkg.manager());
+        Script script = updateScript(order.tenantId(), pkg.manager());
         // the previous order or its retry, still held by the engine, would replace this one on the agent
         due.forEach(policy -> withdrawal.withdraw(policy, "a newer version is ordered"));
 
-        recordJob(tenantId, executionId, pkg, version, order.machineIds());
+        recordJob(order, pkg);
         RunningExecutionRows rows = RunningExecutionRows.builder()
-                .tenantId(tenantId)
-                .executionId(executionId)
+                .tenantId(order.tenantId())
+                .executionId(order.executionId())
                 .scriptId(script.getId())
                 .privilegeLevel(script.getPrivilegeLevel())
                 .timeoutSeconds(script.getDefaultTimeoutSeconds())
@@ -126,16 +123,10 @@ public class PackageAutoUpdateTrigger {
                 .packageManager(pkg.manager())
                 .packageName(pkg.name())
                 .softwareAction(SoftwareAction.UPDATE)
-                .parentEventId(agentAudit.parentEventId())
-                .rootEventId(agentAudit.rootEventId())
                 .build();
-        bySettings(due).forEach((settings, group) -> {
-            String requestId = packageUpdateDispatchService.dispatchAutoUpdate(
-                    rows.toBuilder().machineIds(machineIds(group)).build(), pkg.brewType(), settings);
-            policyRepository.markOrdered(group.stream().map(PackageAutoUpdatePolicy::getId).toList(), version, requestId);
-        });
+        bySettings(due).forEach((settings, group) -> sendToGroup(order, pkg, rows, settings, group));
         log.info("Auto-update ordered package={}/{} version={} machines={} executionId={}",
-                pkg.manager(), pkg.name(), version, due.size(), executionId);
+                pkg.manager(), pkg.name(), order.version(), due.size(), order.executionId());
     }
 
     // every tenant is seeded with the update scripts, so a missing one is a broken tenant, not a skip
@@ -145,30 +136,35 @@ public class PackageAutoUpdateTrigger {
                 .orElseThrow(() -> new IllegalStateException("Update script " + name + " is not seeded for tenant " + tenantId));
     }
 
-    private void recordJob(String tenantId, String executionId, PackageKey pkg, String version, List<String> machineIds) {
-        Instant now = Instant.now();
-        SoftwareActionResult job = actionResultRepository.findByTenantIdAndExecutionId(tenantId, executionId)
-                .orElseGet(() -> SoftwareActionResult.builder()
-                        .id(executionId)
-                        .tenantId(tenantId)
-                        .executionId(executionId)
-                        .action(SoftwareAction.UPDATE)
-                        .kind(SoftwareActionKind.AUTO_UPDATE)
-                        .packageManager(pkg.manager())
-                        .packageName(pkg.name())
-                        .version(version)
-                        .status(SoftwareActionStatus.IN_PROGRESS)
-                        .mode(SoftwareBundleMode.NOW)
-                        .machineIds(List.of())
-                        .dispatchedAt(now)
-                        .createdAt(now)
-                        .build());
-        Set<String> targets = new LinkedHashSet<>(job.getMachineIds() == null ? List.of() : job.getMachineIds());
-        targets.addAll(machineIds);
+    private void recordJob(AutoUpdateOrder order, PackageKey pkg) {
+        String tenantId = order.tenantId();
+        SoftwareActionResult job = actionResultRepository.findByTenantIdAndExecutionId(tenantId, order.executionId())
+                .orElseGet(() -> newJob(order, pkg));
+        Set<String> targets = new LinkedHashSet<>(job.getMachineIds());
+        targets.addAll(order.machineIds());
         job.setMachineIds(new ArrayList<>(targets));
         job.setTotalMachineCount(targets.size());
-        job.setOrganizationIds(withOrganizationsOf(job, tenantId, machineIds, targets));
+        job.setOrganizationIds(withOrganizationsOf(job, tenantId, order.machineIds(), targets));
         actionResultRepository.save(job);
+    }
+
+    private static SoftwareActionResult newJob(AutoUpdateOrder order, PackageKey pkg) {
+        Instant now = Instant.now();
+        return SoftwareActionResult.builder()
+                .id(order.executionId())
+                .tenantId(order.tenantId())
+                .executionId(order.executionId())
+                .action(SoftwareAction.UPDATE)
+                .kind(SoftwareActionKind.AUTO_UPDATE)
+                .packageManager(pkg.manager())
+                .packageName(pkg.name())
+                .version(order.version())
+                .status(SoftwareActionStatus.IN_PROGRESS)
+                .mode(SoftwareBundleMode.NOW)
+                .machineIds(List.of())
+                .dispatchedAt(now)
+                .createdAt(now)
+                .build();
     }
 
     // a device added to the job brings its customer now; the customers already on the job stay with the devices they
@@ -186,8 +182,16 @@ public class PackageAutoUpdateTrigger {
     // groupingBy refuses a null key, and a policy without settings is a group of its own
     private static Map<PackageUpdateSettings, List<PackageAutoUpdatePolicy>> bySettings(List<PackageAutoUpdatePolicy> policies) {
         Map<PackageUpdateSettings, List<PackageAutoUpdatePolicy>> groups = new LinkedHashMap<>();
-        policies.forEach(policy -> groups.computeIfAbsent(policy.getSettings(), settings -> new ArrayList<>()).add(policy));
+        policies.forEach(policy -> groups.computeIfAbsent(policy.getSettings(), _ -> new ArrayList<>()).add(policy));
         return groups;
+    }
+
+    private void sendToGroup(AutoUpdateOrder order, PackageKey pkg, RunningExecutionRows rows,
+                             PackageUpdateSettings settings, List<PackageAutoUpdatePolicy> group) {
+        RunningExecutionRows groupRows = rows.toBuilder().machineIds(machineIds(group)).build();
+        String requestId = packageUpdateDispatchService.dispatchAutoUpdate(groupRows, pkg.brewType(), settings);
+        List<String> policyIds = group.stream().map(PackageAutoUpdatePolicy::getId).toList();
+        policyRepository.markOrdered(policyIds, order.version(), requestId);
     }
 
     private static List<String> machineIds(List<PackageAutoUpdatePolicy> policies) {

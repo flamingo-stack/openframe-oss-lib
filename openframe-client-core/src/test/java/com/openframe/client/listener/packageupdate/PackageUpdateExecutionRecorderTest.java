@@ -2,6 +2,7 @@ package com.openframe.client.listener.packageupdate;
 
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.delivery.DeliveryFailure;
+import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -98,6 +99,7 @@ class PackageUpdateExecutionRecorderTest {
         assertThat(row.getWaiting()).isTrue();
         assertThat(row.getStatusChangedAt()).isNotNull();
         verify(scriptExecutionRepository).save(row);
+        verifyNoInteractions(agentAudit);
     }
 
     @Test
@@ -149,6 +151,7 @@ class PackageUpdateExecutionRecorderTest {
         assertThat(row.getStdout()).isEqualTo("Updated (4.36.140), reboot required.");
         assertThat(row.getError()).isNull();
         verify(scriptExecutionRepository).save(row);
+        verify(agentAudit).recordRunEnd(row);
     }
 
     @Test
@@ -300,6 +303,7 @@ class PackageUpdateExecutionRecorderTest {
 
         assertThat(row.getStatus()).isEqualTo(ExecutionStatus.FAILED);
         assertThat(row.getError()).isEqualTo(PackageUpdateExecutionRecorder.SUPERSEDED_ERROR);
+        verify(agentAudit).recordRunSuperseded(row);
     }
 
     @ParameterizedTest
@@ -339,6 +343,7 @@ class PackageUpdateExecutionRecorderTest {
 
         assertThat(row.getError()).isEqualTo(PackageUpdateExecutionRecorder.FAILED_ERROR);
         assertThat(row.getFailureReason()).isEqualTo(ExecutionFailureReason.SYSTEM_SCRIPT_ERROR);
+        verify(agentAudit).recordRunEnd(row);
     }
 
     @Test
@@ -354,6 +359,7 @@ class PackageUpdateExecutionRecorderTest {
         assertThat(row.getFinishedAt()).isNotNull();
         assertThat(row.getStatusChangedAt()).isNotNull();
         assertThat(row.getExitCode()).isNull();
+        verify(agentAudit).recordRunDeliveryFailed(row, DeliveryType.PACKAGE_UPDATE, DeliveryFailure.EXHAUSTED);
     }
 
     @Test
@@ -372,6 +378,7 @@ class PackageUpdateExecutionRecorderTest {
                 .containsExactly(ExecutionStatus.SUCCESS, "Adopted.", null, null);
         assertThat(row.getFinishedAt()).isNotNull();
         assertThat(row.getStatusChangedAt()).isNotNull();
+        verify(agentAudit).recordRunEnd(row);
     }
 
     @Test
@@ -389,6 +396,45 @@ class PackageUpdateExecutionRecorderTest {
                 .containsExactly(ExecutionStatus.FAILED, "brew install --cask postman: exit 1",
                         ExecutionFailureReason.SYSTEM_SCRIPT_ERROR);
         assertThat(row.getFinishedAt()).isNotNull();
+        verify(agentAudit).recordRunEnd(row);
+    }
+
+    @Test
+    void record_updateNotSupportedByTheDevice_storedAsNotSupported() {
+        // setup
+        ScriptExecution row = rowFound(ExecutionStatus.RUNNING);
+
+        // execution
+        recorder.record(request, "m1", failed(Failed.Reason.NOT_SUPPORTED, null, null));
+
+        // verifications
+        verify(agentAudit).recordRunNotSupported(row);
+    }
+
+    @Test
+    void recordNotSupported_adoptRefusedByTheDevice_failedAndStoredAsNotSupported() {
+        // setup
+        ScriptExecution row = rowFound(ExecutionStatus.QUEUED);
+
+        // execution
+        recorder.recordNotSupported(request, "m1", "NOT_SUPPORTED");
+
+        // verifications
+        assertThat(row.getStatus()).isEqualTo(ExecutionStatus.FAILED);
+        verify(agentAudit).recordRunNotSupported(row);
+    }
+
+    @Test
+    void recordAdoptUndelivered_adoptNeverReachedTheDevice_failedAndStoredAsUndelivered() {
+        // setup
+        ScriptExecution row = rowFound(ExecutionStatus.QUEUED);
+
+        // execution
+        recorder.recordAdoptUndelivered(request, "m1", "OFFLINE", DeliveryFailure.OFFLINE);
+
+        // verifications
+        assertThat(row.getStatus()).isEqualTo(ExecutionStatus.FAILED);
+        verify(agentAudit).recordRunDeliveryFailed(row, DeliveryType.PACKAGE_ADOPT, DeliveryFailure.OFFLINE);
     }
 
     @Test

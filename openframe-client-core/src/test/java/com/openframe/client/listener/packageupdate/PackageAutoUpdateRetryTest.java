@@ -200,6 +200,7 @@ class PackageAutoUpdateRetryTest {
         retry.turnOffIfPackageRemoved(failed("NOT_INSTALLED"), request);
 
         verify(policyRepository).disable(eq("p1"), eq(VERSION), eq("package-auto-update"), any());
+        verify(agentAudit).recordAutoUpdateTurnedOff(policy, request);
     }
 
     @Test
@@ -209,6 +210,7 @@ class PackageAutoUpdateRetryTest {
         retry.turnOffIfPackageRemoved(failed("NOT_INSTALLED"), request);
 
         verify(policyRepository).disable(eq("p1"), eq(VERSION), eq("package-auto-update"), any());
+        verifyNoInteractions(agentAudit);
     }
 
     @ParameterizedTest

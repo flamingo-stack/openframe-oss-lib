@@ -130,7 +130,7 @@ public class PackageUpdateStatusProcessor {
         rollUp(tenantId, requestId, request);
     }
 
-    public void recordForcedUpdateNotDelivered(String machineId, String targetId, DeliveryFailure failure) {
+    public void auditForcedUpdateNotDelivered(String machineId, String targetId, DeliveryFailure failure) {
         boolean reachedDevice = failure == DeliveryFailure.AGENT_ERROR || failure == DeliveryFailure.TIMEOUT;
         if (reachedDevice) {
             return;

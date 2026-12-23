@@ -27,7 +27,6 @@ public enum AuditSystemActor {
     OS_UPDATE_INSTALL_SWEEP("os-update-install-sweep"),
     OS_UPDATE_POLICY_INSTALL("os-update-policy-install"),
     OS_UPDATE_RESTART_DEADLINE("os-update-restart-deadline"),
-    OS_UPDATE_RESTART_PROMPT("os-update-restart-prompt"),
     PACKAGE_AUTO_UPDATE("package-auto-update"),
     PACKAGE_MANAGER_BOOTSTRAP("package-manager-bootstrap"),
     RECORDING_FAILURE_DETECTION("recording-failure-detection"),

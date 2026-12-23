@@ -91,7 +91,7 @@ public class SoftwareScheduleExecutionService {
         }
         Map<String, Machine> machinesById = machineRepository
                 .findOnPrimaryByTenantIdAndMachineIdIn(schedule.getTenantId(), new HashSet<>(targets)).stream()
-                .collect(Collectors.toMap(Machine::getMachineId, Function.identity(), (a, b) -> a));
+                .collect(Collectors.toMap(Machine::getMachineId, Function.identity(), (a, _) -> a));
 
         Set<String> currentTargets = schedule.getSelectionMode() == ScheduleDeviceSelectionMode.CRITERIA
                 ? Set.copyOf(targets) : Set.copyOf(targetResolver.resolveMachineIds(schedule));
@@ -113,7 +113,7 @@ public class SoftwareScheduleExecutionService {
             offline.forEach(machine -> agentAudit.recordScheduleMissed(schedule, machine.getMachineId()));
         }
         if (!online.isEmpty()) {
-            fireDispatcher.dispatch(schedule, online, now);
+            fireDispatcher.dispatch(schedule, online);
         }
         return true;
     }

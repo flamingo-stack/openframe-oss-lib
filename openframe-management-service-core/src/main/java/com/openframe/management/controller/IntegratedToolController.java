@@ -68,15 +68,7 @@ public class IntegratedToolController {
             // flip). Uniqueness is on (tenantId, key) via tenant_key_idx.
             Optional<IntegratedTool> existingTool = toolService.getToolByKey(key);
             existingTool.ifPresentOrElse(
-                    existing -> {
-                        tool.setId(existing.getId());
-                        // The chart's register Job re-posts the tool on every sync without the API key
-                        // FleetMdmSetupScheduler minted; don't wipe the stored one with null.
-                        if (tool.getCredentials() != null && tool.getCredentials().getApiKey() == null
-                                && existing.getCredentials() != null) {
-                            tool.getCredentials().setApiKey(existing.getCredentials().getApiKey());
-                        }
-                    },
+                    existing -> keepIdAndApiKey(tool, existing),
                     () -> tool.setId(null));
             tool.setKey(key);
             tool.setTenantId(tenantId);
@@ -105,6 +97,16 @@ public class IntegratedToolController {
             log.error("Failed to save tool: {}", key, e);
             return ResponseEntity.status(INTERNAL_SERVER_ERROR)
                     .body(Map.of("status", "error", "message", e.getMessage()));
+        }
+    }
+
+    private static void keepIdAndApiKey(IntegratedTool tool, IntegratedTool existing) {
+        tool.setId(existing.getId());
+        // The chart's register Job re-posts the tool on every sync without the API key
+        // FleetMdmSetupScheduler minted; don't wipe the stored one with null.
+        if (tool.getCredentials() != null && tool.getCredentials().getApiKey() == null
+                && existing.getCredentials() != null) {
+            tool.getCredentials().setApiKey(existing.getCredentials().getApiKey());
         }
     }
 }

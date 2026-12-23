@@ -119,7 +119,7 @@ public class SoftwareScheduleOnlineDispatchService {
         if (!dispatchRepository.existsOnPrimaryByTenantIdAndIdAndStatus(tenantId, row.getId(), DeviceOnlineDispatchStatus.NEW)) {
             return;
         }
-        fireDispatcher.dispatch(schedule, List.of(machineId), now);
+        fireDispatcher.dispatch(schedule, List.of(machineId));
         dispatchRepository.transitionIfNew(tenantId, row.getId(), DeviceOnlineDispatchStatus.DISPATCHED, now);
         log.info("Software schedule reconnect dispatched: machineId={} scheduleId={} tenantId={}", machineId, scheduleId, tenantId);
     }

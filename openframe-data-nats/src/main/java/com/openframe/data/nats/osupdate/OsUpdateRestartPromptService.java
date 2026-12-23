@@ -277,7 +277,7 @@ public class OsUpdateRestartPromptService {
     private void restartNow(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt, Instant receivedAt) {
         String machineId = deviceOsState.getMachineId();
         restartPrompt.setAskAgainAt(null);
-        if (!isReachable(machineId)) {
+        if (isUnreachable(machineId)) {
             return;
         }
         String restartRequestId = toDerivedRequestId(restartPrompt.getRequestId(), RESTART_NOW);
@@ -307,7 +307,7 @@ public class OsUpdateRestartPromptService {
     private void holdNextPrompt(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt) {
         String machineId = deviceOsState.getMachineId();
         Instant askAgainAt = restartPrompt.getAskAgainAt();
-        if (askAgainAt == null || !isReachable(machineId)) {
+        if (askAgainAt == null || isUnreachable(machineId)) {
             return;
         }
         OsUpdateRestartDeliverySeed nextPrompt = OsUpdateRestartDeliverySeed.builder()
@@ -326,7 +326,7 @@ public class OsUpdateRestartPromptService {
     private void holdDeadlineRestart(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt) {
         String machineId = deviceOsState.getMachineId();
         Instant deadlineAt = restartPrompt.getDeadlineAt();
-        if (deadlineAt == null || !isReachable(machineId)) {
+        if (deadlineAt == null || isUnreachable(machineId)) {
             return;
         }
         Integer countdownSeconds = restartPrompt.getRestartCountdownSeconds();
@@ -353,12 +353,12 @@ public class OsUpdateRestartPromptService {
     }
 
     // WARNING: an agent below the version floor of the type never gets the command: nothing is held for it.
-    private boolean isReachable(String machineId) {
-        boolean reachable = deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, machineId);
-        if (!reachable) {
-            log.info("OS update restart not held: no delivery route reaches the device machineId={}", machineId);
+    private boolean isUnreachable(String machineId) {
+        if (deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, machineId)) {
+            return false;
         }
-        return reachable;
+        log.info("OS update restart not held: no delivery route reaches the device machineId={}", machineId);
+        return true;
     }
 
     private Optional<OsUpdatePolicy> findPolicy(DeviceOsState deviceOsState) {

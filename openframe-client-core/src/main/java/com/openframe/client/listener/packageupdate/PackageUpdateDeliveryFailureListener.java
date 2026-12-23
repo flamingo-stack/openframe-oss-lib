@@ -33,7 +33,7 @@ public class PackageUpdateDeliveryFailureListener {
             if (PackageUpdateDeliverySeed.isDeadlineTarget(targetId)) {
                 log.warn("[package-update] deadline force not delivered targetId={} machineId={} reason={}",
                         targetId, machineId, failure);
-                processor.recordForcedUpdateNotDelivered(machineId, targetId, failure);
+                processor.auditForcedUpdateNotDelivered(machineId, targetId, failure);
                 return;
             }
             processor.failUndelivered(machineId, targetId, failure);

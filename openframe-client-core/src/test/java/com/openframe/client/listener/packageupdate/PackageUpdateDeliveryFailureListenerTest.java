@@ -33,7 +33,7 @@ class PackageUpdateDeliveryFailureListenerTest {
     void deadlineForceNotDelivered_deviceLeftAlone() {
         listener.onDeliveryFailed(new DeliveryFailedEvent(DeliveryType.PACKAGE_UPDATE, "req-1:deadline", "m1", DeliveryFailure.OFFLINE));
 
-        verify(processor).recordForcedUpdateNotDelivered("m1", "req-1:deadline", DeliveryFailure.OFFLINE);
+        verify(processor).auditForcedUpdateNotDelivered("m1", "req-1:deadline", DeliveryFailure.OFFLINE);
         verifyNoMoreInteractions(processor);
     }
 

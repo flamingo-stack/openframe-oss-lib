@@ -148,13 +148,13 @@ public class DeliveryRolloutService {
         DeliveryRef delivery = new DeliveryRef(type, targetId, dispatchId);
         delivery.setSequence(rollout.getSequence());
         payload.setDelivery(delivery);
-        DeliveryRequest<DeliveryPayload> request = DeliveryRequest.<DeliveryPayload>builder()
+        DeliveryRequest<DeliveryPayload> request = DeliveryRequest.builder()
                 .type(type)
                 .targetId(targetId)
                 .machineId(machine.getMachineId())
                 .payload(payload)
-                .parentEventId(rollout.getParentEventId())
-                .rootEventId(rollout.getRootEventId())
+                .parentEventId(deliveryAudit.parentEventId())
+                .rootEventId(deliveryAudit.rootEventId())
                 .build();
         return sink.accept(request);
     }

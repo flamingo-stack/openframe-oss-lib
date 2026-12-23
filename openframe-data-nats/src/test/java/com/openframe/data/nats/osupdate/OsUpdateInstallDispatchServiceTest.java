@@ -1,7 +1,5 @@
 package com.openframe.data.nats.osupdate;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -34,13 +32,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -50,11 +48,10 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -87,8 +84,7 @@ class OsUpdateInstallDispatchServiceTest {
     @Mock private DeliveryProperties deliveryProperties;
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private DeliveryTracker deliveryTracker;
-    @Spy private NatsAudit natsAudit = new NatsAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-            mock(AuditRecorder.class, CALLS_REAL_METHODS));
+    @Mock private NatsAudit natsAudit;
 
     @Captor private ArgumentCaptor<List<OsUpdateInstallDeliverySeed>> osUpdateInstallDeliverySeedsCaptor;
     @Captor private ArgumentCaptor<List<OsUpdateInstallRequestDevice>> osUpdateInstallRequestDevicesCaptor;
@@ -148,6 +144,10 @@ class OsUpdateInstallDispatchServiceTest {
                 List.of(waiting(MACHINE_ID, IDENTIFIER_A), waiting(OTHER_MACHINE_ID, IDENTIFIER_B));
         Map<String, Instant> startBeforeByMachineId =
                 Map.of(MACHINE_ID, START_BEFORE, OTHER_MACHINE_ID, OTHER_START_BEFORE);
+        when(natsAudit.installOsUpdatesOfPolicy(eq(osUpdatePolicy), eq(Set.of(MACHINE_ID, OTHER_MACHINE_ID)), any()))
+                .thenAnswer(call -> call.<Supplier<OsUpdateInstallDispatch>>getArgument(2).get());
+        when(natsAudit.parentEventId()).thenReturn("event-parent");
+        when(natsAudit.rootEventId()).thenReturn("event-root");
         stubEveryCommandStoredAndCarried();
 
         // execution
@@ -159,9 +159,10 @@ class OsUpdateInstallDispatchServiceTest {
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
         assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
                 .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStartBefore,
-                        OsUpdateInstallRequestDevice::getRequestedBy)
-                .containsExactly(tuple(MACHINE_ID, START_BEFORE, null),
-                        tuple(OTHER_MACHINE_ID, OTHER_START_BEFORE, null));
+                        OsUpdateInstallRequestDevice::getRequestedBy, OsUpdateInstallRequestDevice::getParentEventId,
+                        OsUpdateInstallRequestDevice::getRootEventId)
+                .containsExactly(tuple(MACHINE_ID, START_BEFORE, null, "event-parent", "event-root"),
+                        tuple(OTHER_MACHINE_ID, OTHER_START_BEFORE, null, "event-parent", "event-root"));
         verify(deliveryRouter).dispatchAll(osUpdateInstallDeliverySeedsCaptor.capture());
         assertThat(osUpdateInstallDeliverySeedsCaptor.getValue())
                 .extracting(OsUpdateInstallDeliverySeed::getMachineId, OsUpdateInstallDeliverySeed::getIdentifiers,
@@ -199,6 +200,34 @@ class OsUpdateInstallDispatchServiceTest {
         verify(deliveryTracker).cancelUndelivered(DeliveryType.OS_UPDATE_INSTALL, expired.getRequestId(), MACHINE_ID,
                 "its install window passed");
         verifyNoMoreInteractions(deliveryTracker);
+    }
+
+    @Test
+    void findSendableOfPolicy_passedCommandWithdrawn_itsMissedWindowStored() {
+        // setup
+        OsUpdateInstallRequestDevice expired = passedCommandOnItsWay();
+        when(deliveryTracker.cancelUndelivered(DeliveryType.OS_UPDATE_INSTALL, expired.getRequestId(), MACHINE_ID,
+                "its install window passed")).thenReturn(true);
+
+        // execution
+        osUpdateInstallDispatchService.findSendableOfPolicy(List.of(waiting(MACHINE_ID, IDENTIFIER_A)), RELEASED_BEFORE);
+
+        // verifications
+        verify(natsAudit).recordInstallWindowPassed(expired);
+    }
+
+    @Test
+    void findSendableOfPolicy_passedCommandAlreadyTakenByTheDevice_noMissedWindowStored() {
+        // setup
+        OsUpdateInstallRequestDevice expired = passedCommandOnItsWay();
+        when(deliveryTracker.cancelUndelivered(DeliveryType.OS_UPDATE_INSTALL, expired.getRequestId(), MACHINE_ID,
+                "its install window passed")).thenReturn(false);
+
+        // execution
+        osUpdateInstallDispatchService.findSendableOfPolicy(List.of(waiting(MACHINE_ID, IDENTIFIER_A)), RELEASED_BEFORE);
+
+        // verifications
+        verifyNoInteractions(natsAudit);
     }
 
     @Test
@@ -370,6 +399,16 @@ class OsUpdateInstallDispatchServiceTest {
         // verifications
         assertThat(sendable).extracting(OsUpdateIdentifiersOfMachine::getIdentifiers)
                 .containsExactly(List.of(IDENTIFIER_C));
+    }
+
+    private OsUpdateInstallRequestDevice passedCommandOnItsWay() {
+        stubUpdatesOfTheTenant(Set.of(IDENTIFIER_A), osUpdate(IDENTIFIER_A, OsUpdateType.SOFTWARE, BEFORE_THE_DAY, null));
+        OsUpdateInstallRequestDevice expired = commandOnItsWay(IDENTIFIER_A, Instant.now().minusSeconds(60));
+        when(osUpdateInstallRequestDeviceRepository.findByStatusAndMachineIdInAndCreatedAtAfter(
+                eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(Set.of(MACHINE_ID)), any(Instant.class)))
+                .thenReturn(List.of(expired));
+        stubEveryDeviceConnectedAndReachable();
+        return expired;
     }
 
     private void stubEveryCommandStoredAndCarried() {

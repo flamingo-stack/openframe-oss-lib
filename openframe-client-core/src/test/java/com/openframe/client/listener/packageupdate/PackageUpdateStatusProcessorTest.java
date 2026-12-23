@@ -778,6 +778,30 @@ class PackageUpdateStatusProcessorTest {
     }
 
     @Test
+    void auditForcedUpdateNotDelivered_neverReachedTheDevice_storedForTheRequestOfTheForcedOrder() {
+        // setup
+        machineResolves();
+        PackageUpdateRequest request = request(PackageUpdateSource.ADMIN, PackageUpdateMode.WAIT, 3600L);
+        when(requestRepository.findByTenantIdAndRequestId("t1", "req-1")).thenReturn(Optional.of(request));
+
+        // execution
+        processor.auditForcedUpdateNotDelivered("m1", "req-1:deadline", DeliveryFailure.OFFLINE);
+
+        // verifications
+        verify(agentAudit).recordForcedUpdateNotDelivered(request, "m1", "req-1:deadline", DeliveryFailure.OFFLINE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeliveryFailure.class, names = {"AGENT_ERROR", "TIMEOUT"})
+    void auditForcedUpdateNotDelivered_deviceHadTheOrder_nothingStored(DeliveryFailure failure) {
+        // execution
+        processor.auditForcedUpdateNotDelivered("m1", "req-1:deadline", failure);
+
+        // verifications
+        verifyNoInteractions(agentAudit);
+    }
+
+    @Test
     void statusArrivingAfterUndelivered_stillApplies() {
         // the agent had the order after all: its first event is not taken for a stale one
         machineResolves();

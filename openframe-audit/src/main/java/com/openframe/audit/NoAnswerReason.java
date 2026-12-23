@@ -1,16 +1,14 @@
 package com.openframe.audit;
 
+import lombok.experimental.UtilityClass;
+
 import java.util.concurrent.TimeUnit;
 
-public final class NoAnswerReason {
+@UtilityClass
+public class NoAnswerReason {
 
-    private static final String NO_ANSWER = "No answer in %d minutes";
-
-    private NoAnswerReason() {
-    }
-
-    public static String after(long seconds) {
+    public String after(long seconds) {
         long minutes = Math.ceilDiv(seconds, TimeUnit.MINUTES.toSeconds(1));
-        return NO_ANSWER.formatted(minutes);
+        return "No answer in %d minutes".formatted(minutes);
     }
 }

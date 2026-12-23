@@ -108,17 +108,16 @@ public class MachineStatusService {
             recordPresence(machine, telemetry, eventTimestamp);
             return;
         }
-        recordFirstConnection(written.get());
+        auditFirstConnection(written.get());
         // MANAGED left behind by the flag having been on only says "offline" through its connectivity
         boolean wasOffline = previousStatus == DeviceStatus.OFFLINE
                 || previousStatus == DeviceStatus.MANAGED && machine.getTelemetryStatus() == OFFLINE;
         announceStatusChange(written.get().after(), previousStatus, newStatus, wasOffline);
     }
 
-    private void recordFirstConnection(MachineWriteResult written) {
-        Machine updated = written.after();
-        if (written.before().getFirstConnectedAt() == null && updated.getFirstConnectedAt() != null) {
-            agentAudit.recordFirstConnection(updated);
+    private void auditFirstConnection(MachineWriteResult written) {
+        if (written.before().getFirstConnectedAt() == null) {
+            agentAudit.recordFirstConnection(written.after());
         }
     }
 
@@ -143,7 +142,7 @@ public class MachineStatusService {
             return;
         }
         machineWriter.update(machine.getMachineId(), connectivityUpdate(machine, telemetry, eventTimestamp))
-                .ifPresent(this::recordFirstConnection);
+                .ifPresent(this::auditFirstConnection);
         log.debug("Updated machineId={} to connectivity={} at {} (status unchanged: {})",
                 machine.getMachineId(), telemetry, eventTimestamp, machine.getStatus());
     }
@@ -167,7 +166,7 @@ public class MachineStatusService {
             log.info("Machine {} disappeared before its connectivity {} could be recorded", machineId, telemetry);
             return false;
         }
-        recordFirstConnection(written.get());
+        auditFirstConnection(written.get());
         Machine updated = written.get().after();
         log.debug("Updated machineId={} to connectivity={} at {} (status {})",
                 machineId, telemetry, eventTimestamp, updated.getStatus());

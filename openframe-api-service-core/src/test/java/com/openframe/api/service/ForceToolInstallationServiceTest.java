@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -70,6 +71,7 @@ class ForceToolInstallationServiceTest {
                         ForceToolAgentInstallationResponseItem::getToolAgentId,
                         ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(tuple(MACHINE_ID, AGENT_KEY, ForceAgentStatus.NOT_SUPPORTED));
+        verify(apiServiceAudit).recordToolAgentInstallNotSupported(MACHINE_ID, AGENT_KEY, false);
     }
 
     @Test
@@ -83,6 +85,7 @@ class ForceToolInstallationServiceTest {
                 .extracting(ForceToolAgentInstallationResponseItem::getMachineId,
                         ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(tuple(MACHINE_ID, ForceAgentStatus.PROCESSED));
+        verifyNoInteractions(apiServiceAudit);
     }
 
     @ParameterizedTest
@@ -97,6 +100,7 @@ class ForceToolInstallationServiceTest {
                 .extracting(ForceToolAgentInstallationResponseItem::getMachineId,
                         ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(tuple(MACHINE_ID, ForceAgentStatus.FAILED));
+        verifyNoInteractions(apiServiceAudit);
     }
 
     @Test
@@ -126,6 +130,7 @@ class ForceToolInstallationServiceTest {
         assertThat(response.getItems())
                 .extracting(ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(ForceAgentStatus.NOT_SUPPORTED);
+        verify(apiServiceAudit).recordToolAgentInstallNotSupported(MACHINE_ID, AGENT_KEY, true);
     }
 
     @Test

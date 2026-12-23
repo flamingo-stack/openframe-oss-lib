@@ -7,6 +7,7 @@ import com.openframe.data.nats.packageupdate.UpdateSource;
 import com.openframe.delivery.spec.DeliverySeed;
 import lombok.Builder;
 import lombok.Getter;
+import org.apache.commons.lang3.Strings;
 
 @Getter
 @Builder(toBuilder = true)
@@ -32,7 +33,7 @@ public class PackageUpdateDeliverySeed implements DeliverySeed {
     }
 
     public static String requestIdOfDeadlineTarget(String targetId) {
-        return targetId.substring(0, targetId.length() - DEADLINE_SUFFIX.length());
+        return Strings.CS.removeEnd(targetId, DEADLINE_SUFFIX);
     }
 
     @Override

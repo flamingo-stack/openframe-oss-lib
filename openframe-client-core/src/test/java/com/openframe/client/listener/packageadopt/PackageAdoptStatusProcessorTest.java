@@ -1,6 +1,7 @@
 package com.openframe.client.listener.packageadopt;
 
 import com.openframe.client.listener.packageupdate.PackageUpdateExecutionRecorder;
+import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.document.device.Machine;
@@ -299,6 +300,36 @@ class PackageAdoptStatusProcessorTest {
         stateThenHistory.verify(packageUpdateExecutionRecorder)
                 .recordAdoptUndelivered(request, MACHINE_ID, ENGINE_ERROR, null);
         verify(deliveryTracker, never()).fail(any(DeliveryRef.class), any(String.class), any(String.class));
+    }
+
+    @Test
+    void failByEngine_deliveryRowFound_historyGetsTheFailureOfThatRow() {
+        // setup
+        stubTransition(SoftwareActionStatus.FAILED, ENGINE_ERROR, true);
+        delivery.setFailure(DeliveryFailure.EXHAUSTED);
+        when(deliveryTracker.find(DeliveryType.PACKAGE_ADOPT, REQUEST_ID, MACHINE_ID)).thenReturn(Optional.of(delivery));
+
+        // execution
+        processor.failByEngine(request, MACHINE_ID, ENGINE_ERROR);
+
+        // verifications
+        verify(packageUpdateExecutionRecorder)
+                .recordAdoptUndelivered(request, MACHINE_ID, ENGINE_ERROR, DeliveryFailure.EXHAUSTED);
+    }
+
+    @Test
+    void process_deviceDoesNotSupportTheAdopt_historyClosedAsNotSupported() {
+        // setup
+        PackageAdoptStatusMessage event = status(State.FAILED, null);
+        event.setReason("NOT_SUPPORTED");
+        stubAdoptRequest();
+        stubTransition(SoftwareActionStatus.FAILED, "NOT_SUPPORTED", true);
+
+        // execution
+        processor.process(MACHINE_ID, event);
+
+        // verifications
+        verify(packageUpdateExecutionRecorder).recordNotSupported(request, MACHINE_ID, "NOT_SUPPORTED");
     }
 
     @Test

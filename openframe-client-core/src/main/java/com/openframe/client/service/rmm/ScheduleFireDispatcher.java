@@ -36,7 +36,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -210,7 +209,7 @@ public class ScheduleFireDispatcher {
     private List<Script> resolveRunnableScripts(String tenantId, List<String> scriptIds) {
         Map<String, Script> byId = scriptRepository.findByTenantIdAndIdIn(tenantId, scriptIds).stream()
                 .filter(s -> s.getStatus() == ScriptStatus.ACTIVE)
-                .collect(Collectors.toMap(Script::getId, Function.identity(), (a, b) -> a));
+                .collect(Collectors.toMap(Script::getId, Function.identity(), (a, _) -> a));
         return scriptIds.stream().distinct().map(byId::get).filter(Objects::nonNull).toList();
     }
 
@@ -230,28 +229,30 @@ public class ScheduleFireDispatcher {
 
     /** One RUNNING leaf row per (script, machine); mirrors the api-lib dispatch. */
     private void saveLeafRows(Fire fire) {
-        String parentEventId = agentAudit.parentEventId();
-        String rootEventId = agentAudit.rootEventId();
         List<ScriptExecution> rows = fire.scripts().stream()
-                .flatMap(script -> fire.machineIds().stream().map(machineId -> ScriptExecution.builder()
-                        .tenantId(fire.tenantId())
-                        .executionId(fire.executionId())
-                        .scriptId(script.getId())
-                        .scheduleId(fire.scheduleId())
-                        .machineId(machineId)
-                        .organizationId(fire.organizationByMachine().get(machineId))
-                        .privilegeLevel(script.getPrivilegeLevel())
-                        .timeoutSeconds(script.getDefaultTimeoutSeconds())
-                        .initiatedBy(fire.initiatedBy())
-                        .source(ExecutionSource.SCHEDULED)
-                        .status(ExecutionStatus.QUEUED)
-                        .dispatchedAt(fire.now())
-                        .statusChangedAt(fire.now())
-                        .parentEventId(parentEventId)
-                        .rootEventId(rootEventId)
-                        .build()))
+                .flatMap(script -> fire.machineIds().stream().map(machineId -> newLeafRow(fire, script, machineId)))
                 .toList();
         scriptExecutionRepository.saveAll(rows);
+    }
+
+    private ScriptExecution newLeafRow(Fire fire, Script script, String machineId) {
+        return ScriptExecution.builder()
+                .tenantId(fire.tenantId())
+                .executionId(fire.executionId())
+                .scriptId(script.getId())
+                .scheduleId(fire.scheduleId())
+                .machineId(machineId)
+                .organizationId(fire.organizationByMachine().get(machineId))
+                .privilegeLevel(script.getPrivilegeLevel())
+                .timeoutSeconds(script.getDefaultTimeoutSeconds())
+                .initiatedBy(fire.initiatedBy())
+                .source(ExecutionSource.SCHEDULED)
+                .status(ExecutionStatus.QUEUED)
+                .dispatchedAt(fire.now())
+                .statusChangedAt(fire.now())
+                .parentEventId(agentAudit.parentEventId())
+                .rootEventId(agentAudit.rootEventId())
+                .build();
     }
 
     /** Build the shared payload once, fan out ONE message per machine. */

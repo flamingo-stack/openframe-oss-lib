@@ -5,6 +5,7 @@ import com.openframe.api.dto.rmm.execution.ScriptExecutionResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.script.ScriptExecutionService;
+import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.rmm.script.RunningExecutionRows;
@@ -16,6 +17,7 @@ import com.openframe.api.mapper.ScriptExecutionMapper;
 import com.openframe.data.document.rmm.script.PrivilegeLevel;
 import com.openframe.data.document.rmm.filter.ExecutionOwnerScope;
 import com.openframe.data.document.rmm.filter.ScriptExecutionQueryFilter;
+import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,6 +131,25 @@ class ScriptExecutionServiceTest {
         assertThat(savedRows().isTestRun()).isFalse();
     }
 
+    @Test
+    void createSoftwareBatch_orderedByAnEvent_rowsLinkedToIt() {
+        // setup
+        when(apiAudit.parentEventId()).thenReturn("event-parent");
+        when(apiAudit.rootEventId()).thenReturn("event-root");
+        ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
+
+        // execution
+        service.createSoftwareBatch(EXECUTION_ID, SCRIPT_ID, List.of(MACHINE_ID), PrivilegeLevel.ADMIN,
+                TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.MANUAL, PackageManagerType.BREW, "firefox",
+                SoftwareAction.INSTALL);
+
+        // verifications
+        verify(scriptExecutionRepository).saveRunning(rows.capture());
+        assertThat(rows.getValue())
+                .extracting(RunningExecutionRows::getParentEventId, RunningExecutionRows::getRootEventId)
+                .containsExactly("event-parent", "event-root");
+    }
+
     private RunningExecutionRows savedRows() {
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(scriptExecutionRepository).saveQueued(captor.capture());
@@ -157,6 +178,8 @@ class ScriptExecutionServiceTest {
     @Test
     @DisplayName("create: hands the repository a RunningExecutionRows with tenant scope + scriptId + one machine (no schedule origin), and maps the saved row to a DTO")
     void create_forwardsRunningExecutionRows() {
+        when(apiAudit.parentEventId()).thenReturn("event-parent");
+        when(apiAudit.rootEventId()).thenReturn("event-root");
         ScriptExecutionResponse result = service.create(EXECUTION_ID, SCRIPT_ID, MACHINE_ID, PrivilegeLevel.ADMIN, TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.MANUAL);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
@@ -178,6 +201,8 @@ class ScriptExecutionServiceTest {
         assertThat(result.getScriptId()).isEqualTo(SCRIPT_ID);
         assertThat(result.getMachineId()).isEqualTo(MACHINE_ID);
         assertThat(result.getInitiatedBy()).isEqualTo(INITIATED_BY);
+        assertThat(request.getParentEventId()).isEqualTo("event-parent");
+        assertThat(request.getRootEventId()).isEqualTo("event-root");
     }
 
     @Test
@@ -214,6 +239,8 @@ class ScriptExecutionServiceTest {
     @Test
     @DisplayName("createBatch: forwards ALL target machineIds under one shared executionId + scheduleId to the repository, and maps one DTO per saved row")
     void createBatch_forwardsAllMachinesUnderSharedExecution() {
+        when(apiAudit.parentEventId()).thenReturn("event-parent");
+        when(apiAudit.rootEventId()).thenReturn("event-root");
         List<String> machines = List.of("m-1", "m-2", "m-3");
 
         List<ScriptExecutionResponse> results = service.createBatch(EXECUTION_ID, SCRIPT_ID, "sched-1", machines,
@@ -234,6 +261,8 @@ class ScriptExecutionServiceTest {
         assertThat(request.getSource()).isEqualTo(ExecutionSource.SCHEDULED);
 
         assertThat(results).extracting(ScriptExecutionResponse::getMachineId).containsExactlyElementsOf(machines);
+        assertThat(request.getParentEventId()).isEqualTo("event-parent");
+        assertThat(request.getRootEventId()).isEqualTo("event-root");
     }
 
     @Test

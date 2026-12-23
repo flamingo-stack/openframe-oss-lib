@@ -45,6 +45,7 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +57,6 @@ import java.util.function.Supplier;
 import static com.openframe.data.document.audit.AuditAction.AGENT_LOG_KEY_VIEW;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_AUTH_FAIL;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_CLIENT_SECRET_REPLACE;
-import static com.openframe.data.document.audit.AuditAction.DEVICE_DELIVERY_END;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_FIRST_CONNECTION_START;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_ORGANIZATION_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_PACKAGE_MANAGER_INSTALL;
@@ -77,7 +77,6 @@ import static com.openframe.data.document.audit.AuditDetailKey.BUNDLE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.CLAIMED_HOSTNAME;
 import static com.openframe.data.document.audit.AuditDetailKey.CLAIMED_ORGANIZATION_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.CLAIMED_USER_ID;
-import static com.openframe.data.document.audit.AuditDetailKey.DELIVERY_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.ENTITY_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.GRANT_TYPE;
@@ -89,7 +88,6 @@ import static com.openframe.data.document.audit.AuditDetailKey.PACKAGES;
 import static com.openframe.data.document.audit.AuditDetailKey.PACKAGE_MANAGER;
 import static com.openframe.data.document.audit.AuditDetailKey.PLATFORM;
 import static com.openframe.data.document.audit.AuditDetailKey.REGISTRATION_TICKET_ID;
-import static com.openframe.data.document.audit.AuditDetailKey.REQUEST_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.SOFTWARE_ACTION;
 import static com.openframe.data.document.audit.AuditDetailKey.TAGS;
@@ -174,11 +172,11 @@ public class AgentAudit {
     public AgentRegistrationResponse reinstall(String machineId, List<String> roles, RegistrationCredential credential,
                                                AgentRegistrationRequest request,
                                                Function<Registration, AgentRegistrationResponse> reinstall) {
-        AuditContext device = auditRecorder.context(AuditActor.fromAgent(machineId, roles, null));
+        AuditContext deviceContext = auditRecorder.context(AuditActor.fromAgent(machineId, roles, null));
         Registration registration = registrationOf(credential, request);
         AuditCall auditCall = AuditCall.of(DEVICE_REINSTALL, machineId, registration.details)
                 .withStoreIfUnchanged(_ -> true);
-        return auditRecorder.runInContext(device, () -> auditedMethodRunner.run(auditCall,
+        return auditRecorder.runInContext(deviceContext, () -> auditedMethodRunner.run(auditCall,
                 () -> reinstall.apply(registration)));
     }
 
@@ -289,8 +287,9 @@ public class AgentAudit {
 
     public void uninstall(String machineId, List<String> roles, String tenantId, Runnable uninstall) {
         AuditActor agent = AuditActor.fromAgent(machineId, roles, tenantId);
-        AuditContext device = auditRecorder.context(agent);
-        auditRecorder.runInContext(device, () -> auditedMethodRunner.run(DEVICE_UNINSTALL, machineId, uninstall));
+        AuditContext deviceContext = auditRecorder.context(agent);
+        auditRecorder.runInContext(deviceContext,
+                () -> auditedMethodRunner.run(DEVICE_UNINSTALL, machineId, uninstall));
     }
 
     public void recordScheduleRemovals(LifecycleChange change) {
@@ -310,11 +309,7 @@ public class AgentAudit {
         AuditEntry entry = AuditEntry.builder()
                 .action(DEVICE_FIRST_CONNECTION_START)
                 .outcome(AuditOutcome.SUCCESS)
-                .tenantId(machine.getTenantId())
                 .targetId(machineId)
-                .targetName(machine.deviceName())
-                .organizationId(machine.getOrganizationId())
-                .deviceId(machineId)
                 .build();
         auditRecorder.record(entry, AuditActor.fromAgent(machineId, List.of(), machine.getTenantId()));
     }
@@ -325,11 +320,9 @@ public class AgentAudit {
         AuditCall auditCall = AuditCall.of(DEVICE_PACKAGE_MANAGER_INSTALL, machineId)
                 .withCompare(false)
                 .withTenantIdOf(_ -> machine.getTenantId())
-                .withDetailsOf(executionId -> executionId == null
-                        ? Map.of(PACKAGE_MANAGER.getKey(), packageManager)
-                        : Map.of(
-                                PACKAGE_MANAGER.getKey(), packageManager,
-                                EXECUTION_IDS.getKey(), List.of(executionId)));
+                .withDetailsOf(executionId -> Map.of(
+                        PACKAGE_MANAGER.getKey(), packageManager,
+                        EXECUTION_IDS.getKey(), Collections.singletonList(executionId)));
         AuditContext bootstrapContext = auditRecorder.context(AuditActor.system(PACKAGE_MANAGER_BOOTSTRAP));
         return runAsJob(bootstrapContext, machineId + ":" + scriptId, auditCall, work);
     }
@@ -390,8 +383,8 @@ public class AgentAudit {
         AuditContext scheduleContext = scheduleContextOf(run);
         SentRuns sent = runAsJob(scheduleContext, scheduleId, auditCall, work);
         if (sent.isEmpty()) {
-            AuditEntry refused = notSentEntryOf(run, AuditOutcome.REFUSED, run.nothingToRunReason());
-            auditRecorder.recordOnce(refused, scheduleId, scheduleContext, ONCE_WINDOW);
+            AuditEntry entry = notSentEntryOf(run, AuditOutcome.REFUSED, run.nothingToRunReason());
+            auditRecorder.recordOnce(entry, scheduleId, scheduleContext, ONCE_WINDOW);
         }
     }
 
@@ -434,8 +427,7 @@ public class AgentAudit {
     }
 
     private static ScheduleRun scheduleRunOf(SoftwareSchedule schedule, List<String> machineIds) {
-        Map<String, Object> scheduleDetails = new HashMap<>();
-        scheduleDetails.put(SOFTWARE_ACTION.getKey(), schedule.getAction());
+        Map<String, Object> scheduleDetails = Map.of(SOFTWARE_ACTION.getKey(), schedule.getAction());
         return new ScheduleRun(SOFTWARE_SCHEDULE_RUN, SOFTWARE_SCHEDULE_FIRE, PACKAGES, NO_RUNNABLE_PACKAGE,
                 schedule.getId(), schedule.getTenantId(), schedule.getCreatedBy(), scheduleDetails, machineIds);
     }
@@ -469,7 +461,7 @@ public class AgentAudit {
                 .withParent(bundle.getParentEventId(), bundle.getRootEventId());
         SentRuns sent = runAsJob(bundleContext, bundleId + ":" + machineId, auditCall, work);
         if (sent.isEmpty()) {
-            AuditEntry refused = AuditEntry.builder()
+            AuditEntry entry = AuditEntry.builder()
                     .action(action)
                     .outcome(AuditOutcome.REFUSED)
                     .reason(NO_PACKAGE_FOR_DEVICE)
@@ -477,7 +469,7 @@ public class AgentAudit {
                     .targetId(machineId)
                     .details(bundleDetailsOf(bundleId, null))
                     .build();
-            auditRecorder.record(refused, bundleContext);
+            auditRecorder.record(entry, bundleContext);
         }
     }
 
@@ -512,15 +504,13 @@ public class AgentAudit {
     }
 
     public void recordAutoUpdateTurnedOff(PackageAutoUpdatePolicy policy, PackageUpdateRequest request) {
-        String packageName = policy.getPackageName();
         AuditEntry entry = AuditEntry.builder()
                 .action(SOFTWARE_AUTO_UPDATE_DISABLE)
                 .outcome(AuditOutcome.SUCCESS)
                 .tenantId(policy.getTenantId())
                 .targetId(policy.getSoftwareId())
-                .targetName(packageName)
+                .targetName(policy.getPackageName())
                 .deviceId(policy.getMachineId())
-                .details(Map.of(PACKAGES.getKey(), List.of(packageName)))
                 .build();
         recordAsChildOf(request.getParentEventId(), request.getRootEventId(), entry,
                 AuditActor.system(PACKAGE_AUTO_UPDATE));
@@ -558,7 +548,7 @@ public class AgentAudit {
                 AuditActor.system(job, run.getInitiatedBy()));
     }
 
-    public void recordRunUndelivered(ScriptExecution run, DeliveryType type, DeliveryFailure failure) {
+    public void recordRunDeliveryFailed(ScriptExecution run, DeliveryType type, DeliveryFailure failure) {
         String reason = deliveryFailureReason.of(failure, type);
         if (failure == DeliveryFailure.AGENT_ERROR) {
             recordEndReportedByDevice(run, ExecutionAuditEntries.failedEndOf(run, reason));
@@ -596,26 +586,20 @@ public class AgentAudit {
                                       AuditOutcome outcome, String reason) {
         String machineId = command.getMachineId();
         AuditActor device = AuditActor.fromAgent(machineId, List.of(), command.getTenantId());
-        AuditContext commandContext = auditRecorder.context(device)
+        AuditContext deviceContext = auditRecorder.context(device)
                 .withParent(command.getParentEventId(), command.getRootEventId());
         String answerKey = String.join(":", command.getRequestId(), machineId, osUpdateId);
         auditRecorder.recordOnce(osUpdateEndOf(command, osUpdateId, outcome, reason), answerKey,
-                commandContext, ONCE_WINDOW);
+                deviceContext, ONCE_WINDOW);
     }
 
     private static AuditEntry osUpdateEndOf(OsUpdateInstallRequestDevice command, String osUpdateId,
                                             AuditOutcome outcome, String reason) {
-        return AuditEntry.builder()
-                .action(DEVICE_DELIVERY_END)
-                .outcome(outcome)
-                .reason(reason)
-                .tenantId(command.getTenantId())
-                .targetId(command.getMachineId())
-                .details(Map.of(
-                        DELIVERY_TYPE.getKey(), DeliveryType.OS_UPDATE_INSTALL,
-                        REQUEST_ID.getKey(), command.getRequestId(),
-                        OS_UPDATE_ID.getKey(), osUpdateId))
-                .build();
+        AuditEntry entry = DeliveryAuditEntries.endOf(DeliveryType.OS_UPDATE_INSTALL, command.getRequestId(),
+                command.getMachineId(), command.getTenantId(), outcome, reason);
+        Map<String, Object> details = new HashMap<>(entry.getDetails());
+        details.put(OS_UPDATE_ID.getKey(), osUpdateId);
+        return entry.toBuilder().details(details).build();
     }
 
     public void recordOsUpdateUnanswered(OsUpdateInstallRequestDevice command, String osUpdateId,

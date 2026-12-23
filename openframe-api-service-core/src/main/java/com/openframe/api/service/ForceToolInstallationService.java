@@ -114,17 +114,13 @@ public class ForceToolInstallationService {
         }
     }
 
-    private ForceToolAgentInstallationResponseItem processMachine(String machineId, String toolAgentId) {
-        return processMachine(machineId, toolAgentId, false);
-    }
-
     private ForceToolAgentInstallationResponseItem processMachine(String machineId, String toolAgentId, boolean reinstall) {
         try {
             IntegratedToolAgent toolAgent = integratedToolAgentService.findByKey(toolAgentId)
                     .orElseThrow(() -> new IllegalStateException("Not found tool agent configuration for " + toolAgentId));
             ToolInstallationOutcome outcome = toolInstallationService.process(machineId, toolAgent, reinstall);
             if (outcome == ToolInstallationOutcome.NOT_SUPPORTED) {
-                apiServiceAudit.recordToolAgentNotSupported(machineId, toolAgentId, reinstall);
+                apiServiceAudit.recordToolAgentInstallNotSupported(machineId, toolAgentId, reinstall);
             }
             ForceAgentStatus status = switch (outcome) {
                 case DISPATCHED -> ForceAgentStatus.PROCESSED;
@@ -137,7 +133,6 @@ public class ForceToolInstallationService {
             return buildResponseItem(machineId, toolAgentId, ForceAgentStatus.FAILED);
         }
     }
-
 
     private ForceToolAgentInstallationResponseItem buildResponseItem(String machineId, String toolAgentId, ForceAgentStatus status) {
         ForceToolAgentInstallationResponseItem responseItem = new ForceToolAgentInstallationResponseItem();

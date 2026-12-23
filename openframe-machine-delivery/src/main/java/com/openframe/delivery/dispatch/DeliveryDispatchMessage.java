@@ -5,12 +5,14 @@ import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.delivery.spec.DeliveryAudience;
 import com.openframe.kafka.model.KafkaMessage;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class DeliveryDispatchMessage implements KafkaMessage {
@@ -29,12 +31,4 @@ public class DeliveryDispatchMessage implements KafkaMessage {
     private Long reconnectWindowSeconds;
     private String parentEventId;
     private String rootEventId;
-
-    public DeliveryDispatchMessage(DeliveryAudience audience, String machineId, JsonNode payload) {
-        this(audience, machineId, payload, null);
-    }
-
-    public DeliveryDispatchMessage(DeliveryAudience audience, String machineId, JsonNode payload, Instant dueAt) {
-        this(audience, machineId, payload, dueAt, null, null, null, null);
-    }
 }

@@ -75,7 +75,8 @@ public class DeliveryCloser {
             return;
         }
         Instant expiresAt = expiresAt(type, now);
-        Optional<MachineDelivery> failedDelivery = repository.markFailed(id, dispatchId, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, error, now, expiresAt);
+        Optional<MachineDelivery> failedDelivery = repository.markFailed(id, dispatchId, DeliveryStatus.OPEN,
+                DeliveryFailure.AGENT_ERROR, error, now, expiresAt);
         if (failedDelivery.isEmpty()) {
             log.debug("Delivery failure from agent ignored, no open row for this dispatch: id={} dispatchId={}", id, dispatchId);
             return;

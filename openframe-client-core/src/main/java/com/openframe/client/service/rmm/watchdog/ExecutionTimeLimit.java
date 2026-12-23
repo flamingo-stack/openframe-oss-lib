@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.watchdog;
 
+import com.openframe.audit.NoAnswerReason;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -10,10 +11,10 @@ public class ExecutionTimeLimit {
 
     private static final String EXCEEDED_ERROR_FORMAT = "No result received within %d seconds; watchdog marked execution as failed";
 
-    @Value("${openframe.rmm.execution.watchdog.grace-seconds:120}")
+    @Value("${openframe.rmm.execution.watchdog.grace-seconds}")
     private long graceSeconds;
 
-    @Value("${openframe.rmm.execution.watchdog.threshold-seconds:600}")
+    @Value("${openframe.rmm.execution.watchdog.threshold-seconds}")
     private long fallbackThresholdSeconds;
 
     public Instant latestDispatchToCheck(Instant now) {
@@ -28,11 +29,12 @@ public class ExecutionTimeLimit {
         return timeoutSeconds == null ? fallbackThresholdSeconds : timeoutSeconds + graceSeconds;
     }
 
-    public long secondsWithoutGrace(Integer timeoutSeconds) {
-        return timeoutSeconds == null ? fallbackThresholdSeconds : timeoutSeconds;
-    }
-
     public String exceededError(Integer timeoutSeconds) {
         return EXCEEDED_ERROR_FORMAT.formatted(secondsWithGrace(timeoutSeconds));
+    }
+
+    public String noAnswerReason(Integer timeoutSeconds) {
+        long waitedSeconds = timeoutSeconds == null ? fallbackThresholdSeconds : timeoutSeconds;
+        return NoAnswerReason.after(waitedSeconds);
     }
 }

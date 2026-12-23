@@ -68,6 +68,8 @@ class CommandExecutionServiceTest {
     @Test
     @DisplayName("createBatch: persists one RUNNING row per machine under a shared executionId — tenant-scoped, carrying command/shell/privilege/timeout/initiatedBy")
     void createBatch_persistsOneRunningRowPerMachine() {
+        when(apiAudit.parentEventId()).thenReturn("event-parent");
+        when(apiAudit.rootEventId()).thenReturn("event-root");
         when(commandExecutionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
         service.createBatch(EXECUTION_ID, "uptime", ScriptShell.BASH, List.of("m-1", "m-2"),
@@ -90,6 +92,8 @@ class CommandExecutionServiceTest {
             assertThat(r.getDispatchedAt()).isNotNull();
             assertThat(r.getStatusChangedAt()).isEqualTo(r.getDispatchedAt());
             assertThat(r.isTestRun()).isFalse();
+            assertThat(r.getParentEventId()).isEqualTo("event-parent");
+            assertThat(r.getRootEventId()).isEqualTo("event-root");
         });
         assertThat(rows).extracting(CommandExecution::getMachineId).containsExactlyInAnyOrder("m-1", "m-2");
     }

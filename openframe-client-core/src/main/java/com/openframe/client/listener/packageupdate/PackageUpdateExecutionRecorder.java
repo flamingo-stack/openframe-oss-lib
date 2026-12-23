@@ -62,10 +62,10 @@ public class PackageUpdateExecutionRecorder {
         }
         row.setStatusChangedAt(now);
         scriptExecutionRepository.save(row);
-        recordEnd(row, event);
+        auditRunEnd(row, event);
     }
 
-    private void recordEnd(ScriptExecution row, PackageUpdateStatusMessage event) {
+    private void auditRunEnd(ScriptExecution row, PackageUpdateStatusMessage event) {
         if (event.getState() == State.WAITING) {
             return;
         }
@@ -78,14 +78,10 @@ public class PackageUpdateExecutionRecorder {
         }
     }
 
-    private static boolean isSuperseded(Failed failed) {
-        return failed != null && failed.getReason() == Failed.Reason.SUPERSEDED;
-    }
-
     public void recordUndelivered(PackageUpdateRequest request, String machineId, DeliveryFailure failure) {
         String error = UNDELIVERED_ERROR + " (" + failure + ")";
         finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.NO_ACK, null, error)
-                .ifPresent(row -> agentAudit.recordRunUndelivered(row, DeliveryType.PACKAGE_UPDATE, failure));
+                .ifPresent(row -> agentAudit.recordRunDeliveryFailed(row, DeliveryType.PACKAGE_UPDATE, failure));
     }
 
     public void recordDone(PackageUpdateRequest request, String machineId, String summary) {
@@ -94,19 +90,22 @@ public class PackageUpdateExecutionRecorder {
     }
 
     public void recordFailed(PackageUpdateRequest request, String machineId, String error) {
-        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error)
+        finishFailed(request, machineId, error)
                 .ifPresent(agentAudit::recordRunEnd);
     }
 
     public void recordNotSupported(PackageUpdateRequest request, String machineId, String error) {
-        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error)
+        finishFailed(request, machineId, error)
                 .ifPresent(agentAudit::recordRunNotSupported);
     }
 
-    public void recordAdoptUndelivered(PackageUpdateRequest request, String machineId, String error,
-                                     DeliveryFailure failure) {
-        finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error)
-                .ifPresent(row -> agentAudit.recordRunUndelivered(row, DeliveryType.PACKAGE_ADOPT, failure));
+    public void recordAdoptUndelivered(PackageUpdateRequest request, String machineId, String error, DeliveryFailure failure) {
+        finishFailed(request, machineId, error)
+                .ifPresent(row -> agentAudit.recordRunDeliveryFailed(row, DeliveryType.PACKAGE_ADOPT, failure));
+    }
+
+    private Optional<ScriptExecution> finishFailed(PackageUpdateRequest request, String machineId, String error) {
+        return finish(request, machineId, ExecutionStatus.FAILED, ExecutionFailureReason.SYSTEM_SCRIPT_ERROR, null, error);
     }
 
     private Optional<ScriptExecution> finish(PackageUpdateRequest request, String machineId, ExecutionStatus status,
@@ -233,7 +232,7 @@ public class PackageUpdateExecutionRecorder {
         if (failed == null) {
             return FAILED_ERROR;
         }
-        if (isSuperseded(failed)) {
+        if (failed.getReason() == Failed.Reason.SUPERSEDED) {
             return SUPERSEDED_ERROR;
         }
         String reason = failed.getReason() == null ? FAILED_ERROR : failed.getReason().name();

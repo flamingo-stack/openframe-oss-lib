@@ -113,7 +113,7 @@ public class DeliveryTracker {
     public boolean cancelUndelivered(DeliveryType type, String targetId, String machineId, String reason) {
         Instant now = Instant.now();
         Optional<MachineDelivery> current = currentRow(type, targetId, machineId);
-        return current.filter(row -> closer.cancel(row, DeliveryStatus.UNACKED, reason, now)).isPresent();
+        return current.map(row -> closer.cancel(row, DeliveryStatus.UNACKED, reason, now)).orElse(false);
     }
 
     // the machine is gone: none of its open rows is re-published

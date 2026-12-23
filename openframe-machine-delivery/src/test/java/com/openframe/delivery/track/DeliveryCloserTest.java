@@ -86,6 +86,7 @@ class DeliveryCloserTest {
         verify(metrics).recordFailed(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.EXHAUSTED);
         verify(eventPublisher).publishEvent(
                 new DeliveryFailedEvent(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DeliveryFailure.EXHAUSTED));
+        verify(deliveryAudit).recordGivenUp(delivery);
     }
 
     @Test
@@ -103,7 +104,7 @@ class DeliveryCloserTest {
         verify(repository, never()).markFailed(any(), any(), any(Instant.class), any(), any(), any());
         verify(metrics).recordRerun(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.EXHAUSTED);
         verify(metrics, never()).recordFailed(any(), any());
-        verifyNoInteractions(eventPublisher);
+        verifyNoInteractions(eventPublisher, deliveryAudit);
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.PENDING);
         assertThat(delivery.getReruns()).isEqualTo(1);
         assertThat(delivery.getAttempts()).isZero();
@@ -164,7 +165,7 @@ class DeliveryCloserTest {
         // verifications
         verify(repository, never()).markFailed(any(), any(), any(), any(), any(), any(), any());
         verify(metrics).recordRerun(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.AGENT_ERROR);
-        verifyNoInteractions(eventPublisher);
+        verifyNoInteractions(eventPublisher, deliveryAudit);
     }
 
     @Test
@@ -229,7 +230,7 @@ class DeliveryCloserTest {
 
         // verifications
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.PENDING);
-        verifyNoInteractions(metrics, eventPublisher);
+        verifyNoInteractions(metrics, eventPublisher, deliveryAudit);
     }
 
     @Test
@@ -244,6 +245,7 @@ class DeliveryCloserTest {
         verify(metrics).recordFailed(DeliveryType.CLIENT_UNINSTALL, DeliveryFailure.AGENT_ERROR);
         verify(eventPublisher).publishEvent(
                 new DeliveryFailedEvent(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DeliveryFailure.AGENT_ERROR));
+        verify(deliveryAudit).recordReportedFailure(delivery);
     }
 
     @Test
@@ -255,7 +257,7 @@ class DeliveryCloserTest {
         closer.failReported(DeliveryType.CLIENT_UNINSTALL, TARGET_ID, MACHINE_ID, DISPATCH_ID, ERROR, now);
 
         // verifications
-        verifyNoInteractions(metrics, eventPublisher);
+        verifyNoInteractions(metrics, eventPublisher, deliveryAudit);
     }
 
     @Test
@@ -265,10 +267,22 @@ class DeliveryCloserTest {
         when(repository.markCancelled(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, now, expiresAt)).thenReturn(true);
 
         // execution
-        closer.cancel(delivery, DeliveryStatus.UNACKED, REASON, now);
+        boolean cancelled = closer.cancel(delivery, DeliveryStatus.UNACKED, REASON, now);
 
         // verifications
-        verify(repository).markCancelled(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, now, expiresAt);
+        assertThat(cancelled).isTrue();
         verifyNoInteractions(metrics);
+    }
+
+    @Test
+    void cancel_rowTakenByTheDeviceMeanwhile_reportedAsNotCancelled() {
+        // setup
+        when(repository.markCancelled(DELIVERY_ID, DeliveryStatus.UNACKED, dispatchedAt, now, now.plusSeconds(TTL))).thenReturn(false);
+
+        // execution
+        boolean cancelled = closer.cancel(delivery, DeliveryStatus.UNACKED, REASON, now);
+
+        // verifications
+        assertThat(cancelled).isFalse();
     }
 }

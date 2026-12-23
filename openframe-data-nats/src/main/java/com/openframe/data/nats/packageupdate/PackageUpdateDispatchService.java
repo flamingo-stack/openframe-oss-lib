@@ -149,30 +149,33 @@ public class PackageUpdateDispatchService {
     }
 
     private void record(RunningExecutionRows execution, PackageUpdateRequest request) {
-        String tenantId = request.getTenantId();
-        String requestId = request.getRequestId();
-        List<String> targets = request.getMachineIds();
-        scriptExecutionRepository.saveQueued(execution.toBuilder()
-                .tenantId(tenantId)
-                .machineIds(targets)
-                .packageUpdateRequestId(requestId)
+        RunningExecutionRows rows = execution.toBuilder()
+                .tenantId(request.getTenantId())
+                .machineIds(request.getMachineIds())
+                .packageUpdateRequestId(request.getRequestId())
                 .parentEventId(request.getParentEventId())
                 .rootEventId(request.getRootEventId())
-                .build());
+                .build();
+        scriptExecutionRepository.saveQueued(rows);
         requestRepository.save(request);
 
+        List<PackageUpdateDeviceState> states = request.getMachineIds().stream()
+                .map(machineId -> newDeviceState(request, machineId))
+                .toList();
+        deviceStateRepository.saveAll(states);
+    }
+
+    private static PackageUpdateDeviceState newDeviceState(PackageUpdateRequest request, String machineId) {
         Instant createdAt = request.getCreatedAt();
-        deviceStateRepository.saveAll(targets.stream()
-                .map(machineId -> PackageUpdateDeviceState.builder()
-                        .tenantId(tenantId)
-                        .requestId(requestId)
-                        .machineId(machineId)
-                        .status(request.getStatus())
-                        .mode(request.getMode())
-                        .createdAt(createdAt)
-                        .updatedAt(createdAt)
-                        .build())
-                .toList());
+        return PackageUpdateDeviceState.builder()
+                .tenantId(request.getTenantId())
+                .requestId(request.getRequestId())
+                .machineId(machineId)
+                .status(request.getStatus())
+                .mode(request.getMode())
+                .createdAt(createdAt)
+                .updatedAt(createdAt)
+                .build();
     }
 
     private void requireReachable(List<String> targets) {

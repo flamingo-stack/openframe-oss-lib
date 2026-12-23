@@ -81,6 +81,8 @@ class PackageUpdateDispatchServiceTest {
 
     @Test
     void adminUpdateNow_winget_persistsRequestDeviceStatesAndOrdersPerMachine() {
+        when(natsAudit.parentEventId()).thenReturn("event-parent");
+        when(natsAudit.rootEventId()).thenReturn("event-root");
         when(tenantIdProvider.getTenantId()).thenReturn("t1");
 
         String returned = service.dispatchAdminUpdateNow(rows("exec-1", PackageManagerType.WINGET, "Google.Chrome", "m1", "m2"), null);
@@ -125,6 +127,12 @@ class PackageUpdateDispatchServiceTest {
         assertThat(s1.getPackageRef().getName()).isNull();
         assertThat(seed.getAllValues()).extracting(PackageUpdateDeliverySeed::getMachineId)
                 .containsExactlyInAnyOrder("m1", "m2");
+        assertThat(r.getParentEventId()).isEqualTo("event-parent");
+        assertThat(r.getRootEventId()).isEqualTo("event-root");
+        ArgumentCaptor<RunningExecutionRows> runs = ArgumentCaptor.forClass(RunningExecutionRows.class);
+        verify(scriptExecutionRepository).saveQueued(runs.capture());
+        assertThat(runs.getValue().getParentEventId()).isEqualTo("event-parent");
+        assertThat(runs.getValue().getRootEventId()).isEqualTo("event-root");
     }
 
     @Test

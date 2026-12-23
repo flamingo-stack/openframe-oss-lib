@@ -8,14 +8,19 @@ import com.openframe.audit.AuditContext;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.AuditedWork;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolCredentials;
+import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -234,6 +239,42 @@ class ApiServiceAuditTest {
         // verifications
         verify(auditRecorder).record(entryCaptor.capture());
         assertThat(entryCaptor.getValue().getTargetName()).isEqualTo("live@acme.io");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, DEVICE_TOOL_AGENT_INSTALL", "true, DEVICE_TOOL_AGENT_REINSTALL"})
+    void recordToolAgentInstallNotSupported_reinstallFlag_refusalStoredUnderItsAction(boolean reinstall,
+                                                                                      AuditAction action) {
+        // execution
+        apiServiceAudit.recordToolAgentInstallNotSupported("mach-42", "fleetmdm-agent", reinstall);
+
+        // verifications
+        verify(auditRecorder).record(entryCaptor.capture());
+        assertThat(entryCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
+                        AuditEntry::getTargetId, AuditEntry::getDetails)
+                .containsExactly(action, AuditOutcome.REFUSED,
+                        "the device's OS version is below the agent's minimum", "mach-42",
+                        Map.of("toolAgentIds", List.of("fleetmdm-agent")));
+    }
+
+    @Test
+    void recordToolAgentUpdateNotSupported_orderedVersion_refusalStoredWithThatVersion() {
+        // setup
+        IntegratedToolAgent toolAgent = new IntegratedToolAgent();
+        toolAgent.setKey("fleetmdm-agent");
+        toolAgent.setVersion("1.2.3");
+
+        // execution
+        apiServiceAudit.recordToolAgentUpdateNotSupported("mach-42", toolAgent);
+
+        // verifications
+        verify(auditRecorder).record(entryCaptor.capture());
+        assertThat(entryCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId,
+                        AuditEntry::getDetails)
+                .containsExactly(AuditAction.DEVICE_TOOL_AGENT_UPDATE, AuditOutcome.REFUSED, "mach-42",
+                        Map.of("toolAgentIds", List.of("fleetmdm-agent"), "version", "1.2.3"));
     }
 
     @Test

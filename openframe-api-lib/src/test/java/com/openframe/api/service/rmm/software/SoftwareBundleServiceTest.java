@@ -152,6 +152,8 @@ class SoftwareBundleServiceTest {
                 .thenReturn(java.util.Map.of("m1", OsType.MAC_OS, "m2", OsType.MAC_OS));
         when(onlineDispatchRepository.findByTenantIdAndMachineIdAndBundleId(eq(TENANT), anyString(), eq(BUNDLE_ID)))
                 .thenReturn(Optional.empty());
+        when(apiAudit.parentEventId()).thenReturn("event-parent");
+        when(apiAudit.rootEventId()).thenReturn("event-root");
 
         auditRunsTheSubmit();
 
@@ -163,6 +165,8 @@ class SoftwareBundleServiceTest {
         assertThat(saved.getValue().getStatus()).isEqualTo(SoftwareBundleStatus.COMPLETED);
         assertThat(saved.getValue().getExecutionIds()).hasSize(2);
         assertThat(saved.getValue().getExpireAt()).isNull();
+        assertThat(saved.getValue().getParentEventId()).isEqualTo("event-parent");
+        assertThat(saved.getValue().getRootEventId()).isEqualTo("event-root");
         assertThat(res.getStatus()).isEqualTo(SoftwareBundleStatus.COMPLETED);
 
         @SuppressWarnings("unchecked")

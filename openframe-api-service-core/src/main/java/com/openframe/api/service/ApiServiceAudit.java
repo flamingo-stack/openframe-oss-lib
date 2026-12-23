@@ -17,6 +17,7 @@ import com.openframe.data.document.notification.NotificationSettingGroup;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolCredentials;
+import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ import static com.openframe.data.document.audit.AuditAction.AGENT_REGISTRATION_S
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_INSTALL;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_REINSTALL;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_UPDATE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
 import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
@@ -60,6 +62,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.SECRET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
 import static com.openframe.data.document.audit.AuditDetailKey.TOOL_AGENT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TOOL_TYPE;
+import static com.openframe.data.document.audit.AuditDetailKey.VERSION;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
 import static com.openframe.data.document.user.UserStatus.SELF_DELETED;
 
@@ -210,14 +213,27 @@ public class ApiServiceAudit {
         auditedMethodRunner.runWithoutResult(auditCall, uninstall);
     }
 
-    public void recordToolAgentNotSupported(String machineId, String toolAgentId, boolean reinstall) {
-        auditRecorder.record(AuditEntry.builder()
-                .action(reinstall ? DEVICE_TOOL_AGENT_REINSTALL : DEVICE_TOOL_AGENT_INSTALL)
+    public void recordToolAgentInstallNotSupported(String machineId, String toolAgentId, boolean reinstall) {
+        AuditAction action = reinstall ? DEVICE_TOOL_AGENT_REINSTALL : DEVICE_TOOL_AGENT_INSTALL;
+        recordToolAgentNotSupported(action, machineId, Map.of(TOOL_AGENT_IDS.getKey(), List.of(toolAgentId)));
+    }
+
+    private void recordToolAgentNotSupported(AuditAction action, String machineId, Map<String, Object> details) {
+        AuditEntry entry = AuditEntry.builder()
+                .action(action)
                 .outcome(AuditOutcome.REFUSED)
                 .reason(OS_VERSION_TOO_LOW)
                 .targetId(machineId)
-                .details(Map.of(TOOL_AGENT_IDS.getKey(), List.of(toolAgentId)))
-                .build());
+                .details(details)
+                .build();
+        auditRecorder.record(entry);
+    }
+
+    public void recordToolAgentUpdateNotSupported(String machineId, IntegratedToolAgent toolAgent) {
+        Map<String, Object> details = new HashMap<>();
+        details.put(TOOL_AGENT_IDS.getKey(), List.of(toolAgent.getKey()));
+        details.put(VERSION.getKey(), toolAgent.getVersion());
+        recordToolAgentNotSupported(DEVICE_TOOL_AGENT_UPDATE, machineId, details);
     }
 
     public InvitationResponse inviteUser(String email, Supplier<InvitationResponse> create) {

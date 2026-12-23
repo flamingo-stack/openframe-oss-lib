@@ -1,7 +1,5 @@
 package com.openframe.data.nats.publisher;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.clientconfiguration.OpenFrameClientConfiguration;
 import com.openframe.data.nats.delivery.ClientUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
@@ -16,11 +14,13 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.function.BooleanSupplier;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,6 +32,7 @@ class OpenFrameClientUpdatePublisherTest {
 
     @Mock private OpenFrameClientConfigurationService clientConfigurationService;
     @Mock private DeliveryRouter deliveryRouter;
+    @Mock private NatsAudit natsAudit;
     @Captor private ArgumentCaptor<ClientUpdateDeliverySeed> seedCaptor;
 
     private OpenFrameClientUpdatePublisher publisher;
@@ -39,10 +40,10 @@ class OpenFrameClientUpdatePublisherTest {
 
     @BeforeEach
     void setUp() {
-        NatsAudit natsAudit = new NatsAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-                mock(AuditRecorder.class, CALLS_REAL_METHODS));
         publisher = new OpenFrameClientUpdatePublisher(clientConfigurationService, deliveryRouter, natsAudit);
         configuration = OpenFrameClientConfiguration.builder().version(VERSION).build();
+        doAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean())
+                .when(natsAudit).rollOutClientUpdate(any(), any());
     }
 
     @Test
@@ -59,6 +60,7 @@ class OpenFrameClientUpdatePublisherTest {
         assertThat(seed.getAudience()).isEqualTo(DeliveryAudience.EVERY_MACHINE);
         assertThat(seed.getConfiguration()).isSameAs(configuration);
         verify(clientConfigurationService).markAsPublished(configuration);
+        verify(natsAudit).rollOutClientUpdate(eq(configuration), any());
     }
 
     @Test

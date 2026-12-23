@@ -201,7 +201,7 @@ public class DeviceLocalScheduleService {
     }
 
     private void recordMissedWhileOffline(ScheduleScript schedule, String machineId, Instant occurrenceAt, Instant now,
-                                     ScheduleLocalMachineTimeDispatch sentinel) {
+                                          ScheduleLocalMachineTimeDispatch sentinel) {
         if (record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.MISSED, sentinel)) {
             agentAudit.recordScheduleMissed(schedule, machineId);
         }

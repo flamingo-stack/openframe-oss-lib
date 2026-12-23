@@ -85,9 +85,9 @@ public class DeliveryAudit {
         }
         AuditEntry entry = DeliveryAuditEntries.endOf(type, delivery.getTargetId(), delivery.getMachineId(),
                 delivery.getTenantId(), outcome, reason);
-        AuditContext deliveryContext = auditRecorder.context(actor)
+        AuditContext actorContext = auditRecorder.context(actor)
                 .withParent(delivery.getParentEventId(), delivery.getRootEventId());
-        auditRecorder.record(entry, deliveryContext);
+        auditRecorder.record(entry, actorContext);
     }
 
     private static boolean isRestartPrompt(MachineDelivery delivery) {

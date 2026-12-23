@@ -17,6 +17,7 @@ import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.kafka.model.debezium.DebeziumMessage;
+import com.openframe.stream.audit.StreamAudit;
 import com.openframe.stream.handler.rmm.ScriptExecutionHandler;
 import com.openframe.stream.metrics.RmmExecutionMetrics;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
@@ -61,6 +62,8 @@ class ScriptExecutionHandlerTest {
     private ScheduleScriptExecutionAggregator scheduleScriptExecutionAggregator;
     @Mock
     private DeviceOnlineDispatchRepository deviceOnlineDispatchRepository;
+    @Mock
+    private StreamAudit streamAudit;
 
     private ScriptExecutionHandler handler;
     private final ObjectMapper mapper = new JsonMapper();
@@ -71,7 +74,7 @@ class ScriptExecutionHandlerTest {
         handler = new ScriptExecutionHandler(
                 scriptExecutionRepository, scheduleScriptExecutionAggregator, deviceOnlineDispatchRepository,
                 new RmmExecutionMetrics(meterRegistry), new ExecutionOutcomeClassifier(true),
-                Optional.empty());
+                streamAudit);
     }
 
     @Test
@@ -102,6 +105,7 @@ class ScriptExecutionHandlerTest {
         assertThat(saved.getFinishedAt()).isNotNull();
         assertThat(saved.getStatusChangedAt()).isNotNull();
         assertThat(meterRegistry.get(COMPLETED_COUNTER).tags("kind", "script", "status", "SUCCESS", "source", "MANUAL", "manager", "NONE").counter().count()).isEqualTo(1.0);
+        verify(streamAudit).recordRunEnd(saved);
     }
 
     @Test
@@ -394,6 +398,7 @@ class ScriptExecutionHandlerTest {
 
         verify(scriptExecutionRepository, never()).save(any());
         assertThat(meterRegistry.find(COMPLETED_COUNTER).counter()).isNull();
+        verifyNoInteractions(streamAudit);
     }
 
     @Test

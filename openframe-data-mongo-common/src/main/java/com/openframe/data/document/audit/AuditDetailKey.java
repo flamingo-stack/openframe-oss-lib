@@ -189,6 +189,7 @@ public enum AuditDetailKey {
     ORIGIN("origin"),
     OS_TYPES("osTypes"),
     OS_UPDATE_ID("osUpdateId"),
+    OS_UPDATE_POLICY_ID("osUpdatePolicyId"),
     OVERRIDES("overrides"),
     OVERRIDE_CLEARED("overrideCleared"),
     PACKAGES("packages"),

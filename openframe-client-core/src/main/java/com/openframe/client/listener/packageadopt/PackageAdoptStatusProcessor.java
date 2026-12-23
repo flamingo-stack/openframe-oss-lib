@@ -66,7 +66,9 @@ public class PackageAdoptStatusProcessor {
 
     public void failByEngine(PackageUpdateRequest request, String machineId, String error) {
         String requestId = request.getRequestId();
-        if (!failInProgress(request, machineId, error)) {
+        boolean failed = packageUpdateDeviceStateRepository.finishInProgress(request.getTenantId(), requestId,
+                machineId, SoftwareActionStatus.FAILED, error);
+        if (!failed) {
             log.info("[package-adopt] engine failure for requestId={} machineId={} not adopting any more — ignored",
                     requestId, machineId);
             return;
@@ -131,7 +133,9 @@ public class PackageAdoptStatusProcessor {
     private void fail(PackageUpdateRequest request, String machineId, PackageAdoptStatusMessage event) {
         String requestId = request.getRequestId();
         String error = failedErrorOf(event);
-        if (!failInProgress(request, machineId, error)) {
+        boolean failed = packageUpdateDeviceStateRepository.finishInProgress(request.getTenantId(), requestId,
+                machineId, SoftwareActionStatus.FAILED, error);
+        if (!failed) {
             log.info("[package-adopt] FAILED for requestId={} machineId={} that is not adopting any more — ignored",
                     requestId, machineId);
             return;
@@ -148,11 +152,6 @@ public class PackageAdoptStatusProcessor {
                 .ifPresent(delivery -> deliveryTracker.fail(delivery, machineId, error));
         log.warn("[package-adopt] adoption failed requestId={} machineId={} softwareId={} error={}",
                 requestId, machineId, request.getSoftwareId(), error);
-    }
-
-    private boolean failInProgress(PackageUpdateRequest request, String machineId, String error) {
-        return packageUpdateDeviceStateRepository.finishInProgress(request.getTenantId(),
-                request.getRequestId(), machineId, SoftwareActionStatus.FAILED, error);
     }
 
     public void rollUp(PackageUpdateRequest request) {

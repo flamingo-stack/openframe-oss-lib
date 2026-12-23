@@ -1,7 +1,5 @@
 package com.openframe.management.controller;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.apikey.APIKeyType;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolApiKey;
@@ -20,14 +18,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -45,14 +44,15 @@ class IntegratedToolControllerUnitTest {
     private DebeziumService debeziumService;
     @Mock
     private TenantIdProvider tenantIdProvider;
+    @Mock
+    private ManagementAudit managementAudit;
 
     private IntegratedToolController controller;
 
     @BeforeEach
     void setUp() {
         controller = new IntegratedToolController(toolService, debeziumService, tenantIdProvider, List.of(),
-                new ManagementAudit(mock(AuditRecorder.class, CALLS_REAL_METHODS),
-                        mock(AuditedMethodRunner.class, CALLS_REAL_METHODS)));
+                managementAudit);
         when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
         lenient().when(toolService.saveTool(any())).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -60,6 +60,7 @@ class IntegratedToolControllerUnitTest {
     @Test
     @DisplayName("re-registering without an API key keeps the stored one")
     void reRegistrationKeepsStoredApiKey() {
+        auditRunsTheSave();
         ToolApiKey stored = apiKey("minted-token");
         when(toolService.getToolByKey(KEY)).thenReturn(Optional.of(tool("existing-id", credentials(stored))));
 
@@ -69,6 +70,7 @@ class IntegratedToolControllerUnitTest {
         assertThat(saved.getId()).isEqualTo("existing-id");
         assertThat(saved.getCredentials().getUsername()).isEqualTo("admin@example.com");
         assertThat(saved.getCredentials().getApiKey()).isSameAs(stored);
+        verify(managementAudit).registerTool(eq(saved), any());
     }
 
     @Test
@@ -79,11 +81,13 @@ class IntegratedToolControllerUnitTest {
         controller.saveTool(KEY, request(tool(KEY, credentials(null))));
 
         verify(toolService, never()).saveTool(any());
+        verifyNoInteractions(managementAudit);
     }
 
     @Test
     @DisplayName("an API key in the request replaces the stored one")
     void requestApiKeyWins() {
+        auditRunsTheSave();
         when(toolService.getToolByKey(KEY)).thenReturn(Optional.of(tool("existing-id", credentials(apiKey("old-token")))));
         ToolApiKey rotated = apiKey("new-token");
 
@@ -95,6 +99,7 @@ class IntegratedToolControllerUnitTest {
     @Test
     @DisplayName("a first registration is saved as sent, with a fresh id")
     void firstRegistrationSavedAsSent() {
+        auditRunsTheSave();
         when(toolService.getToolByKey(KEY)).thenReturn(Optional.empty());
 
         controller.saveTool(KEY, request(tool(KEY, credentials(null))));
@@ -102,6 +107,11 @@ class IntegratedToolControllerUnitTest {
         IntegratedTool saved = savedTool();
         assertThat(saved.getId()).isNull();
         assertThat(saved.getCredentials().getApiKey()).isNull();
+    }
+
+    private void auditRunsTheSave() {
+        when(managementAudit.registerTool(any(), any()))
+                .thenAnswer(inv -> inv.<Supplier<IntegratedTool>>getArgument(1).get());
     }
 
     private IntegratedTool savedTool() {

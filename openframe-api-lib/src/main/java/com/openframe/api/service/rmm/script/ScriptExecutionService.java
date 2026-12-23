@@ -90,8 +90,8 @@ public class ScriptExecutionService {
                 .testRun(testRunPolicy.isTestRun())
                 .build());
         log.info("Persisted execution row: executionId={} scriptId={} machineId={} initiatedBy={} source={} testRun={} status=QUEUED",
-                executionId, scriptId, machineId, initiatedBy, source, saved.get(0).isTestRun());
-        return scriptExecutionMapper.toResponse(saved.get(0));
+                executionId, scriptId, machineId, initiatedBy, source, saved.getFirst().isTestRun());
+        return scriptExecutionMapper.toResponse(saved.getFirst());
     }
 
     /**

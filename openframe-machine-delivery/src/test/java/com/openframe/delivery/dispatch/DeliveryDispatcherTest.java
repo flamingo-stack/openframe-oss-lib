@@ -85,6 +85,25 @@ class DeliveryDispatcherTest {
     }
 
     @Test
+    void dispatch_insideAnAuditedAction_requestLinkedToItsEvent() {
+        // setup
+        doReturn(spec).when(registry).require(DeliveryType.TOOL_INSTALLATION);
+        when(spec.request(seed)).thenReturn(request);
+        when(deliveryAudit.parentEventId()).thenReturn("event-parent");
+        when(deliveryAudit.rootEventId()).thenReturn("event-root");
+        when(sinkProvider.getObject()).thenReturn(sink);
+
+        // execution
+        dispatcher.dispatch(seed);
+
+        // verifications
+        verify(sink).accept(requestCaptor.capture());
+        DeliveryRequest<?> sent = requestCaptor.getValue();
+        assertThat(sent.getParentEventId()).isEqualTo("event-parent");
+        assertThat(sent.getRootEventId()).isEqualTo("event-root");
+    }
+
+    @Test
     void dispatch_unregisteredType_throwsWithoutHandOff() {
         // setup
         when(registry.require(DeliveryType.TOOL_INSTALLATION))

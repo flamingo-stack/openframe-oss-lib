@@ -166,6 +166,7 @@ class DeviceLocalScheduleServiceTest {
 
         verifyNoInteractions(fireDispatcher);
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
+        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq("m-off"));
     }
 
     @Test
@@ -184,6 +185,7 @@ class DeviceLocalScheduleServiceTest {
         verify(fireDispatcher, never()).dispatch(any(ScheduleScript.class), any(), any());
         assertThat(capturedSave().getStatus())
                 .isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.ARMED_FOR_RECONNECT);
+        verifyNoInteractions(agentAudit);
     }
 
     @Test
@@ -215,6 +217,7 @@ class DeviceLocalScheduleServiceTest {
 
         verifyNoInteractions(fireDispatcher);
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
+        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq("m-off"));
     }
 
     @Test
@@ -229,6 +232,23 @@ class DeviceLocalScheduleServiceTest {
 
         verify(fireDispatcher).dispatch(any(ScheduleScript.class), eq(List.of("m-kyiv")), eq(now));
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.FIRED);
+    }
+
+    @Test
+    void runDueDeviceLocalSchedules_offlineDeviceOfUnknownTimezonePastEveryZone_missedRunStored() {
+        // setup
+        Instant pastTheLastZone = Instant.parse("2026-09-15T22:00:00Z");
+        ScheduleScript schedule = skip(null);
+        stubSchedule(schedule, List.of("m-off"));
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any()))
+                .thenReturn(List.of(offline("m-off", null)));
+
+        // execution
+        service.runDueDeviceLocalSchedules(pastTheLastZone);
+
+        // verifications
+        assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
+        verify(agentAudit).recordScheduleMissed(schedule, "m-off");
     }
 
     private ScheduleLocalMachineTimeDispatch capturedSave() {

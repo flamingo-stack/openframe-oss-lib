@@ -21,11 +21,14 @@ import com.openframe.data.nats.osupdate.OsUpdateInstallDispatch;
 import com.openframe.delivery.audit.DeliveryAuditEntries;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -38,6 +41,7 @@ import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_INSTALL;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_RESTART;
 import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_COUNT;
 import static com.openframe.data.document.audit.AuditDetailKey.FLAGS;
+import static com.openframe.data.document.audit.AuditDetailKey.OS_UPDATE_POLICY_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.REQUEST_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.START_AT;
 import static com.openframe.data.document.audit.AuditDetailKey.TOOL_AGENT_IDS;
@@ -46,7 +50,6 @@ import static com.openframe.data.document.audit.AuditSystemActor.CLIENT_FEATURE_
 import static com.openframe.data.document.audit.AuditSystemActor.CLIENT_UPDATE_ROLLOUT;
 import static com.openframe.data.document.audit.AuditSystemActor.OS_UPDATE_POLICY_INSTALL;
 import static com.openframe.data.document.audit.AuditSystemActor.OS_UPDATE_RESTART_DEADLINE;
-import static com.openframe.data.document.audit.AuditSystemActor.OS_UPDATE_RESTART_PROMPT;
 import static com.openframe.data.document.audit.AuditSystemActor.TOOL_AGENT_UPDATE_ROLLOUT;
 import static com.openframe.data.document.audit.AuditTargetType.DEVICE;
 import static com.openframe.data.nats.delivery.route.DeviceCommandSender.UNREACHABLE;
@@ -57,7 +60,6 @@ public class NatsAudit {
 
     private static final String NOT_AVAILABLE_FOR_EVERY_MACHINE =
             "this command is not available for all devices at once, so it was sent to no device";
-
     private static final String RESTART_DROPPED = "the device did not restart in time";
     private static final String INSTALL_WINDOW_PASSED =
             "the device did not receive the command before its install window ended";
@@ -80,6 +82,23 @@ public class NatsAudit {
         return sendCommand(action, machineId, details, work);
     }
 
+    private boolean sendCommand(AuditAction action, String machineId, Map<String, Object> details,
+                                BooleanSupplier work) {
+        boolean sent = auditedMethodRunner.runWhenChanged(action, DEVICE, machineId, details, work);
+        if (!sent) {
+            boolean everyMachine = machineId == null;
+            AuditEntry entry = AuditEntry.builder()
+                    .action(action)
+                    .outcome(everyMachine ? AuditOutcome.FAILURE : AuditOutcome.REFUSED)
+                    .reason(everyMachine ? NOT_AVAILABLE_FOR_EVERY_MACHINE : UNREACHABLE)
+                    .targetId(machineId)
+                    .details(details)
+                    .build();
+            auditRecorder.record(entry);
+        }
+        return sent;
+    }
+
     public boolean updateToolAgent(String machineId, IntegratedToolAgent toolAgent, BooleanSupplier work) {
         Map<String, Object> details = new HashMap<>();
         details.put(TOOL_AGENT_IDS.getKey(), List.of(toolAgent.getKey()));
@@ -89,8 +108,7 @@ public class NatsAudit {
 
     public boolean updateClient(String machineId, OpenFrameClientConfiguration configuration,
                                 BooleanSupplier work) {
-        Map<String, Object> details = new HashMap<>();
-        details.put(VERSION.getKey(), configuration.getVersion());
+        Map<String, Object> details = Collections.singletonMap(VERSION.getKey(), configuration.getVersion());
         return sendCommand(DEVICE_CLIENT_UPDATE, machineId, details, work);
     }
 
@@ -101,66 +119,53 @@ public class NatsAudit {
 
     private static List<String> flagStates(Map<String, ClientFeatureFlag> flags) {
         return flags.entrySet().stream()
-                .map(flag -> flag.getKey() + ":" + flag.getValue().isEnabled())
+                .map(flag -> flagState(flag.getKey(), flag.getValue()))
                 .sorted()
                 .toList();
     }
 
-    private boolean sendCommand(AuditAction action, String machineId, Map<String, Object> details,
-                                BooleanSupplier work) {
-        boolean sent = auditedMethodRunner.runWhenChanged(action, DEVICE, machineId, details, work);
-        if (!sent) {
-            boolean everyMachine = machineId == null;
-            auditRecorder.record(AuditEntry.builder()
-                    .action(action)
-                    .outcome(everyMachine ? AuditOutcome.FAILURE : AuditOutcome.REFUSED)
-                    .reason(everyMachine ? NOT_AVAILABLE_FOR_EVERY_MACHINE : UNREACHABLE)
-                    .targetType(DEVICE)
-                    .targetId(machineId)
-                    .details(details)
-                    .build());
-        }
-        return sent;
+    private static String flagState(String name, ClientFeatureFlag flag) {
+        String state = name + ":" + flag.isEnabled();
+        return StringUtils.hasText(flag.getMinVersion()) ? state + ":" + flag.getMinVersion() : state;
     }
 
     public void rollOutToolAgent(IntegratedToolAgent toolAgent, BooleanSupplier work) {
         String jobKey = toolAgent.getKey() + ":" + toolAgent.getVersion();
-        runRollout(TOOL_AGENT_UPDATE_ROLLOUT, jobKey, () -> updateToolAgent(null, toolAgent, work));
+        runAsJob(TOOL_AGENT_UPDATE_ROLLOUT, jobKey, () -> updateToolAgent(null, toolAgent, work));
     }
 
-    private boolean runRollout(AuditSystemActor rollout, String jobKey, BooleanSupplier work) {
-        AuditContext rolloutContext = auditRecorder.context(AuditActor.system(rollout));
-        return auditRecorder.runInContext(rolloutContext,
-                () -> auditRecorder.runAsSystemJob(jobKey, work::getAsBoolean));
+    private <R> R runAsJob(AuditSystemActor job, String jobKey, Supplier<R> work) {
+        AuditContext jobContext = auditRecorder.context(AuditActor.system(job));
+        return auditRecorder.runInContext(jobContext, () -> auditRecorder.runAsSystemJob(jobKey, work::get));
     }
 
     public void rollOutClientUpdate(OpenFrameClientConfiguration configuration, BooleanSupplier work) {
-        runRollout(CLIENT_UPDATE_ROLLOUT, configuration.getVersion(),
-                () -> updateClient(null, configuration, work));
+        runAsJob(CLIENT_UPDATE_ROLLOUT, configuration.getVersion(), () -> updateClient(null, configuration, work));
     }
 
     public boolean rollOutFeatureFlags(Map<String, ClientFeatureFlag> flags, BooleanSupplier work) {
-        return runRollout(CLIENT_FEATURE_FLAGS_ROLLOUT, String.join(",", flagStates(flags)),
+        return runAsJob(CLIENT_FEATURE_FLAGS_ROLLOUT, String.join(",", flagStates(flags)),
                 () -> setFeatureFlags(null, flags, work));
     }
 
-    public OsUpdateInstallDispatch installOsUpdatesOfPolicy(OsUpdatePolicy policy, List<String> machineIds,
+    public OsUpdateInstallDispatch installOsUpdatesOfPolicy(OsUpdatePolicy policy, Set<String> machineIds,
                                                             Supplier<OsUpdateInstallDispatch> work) {
-        String machineId = machineIds.size() == 1 ? machineIds.getFirst() : null;
+        String machineId = machineIds.size() == 1 ? machineIds.iterator().next() : null;
         AuditCall auditCall = AuditCall.of(OS_UPDATE_INSTALL, machineId)
                 .withCompare(false)
                 .withStoreIf(result -> ((OsUpdateInstallDispatch) result).getDeviceCount() > 0)
-                .withDetailsOf(result -> result instanceof OsUpdateInstallDispatch sent
-                        ? sentDetailsOf(sent, machineId) : Map.of());
-        AuditContext policyContext = auditRecorder.context(AuditActor.system(OS_UPDATE_POLICY_INSTALL));
-        return auditRecorder.runInContext(policyContext, () -> auditRecorder.runAsSystemJob(policy.getId(),
-                () -> auditedMethodRunner.run(auditCall, work::get)));
+                .withDetailsOf(result -> installDetailsOf(policy, machineId, (OsUpdateInstallDispatch) result));
+        return runAsJob(OS_UPDATE_POLICY_INSTALL, policy.getId(), () -> auditedMethodRunner.run(auditCall, work::get));
     }
 
-    private static Map<String, Object> sentDetailsOf(OsUpdateInstallDispatch sent, String machineId) {
+    private static Map<String, Object> installDetailsOf(OsUpdatePolicy policy, String machineId,
+                                                        OsUpdateInstallDispatch sent) {
         Map<String, Object> details = new HashMap<>();
-        details.put(REQUEST_ID.getKey(), sent.getRequestId());
-        details.put(DEVICE_COUNT.getKey(), machineId == null ? sent.getDeviceCount() : null);
+        details.put(OS_UPDATE_POLICY_ID.getKey(), policy.getId());
+        if (sent != null) {
+            details.put(REQUEST_ID.getKey(), sent.getRequestId());
+            details.put(DEVICE_COUNT.getKey(), machineId == null ? sent.getDeviceCount() : null);
+        }
         return details;
     }
 
@@ -187,9 +192,7 @@ public class NatsAudit {
     }
 
     public void askToRestart(Runnable work) {
-        AuditContext promptContext = auditRecorder.context(AuditActor.system(OS_UPDATE_RESTART_PROMPT))
-                .withoutParent();
-        auditRecorder.runInContext(promptContext, work);
+        auditRecorder.runInContext(auditRecorder.context().withoutParent(), work);
     }
 
     public void restartNow(DeviceOsState deviceOsState, String requestId, Runnable work) {

@@ -5,14 +5,8 @@ import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.MachineDeliveryRepository;
 import com.openframe.delivery.audit.DeliveryAudit;
-import com.openframe.delivery.config.DeliveryProperties;
-import com.openframe.delivery.config.DeliveryProperties.PolicyOverride;
 import com.openframe.delivery.config.DeliveryTestPolicies;
-import com.openframe.delivery.spec.DeliveryPayload;
 import com.openframe.delivery.spec.DeliveryRef;
-import com.openframe.delivery.spec.DeliverySeed;
-import com.openframe.delivery.spec.DeliverySpec;
-import com.openframe.delivery.spec.DeliverySpecRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +25,6 @@ import static com.openframe.delivery.config.DeliveryTestPolicies.TTL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -49,14 +42,11 @@ class DeliveryTrackerTest {
     private static final String DISPATCH_ID = "d-1";
     private static final String ERROR = "download failed";
     private static final String REASON = "request revoked";
-    private static final long SPEC_RESULT_TIMEOUT = 1800L;
-    private static final long CONFIGURED_RESULT_TIMEOUT = 900L;
     private static final DeliveryRef REF = new DeliveryRef(DeliveryType.TOOL_INSTALLATION, TARGET_ID, DISPATCH_ID);
 
     @Mock private MachineDeliveryRepository repository;
     @Mock private DeliveryCloser closer;
-    @Mock private DeliverySpecRegistry deliverySpecRegistry;
-    @Mock private DeliverySpec<DeliverySeed, DeliveryPayload> deliverySpec;
+    @Mock private DeliveryResultTimeout deliveryResultTimeout;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private DeliveryAudit deliveryAudit;
 
@@ -67,12 +57,13 @@ class DeliveryTrackerTest {
 
     @BeforeEach
     void setUp() {
-        tracker = trackerWith(DeliveryTestPolicies.properties());
+        tracker = new DeliveryTracker(repository, DeliveryTestPolicies.properties(), closer, deliveryResultTimeout, eventPublisher, deliveryAudit);
     }
 
     @Test
     void acknowledge_ref_unackedRowMarkedAckedWithResultDeadline() {
         // setup
+        when(deliveryResultTimeout.secondsOf(DeliveryType.TOOL_INSTALLATION)).thenReturn(RESULT_TIMEOUT);
         when(repository.markAcked(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.UNACKED), atCaptor.capture(), untilCaptor.capture())).thenReturn(true);
 
         // execution
@@ -81,40 +72,6 @@ class DeliveryTrackerTest {
         // verifications
         Instant ackedAt = atCaptor.getValue();
         assertThat(untilCaptor.getValue()).isEqualTo(ackedAt.plusSeconds(RESULT_TIMEOUT));
-    }
-
-    @Test
-    void acknowledge_specSetsItsOwnTimeout_resultDeadlineFromTheSpec() {
-        // setup
-        doReturn(Optional.of(deliverySpec)).when(deliverySpecRegistry).find(DeliveryType.TOOL_INSTALLATION);
-        when(deliverySpec.getResultTimeoutSeconds()).thenReturn(SPEC_RESULT_TIMEOUT);
-        when(repository.markAcked(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.UNACKED), atCaptor.capture(), untilCaptor.capture())).thenReturn(true);
-
-        // execution
-        tracker.acknowledge(REF, MACHINE_ID);
-
-        // verifications
-        Instant ackedAt = atCaptor.getValue();
-        assertThat(untilCaptor.getValue()).isEqualTo(ackedAt.plusSeconds(SPEC_RESULT_TIMEOUT));
-    }
-
-    @Test
-    void acknowledge_timeoutSetForTheTypeInConfig_configWinsOverTheSpec() {
-        // setup
-        DeliveryProperties properties = DeliveryTestPolicies.properties();
-        PolicyOverride configured = new PolicyOverride();
-        configured.setResultTimeoutSeconds(CONFIGURED_RESULT_TIMEOUT);
-        properties.getTypes().put(DeliveryType.TOOL_INSTALLATION, configured);
-        DeliveryTracker configuredTracker = trackerWith(properties);
-        when(repository.markAcked(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.UNACKED), atCaptor.capture(), untilCaptor.capture())).thenReturn(true);
-
-        // execution
-        configuredTracker.acknowledge(REF, MACHINE_ID);
-
-        // verifications
-        Instant ackedAt = atCaptor.getValue();
-        assertThat(untilCaptor.getValue()).isEqualTo(ackedAt.plusSeconds(CONFIGURED_RESULT_TIMEOUT));
-        verifyNoInteractions(deliverySpecRegistry);
     }
 
     @Test
@@ -181,6 +138,19 @@ class DeliveryTrackerTest {
     }
 
     @Test
+    void done_deviceAnsweredWithAnError_endStoredWithThatError() {
+        // setup
+        MachineDelivery doneRow = row();
+        when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(Optional.of(doneRow));
+
+        // execution
+        tracker.done(REF, MACHINE_ID, ERROR);
+
+        // verifications
+        verify(deliveryAudit).recordDone(doneRow, ERROR);
+    }
+
+    @Test
     void done_ref_noRowForTheDispatch_noEventPublished() {
         // setup
         when(repository.markDone(eq(DELIVERY_ID), eq(DISPATCH_ID), eq(DeliveryStatus.COMPLETABLE), any(Instant.class), any(Instant.class))).thenReturn(Optional.empty());
@@ -189,7 +159,7 @@ class DeliveryTrackerTest {
         tracker.done(REF, MACHINE_ID);
 
         // verifications
-        verifyNoInteractions(eventPublisher, closer);
+        verifyNoInteractions(eventPublisher, closer, deliveryAudit);
     }
 
     @Test
@@ -284,12 +254,26 @@ class DeliveryTrackerTest {
         // setup
         MachineDelivery row = row();
         when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.of(row));
+        when(closer.cancel(eq(row), eq(DeliveryStatus.UNACKED), eq(REASON), any(Instant.class))).thenReturn(true);
 
         // execution
-        tracker.cancelUndelivered(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID, REASON);
+        boolean withdrawn = tracker.cancelUndelivered(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID, REASON);
 
         // verifications
-        verify(closer).cancel(eq(row), eq(DeliveryStatus.UNACKED), eq(REASON), any(Instant.class));
+        assertThat(withdrawn).isTrue();
+    }
+
+    @Test
+    void cancelUndelivered_noRow_toldNothingWasWithdrawn() {
+        // setup
+        when(repository.findByIdOnPrimary(DELIVERY_ID)).thenReturn(Optional.empty());
+
+        // execution
+        boolean withdrawn = tracker.cancelUndelivered(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID, REASON);
+
+        // verifications
+        assertThat(withdrawn).isFalse();
+        verifyNoInteractions(closer);
     }
 
     @Test
@@ -335,11 +319,6 @@ class DeliveryTrackerTest {
         // verifications
         assertThat(found).isEmpty();
         verifyNoInteractions(repository);
-    }
-
-    private DeliveryTracker trackerWith(DeliveryProperties properties) {
-        DeliveryResultTimeout deliveryResultTimeout = new DeliveryResultTimeout(properties, deliverySpecRegistry);
-        return new DeliveryTracker(repository, properties, closer, deliveryResultTimeout, eventPublisher, deliveryAudit);
     }
 
     private static MachineDelivery row() {

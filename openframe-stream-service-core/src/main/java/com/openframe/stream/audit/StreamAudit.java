@@ -6,12 +6,12 @@ import com.openframe.audit.ExecutionAuditEntries;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.model.audit.AuditActor;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.enums.IntegratedToolType;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
 import com.openframe.stream.model.fleet.debezium.IntegratedToolEnrichedData;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -20,7 +20,6 @@ import java.util.List;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "openframe.audit.enabled", havingValue = "true")
 public class StreamAudit {
 
     private final FleetAuditEvents fleetAuditEvents;
@@ -54,18 +53,19 @@ public class StreamAudit {
     }
 
     public void recordRunEnd(ScriptExecution run) {
-        AuditContext runContext = deviceContextOf(run.getMachineId(), run.getTenantId())
-                .withParent(run.getParentEventId(), run.getRootEventId());
-        auditRecorder.record(ExecutionAuditEntries.endOf(run), runContext);
+        recordEndReportedByDevice(ExecutionAuditEntries.endOf(run), run.getMachineId(),
+                run.getParentEventId(), run.getRootEventId());
     }
 
-    private AuditContext deviceContextOf(String machineId, String tenantId) {
-        return auditRecorder.context(AuditActor.fromAgent(machineId, List.of(), tenantId));
+    private void recordEndReportedByDevice(AuditEntry entry, String machineId, String parentEventId,
+                                           String rootEventId) {
+        AuditActor device = AuditActor.fromAgent(machineId, List.of(), entry.getTenantId());
+        AuditContext deviceContext = auditRecorder.context(device).withParent(parentEventId, rootEventId);
+        auditRecorder.record(entry, deviceContext);
     }
 
     public void recordRunEnd(CommandExecution run) {
-        AuditContext runContext = deviceContextOf(run.getMachineId(), run.getTenantId())
-                .withParent(run.getParentEventId(), run.getRootEventId());
-        auditRecorder.record(ExecutionAuditEntries.endOf(run), runContext);
+        recordEndReportedByDevice(ExecutionAuditEntries.endOf(run), run.getMachineId(),
+                run.getParentEventId(), run.getRootEventId());
     }
 }

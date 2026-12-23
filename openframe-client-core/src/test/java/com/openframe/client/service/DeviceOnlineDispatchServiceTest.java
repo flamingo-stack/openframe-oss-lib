@@ -204,6 +204,7 @@ class DeviceOnlineDispatchServiceTest {
         DeviceFirstOnlineDispatch saved = captor.getValue().iterator().next();
         assertThat(saved.getStatus()).isEqualTo(DeviceOnlineDispatchStatus.EXPIRED);
         assertThat(saved.getId()).isEqualTo(ROW_ID);
+        verify(agentAudit).recordScheduleMissed(schedule(SCHEDULE), MACHINE);
     }
 
     @Test

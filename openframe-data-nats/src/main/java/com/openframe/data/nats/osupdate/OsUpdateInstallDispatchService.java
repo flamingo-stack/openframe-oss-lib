@@ -103,10 +103,7 @@ public class OsUpdateInstallDispatchService {
     public OsUpdateInstallDispatch dispatchOfPolicy(List<OsUpdateIdentifiersOfMachine> sendable,
                                                     OsUpdatePolicy osUpdatePolicy,
                                                     Map<String, Instant> startBeforeByMachineId) {
-        List<String> machineIds = sendable.stream()
-                .map(OsUpdateIdentifiersOfMachine::getMachineId)
-                .toList();
-        return natsAudit.installOsUpdatesOfPolicy(osUpdatePolicy, machineIds,
+        return natsAudit.installOsUpdatesOfPolicy(osUpdatePolicy, toMachineIds(sendable),
                 () -> sendOfPolicy(sendable, osUpdatePolicy, startBeforeByMachineId));
     }
 
@@ -117,7 +114,7 @@ public class OsUpdateInstallDispatchService {
         Instant createdAt = Instant.now();
         List<OsUpdateInstallRequestDevice> commands =
                 toCommands(sendable, requestId, createdAt, startBeforeByMachineId);
-        return dispatch(requestId, createdAt, commands, machineId -> osUpdatePolicy);
+        return dispatch(requestId, createdAt, commands, _ -> osUpdatePolicy);
     }
 
     private static boolean isAllowedToTechnician(OsUpdate osUpdate) {

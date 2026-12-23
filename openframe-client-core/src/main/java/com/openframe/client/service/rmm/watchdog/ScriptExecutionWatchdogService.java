@@ -1,6 +1,5 @@
 package com.openframe.client.service.rmm.watchdog;
 
-import com.openframe.audit.NoAnswerReason;
 import com.openframe.client.metrics.ScriptExecutionWatchdogMetrics;
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
@@ -37,18 +36,18 @@ public class ScriptExecutionWatchdogService {
         }
 
         log.info("Found {} stuck Execution row(s) — transitioning to FAILED", stuck.size());
-        stuck.forEach(row -> markFailing(row, now));
+        stuck.forEach(row -> markFailed(row, now));
         scriptExecutionRepository.saveAll(stuck);
-        stuck.forEach(this::recordExpired);
+        stuck.forEach(this::auditExpired);
         watchdogMetrics.recordScriptReaped(stuck);
         log.info("Marked {} Execution row(s) as FAILED", stuck.size());
 
         headerWatchdogService.finalizeAffectedHeaders(stuck);
     }
 
-    private void recordExpired(ScriptExecution run) {
-        long waitedSeconds = executionTimeLimit.secondsWithoutGrace(run.getTimeoutSeconds());
-        agentAudit.recordRunExpired(run, SCRIPT_EXECUTION_WATCHDOG, NoAnswerReason.after(waitedSeconds));
+    private void auditExpired(ScriptExecution row) {
+        String reason = executionTimeLimit.noAnswerReason(row.getTimeoutSeconds());
+        agentAudit.recordRunExpired(row, SCRIPT_EXECUTION_WATCHDOG, reason);
     }
 
     private List<ScriptExecution> findStuckRunning(Instant now) {
@@ -60,7 +59,7 @@ public class ScriptExecutionWatchdogService {
                 .toList();
     }
 
-    private void markFailing(ScriptExecution row, Instant now) {
+    private void markFailed(ScriptExecution row, Instant now) {
         Integer timeoutSeconds = row.getTimeoutSeconds();
         Instant runningSince = row.getStatusChangedAt();
         row.setStatus(ExecutionStatus.FAILED);
@@ -69,7 +68,7 @@ public class ScriptExecutionWatchdogService {
         row.setFinishedAt(now);
         row.setTimedOut(Boolean.TRUE);
         row.setError(executionTimeLimit.exceededError(timeoutSeconds));
-        log.info("Reaping stuck Execution: executionId={} machineId={} runningSince={} thresholdSeconds={}",
+        log.info("Closing stuck Execution: executionId={} machineId={} runningSince={} thresholdSeconds={}",
                 row.getExecutionId(), row.getMachineId(), runningSince,
                 executionTimeLimit.secondsWithGrace(timeoutSeconds));
     }

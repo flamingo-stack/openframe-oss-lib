@@ -24,7 +24,6 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -47,7 +46,7 @@ public class ScriptExecutionHandler implements MessageHandler<DeserializedDebezi
     private final DeviceOnlineDispatchRepository deviceOnlineDispatchRepository;
     private final RmmExecutionMetrics executionMetrics;
     private final ExecutionOutcomeClassifier outcomeClassifier;
-    private final Optional<StreamAudit> streamAudit;
+    private final StreamAudit streamAudit;
 
     @Override
     public EventHandlerType getType() {
@@ -162,7 +161,7 @@ public class ScriptExecutionHandler implements MessageHandler<DeserializedDebezi
         row.setStderrTruncated(truncStderr.truncated);
 
         scriptExecutionRepository.save(row);
-        streamAudit.ifPresent(audit -> audit.recordRunEnd(row));
+        streamAudit.recordRunEnd(row);
         executionMetrics.recordScriptCompleted(outcome, row.getSource(), row.getPackageManager(), row.getDispatchedAt(), now);
         log.info("Transitioned Execution row: executionId={} status={}→{} failureReason={} exitCode={} timedOut={}",
                 row.getExecutionId(), previous, newStatus, outcome.failureReason(), exitCode, timedOut);

@@ -20,7 +20,6 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Optional;
 
 /**
  * Command counterpart of {@code ScriptExecutionStatusUpdateHandler}: transitions the
@@ -51,7 +50,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
     private final CommandExecutionRepository commandExecutionRepository;
     private final RmmExecutionMetrics executionMetrics;
     private final ExecutionOutcomeClassifier outcomeClassifier;
-    private final Optional<StreamAudit> streamAudit;
+    private final StreamAudit streamAudit;
 
     @Override
     public EventHandlerType getType() {
@@ -125,7 +124,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
         row.setStderrTruncated(truncStderr.truncated);
 
         commandExecutionRepository.save(row);
-        streamAudit.ifPresent(audit -> audit.recordRunEnd(row));
+        streamAudit.recordRunEnd(row);
         executionMetrics.recordCommandCompleted(outcome, row.getDispatchedAt(), now);
         log.info("Transitioned CommandExecution row: executionId={} machineId={} status={}→{} failureReason={} exitCode={} timedOut={}",
                 row.getExecutionId(), row.getMachineId(), previous, newStatus, outcome.failureReason(), exitCode, timedOut);

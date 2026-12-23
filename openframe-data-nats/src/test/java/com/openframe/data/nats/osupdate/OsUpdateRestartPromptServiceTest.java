@@ -1,7 +1,5 @@
 package com.openframe.data.nats.osupdate;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -30,7 +28,6 @@ import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -44,10 +41,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -80,8 +78,7 @@ class OsUpdateRestartPromptServiceTest {
     @Mock private DeliveryDispatcher deliveryDispatcher;
     @Mock private DeliveryTracker deliveryTracker;
     @Mock private TenantIdProvider tenantIdProvider;
-    @Spy private NatsAudit natsAudit = new NatsAudit(mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
-            mock(AuditRecorder.class, CALLS_REAL_METHODS));
+    @Mock private NatsAudit natsAudit;
     @Captor private ArgumentCaptor<DeliverySeed> deliverySeedCaptor;
     @Captor private ArgumentCaptor<Instant> heldUntilCaptor;
 
@@ -96,6 +93,7 @@ class OsUpdateRestartPromptServiceTest {
                 .machineId(MACHINE_ID)
                 .build();
         ReflectionTestUtils.setField(service, "reconnectWindow", RECONNECT_WINDOW);
+        auditRunsTheWork();
     }
 
     @Test
@@ -145,6 +143,7 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(seed.getReconnectWindowSeconds()).isEqualTo(RECONNECT_WINDOW.toSeconds());
         assertThat(seed.getValidUntil()).isEqualTo(DEADLINE_AT.plus(RECONNECT_WINDOW));
         assertThat(heldUntilCaptor.getValue()).isEqualTo(DEADLINE_AT);
+        verify(natsAudit).restartAtDeadline(eq(MACHINE_ID), eq(DEADLINE_REQUEST_ID), eq(DEADLINE_AT), any());
     }
 
     @Test
@@ -200,6 +199,7 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
         assertThat(seed.getCountdownSeconds()).isNull();
         assertThat(heldUntilCaptor.getValue()).isEqualTo(askAgainAt);
+        verify(natsAudit).askToRestart(any());
         verifyNoInteractions(osUpdatePolicyRepository);
     }
 
@@ -231,6 +231,7 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(restartPrompt.getPostponeCount()).isZero();
         assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
         assertThat(restartPrompt.getLastStatusAt()).isEqualTo(POSTPONED_AT);
+        verify(natsAudit).restartNow(eq(deviceOsState), eq(RESTART_NOW_REQUEST_ID), any());
         verifyNoMoreInteractions(deliveryDispatcher);
         verifyNoInteractions(deliveryTracker);
     }
@@ -445,6 +446,21 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(restartPrompt.getLastStatusAt()).isEqualTo(FIRST_ASKED_AT);
         verify(deviceOsStateRepository, never()).save(any());
         verifyNoInteractions(deliveryDispatcher);
+    }
+
+    @Test
+    void applyRestartStatus_droppedRestartIsNotTheDeadlineRestart_itsEndStoredToo() {
+        // setup
+        givenStoredState();
+        MachineDelivery droppedRestart = MachineDelivery.builder().targetId(RESTART_NOW_REQUEST_ID).build();
+        when(deliveryTracker.find(DeliveryType.OS_UPDATE_RESTART, RESTART_NOW_REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(droppedRestart));
+
+        // execution
+        service.applyRestartStatus(MACHINE_ID, dropped(RESTART_NOW_REQUEST_ID), POSTPONED_AT);
+
+        // verifications
+        verify(natsAudit).recordRestartDropped(droppedRestart);
     }
 
     @Test
@@ -776,6 +792,14 @@ class OsUpdateRestartPromptServiceTest {
 
         // verifications
         verifyNoInteractions(osUpdatePolicyRepository, deliveryTracker, deliveryDispatcher);
+    }
+
+    private void auditRunsTheWork() {
+        lenient().doAnswer(answerVoid(Runnable::run)).when(natsAudit).askToRestart(any());
+        lenient().doAnswer(answerVoid((Object _, Object _, Runnable restart) -> restart.run()))
+                .when(natsAudit).restartNow(any(), any(), any());
+        lenient().doAnswer(answerVoid((Object _, Object _, Object _, Runnable restart) -> restart.run()))
+                .when(natsAudit).restartAtDeadline(any(), any(), any(), any());
     }
 
     private void givenStoredState() {

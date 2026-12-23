@@ -55,7 +55,6 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
     private static final String FIELD_ROOT_EVENT_ID = "rootEventId";
 
     private static final Sort OLDEST_DUE_FIRST = Sort.by(FIELD_DUE_AT);
-    private static final FindAndModifyOptions RETURN_UPDATED = FindAndModifyOptions.options().returnNew(true);
 
     public CustomMachineDeliveryRepositoryImpl(TenantAwareMongoTemplate mongoTemplate) {
         super(mongoTemplate);
@@ -339,7 +338,8 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
 
     private Optional<MachineDelivery> updateAndReturn(Criteria criteria, Update update) {
         Query query = new Query(criteria);
-        MachineDelivery updated = mongoTemplate.findAndModify(query, update, RETURN_UPDATED, MachineDelivery.class);
+        FindAndModifyOptions returnNew = FindAndModifyOptions.options().returnNew(true);
+        MachineDelivery updated = mongoTemplate.findAndModify(query, update, returnNew, MachineDelivery.class);
         return Optional.ofNullable(updated);
     }
 }

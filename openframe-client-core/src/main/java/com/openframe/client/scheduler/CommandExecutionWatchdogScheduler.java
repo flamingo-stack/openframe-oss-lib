@@ -22,10 +22,10 @@ public class CommandExecutionWatchdogScheduler {
             lockAtLeastFor = "${openframe.rmm.execution.watchdog.lock-at-least-for}")
     public void sweep() {
         try {
-            log.debug("Running stale-command reap sweep");
+            log.debug("Closing stuck commands");
             watchdogService.markStuckExecutionsAsFailed();
         } catch (Exception e) {
-            log.error("Stuck-command reap sweep failed", e);
+            log.error("Closing stuck commands failed", e);
         }
     }
 }

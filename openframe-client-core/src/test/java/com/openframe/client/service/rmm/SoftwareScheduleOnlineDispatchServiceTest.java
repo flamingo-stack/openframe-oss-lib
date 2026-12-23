@@ -34,6 +34,7 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -51,6 +52,7 @@ class SoftwareScheduleOnlineDispatchServiceTest {
     @Mock private SoftwareScheduleRepository scheduleRepository;
     @Mock private SoftwareScheduleMachineAssignedRepository assignedRepository;
     @Mock private SoftwareScheduleFireDispatcher fireDispatcher;
+    @Mock private AgentAudit agentAudit;
 
     private SoftwareScheduleOnlineDispatchService service;
 
@@ -59,7 +61,7 @@ class SoftwareScheduleOnlineDispatchServiceTest {
         service = new SoftwareScheduleOnlineDispatchService(dispatchRepository, machineRepository,
                 scheduleRepository, new SoftwareScheduleTargetResolver(assignedRepository,
                 new ScheduleCriteriaDeviceResolver(machineRepository), mock(PackageManagerAvailability.class),
-                mock(ScheduleDeviceLocalDispatchRepository.class)), fireDispatcher, mock(AgentAudit.class));
+                mock(ScheduleDeviceLocalDispatchRepository.class)), fireDispatcher, agentAudit);
         ReflectionTestUtils.setField(service, "batchSize", 500);
     }
 
@@ -97,15 +99,18 @@ class SoftwareScheduleOnlineDispatchServiceTest {
                 .thenReturn(true);
         when(dispatchRepository.existsOnPrimaryByTenantIdAndIdAndStatus(TENANT, online.getId(), DeviceOnlineDispatchStatus.NEW))
                 .thenReturn(true);
+        lenient().when(dispatchRepository.transitionIfNew(TENANT, expired.getId(), DeviceOnlineDispatchStatus.EXPIRED, null))
+                .thenReturn(1L);
 
         service.processReconnectedDevices();
 
-        verify(fireDispatcher).dispatch(eq(schedule), eq(List.of("m-online")), any());
-        verify(fireDispatcher, never()).dispatch(eq(schedule), eq(List.of("m-offline")), any());
+        verify(fireDispatcher).dispatch(eq(schedule), eq(List.of("m-online")));
+        verify(fireDispatcher, never()).dispatch(eq(schedule), eq(List.of("m-offline")));
 
         verify(dispatchRepository).transitionIfNew(eq(TENANT), eq(online.getId()), eq(DeviceOnlineDispatchStatus.DISPATCHED), any());
         verify(dispatchRepository).transitionIfNew(eq(TENANT), eq(expired.getId()), eq(DeviceOnlineDispatchStatus.EXPIRED), isNull());
         verify(dispatchRepository, never()).transitionIfNew(eq(TENANT), eq(offline.getId()), any(), any());
+        verify(agentAudit).recordScheduleMissed(schedule, "m-expired");
     }
 
     @Test

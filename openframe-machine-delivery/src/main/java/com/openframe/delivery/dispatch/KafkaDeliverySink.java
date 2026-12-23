@@ -119,13 +119,17 @@ public class KafkaDeliverySink implements DeliverySink {
     }
 
     private DeliveryDispatchMessage toMessage(DeliveryRequest<? extends DeliveryPayload> request) {
-        DeliveryAudience audience = request.getAudience();
-        String machineId = request.getMachineId();
-        DeliveryPayload payload = request.getPayload();
-        JsonNode command = objectMapper.valueToTree(payload);
-        return new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt(),
-                request.getOfflineBehavior(), request.getReconnectWindowSeconds(), request.getParentEventId(),
-                request.getRootEventId());
+        JsonNode command = objectMapper.valueToTree(request.getPayload());
+        return DeliveryDispatchMessage.builder()
+                .audience(request.getAudience())
+                .machineId(request.getMachineId())
+                .payload(command)
+                .dueAt(request.getDueAt())
+                .offlineBehavior(request.getOfflineBehavior())
+                .reconnectWindowSeconds(request.getReconnectWindowSeconds())
+                .parentEventId(request.getParentEventId())
+                .rootEventId(request.getRootEventId())
+                .build();
     }
 
     private void recordHandedOff(DeliveryRequest<? extends DeliveryPayload> request) {
