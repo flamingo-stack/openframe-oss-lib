@@ -1,5 +1,6 @@
 package com.openframe.external.dto.ticket;
 
+import com.openframe.data.document.ticket.RequesterSource;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketResolver;
 import com.openframe.data.document.ticket.TicketStatusKind;
@@ -67,6 +68,15 @@ public class TicketResponse {
     @Schema(description = "Reporter display name")
     private String reporterName;
 
+    @Schema(description = "Id of the person who raised the ticket; null when there is none or the person was removed")
+    private String requesterId;
+
+    @Schema(description = "Current name of the person who raised the ticket")
+    private String requesterName;
+
+    @Schema(description = "How the requester is known (TECHNICIAN_PICK or EMAIL_SENDER)")
+    private RequesterSource requesterSource;
+
     @Schema(description = "Assignee user ID")
     private String assignedTo;
 
@@ -108,4 +118,13 @@ public class TicketResponse {
 
     @Schema(description = "How many times the ticket was reopened")
     private Integer reopenCount;
+
+    @Schema(description = "Dedup key of the alert this ticket was created for; null for other tickets")
+    private String dedupKey;
+
+    @Schema(description = "Alert repeats added to this ticket while it was open; 0 for a ticket without repeats")
+    private Integer repeatCount;
+
+    @Schema(description = "When the last alert repeat arrived; null without repeats")
+    private Instant lastRepeatAt;
 }

@@ -3,6 +3,9 @@ package com.openframe.data.repository.user;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.access.EffectiveRoleStage;
+import com.openframe.data.repository.access.RoleHolderCount;
+import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -34,4 +37,22 @@ public interface UserRepository extends MongoRepository<User, String>, BaseUserR
      * tell a real tenant member apart from a cross-tenant super user.
      */
     boolean existsByTenantIdAndId(String tenantId, String id);
+
+    /**
+     * How many people of the tenant in this status hold each of the roles, in one grouped count; a role nobody
+     * holds has no row. Names the tenant: the tenant-aware template does not filter aggregations. A document without a
+     * stored assignment counts for the role its legacy {@code roles} mean ({@link EffectiveRoleStage}).
+     */
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?0, 'status': ?2 } }",
+            EffectiveRoleStage.ADD_EFFECTIVE_ROLE,
+            EffectiveRoleStage.MATCH_ASKED_ROLES,
+            EffectiveRoleStage.GROUP_BY_ROLE})
+    List<RoleHolderCount> countHoldersByRole(String tenantId, Collection<String> roleIds, String status);
+
+    /**
+     * The person with this id in this tenant. Use it for any id a caller sends: {@code findById} is not
+     * tenant-filtered, even under the tenant-aware template.
+     */
+    Optional<User> findByTenantIdAndId(String tenantId, String id);
 }

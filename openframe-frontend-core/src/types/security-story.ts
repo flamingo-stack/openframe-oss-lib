@@ -59,7 +59,7 @@ export interface SecurityStoryImpact {
   law: SecurityStoryFigure | null;
   /** One more figure shown under the tiles. */
   note: SecurityStoryFigure | null;
-  /** The average incident by revenue, the picker's options. Every story carries the same bands. */
+  /** The cost of this kind of incident by company revenue, the picker's options; empty when no study states it by revenue. */
   revenueBands: SecurityStoryRevenueBand[];
 }
 
@@ -105,7 +105,6 @@ export interface SecurityStorySoftware {
   name: string;
   /** The directory page, absolute; null when the directory does not list it. */
   url: string | null;
-  alternatives: { name: string; url: string | null }[];
 }
 
 /** An open-source tool from the directory that helps fix or spot the problem. */
@@ -137,21 +136,23 @@ export interface SecurityStoryEvidence {
   isSummary: boolean;
 }
 
-/** Fix with OpenFrame Mingo: the story's prompt and the steps it asks Mingo to take. */
+/** Fix with OpenFrame Mingo: the story's AI playbook, its message and the steps it asks Mingo to take. */
 export interface SecurityStoryScript {
-  /** The play's title. Never a command: a story's command is `/opensec <slug>` (`securityStoryMingoCommand`). */
-  name: string;
+  /** What a person sends to run it (`/opensec <slug>`), built by the host from the command's own row (`playbookCommand`). */
+  command: string;
   prompt: string;
   asksFor: string;
   steps: { text: string; waitsForOk: boolean }[];
   example: string | null;
 }
 
-/** The editor who checked a story: their name, picture and author page (null when they have none). */
+/** An editor who checked a story: their name, picture, author page (null when they have none) and job title. */
 export interface SecurityStoryEditor {
   name: string;
   avatarUrl: string | null;
   href: string | null;
+  /** What they do ("Security editor"), said after the name as a byline states a reviewer's credentials. */
+  jobTitle?: string | null;
 }
 
 export interface SecurityStoryChange {
@@ -199,6 +200,11 @@ export interface SecurityStorySummary {
   /** Stop: no longer updated (archived) or withdrawn because it was wrong. */
   noLongerUpdated: boolean;
   withdrawn: boolean;
+  /**
+   * The editors who checked it, the one who approved it first: everyone who checked the text that went live, finished
+   * or not. Empty for a story checked by nobody yet; left out by a host that names none.
+   */
+  checkers?: SecurityStoryEditor[];
 }
 
 /** A story in full. */
@@ -226,8 +232,6 @@ export interface SecurityStory extends SecurityStorySummary {
   correctedAt: string | null;
   /** Where the story is drafted from and who checked it, as the page states it. */
   checkedBy: string | null;
-  /** The editor who checked it; left out by a host that names none. */
-  checkedByEditor?: SecurityStoryEditor | null;
 }
 
 export interface SecurityStoryListResponse {
@@ -244,7 +248,7 @@ export interface SecurityStoryListResponse {
  * from a client module, a server component receives a client reference instead of the number.
  */
 export const SECURITY_STORIES_PAGE_SIZE = 8;
-/** One exploited-flaws list's entry for a CVE (CISA's or VulnCheck's list of flaws criminals are using). */
+/** One exploited-flaws list's entry for a CVE (CISA's or VulnCheck's list of flaws known to be used in attacks). */
 export interface SecurityStoryCveListing {
   /** Who keeps the list ("CISA", "VulnCheck"). */
   list: string;
@@ -254,7 +258,7 @@ export interface SecurityStoryCveListing {
   product: string | null;
   /** The list's one technical sentence about it. */
   summary: string | null;
-  /** When the list added it: the day criminals were known to use it. */
+  /** When the list added it: the day it was known to be used in attacks. */
   addedAt: string | null;
   /** The entry on the list's own site. */
   url: string | null;
@@ -376,7 +380,7 @@ export interface SecurityStoryCve {
   stories: SecurityStorySummary[];
   /** How many published stories cite it (more than `stories` holds only past one page). */
   storyCount: number;
-  /** The ids of those stories this week's recap sends; empty on a host with no recap. */
+  /** The ids of those stories the next recap sends; empty on a host with no recap. */
   inRecap: string[];
   /** Its public record; null until it is read, or when it has none. */
   record: SecurityStoryCveRecord | null;

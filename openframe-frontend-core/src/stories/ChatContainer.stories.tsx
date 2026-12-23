@@ -144,7 +144,6 @@ function FaeChatShell({
           rows={2}
           fade={['left', 'right']}
           fadeSize={{ left: 32 }}
-          fadeColor="var(--color-bg)"
           copyGap="var(--spacing-system-xxs)"
         />
         <ChatInput onSend={handleSend} placeholder="Message Fae..." fullWidth={fullWidth} />

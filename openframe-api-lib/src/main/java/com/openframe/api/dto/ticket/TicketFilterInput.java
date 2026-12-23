@@ -27,6 +27,8 @@ public class TicketFilterInput {
     private List<String> deviceIds;
     @Size(max = 50)
     private List<String> assigneeIds;
+    @Size(max = 50)
+    private List<String> requesterIds;
     @Size(max = 20)
     private List<String> tagIds;
     /** true keeps only tickets with client-chat messages the caller has not read; false and null do not filter. */
@@ -47,6 +49,8 @@ public class TicketFilterInput {
     private String externalId;
     /** Edited or with new activity at or after this time; null does not filter. */
     private Instant updatedFrom;
+    /** The alert dedup key the ticket was created with; null does not filter. */
+    private String dedupKey;
     //TODO Backward compatibility alias. Remove after FE alignment
     @Deprecated
     private List<String> labelIds;

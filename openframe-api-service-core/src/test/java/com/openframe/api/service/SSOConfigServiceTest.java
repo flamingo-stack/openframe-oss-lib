@@ -120,7 +120,7 @@ class SSOConfigServiceTest {
         when(repository.findByProvider("google")).thenReturn(Optional.empty());
         when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
 
-        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com"));
+        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com")).response();
 
         ArgumentCaptor<SSOConfig> saved = ArgumentCaptor.forClass(SSOConfig.class);
         verify(repository).save(saved.capture());
@@ -143,7 +143,7 @@ class SSOConfigServiceTest {
         when(repository.findByProvider("google")).thenReturn(Optional.of(stored));
         when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
 
-        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com", "new.com"));
+        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com", "new.com")).response();
 
         assertThat(stored.effectiveDomains(true)).containsExactly("acme.com");
         assertThat(response.getDomainVerifications()).extracting(SSODomainVerificationResponse::getStatus)
@@ -179,7 +179,7 @@ class SSOConfigServiceTest {
         when(repository.findByProvider("google")).thenReturn(Optional.empty());
         when(repository.save(any(SSOConfig.class))).then(returnsFirstArg());
 
-        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com"));
+        SSOConfigResponse response = service.upsertConfig("google", requestWithDomains("acme.com")).response();
 
         assertThat(response.isDomainVerificationRequired()).isFalse();
         assertThat(response.getDomainVerifications()).isEmpty();

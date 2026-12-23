@@ -354,14 +354,14 @@ async fn real_loop_stays_bounded_when_every_token_looks_already_expired() {
     let dir = tempfile::tempdir().unwrap();
     registered_manager(&dir, server.url.clone()).await.start();
 
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    crate::test_support::wait_until(|| server.hits().len() >= 3).await;
 
     // One refresh at start, then one per lifetime (1 s) — never closer than the floor; the old code did hundreds.
     let hits = server.hits();
     assert!(
-        (2..=12).contains(&hits.len()),
-        "refreshes in 3 s: {}",
-        hits.len()
+        hits[2] - hits[0] >= Duration::from_millis(500),
+        "three refreshes within {:?}",
+        hits[2] - hits[0]
     );
     assert!(min_gap(&hits).unwrap() >= FAST.min_interval - Duration::from_millis(10));
 }
@@ -388,13 +388,13 @@ async fn real_loop_has_the_same_cadence_with_an_accurate_clock() {
     let dir = tempfile::tempdir().unwrap();
     registered_manager(&dir, server.url.clone()).await.start();
 
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    crate::test_support::wait_until(|| server.hits().len() >= 3).await;
 
     let hits = server.hits();
     assert!(
-        (2..=12).contains(&hits.len()),
-        "refreshes in 3 s: {}",
-        hits.len()
+        hits[2] - hits[0] >= Duration::from_millis(500),
+        "three refreshes within {:?}",
+        hits[2] - hits[0]
     );
     assert!(min_gap(&hits).unwrap() >= FAST.min_interval - Duration::from_millis(10));
 }

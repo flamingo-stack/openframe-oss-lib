@@ -631,12 +631,19 @@ export function NavigationSidebar({
   // which is precisely what cannot agree across the server boundary. Afterwards
   // this is what a toggle moves.
   //
+  // Nor from the hydrating commit: it renders the server's answer (a controlled
+  // host's server snapshot, or `config.minimized`), and written then it replaces
+  // the right seeded width with the server's for the rest of that task. The rail
+  // is back before paint, but a neighbour measuring its row in that commit (the
+  // work area's chat column) keeps the wrong width for a frame.
+  //
   // On the rail, not on `<html>` where the seed sits: the rail is its only reader,
   // and an inherited custom property on the root made WebKit restyle the whole
   // document on every toggle. Its own value overrides the inherited seed.
   useIsomorphicLayoutEffect(() => {
+    if (!hydrated) return;
     asideRef.current?.style.setProperty(widthVar, sidebarWidth);
-  }, [sidebarWidth, widthVar]);
+  }, [hydrated, sidebarWidth, widthVar]);
 
   // There used to be an `isHydrated` gate here — `isMdUp !== undefined && ...`
   // — meant to hold the sidebar's contents back until the media queries

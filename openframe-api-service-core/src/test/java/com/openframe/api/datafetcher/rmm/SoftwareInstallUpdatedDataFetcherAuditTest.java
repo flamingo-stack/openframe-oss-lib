@@ -44,7 +44,7 @@ class SoftwareInstallUpdatedDataFetcherAuditTest {
     void installSoftware_refused_keepsTheAskedDevicesAndEachPackageByNameOrElseSoftwareId() {
         audited().installSoftware(halfResolvedInput());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "machineIds", MACHINE_IDS, "packages", List.of("Mozilla.Firefox", "sw-2")));
     }
 
@@ -52,7 +52,7 @@ class SoftwareInstallUpdatedDataFetcherAuditTest {
     void updateSoftware_refused_keepsTheAskedDevicesAndEachPackageByNameOrElseSoftwareId() {
         audited().updateSoftware(halfResolvedInput());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "machineIds", MACHINE_IDS, "packages", List.of("Mozilla.Firefox", "sw-2")));
     }
 
@@ -60,7 +60,7 @@ class SoftwareInstallUpdatedDataFetcherAuditTest {
     void installSoftware_onePackageSkipped_listsOnlyTheSentPackage() {
         audited().installSoftware(firefoxForWindowsAndMacInput());
 
-        assertThat(capturedCall().detailsFromResult().apply(FIREFOX_SENT))
+        assertThat(capturedCall().detailsOf().apply(FIREFOX_SENT))
                 .containsEntry("packages", List.of("Mozilla.Firefox"));
     }
 
@@ -68,7 +68,7 @@ class SoftwareInstallUpdatedDataFetcherAuditTest {
     void updateSoftware_onePackageSkipped_listsOnlyTheSentPackage() {
         audited().updateSoftware(firefoxForWindowsAndMacInput());
 
-        assertThat(capturedCall().detailsFromResult().apply(FIREFOX_SENT))
+        assertThat(capturedCall().detailsOf().apply(FIREFOX_SENT))
                 .containsEntry("packages", List.of("Mozilla.Firefox"));
     }
 

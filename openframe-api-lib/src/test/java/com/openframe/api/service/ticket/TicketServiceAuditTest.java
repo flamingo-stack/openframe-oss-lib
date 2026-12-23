@@ -6,6 +6,7 @@ import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditExpressions;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.authentication.ActorType;
@@ -32,15 +33,23 @@ class TicketServiceAuditTest {
     private static final AuthPrincipal ADMIN = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
 
     @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private TicketRequesters ticketRequesters;
     @InjectMocks private TicketService ticketService;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
     @Test
-    void createTicket_noStatusAsked_storesTheStatusTheTicketGot() {
-        audited().createTicket(ADMIN, CreateTicketInput.builder().title("Printer offline").build());
+    void createTicket_created_leavesTheStatusAndAssigneeToTheTicket() {
+        // setup
+        CreateTicketInput input = CreateTicketInput.builder().title("Printer offline").statusId("st-asked")
+                .assigneeId("u-1").build();
+        Ticket created = Ticket.builder().id("t-1").build();
 
-        assertThat(capturedCall().detailsFromResult().apply(Ticket.builder().id("t-1").statusId("st-got").build()))
-                .containsEntry("statusId", "st-got");
+        // execution
+        audited().createTicket(ADMIN, input);
+
+        // verifications
+        Map<String, Object> details = capturedCall().detailsOf().apply(created);
+        assertThat(details).doesNotContainKeys("statusId", "assigneeId");
     }
 
     @Test
@@ -54,7 +63,7 @@ class TicketServiceAuditTest {
     void createTicket_refused_keepsTheAskedStatusDeviceAndCustomerInTheDetails() {
         audited().createTicket(ADMIN, askedCreate());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsAllEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsAllEntriesOf(Map.of(
                 "statusId", "st-asked", "deviceId", "device-other", "organizationId", "org-1"));
     }
 
@@ -72,9 +81,16 @@ class TicketServiceAuditTest {
         audited().updateTicket(ADMIN, "t-1", UpdateTicketInput.builder().id("t-1").title("Printer offline")
                 .deviceId("device-other").organizationId("org-1").assigneeId("u-1").tagIds(List.of("tag-1")).build());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "title", "Printer offline", "deviceId", "device-other", "organizationId", "org-1",
                 "assigneeId", "u-1", "tagIds", List.of("tag-1")));
+    }
+
+    @Test
+    void unlinkRequesterFromTicket_called_auditedAsRequesterUnlinkOfThatTicket() {
+        audited().unlinkRequesterFromTicket(ADMIN, "t-1");
+
+        assertThat(capturedCall().action()).isEqualTo(AuditAction.TICKET_REQUESTER_UNLINK);
     }
 
     private TicketService audited() {

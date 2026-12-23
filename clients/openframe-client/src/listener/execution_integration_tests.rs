@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use futures::StreamExt;
@@ -28,6 +29,8 @@ use crate::test_support::NatsServer;
 
 const MACHINE: &str = "it-exec";
 const BOUND: Duration = Duration::from_secs(20);
+const READY: Duration = Duration::from_secs(60);
+const QUIET: Duration = Duration::from_secs(3);
 
 static ONE_AGENT_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const SCHEDULE: &str = "sch-1";
@@ -57,6 +60,9 @@ mod script {
     pub const BOOM_STDERR: &str = "boom\n";
     pub const SLEEPS: &str = "#!/bin/sh\nsleep 30\n";
     pub const CANNOT_LAUNCH: &str = "#!/nonexistent/ofcmd-bad\necho hi\n";
+    pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
+        format!("#!/bin/sh\ntouch '{}'\nsleep 30\n", marker.display())
+    }
     pub const CANNOT_LAUNCH_EXIT: i64 = 85;
 }
 
@@ -71,6 +77,12 @@ mod script {
     pub const BOOM_STDERR: &str = "boom\r\n";
     pub const SLEEPS: &str = "@ping -n 31 127.0.0.1 >nul\r\n";
     pub const CANNOT_LAUNCH: &str = "@exit /b -1073741515\r\n";
+    pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
+        format!(
+            "@echo started>\"{}\"\r\n@ping -n 31 127.0.0.1 >nul\r\n",
+            marker.display()
+        )
+    }
     pub const CANNOT_LAUNCH_EXIT: i64 = -1073741515;
 }
 
@@ -262,12 +274,13 @@ impl Agent {
 
     async fn until_listening(&mut self, kind: &str, request: impl Fn(&str) -> Value) {
         let prefix = format!("probe-{kind}-");
-        timeout(BOUND, async {
-            for attempt in 0.. {
+        timeout(READY, async {
+            for attempt in 0..u32::MAX {
                 self.send(kind, request(&format!("{prefix}{attempt}")))
                     .await;
+                let wait = Duration::from_secs(1 << attempt.min(3));
                 let answered =
-                    timeout(Duration::from_secs(1), async {
+                    timeout(wait, async {
                         loop {
                             if self.seen.iter().any(|(_, r)| {
                                 r["execution_id"].as_str().unwrap().starts_with(&prefix)
@@ -324,6 +337,20 @@ impl Agent {
         .unwrap_or_else(|_| panic!("no result for {execution_id} {script_id:?}"))
     }
 
+    /// Reads results for `QUIET`, then the execution ids of every result not yet taken.
+    async fn heard_within_quiet(&mut self) -> Vec<String> {
+        let _ = timeout(QUIET, async {
+            loop {
+                self.read_one().await;
+            }
+        })
+        .await;
+        self.seen
+            .iter()
+            .map(|(_, r)| r["execution_id"].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
     async fn ack(&mut self, execution_id: &str) -> Value {
         timeout(BOUND, async {
             loop {
@@ -337,6 +364,16 @@ impl Agent {
         .await
         .unwrap_or_else(|_| panic!("no ack for {execution_id}"))
     }
+}
+
+async fn until_exists(marker: &Path) {
+    timeout(BOUND, async {
+        while !marker.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{} never appeared", marker.display()));
 }
 
 fn schedule(execution_id: &str, scripts: &[(&str, &str, u64)]) -> Value {
@@ -430,7 +467,11 @@ async fn a_script_own_exit_code_carries_no_reason_on_every_kind() {
         for (code, exit) in [(EXITS_3, 3), (EXITS_85, 85), (EXITS_98, 98)] {
             let id = format!("exit-{exit}-{}", kind.name());
             agent.send(kind.name(), kind.request(&id, code, 30)).await;
-
+        }
+    }
+    for kind in SINGLE_KINDS {
+        for exit in [3, 85, 98] {
+            let id = format!("exit-{exit}-{}", kind.name());
             let (subject, result) = agent.result(&id, None).await;
             assert_eq!(subject, result_subject(kind.name()));
             assert_wire_shape(&result, false);
@@ -453,7 +494,7 @@ async fn agent_failures_carry_their_reason_and_keep_the_legacy_fields_on_every_k
         agent
             .send(
                 kind.name(),
-                kind.request(&format!("timeout-{}", kind.name()), SLEEPS, 2),
+                kind.request(&format!("timeout-{}", kind.name()), SLEEPS, 1),
             )
             .await;
         agent
@@ -475,7 +516,7 @@ async fn agent_failures_carry_their_reason_and_keep_the_legacy_fields_on_every_k
         assert!(timed_out["stderr"]
             .as_str()
             .unwrap()
-            .ends_with("Script timed out after 2 seconds"));
+            .ends_with("Script timed out after 1 seconds"));
         assert!(timed_out.get("error").is_none(), "{timed_out}");
         assert_eq!(timed_out["failure_reason"], "AGENT_TIMED_OUT");
         assert_eq!(legacy_status(&timed_out), "FAILED");
@@ -505,7 +546,7 @@ async fn a_schedule_reports_every_script_with_its_own_outcome() {
                 &[
                     ("ok", OK, 30),
                     ("exits-85", EXITS_85, 30),
-                    ("times-out", SLEEPS, 2),
+                    ("times-out", SLEEPS, 1),
                     ("cannot-launch", CANNOT_LAUNCH, 30),
                 ],
             ),
@@ -592,13 +633,100 @@ async fn a_schedule_cut_by_a_restart_is_reported_interrupted() {
 }
 
 #[tokio::test]
+async fn a_run_cut_by_a_restart_is_reported_interrupted_on_every_kind() {
+    let Some(mut agent) = Agent::start().await else {
+        return;
+    };
+    let markers = tempfile::tempdir().unwrap();
+    for kind in SINGLE_KINDS {
+        let id = format!("cut-{}", kind.name());
+        let marker = markers.path().join(&id);
+        agent
+            .send(
+                kind.name(),
+                kind.request(&id, &marks_then_sleeps(&marker), 30),
+            )
+            .await;
+        until_exists(&marker).await;
+    }
+
+    agent.store.recover(&agent.flags).await.unwrap();
+    agent.flush.notify_one();
+
+    for kind in SINGLE_KINDS {
+        let id = format!("cut-{}", kind.name());
+        let (subject, result) = agent.result(&id, None).await;
+        assert_eq!(subject, result_subject(kind.name()));
+        assert_wire_shape(&result, true);
+        assert_eq!(result["exit_code"], 85);
+        assert_eq!(
+            result["error"],
+            "interrupted by agent restart; outcome unknown"
+        );
+        assert_eq!(result["failure_reason"], "INTERRUPTED");
+        assert_eq!(legacy_status(&result), "FAILED");
+        match kind {
+            Kind::Command => assert!(result.get("script_id").is_none(), "{result}"),
+            _ => assert_eq!(result["script_id"], format!("{id}-script")),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_reported_run_is_not_reported_again_after_a_restart_on_every_kind() {
+    let Some(mut agent) = Agent::start().await else {
+        return;
+    };
+    for kind in SINGLE_KINDS {
+        let id = format!("done-{}", kind.name());
+        agent.send(kind.name(), kind.request(&id, OK, 30)).await;
+        agent.result(&id, None).await;
+        assert!(!agent.store.has_batch(&id).await.unwrap(), "{id}");
+    }
+
+    assert_eq!(agent.store.recover(&agent.flags).await.unwrap(), 0);
+    agent.flush.notify_one();
+    let heard = agent.heard_within_quiet().await;
+    for kind in SINGLE_KINDS {
+        let id = format!("done-{}", kind.name());
+        assert!(!heard.contains(&id), "{id} reported twice");
+    }
+}
+
+#[tokio::test]
+async fn a_second_message_for_a_run_in_progress_runs_nothing_on_every_kind() {
+    let Some(mut agent) = Agent::start().await else {
+        return;
+    };
+    let markers = tempfile::tempdir().unwrap();
+    for kind in SINGLE_KINDS {
+        let id = format!("twice-{}", kind.name());
+        let marker = markers.path().join(&id);
+        agent
+            .send(
+                kind.name(),
+                kind.request(&id, &marks_then_sleeps(&marker), 30),
+            )
+            .await;
+        until_exists(&marker).await;
+        agent.send(kind.name(), kind.request(&id, OK, 30)).await;
+    }
+
+    let heard = agent.heard_within_quiet().await;
+    for kind in SINGLE_KINDS {
+        let id = format!("twice-{}", kind.name());
+        assert!(!heard.contains(&id), "{id} ran twice");
+    }
+}
+
+#[tokio::test]
 async fn with_the_flag_off_failures_go_out_without_a_reason_as_before_on_every_kind() {
     let Some(mut agent) = Agent::start_with(FeatureFlags::default()).await else {
         return;
     };
     for kind in SINGLE_KINDS {
         for (prefix, code, timeout_secs) in [
-            ("timeout", SLEEPS, 2),
+            ("timeout", SLEEPS, 1),
             ("launch", CANNOT_LAUNCH, 30),
             ("exit-85", EXITS_85, 30),
         ] {

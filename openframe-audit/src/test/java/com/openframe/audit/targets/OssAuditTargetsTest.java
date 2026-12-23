@@ -78,6 +78,17 @@ class OssAuditTargetsTest {
     }
 
     @Test
+    void targets_ticket_nameAndPhoneOfARemovedRequesterMasked() {
+        // setup
+
+        // execution
+        AuditTarget<?> target = targetOf(Ticket.class);
+
+        // verifications
+        assertThat(target.maskedFields()).containsExactlyInAnyOrder("requesterPerson.name", "requesterPerson.phone");
+    }
+
+    @Test
     void targets_installCode_registeredAsAnInstallerFile() {
         // setup
 
@@ -89,14 +100,14 @@ class OssAuditTargetsTest {
     }
 
     @Test
-    void targets_installCode_hashMaskedAndUsageCountersKeptOutOfTheDiff() {
+    void targets_installCode_hashesMaskedAndUsageCountersKeptOutOfTheDiff() {
         // setup
 
         // execution
         AuditTarget<?> target = targetOf(InstallCode.class);
 
         // verifications
-        assertThat(target.maskedFields()).containsExactly("codeHash");
+        assertThat(target.maskedFields()).containsExactlyInAnyOrder("codeHash", "linkTokenHash");
         assertThat(target.ignoredFields()).containsExactlyInAnyOrder("lastUsedAt", "enrolledCount");
     }
 
@@ -113,6 +124,19 @@ class OssAuditTargetsTest {
         // verifications
         assertThat(target.nameOf(installCode)).isEqualTo("windows");
         assertThat(target.organizationIdOf(installCode)).isEqualTo("org-1");
+    }
+
+    @Test
+    void targets_installCodeOfALink_namedAsALink() {
+        // setup
+        InstallCode installCode = new InstallCode();
+        installCode.setLinkTokenHash("hash-1");
+
+        // execution
+        AuditTarget<?> target = targetOf(InstallCode.class);
+
+        // verifications
+        assertThat(target.nameOf(installCode)).isEqualTo("link");
     }
 
     @Test

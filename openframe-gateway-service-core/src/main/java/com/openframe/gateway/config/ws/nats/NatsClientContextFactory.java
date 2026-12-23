@@ -16,7 +16,11 @@ import java.util.List;
  * NATS as the same shared user, so the only thing that tells one client from another is the JWT
  * the gateway accepted: its role says what kind of client this is ({@code AGENT} with a
  * {@code machine_id} is a device, {@code ADMIN} is a user), and the policy that scopes its subjects
- * can only be compiled once that identity is known. A token that fits neither has no identity here.
+ * can only be compiled once that identity is known. A person below Admin carries no {@code ADMIN}
+ * (the token's roles follow the role, RBAC design doc #55), so a token naming a person in its
+ * {@code userId} claim is a user too: with {@code openframe.access.mode=enforce} the gateway lets
+ * every person reach NATS, and each must get the user policy, never an unidentified relay. A token
+ * that fits none of these has no identity here.
  */
 @Component
 @RequiredArgsConstructor
@@ -53,7 +57,10 @@ public class NatsClientContextFactory {
         if (roles.contains(ADMIN_ROLE)) {
             return userIdentityOf(exchange);
         }
-        throw new IllegalStateException("Token carries neither the AGENT nor the ADMIN role: " + roles);
+        return requestJwtClaimsReader.findUserIdClaim(exchange)
+                .map(NatsClientIdentity::user)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Token carries neither the AGENT nor the ADMIN role, nor a userId: " + roles));
     }
 
     private NatsClientIdentity deviceIdentityOf(ServerWebExchange exchange) {

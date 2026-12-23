@@ -13,12 +13,14 @@
  * (`ID!`). `historicalMessageOfNode` puts each back under the name the decoder reads.
  */
 
-import type { HistoricalMessage } from '../components/chat/types/message.types';
+import type { ChatApprovalRuleScope, HistoricalMessage } from '../components/chat/types/message.types';
+import { MINGO_APPLIED_RULES_SELECTION } from './applied-rules';
 import {
   isOpenFrameAttachmentErrorCode,
   type OpenFrameAttachmentErrorCode,
   type OpenFrameMessageAttachment,
 } from './attachment-profiles';
+import type { ChatApprovalToolCallInput } from './chat-message';
 import { MINGO_MESSAGE_ATTACHMENTS_SELECTION } from './openframe-message-attachments';
 
 /** Response key → the field it is selected for, per persisted part type. */
@@ -77,10 +79,31 @@ export interface MingoMessagesQueryOptions {
    * Only for a backend with chat attachments.
    */
   attachments?: boolean;
+  /** The saved rules each answer followed (`Message.appliedMingoRules`). Only for a backend with Mingo Memory. */
+  appliedRules?: boolean;
+  /**
+   * Standing approvals: what each saved pending call allows (`allowedApprovalRuleScopes`) and what each answer gave
+   * (`ApprovalResultData.ruleScope`). Only on the compatible Mingo backend.
+   */
+  approvalRuleScopes?: boolean;
+  /**
+   * The playbook a quick action started with the message (`TextData.playbookCommand`). Only for a backend with
+   * playbooks; it answers operators alone, so an end user's app never asks.
+   */
+  playbookCommand?: boolean;
 }
 
 /** The document, with the optional selections in their places (empty strings without them). */
-const messagesQuery = (emailOwner: string, emailPart: string, attachments: string, ticketFilesPart: string) => `
+const messagesQuery = (
+  emailOwner: string,
+  emailPart: string,
+  attachments: string,
+  ticketFilesPart: string,
+  appliedRules: string,
+  approvalRuleScopes: string,
+  approvalResultRuleScope: string,
+  playbookCommand: string,
+) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
       dialogId: $dialogId
@@ -97,7 +120,7 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
           chatType
           dialogMode
           createdAt
-          lastChunkStreamSeq${attachments}
+          lastChunkStreamSeq${attachments}${appliedRules}
           owner {
             type
             ... on AdminOwner {
@@ -125,7 +148,7 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
               contextItems {
                 type
                 id
-              }
+              }${playbookCommand}
             }
             ... on ThinkingData {
               text
@@ -198,7 +221,7 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
                 toolType
                 requiresApproval
                 approvalType
-                toolCallArguments
+                toolCallArguments${approvalRuleScopes}
                 policyReview {
                   decision
                   approvalLevel
@@ -216,7 +239,7 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
               approvalRequestId
               approved
               approvalType
-              resolvedByName
+              resolvedByName${approvalResultRuleScope}
             }
             ... on EscalationOfferData {
               offerId
@@ -260,12 +283,22 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
 `;
 
 /** One page of a dialog's messages, newest first. */
-export function mingoMessagesQuery({ email = false, attachments = false }: MingoMessagesQueryOptions = {}): string {
+export function mingoMessagesQuery({
+  email = false,
+  attachments = false,
+  appliedRules = false,
+  approvalRuleScopes = false,
+  playbookCommand = false,
+}: MingoMessagesQueryOptions = {}): string {
   return messagesQuery(
     email ? EMAIL_OWNER_SELECTION : '',
     email ? EMAIL_PART_SELECTION : '',
     attachments ? MINGO_MESSAGE_ATTACHMENTS_SELECTION : '',
     attachments ? TICKET_FILES_PART_SELECTION : '',
+    appliedRules ? MINGO_APPLIED_RULES_SELECTION : '',
+    approvalRuleScopes ? '\n                allowedApprovalRuleScopes' : '',
+    approvalRuleScopes ? '\n              ruleScope' : '',
+    playbookCommand ? '\n              playbookCommand' : '',
   );
 }
 
@@ -568,6 +601,15 @@ export interface MingoSendMessageInput {
    * Only for a backend with chat attachments: leave it out otherwise, so a send without files is the same request.
    */
   attachmentIds?: string[];
+  /** The playbook this message starts. Only for a backend that knows playbooks: an older one refuses the message. */
+  playbook?: MingoPlaybookInput;
+}
+
+export interface MingoPlaybookInput {
+  /** Its address: `/name`, or `/name <record>`. */
+  ref: string;
+  /** The form card's answers, by input name. */
+  inputs?: { name: string; value: string }[];
 }
 
 export interface MingoStopDialogGenerationInput {
@@ -578,6 +620,12 @@ export interface MingoStopDialogGenerationInput {
 export interface MingoResolveApprovalRequestInput {
   id: string;
   approve: boolean;
+  /** The calls' own inputs (which facts to forget, a rule's wording). Only for a backend with Mingo Memory. */
+  toolCallInputs?: ChatApprovalToolCallInput[];
+  /** Approve the same call from now on: for this chat, or always. Only for a backend with Mingo Memory. */
+  ruleScope?: ChatApprovalRuleScope;
+  /** The name the technician typed, on an approval that asks for one (`confirmationNames`: a wipe). Ignored on a rejection. */
+  confirmation?: string;
 }
 
 export interface MingoUpdateDialogModeInput {

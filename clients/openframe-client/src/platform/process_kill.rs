@@ -1,8 +1,9 @@
 //! Kills processes by pid without `taskkill.exe`, which needs WMI and fails on a host whose WMI repository is broken.
 
 use std::io;
+use std::path::Path;
 
-use sysinfo::{ProcessRefreshKind, System};
+use sysinfo::{ProcessRefreshKind, System, UpdateKind};
 use tracing::warn;
 
 /// Kills one process at once: `TerminateProcess` on Windows, `SIGKILL` on Unix.
@@ -51,11 +52,22 @@ pub(crate) fn terminate(pid: u32) -> io::Result<()> {
 
 /// Kills `root` and every process descended from it, descendants first; the result is the root's.
 pub(crate) fn terminate_tree(root: u32) -> io::Result<()> {
+    terminate_tree_sparing(root, |_| false)
+}
+
+/// `terminate_tree`, but a descendant whose image `spared` names keeps running, with all under it.
+pub(crate) fn terminate_tree_sparing(root: u32, spared: impl Fn(&Path) -> bool) -> io::Result<()> {
     if root == 0 {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     }
     let mut sys = System::new();
-    sys.refresh_processes_specifics(ProcessRefreshKind::new());
+    sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::Always));
+    let spared: Vec<u32> = sys
+        .processes()
+        .iter()
+        .filter(|(_, process)| process.exe().is_some_and(&spared))
+        .map(|(pid, _)| pid.as_u32())
+        .collect();
     let links: Vec<(u32, Option<u32>)> = sys
         .processes()
         .iter()
@@ -68,7 +80,7 @@ pub(crate) fn terminate_tree(root: u32) -> io::Result<()> {
             (pid.as_u32(), parent)
         })
         .collect();
-    for pid in kill_targets(&links, root, std::process::id()) {
+    for pid in kill_targets(&links, root, std::process::id(), &spared) {
         if let Err(e) = terminate(pid) {
             warn!(pid, root, error = %e, "Failed to kill a descendant process");
         }
@@ -84,9 +96,25 @@ pub(crate) async fn terminate_tree_async(root: u32) -> io::Result<()> {
         .unwrap_or_else(|e| Err(io::Error::other(e)))
 }
 
-/// The descendants of `root` to kill before it, without the calling process, which can sit under it.
-fn kill_targets(links: &[(u32, Option<u32>)], root: u32, own_pid: u32) -> Vec<u32> {
-    descendants(links, root)
+/// `terminate_tree_sparing` on a blocking thread, for async callers; a failed task is an error like a failed kill.
+#[cfg(windows)]
+pub(crate) async fn terminate_tree_sparing_async(
+    root: u32,
+    spared: impl Fn(&Path) -> bool + Send + 'static,
+) -> io::Result<()> {
+    tokio::task::spawn_blocking(move || terminate_tree_sparing(root, spared))
+        .await
+        .unwrap_or_else(|e| Err(io::Error::other(e)))
+}
+
+/// The descendants of `root` to kill before it: not the calling process, nor a `spared` one or any under it.
+fn kill_targets(links: &[(u32, Option<u32>)], root: u32, own_pid: u32, spared: &[u32]) -> Vec<u32> {
+    let kept: Vec<_> = links
+        .iter()
+        .copied()
+        .filter(|(pid, _)| !spared.contains(pid))
+        .collect();
+    descendants(&kept, root)
         .into_iter()
         .filter(|pid| *pid != own_pid)
         .collect()

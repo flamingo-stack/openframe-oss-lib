@@ -1,9 +1,11 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    ours_au, stock_server_au, Manageability, MdmEnrollment, NotManageableReason, Reading, RegValue,
-    SystemFacts, WindowsInventory, DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
+    auto_update_off, ours_au, stock_server_au, stock_server_au_off, Manageability,
+    NotManageableReason, Reading, RegValue, RegValues, SystemFacts, WindowsInventory,
+    DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
+use crate::platform::mdm_enrollment::{built_in, ours};
 
 const GENERAL_EDITIONS: [&str; 13] = [
     "Professional",
@@ -27,17 +29,11 @@ const WINDOWS_10_22H2_BUILD: u32 = 19045;
 const LTSC_BUILDS: [u32; 2] = [17763, 19044];
 const SERVER_BUILDS: [u32; 3] = [14393, 17763, 20348];
 const WINDOWS_24H2_BUILD: u32 = 26100;
-const BUILT_IN_ENROLLMENTS: [(&str, u32); 4] = [
-    ("WMI_Bridge_SCCM_Server", 12),
-    ("Local Authority", 28),
-    ("Deploy Authority", 30),
-    ("Cloud Authority", 31),
-];
-/// What OpenFrame's own Fleet enrolls a device as; so does anyone else's.
-const FLEET: &str = "Fleet";
 const ENGINE_SERVICES: [&str; 2] = ["wuauserv", "TrustedInstaller"];
 const DISABLED_START: u32 = 4;
-const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [2, 4, 5, 6];
+const PRE_BOOT_INPUT_PROTECTORS: [u32; 4] = [4, 5, 6, 8];
+const TPM_PROTECTOR: u32 = 1;
+const EXTERNAL_KEY_PROTECTOR: u32 = 2;
 
 #[derive(Clone, Copy)]
 enum Channel {
@@ -78,9 +74,13 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     let wu_policy = known(&management.wu_policy, &mut reasons).and_then(Option::as_ref);
-    let wu_au_policy = known(&management.wu_au_policy, &mut reasons)
-        .and_then(Option::as_ref)
-        .filter(|values| !(ours_au(values) || server && stock_server_au(values)));
+    let wu_au_policy = known(&management.wu_au_policy, &mut reasons).and_then(Option::as_ref);
+    let turned_off = wu_au_policy
+        .is_some_and(|values| auto_update_off(values) || server && stock_server_au_off(values));
+    // In a domain a live group policy may be what turned them off.
+    let left_off = turned_off && known(&management.domain_joined, &mut reasons) != Some(&true);
+    let wu_au_policy = wu_au_policy
+        .filter(|values| !(left_off || ours_au(values) || server && stock_server_au(values)));
     if matches!(
         wu_au_policy.and_then(|values| values.get("UseWUServer")),
         Some(RegValue::Number(1))
@@ -102,15 +102,13 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     if let Some(Some(values)) = known(&management.mdm_update_policies, &mut reasons) {
-        if !values.is_empty() {
+        if !windows_own_mdm_policies(values) {
             reasons.insert(Mdm);
         }
     }
     if let Some(enrollments) = known(&management.mdm_enrollments, &mut reasons) {
         let managed = enrollments.iter().any(|enrollment| {
-            !BUILT_IN_ENROLLMENTS.iter().any(|(provider_id, kind)| {
-                enrollment.provider_id == *provider_id && enrollment.enrollment_type == Some(*kind)
-            }) && !our_fleet(enrollment, management.our_server.as_deref())
+            !built_in(enrollment) && !ours(enrollment, management.our_server.as_deref())
         });
         if managed {
             reasons.insert(Mdm);
@@ -131,10 +129,11 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     if let Some(Some(bitlocker)) = known(&inventory.bitlocker, &mut reasons) {
-        if bitlocker
-            .protector_types
+        let kinds = &bitlocker.protector_types;
+        if kinds
             .iter()
             .any(|kind| PRE_BOOT_INPUT_PROTECTORS.contains(kind))
+            || kinds.contains(&EXTERNAL_KEY_PROTECTOR) && !kinds.contains(&TPM_PROTECTOR)
         {
             reasons.insert(BitLockerPreBootInput);
         }
@@ -149,20 +148,6 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 }
 
-/// Our Fleet enrolls the device when the agent is installed and leaves its updates alone; update
-/// policies from any MDM close the gate on their own.
-fn our_fleet(enrollment: &MdmEnrollment, our_server: Option<&str>) -> bool {
-    let host = |url: &str| {
-        reqwest::Url::parse(url)
-            .ok()?
-            .host_str()
-            .map(str::to_string)
-    };
-    let enrolled_at = enrollment.discovery_url.as_deref().and_then(host);
-    let ours = our_server.and_then(|server| host(&format!("https://{server}")));
-    enrollment.provider_id == FLEET && enrolled_at.is_some() && enrolled_at == ours
-}
-
 fn known<'a, T>(
     reading: &'a Reading<T>,
     reasons: &mut BTreeSet<NotManageableReason>,
@@ -171,6 +156,35 @@ fn known<'a, T>(
         reasons.insert(NotManageableReason::Unreadable);
     }
     reading.as_ref().ok()
+}
+
+/// Windows' own provider of MDM update policies, there without an MDM too.
+const WINDOWS_OWN_MDM_PROVIDER: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
+/// What it writes: 0 while no cloud update service manages the device.
+const WINDOWS_OWN_MDM_POLICIES: [&str; 5] = [
+    "AllowRebootlessUpdates",
+    "DriverUpdateEnrolled",
+    "FeatureUpdateEnrolled",
+    "QualityUpdateEnrolled",
+    "QuickMachineRecoveryEnrolled",
+];
+
+/// The MDM update policies are only those Windows writes itself, each at 0.
+fn windows_own_mdm_policies(values: &RegValues) -> bool {
+    values.keys().all(|name| {
+        let policy = name
+            .strip_suffix("_ProviderSet")
+            .or_else(|| name.strip_suffix("_WinningProvider"))
+            .unwrap_or(name);
+        let holds = |name: &str, data: u64| matches!(values.get(name), Some(RegValue::Number(number)) if *number == data);
+        WINDOWS_OWN_MDM_POLICIES.contains(&policy)
+            && holds(policy, 0)
+            && holds(&format!("{policy}_ProviderSet"), 1)
+            && matches!(
+                values.get(&format!("{policy}_WinningProvider")),
+                Some(RegValue::Text(provider)) if provider.eq_ignore_ascii_case(WINDOWS_OWN_MDM_PROVIDER)
+            )
+    })
 }
 
 fn channel(system: &SystemFacts) -> Option<Channel> {

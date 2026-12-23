@@ -18,15 +18,22 @@ async fn copied_bundle_gets_agent_decided_modes() {
     fs::write(&plist, b"plist").unwrap();
     fs::set_permissions(&plist, fs::Permissions::from_mode(0o600)).unwrap();
     fs::set_permissions(&contents, fs::Permissions::from_mode(0o700)).unwrap();
-    let dmg = work.path().join("tool.dmg");
+    let hybrid = work.path().join("hybrid.dmg");
     let status = Command::new("hdiutil")
-        .args(["create", "-quiet", "-format", "UDRO", "-srcfolder"])
+        .args(["makehybrid", "-quiet", "-hfs", "-o"])
+        .arg(&hybrid)
         .arg(work.path().join("src"))
-        .arg("-o")
-        .arg(&dmg)
         .status()
         .unwrap();
-    assert!(status.success(), "hdiutil create failed");
+    assert!(status.success(), "hdiutil makehybrid failed");
+    let dmg = work.path().join("tool.dmg");
+    let status = Command::new("hdiutil")
+        .args(["convert", "-quiet", "-format", "UDZO", "-o"])
+        .arg(&dmg)
+        .arg(&hybrid)
+        .status()
+        .unwrap();
+    assert!(status.success(), "hdiutil convert failed");
     let target = work.path().join("target");
     fs::create_dir(&target).unwrap();
 

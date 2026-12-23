@@ -6,6 +6,7 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.service.organization.OrganizationCommandService;
 import com.openframe.api.service.organization.OrganizationQueryService;
 import com.openframe.core.dto.ErrorResponse;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.service.OrganizationService;
 import com.openframe.external.web.ApiCaller;
@@ -18,6 +19,8 @@ import com.openframe.external.exception.CustomerNotFoundException;
 import com.openframe.external.mapper.CustomerMapper;
 import com.openframe.external.util.ExternalCursors;
 import com.openframe.external.util.ExternalSorts;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -43,6 +46,7 @@ import static org.springframework.http.HttpStatus.*;
  * id used everywhere in this API is the business identifier — the internal database id is never
  * exposed, so there is exactly one id concept in the contract.
  */
+@RequiresPermission(Permissions.CUSTOMERS_VIEW)
 @RestController
 @RequestMapping("/api/v1/customers")
 @RequiredArgsConstructor
@@ -132,6 +136,7 @@ public class CustomerController {
             @ApiResponse(responseCode = "201", description = "Customer created successfully",
                     content = @Content(schema = @Schema(implementation = CustomerResponse.class)))
     })
+    @RequiresPermission(Permissions.CUSTOMERS_MANAGE)
     @PostMapping
     @ResponseStatus(CREATED)
     public CustomerResponse createCustomer(
@@ -150,6 +155,7 @@ public class CustomerController {
             @ApiResponse(responseCode = "404", description = "Customer not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.CUSTOMERS_MANAGE)
     @PutMapping("/{id}")
     @ResponseStatus(OK)
     public CustomerResponse updateCustomer(
@@ -162,7 +168,7 @@ public class CustomerController {
         try {
             var updated = organizationCommandService.updateOrganization(id, customerMapper.toUpdateRequest(request));
             return customerMapper.toResponse(updated);
-        } catch (IllegalArgumentException e) {
+        } catch (NotFoundException e) {
             throw new CustomerNotFoundException(id);
         }
     }
@@ -189,6 +195,7 @@ public class CustomerController {
             @ApiResponse(responseCode = "409", description = "Cannot archive customer with active devices",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.CUSTOMERS_MANAGE)
     @PatchMapping("/{id}/status")
     @ResponseStatus(NO_CONTENT)
     public void updateCustomerStatus(

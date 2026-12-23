@@ -38,4 +38,6 @@ public class TicketQueryFilter {
     private String externalId;
     /** Edited (updatedAt) or with new activity (lastActivityAt) at or after this time. */
     private Instant updatedFrom;
+    private List<String> requesterIds;
+    private String dedupKey;
 }

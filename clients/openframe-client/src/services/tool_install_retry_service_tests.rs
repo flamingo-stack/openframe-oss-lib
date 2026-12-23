@@ -85,7 +85,8 @@ async fn fixture_serving(overrides: serde_json::Value, release: MockServer) -> F
         config,
         InstalledAgentMessagePublisher::new(status_outbox(publisher, &directories).0),
         connections,
-    );
+    )
+    .without_settle_for_tests();
 
     let mut download = json!({"os": std::env::consts::OS, "fileName": "agent.zip", "agentFileName": "agent", "link": format!("{}/agent.zip", release.url), "installationType": "STANDARD"});
     download

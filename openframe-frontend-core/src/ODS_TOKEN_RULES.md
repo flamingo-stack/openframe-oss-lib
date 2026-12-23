@@ -57,7 +57,7 @@ The same applies to `py/pt/pb/pl/pr`, `mx/my/mt/mb/ml/mr`, `space-x`, `space-y`,
 | `--spacing-system-lf` | 24px | 24px |
 | `--spacing-system-xl` | 24px | 40px |
 | `--spacing-system-xlf` | 40px | 40px |
-| `--spacing-system-xxl` | 40px | 40px |
+| `--spacing-system-xxl` | 40px (tablet 48px) | 80px |
 
 Mapping from raw Tailwind: `gap-1` → `xxs` (4px), `gap-2` → `xsf` (8px), `gap-3` → `sf` (12px),
 `gap-4` → `mf` (16px), `gap-6` → `lf` (24px), `gap-10` → `xlf` (40px). Use the `f` ("fixed") variant
@@ -101,8 +101,7 @@ Key distinctions:
 
 - `text-code` vs `text-h5`: both 14px, but `text-code` is Azeret Mono (monospace) and is for monospace *content*
   (commands, code blocks, ids, file paths, version strings) — no uppercase, neutral tracking;
-  `text-h5` is for uppercase section *labels*. Confirmed by design (2026-07): the `code` style
-  is being added to the Figma design system with this exact spec.
+  `text-h5` is for uppercase section *labels*.
 - `text-h1` vs `text-h2`: both Red Hat Display semibold — h1 is the page title, h2 a section sub-title.
 - `text-h3` vs `text-h4`: same size (18px) but h3 is **bold**, h4 is **medium** — h4 for stat values, h3 for bold headings.
 - `text-h5` vs `text-h6`: same size (14px) but h5 is **Red Hat Display uppercase** (section labels like "POLICY TESTING"), h6 is **DM Sans sentence case** (regular labels like "Started", "Duration").
@@ -116,8 +115,8 @@ balloons a badge out of the row it sits in.
 
 ## Content area breakpoints
 
-The tokens and `md:` / `lg:` above follow the **viewport**. When `AppLayout` has a `sidePanel` (the
-docked Mingo chat), the panel narrows the content without the viewport changing, so the content lays
+The tokens and `md:` / `lg:` above follow the **viewport**. When `AppLayout` has a `sidePanel`, a `chatColumn`
+or a `composerDock` (the Mingo chat), the content can be narrower than the viewport says, so the content lays
 out by **its own width** instead. `<main>` becomes an `.ods-content-area` container, and:
 
 | Content width | Layout | Tokens (`text-h*`, `--spacing-system-*`) |
@@ -138,12 +137,15 @@ out by **its own width** instead. `<main>` becomes an `.ods-content-area` contai
 - **Keep `md:` / `lg:` for chrome and overlays** that follow the window: header, navigation,
   modals, dropdowns, toasts. Never mix `md:` and `content-md:` on one element: lint rejects the two
   in one class string (`flamingo/no-mixed-layout-variants`).
-- **Window chrome that renders inside the content area** (not portalled to `<body>`: `ModalV2`,
-  `Modal`, `SlidingSidebar`) carries `ods-viewport-layer`, which restates the viewport's tokens on its
+- **Window chrome that renders inside the content area** (`SlidingSidebar`; the modals too, though they portal
+  to `<body>`) carries `ods-viewport-layer`, which restates the viewport's tokens on its
   subtree; otherwise a modal opened from a narrow content area inherits the area's mobile fonts.
   `content-*` classes under the layer follow the window as well. The JS hooks need their own reset,
   because React context crosses a portal: `ModalV2`, `Modal`, `Dialog`, `Sheet` and `Drawer` wrap
   their content in `<ViewportBreakpoints>`.
+- **What depends on the pointer** (a drag handle on a desktop, up/down buttons on touch) uses `can-drag:` /
+  `no-drag:`, the CSS side of `useDragAndDropEnabled`. A row in the server's HTML renders both controls, each with the
+  class that hides it on the other kind of device, and `useReorderControls` drops the spare one once the app runs.
 - **Chrome inside the content area that ALSO depends on the window** stacks the two:
   `md:content-max-md:` is "narrow content in a wide window" and never matches outside a content
   area. `PageActions` `primary-buttons` uses it: the bottom bar spans the window (`md:hidden`),
@@ -160,13 +162,17 @@ out by **its own width** instead. `<main>` becomes an `.ods-content-area` contai
 - Match Figma by choosing the typography class on **font family + weight + text-transform**, not just size.
 - If Figma uses a token that doesn't exist in ODS, flag it — don't silently hardcode a fallback.
 - **Z-index** — use the established hierarchy, don't invent numbers: a page's sticky section bar
-  (`PageSectionBar`, under the header) `z-30`, in-layout sidebar overlay `z-[40]`, footer `z-[44]` (page-chrome bottom, intentionally below the admin drawer so an open
-  right-drawer covers it), admin `SlidingSidebar` drawer overlay `z-[45]` / panel `z-[46]` (a
-  full-viewport `fixed` right-drawer that covers the footer but stays BEHIND the header — its panel
-  has a header spacer), sticky header `z-[50]`, modals `z-[50]`/`z-[1300]` (Radix dialogs sit at
-  `z-50` and win over the header via DOM order; the custom `Modal` is `z-[1300]`), toasts `z-[9999]`,
-  tooltips `z-[2147483647]`. The header is deliberately kept at `z-[50]` (not raised above the drawer)
-  so it never covers a `z-50` dialog opened on an admin screen.
+  (`PageSectionBar`, under the header) `z-30`, in-layout sidebar overlay `z-[40]`, footer `z-[44]` (page-chrome
+  bottom, intentionally below the admin drawer so an open right-drawer covers it), admin `SlidingSidebar` drawer
+  overlay `z-[45]` / panel `z-[46]` (a full-viewport `fixed` right-drawer that covers the footer but stays
+  BEHIND the header — its panel has a header spacer), sticky header `z-[50]`, mobile burger menu
+  `z-[100]`/`z-[101]`, in-layout `AppLayoutDrawer` overlay `z-[102]` / panel `z-[103]` (a header menu opened
+  over it `z-[104]`), `Modal` and `ModalV2` `z-[1300]`, `Tooltip` `z-[1400]`, `Sheet` and `Drawer` overlay
+  `z-[9997]` / panel `z-[9998]`, `Dialog` overlay `z-[9998]` / panel `z-[9999]`, toasts above all of these
+  (sonner's own z-index), `FloatingTooltip` `2147483647`, `HoverCard` too; a `Select` list is `z-[9999]`.
+  `AlertDialog` is `z-50`, below every modal: do not open one over a modal. A popup opened inside a `ModalV2` or
+  a `Drawer` portals into that container (`usePortalContainer`), so it needs no z-index at the call site;
+  `Dialog` and `Sheet` provide no container, so a tooltip in one opens under it.
 
 ## Figma → code workflow
 

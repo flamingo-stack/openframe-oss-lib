@@ -6,6 +6,7 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.DeviceOsUpdateStabilityKey;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
@@ -18,6 +19,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -27,6 +29,8 @@ import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import graphql.execution.DataFetcherResult;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +40,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -46,7 +51,9 @@ import java.util.concurrent.CompletableFuture;
 public class OsUpdateDataFetcher {
 
     private static final String DEVICE_COUNTS_DATA_LOADER = "osUpdateDeviceCountsDataLoader";
+    private static final String DEVICE_STABILITY_DATA_LOADER = "deviceOsUpdateStabilityDataLoader";
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
+    private static final String OS_PRODUCT_NAMES_DATA_LOADER = "osUpdateOsProductNamesDataLoader";
     private static final String TENANT_STABILITY_DATA_LOADER = "osUpdateTenantStabilityDataLoader";
 
     private final OsUpdateService osUpdateService;
@@ -54,6 +61,7 @@ public class OsUpdateDataFetcher {
     private final OsUpdateGraphQLMapper osUpdateGraphQLMapper;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     // The organizations of the filter go down as the local context to the device counts.
     public DataFetcherResult<GenericConnection<GenericEdge<OsUpdateResponse>>> osUpdates(
             @InputArgument OsUpdateFilterInput filter, @InputArgument SortInput sort,
@@ -70,6 +78,7 @@ public class OsUpdateDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdateFilters osUpdateFilters(@InputArgument OsUpdateFilterInput filter) {
         OsUpdateFilter osUpdateFilter = osUpdateGraphQLMapper.toOsUpdateFilter(filter);
         OsUpdateDeviceScope osUpdateDeviceScope = osUpdateGraphQLMapper.toOsUpdateDeviceScope(filter);
@@ -77,23 +86,27 @@ public class OsUpdateDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdateResponse osUpdate(@InputArgument String id) {
         Optional<OsUpdateResponse> osUpdate = osUpdateService.findOsUpdate(id);
         return osUpdate.orElse(null);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public OsUpdateResponse skipOsUpdate(@InputArgument String id) {
         String userId = getCurrentUserId();
         return osUpdateService.skipOsUpdate(id, userId);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public OsUpdateResponse unskipOsUpdate(@InputArgument String id) {
         return osUpdateService.unskipOsUpdate(id);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> osUpdateDevices(
             @InputArgument String osUpdateId, @InputArgument OsUpdateDeviceFilterInput filter,
             @InputArgument SortInput sort, @InputArgument Integer first, @InputArgument String after) {
@@ -105,6 +118,7 @@ public class OsUpdateDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public OsUpdateDeviceFilters osUpdateDeviceFilters(@InputArgument String osUpdateId,
                                                        @InputArgument OsUpdateDeviceFilterInput filter) {
         OsUpdateDeviceFilter osUpdateDeviceFilter = osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filter);
@@ -126,6 +140,13 @@ public class OsUpdateDataFetcher {
         return loadDeviceCounts(dfe).thenApply(OsUpdateDeviceCounts::getFailedDeviceCount);
     }
 
+    @DgsData(parentType = "OsUpdate", field = "osProductNames")
+    public CompletableFuture<List<String>> osProductNames(DgsDataFetchingEnvironment dfe) {
+        DataLoader<OsUpdateDeviceCountsKey, List<String>> osProductNamesDataLoader =
+                dfe.getDataLoader(OS_PRODUCT_NAMES_DATA_LOADER);
+        return osProductNamesDataLoader.load(toDeviceCountsKey(dfe));
+    }
+
     @DgsData(parentType = "OsUpdate", field = "stability")
     public CompletableFuture<OsUpdateTenantStability> stability(DgsDataFetchingEnvironment dfe) {
         OsUpdateResponse osUpdate = dfe.getSource();
@@ -139,6 +160,18 @@ public class OsUpdateDataFetcher {
         OsUpdateOnDeviceResponse device = dfe.getSource();
         DataLoader<String, Machine> machineDataLoader = dfe.getDataLoader(MACHINE_DATA_LOADER);
         return machineDataLoader.load(device.getMachineId());
+    }
+
+    @DgsData(parentType = "OsUpdateOnDevice", field = "stability")
+    public CompletableFuture<OsUpdateStabilityResponse> deviceStability(DgsDataFetchingEnvironment dfe) {
+        OsUpdateOnDeviceResponse device = dfe.getSource();
+        DeviceOsUpdateStabilityKey key = DeviceOsUpdateStabilityKey.builder()
+                .machineId(device.getMachineId())
+                .identifier(device.getIdentifier())
+                .build();
+        DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader =
+                dfe.getDataLoader(DEVICE_STABILITY_DATA_LOADER);
+        return deviceStabilityDataLoader.load(key);
     }
 
     // Asking for several counts of one update loads them once: the loader keeps what it loaded for the request.

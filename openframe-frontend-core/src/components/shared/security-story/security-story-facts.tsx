@@ -46,8 +46,9 @@ export function SecurityStoryFacts({
     );
   return (
     <dl className="flex flex-col">
-      {facts.map(f => (
-        <div key={f.label} className={ROW_CLASS} data-loading-item>
+      {/* A label can repeat (two CVEs, each its own row), so a row is keyed by its place too. */}
+      {facts.map((f, i) => (
+        <div key={`${i}-${f.label}`} className={ROW_CLASS} data-loading-item>
           <dt className="font-bold text-ods-text-primary text-h6">{f.label}</dt>
           <dd
             className={cn(

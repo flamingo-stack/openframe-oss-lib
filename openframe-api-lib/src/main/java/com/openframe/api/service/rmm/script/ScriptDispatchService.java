@@ -11,8 +11,8 @@ import com.openframe.api.mapper.ScriptSecretSealer;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.schedule.ScheduleScriptDeviceService;
 import com.openframe.api.service.rmm.schedule.ScheduleScriptService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.audit.AuditDetail;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.schedule.ScheduleScriptExecution;
 import com.openframe.data.document.rmm.schedule.ScheduledScriptCustomParams;
@@ -30,6 +30,8 @@ import com.openframe.data.nats.rmm.model.ScriptScheduleExecutionItem;
 import com.openframe.data.nats.rmm.model.ScriptScheduleExecutionMessage;
 import com.openframe.data.nats.rmm.publisher.ScriptNatsPublisher;
 import com.openframe.data.nats.rmm.util.ScriptArgsTokenizer;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.ScheduleScriptExecutionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +43,6 @@ import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,14 @@ import java.util.stream.Collectors;
 
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_RUN;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_RUN;
+import static com.openframe.data.document.audit.AuditDetailKey.ARGS_OVERRIDDEN;
+import static com.openframe.data.document.audit.AuditDetailKey.ENV_VAR_NAMES;
+import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
+import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
+import static com.openframe.data.document.audit.AuditDetailKey.UNSAVED_DRAFT;
 
 /**
  * Dispatches a <b>saved</b> script from the dashboard to the target agent over <b>core NATS</b>.
@@ -68,6 +77,13 @@ import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_RUN;
 @RequiredArgsConstructor
 public class ScriptDispatchService {
 
+    private static final String SELF = "T(com.openframe.api.service.rmm.script.ScriptDispatchService)";
+    private static final String OVERRIDDEN_ENV_VAR_NAMES =
+            SELF + ".overriddenEnvVarNames(#result?.script()?.envVars, #input.envVars)";
+    private static final String ARGS_OVERRIDDEN_OR_NULL =
+            "#result != null && " + SELF + ".argsOverridden(#result.script(), #input.args) ? true : null";
+    private static final String DRAFT = "#input.scriptBody?.isBlank() == false";
+
     private final ScriptService scriptService;
     private final ScriptNatsPublisher scriptNatsPublisher;
     private final DeliveryRouter deliveryRouter;
@@ -79,15 +95,21 @@ public class ScriptDispatchService {
     private final TenantIdProvider tenantIdProvider;
     private final ScriptTimeoutValidator timeoutValidator;
     private final ObjectProvider<ScriptSecretSealer> secretSealer;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final MachineRepository machineRepository;
 
-    public DispatchResponse runScript(RunScriptInput input, String initiatedBy, ExecutionSource source) {
-        AuditCall auditCall = auditCallOfRun(input.getScriptId(), List.of(input.getMachineId()),
-                input.getPrivilegeLevel(), source, input.getEnvVars(), Map.of());
-        return auditedMethodRunner.run(auditCall, () -> dispatchToDevice(input, initiatedBy, source)).response();
+    public record ScriptRun(DispatchResponse response, ScriptResponse script) {
     }
 
-    private Dispatched dispatchToDevice(RunScriptInput input, String initiatedBy, ExecutionSource source) {
+    public record ScheduleRun(DispatchResponse response, List<String> machineIds, List<String> scriptIds) {
+    }
+
+    @Audited(action = SCRIPT_RUN, targetId = "#input.scriptId", compare = false, deviceId = "#input.machineId",
+            details = {
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#result.response().executionId}"),
+                    @AuditDetail(key = ENV_VAR_NAMES, value = OVERRIDDEN_ENV_VAR_NAMES),
+                    @AuditDetail(key = ARGS_OVERRIDDEN, value = ARGS_OVERRIDDEN_OR_NULL)})
+    public ScriptRun runScript(RunScriptInput input, String initiatedBy, ExecutionSource source) {
         timeoutValidator.validate(input.getTimeoutSeconds());
         ScriptEnvVarMapper.validate(input.getEnvVars());
         deviceService.verifyDispatchable(input.getMachineId());
@@ -118,17 +140,20 @@ public class ScriptDispatchService {
 
         log.info("Dispatched script executionId={} scriptId={} machineId={} shell={} privilegeLevel={}",
                 executionId, input.getScriptId(), input.getMachineId(), script.getShell(), input.getPrivilegeLevel());
-        return new Dispatched(DispatchResponse.builder().executionId(executionId).build(),
-                List.of(input.getMachineId()), detailsOfRun(executionId, script, input.getEnvVars(), input.getArgs()));
+        return new ScriptRun(DispatchResponse.builder().executionId(executionId).build(), script);
     }
 
-    public DispatchResponse batchRunScript(BatchRunScriptInput input, String initiatedBy, ExecutionSource source) {
-        AuditCall auditCall = auditCallOfRun(input.getScriptId(), input.getMachineIds(), input.getPrivilegeLevel(),
-                source, input.getEnvVars(), draftDetails(input));
-        return auditedMethodRunner.run(auditCall, () -> dispatchToDevices(input, initiatedBy, source)).response();
-    }
-
-    private Dispatched dispatchToDevices(BatchRunScriptInput input, String initiatedBy, ExecutionSource source) {
+    @Audited(action = SCRIPT_RUN, targetId = "#input.scriptId", compare = false,
+            deviceId = SELF + ".singleDevice(#input.machineIds)",
+            details = {
+                    @AuditDetail(key = UNSAVED_DRAFT, value = DRAFT + " ? true : null"),
+                    @AuditDetail(key = SHELL, value = DRAFT + " ? (#result?.script()?.shell ?: #input.shell) : null"),
+                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds.size() > 1 ? #input.machineIds : null"),
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#result.response().executionId}"),
+                    @AuditDetail(key = ENV_VAR_NAMES, value = OVERRIDDEN_ENV_VAR_NAMES),
+                    @AuditDetail(key = ARGS_OVERRIDDEN, value = ARGS_OVERRIDDEN_OR_NULL)})
+    public ScriptRun batchRunScript(BatchRunScriptInput input, String initiatedBy, ExecutionSource source) {
         timeoutValidator.validate(input.getTimeoutSeconds());
         ScriptEnvVarMapper.validate(input.getEnvVars());
         List<String> machineIds = input.getMachineIds().stream().distinct().toList();
@@ -144,11 +169,7 @@ public class ScriptDispatchService {
 
         DispatchResponse response = dispatchBatch(executionId, script, machineIds, input.getPrivilegeLevel(),
                 input.getArgs(), input.getTimeoutSeconds(), input.getEnvVars(), initiatedBy, source);
-        Map<String, Object> details = detailsOfRun(executionId, script, input.getEnvVars(), input.getArgs());
-        if (StringUtils.hasText(input.getScriptBody())) {
-            details.put("shell", script.getShell());
-        }
-        return new Dispatched(response, machineIds, details);
+        return new ScriptRun(response, script);
     }
 
     /**
@@ -167,15 +188,13 @@ public class ScriptDispatchService {
      * of the referenced scripts are runnable — so we never mint a hollow executionId that
      * correlates to no execution rows.
      */
-    public DispatchResponse runSchedule(String scheduleId, String initiatedBy) {
-        AuditCall auditCall = AuditCall.of(SCRIPT_SCHEDULE_RUN, scheduleId)
-                .withCompare(false)
-                .withDeviceIdOf(result -> result instanceof Dispatched run ? onlyDevice(run.machineIds()) : null)
-                .withDetailsFromResult(result -> result instanceof Dispatched run ? run.auditDetails() : Map.of());
-        return auditedMethodRunner.run(auditCall, () -> dispatchSchedule(scheduleId, initiatedBy)).response();
-    }
-
-    private Dispatched dispatchSchedule(String scheduleId, String initiatedBy) {
+    @Audited(action = SCRIPT_SCHEDULE_RUN, targetId = "#scheduleId", compare = false,
+            deviceId = SELF + ".singleDevice(#result.machineIds())",
+            details = {
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#result.response().executionId}"),
+                    @AuditDetail(key = MACHINE_IDS, value = "#result.machineIds().size() > 1 ? #result.machineIds() : null"),
+                    @AuditDetail(key = SCRIPT_IDS, value = "#result.scriptIds()")})
+    public ScheduleRun runSchedule(String scheduleId, String initiatedBy) {
         // Tenant-scoped lookup; throws if the schedule is missing or soft-deleted.
         ScriptScheduleResponse schedule = scheduleScriptService.get(scheduleId);
 
@@ -220,13 +239,16 @@ public class ScriptDispatchService {
         //    (status/finishedAt). What was attempted is derivable from the leaves below.
         //    Persisted BEFORE the leaves + NATS publish so the fact of the fire is durably
         //    recorded even if downstream persistence/publish fails midway.
+        String tenantId = tenantIdProvider.getTenantId();
+        Map<String, String> organizationByMachine = machineRepository.findCurrentOrganizationIds(tenantId, machineIds);
         scheduleScriptExecutionRepository.save(ScheduleScriptExecution.builder()
-                .tenantId(tenantIdProvider.getTenantId())
+                .tenantId(tenantId)
                 .executionId(executionId)
                 .scheduleId(scheduleId)
                 .initiatedBy(initiatedBy)
                 .status(ExecutionStatus.RUNNING)
                 .totalMachineCount(machineIds.size())
+                .organizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, machineIds))
                 .dispatchedAt(now)
                 .build());
 
@@ -280,61 +302,18 @@ public class ScriptDispatchService {
 
         log.info("Dispatched schedule run scheduleId={} executionId={} scripts={} machines={}",
                 scheduleId, executionId, runnableScripts.size(), machineIds.size());
-        return new Dispatched(DispatchResponse.builder().executionId(executionId).build(), machineIds,
-                Map.of("executionIds", List.of(executionId), "machineIds", machineIds,
-                        "scriptIds", runnableScripts.stream().map(ScriptResponse::getId).toList()));
+        List<String> runnableScriptIds = runnableScripts.stream().map(ScriptResponse::getId).toList();
+        return new ScheduleRun(DispatchResponse.builder().executionId(executionId).build(), machineIds, runnableScriptIds);
     }
 
-    private static AuditCall auditCallOfRun(String scriptId, List<String> machineIds, PrivilegeLevel privilegeLevel,
-                                            ExecutionSource source, List<ScriptEnvVarInput> envVars,
-                                            Map<String, Object> draft) {
-        Map<String, Object> asked = new HashMap<>(draft);
-        asked.put("machineIds", machineIds);
-        asked.put("privilegeLevel", privilegeLevel);
-        asked.put("source", source);
-        return AuditCall.of(SCRIPT_RUN, scriptId)
-                .withCompare(false)
-                .withDeviceIdOf(result -> onlyDevice(result instanceof Dispatched run ? run.machineIds() : machineIds))
-                .withDetailsFromResult(result -> {
-                    Map<String, Object> details = new HashMap<>(asked);
-                    details.putAll(result instanceof Dispatched run
-                            ? run.auditDetails() : Map.of("envVarNames", overriddenEnvVarNames(null, envVars)));
-                    return details;
-                });
-    }
-
-    private static Map<String, Object> draftDetails(BatchRunScriptInput input) {
-        Map<String, Object> details = new HashMap<>();
-        if (StringUtils.hasText(input.getScriptBody())) {
-            details.put("unsavedDraft", true);
-            details.put("shell", input.getShell());
-        }
-        return details;
-    }
-
-    private static String onlyDevice(List<String> machineIds) {
-        return machineIds.size() == 1 ? machineIds.getFirst() : null;
-    }
-
-    private static Map<String, Object> detailsOfRun(String executionId, ScriptResponse script,
-                                                    List<ScriptEnvVarInput> envVars, List<String> args) {
-        Map<String, Object> details = new HashMap<>();
-        details.put("executionIds", List.of(executionId));
-        details.put("envVarNames", overriddenEnvVarNames(script.getEnvVars(), envVars));
-        boolean argsOverridden = args != null && !ScriptArgsTokenizer.tokenize(args)
-                .equals(ScriptArgsTokenizer.tokenize(Objects.requireNonNullElse(script.getDefaultArgs(), List.of())));
-        details.put("argsOverridden", argsOverridden ? true : null);
-        return details;
-    }
-
-    private static List<String> overriddenEnvVarNames(List<ScriptEnvVarInput> stored, List<ScriptEnvVarInput> asked) {
+    public static List<String> overriddenEnvVarNames(List<ScriptEnvVarInput> stored, List<ScriptEnvVarInput> asked) {
         if (asked == null) {
             return List.of();
         }
         Map<String, ScriptEnvVarInput> storedByName = stored == null ? Map.of() : stored.stream()
                 .collect(Collectors.toMap(ScriptEnvVarInput::getName, Function.identity(), (_, last) -> last));
         return asked.stream()
-                .filter(envVar -> envVar.getName() != null && !(envVar.isSecret() && envVar.getValue() == null))
+                .filter(envVar -> !(envVar.isSecret() && envVar.getValue() == null))
                 .filter(envVar -> overrides(storedByName.get(envVar.getName()), envVar))
                 .map(ScriptEnvVarInput::getName)
                 .distinct()
@@ -344,6 +323,15 @@ public class ScriptDispatchService {
     private static boolean overrides(ScriptEnvVarInput stored, ScriptEnvVarInput asked) {
         return stored == null || stored.isSecret() != asked.isSecret()
                 || !Objects.equals(stored.getValue(), asked.getValue());
+    }
+
+    public static boolean argsOverridden(ScriptResponse script, List<String> args) {
+        return args != null && !ScriptArgsTokenizer.tokenize(args)
+                .equals(ScriptArgsTokenizer.tokenize(Objects.requireNonNullElse(script.getDefaultArgs(), List.of())));
+    }
+
+    public static String singleDevice(List<String> machineIds) {
+        return machineIds.size() == 1 ? machineIds.getFirst() : null;
     }
 
     // the delivery engine stores the batch: its secrets stay encrypted until the wire form
@@ -423,9 +411,6 @@ public class ScriptDispatchService {
         putEnvVars(byName, base);
         putEnvVars(byName, overrides);
         return byName.isEmpty() ? null : new ArrayList<>(byName.values());
-    }
-
-    private record Dispatched(DispatchResponse response, List<String> machineIds, Map<String, Object> auditDetails) {
     }
 
     private static void putEnvVars(Map<String, ScriptEnvVar> target, List<ScriptEnvVarInput> envVars) {

@@ -25,6 +25,9 @@ import { createContext, useContext, type ReactNode } from 'react';
 export interface AssistantOpenRequest {
   /** A question to send once the chat is open. Absent: the chat only opens. */
   prompt?: string;
+  /** The playbook the question starts, by its address (`/name`), sent beside the question and never in it. A host
+   *  that cannot start one sends the question alone. */
+  playbook?: string;
   /** The topic of the surface that asked (a FAQ's topic, a page section). */
   topic?: string;
 }
@@ -59,7 +62,7 @@ export interface AssistantRuntime {
    *   `<url>?count=<n>&topic=<topic>&exclude=<id,id>` → `{ prompts: AskPrompt[] }`
    * `topic` is ANY string: the host decides what topics exist (the hub: the
    * pages its chat quick actions are written for), so a new topic needs no
-   * change here. Hub: '/api/quick-actions/questions'. Absent: an "ask" surface shows its
+   * change here. Hub: '/api/playbooks/questions'. Absent: an "ask" surface shows its
    * launcher with no questions.
    */
   askPromptsUrl?: string;

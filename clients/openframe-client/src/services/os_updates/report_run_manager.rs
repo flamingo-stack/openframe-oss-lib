@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -24,8 +25,8 @@ const TIMING: ReportTiming = ReportTiming {
     retry: Duration::from_secs(900),
     unread_retry: Duration::from_secs(120),
     unread_reads: 20,
-    read_limit: Duration::from_secs(300),
-    scan_limit: Duration::from_secs(20 * 60),
+    read_limit: Duration::from_secs(11 * 60),
+    scan_limit: Duration::from_secs(30 * 60),
     stability_limit: Duration::from_secs(60),
 };
 const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -36,11 +37,11 @@ struct ReportTiming {
     first: Duration,
     interval: Duration,
     retry: Duration,
-    /// After a read Windows Update did not answer, all else read and open.
+    /// After a read Windows did not answer in time, all else read and open.
     unread_retry: Duration,
-    /// So many of them in a row are not reported: a busy Windows Update does not answer for a while,
+    /// So many of them in a row are not reported: a busy Windows does not answer for a while,
     /// and the report of a device that cannot be read takes its updates off the backend. Those
-    /// during the agent's own install are not counted.
+    /// during the agent's own install are not counted and always held back.
     unread_reads: u32,
     read_limit: Duration,
     /// A read that has Windows look for updates first.
@@ -83,6 +84,7 @@ impl OsUpdatesReportRunManager {
         let installing = self.installing.clone();
         tokio::spawn(run(
             self.publisher.clone(),
+            patching,
             scanned(
                 patching,
                 settled(patching, os_updates::read_from, auto_update::settle),
@@ -97,8 +99,10 @@ impl OsUpdatesReportRunManager {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
+    installs: bool,
     source: impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
     read_stability: impl Fn() -> Option<StabilitySignals> + Clone + Send + 'static,
     refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
@@ -116,7 +120,8 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     let mut logged_history = None;
     let mut unsettled = false;
     let mut unread_reads = 0;
-    let mut withheld_since = None;
+    let mut silent_since = None;
+    let mut defender_asked_at: Option<Instant> = None;
     let mut delay = timing.first;
 
     loop {
@@ -153,44 +158,52 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
             logged_manageability = Some(manageability.clone());
         }
 
-        if update_service_silent(&inventory, &manageability) {
-            if !installing() {
+        if inventory.shutting_down() || windows_silent(&inventory, &manageability) {
+            if silent_since.is_none() {
+                info!(
+                    shutting_down = inventory.shutting_down(),
+                    unread = ?inventory.unread(),
+                    applicable = ?inventory.applicable.as_ref().err(),
+                    last_scan = ?inventory.last_scan.as_ref().err(),
+                    "Windows does not answer now: the report waits, the last one stands"
+                );
+                silent_since = Some(Instant::now());
+            }
+            let own_install = installing();
+            if !own_install {
                 unread_reads += 1;
             }
-            if unread_reads <= timing.unread_reads {
-                if withheld_since.is_none() {
-                    info!(
-                        "Windows Update does not answer now: the report waits, the last one stands"
-                    );
-                    withheld_since = Some(Instant::now());
+            if own_install || unread_reads <= timing.unread_reads {
+                if defender_asked_at.is_none_or(|at| at.elapsed() >= timing.interval) {
+                    defender_asked_at = Some(Instant::now());
+                    refresh_defender(
+                        &inventory,
+                        &refresh_defender_definitions,
+                        &mut defender_backoff,
+                    )
+                    .await;
                 }
-                refresh_defender(
-                    &inventory,
-                    &refresh_defender_definitions,
-                    &mut defender_backoff,
-                )
-                .await;
                 delay = timing.unread_retry;
                 continue;
             }
             if unread_reads == timing.unread_reads + 1 {
                 warn!(
                     reads = unread_reads,
-                    "Windows Update has not answered so many reads in a row: the device is reported unread"
+                    "Windows has not answered so many reads in a row: the device is reported unread"
                 );
             }
         } else {
-            if let Some(since) = withheld_since {
-                info!(
-                    reads = unread_reads,
-                    waited = ?since.elapsed(),
-                    "Windows Update answers again"
-                );
-            }
             unread_reads = 0;
+            if !inventory.unread().iter().any(|error| error.unanswered()) {
+                if let Some(since) = silent_since.take() {
+                    info!(
+                        waited = ?since.elapsed(),
+                        "Windows answers again"
+                    );
+                }
+                scan_asked = false;
+            }
         }
-        withheld_since = None;
-        scan_asked = false;
 
         if let Ok(history) = &inventory.history {
             let (complete, unreadable) = (history.complete, history.unreadable_entries);
@@ -235,7 +248,15 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         }
         let stability = stability.ok().flatten();
 
-        match publish(&publisher, &inventory, &manageability, stability.as_ref()).await {
+        match publish(
+            &publisher,
+            &inventory,
+            &manageability,
+            stability.as_ref(),
+            installs,
+        )
+        .await
+        {
             Ok(()) => {
                 if let Some((failures, failing_for)) = backoff.record_success() {
                     info!(
@@ -250,6 +271,9 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
                         if reasons.contains(&NotManageableReason::Unreadable)
                 );
                 delay = next_delay(&timing, &mut unsettled, !unreadable);
+                if scan_asked {
+                    delay = delay.min(timing.retry);
+                }
             }
             Err(e) => {
                 let log = backoff.should_log();
@@ -270,8 +294,8 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     }
 }
 
-/// Windows Update gave no answer, and nothing else that was read closes the device or failed.
-fn update_service_silent(inventory: &WindowsInventory, manageability: &Manageability) -> bool {
+/// Windows gave no answer in time, and nothing else that was read closes the device or failed.
+fn windows_silent(inventory: &WindowsInventory, manageability: &Manageability) -> bool {
     let only_unread = matches!(
         manageability,
         Manageability::NotManageable { reasons }
@@ -334,15 +358,27 @@ fn scanned(
 }
 
 /// `read`, after who manages the device is settled: a pause is lifted before Microsoft is asked, so
-/// one search is enough. Read again when that changed what Windows offers.
+/// one search is enough. Read again when that changed what Windows offers. A device read whole as
+/// ours keeps counting as ours while Windows is only silent: something may have removed the
+/// agent's hold on the automatic updates, and Windows installs by itself until it is set again.
 fn settled(
     patching: bool,
     read: impl Fn(Source) -> Option<OsUpdates> + Clone,
     settle: impl Fn(bool, &Manageability) -> bool + Clone,
 ) -> impl Fn(Source) -> Option<OsUpdates> + Clone {
+    let read_manageable = Arc::new(AtomicBool::new(false));
     move |from| {
         let found = read(Source::Cache)?;
-        let changed = settle(patching, &found.1);
+        let silent = windows_silent(&found.0, &found.1);
+        if !silent {
+            read_manageable.store(found.1 == Manageability::Manageable, Ordering::Relaxed);
+        }
+        let manageability = if silent && read_manageable.load(Ordering::Relaxed) {
+            &Manageability::Manageable
+        } else {
+            &found.1
+        };
+        let changed = settle(patching, manageability);
         let search = from == Source::Online && found.1 == Manageability::Manageable;
         if changed || search {
             return read(from);
@@ -365,10 +401,11 @@ async fn publish(
     inventory: &WindowsInventory,
     manageability: &Manageability,
     stability: Option<&StabilitySignals>,
+    installs: bool,
 ) -> Result<()> {
     timeout(
         PUBLISH_TIMEOUT,
-        publisher.publish(report(inventory, manageability, stability)),
+        publisher.publish(report(inventory, manageability, stability, installs)),
     )
     .await
     .map_err(|_| anyhow!("timed out after {PUBLISH_TIMEOUT:?}, NATS may be disconnected"))?

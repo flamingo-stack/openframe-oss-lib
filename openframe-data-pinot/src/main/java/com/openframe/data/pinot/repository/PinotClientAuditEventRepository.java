@@ -53,12 +53,14 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     private static final String TARGET_TYPE = "targetType";
     private static final String TARGET_ID = "targetId";
     private static final String TARGET_NAME = "targetName";
+    private static final String DETAILS = "details";
+    private static final String REMOTE_SESSION_ID = "remoteSessionId";
     private static final String[] LIST_COLUMNS = {ID, OCCURRED_AT, ACTION, OUTCOME, "reason", ACTOR_TYPE, ACTOR_ID,
             ACTOR_NAME, ACTOR_EMAIL, "onBehalfOfId", ON_BEHALF_OF_NAME, "approverId", APPROVER_NAME, "originTool",
             "sourceIp", CORRELATION_ID, PARENT_EVENT_ID, ROOT_EVENT_ID, ORGANIZATION_ID, ORGANIZATION_NAME, DEVICE_ID,
-            DEVICE_NAME, TARGET_TYPE, TARGET_ID, TARGET_NAME};
+            DEVICE_NAME, TARGET_TYPE, TARGET_ID, TARGET_NAME, REMOTE_SESSION_ID};
     private static final String[] DETAIL_COLUMNS = {"schemaVersion", "actorRoles", "userAgent", "sessionId",
-            "tenantId", "details", "changes"};
+            "tenantId", DETAILS, "changes"};
     private static final List<String> SEARCHED_NAME_COLUMNS =
             List.of(ACTOR_NAME, ACTOR_EMAIL, ON_BEHALF_OF_NAME, APPROVER_NAME, TARGET_NAME);
     private static final List<String> FAILED_OR_REFUSED =
@@ -78,6 +80,9 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                                                  KeysetCursor position, int limit) {
         PinotQueryBuilder queryBuilder = filtered(filter)
                 .select(LIST_COLUMNS);
+        if (filter.isWithDetails()) {
+            queryBuilder.select(DETAILS);
+        }
         if (position != null) {
             long occurredAt = position.instantValue().toEpochMilli();
             queryBuilder.whereKeysetAfter(OCCURRED_AT, occurredAt, ID, position.id(), sortDirection);
@@ -164,6 +169,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
         if (filter.isTopLevelOnly()) {
             queryBuilder.whereNull(PARENT_EVENT_ID);
         }
+        filterRemoteSessions(queryBuilder, filter.getRemoteSessionIds());
         filterOrganizations(queryBuilder, filter);
         if (filter.getSearch() != null) {
             queryBuilder.whereAny(searchConditions(filter.getSearch()));
@@ -181,6 +187,13 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
         if (hasText(value)) {
             queryBuilder.where(isEqual(column, value));
         }
+    }
+
+    private static void filterRemoteSessions(PinotQueryBuilder queryBuilder, List<String> remoteSessionIds) {
+        if (isEmpty(remoteSessionIds)) {
+            return;
+        }
+        queryBuilder.whereAny(List.of(isIn(REMOTE_SESSION_ID, remoteSessionIds), isIn(TARGET_ID, remoteSessionIds)));
     }
 
     private static void filterOrganizations(PinotQueryBuilder queryBuilder, AuditEventQueryFilter filter) {
@@ -232,6 +245,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                     .sourceIp(text.apply("sourceIp"))
                     .userAgent(text.apply("userAgent"))
                     .sessionId(text.apply("sessionId"))
+                    .remoteSessionId(text.apply(REMOTE_SESSION_ID))
                     .correlationId(text.apply(CORRELATION_ID))
                     .parentEventId(text.apply(PARENT_EVENT_ID))
                     .rootEventId(text.apply(ROOT_EVENT_ID))
@@ -243,7 +257,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                     .targetType(text.apply(TARGET_TYPE))
                     .targetId(text.apply(TARGET_ID))
                     .targetName(text.apply(TARGET_NAME))
-                    .details(text.apply("details"))
+                    .details(text.apply(DETAILS))
                     .changes(text.apply("changes"))
                     .build();
         };

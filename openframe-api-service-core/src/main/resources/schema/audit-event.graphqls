@@ -43,6 +43,8 @@ input AuditEventFilterInput {
     parentEventId: ID
     """Every event of the chain this event started, at any depth, without the event itself."""
     rootEventId: ID
+    """The events done inside these remote sessions and the events whose target is one of them."""
+    remoteSessionIds: [ID!]
     """true: hides the children, a bulk action is then one row."""
     topLevelOnly: Boolean
 }
@@ -71,6 +73,8 @@ enum AuditActorType {
     SYSTEM
     """A Flamingo employee."""
     STAFF
+    """An account inside an integrated tool, like Fleet or MeshCentral. The actor id is the tool's own id."""
+    TOOL_ACCOUNT
 }
 
 enum AuditOutcome {
@@ -132,6 +136,8 @@ type AuditEvent implements Node {
     targetTypeLabel: String
     targetId: String
     targetName: String
+    """The remote session the action was done in; null outside a session."""
+    remoteSessionId: String
 }
 
 type AuditEventDetails implements Node {
@@ -192,6 +198,8 @@ type AuditEventDetails implements Node {
     targetTypeLabel: String
     targetId: String
     targetName: String
+    """The remote session the action was done in; null outside a session."""
+    remoteSessionId: String
     """What else was stored about the action, by name."""
     details: JSON
     """The changed fields, each with its values before and after."""

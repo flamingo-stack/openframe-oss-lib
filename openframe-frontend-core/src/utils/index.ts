@@ -291,6 +291,7 @@ export {
   extractEntityIdFilter,
   buildDiscussAddendum,
 } from '../components/chat/utils/slash-dispatch-utils';
+export { DISPLAY_ACTION_ID, shownArgument } from '../components/chat/utils/command-argument';
 
 // ClickUp taxonomy constants + label resolver — server-safe so the
 // delivery aggregator + sync engine can read CUSTOM_ITEM_ID.BUG/.REQUEST
@@ -489,6 +490,8 @@ export type { FenceTracker, FenceLineRole } from './markdown-fences';
 export { WORK_AREA_SHARE_CSS_VAR, workAreaShareSeedScript } from './work-area-share';
 
 // A security story's words, classes and addresses (its shape is types/security-story), server-safe.
+// THE clipboard writer: every copy goes through it (or `useCopyToClipboard` on top of it).
+export * from './clipboard';
 export * from './fix-disruption-copy';
 export * from './security-story-copy';
 export * from './security-story-cve-copy';

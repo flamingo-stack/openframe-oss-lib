@@ -63,10 +63,10 @@ public class OsUpdateStabilityService {
     private final OsUpdateStabilityProperties osUpdateStabilityProperties;
 
     // Opens the stability of each new install of the report and refreshes the open ones. A report without a stability
-    // block changes nothing.
-    public void applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
+    // block changes nothing. Returns the stabilities it rated, as saved.
+    public List<OsUpdateStability> applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
         if (deviceOsReport.getStabilityReport() == null) {
-            return;
+            return List.of();
         }
         List<InstallBatch> installBatches = findInstallBatches(deviceOsReport.getHistoryEntries());
         Map<InstallKey, OsUpdateStability> stabilityByInstall =
@@ -87,6 +87,7 @@ public class OsUpdateStabilityService {
                 .toList();
         refreshedStabilities.forEach(stability -> refresh(stability, deviceOsReport, installBatches, receivedAt));
         osUpdateStabilityRepository.saveAll(refreshedStabilities);
+        return refreshedStabilities;
     }
 
 
@@ -257,7 +258,8 @@ public class OsUpdateStabilityService {
         if (applied) {
             countOnlineTime(stability, receivedAt, closed);
         }
-        stability.setAfterInstall(countAfterInstall(stabilityReport, countedFrom, countedTo));
+        OsStabilityFailures counted = countAfterInstall(stabilityReport, countedFrom, countedTo);
+        stability.setAfterInstall(keepCountedBefore(stability.getAfterInstall(), counted, stabilityReport, countedFrom));
         stability.setWindowsIndexAfter(stabilityReport.getWindowsIndex());
         boolean rolledBack = isRolledBack(stability, deviceOsReport.getHistoryEntries());
         stability.setStatus(toStatus(stability, applied, rolledBack, closed));
@@ -353,6 +355,38 @@ public class OsUpdateStabilityService {
                 .firstDayBlueScreens(counter.countFirstDay(blueScreens, countedFrom, countedTo))
                 .firstDayUnexpectedShutdowns(counter.countFirstDay(unexpectedShutdowns, countedFrom, countedTo))
                 .build();
+    }
+
+    // WARNING: a log that could not be read, or was cleared after countedFrom, does not see failures counted from an
+    // earlier report: taken as it is, it erases them and finalizes a perfect score over a blue screen.
+    private static OsStabilityFailures keepCountedBefore(OsStabilityFailures stored, OsStabilityFailures counted,
+                                                         DeviceOsStabilityReport stabilityReport, Instant countedFrom) {
+        if (stored == null) {
+            return counted;
+        }
+        if (!isWholeFrom(stabilityReport.getSince(), countedFrom)) {
+            counted.setBlueScreens(larger(stored.getBlueScreens(), counted.getBlueScreens()));
+            counted.setUnexpectedShutdowns(larger(stored.getUnexpectedShutdowns(), counted.getUnexpectedShutdowns()));
+            counted.setFirstDayBlueScreens(larger(stored.getFirstDayBlueScreens(), counted.getFirstDayBlueScreens()));
+            counted.setFirstDayUnexpectedShutdowns(
+                    larger(stored.getFirstDayUnexpectedShutdowns(), counted.getFirstDayUnexpectedShutdowns()));
+        }
+        if (!isWholeFrom(stabilityReport.getAppCrashesSince(), countedFrom)) {
+            counted.setAppCrashes(larger(stored.getAppCrashes(), counted.getAppCrashes()));
+        }
+        return counted;
+    }
+
+    private static boolean isWholeFrom(Instant since, Instant countedFrom) {
+        return since != null && !since.isAfter(countedFrom);
+    }
+
+    // Null = unknown: the other count wins.
+    private static Integer larger(Integer stored, Integer counted) {
+        if (stored == null || counted == null) {
+            return stored == null ? counted : stored;
+        }
+        return Math.max(stored, counted);
     }
 
     // A null list stays null: the Application log could not be read.

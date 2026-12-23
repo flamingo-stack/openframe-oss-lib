@@ -6,6 +6,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 import { boxedPrimitivesPlugin } from './boxed-primitives.js';
+import { clipboardPlugin } from './clipboard.js';
 import { deadClassesPlugin } from './dead-classes.js';
 import { ignores } from './ignores.js';
 import { imageSizesPlugin } from './image-sizes.js';
@@ -27,6 +28,7 @@ export const flamingoPlugin = {
     ...boxedPrimitivesPlugin.rules,
     ...popupPortalPlugin.rules,
     ...reExportsPlugin.rules,
+    ...clipboardPlugin.rules,
   },
 };
 
@@ -364,6 +366,15 @@ export const base = [
     ignores: ['**/*.{test,spec}.{js,mjs,jsx,ts,mts,tsx}', '**/__tests__/**', '**/*.stories.{js,jsx,ts,tsx,mdx}'],
     plugins: { flamingo: flamingoPlugin },
     rules: { 'flamingo/no-ad-hoc-image-size': 'error' },
+  },
+
+  // A copy goes through the one clipboard writer (`writeClipboard` / `useCopyToClipboard`) — see ./clipboard.js.
+  {
+    name: 'flamingo/base/clipboard',
+    files: ['**/*.{js,mjs,jsx,ts,mts,tsx}'],
+    ignores: ['**/*.{test,spec}.{js,mjs,jsx,ts,mts,tsx}', '**/__tests__/**'],
+    plugins: { flamingo: flamingoPlugin },
+    rules: { 'flamingo/no-direct-clipboard-write': 'error' },
   },
 
   // Type declaration files describe other people's shapes; most of the base

@@ -7,12 +7,16 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateNotManageableDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilterInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -21,6 +25,7 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.DeviceMdmStatus;
 import com.openframe.data.document.device.Machine;
+import org.dataloader.DataLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -28,6 +33,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
@@ -42,6 +48,7 @@ class OsUpdatePolicyDataFetcherTest {
     @Mock private GraphQLDeviceMapper graphQLDeviceMapper;
     @Mock private DeviceService deviceService;
     @Mock private DgsDataFetchingEnvironment dgsDataFetchingEnvironment;
+    @Mock private DataLoader<String, Machine> machineDataLoader;
     @InjectMocks private OsUpdatePolicyDataFetcher osUpdatePolicyDataFetcher;
 
     @Test
@@ -133,6 +140,82 @@ class OsUpdatePolicyDataFetcherTest {
 
         // verifications
         assertThat(returned).isSameAs(deviceFilters);
+    }
+
+    @Test
+    void notManageableDeviceMachine_device_machineOfTheMachineLoaderByItsMachineId() {
+        // setup
+        OsUpdateNotManageableDeviceResponse device = OsUpdateNotManageableDeviceResponse.builder()
+                .machineId("machine-1").reasons(List.of("WSUS")).build();
+        Machine machine = new Machine();
+        when(dgsDataFetchingEnvironment.getSource()).thenReturn(device);
+        when(dgsDataFetchingEnvironment.<String, Machine>getDataLoader("machineDataLoader"))
+                .thenReturn(machineDataLoader);
+        when(machineDataLoader.load("machine-1")).thenReturn(CompletableFuture.completedFuture(machine));
+
+        // execution
+        CompletableFuture<Machine> found = osUpdatePolicyDataFetcher.notManageableDeviceMachine(dgsDataFetchingEnvironment);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(machine);
+    }
+
+    @Test
+    void addedDevices_target_itsAddedDevicesPagedAsDevices() {
+        // setup
+        List<String> addedMachineIds = List.of("machine-1", "machine-2", "machine-3");
+        OsUpdatePolicyTurnOnTargetResponse target = OsUpdatePolicyTurnOnTargetResponse.builder()
+                .addedDeviceCount(3)
+                .addedMachineIds(addedMachineIds)
+                .build();
+        ConnectionArgs connectionArgs = ConnectionArgs.builder().first(2).after("cursor-1").build();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(2).build();
+        CountedGenericQueryResult<Machine> addedDevices = CountedGenericQueryResult.<Machine>builder().build();
+        CountedGenericConnection<GenericEdge<Machine>> deviceConnection =
+                CountedGenericConnection.<GenericEdge<Machine>>builder().edges(List.of()).build();
+        when(dgsDataFetchingEnvironment.getSource()).thenReturn(target);
+        when(graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs)).thenReturn(cursorPaginationCriteria);
+        when(deviceService.queryDevicesAmong(addedMachineIds, null, cursorPaginationCriteria, null, null))
+                .thenReturn(addedDevices);
+        when(graphQLDeviceMapper.toDeviceConnection(addedDevices)).thenReturn(deviceConnection);
+
+        // execution
+        CountedGenericConnection<GenericEdge<Machine>> returned =
+                osUpdatePolicyDataFetcher.addedDevices(dgsDataFetchingEnvironment, 2, "cursor-1");
+
+        // verifications
+        assertThat(returned).isSameAs(deviceConnection);
+    }
+
+    @Test
+    void osUpdatePolicies_filterAndSort_policiesTheServiceListsForThem() {
+        // setup
+        OsUpdatePolicyFilterInput filter =
+                OsUpdatePolicyFilterInput.builder().organizationIds(List.of("org-1")).build();
+        SortInput sort = SortInput.builder().field("deviceCount").build();
+        List<OsUpdatePolicyResponse> policies = List.of(OsUpdatePolicyResponse.builder().id("policy-1").build());
+        when(osUpdatePolicyService.listPolicies(filter, sort)).thenReturn(policies);
+
+        // execution
+        List<OsUpdatePolicyResponse> returned = osUpdatePolicyDataFetcher.osUpdatePolicies(filter, sort);
+
+        // verifications
+        assertThat(returned).isSameAs(policies);
+    }
+
+    @Test
+    void osUpdatePolicyFilters_filter_optionsTheServiceCountsForIt() {
+        // setup
+        OsUpdatePolicyFilterInput filter =
+                OsUpdatePolicyFilterInput.builder().organizationIds(List.of("org-1")).build();
+        OsUpdatePolicyFilters filters = OsUpdatePolicyFilters.builder().filteredCount(1).build();
+        when(osUpdatePolicyService.getPolicyFilters(filter)).thenReturn(filters);
+
+        // execution
+        OsUpdatePolicyFilters returned = osUpdatePolicyDataFetcher.osUpdatePolicyFilters(filter);
+
+        // verifications
+        assertThat(returned).isSameAs(filters);
     }
 
     @Test
@@ -243,6 +326,35 @@ class OsUpdatePolicyDataFetcherTest {
         // execution
         OsUpdatePolicyResponse updated =
                 dataFetcher.updateOsUpdatePolicy("policy-1", osUpdatePolicyInput, allAssignableDevices);
+
+        // verifications
+        assertThat(updated).isSameAs(osUpdatePolicyResponse);
+    }
+
+    @Test
+    void addDevicesToOsUpdatePolicy_idAndDevices_policyTheServiceAddedThemTo() {
+        // setup
+        List<String> machineIds = List.of("machine-1");
+        OsUpdatePolicyResponse osUpdatePolicyResponse = OsUpdatePolicyResponse.builder().id("policy-1").build();
+        when(osUpdatePolicyService.addDevices("policy-1", machineIds)).thenReturn(osUpdatePolicyResponse);
+
+        // execution
+        OsUpdatePolicyResponse updated = osUpdatePolicyDataFetcher.addDevicesToOsUpdatePolicy("policy-1", machineIds);
+
+        // verifications
+        assertThat(updated).isSameAs(osUpdatePolicyResponse);
+    }
+
+    @Test
+    void removeDevicesFromOsUpdatePolicy_idAndDevices_policyTheServiceRemovedThemFrom() {
+        // setup
+        List<String> machineIds = List.of("machine-1");
+        OsUpdatePolicyResponse osUpdatePolicyResponse = OsUpdatePolicyResponse.builder().id("policy-1").build();
+        when(osUpdatePolicyService.removeDevices("policy-1", machineIds)).thenReturn(osUpdatePolicyResponse);
+
+        // execution
+        OsUpdatePolicyResponse updated =
+                osUpdatePolicyDataFetcher.removeDevicesFromOsUpdatePolicy("policy-1", machineIds);
 
         // verifications
         assertThat(updated).isSameAs(osUpdatePolicyResponse);

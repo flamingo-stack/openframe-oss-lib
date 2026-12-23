@@ -1,5 +1,6 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
@@ -9,15 +10,20 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRebootBehavior;
+import com.openframe.data.document.rmm.osupdate.OsUpdateScanState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReason;
@@ -36,6 +42,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -44,6 +51,8 @@ class OsUpdateResponseMapperTest {
 
     private static final String OS_UPDATE_ID = "6aff19c07ce86a3f0386ff82";
     private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
+    private static final OsUpdateFilterOption ORGANIZATION_OPTION =
+            OsUpdateFilterOption.builder().value("org-1").label("Acme").count(4).build();
     private static final String MACHINE_ID = "machine-1";
     private static final String CURSOR = "cursor-1";
     private static final Instant FIRST_SEEN_AT = Instant.parse("2026-11-20T09:14:03.120Z");
@@ -118,6 +127,7 @@ class OsUpdateResponseMapperTest {
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
                 .exploited(true)
+                .cvssScore(8.8)
                 .enrichedAt(FIRST_SEEN_AT)
                 .firstSeenAt(FIRST_SEEN_AT)
                 .skippedAt(SKIPPED_AT)
@@ -142,6 +152,7 @@ class OsUpdateResponseMapperTest {
                 .rebootBehavior(OsUpdateRebootBehavior.ALWAYS)
                 .browseOnly(false)
                 .exploited(true)
+                .cvssScore(8.8)
                 .enrichedAt(FIRST_SEEN_AT)
                 .firstSeenAt(FIRST_SEEN_AT)
                 .skippedAt(SKIPPED_AT)
@@ -179,11 +190,12 @@ class OsUpdateResponseMapperTest {
     }
 
     @Test
-    void toDeviceResponse_deviceWhoseInstallFailed_everyValueOfTheRowWithTheLastScanAndTheCursor() {
+    void toDeviceResponse_deviceWhoseInstallFailed_everyValueOfTheRowWithTheScanOfTheDeviceAndTheCursor() {
         // setup
         OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
                 .id("row-1")
                 .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
                 .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(FIRST_SEEN_AT)
                 .installedAt(null)
@@ -191,21 +203,46 @@ class OsUpdateResponseMapperTest {
                 .lastInstallErrorCode("0x80070002")
                 .build();
         Instant lastScanAt = Instant.parse("2026-11-21T08:44:00Z");
+        DeviceOsState deviceOsState = DeviceOsState.builder()
+                .machineId(MACHINE_ID)
+                .lastScanAt(lastScanAt)
+                .scanState(OsUpdateScanState.STALE)
+                .build();
         OsUpdateOnDeviceResponse expected = OsUpdateOnDeviceResponse.builder()
                 .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
                 .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
                 .lastScanAt(lastScanAt)
+                .scanState(OsUpdateScanState.STALE)
                 .cursor(CURSOR)
                 .build();
 
         // execution
-        OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, lastScanAt, CURSOR);
+        OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, deviceOsState, CURSOR);
 
         // verifications
         assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toDeviceResponse_deviceWithoutOsReport_noScan() {
+        // setup
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateOnDeviceStatus.NOT_INSTALLED)
+                .build();
+
+        // execution
+        OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, null, CURSOR);
+
+        // verifications
+        assertThat(response)
+                .extracting(OsUpdateOnDeviceResponse::getLastScanAt, OsUpdateOnDeviceResponse::getScanState)
+                .containsOnlyNulls();
     }
 
     @Test
@@ -239,7 +276,7 @@ class OsUpdateResponseMapperTest {
 
         // execution
         DeviceOsUpdateResponse response =
-                mapper.toDeviceUpdateResponse(osUpdateOnDevice, osUpdateResponse, "Title of the history");
+                mapper.toDeviceUpdateResponse(osUpdateOnDevice, osUpdateResponse, "Title of the history", null);
 
         // verifications
         assertThat(response).isEqualTo(expected);
@@ -263,7 +300,7 @@ class OsUpdateResponseMapperTest {
 
         // execution
         DeviceOsUpdateResponse response =
-                mapper.toDeviceUpdateResponse(osUpdateOnDevice, namelessOsUpdateResponse, "Title of the history");
+                mapper.toDeviceUpdateResponse(osUpdateOnDevice, namelessOsUpdateResponse, "Title of the history", null);
 
         // verifications
         assertThat(response.getOsUpdate()).isSameAs(namelessOsUpdateResponse);
@@ -290,7 +327,8 @@ class OsUpdateResponseMapperTest {
                 .build();
 
         // execution
-        DeviceOsUpdateResponse response = mapper.toDeviceUpdateResponse(osUpdateOnDevice, null, "Title of the history");
+        DeviceOsUpdateResponse response =
+                mapper.toDeviceUpdateResponse(osUpdateOnDevice, null, "Title of the history", null);
 
         // verifications
         assertThat(response).isEqualTo(expected);
@@ -364,9 +402,12 @@ class OsUpdateResponseMapperTest {
                 new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, 2L));
 
         // execution
-        OsUpdateDeviceFilters filters = mapper.toOsUpdateDeviceFilters(statusCounts, OsUpdateDeviceFilter.NONE, 3L);
+        OsUpdateDeviceFilters filters =
+                mapper.toOsUpdateDeviceFilters(
+                        statusCounts, OsUpdateDeviceFilter.NONE, 3L, List.of(ORGANIZATION_OPTION));
 
         // verifications
+        assertThat(filters.getOrganizationIds()).containsExactly(ORGANIZATION_OPTION);
         assertThat(filters.getStatuses())
                 .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
                 .containsExactly(
@@ -390,11 +431,89 @@ class OsUpdateResponseMapperTest {
                 .build();
 
         // execution
-        OsUpdateDeviceFilters filters = mapper.toOsUpdateDeviceFilters(statusCounts, failedOrRestartPending, 0L);
+        OsUpdateDeviceFilters filters =
+                mapper.toOsUpdateDeviceFilters(statusCounts, failedOrRestartPending, 0L, List.of());
 
         // verifications
         assertThat(filters.getFilteredCount()).isEqualTo(2);
         assertThat(filters.getStatuses()).extracting(OsUpdateFilterOption::getCount).containsExactly(7, 0, 2, 0, 19);
+    }
+
+    @Test
+    void toDeviceOsUpdateFilters_someStatusesRequested_everyStatusIsAnOptionAndTheFilteredCountOfThoseOnly() {
+        // setup
+        Map<OsUpdateOnDeviceStatus, Long> updateCountByStatus = Map.of(
+                OsUpdateOnDeviceStatus.INSTALLED, 12L,
+                OsUpdateOnDeviceStatus.FAILED, 2L,
+                OsUpdateOnDeviceStatus.NOT_INSTALLED, 5L);
+        List<OsUpdateOnDeviceStatus> requestedStatuses =
+                List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+
+        // execution
+        DeviceOsUpdateFilters filters = mapper.toDeviceOsUpdateFilters(updateCountByStatus, requestedStatuses);
+
+        // verifications
+        assertThat(filters.getStatuses())
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
+                .containsExactly(
+                        tuple("NOT_INSTALLED", 5), tuple("INSTALLING", 0), tuple("FAILED", 2),
+                        tuple("RESTART_PENDING", 0), tuple("INSTALLED", 12));
+        assertThat(filters.getFilteredCount()).isEqualTo(7);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void toDeviceOsUpdateFilters_noStatusRequested_filteredCountOfEveryStatus(
+            List<OsUpdateOnDeviceStatus> requestedStatuses) {
+        // setup
+        Map<OsUpdateOnDeviceStatus, Long> updateCountByStatus = Map.of(
+                OsUpdateOnDeviceStatus.INSTALLED, 12L,
+                OsUpdateOnDeviceStatus.FAILED, 2L);
+
+        // execution
+        DeviceOsUpdateFilters filters = mapper.toDeviceOsUpdateFilters(updateCountByStatus, requestedStatuses);
+
+        // verifications
+        assertThat(filters.getFilteredCount()).isEqualTo(14);
+    }
+
+    @Test
+    void toOsUpdatePolicyFilters_policiesOfOneProductType_everyProductTypeIsAnOption() {
+        // setup
+        Map<OsProductType, Long> policyCountByOsProductType = Map.of(OsProductType.SERVER, 2L);
+
+        // execution
+        OsUpdatePolicyFilters filters =
+                mapper.toOsUpdatePolicyFilters(policyCountByOsProductType, 4L, List.of(ORGANIZATION_OPTION), 3L);
+
+        // verifications
+        assertThat(filters.getOsProductTypes())
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
+                .containsExactly(tuple("WORKSTATION", 0), tuple("SERVER", 2));
+        assertThat(filters.getWithoutOsProductTypeCount()).isEqualTo(4);
+        assertThat(filters.getOrganizationIds()).containsExactly(ORGANIZATION_OPTION);
+        assertThat(filters.getFilteredCount()).isEqualTo(3);
+    }
+
+    @Test
+    void toOrganizationOptions_namedAndGoneOrganizations_labelledWithTheNameOrElseTheIdByLabelIgnoringCase() {
+        // setup
+        Map<String, Long> countByOrganizationId = Map.of("org-1", 4L, "org-2", 1L, "org-gone", 2L);
+        List<Organization> organizations = List.of(
+                Organization.builder().organizationId("org-1").name("zeta Corp").build(),
+                Organization.builder().organizationId("org-2").name("Acme").build());
+
+        // execution
+        List<OsUpdateFilterOption> options = mapper.toOrganizationOptions(countByOrganizationId, organizations);
+
+        // verifications
+        assertThat(options)
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getLabel,
+                        OsUpdateFilterOption::getCount)
+                .containsExactly(
+                        tuple("org-2", "Acme", 1),
+                        tuple("org-gone", "org-gone", 2),
+                        tuple("org-1", "zeta Corp", 4));
     }
 
     @Test

@@ -31,9 +31,22 @@ async fn a_binary_that_cannot_be_run_reports_no_version() {
     let not_a_binary = dir.path().join("openframe-update-staged");
     std::fs::write(&not_a_binary, b"not an executable format").unwrap();
 
-    for binary in [missing, not_a_binary] {
-        assert_eq!(reported_version(&binary, LIMIT).await, None);
-    }
+    assert_eq!(reported_version(&missing, LIMIT).await.unwrap(), None);
+    // some platforms hand an unknown format to sh, which fails: an error there, not a failed start
+    let garbage = reported_version(&not_a_binary, LIMIT).await;
+    assert_eq!(garbage.ok().flatten(), None);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_binary_that_fails_to_load_its_dlls_is_an_error_with_the_exit_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = dir.path().join("openframe-update-staged.cmd");
+    std::fs::write(&binary, "@exit -1073741502\r\n").unwrap();
+
+    let err = reported_version(&binary, LIMIT).await.unwrap_err();
+
+    assert!(format!("{err:#}").contains("0xc0000142"), "{err:#}");
 }
 
 #[cfg(unix)]
@@ -60,17 +73,26 @@ echo "openframe-client v1.5.107+build.9""#,
         );
 
         assert_eq!(
-            reported_version(&binary, LIMIT).await,
+            reported_version(&binary, LIMIT).await.unwrap(),
             Some(v("1.5.107+build.9"))
         );
     }
 
     #[tokio::test]
-    async fn a_failing_binary_reports_no_version() {
+    async fn a_failing_or_crashing_binary_is_an_error_even_after_printing_a_version() {
         let dir = tempfile::tempdir().unwrap();
-        let binary = staged(&dir, "echo \"openframe-client 1.5.103\"; exit 3");
+        for (end, status) in [("exit 3", "exit status: 3"), ("kill -9 $$", "signal: 9")] {
+            let binary = staged(
+                &dir,
+                &format!("echo \"openframe-client 1.5.103\"; echo boom >&2; {end}"),
+            );
 
-        assert_eq!(reported_version(&binary, LIMIT).await, None);
+            let err = reported_version(&binary, LIMIT).await.unwrap_err();
+
+            let reason = format!("{err:#}");
+            assert!(reason.contains(status), "{reason}");
+            assert!(reason.contains("boom"), "{reason}");
+        }
     }
 
     #[tokio::test]
@@ -80,7 +102,9 @@ echo "openframe-client v1.5.107+build.9""#,
 
         let started = Instant::now();
         assert_eq!(
-            reported_version(&binary, Duration::from_secs(2)).await,
+            reported_version(&binary, Duration::from_millis(500))
+                .await
+                .unwrap(),
             None
         );
 

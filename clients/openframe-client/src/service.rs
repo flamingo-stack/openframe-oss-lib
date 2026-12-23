@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
 use tracing::{debug, error, info, warn};
 
@@ -40,12 +41,32 @@ const SECOND_RESTART_SERVICE_SECS: u64 = 60;
 const SUBSEQUENT_RESTART_SERVICE_SECS: u64 = 300;
 const RECOVERY_RESET_PERIOD_DAYS: u32 = 1;
 
+/// How long a reinstall waits for another program to let go of the old service.
+const OLD_SERVICE_REMOVAL_TIMEOUT: Duration = Duration::from_secs(60);
+
 // Full service identifier used by all platforms
 // Format: "com.openframe.{SERVICE_NAME}" -> "com.openframe.client"
 pub const FULL_SERVICE_NAME: &str = "com.openframe.client";
 
 /// Set by the installer on the uninstall it launches, so a reinstall never deregisters the machine.
 pub const REINSTALL_ENV: &str = "OPENFRAME_REINSTALL";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct UninstallPlan {
+    pub deregister: bool,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub leave_mdm: bool,
+}
+
+impl UninstallPlan {
+    pub(crate) fn for_reinstall_flag(flag: Option<&str>) -> Self {
+        let removal = flag != Some("1");
+        Self {
+            deregister: removal,
+            leave_mdm: removal,
+        }
+    }
+}
 
 // Define the Windows service entry point
 #[cfg(windows)]
@@ -294,6 +315,19 @@ impl Service {
                 tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             }
 
+            // Still registered when the binary was missing, the uninstall failed or another program holds the service
+            // open; creating it again would fail.
+            let deadline = Instant::now() + OLD_SERVICE_REMOVAL_TIMEOUT;
+            while let Err(e) =
+                crate::platform::system_service::remove_service(FULL_SERVICE_NAME).await
+            {
+                warn!("Failed to remove the existing service: {:#}", e);
+                if Instant::now() >= deadline {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+
             info!("Continuing with new installation...\n");
         }
 
@@ -322,6 +356,9 @@ impl Service {
 
         // Determine the standard installation location for the binary
         let install_path = Self::get_install_location();
+
+        #[cfg(target_os = "windows")]
+        crate::platform::windows_cleanup::stop_binary_cleanup_scripts(&install_path).await;
 
         // Copy the binary to the installation location if it's not already there
         if current_exe_path != install_path {
@@ -529,9 +566,11 @@ impl Service {
         let dir_manager = DirectoryManager::new();
         let install_path = Self::get_install_location();
 
+        let plan = UninstallPlan::for_reinstall_flag(std::env::var(REINSTALL_ENV).ok().as_deref());
+
         // Deregistration runs inside the platform flow, after the stopped service can no longer heartbeat.
-        let deregistration_service = if std::env::var(REINSTALL_ENV).as_deref() == Ok("1") {
-            info!("Reinstall in progress, skipping platform deregistration");
+        let deregistration_service = if !plan.deregister {
+            info!("Reinstall in progress, skipping platform deregistration and leaving MDM");
             None
         } else {
             DeregistrationService::new(&dir_manager)
@@ -553,6 +592,7 @@ impl Service {
                 &dir_manager,
                 &install_path,
                 deregistration_service,
+                plan.leave_mdm,
             )
             .await
         }
@@ -867,3 +907,7 @@ impl Service {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "service_tests.rs"]
+mod tests;

@@ -1,5 +1,7 @@
 package com.openframe.api.controller;
 
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.api.exception.InstallerFileUnavailableException;
 import com.openframe.api.exception.InstallerNotAvailableException;
 import com.openframe.api.service.installer.InstallerDownload;
@@ -19,7 +21,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.support.WebDataBinderFactory;
@@ -42,6 +43,7 @@ class InstallerDownloadControllerTest {
     private static final String PATH = "/installer/download";
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "admin-1";
+    private static final String CODE_ID = "code-1";
     private static final String FILE_NAME = "OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.exe";
     private static final byte[] FILE = {77, 90, 1, 2, 3};
 
@@ -65,7 +67,7 @@ class InstallerDownloadControllerTest {
     void download_windows_returnsTheFileAsAnAttachmentThatIsNotCached() throws Exception {
         // setup
         when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID))
-                .thenReturn(new InstallerDownload(FILE_NAME, FILE));
+                .thenReturn(new InstallerDownload(CODE_ID, FILE_NAME, FILE));
 
         // execution
         // verifications
@@ -82,7 +84,7 @@ class InstallerDownloadControllerTest {
     void download_macos_passesTheMacosPlatform() throws Exception {
         // setup
         when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.MACOS, USER_ID))
-                .thenReturn(new InstallerDownload("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg", FILE));
+                .thenReturn(new InstallerDownload(CODE_ID, "OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg", FILE));
 
         // execution
         // verifications
@@ -178,15 +180,15 @@ class InstallerDownloadControllerTest {
     }
 
     @Test
-    void download_callerRule_adminsOnly() {
+    void download_callerRule_devicesManage() {
         // setup
 
         // execution
-        PreAuthorize rule = InstallerDownloadController.class.getAnnotation(PreAuthorize.class);
+        RequiresPermission rule = InstallerDownloadController.class.getAnnotation(RequiresPermission.class);
 
         // verifications
         assertThat(rule).isNotNull();
-        assertThat(rule.value()).isEqualTo("hasAuthority('ADMIN')");
+        assertThat(rule.value()).isEqualTo(Permissions.DEVICES_MANAGE);
     }
 
     private static class AdminPrincipalResolver implements HandlerMethodArgumentResolver {

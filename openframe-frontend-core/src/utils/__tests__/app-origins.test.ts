@@ -161,6 +161,32 @@ describe('isAppMediaUrl and the app\u2019s URL fetchers', () => {
   });
 });
 
+/** The host's own storage: its public files only, whatever the adapter sanctions. */
+describe('isAppMediaUrl and the host\u2019s own storage', () => {
+  const STORAGE = 'https://proj.supabase.co';
+  const origins: AppOrigins = { pageUrl: 'https://acme.openframe.ai/', allowedOrigins: [], storageOrigin: STORAGE };
+  const FILE = '/storage/v1/object/public/blog/post.png';
+
+  it('accepts a public file, and nothing else on that host', () => {
+    expect(isAppMediaUrl(`${STORAGE}${FILE}`, origins)).toBe(true);
+    expect(isAppMediaUrl(`${STORAGE}/functions/v1/log?d=secret`, origins)).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}/storage/v1/object/sign/private/x.png`, origins)).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}/storage/v1/object/public/../../../../functions/v1/log`, origins)).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}/storage/v1/object/public/%2e%2e/%2e%2e/rest/v1/x`, origins)).toBe(false);
+  });
+
+  it('rejects the same path on any other host, another project of the same service included', () => {
+    expect(isAppMediaUrl(`https://other.supabase.co${FILE}`, origins)).toBe(false);
+    expect(isAppMediaUrl(`https://proj.supabase.co.attacker.example${FILE}`, origins)).toBe(false);
+    expect(isAppMediaUrl(`http://proj.supabase.co${FILE}`, origins)).toBe(false);
+  });
+
+  it('is off until the host names its storage, and a broken name opens nothing', () => {
+    expect(isAppMediaUrl(`${STORAGE}${FILE}`, { ...origins, storageOrigin: undefined })).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}${FILE}`, { ...origins, storageOrigin: 'not a url' })).toBe(false);
+  });
+});
+
 describe('blockedMediaUrl (what a notice names)', () => {
   it('names a third-party URL as it is', () => {
     expect(blockedMediaUrl('https://attacker.example/x.png')).toBe('https://attacker.example/x.png');

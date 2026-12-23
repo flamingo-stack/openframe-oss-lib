@@ -2,17 +2,20 @@
 
 // Chat components exports
 export * from './approval-batch-message';
+export * from './chat-host-extensions';
+export * from './applied-rules-note';
 export * from './escalation-offer-message';
 export * from './ticket-escalated-message';
 export * from './ticket-event-message';
 export * from './system-event-message';
 export * from './ai-assistant-info';
-export * from './chat-appearance-context';
 export * from './context-compaction-display';
 export * from './expand-chevron';
 export * from './thinking-display';
 export * from './ask-display';
 export * from './suggestions-display';
+export * from './playbook-inputs-card';
+export * from './playbook-steps-card';
 export * from './error-message-display';
 export * from './chat-container';
 export * from './chat-input';
@@ -39,9 +42,7 @@ export * from './tool-execution-display';
 export * from './tool-call-blocks';
 export * from './mingo-onboarding-card';
 export * from './mingo-welcome';
-export * from './guide-welcome';
 export * from './msp-organization-card';
-export * from './guide-mode-banner';
 export * from './mingo-chat-history';
 export * from './mingo-archive-list';
 export * from './composer-sheet';
@@ -51,11 +52,13 @@ export { MingoChatSearchModal, type MingoChatSearchModalProps } from './mingo-ch
 export * from './mingo-history-rail';
 export * from './mingo-chat-modals';
 export * from './chat-header-search-field';
-export * from './chat-panel-header';
 export * from './chat-composer';
 export * from './chat-context-picker';
 export * from './chat-context-memory-bar';
 export * from './context-items-list';
+export * from './context-menu-active-row';
+export * from './context-menu-heading';
+export * from './context-row-content';
 export * from './chat-archive-page';
 export { ChatListLoadError, type MingoDialogStatus, type MingoHistoryScope } from './mingo-chat-list-shared';
 export * from './model-display';

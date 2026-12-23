@@ -1,10 +1,13 @@
 package com.openframe.audit.targets;
 
+import com.openframe.data.document.access.Role;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseImage;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.rmm.command.CommandExecution;
@@ -31,6 +34,7 @@ import java.util.Set;
 
 import static com.openframe.data.document.audit.AuditTargetType.API_KEY;
 import static com.openframe.data.document.audit.AuditTargetType.DEVICE;
+import static com.openframe.data.document.audit.AuditTargetType.DISK_ENCRYPTION;
 import static com.openframe.data.document.audit.AuditTargetType.EXECUTION;
 import static com.openframe.data.document.audit.AuditTargetType.IMAGE;
 import static com.openframe.data.document.audit.AuditTargetType.INSTALL_CODE;
@@ -38,10 +42,12 @@ import static com.openframe.data.document.audit.AuditTargetType.INTEGRATED_TOOL;
 import static com.openframe.data.document.audit.AuditTargetType.INVITATION;
 import static com.openframe.data.document.audit.AuditTargetType.KB_ARTICLE;
 import static com.openframe.data.document.audit.AuditTargetType.KB_FOLDER;
+import static com.openframe.data.document.audit.AuditTargetType.MDM_PROFILE;
 import static com.openframe.data.document.audit.AuditTargetType.OAUTH_CLIENT;
 import static com.openframe.data.document.audit.AuditTargetType.ORGANIZATION;
 import static com.openframe.data.document.audit.AuditTargetType.OS_UPDATE;
 import static com.openframe.data.document.audit.AuditTargetType.OS_UPDATE_POLICY;
+import static com.openframe.data.document.audit.AuditTargetType.ROLE;
 import static com.openframe.data.document.audit.AuditTargetType.SCRIPT;
 import static com.openframe.data.document.audit.AuditTargetType.SCRIPT_SCHEDULE;
 import static com.openframe.data.document.audit.AuditTargetType.SOFTWARE_SCHEDULE;
@@ -56,13 +62,16 @@ import static com.openframe.data.document.audit.AuditTargetType.USER;
 @Component
 public class OssAuditTargets implements AuditTargetProvider {
 
+    private static final String INSTALL_LINK_NAME = "link";
+
     @Override
     public List<AuditTarget<?>> targets() {
         return List.of(
                 AuditTarget.of(TICKET, Ticket.class, OssAuditTargets::ticketName)
                         .withOrganizationId(Ticket::getOrganizationId)
                         .withDeviceId(Ticket::getDeviceId)
-                        .withIgnoredFields(Set.of("lastActivityAt", "awaitingClientSince", "hasPendingApproval")),
+                        .withIgnoredFields(Set.of("lastActivityAt", "awaitingClientSince", "hasPendingApproval"))
+                        .withMaskedFields(Set.of("requesterPerson.name", "requesterPerson.phone")),
                 AuditTarget.of(DEVICE, Machine.class, Machine::deviceName)
                         .withIdField("machineId")
                         .withOrganizationId(Machine::getOrganizationId)
@@ -87,6 +96,13 @@ public class OssAuditTargets implements AuditTargetProvider {
                 AuditTarget.of(OS_UPDATE, OsUpdate.class, OsUpdate::getDisplayName),
                 AuditTarget.of(OS_UPDATE_POLICY, OsUpdatePolicy.class, OsUpdatePolicy::getName)
                         .withIgnoredFields(Set.of("updatedAt")),
+                AuditTarget.of(DISK_ENCRYPTION, WindowsDiskEncryptionSettings.class, _ -> null)
+                        .withIdField(AuditTarget.TENANT_ID_FIELD)
+                        .withIgnoredFields(Set.of("updatedAt", "updatedBy", "generation", "lastResync")),
+                AuditTarget.of(MDM_PROFILE, WindowsMdmProfile.class, WindowsMdmProfile::getName)
+                        .withIgnoredFields(Set.of("nameKey", "leaseOwner", "leaseUntil", "assignmentGeneration",
+                                "pendingAssignment", "state", "automaticTicketEnabledAt"))
+                        .withMaskedFields(Set.of("payload")),
                 AuditTarget.of(SCRIPT_SCHEDULE, ScheduleScript.class, ScheduleScript::getName)
                         .withIgnoredFields(Set.of("nextRunAt", "lastRunAt"))
                         .withMaskedFields(Set.of("scriptCustomParams.args", "scriptCustomParams.value")),
@@ -108,11 +124,13 @@ public class OssAuditTargets implements AuditTargetProvider {
                 AuditTarget.of(TICKET_STATUS, TicketStatusDefinition.class, TicketStatusDefinition::getName),
                 AuditTarget.of(TIME_ENTRY, TimeEntry.class, OssAuditTargets::timeEntryName)
                         .withOrganizationId(TimeEntry::getOrganizationId),
+                AuditTarget.of(ROLE, Role.class, Role::getName)
+                        .withIgnoredFields(Set.of("version", "createdAt", "updatedAt")),
                 AuditTarget.of(API_KEY, ApiKey.class, ApiKey::getName)
                         .withMaskedFields(Set.of("hashedKey")),
-                AuditTarget.of(INSTALL_CODE, InstallCode.class, InstallCode::getPlatform)
+                AuditTarget.of(INSTALL_CODE, InstallCode.class, OssAuditTargets::installCodeName)
                         .withOrganizationId(InstallCode::getOrganizationId)
-                        .withMaskedFields(Set.of("codeHash"))
+                        .withMaskedFields(Set.of("codeHash", "linkTokenHash"))
                         .withIgnoredFields(Set.of("lastUsedAt", "enrolledCount")),
                 AuditTarget.of(INTEGRATED_TOOL, IntegratedTool.class, IntegratedTool::getName)
                         .withMaskedFields(Set.of("credentials", "debeziumConnectors")),
@@ -128,6 +146,11 @@ public class OssAuditTargets implements AuditTargetProvider {
 
     public static String ticketName(Ticket ticket) {
         return StringUtils.hasText(ticket.getTitle()) ? ticket.getTitle() : String.valueOf(ticket.getTicketNumber());
+    }
+
+    private static String installCodeName(InstallCode installCode) {
+        String platform = installCode.getPlatform();
+        return StringUtils.hasText(platform) ? platform : INSTALL_LINK_NAME;
     }
 
     private static String timeEntryName(TimeEntry entry) {

@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
@@ -100,7 +101,7 @@ class UserNodeTest {
                         .build());
 
         CountedGenericConnection<GenericEdge<InvitationResponse>> connection = new InvitationDataFetcher(
-                invitationService, new GraphQLUserMapper(), CODEC).invitations(null, null, null, null, null, null);
+                invitationService, new GraphQLUserMapper(), CODEC, new GraphQLAccessMapper(CODEC)).invitations(null, null, null, null, null, null);
 
         assertThat(CursorCodec.decode(connection.getEdges().getFirst().getCursor()))
                 .isEqualTo(createdAt.toEpochMilli() + "_inv-1");
@@ -147,7 +148,8 @@ class UserNodeTest {
                         .items(List.of())
                         .pageInfo(PageInfo.builder().build())
                         .build();
-        InvitationDataFetcher dataFetcher = new InvitationDataFetcher(invitationService, new GraphQLUserMapper(), CODEC);
+        InvitationDataFetcher dataFetcher = new InvitationDataFetcher(invitationService, new GraphQLUserMapper(), CODEC,
+                new GraphQLAccessMapper(CODEC));
         when(invitationService.queryInvitations(null, null, backwardPage)).thenReturn(noInvitations);
 
         // execution

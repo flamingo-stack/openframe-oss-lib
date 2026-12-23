@@ -102,11 +102,9 @@ function Host({
         <ChatEngineProvider engine={state}>
           <EmbeddableChat
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
             onExpand={onExpand}
           />

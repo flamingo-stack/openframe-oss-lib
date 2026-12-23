@@ -6,7 +6,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { GuideWelcome } from '../../components/chat/guide-welcome';
+import { MingoWelcome } from '../../components/chat/mingo-welcome';
 import { FaqSection } from '../../components/faq/faq-section';
 import type { Faq } from '../../types/faq';
 import { PageTopicsProvider } from '../page-topics-context';
@@ -28,7 +28,7 @@ describe('PageTopicsProvider showTopic', () => {
     render(
       <PageTopicsProvider pathname="/pricing" showTopic>
         <FaqSection initialFaqs={FAQS} ask={false} />
-        <GuideWelcome quickActions={[{ id: 'a', label: 'How much?' }]} />
+        <MingoWelcome quickActions={[{ id: 'a', label: 'How much?' }]} />
       </PageTopicsProvider>,
     );
     expect(screen.getAllByText('/pricing')).toHaveLength(2);

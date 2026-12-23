@@ -1,6 +1,7 @@
 package com.openframe.authz.service.sso;
 
 import com.openframe.authz.dto.Touchpoint;
+import com.openframe.core.exception.ConflictException;
 import tools.jackson.databind.ObjectMapper;
 import com.openframe.data.redis.OpenframeRedisKeyBuilder;
 import lombok.RequiredArgsConstructor;
@@ -68,7 +69,7 @@ public class SignupTicketService {
         String k = key(ticket);
         Optional<PendingSignup> current = decode(redisTemplate.opsForValue().get(k));
         if (current.isEmpty()) {
-            throw new IllegalStateException("Signup session expired. Please sign in again.");
+            throw new ConflictException("Signup session expired. Please sign in again.");
         }
         PendingSignup p = current.get();
         Long remaining = redisTemplate.getExpire(k);

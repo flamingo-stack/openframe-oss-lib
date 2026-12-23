@@ -9,7 +9,7 @@ use super::super::defender::tests::stale;
 use super::super::report_publisher::tests::Backend;
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{manageable, stable};
-use crate::platform::os_updates::windows::ReadError;
+use crate::platform::os_updates::windows::{ReadError, RegValue, SHUTTING_DOWN, TIMED_OUT};
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::test_support::{connection_manager, directories, registered_agent};
 
@@ -64,8 +64,8 @@ fn the_cadence_is_the_agreed_one() {
     assert_eq!(TIMING.retry, Duration::from_secs(900));
     assert_eq!(TIMING.unread_retry, Duration::from_secs(120));
     assert_eq!(TIMING.unread_reads, 20);
-    assert_eq!(TIMING.read_limit, Duration::from_secs(300));
-    assert_eq!(TIMING.scan_limit, Duration::from_secs(1200));
+    assert_eq!(TIMING.read_limit, Duration::from_secs(660));
+    assert_eq!(TIMING.scan_limit, Duration::from_secs(1800));
     assert_eq!(TIMING.stability_limit, Duration::from_secs(60));
 }
 
@@ -77,6 +77,7 @@ async fn the_first_read_waits_for_its_delay() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -105,6 +106,7 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -138,6 +140,7 @@ async fn a_reader_that_panics_is_tried_again() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -169,6 +172,7 @@ async fn an_os_without_a_reader_ends_the_run() {
         BOUND,
         run(
             publisher,
+            true,
             |_| None,
             || None,
             untouched_defender,
@@ -222,6 +226,46 @@ fn a_read_in_progress_does_not_hold_the_runtime() {
 }
 
 #[tokio::test]
+async fn an_agent_that_does_not_install_says_so_in_its_report() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let (source, mut reads) = recorded(|_| readable());
+
+    let running = tokio::spawn(run(
+        backend.publisher.clone(),
+        false,
+        source,
+        || None,
+        untouched_defender,
+        Arc::new(Notify::new()),
+        || false,
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: NEVER,
+            retry: NEVER,
+            unread_retry: SOON,
+            unread_reads: 0,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
+        },
+    ));
+
+    next(&mut reads).await;
+    tokio::time::timeout(BOUND, async {
+        while backend.stored_count().await == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the report is stored");
+    assert_eq!(backend.stored(1).await["osUpdateInstall"], false);
+    running.abort();
+}
+
+#[tokio::test]
 async fn a_delivered_report_is_repeated_after_the_interval() {
     let Some(backend) = Backend::start().await else {
         return;
@@ -231,6 +275,7 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -265,6 +310,7 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
     let (source, mut reads) = recorded(|_| readable());
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -336,6 +382,7 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -362,7 +409,7 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
 
 const NO_ANSWER: ReadError = ReadError {
     step: "WUA",
-    hresult: None,
+    hresult: Some(TIMED_OUT),
     message: String::new(),
 };
 
@@ -382,8 +429,49 @@ fn silent() -> Option<OsUpdates> {
     closed(NO_ANSWER, &[NotManageableReason::Unreadable])
 }
 
+/// Automatic updates are turned off, and the domain that decides about them could not be read.
+fn without_domain(read: Option<OsUpdates>, hresult: Option<i32>) -> Option<OsUpdates> {
+    let (mut inventory, manageability) = read?;
+    inventory.management.wu_au_policy = Ok(Some(
+        [("NoAutoUpdate".to_string(), RegValue::Number(1))].into(),
+    ));
+    inventory.management.domain_joined = Err(ReadError {
+        step: "NetGetJoinInformation",
+        hresult,
+        message: String::new(),
+    });
+    Some((inventory, manageability))
+}
+
 #[test]
-fn only_a_windows_update_that_gives_no_answer_holds_the_report_back() {
+fn one_reading_that_failed_on_a_shutdown_is_enough() {
+    let failed = || ReadError {
+        step: "Search",
+        hresult: Some(SHUTTING_DOWN),
+        message: String::new(),
+    };
+    let after = |change: fn(&mut WindowsInventory, ReadError)| {
+        let mut inventory = manageable();
+        change(&mut inventory, failed());
+        inventory.shutting_down()
+    };
+    assert!(after(|inventory, error| inventory.applicable = Err(error)));
+    assert!(after(|inventory, error| inventory.last_scan = Err(error)));
+    assert!(after(|inventory, error| inventory.bitlocker = Err(error)));
+    assert!(!after(|_, _| {}));
+
+    let (mut domain, _) = without_domain(readable(), Some(SHUTTING_DOWN)).unwrap();
+    assert!(domain.shutting_down());
+    let au_policy = domain.management.wu_au_policy.as_mut().unwrap();
+    au_policy
+        .as_mut()
+        .unwrap()
+        .insert("AUOptions".into(), RegValue::Number(3));
+    assert!(domain.shutting_down(), "beside a server's stock value");
+}
+
+#[test]
+fn only_a_windows_that_gives_no_answer_holds_the_report_back() {
     use NotManageableReason::{Mdm, Unreadable};
     let com_error = ReadError {
         hresult: Some(0x8007_0422_u32 as i32),
@@ -394,9 +482,27 @@ fn only_a_windows_update_that_gives_no_answer_holds_the_report_back() {
         hresult: None,
         message: String::new(),
     };
+    let bitlocker = |hresult| {
+        let mut inventory = manageable();
+        inventory.bitlocker = Err(ReadError {
+            step: "BitLocker",
+            hresult,
+            message: String::new(),
+        });
+        let manageability = Manageability::NotManageable {
+            reasons: vec![Unreadable],
+        };
+        Some((inventory, manageability))
+    };
     let cases = [
+        (bitlocker(Some(TIMED_OUT)), true),
+        (bitlocker(None), false),
         (closed(NO_ANSWER, &[Unreadable]), true),
         (closed(NO_ANSWER, &[Unreadable, Mdm]), false),
+        (
+            without_domain(closed(NO_ANSWER, &[Unreadable]), None),
+            false,
+        ),
         (closed(com_error, &[Unreadable]), false),
         (closed(registry, &[Unreadable]), false),
         (
@@ -413,7 +519,7 @@ fn only_a_windows_update_that_gives_no_answer_holds_the_report_back() {
     for (read, silent) in cases {
         let (inventory, manageability) = read.unwrap();
         assert_eq!(
-            update_service_silent(&inventory, &manageability),
+            windows_silent(&inventory, &manageability),
             silent,
             "{manageability:?} {:?}",
             inventory.unread()
@@ -431,13 +537,21 @@ async fn unread_run(
 ) -> Vec<Source> {
     let (asked, mut sources) = unbounded_channel();
     let count = Arc::new(AtomicU32::new(0));
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = Arc::new(std::sync::Mutex::new(held));
     let wake = Arc::new(Notify::new());
     wake.notify_one();
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         move |from| {
             let _ = asked.send(from);
-            source(count.fetch_add(1, Ordering::SeqCst))
+            let read = count.fetch_add(1, Ordering::SeqCst);
+            if read as usize >= reads {
+                let _ = held.lock().unwrap().recv();
+                return None;
+            }
+            source(read)
         },
         || None,
         untouched_defender,
@@ -446,7 +560,7 @@ async fn unread_run(
         ReportTiming {
             first: NEVER,
             interval: SOON,
-            retry: NEVER,
+            retry: SOON,
             unread_retry: SOON,
             unread_reads: 2,
             read_limit: BOUND,
@@ -458,18 +572,12 @@ async fn unread_run(
     for _ in 0..reads {
         seen.push(timeout(BOUND, sources.recv()).await.unwrap().unwrap());
     }
-    // A read after them comes only once they are reported.
-    if timeout(QUIET * 2, sources.recv()).await.is_err() {
-        timeout(BOUND, async {
-            while backend.stored_count().await < reports {
-                sleep(SOON).await;
-            }
-        })
-        .await
-        .expect("the reports within the bound");
-    }
+    // The read after them starts once they are reported, and waits.
+    timeout(BOUND, sources.recv()).await.unwrap().unwrap();
+    let stored = backend.stored_count().await;
+    drop(release);
     running.abort();
-    assert_eq!(backend.stored_count().await, reports);
+    assert_eq!(stored, reports);
     seen
 }
 
@@ -487,6 +595,42 @@ async fn a_busy_windows_is_not_reported_and_the_scan_is_still_owed() {
     let seen = unread_run(&backend, busy_twice, || false, 3, 1).await;
 
     assert_eq!(seen, [Source::Online; 3]);
+}
+
+#[tokio::test]
+async fn nothing_read_while_windows_shuts_down_is_reported() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let failed = |step, hresult| ReadError {
+        step,
+        hresult,
+        message: String::new(),
+    };
+    let shutting_down = move |read| match read {
+        0 => {
+            let (mut inventory, manageability) = closed(
+                failed("UpdateServiceManager", Some(SHUTTING_DOWN)),
+                &[NotManageableReason::Unreadable],
+            )?;
+            inventory.bitlocker = Err(failed("BitLocker", None));
+            Some((inventory, manageability))
+        }
+        1 => {
+            let (mut inventory, manageability) = readable()?;
+            inventory.applicable = Err(failed("Search", Some(SHUTTING_DOWN)));
+            Some((inventory, manageability))
+        }
+        _ => readable(),
+    };
+
+    unread_run(&backend, shutting_down, || false, 3, 1).await;
+
+    assert_eq!(
+        backend.stored(1).await["manageability"]["state"],
+        "MANAGEABLE"
+    );
 }
 
 #[tokio::test]
@@ -524,6 +668,18 @@ async fn a_lasting_reason_is_reported_at_once_though_windows_is_busy() {
 }
 
 #[tokio::test]
+async fn a_scan_stays_owed_after_the_device_is_reported_unread() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+
+    let seen = unread_run(&backend, |_| silent(), || false, 4, 2).await;
+
+    assert_eq!(seen, [Source::Online; 4]);
+}
+
+#[tokio::test]
 async fn an_answer_between_silent_reads_starts_the_count_again() {
     let Some(backend) = Backend::start().await else {
         return;
@@ -535,6 +691,25 @@ async fn an_answer_between_silent_reads_starts_the_count_again() {
     };
 
     unread_run(&backend, answered_once, || false, 4, 1).await;
+}
+
+#[tokio::test]
+async fn an_install_after_the_device_was_reported_unread_is_not_reported_unread_again() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let calls = Arc::new(AtomicU32::new(0));
+    let installing_from_the_fourth_read = move || calls.fetch_add(1, Ordering::SeqCst) >= 3;
+
+    unread_run(
+        &backend,
+        |_| silent(),
+        installing_from_the_fourth_read,
+        5,
+        1,
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -577,6 +752,7 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -617,6 +793,7 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         || None,
         untouched_defender,
@@ -647,6 +824,7 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         |_| Some((stale(), Manageability::Manageable)),
         || None,
         move || {
@@ -689,17 +867,18 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         move |_| silent_and_stale(),
         || None,
         move || {
-            let _ = refreshed.send(());
+            let _ = refreshed.send(Instant::now());
             async { Ok(()) }
         },
         Arc::new(Notify::new()),
         || false,
         ReportTiming {
             first: Duration::ZERO,
-            interval: NEVER,
+            interval: QUIET,
             retry: NEVER,
             unread_retry: SOON,
             unread_reads: u32::MAX,
@@ -709,10 +888,20 @@ async fn stale_defender_definitions_are_refreshed_while_the_report_waits() {
         },
     ));
 
-    timeout(BOUND, refreshes.recv())
-        .await
-        .expect("a refresh within the bound")
-        .expect("the run manager is alive");
+    let mut at = Vec::new();
+    for _ in 0..2 {
+        at.push(
+            timeout(BOUND, refreshes.recv())
+                .await
+                .expect("a refresh within the bound")
+                .expect("the run manager is alive"),
+        );
+    }
+    let (first, second) = (at[0], at[1]);
+    assert!(
+        second - first >= QUIET,
+        "once an interval, not on every reread"
+    );
     running.abort();
 }
 
@@ -731,6 +920,7 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         source,
         || None,
         untouched_defender,
@@ -769,6 +959,7 @@ async fn only_scan_now_asks_microsoft() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         move |from| {
             let _ = asked.send(from);
             readable()
@@ -808,6 +999,7 @@ async fn a_hung_stability_read_costs_the_report_nothing_but_the_stability() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         move || {
             let _ = held.lock().unwrap().recv_timeout(BOUND);
@@ -857,6 +1049,7 @@ async fn the_stability_is_reported_for_a_manageable_device_only() {
 
     let running = tokio::spawn(run(
         backend.publisher.clone(),
+        true,
         source,
         move || {
             count.fetch_add(1, Ordering::SeqCst);
@@ -896,6 +1089,7 @@ async fn a_scan_whose_read_failed_is_still_owed() {
 
     let running = tokio::spawn(run(
         publisher,
+        true,
         move |from| {
             let _ = asked.send(from);
             if first.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -970,6 +1164,46 @@ fn every_read_settles_whose_updates_they_are() {
             assert_eq!(settles, [(patching, whose)]);
         }
     }
+}
+
+#[test]
+fn a_silent_windows_update_keeps_the_automatic_updates_taken_only_after_a_whole_read() {
+    let answers = [
+        silent(),
+        readable(),
+        silent(),
+        closed(NO_ANSWER, &[NotManageableReason::Wsus]),
+        silent(),
+    ];
+    let count = Arc::new(AtomicU32::new(0));
+    let settles = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (read, settle) = (count.clone(), settles.clone());
+    let source = settled(
+        true,
+        move |_| answers[read.fetch_add(1, Ordering::SeqCst) as usize].clone(),
+        move |_, whose: &Manageability| {
+            settle.lock().unwrap().push(whose.clone());
+            false
+        },
+    );
+
+    for _ in 0..5 {
+        source(Source::Cache);
+    }
+
+    let unread = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Unreadable],
+    };
+    assert_eq!(
+        *settles.lock().unwrap(),
+        [
+            unread.clone(),
+            Manageability::Manageable,
+            Manageability::Manageable,
+            managed_elsewhere(),
+            unread
+        ]
+    );
 }
 
 #[test]

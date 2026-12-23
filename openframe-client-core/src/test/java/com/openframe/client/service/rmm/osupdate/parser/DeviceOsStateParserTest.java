@@ -80,6 +80,10 @@ class DeviceOsStateParserTest {
         message.setManageability(manageability);
         message.setUpdates(updates);
         message.setLastOsInstall(lastOsInstall);
+        message.setOsUpdateInstall(true);
+        MachineOsUpdatesMessage.Stability stability = new MachineOsUpdatesMessage.Stability();
+        stability.setWindowsIndex(3.8);
+        message.setStability(stability);
         DeviceOsState expected = DeviceOsState.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
@@ -105,6 +109,8 @@ class DeviceOsStateParserTest {
                         .displayVersion("24H2")
                         .installedAt(INSTALLED_AT)
                         .build())
+                .osUpdateInstall(true)
+                .windowsStabilityIndex(3.8)
                 .reportedAt(REPORTED_AT)
                 .receivedAt(RECEIVED_AT)
                 .build();

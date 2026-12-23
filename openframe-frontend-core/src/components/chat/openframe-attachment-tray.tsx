@@ -2,7 +2,7 @@
 
 /**
  * The OpenFrame (Mingo, Fae) composer's tray of staged files. Presentational: the host (or the uploader) owns the items
- * and their states. Guide mode's chips (`chat-attachment-bar.tsx`) are separate and untouched.
+ * and their states. The hub chat's chips (`chat-attachment-bar.tsx`) are separate and untouched.
  */
 
 import type {

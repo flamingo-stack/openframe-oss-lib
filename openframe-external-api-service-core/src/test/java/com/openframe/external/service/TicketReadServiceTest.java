@@ -1,6 +1,12 @@
 package com.openframe.external.service;
 
+import com.openframe.api.dto.ticket.ShownRequester;
+import com.openframe.api.service.ticket.TicketRequesterReader;
+import com.openframe.data.document.ticket.RequesterPerson;
+import com.openframe.data.document.ticket.RequesterSource;
+import java.util.Map;
 import java.util.Optional;
+import com.openframe.external.exception.TicketAttachmentNotFoundException;
 import com.openframe.external.exception.TicketNoteNotFoundException;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
 import com.openframe.core.exception.ErrorCode;
@@ -32,6 +38,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,13 +67,16 @@ class TicketReadServiceTest {
     private TicketStatusService ticketStatusService;
     @Mock
     private TicketLifecycleService ticketLifecycleService;
+    @Mock
+    private TicketRequesterReader ticketRequesterReader;
 
     private TicketReadService service;
 
     @BeforeEach
     void setUp() {
         service = new TicketReadService(ticketService, ticketTagService, ticketNoteService, ticketAttachmentRepository,
-                ticketNoteRepository, ticketStatusService, ticketLifecycleService, new TicketMapper());
+                ticketNoteRepository, ticketStatusService, ticketLifecycleService,
+                ticketRequesterReader, new TicketMapper());
     }
 
     @Test
@@ -83,6 +94,35 @@ class TicketReadServiceTest {
         TicketNotFoundException ex = assertThrows(TicketNotFoundException.class,
                 () -> service.requireTicket(PRINCIPAL, "missing"));
         assertEquals(ErrorCode.TICKET_NOT_FOUND, ex.getErrorCode());
+    }
+
+    @Test
+    void requireAttachment_fileOfThatTicket_returned() {
+        TicketAttachment attachment = TicketAttachment.builder().id("a-1").ticketId("t-1").build();
+        when(ticketAttachmentRepository.findById("a-1")).thenReturn(Optional.of(attachment));
+
+        assertSame(attachment, service.requireAttachment("t-1", "a-1"));
+    }
+
+    @Test
+    void requireAttachment_fileOfAnotherTicket_answersLikeAnUnknownFile() {
+        TicketAttachment attachment = TicketAttachment.builder().id("a-1").ticketId("t-2").build();
+        when(ticketAttachmentRepository.findById("a-1")).thenReturn(Optional.of(attachment));
+
+        TicketAttachmentNotFoundException ex = assertThrows(TicketAttachmentNotFoundException.class,
+                () -> service.requireAttachment("t-1", "a-1"));
+        assertEquals(ErrorCode.TICKET_ATTACHMENT_NOT_FOUND, ex.getErrorCode());
+        assertEquals("Ticket attachment not found: a-1", ex.getMessage());
+    }
+
+    @Test
+    void requireAttachment_unknownId_attachmentNotFound() {
+        when(ticketAttachmentRepository.findById("missing")).thenReturn(Optional.empty());
+
+        TicketAttachmentNotFoundException ex = assertThrows(TicketAttachmentNotFoundException.class,
+                () -> service.requireAttachment("t-1", "missing"));
+        assertEquals(ErrorCode.TICKET_ATTACHMENT_NOT_FOUND, ex.getErrorCode());
+        assertEquals("Ticket attachment not found: missing", ex.getMessage());
     }
 
     @Test
@@ -237,6 +277,31 @@ class TicketReadServiceTest {
         List<TicketResponse> responses = service.toResponses(PRINCIPAL, List.of(ticket("t-1", "st-open", null)));
 
         assertEquals("First", responses.getFirst().getStatusDefinition().getName());
+    }
+
+    @Test
+    void toResponses_requestersOfAPage_oneLookupAndEachTicketGetsItsOwn() {
+        // setup
+        RequesterPerson annie = RequesterPerson.of("profile-1", RequesterSource.EMAIL_SENDER);
+        RequesterPerson bob = RequesterPerson.of("profile-2", RequesterSource.TECHNICIAN_PICK);
+        Ticket first = ticket("t-1", null, null);
+        first.setRequesterPerson(annie);
+        Ticket second = ticket("t-2", null, null);
+        Ticket third = ticket("t-3", null, null);
+        third.setRequesterPerson(bob);
+        stubRelations(List.of("t-1", "t-2", "t-3"), List.of(List.of(), List.of(), List.of()),
+                List.of(List.of(), List.of(), List.of()), List.of(), List.of());
+        when(ticketRequesterReader.shown(List.of(annie, bob))).thenReturn(Map.of(
+                annie, ShownRequester.builder().profileId("profile-1").displayName("Annie Lee").build(),
+                bob, ShownRequester.builder().profileId("profile-2").displayName("Bob Ray").build()));
+
+        // execution
+        List<TicketResponse> responses = service.toResponses(PRINCIPAL, List.of(first, second, third));
+
+        // verifications
+        verify(ticketRequesterReader).shown(List.of(annie, bob));
+        assertThat(responses).extracting(TicketResponse::getRequesterId, TicketResponse::getRequesterName)
+                .containsExactly(tuple("profile-1", "Annie Lee"), tuple(null, null), tuple("profile-2", "Bob Ray"));
     }
 
     @Test

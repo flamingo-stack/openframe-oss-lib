@@ -37,7 +37,7 @@ public class OpenApiConfig {
                     
                     - **Devices** – list, filter, inspect, update status/nickname
                     - **Customers** – full CRUD incl. archiving
-                    - **Tickets** – list, create, update, transition, assign, tag and annotate tickets (SaaS deployments)
+                    - **Tickets** – list, create, update, transition, assign, tag and annotate tickets, download their files (SaaS deployments)
                     - **Knowledge Base** – browse folders and articles, create/update/publish/archive articles, tag them and attach files
                     - **Logs** / **Tools** – read access and integration proxying; Fleet MDM answers the dashboard's Fleet endpoints for your own devices
                     
@@ -74,6 +74,14 @@ public class OpenApiConfig {
                     
                     ## Changelog
                     
+                    - **1.9.0** – `GET /api/v1/tickets/{ticketId}/attachments/{attachmentId}/download-url`: a short-lived link
+                      to download a file from the ticket's `attachments`.
+                    - **1.8.0** – Alerts from other tools: `dedupKey` on `POST /api/v1/tickets`. While a ticket with the
+                      same key is open, a repeat adds to it (`200`, `repeatCount` and `lastRepeatAt` grow, a note when the
+                      alert changed) instead of opening a new ticket; `dedupKey`, `repeatCount` and `lastRepeatAt` in every
+                      ticket response, and the `dedupKey` list filter.
+                    - **1.7.0** – Tickets name the person who raised them: `requesterId` on create and update,
+                      `DELETE /tickets/{id}/requester`, and `requesterId`, `requesterName`, `requesterSource` in every ticket.
                     - **1.6.0** – `updatedFrom` on `GET /api/v1/tickets`: tickets edited, moved or with a new message at or
                       after that time, so an integration can catch up after missed webhooks.
                     - **1.5.0** – PSA reference on tickets: `externalRef` (`system`, `id`, `url`) on create and in every ticket
@@ -87,7 +95,7 @@ public class OpenApiConfig {
                       no longer match any device and are removed in the next release: filter on `connectivity` instead.
                     - **1.2.0** – `connectivity` (`ONLINE`/`OFFLINE`) on devices, as a list filter and on `/devices/filters`.
                     """)
-                .version("1.6.0")
+                .version("1.9.0")
                 .contact(new Contact()
                     .name("OpenFrame Team")
                     .email("support@openframe.com")

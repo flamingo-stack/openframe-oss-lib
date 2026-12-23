@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+// A broker with the OpenFrame access-control plugin refuses tenant queries with functions outside its allow-list, or
+// filters other than a column compared with constants: a new one needs a plugin change first (openframe-saas-shared).
 public class PinotQueryBuilder {
 
     private static final String TENANT_ID_FIELD = "tenantId";

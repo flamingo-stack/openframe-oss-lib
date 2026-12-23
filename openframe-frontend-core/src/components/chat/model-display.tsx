@@ -15,9 +15,7 @@ import { ActionsMenuDropdown } from '../ui/actions-menu';
 import { CircularProgress } from '../ui/circular-progress';
 import { useLoadingScope } from '../ui/loading-scope';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
-import { useChatAppearance } from './chat-appearance-context';
 import type { ModelDisplayProps, ModelUsageBreakdown } from './types';
-import { CHAT_APPEARANCE } from './types/chat.types';
 import { type ChatUsagePanelData, chatContextTone, contextRatio, formatTokensFull } from './usage/chat-usage';
 import { CHAT_USAGE_TONE_COLOR, ChatUsagePanel } from './usage/chat-usage-panel';
 
@@ -166,16 +164,22 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
     const isLoading = useLoadingScope() || loading;
     const icon = getProviderIcon(provider);
     const name = displayName || modelName;
-    // v2 spells the counts out ("372 / 50,000 context budget"); classic keeps them short.
-    const isV2 = useChatAppearance() === CHAT_APPEARANCE.V2;
-    const formatCount = (count: number) => (isV2 ? count.toLocaleString('en-US') : formatTokenCount(count));
+    // Spelled out: "372 / 50,000 context budget".
+    const formatCount = (count: number) => count.toLocaleString('en-US');
     const [menuOpen, setMenuOpen] = React.useState(false);
     // A lock closes the open menu; lifting it does not open it again.
     if (modelMenu?.disabled && menuOpen) setMenuOpen(false);
 
     if (isLoading) {
       return (
-        <div ref={ref} aria-hidden className={cn(MODEL_DISPLAY_ROW_CLASS, className)} {...props}>
+        <div
+          ref={ref}
+          aria-hidden
+          // With a menu the loaded row is the menu's 24px trigger, taller than the name's line: the skeleton holds
+          // that height, so the composer under it does not grow when the model lands.
+          className={cn(MODEL_DISPLAY_ROW_CLASS, modelMenu && 'min-h-6', className)}
+          {...props}
+        >
           {icon && (
             <span className={PROVIDER_ICON_BOX_CLASS}>
               <MediaSkeleton.Icon size="sm" />
@@ -265,7 +269,7 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
     const tailText = (budget: number | null | undefined) => (
       <>
         {usedTokens != null ? formatCount(usedTokens) : '—'}
-        {isV2 ? ' / ' : '/'}
+        {' / '}
         {budget != null && budget > 0 ? formatCount(budget) : '—'}
         <span className={CONTEXT_BUDGET_WORDS_CLASS}> context budget</span>
       </>

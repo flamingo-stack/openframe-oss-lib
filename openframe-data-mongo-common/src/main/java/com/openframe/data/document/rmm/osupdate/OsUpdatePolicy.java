@@ -19,6 +19,10 @@ import java.util.List;
 @AllArgsConstructor
 @Document(collection = "os_update_policies")
 @CompoundIndex(name = "tenant_created", def = "{'tenantId': 1, 'createdAt': 1}")
+// WARNING: one policy per organization and product type, the rule of OsUpdatePolicyValidator. The index holds it when
+// two saves race (Turn On for All clicked twice): with two such policies neither can be edited.
+@CompoundIndex(name = "tenant_type_organization", def = "{'tenantId': 1, 'osProductType': 1, 'organizationIds': 1}",
+        unique = true, partialFilter = "{'osProductType': {'$type': 'string'}}")
 public class OsUpdatePolicy implements TenantScoped {
 
     @Id

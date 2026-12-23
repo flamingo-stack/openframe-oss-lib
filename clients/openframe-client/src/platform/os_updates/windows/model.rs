@@ -6,6 +6,8 @@ use std::str::FromStr;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
+pub use crate::platform::mdm_enrollment::MdmEnrollment;
+
 pub(super) const WINDOWS_11_FIRST_BUILD: u32 = 22000;
 pub(super) const DOMAIN_CONTROLLER: &str = "LanmanNT";
 pub(super) const WORKSTATION: &str = "WinNT";
@@ -143,10 +145,16 @@ pub struct ReadError {
     pub message: String,
 }
 
+/// `HRESULT_FROM_WIN32(WAIT_TIMEOUT)`: a read the agent gave up on.
+pub const TIMED_OUT: i32 = 0x8007_0102_u32 as i32;
+
+/// `HRESULT_FROM_WIN32(ERROR_SHUTDOWN_IN_PROGRESS)`: Windows shuts down for minutes while it has
+/// updates to apply, and the agent still runs.
+pub const SHUTTING_DOWN: i32 = 0x8007_045B_u32 as i32;
+
 impl ReadError {
-    /// Windows Update gave no answer in time, or not to the agent's previous read either.
     pub fn unanswered(&self) -> bool {
-        self.step == "WUA" && self.hresult.is_none()
+        self.hresult == Some(TIMED_OUT)
     }
 }
 
@@ -185,15 +193,34 @@ impl WindowsInventory {
 }
 
 impl WindowsInventory {
+    /// Windows shuts down: what it answers says nothing of the device.
+    pub fn shutting_down(&self) -> bool {
+        self.unread()
+            .into_iter()
+            .chain(self.applicable.as_ref().err())
+            .chain(self.last_scan.as_ref().err())
+            .any(|error| error.hresult == Some(SHUTTING_DOWN))
+    }
+
     /// Why the readings the gate decides by could not be made: one is enough for it to refuse.
     pub fn unread(&self) -> Vec<&ReadError> {
         let (management, reboot) = (&self.management, &self.reboot);
+        // The gate asks for the domain only beside automatic updates that are turned off.
+        let domain_decides = matches!(
+            &management.wu_au_policy,
+            Ok(Some(values)) if auto_update_off(values) || stock_server_au_off(values)
+        );
         [
             self.system.as_ref().err(),
             self.write_filter.as_ref().err(),
             self.bitlocker.as_ref().err(),
             management.wu_policy.as_ref().err(),
             management.wu_au_policy.as_ref().err(),
+            management
+                .domain_joined
+                .as_ref()
+                .err()
+                .filter(|_| domain_decides),
             management.mdm_update_policies.as_ref().err(),
             management.mdm_enrollments.as_ref().err(),
             management.config_mgr_client.as_ref().err(),
@@ -617,27 +644,38 @@ pub type RegValues = BTreeMap<String, RegValue>;
 
 /// The value the agent writes next to its own Windows Update policy.
 pub const AUTO_UPDATE_MARK: &str = "OpenFrameAutoUpdate";
-/// What the agent writes in the AU policy key to take Windows' automatic updates over, mark
-/// first: Windows keeps scanning and downloads, but installs nothing by itself except Defender
-/// definitions.
-pub const OUR_AU_VALUES: [(&str, u32); 3] =
-    [(AUTO_UPDATE_MARK, 1), ("NoAutoUpdate", 0), ("AUOptions", 3)];
+/// What the agent writes in the AU policy key, after the mark, to take Windows' automatic updates
+/// over: Windows keeps scanning and downloads, but installs nothing by itself except Defender
+/// definitions. In this order a take-over cut short over automatic updates that were off still
+/// reads as one.
+pub const OUR_AU_VALUES: [(&str, u32); 2] = [("AUOptions", 3), ("NoAutoUpdate", 0)];
+/// The mark's data when no policy was there before the agent.
+pub const MARK_OVER_NOTHING: u32 = 1;
 /// The mark's data when Windows Server's stock policy was there before the agent: giving back
 /// leaves it.
 pub const MARK_OVER_STOCK: u32 = 2;
+/// The mark's data when someone had only turned Windows' automatic updates off before the agent:
+/// giving back turns them off again.
+pub const MARK_OVER_OFF: u32 = 3;
+/// The mark's data when automatic updates were turned off beside Windows Server's stock policy:
+/// giving back restores both.
+pub const MARK_OVER_STOCK_OFF: u32 = 4;
+pub const MARKS: [u32; 4] = [
+    MARK_OVER_NOTHING,
+    MARK_OVER_STOCK,
+    MARK_OVER_OFF,
+    MARK_OVER_STOCK_OFF,
+];
+pub const AUTO_UPDATE_OFF: (&str, u32) = ("NoAutoUpdate", 1);
 /// Windows Server ships the AU policy key with this value alone (sconfig "Download only"): the
 /// same mode the agent sets.
 pub const STOCK_SERVER_AU: (&str, u32) = ("AUOptions", 3);
 
 /// The AU policy key holds the agent's mark and nothing but the agent's own values.
 pub fn ours_au(values: &RegValues) -> bool {
-    let mark = |name: &str, value: &RegValue| {
-        name.eq_ignore_ascii_case(AUTO_UPDATE_MARK)
-            && (dword(value, OUR_AU_VALUES[0].1) || dword(value, MARK_OVER_STOCK))
-    };
     let ours = |name: &str, value: &RegValue| {
         mark(name, value)
-            || OUR_AU_VALUES[1..]
+            || OUR_AU_VALUES
                 .iter()
                 .any(|(our_name, data)| our_name.eq_ignore_ascii_case(name) && dword(value, *data))
     };
@@ -652,6 +690,40 @@ pub fn stock_server_au(values: &RegValues) -> bool {
         && values
             .iter()
             .all(|(name, value)| name.eq_ignore_ascii_case(stock_name) && dword(value, stock_data))
+}
+
+/// Automatic updates are only turned off beside the policy Windows Server ships.
+pub fn stock_server_au_off(values: &RegValues) -> bool {
+    values.len() == 2
+        && [STOCK_SERVER_AU, AUTO_UPDATE_OFF]
+            .iter()
+            .all(|(name, data)| holds(values, name, *data))
+}
+
+/// The AU policy key only turns Windows' automatic updates off, as a tool that patched the device
+/// before leaves it; `AUOptions` 0 or 1 beside it says nothing more. With the agent's mark they
+/// were turned off again after a take-over, or one was cut short: the agent's `AUOptions` may
+/// stand beside it then.
+pub fn auto_update_off(values: &RegValues) -> bool {
+    let (off_name, off_data) = AUTO_UPDATE_OFF;
+    let marked = values.iter().any(|(name, value)| mark(name, value));
+    holds(values, off_name, off_data)
+        && values.iter().all(|(name, value)| {
+            name.eq_ignore_ascii_case(off_name)
+                || mark(name, value)
+                || name.eq_ignore_ascii_case("AUOptions")
+                    && (dword(value, 0) || dword(value, 1) || marked && dword(value, 3))
+        })
+}
+
+fn mark(name: &str, value: &RegValue) -> bool {
+    name.eq_ignore_ascii_case(AUTO_UPDATE_MARK) && MARKS.iter().any(|data| dword(value, *data))
+}
+
+fn holds(values: &RegValues, name: &str, data: u32) -> bool {
+    values
+        .iter()
+        .any(|(found, value)| found.eq_ignore_ascii_case(name) && dword(value, data))
 }
 
 fn dword(value: &RegValue, data: u32) -> bool {
@@ -674,16 +746,6 @@ pub struct ManagementSignals {
     pub config_mgr_client: Reading<bool>,
     pub service_start_types: Reading<BTreeMap<String, Option<u32>>>,
     pub update_services: Reading<Vec<UpdateService>>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MdmEnrollment {
-    pub provider_id: String,
-    /// The MDM server the device was enrolled at.
-    pub discovery_url: Option<String>,
-    pub enrollment_type: Option<u32>,
-    pub enrollment_state: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]

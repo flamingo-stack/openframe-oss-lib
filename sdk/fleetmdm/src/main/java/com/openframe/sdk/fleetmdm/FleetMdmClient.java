@@ -241,6 +241,18 @@ public class FleetMdmClient {
         });
     }
 
+    public boolean deleteHost(long hostId) {
+        String action = "delete Fleet host " + hostId;
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId, HTTP_DELETE, null);
+            if (response.statusCode() == HTTP_NOT_FOUND) {
+                return false;
+            }
+            checkResponse(response, action);
+            return true;
+        });
+    }
+
     public void wipeHost(long hostId, WindowsWipeType wipeType) {
         Map<String, Object> payload = Map.of("windows", Map.of("wipe_type", wipeType.getValue()));
         postToHost(hostId, "wipe", payload);

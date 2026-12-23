@@ -34,6 +34,15 @@ describe('MingoChatRail', () => {
     expect(screen.queryByRole('button', { name: 'Chat list options' })).not.toBeInTheDocument();
   });
 
+  it('closes the panel only where the list is the whole panel', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(<MingoChatRail dialogs={DIALOGS} />);
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    rerender(<MingoChatRail dialogs={DIALOGS} panel={{ onClose }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('selects a chat', () => {
     const onSelectDialog = vi.fn();
     render(<MingoChatRail dialogs={DIALOGS} onSelectDialog={onSelectDialog} />);

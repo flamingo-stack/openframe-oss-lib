@@ -45,6 +45,18 @@ extend type Query {
     DEVICE_NOT_FOUND."""
     deviceOsUpdates(machineId: String!): [DeviceOsUpdate!]!
 
+    """The updates of `deviceOsUpdates`, filtered, sorted and paged. Sortable field: date, the time of
+    `lastInstallFailedAt` of a FAILED update and of `installedAt` of the others; default date DESC. Updates that
+    have no date come last, whatever the direction. A cursor belongs to the sort it was given with. `first`:
+    1-100, default 20. Unknown machineId → DEVICE_NOT_FOUND."""
+    deviceOsUpdatesConnection(machineId: String!, filter: DeviceOsUpdateFilterInput, sort: SortInput, first: Int,
+        after: String): DeviceOsUpdateConnection!
+
+    """The options of the Status filter of `deviceOsUpdatesConnection` with the number of updates behind each. The
+    options count the updates of the device without the statuses of the filter, so the dropdown keeps every status
+    it can switch to. Unknown machineId → DEVICE_NOT_FOUND."""
+    deviceOsUpdateFilters(machineId: String!, filter: DeviceOsUpdateFilterInput): DeviceOsUpdateFilters!
+
     """OS updates the device installed or failed to install, newest first. Windows only: a Mac reports no history.
     `first`: 1-100, default 20. Unknown machineId → DEVICE_NOT_FOUND."""
     deviceOsUpdateHistory(machineId: String!, first: Int, after: String): DeviceOsUpdateHistoryConnection!
@@ -63,14 +75,15 @@ extend type Query {
     osUpdate(id: ID!): OsUpdate
 
     """Devices the OS update is pending on or installed on, one row per device. Sortable fields: pendingSince,
-    installedAt; default pendingSince DESC. Devices that have no value in the sort field come last, whatever the
-    direction. `first`: 1-100, default 20. Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
+    installedAt, lastScanAt, stability (by `stability.score`); default pendingSince DESC. Devices that have no value
+    in the sort field come last, whatever the direction: by stability the ones not rated. A cursor belongs to the
+    sort it was given with. `first`: 1-100, default 20. Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
     osUpdateDevices(osUpdateId: ID!, filter: OsUpdateDeviceFilterInput, sort: SortInput, first: Int,
         after: String): OsUpdateOnDeviceConnection!
 
-    """The options of the Status filter of `osUpdateDevices` with the number of devices behind each. The options
-    count the devices of the filter without its statuses, so the dropdown keeps every status it can switch to.
-    Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
+    """The options of the Status and Customer filters of `osUpdateDevices` with the number of devices behind each.
+    The options of a field count the devices of the filter without that field, so the dropdown keeps every value it
+    can switch to. Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
     osUpdateDeviceFilters(osUpdateId: ID!, filter: OsUpdateDeviceFilterInput): OsUpdateDeviceFilters!
 }
 
@@ -84,6 +97,9 @@ input OsUpdateDeviceFilterInput {
 type OsUpdateDeviceFilters {
     """Every OsUpdateOnDeviceStatus, the ones no device has too."""
     statuses: [OsUpdateFilterOption!]!
+    """The organizations that have a device of the update and the ones of the filter, labelled with their names,
+    by name."""
+    organizationIds: [OsUpdateFilterOption!]!
     """The devices of the whole filter."""
     filteredCount: Int!
     """Devices of the update's platform whose updates we cannot manage (WSUS, group policy and the like), in the
@@ -114,8 +130,30 @@ type OsUpdateFilters {
     filteredCount: Int!
 }
 
+input DeviceOsUpdateFilterInput {
+    """Any of these. Omitted or empty = every status."""
+    statuses: [OsUpdateOnDeviceStatus!]
+}
+
+type DeviceOsUpdateFilters {
+    """Every OsUpdateOnDeviceStatus, the ones no update of the device has too."""
+    statuses: [OsUpdateFilterOption!]!
+    """The updates of the whole filter."""
+    filteredCount: Int!
+}
+
+type DeviceOsUpdateConnection {
+    edges: [DeviceOsUpdateEdge!]!
+    pageInfo: PageInfo!
+}
+
+type DeviceOsUpdateEdge {
+    node: DeviceOsUpdate!
+    cursor: String!
+}
+
 type OsUpdateFilterOption {
-    """What the filter takes back in `classifications` or `severities`."""
+    """What the filter takes back in the field of the same name."""
     value: String!
     label: String!
     count: Int!
@@ -212,6 +250,9 @@ type OsUpdate {
     """A CVE of the update is known to be exploited, by Microsoft's bulletin or the CISA KEV catalog. Null = no CVE
     of the update is known."""
     exploited: Boolean
+    """The highest CVSS base score of the update's CVEs (0 to 10) for the products the update fixes, from
+    Microsoft's bulletin. Null = the bulletin gives none."""
+    cvssScore: Float
     """When the update was last checked against the vendor's bulletin, with or without data. Null = not checked yet."""
     enrichedAt: Instant
     """When a technician skipped the update: no install command names it until it is unskipped. Null = not
@@ -229,6 +270,9 @@ type OsUpdate {
     """The devices of `osUpdateDevices` in status FAILED; they are counted in `pendingDeviceCount` too. Windows
     only."""
     failedDeviceCount: Int!
+    """The product names the devices of the update reported, e.g. "Windows 11 Pro", sorted. Two updates can share a
+    KB and name: Microsoft ships one package per edition. A device that reported none adds nothing."""
+    osProductNames: [String!]!
     """How stable the devices of the tenant were after installing the update. Windows only."""
     stability: OsUpdateTenantStability!
 }
@@ -395,6 +439,11 @@ type OsUpdateOnDevice {
     lastInstallErrorCode: String
     """When the device last looked for updates. Null = it never did or sent no OS report."""
     lastScanAt: Instant
+    """`DeviceOsState.scanState` of the device. Null = it sent no OS report."""
+    scanState: OsUpdateScanState
+    """The device's rating of its latest install of the update, as `DeviceOsUpdate.stability`. Null = the device
+    has none."""
+    stability: OsUpdateStability
     """Null = the device is no longer in the tenant."""
     machine: Machine
 }
@@ -409,6 +458,11 @@ type OsUpdateRestartPrompt {
     lastPostponedAt: Instant
     """When the user is asked again. Null = nothing is held: not postponed, or the deadline comes first."""
     askAgainAt: Instant
+}
+
+extend type Machine {
+    """Workstation or server, as the device's agent reports it. Null = not reported yet."""
+    osProductType: OsProductType
 }
 
 type DeviceOsState {
@@ -439,6 +493,12 @@ type DeviceOsState {
     """Null = the agent has not determined it."""
     osUpdateAuthorization: OsUpdateAuthorization
     lastOsInstall: LastOsInstall
+    """Whether the agent can install OS updates. Null = an agent from before it could: it cannot. A device that
+    cannot gets no install from a policy, joins no policy and is refused Restart Now."""
+    osUpdateInstall: Boolean
+    """Windows Reliability Monitor's index of the device now, 1 to 10, from its latest report that has one. Null =
+    the device never reported one (servers keep none)."""
+    windowsStabilityIndex: Float
 
     """End of support of the device's Windows version for its edition, the same date as
     `OsVersionDevice.endOfSupportAt`. Read apart from the rest of the state, only when asked for. Null = not a

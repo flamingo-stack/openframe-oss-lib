@@ -1,9 +1,5 @@
 package com.openframe.client.service;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
 import com.openframe.client.dto.agent.AgentRegistrationResponse;
 import com.openframe.client.exception.AgentRegistrationSecretValidationException;
@@ -17,17 +13,18 @@ import com.openframe.client.service.agentregistration.MachineIdGenerator;
 import com.openframe.client.service.agentregistration.OrganizationIdResolver;
 import com.openframe.client.service.agentregistration.RegistrationTagAssignmentService;
 import com.openframe.client.service.agentregistration.processor.AgentRegistrationProcessor;
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.Registration;
 import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.client.service.validator.AgentRegistrationSecretValidator;
 import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
-import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.EnrolledVia;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -37,7 +34,6 @@ import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
@@ -47,16 +43,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
-import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER_FAIL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -114,10 +108,10 @@ class AgentRegistrationServiceTicketTest {
     private AgentRegistrationClientFeatureFlagsService agentRegistrationClientFeatureFlagsService;
     @Mock
     private AgentRegistrationClientUpdateService agentRegistrationClientUpdateService;
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
-    private AuditedMethodRunner auditedMethodRunner;
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
-    private AuditRecorder auditRecorder;
+    @Mock
+    private AgentAudit agentAudit;
+    @Mock
+    private Registration registration;
     @Mock
     private DeletedMachineCleanup deletedMachineCleanup;
     @Mock
@@ -127,12 +121,6 @@ class AgentRegistrationServiceTicketTest {
     private ArgumentCaptor<Machine> machineCaptor;
     @Captor
     private ArgumentCaptor<MachineUpdate> machineUpdateCaptor;
-    @Captor
-    private ArgumentCaptor<Map<String, Object>> detailsCaptor;
-    @Captor
-    private ArgumentCaptor<AuditCall> auditCallCaptor;
-    @Captor
-    private ArgumentCaptor<AuditEntry> auditEntryCaptor;
 
     @InjectMocks
     private AgentRegistrationService service;
@@ -226,12 +214,8 @@ class AgentRegistrationServiceTicketTest {
         service.register(TICKET_VALUE, request);
 
         // verifications
-        verify(auditedMethodRunner).run(eq(DEVICE_REGISTER), eq(MACHINE_ID), detailsCaptor.capture(), any(Supplier.class));
-        assertThat(detailsCaptor.getValue())
-                .containsEntry("installCodeId", CODE_ID)
-                .containsEntry("registrationTicketId", TICKET_ID)
-                .containsEntry("claimedOrganizationId", CLAIMED_ORGANIZATION_ID)
-                .doesNotContainKey("enrollmentKeyId");
+        verify(agentAudit).register(eq(MACHINE_ID), eq(TICKET), eq(request), any());
+        verify(registration).organizationResolved(CLAIMED_ORGANIZATION_ID, TICKET_ORGANIZATION_ID);
     }
 
     @Test
@@ -263,10 +247,7 @@ class AgentRegistrationServiceTicketTest {
         assertThrows(AgentRegistrationSecretValidationException.class, () -> service.register(TICKET_VALUE, request));
 
         // verifications
-        verify(auditRecorder).recordOnce(auditEntryCaptor.capture(), anyString());
-        assertThat(auditEntryCaptor.getValue())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(DEVICE_REGISTER_FAIL, AuditOutcome.REFUSED, "Invalid initial key");
+        verify(agentAudit).recordRegistrationRefused(DEVICE_REGISTER_FAIL, null, "Invalid initial key", request);
     }
 
     @Test
@@ -355,11 +336,7 @@ class AgentRegistrationServiceTicketTest {
         service.register(TENANT_KEY_VALUE, request);
 
         // verifications
-        verify(auditedMethodRunner).run(eq(DEVICE_REGISTER), eq(MACHINE_ID), detailsCaptor.capture(), any(Supplier.class));
-        assertThat(detailsCaptor.getValue())
-                .containsEntry("enrollmentKeyId", SECRET_ID)
-                .doesNotContainKey("installCodeId")
-                .doesNotContainKey("registrationTicketId");
+        verify(agentAudit).register(eq(MACHINE_ID), eq(TENANT_KEY), eq(request), any());
     }
 
     @Test
@@ -384,7 +361,7 @@ class AgentRegistrationServiceTicketTest {
         when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(client));
         doThrow(new InvalidClientSecretException(ErrorCode.CLIENT_SECRET_INVALID, "Invalid client secret"))
-                .when(clientSecretValidator).validate(client, CLIENT_SECRET, "reinstall");
+                .when(clientSecretValidator).validate(client, CLIENT_SECRET, AuditVia.REINSTALL);
 
         // execution
         InvalidClientSecretException ex = assertThrows(InvalidClientSecretException.class,
@@ -406,7 +383,7 @@ class AgentRegistrationServiceTicketTest {
 
         // verifications
         InOrder order = inOrder(clientSecretValidator, registrationTicketService, machineWriter);
-        order.verify(clientSecretValidator).validate(client, CLIENT_SECRET, "reinstall");
+        order.verify(clientSecretValidator).validate(client, CLIENT_SECRET, AuditVia.REINSTALL);
         order.verify(registrationTicketService).use(TICKET);
         order.verify(machineWriter).update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class));
     }
@@ -452,11 +429,7 @@ class AgentRegistrationServiceTicketTest {
         service.reinstall(TICKET_VALUE, MACHINE_ID, CLIENT_SECRET, request);
 
         // verifications
-        verify(auditedMethodRunner).run(auditCallCaptor.capture(), any(AuditedWork.class));
-        assertThat(auditCallCaptor.getValue().detailsFromResult().apply(null))
-                .containsEntry("installCodeId", CODE_ID)
-                .containsEntry("registrationTicketId", TICKET_ID)
-                .doesNotContainKey("enrollmentKeyId");
+        verify(agentAudit).reinstall(eq(MACHINE_ID), eq(List.of("AGENT")), eq(TICKET), eq(request), any());
     }
 
     @Test
@@ -485,6 +458,7 @@ class AgentRegistrationServiceTicketTest {
         when(registrationTicketService.use(TICKET)).thenReturn(true);
         when(machineRepository.findOnPrimaryByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingMachine));
         when(machineWriter.update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class))).thenReturn(Optional.empty());
+        auditRunsTheReinstall();
 
         // execution
         ConflictException ex = assertThrows(ConflictException.class,
@@ -503,6 +477,7 @@ class AgentRegistrationServiceTicketTest {
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(client));
         when(organizationIdResolver.resolve(CLAIMED_ORGANIZATION_ID)).thenReturn(TICKET_ORGANIZATION_ID);
         stubMachineUpdated();
+        auditRunsTheReinstall();
 
         // execution
         service.reinstall(TENANT_KEY_VALUE, MACHINE_ID, CLIENT_SECRET, request);
@@ -555,10 +530,7 @@ class AgentRegistrationServiceTicketTest {
                 () -> service.reinstall(TICKET_VALUE, MACHINE_ID, CLIENT_SECRET, request));
 
         // verifications
-        verify(auditRecorder).recordOnce(auditEntryCaptor.capture(), anyString());
-        assertThat(auditEntryCaptor.getValue())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId)
-                .containsExactly(DEVICE_REGISTER_FAIL, AuditOutcome.REFUSED, "Invalid initial key", MACHINE_ID);
+        verify(agentAudit).recordRegistrationRefused(DEVICE_REGISTER_FAIL, MACHINE_ID, "Invalid initial key", request);
     }
 
     @Test
@@ -631,12 +603,14 @@ class AgentRegistrationServiceTicketTest {
         when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
         when(registrationTicketService.use(TICKET)).thenReturn(true);
         when(machineIdGenerator.generate()).thenReturn(MACHINE_ID);
+        auditRunsTheRegistration();
     }
 
     private void stubTenantKeyAccepted() {
         when(agentRegistrationSecretValidator.validate(TENANT_KEY_VALUE)).thenReturn(TENANT_KEY);
         when(organizationIdResolver.resolve(CLAIMED_ORGANIZATION_ID)).thenReturn(CLAIMED_ORGANIZATION_ID);
         when(machineIdGenerator.generate()).thenReturn(MACHINE_ID);
+        auditRunsTheRegistration();
     }
 
     private void stubMachineSaved() {
@@ -648,6 +622,17 @@ class AgentRegistrationServiceTicketTest {
         when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(client));
         when(registrationTicketService.use(TICKET)).thenReturn(true);
         stubMachineUpdated();
+        auditRunsTheReinstall();
+    }
+
+    private void auditRunsTheRegistration() {
+        when(agentAudit.register(any(), any(), eq(request), any())).thenAnswer(call ->
+                call.<Function<Registration, AgentRegistrationResponse>>getArgument(3).apply(registration));
+    }
+
+    private void auditRunsTheReinstall() {
+        when(agentAudit.reinstall(eq(MACHINE_ID), any(), any(), eq(request), any())).thenAnswer(call ->
+                call.<Function<Registration, AgentRegistrationResponse>>getArgument(4).apply(registration));
     }
 
     private void stubMachineUpdated() {

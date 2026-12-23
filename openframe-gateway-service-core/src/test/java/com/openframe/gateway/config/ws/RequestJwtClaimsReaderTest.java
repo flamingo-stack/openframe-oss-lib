@@ -159,6 +159,34 @@ class RequestJwtClaimsReaderTest {
         assertThat(exception.getMessage()).contains("userId");
     }
 
+    @Test
+    void findUserIdClaim_personToken_returnsTheClaim() {
+        // setup
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("sub", USER_SUBJECT);
+        claims.put("userId", USER_ID);
+        claims.put("roles", List.of());
+        MockServerWebExchange exchange = exchangeWithAuthorizationHeader(claims);
+
+        // execution
+        Optional<String> userId = reader.findUserIdClaim(exchange);
+
+        // verifications
+        assertThat(userId).contains(USER_ID);
+    }
+
+    @Test
+    void findUserIdClaim_tokenWithOnlyASubject_emptyWithoutFallingBackToTheSubject() {
+        // setup
+        MockServerWebExchange exchange = exchangeWithAuthorizationHeader(deviceClaims(MACHINE_ID));
+
+        // execution
+        Optional<String> userId = reader.findUserIdClaim(exchange);
+
+        // verifications
+        assertThat(userId).isEmpty();
+    }
+
     private static Map<String, Object> deviceClaims(Object machineId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("sub", SUBJECT);

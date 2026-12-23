@@ -20,17 +20,21 @@ import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.mapper.GraphQLUserMapper;
 import com.openframe.api.service.user.UserService;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 import static com.openframe.graphql.relay.NodeType.USER;
 
+@RequiresPermission(Permissions.USERS_AND_ROLES_VIEW)
 @DgsComponent
 @RequiredArgsConstructor
 @Slf4j
@@ -77,6 +81,7 @@ public class UserDataFetcher {
     }
 
     @DgsMutation
+    @PreAuthorize("@userAccess.canChange(#input.id, authentication)")
     public UserPayload updateUser(@InputArgument @Valid UpdateUserInput input) {
         String id = relayIdCodec.decode(input.getId(), USER);
         UpdateUserRequest request = new UpdateUserRequest();
@@ -86,6 +91,7 @@ public class UserDataFetcher {
     }
 
     @DgsMutation
+    @PreAuthorize("@grantRules.canRemoveUser(#input.id, authentication)")
     public UserPayload deleteUser(@InputArgument @Valid DeleteUserInput input,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
         String id = relayIdCodec.decode(input.getId(), USER);
@@ -98,6 +104,7 @@ public class UserDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.OWNERSHIP_TRANSFER)
     public TransferOwnershipPayload transferOwnership(@InputArgument @Valid TransferOwnershipInput input,
                                                       @AuthenticationPrincipal AuthPrincipal principal) {
         String requesterId = requireHumanUserId(principal);

@@ -1,6 +1,7 @@
 package com.openframe.external.mapper;
 
 import com.openframe.api.dto.CountedGenericQueryResult;
+import com.openframe.api.dto.ticket.ShownRequester;
 import com.openframe.api.dto.ticket.TicketFilterOption;
 import com.openframe.api.dto.ticket.TicketFilters;
 import com.openframe.api.dto.ticket.TicketStatistics;
@@ -17,6 +18,7 @@ import com.openframe.external.dto.ticket.*;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
 
 @Component
 public class TicketMapper extends BaseRestMapper {
@@ -26,14 +28,16 @@ public class TicketMapper extends BaseRestMapper {
                                   List<TicketNote> notes,
                                   List<TicketAttachment> attachments,
                                   TicketStatusDefinition statusDefinition,
-                                  List<TicketStatusDefinition> availableTransitions) {
+                                  List<TicketStatusDefinition> availableTransitions,
+                                  ShownRequester requester) {
         public static TicketRelations empty() {
-            return new TicketRelations(List.of(), List.of(), List.of(), null, null);
+            return new TicketRelations(List.of(), List.of(), List.of(), null, null, null);
         }
     }
 
     public TicketResponse toTicketResponse(Ticket ticket, TicketRelations relations) {
         TicketRelations rel = relations != null ? relations : TicketRelations.empty();
+        ShownRequester requester = rel.requester();
         return TicketResponse.builder()
                 .id(ticket.getId())
                 .ticketNumber(ticket.getTicketNumber())
@@ -44,6 +48,9 @@ public class TicketMapper extends BaseRestMapper {
                 .availableTransitions(rel.availableTransitions() == null ? null : toStatusResponses(rel.availableTransitions()))
                 .creationSource(ticket.getCreationSource())
                 .externalRef(toExternalRefResponse(ticket.getExternalRef()))
+                .dedupKey(ticket.getDedupKey())
+                .repeatCount(Objects.requireNonNullElse(ticket.getRepeatCount(), 0))
+                .lastRepeatAt(ticket.getLastRepeatAt())
                 .owner(toOwnerResponse(ticket.getOwner()))
                 .deviceId(ticket.getDeviceId())
                 .deviceHostname(ticket.getDeviceHostname())
@@ -51,6 +58,9 @@ public class TicketMapper extends BaseRestMapper {
                 .customerName(ticket.getOrganizationName())
                 .reporterId(ticket.getReporterId())
                 .reporterName(ticket.getReporterName())
+                .requesterId(requester == null ? null : requester.getProfileId())
+                .requesterName(requester == null ? null : requester.getDisplayName())
+                .requesterSource(requester == null ? null : requester.getSource())
                 .assignedTo(ticket.getAssignedTo())
                 .assignedName(ticket.getAssignedName())
                 .escalatedByUser(ticket.getEscalatedByUser())

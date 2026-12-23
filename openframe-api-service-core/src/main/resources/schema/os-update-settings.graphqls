@@ -12,8 +12,14 @@ type OsUpdateSettings {
     time joins a policy by rules 1 and 2 of `turnOnOsUpdatePolicies`; no policy names a device of its product
     type = it stays without a policy, no policy is made. Devices already without a policy are not touched."""
     addNewDevicesAutomatically: Boolean!
+    """The incident settings new policies start with: the form of a new policy and the policies "Turn On for All"
+    makes. Default: no incident."""
+    incidentDefaults: OsUpdateIncidentSettings!
 }
 
 input OsUpdateSettingsInput {
-    addNewDevicesAutomatically: Boolean!
+    "Null keeps the stored value."
+    addNewDevicesAutomatically: Boolean
+    """Refused like the incident settings of a policy. Null keeps the stored ones."""
+    incidentDefaults: OsUpdateIncidentSettingsInput
 }

@@ -10,8 +10,10 @@ use tokio::sync::Mutex as AsyncMutex;
 use tracing::{error, info, warn};
 
 use crate::platform::DirectoryManager;
+use crate::services::agent_work::WindowsRestart;
 use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_run_manager::ToolRunManager;
+use crate::utils::in_progress::InProgressView;
 use crate::utils::latch::Latch;
 
 /// Reconnect delay of the NATS connections while suspended (gone or 403), instead of the 5s storm; reverts to 5s on recovery.
@@ -149,7 +151,7 @@ impl DeactivationService {
     /// Spawn the supervisor that executes deactivation decisions off the detection path: stop /
     /// restart the managed tools and launch the detached self-uninstall. Call once, after the
     /// tool run manager exists. No-op if already started.
-    /// `uninstall_wanted` is set before the self-uninstall, so no Windows update install starts
+    /// `uninstall_wanted` is set before the self-uninstall, so no Windows update or runtime install starts
     /// under it, and cleared again if the uninstaller cannot be launched; it is the agent's
     /// own, apart from an agent restart's. `launch_uninstall` is
     /// `platform::uninstall::spawn_detached_uninstall` outside tests.
@@ -157,7 +159,9 @@ impl DeactivationService {
         &self,
         tool_run_manager: ToolRunManager,
         os_update_installs: WindowsInstallsView,
+        runtime_installs: InProgressView,
         uninstall_wanted: Latch,
+        windows_restart: WindowsRestart,
         launch_uninstall: fn(&Path) -> anyhow::Result<()>,
     ) {
         let Some(mut commands) = self.commands_rx.lock().ok().and_then(|mut g| g.take()) else {
@@ -181,6 +185,18 @@ impl DeactivationService {
                         if os_update_installs.is_active() {
                             info!(target: "deactivation", "self-uninstall waits for the Windows update install to finish");
                             while os_update_installs.is_active() {
+                                tokio::time::sleep(OS_UPDATE_INSTALL_POLL).await;
+                            }
+                        }
+                        if runtime_installs.is_active() {
+                            info!(target: "deactivation", "self-uninstall waits for the runtime install to finish");
+                            while runtime_installs.is_active() {
+                                tokio::time::sleep(OS_UPDATE_INSTALL_POLL).await;
+                            }
+                        }
+                        if windows_restart.is_pending() {
+                            info!(target: "deactivation", "self-uninstall waits for the Windows restart the agent asked for");
+                            while windows_restart.is_pending() {
                                 tokio::time::sleep(OS_UPDATE_INSTALL_POLL).await;
                             }
                         }

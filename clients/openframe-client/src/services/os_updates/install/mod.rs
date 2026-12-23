@@ -47,6 +47,9 @@ const FORCED_RETRY: Duration = Duration::from_secs(60);
 const RESTART_GRACE: Duration = Duration::from_secs(60);
 /// A Windows that still asks for a restart this soon after one is not restarted again for it.
 const STUCK_RESTART: TimeDelta = TimeDelta::hours(24);
+/// A Windows that still asks for a restart after so many is not helped by another: its user or a
+/// technician restarts it.
+const MAX_RESTARTS_IN_A_ROW: u32 = 3;
 const OUTBOX_KIND: &str = "os-update-install-result";
 const PROMPT_OUTBOX_KIND: &str = "os-update-restart-status";
 /// How often a prompt that waits looks whether Windows still waits for its restart.
@@ -275,7 +278,7 @@ impl InstallWorker {
     async fn forced_restart(&self) -> Option<Duration> {
         let forced = self.queue.forced()?;
         let request_id = &forced.request_id;
-        if forced.holds(Utc::now(), System::uptime()) {
+        if forced.holds(Utc::now(), self.clock.read(), System::uptime()) {
             let countdown = Duration::from_secs(forced.countdown_seconds);
             let mut answer = self.updater.restart_if_needed(countdown).await;
             if matches!(answer, Err(RestartError::Busy)) && self.queue.next().is_some() {
@@ -305,6 +308,24 @@ impl InstallWorker {
             }
         } else {
             warn!(%request_id, "The forced restart waited too long or Windows started since: it is dropped");
+            let restarted = forced.restarted_since(System::uptime());
+            if let (false, Some(machine_id)) = (restarted, &forced.machine_id) {
+                let dropped = OsUpdateRestartStatusMessage {
+                    event_id: format!("{request_id}-dropped"),
+                    request_id: request_id.clone(),
+                    machine_id: machine_id.clone(),
+                    at: self
+                        .clock
+                        .read()
+                        .map_or_else(Utc::now, |clock| clock.now)
+                        .to_rfc3339_opts(SecondsFormat::Millis, true),
+                    state: OsUpdateRestartState::Dropped,
+                    restart_now: None,
+                };
+                if !self.results.publish_restart_status(&dropped).await {
+                    return Some(RETRY);
+                }
+            }
             self.ask_again();
         }
         if let Err(e) = self.queue.drop_forced(&forced) {
@@ -338,6 +359,21 @@ impl InstallWorker {
         info!(request_id = %forced.request_id, "The forced restart was for no update of this install: it is dropped");
         if let Err(e) = self.queue.drop_forced(&forced) {
             error!("Cannot write down that the forced restart is over: {e:#}");
+        }
+    }
+
+    /// Windows waited for no restart when the install began.
+    fn restarts_helped(&self) {
+        let restarts = self.queue.restarts();
+        if restarts.in_a_row == 0 {
+            return;
+        }
+        let none_in_a_row = Restarts {
+            in_a_row: 0,
+            ..restarts
+        };
+        if let Err(e) = self.queue.set_restarts(none_in_a_row) {
+            error!("Cannot write down that the restarts helped: {e:#}");
         }
     }
 
@@ -389,6 +425,7 @@ impl InstallWorker {
             .await;
         if installed.is_ok() {
             self.drop_order_before_install();
+            self.restarts_helped();
         }
         let states = match &installed {
             Ok(_) => self.updater.states(ids).await.ok(),
@@ -483,13 +520,19 @@ impl InstallWorker {
         }
     }
 
-    /// Only while the policy and the window let it, grace included, and not soon after another.
+    /// Only while the policy and the window let it, grace included, not soon after another and not
+    /// after several that did not help.
     fn restart_allowed(&self, until: Option<DateTime<Utc>>, clock: ClockReading) -> Allowed {
         let Some(until) = until.filter(|_| !clock_wrong(clock)) else {
             return Allowed::Never;
         };
-        let last = self.queue.restarts().last;
-        let from = last.map_or(clock.now, |last| clock.now.max(last + STUCK_RESTART));
+        let restarts = self.queue.restarts();
+        if restarts.in_a_row >= MAX_RESTARTS_IN_A_ROW {
+            return Allowed::Never;
+        }
+        let from = restarts
+            .last
+            .map_or(clock.now, |last| clock.now.max(last + STUCK_RESTART));
         if from + self.restart_grace >= until {
             Allowed::Never
         } else if from > clock.now {
@@ -506,6 +549,7 @@ impl InstallWorker {
         let asked = Restarts {
             owed_until: None,
             last: Some(clock.now),
+            in_a_row: before.in_a_row + 1,
         };
         let asking = || match self.queue.set_restarts(asked) {
             Ok(()) => true,
@@ -520,7 +564,10 @@ impl InstallWorker {
             .await
         {
             Ok(RestartAnswer::Started) => {
-                info!("Windows restarts for the OS updates");
+                info!(
+                    in_a_row = asked.in_a_row,
+                    "Windows restarts for the OS updates"
+                );
                 return Restart::Started;
             }
             // Someone may still cancel it: what was owed stays owed until it came.
@@ -611,7 +658,7 @@ impl InstallWorker {
         }
         if !current.sent {
             info!(request_id = %asked.request_id, restart_now = ?asked.restart_now, "Asking the user to restart for the OS updates");
-            if !self.results.publish_asked(&asked).await {
+            if !self.results.publish_restart_status(&asked).await {
                 return Then::Wait(RETRY);
             }
             next.sent = true;
@@ -802,8 +849,8 @@ impl Sink {
         }
     }
 
-    /// `false`: the prompt is not kept anywhere and has to be asked again.
-    async fn publish_asked(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
+    /// `false`: the status is not kept anywhere and has to be sent again.
+    async fn publish_restart_status(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
         match self {
             Sink::Outbox(outbox, _) => match serde_json::to_vec(asked) {
                 Ok(bytes) => {
@@ -813,7 +860,7 @@ impl Sink {
                         .await
                 }
                 Err(e) => {
-                    error!("Cannot serialize an OS update restart prompt: {e:#}");
+                    error!("Cannot serialize an OS update restart status: {e:#}");
                     true
                 }
             },

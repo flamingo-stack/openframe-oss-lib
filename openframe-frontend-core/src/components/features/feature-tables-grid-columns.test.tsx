@@ -5,7 +5,13 @@ import { DeviceSelector } from './devices/device-selector/device-selector';
 import type { DeviceSelectorProps, SubTab } from './devices/device-selector/device-selector.types';
 import { EMPTY_NARROWING } from './devices/device-selector/narrowing';
 import type { DeviceRow } from './devices/types';
-import { DEVICE_SELECTOR, IdleIntersectionObserver, LOGS_TABLE, POLICIES_TABLE } from './feature-tables.fixtures';
+import {
+  DEVICE_SELECTOR,
+  FIXTURE_SKELETON_ROWS,
+  IdleIntersectionObserver,
+  LOGS_TABLE,
+  POLICIES_TABLE,
+} from './feature-tables.fixtures';
 import { LogCopyIconButton } from './logs/logs-page-view';
 import { LogsTableView } from './logs/logs-table-view';
 import type { LogsTableDateFilter } from './logs/types';
@@ -129,6 +135,22 @@ describe('feature tables, grid columns', () => {
       const { container } = render(<PoliciesTable {...POLICIES_TABLE.loading} layout="grid" />);
       // name, severity, status, then the reserved actions column and the open column.
       expect([3, 4].map(index => columnWidth(container, index))).toEqual([56, 56]);
+    });
+
+    it.each(['grid', 'cards'] as const)('draws the row menu, out of reach, while the rows are read (%s)', layout => {
+      const { unmount } = render(<PoliciesTable {...POLICIES_TABLE.loading} layout={layout} />);
+      const drawn = screen.getAllByRole('button', { name: 'More actions', hidden: true });
+      expect(drawn.length).toBeGreaterThanOrEqual(FIXTURE_SKELETON_ROWS);
+      expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+      unmount();
+
+      render(<PoliciesTable rows={[ROW_WITH_ACTIONS]} layout={layout} />);
+      expect(screen.getAllByRole('button', { name: 'More actions' }).length).toBeGreaterThan(0);
+    });
+
+    it('draws no row menu for a loaded row with no action', () => {
+      render(<PoliciesTable {...POLICIES_TABLE.loaded} layout="grid" />);
+      expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     });
   });
 

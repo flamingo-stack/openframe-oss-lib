@@ -36,6 +36,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
+import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.dispatch.DeliveryHandOffFailedException;
 import com.openframe.delivery.spec.DeliverySeed;
@@ -117,6 +118,7 @@ class OsUpdateInstallServiceTest {
     @Mock private DeviceService deviceService;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private DeliveryProperties deliveryProperties;
+    @Mock private DeliveryTracker deliveryTracker;
     private final OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private AuditedMethodRunner auditedMethodRunner;
@@ -141,7 +143,8 @@ class OsUpdateInstallServiceTest {
     void setUp() {
         OsUpdateInstallDispatchService osUpdateInstallDispatchService = new OsUpdateInstallDispatchService(
                 osUpdateRepository, osUpdateInstallRequestDeviceRepository, deviceOsStateRepository,
-                osUpdatePolicyRepository, machineRepository, deliveryRouter, deliveryProperties, tenantIdProvider);
+                osUpdatePolicyRepository, machineRepository, deliveryRouter, deliveryProperties, deliveryTracker,
+                tenantIdProvider);
         osUpdateInstallService = new OsUpdateInstallService(osUpdateService, osUpdateOnDeviceRepository, deviceService,
                 osUpdateInstallDispatchService, osUpdateResponseMapper, tenantIdProvider);
         everyDeviceAndUpdate = new OsUpdateInstallInput();
@@ -1132,7 +1135,7 @@ class OsUpdateInstallServiceTest {
         assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
         assertThat(auditCall.targetIdBeforeCall().get()).isNull();
         assertThat(auditCall.compare()).isFalse();
-        assertThat(auditCall.detailsFromResult().apply(sent)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(auditCall.detailsOf().apply(sent)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "osUpdateId", OS_UPDATE_ID,
                 "organizationIds", ORGANIZATION_IDS,
                 "requestId", LATER_REQUEST_ID,

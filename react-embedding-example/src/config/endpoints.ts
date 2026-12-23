@@ -21,10 +21,10 @@ export const EP = {
   // official-SDK transport points here; the proxy injects Bearer + act-as.
   mcp: `${CONTENT}/mcp`,
   commands: `${CONTENT}/docs/commands`,
-  // Guide-mode empty-state config (greeting + enabled RAG tables + quick-action
+  // The chat's empty-state config (greeting + enabled RAG tables + quick-action
   // chips WITH icons). The host injects these at SSR; a cross-origin embedder has
   // no server hop, so EmbeddableChat fetches them here via
-  // runtime.endpoints.emptyStateUrl. Without this, Guide mode shows no quick actions.
+  // runtime.endpoints.emptyStateUrl. Without this, the chat shows no quick actions.
   emptyState: `${CONTENT}/docs/empty-state`,
   // OpenFrame AI agents (Fae/Mingo) — public per-agent display config. Drives
   // EmbeddableChat "agent mode" via runtime.endpoints.aiAgentConfigUrl.
@@ -34,7 +34,7 @@ export const EP = {
   aiAgents: `${CONTENT}/ai-agents`,
   // The questions an "ask" surface offers (a section's row, the FAQ's card): `?count&topic&exclude`.
   // They are the chat's quick actions; `topic` is the surface's page or section.
-  askPrompts: `${CONTENT}/quick-actions/questions`,
+  askPrompts: `${CONTENT}/playbooks/questions`,
   // The FAQ list: every <FaqSection> without a base of its own, and the shared pages' own FAQ blocks.
   faqs: `${CONTENT}/faqs`,
   // Icon images: `<icons>/<name>?theme=light|dark` draws a library icon as a PNG (`entityIconImages` builds the urls).

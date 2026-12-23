@@ -233,6 +233,8 @@ pub struct Client {
     os_update_scan_listener: Option<CommandListener<OsUpdateScanHandler>>,
     os_update_activity: OsUpdateActivity,
     uninstall_wanted: Latch,
+    windows_restart: WindowsRestart,
+    runtime_gates: crate::doctor::runtimes::AgentGates,
     hostname_report_publisher: HostnameReportPublisher,
     os_info_report_publisher: OsInfoReportPublisher,
     machine_timezone_run_manager: MachineTimezoneRunManager,
@@ -452,10 +454,7 @@ impl Client {
         let os_update_activity = OsUpdateActivity::default();
         let windows_restart = WindowsRestart::default();
 
-        let feature_flags_service = Arc::new(FeatureFlagsService::load(
-            directory_manager.secured_dir().join("feature_flags.json"),
-            env!("OPENFRAME_VERSION").to_string(),
-        ));
+        let feature_flags_service = Arc::new(FeatureFlagsService::load_saved(&directory_manager));
         let package_auto_update_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::PackageAutoUpdate);
@@ -635,6 +634,18 @@ impl Client {
             package_upgrades.clone(),
             brew_lock.clone(),
         ));
+        let runtime_deactivation = deactivation_service.clone();
+        let runtime_gates = crate::doctor::runtimes::AgentGates {
+            signals: RestartSignals {
+                client_update: tool_run_manager.client_update_pending(),
+                agent_restart: agent_restart.view(),
+                windows_restart: windows_restart.clone(),
+                uninstall: uninstall_wanted.view(),
+            },
+            package_upgrades: package_upgrades.clone(),
+            installs: InProgress::default(),
+            suspended: Arc::new(move || runtime_deactivation.is_suspended()),
+        };
         let package_adopt = PackageAdopt {
             listener: CommandListener::new(
                 PackageAdoptHandler::new(package_adopt_runner.clone()),
@@ -713,7 +724,11 @@ impl Client {
                     command_context.clone(),
                 ),
                 restart_listener: CommandListener::new(
-                    OsUpdateRestartHandler::new(updater.clone(), queue.clone()),
+                    OsUpdateRestartHandler::new(
+                        updater.clone(),
+                        queue.clone(),
+                        token_refresh_run_manager.server_clock(),
+                    ),
                     command_context.clone(),
                 ),
                 worker: InstallWorker::new(
@@ -787,6 +802,7 @@ impl Client {
             ClientUninstallHandler::new(
                 deactivation_service.clone(),
                 os_update_activity.installs.view(),
+                windows_restart.clone(),
             ),
             command_context.clone(),
         );
@@ -920,6 +936,8 @@ impl Client {
             os_update_scan_listener,
             os_update_activity,
             uninstall_wanted,
+            windows_restart,
+            runtime_gates,
             hostname_report_publisher,
             os_info_report_publisher,
             machine_timezone_run_manager,
@@ -948,7 +966,9 @@ impl Client {
         self.deactivation_service.start(
             self.tool_run_manager.clone(),
             self.os_update_activity.installs.view(),
+            self.runtime_gates.installs.view(),
             self.uninstall_wanted.clone(),
+            self.windows_restart.clone(),
             crate::platform::uninstall::spawn_detached_uninstall,
         );
 
@@ -1107,9 +1127,9 @@ impl Client {
 
         self.remote_access_message_listener.start().await?;
 
-        // Recover interrupted scheduled scripts strictly before any execution listener can accept new batches
+        // Recover interrupted runs strictly before any execution listener can accept new ones
         if let Err(e) = self.result_store.recover(&self.feature_flags).await {
-            error!("Failed to recover scheduled result outbox: {:#}", e);
+            error!("Failed to recover interrupted runs: {:#}", e);
         }
         self.result_outbox_run_manager.wake();
 
@@ -1142,6 +1162,11 @@ impl Client {
             os_update_install.worker.start();
         }
         self.package_adopt.runner.start();
+        tokio::spawn(crate::doctor::runtimes::heal_on_start(
+            self.directory_manager.secured_dir().to_path_buf(),
+            self.feature_flags.is_enabled(Feature::Chocolatey),
+            self.runtime_gates.clone(),
+        ));
 
         if let Err(e) = self.tool_run_manager.run().await {
             error!("Failed to start tool run manager: {:#}", e);
