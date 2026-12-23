@@ -49,6 +49,8 @@ public abstract sealed class RmmResultMessage
 
     private Boolean timedOut;
 
+    private Boolean cancelled;
+
     private String error;
 
     private String failureReason;

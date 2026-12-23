@@ -1,33 +1,54 @@
+use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::process::Stdio;
 
+use anyhow::Context;
 use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 
-use crate::executor::output::{clean_string, join_reads, read_capped};
-use crate::executor::{AgentFailure, ExecResult};
+use crate::executor::output::{clean_string, join_reads, PipeCapture};
+use crate::executor::{ExecResult, ExecutionCancellation};
 
 const READ_GRACE: Duration = Duration::from_secs(5);
 
-pub(crate) async fn execute_with_timeout(cmd: Command, timeout_secs: u32) -> ExecResult {
-    execute_with_grace(cmd, timeout_secs, READ_GRACE).await
+pub(crate) async fn execute_with_timeout(
+    cmd: Command,
+    timeout_secs: u32,
+    cancellation: ExecutionCancellation,
+) -> ExecResult {
+    execute_with_grace(cmd, timeout_secs, cancellation, READ_GRACE).await
 }
 
-async fn execute_with_grace(mut cmd: Command, timeout_secs: u32, grace: Duration) -> ExecResult {
+async fn execute_with_grace(
+    mut cmd: Command,
+    timeout_secs: u32,
+    mut cancellation: ExecutionCancellation,
+    grace: Duration,
+) -> ExecResult {
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
-    let mut child = match spawn_with_retry(&mut cmd, 5).await {
+    let spawned = tokio::select! {
+        biased;
+        _ = cancellation.cancelled() => return ExecResult::cancelled_before_start(),
+        spawned = spawn_with_retry(&mut cmd, 5) => spawned,
+    };
+    let mut child = match spawned {
         Ok(child) => child,
         Err(e) => return ExecResult::not_launched(e.into()),
     };
 
     let pid = child.id().unwrap_or(0);
-    let stdout_task = tokio::spawn(read_capped(child.stdout.take()));
-    let stderr_task = tokio::spawn(read_capped(child.stderr.take()));
+    let stdout_task = PipeCapture::spawn(child.stdout.take());
+    let stderr_task = PipeCapture::spawn(child.stderr.take());
 
-    match timeout(Duration::from_secs(timeout_secs as u64), child.wait()).await {
-        Ok(Ok(status)) => {
+    let waited = tokio::select! {
+        biased;
+        result = timeout(Duration::from_secs(timeout_secs as u64), child.wait()) => Some(result),
+        _ = cancellation.cancelled() => None,
+    };
+    match waited {
+        Some(Ok(Ok(status))) => {
             let (out, err) =
                 join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
             let retcode = status
@@ -38,36 +59,40 @@ async fn execute_with_grace(mut cmd: Command, timeout_secs: u32, grace: Duration
                 stderr: clean_string(&err),
                 retcode,
                 timed_out: false,
+                cancelled: false,
                 agent_failure: None,
             }
         }
-        Ok(Err(e)) => {
+        Some(Ok(Err(e))) => {
             let (out, err) =
                 join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
-            ExecResult {
-                stdout: clean_string(&out),
-                stderr: format!("{}\n{}", clean_string(&err), e),
-                retcode: 1,
-                timed_out: false,
-                agent_failure: Some(AgentFailure::LostProcess),
-            }
+            ExecResult::lost_process(clean_string(&out), clean_string(&err), e)
         }
-        Err(_) => {
+        Some(Err(_)) => {
             kill_process_tree(pid);
             let (out, err) =
                 join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
             let _ = timeout(grace, child.wait()).await;
-            ExecResult {
-                stdout: clean_string(&out),
-                stderr: format!(
-                    "{}\nScript timed out after {} seconds",
-                    clean_string(&err),
-                    timeout_secs
-                ),
-                retcode: 98,
-                timed_out: true,
-                agent_failure: None,
+            ExecResult::interrupted(clean_string(&out), clean_string(&err), timeout_secs, false)
+        }
+        None => {
+            let signalled =
+                try_kill_process_tree(pid).context("could not signal the process group");
+            if signalled.is_err() {
+                let _ = child.start_kill();
             }
+            let (out, err) =
+                join_reads(stdout_task, stderr_task, grace, || kill_process_tree(pid)).await;
+            let exited = timeout(grace, child.wait())
+                .await
+                .context("timed out waiting for the process to exit")
+                .and_then(|result| result.context("could not wait for the process"))
+                .map(drop);
+            ExecResult::after_cancellation(
+                clean_string(&out),
+                clean_string(&err),
+                signalled.and(exited),
+            )
         }
     }
 }
@@ -99,13 +124,26 @@ async fn spawn_with_retry(
 }
 
 fn kill_process_tree(pid: u32) {
-    if pid == 0 {
-        tracing::error!("refusing to kill process group 0 (would target the agent itself)");
-        return;
+    if let Err(error) = try_kill_process_tree(pid) {
+        tracing::warn!(pid, %error, "Could not signal the script process group");
     }
-    unsafe {
-        libc::kill(-(pid as i32), libc::SIGKILL);
+}
+
+fn try_kill_process_tree(pid: u32) -> io::Result<()> {
+    let group = i32::try_from(pid)
+        .ok()
+        .filter(|group| *group > 1)
+        .ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "invalid script process group")
+        })?;
+    if unsafe { libc::kill(-group, libc::SIGKILL) } == 0 {
+        return Ok(());
     }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::ESRCH) {
+        return Ok(());
+    }
+    Err(error)
 }
 
 #[cfg(test)]

@@ -88,6 +88,26 @@ class CommandExecutionHandlerTest {
     }
 
     @Test
+    @DisplayName("A cancelled command keeps the partial output and records cancellation as a terminal outcome")
+    void handle_cancelledCommand_keepsPartialOutput() {
+        when(commandExecutionRepository.findByMachineIdAndExecutionId(MACHINE_ID, EXECUTION_ID))
+                .thenReturn(Optional.of(runningRow()));
+        DeserializedDebeziumMessage message = messageWith(143, false, null, 42L, "partial output\n", "partial error\n");
+        ((ObjectNode) message.getPayload().getAfter()).put("cancelled", true);
+
+        handler.handle(message, new IntegratedToolEnrichedData());
+
+        ArgumentCaptor<CommandExecution> captor = ArgumentCaptor.forClass(CommandExecution.class);
+        verify(commandExecutionRepository).save(captor.capture());
+        CommandExecution saved = captor.getValue();
+        assertThat(saved.getStatus().name()).isEqualTo("CANCELLED");
+        assertThat(saved.getStatus().isTerminal()).isTrue();
+        assertThat(saved.getFailureReason()).isNull();
+        assertThat(saved.getStdout()).isEqualTo("partial output\n");
+        assertThat(saved.getStderr()).isEqualTo("partial error\n");
+    }
+
+    @Test
     @DisplayName("handle: non-zero exitCode → SCRIPT_ERROR, no reason")
     void handle_nonZeroExit_transitionsRowToScriptError() {
         CommandExecution row = runningRow();
@@ -185,8 +205,8 @@ class CommandExecutionHandlerTest {
     }
 
     @Test
-    @DisplayName("handle: row not RUNNING and not terminal (QUEUED) → save NOT called")
-    void handle_queuedRow_doesNotTakeTheResult() {
+    @DisplayName("A result can settle a queued command when it arrives before the acknowledgment")
+    void handle_queuedRow_acceptsResultBeforeAcknowledgment() {
         CommandExecution row = runningRow();
         row.setStatus(ExecutionStatus.QUEUED);
         when(commandExecutionRepository.findByMachineIdAndExecutionId(MACHINE_ID, EXECUTION_ID))
@@ -194,8 +214,9 @@ class CommandExecutionHandlerTest {
 
         handler.handle(messageWith(0, false, null, null, null, null), new IntegratedToolEnrichedData());
 
-        verify(commandExecutionRepository, never()).save(any());
-        assertThat(row.getStatus()).isEqualTo(ExecutionStatus.QUEUED);
+        ArgumentCaptor<CommandExecution> captor = ArgumentCaptor.forClass(CommandExecution.class);
+        verify(commandExecutionRepository).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     }
 
     @Test

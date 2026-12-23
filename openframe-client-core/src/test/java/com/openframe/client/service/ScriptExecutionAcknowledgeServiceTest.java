@@ -5,6 +5,7 @@ import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.nats.rmm.model.ScriptExecutionAcknowledgeMessage;
+import com.openframe.data.repository.rmm.CommandExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,7 @@ class ScriptExecutionAcknowledgeServiceTest {
 
     @Mock private ScriptExecutionRepository repository;
     @Mock private DeliveryTracker deliveryTracker;
+    @Mock private CommandExecutionRepository commandRepository;
     @InjectMocks private ScriptExecutionAcknowledgeService service;
 
     private static final String EXEC = "exec-1";
@@ -118,13 +120,15 @@ class ScriptExecutionAcknowledgeServiceTest {
     }
 
     @Test
-    @DisplayName("ack with an empty scriptIds list is ignored")
-    void ack_emptyScriptIds_ignored() {
+    @DisplayName("A command acknowledgment updates only the matching command")
+    void ack_emptyScriptIds_acknowledgesCommand() {
         service.acknowledge(ScriptExecutionAcknowledgeMessage.builder()
                 .executionId(EXEC).machineId(MACHINE).scriptIds(List.of()).build());
 
         verify(repository, never()).findByMachineIdAndExecutionIdAndScriptIdIn(eq(MACHINE), eq(EXEC), any());
         verify(repository, never()).saveAll(any());
+        verify(commandRepository).acknowledgeQueuedCommand(eq(MACHINE), eq(EXEC), any());
+        verifyNoInteractions(deliveryTracker);
     }
 
     private static ScriptExecution leaf(String scriptId, ExecutionStatus status) {

@@ -15,6 +15,8 @@ import java.nio.charset.StandardCharsets;
 @Slf4j
 public class ScriptExecutionAcknowledgeListener extends AbstractJetStreamPushListener {
 
+    private static final String ACK_SUBJECT = "machine.%s.execution.acknowledge";
+
     private final ObjectMapper objectMapper;
     private final ScriptExecutionAcknowledgeService acknowledgeService;
 
@@ -35,7 +37,7 @@ public class ScriptExecutionAcknowledgeListener extends AbstractJetStreamPushLis
 
     @Override
     protected String getSubject() {
-        return "machine.*.execution.acknowledge";
+        return ACK_SUBJECT.formatted("*");
     }
 
     @Override
@@ -58,10 +60,19 @@ public class ScriptExecutionAcknowledgeListener extends AbstractJetStreamPushLis
         String payload = new String(message.getData(), StandardCharsets.UTF_8);
         try {
             ScriptExecutionAcknowledgeMessage ack = objectMapper.readValue(payload, ScriptExecutionAcknowledgeMessage.class);
-            acknowledgeService.acknowledge(ack);
-            message.ack();
+            processAcknowledgment(message, ack);
         } catch (Exception e) {
             log.error("Unexpected error processing execution ack: {}", payload, e);
         }
+    }
+
+    private void processAcknowledgment(Message message, ScriptExecutionAcknowledgeMessage ack) {
+        if (ACK_SUBJECT.formatted(ack.getMachineId()).equals(message.getSubject())) {
+            acknowledgeService.acknowledge(ack);
+        } else {
+            log.warn("Execution acknowledgment device does not match the subject: subject={} executionId={}",
+                    message.getSubject(), ack.getExecutionId());
+        }
+        message.ack();
     }
 }

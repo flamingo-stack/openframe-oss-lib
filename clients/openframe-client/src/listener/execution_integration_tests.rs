@@ -63,6 +63,12 @@ mod script {
     pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
         format!("#!/bin/sh\ntouch '{}'\nsleep 30\n", marker.display())
     }
+    pub fn writes_output_then_sleeps(marker: &std::path::Path) -> String {
+        format!(
+            "#!/bin/sh\necho before-cancel\necho diagnostic >&2\nsleep 30 &\nchild=$!\necho \"$child\" > '{}'\nwait \"$child\"\n",
+            marker.display()
+        )
+    }
     pub const CANNOT_LAUNCH_EXIT: i64 = 85;
 }
 
@@ -80,6 +86,12 @@ mod script {
     pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
         format!(
             "@echo started>\"{}\"\r\n@ping -n 31 127.0.0.1 >nul\r\n",
+            marker.display()
+        )
+    }
+    pub fn writes_output_then_sleeps(marker: &std::path::Path) -> String {
+        format!(
+            "@echo before-cancel\r\n@echo diagnostic>&2\r\n@powershell.exe -NoProfile -NonInteractive -Command \"Set-Content -LiteralPath '{}' -Value $PID -Encoding ascii; Start-Sleep -Seconds 30\"\r\n",
             marker.display()
         )
     }
@@ -429,6 +441,78 @@ fn assert_wire_shape(result: &Value, allow_reason: bool) {
 
 fn result_subject(kind: &str) -> String {
     format!("machine.{MACHINE}.{kind}.result")
+}
+
+async fn child_process_reported_by(marker: &Path) -> sysinfo::Pid {
+    let pid = timeout(BOUND, async {
+        loop {
+            if let Some(pid) = std::fs::read_to_string(marker)
+                .ok()
+                .and_then(|contents| contents.trim().parse::<u32>().ok())
+            {
+                return pid;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("command never reported the child process ID");
+    sysinfo::Pid::from_u32(pid)
+}
+
+async fn assert_child_stopped(pid: sysinfo::Pid) {
+    timeout(Duration::from_secs(2), async {
+        let mut system = sysinfo::System::new();
+        loop {
+            if !system.refresh_process(pid)
+                || system.process(pid).is_none_or(|process| {
+                    matches!(
+                        process.status(),
+                        sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+                    )
+                })
+            {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("child process {pid} survived cancellation"));
+}
+
+#[tokio::test]
+async fn cancel_stops_the_matching_command_or_script_and_keeps_partial_output() {
+    let Some(mut agent) = Agent::start().await else {
+        return;
+    };
+    let markers = tempfile::tempdir().unwrap();
+    for kind in [Kind::Command, Kind::Script] {
+        let id = format!("cancel-{}", kind.name());
+        let marker = markers.path().join(&id);
+        agent
+            .send(
+                kind.name(),
+                kind.request(&id, &writes_output_then_sleeps(&marker), 8),
+            )
+            .await;
+        let child_pid = child_process_reported_by(&marker).await;
+
+        for execution_id in ["unrelated", &id, &id] {
+            agent
+                .send("command-cancel", json!({ "executionId": execution_id }))
+                .await;
+        }
+
+        let (subject, result) = agent.result(&id, None).await;
+        assert_eq!(subject, result_subject(kind.name()));
+        assert_eq!(result["cancelled"], true, "{result}");
+        assert_eq!(result["timed_out"], false, "{result}");
+        assert!(result["stdout"].as_str().unwrap().contains("before-cancel"));
+        assert!(result["stderr"].as_str().unwrap().contains("diagnostic"));
+        assert!(result.get("failure_reason").is_none(), "{result}");
+        assert_child_stopped(child_pid).await;
+    }
 }
 
 #[tokio::test]

@@ -63,8 +63,8 @@ class CommandExecutionServiceTest {
     }
 
     @Test
-    @DisplayName("createBatch: persists one RUNNING row per machine under a shared executionId — tenant-scoped, carrying command/shell/privilege/timeout/initiatedBy")
-    void createBatch_persistsOneRunningRowPerMachine() {
+    @DisplayName("createBatch: persists one QUEUED row per device until the agent acknowledges it")
+    void createBatch_persistsOneQueuedRowPerMachine() {
         when(commandExecutionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
         service.createBatch(EXECUTION_ID, "uptime", ScriptShell.BASH, List.of("m-1", "m-2"),
@@ -83,7 +83,7 @@ class CommandExecutionServiceTest {
             assertThat(r.getPrivilegeLevel()).isEqualTo(PrivilegeLevel.ADMIN);
             assertThat(r.getTimeoutSeconds()).isEqualTo(30);
             assertThat(r.getInitiatedBy()).isEqualTo("alice");
-            assertThat(r.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+            assertThat(r.getStatus()).isEqualTo(ExecutionStatus.QUEUED);
             assertThat(r.getDispatchedAt()).isNotNull();
             assertThat(r.getStatusChangedAt()).isEqualTo(r.getDispatchedAt());
             assertThat(r.isTestRun()).isFalse();

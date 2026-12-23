@@ -58,6 +58,9 @@ public final class CommandResultDeserializer extends RmmResultDeserializer {
 
     @Override
     protected Optional<String> getMessage(JsonNode after) {
+        if (isCancelled(after)) {
+            return Optional.of("Command cancelled");
+        }
         boolean timedOut = parseStringField(after, FIELD_TIMED_OUT).map(Boolean::parseBoolean).orElse(false);
         if (timedOut) {
             return Optional.of("Command timed out");

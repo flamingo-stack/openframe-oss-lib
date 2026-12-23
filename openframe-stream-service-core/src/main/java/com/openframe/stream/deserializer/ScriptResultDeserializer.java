@@ -70,7 +70,7 @@ public final class ScriptResultDeserializer extends RmmResultDeserializer {
 
     private boolean isFailed(JsonNode after) {
         AgentResultReport report = agentReport(after);
-        return !outcomeClassifier.classify(report, false).succeeded();
+        return !report.isCancelled() && !outcomeClassifier.classify(report, false).succeeded();
     }
 
     @Override
@@ -89,6 +89,9 @@ public final class ScriptResultDeserializer extends RmmResultDeserializer {
 
     @Override
     protected Optional<String> getMessage(JsonNode after) {
+        if (isCancelled(after)) {
+            return Optional.of("Script cancelled");
+        }
         boolean failed = isFailed(after);
         String fallback = failed ? FALLBACK_FAILED_MESSAGE : FALLBACK_MESSAGE;
         try {

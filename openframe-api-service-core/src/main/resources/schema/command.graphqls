@@ -1,9 +1,12 @@
 # RMM ad-hoc command dispatch.
 #
 # Distinct from scripts: a command is just a raw shell string typed in the
-# dashboard. Nothing is persisted on the backend — the mutation only forwards
-# the command to the target agent over NATS and returns an executionId for
-# the dashboard to correlate the asynchronous agent response.
+# dashboard. The mutations return an executionId while the agent runs asynchronously.
+
+extend type Query {
+    """Current result of a tracked command on a device visible to the caller."""
+    commandExecution(machineId: String!, executionId: ID!): CommandExecution
+}
 
 extend type Mutation {
     runCommand(input: RunCommandInput!): DispatchResponse!
@@ -20,7 +23,7 @@ input RunCommandInput {
 }
 
 # One command fanned out to several machines under a single executionId.
-# Unlike runCommand, the batch is persisted (status PENDING) before dispatch.
+# The batch is persisted (status QUEUED) before dispatch.
 input BatchRunCommandInput {
     machineIds: [String!]!
     shell: ScriptShell!
@@ -43,4 +46,12 @@ input CancelExecutionInput {
 
 type DispatchResponse {
     executionId: ID!
+}
+
+type CommandExecution {
+    status: ScriptExecutionStatus!
+    stdout: String
+    stderr: String
+    error: String
+    exitCode: Int
 }

@@ -81,7 +81,7 @@ public class CommandDispatchService {
 
     /**
      * Dispatch one ad-hoc command to several machines under a single shared
-     * {@code executionId}, persisting one RUNNING {@code CommandExecution} row per
+     * {@code executionId}, persisting one QUEUED {@code CommandExecution} row per
      * machine first ({@code initiatedBy} attributes the dispatch).
      */
     @Audited(action = COMMAND_RUN, compare = false,
@@ -130,7 +130,10 @@ public class CommandDispatchService {
         String machineId = input.getMachineId();
         String executionId = input.getExecutionId();
         return apiAudit.cancelExecution(machineId, executionId, () -> executionRowId(machineId, executionId),
-                () -> publishCancel(input));
+                () -> {
+                    deviceService.verifyExists(machineId);
+                    return publishCancel(input);
+                });
     }
 
     private String executionRowId(String machineId, String executionId) {

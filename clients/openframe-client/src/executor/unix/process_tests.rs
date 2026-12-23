@@ -10,7 +10,7 @@ fn sh(script: &str) -> Command {
 
 #[tokio::test]
 async fn timeout_yields_98() {
-    let r = execute_with_timeout(sh("sleep 5"), 1).await;
+    let r = execute_with_timeout(sh("sleep 5"), 1, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 98);
     assert!(r.timed_out);
     assert!(r.stderr.contains("timed out"));
@@ -18,21 +18,26 @@ async fn timeout_yields_98() {
 
 #[tokio::test]
 async fn instant_exit_zero() {
-    let r = execute_with_timeout(sh("exit 0"), 30).await;
+    let r = execute_with_timeout(sh("exit 0"), 30, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 0);
     assert!(!r.timed_out);
 }
 
 #[tokio::test]
 async fn large_timeout_ok() {
-    let r = execute_with_timeout(sh("echo hi"), 999_999).await;
+    let r = execute_with_timeout(sh("echo hi"), 999_999, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 0);
     assert_eq!(r.stdout, "hi\n");
 }
 
 #[tokio::test]
 async fn output_capped_and_no_hang() {
-    let r = execute_with_timeout(sh("yes | head -c 11534336"), 30).await;
+    let r = execute_with_timeout(
+        sh("yes | head -c 11534336"),
+        30,
+        ExecutionCancellation::default(),
+    )
+    .await;
     assert_eq!(r.stdout.len(), crate::executor::output::MAX_OUTPUT_SIZE);
     assert!(!r.timed_out);
 }
@@ -40,7 +45,13 @@ async fn output_capped_and_no_hang() {
 #[tokio::test]
 async fn backgrounded_child_does_not_hang() {
     let started = std::time::Instant::now();
-    let r = execute_with_grace(sh("sleep 30 & exit 0"), 30, Duration::from_millis(200)).await;
+    let r = execute_with_grace(
+        sh("sleep 30 & exit 0"),
+        30,
+        ExecutionCancellation::default(),
+        Duration::from_millis(200),
+    )
+    .await;
     assert_eq!(r.retcode, 0);
     assert!(!r.timed_out);
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -53,14 +64,14 @@ fn a_backgrounded_child_gets_five_seconds_to_close_its_output() {
 
 #[tokio::test]
 async fn signal_kill_yields_137() {
-    let r = execute_with_timeout(sh("kill -9 $$"), 30).await;
+    let r = execute_with_timeout(sh("kill -9 $$"), 30, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 137);
     assert!(!r.timed_out);
 }
 
 #[tokio::test]
 async fn signal_term_yields_143() {
-    let r = execute_with_timeout(sh("kill -15 $$"), 30).await;
+    let r = execute_with_timeout(sh("kill -15 $$"), 30, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 143);
 }
 
@@ -73,5 +84,8 @@ async fn spawn_with_retry_returns_non_etxtbsy_error() {
 
 #[test]
 fn kill_process_group_zero_is_refused() {
-    kill_process_tree(0);
+    assert_eq!(
+        try_kill_process_tree(0).unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
 }

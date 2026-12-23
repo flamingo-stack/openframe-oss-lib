@@ -1,4 +1,30 @@
 use super::*;
+use tokio::io::{duplex, AsyncWriteExt};
+
+#[tokio::test]
+async fn preserves_both_streams_and_releases_a_pipe_that_never_closes() {
+    let (stdout, mut stdout_writer) = duplex(1);
+    let (stderr, mut stderr_writer) = duplex(1);
+    let stdout = PipeCapture::spawn(Some(stdout));
+    let stderr = PipeCapture::spawn(Some(stderr));
+    stdout_writer.write_all(b"partial stdout").await.unwrap();
+    stderr_writer.write_all(b"finished stderr").await.unwrap();
+    drop(stderr_writer);
+
+    let mut cleanup_requested = false;
+    let (out, err) = join_reads(stdout, stderr, Duration::from_millis(50), || {
+        cleanup_requested = true;
+    })
+    .await;
+
+    assert!(cleanup_requested);
+    assert_eq!(out.as_slice(), b"partial stdout");
+    assert_eq!(err.as_slice(), b"finished stderr");
+    assert_eq!(
+        stdout_writer.write(b"x").await.unwrap_err().kind(),
+        std::io::ErrorKind::BrokenPipe
+    );
+}
 
 #[test]
 fn strips_nulls() {

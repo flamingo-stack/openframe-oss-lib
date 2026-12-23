@@ -316,7 +316,7 @@ public class SoftwareActionDetailService {
         }
         return switch (status) {
             case SUCCESS -> SoftwareActionStatus.COMPLETED;
-            case SCRIPT_ERROR, FAILED -> SoftwareActionStatus.FAILED;
+            case SCRIPT_ERROR, FAILED, CANCELLED -> SoftwareActionStatus.FAILED;
             case QUEUED, RUNNING -> SoftwareActionStatus.IN_PROGRESS;
         };
     }

@@ -3,6 +3,8 @@ package com.openframe.data.repository.rmm;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.mongodb.repository.Update;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -34,6 +36,10 @@ public interface CommandExecutionRepository extends MongoRepository<CommandExecu
      * compound index.
      */
     Optional<CommandExecution> findByMachineIdAndExecutionId(String machineId, String executionId);
+
+    @Query("{ 'machineId': ?0, 'executionId': ?1, 'status': 'QUEUED' }")
+    @Update("{ '$set': { 'status': 'RUNNING', 'statusChangedAt': ?2 } }")
+    long acknowledgeQueuedCommand(String machineId, String executionId, Instant acknowledgedAt);
 
     /** All per-machine rows of one batch execution. */
     java.util.List<CommandExecution> findByExecutionId(String executionId);

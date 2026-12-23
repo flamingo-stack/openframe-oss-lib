@@ -18,6 +18,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,6 +56,29 @@ class CommandExecutionRepositoryIT extends BaseMongoIntegrationTest {
         assertThat(saved.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
         assertThat(saved.getDispatchedAt()).isNotNull();
         assertThat(saved.getTenantId()).isEqualTo(TENANT_A);
+    }
+
+    @Test
+    @DisplayName("An acknowledgment starts only the matching queued command and cannot reopen a finished run")
+    void acknowledgeQueuedCommand_onlyTransitionsTheMatchingQueuedRow() {
+        CommandExecution queued = newRow("machine-1", EXEC_1);
+        queued.setStatus(ExecutionStatus.QUEUED);
+        repository.save(queued);
+        CommandExecution finished = newRow("machine-2", EXEC_1);
+        finished.setStatus(ExecutionStatus.CANCELLED);
+        repository.save(finished);
+        Instant acknowledgedAt = Instant.parse("2026-12-23T12:00:00Z");
+
+        assertThat(repository.acknowledgeQueuedCommand("machine-1", EXEC_1, acknowledgedAt)).isOne();
+        assertThat(repository.acknowledgeQueuedCommand("machine-1", EXEC_1, acknowledgedAt)).isZero();
+        assertThat(repository.acknowledgeQueuedCommand("machine-2", EXEC_1, acknowledgedAt)).isZero();
+        assertThat(repository.findByMachineIdAndExecutionId("machine-1", EXEC_1))
+                .hasValueSatisfying(row -> {
+                    assertThat(row.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+                    assertThat(row.getStatusChangedAt()).isEqualTo(acknowledgedAt);
+                });
+        assertThat(repository.findByMachineIdAndExecutionId("machine-2", EXEC_1))
+                .hasValueSatisfying(row -> assertThat(row.getStatus()).isEqualTo(ExecutionStatus.CANCELLED));
     }
 
     @Test

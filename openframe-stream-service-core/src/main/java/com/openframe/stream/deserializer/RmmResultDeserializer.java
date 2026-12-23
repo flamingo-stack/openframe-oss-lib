@@ -36,6 +36,7 @@ public abstract class RmmResultDeserializer extends IntegratedToolEventDeseriali
     private static final String FIELD_EXIT_CODE = "exitCode";
     private static final String FIELD_EXECUTION_TIME_MS = "executionTimeMs";
     private static final String FIELD_TIMED_OUT = "timedOut";
+    private static final String FIELD_CANCELLED = "cancelled";
     private static final String FIELD_ERROR = "error";
     private static final String FIELD_FAILURE_REASON = "failureReason";
     private static final String FIELD_EVENT_TIMESTAMP = "eventTimestamp";
@@ -108,7 +109,11 @@ public abstract class RmmResultDeserializer extends IntegratedToolEventDeseriali
         boolean timedOut = hasTimedOut(after);
         String error = parseStringField(after, FIELD_ERROR).orElse(null);
         String failureReason = parseStringField(after, FIELD_FAILURE_REASON).orElse(null);
-        return new AgentResultReport(exitCode, timedOut, error, failureReason);
+        return new AgentResultReport(exitCode, timedOut, error, failureReason, isCancelled(after));
+    }
+
+    protected boolean isCancelled(JsonNode after) {
+        return after.path(FIELD_CANCELLED).asBoolean(false);
     }
 
     private static Integer intOrNull(String value) {
