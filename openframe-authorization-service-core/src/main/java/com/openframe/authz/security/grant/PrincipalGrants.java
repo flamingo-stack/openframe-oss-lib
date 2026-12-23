@@ -34,6 +34,10 @@ public class PrincipalGrants {
         return false;
     }
 
+    public boolean isEmpty() {
+        return grants.isEmpty();
+    }
+
     public boolean startedWithOne(OAuth2Authorization authorization) {
         if (authorization == null) {
             return false;

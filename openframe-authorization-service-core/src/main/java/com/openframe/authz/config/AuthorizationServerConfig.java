@@ -169,9 +169,17 @@ public class AuthorizationServerConfig {
                                                             OAuth2AuthorizationService authorizationService,
                                                             PrincipalGrants ownSessionGrants,
                                                             AuthAudit authAudit) {
-        AuthenticationProvider guarded =
-                new PrincipalGrantRevocationGuard(revocation, authorizationService, ownSessionGrants);
+        AuthenticationProvider guarded = guardedRevocation(revocation, authorizationService, ownSessionGrants);
         return new LogoutAuditProvider(guarded, authAudit);
+    }
+
+    private static AuthenticationProvider guardedRevocation(AuthenticationProvider revocation,
+                                                            OAuth2AuthorizationService authorizationService,
+                                                            PrincipalGrants ownSessionGrants) {
+        if (ownSessionGrants.isEmpty()) {
+            return revocation;
+        }
+        return new PrincipalGrantRevocationGuard(revocation, authorizationService, ownSessionGrants);
     }
 
     /**
