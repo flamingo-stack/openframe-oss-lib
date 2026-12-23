@@ -29,7 +29,7 @@ pub fn give_back() -> io::Result<bool> {
     give_back_in(&RegKey::predef(HKEY_LOCAL_MACHINE), AU_POLICY, WU_POLICY)
 }
 
-/// The AU policy holds the agent's mark and all of its own values, and no others.
+/// The AU policy holds the agent's mark and all of its own values, and nothing else that manages.
 pub fn taken_over() -> io::Result<bool> {
     taken_over_in(&RegKey::predef(HKEY_LOCAL_MACHINE), AU_POLICY)
 }

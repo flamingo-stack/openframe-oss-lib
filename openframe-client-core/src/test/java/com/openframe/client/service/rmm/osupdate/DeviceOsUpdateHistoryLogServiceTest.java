@@ -20,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -37,7 +38,8 @@ class DeviceOsUpdateHistoryLogServiceTest {
     private static final String MACHINE_ID = "machine-1";
     private static final String IDENTIFIER = "ffeeddcc-1111-2222-3333-445566778899:198";
     private static final String TITLE = "2026-10 Cumulative Update for Windows 11 Version 24H2 (KB5049981)";
-    private static final Instant INSTALLED_AT = Instant.parse("2026-11-15T03:12:44.250Z");
+    private static final Instant INSTALLED_AT =
+            Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
     private static final String ENTRY_KEY = IDENTIFIER + "|" + INSTALLED_AT.toEpochMilli() + "|INSTALL";
     private static final JsonMapper JSON = new JsonMapper();
 
@@ -140,6 +142,30 @@ class DeviceOsUpdateHistoryLogServiceTest {
         // verifications
         verify(eventLogsPublisher).publish(eq(MACHINE_ID), logEventCaptor.capture(), headersCaptor.capture());
         assertThat(logEventCaptor.getValue().getPayload().getAfter()).isEqualTo(expectedAfter);
+    }
+
+    @Test
+    void logNewEntries_entriesAroundSevenDaysOld_onlyTheRecentOnePublished() {
+        // setup
+        Instant now = Instant.now();
+        DeviceOsUpdateHistoryEntry old = DeviceOsUpdateHistoryEntry.builder()
+                .tenantId(TENANT_ID)
+                .machineId(MACHINE_ID)
+                .entryKey("kb-old")
+                .identifier("kb-old")
+                .installedAt(now.minus(7, ChronoUnit.DAYS).minusSeconds(60))
+                .operation(OsUpdateOperation.INSTALL)
+                .result(OsUpdateInstallResult.SUCCEEDED)
+                .build();
+        failedInstall.setInstalledAt(now.minus(7, ChronoUnit.DAYS).plusSeconds(60));
+
+        // execution
+        service.logNewEntries(List.of(old, failedInstall));
+
+        // verifications
+        verify(eventLogsPublisher).publish(eq(MACHINE_ID), logEventCaptor.capture(), headersCaptor.capture());
+        assertThat(text(logEventCaptor.getValue(), "entryKey")).isEqualTo(ENTRY_KEY);
+        verify(deviceOsReportMetrics).recordHistoryLogPublished();
     }
 
     @Test

@@ -1,6 +1,9 @@
 package com.openframe.client.integration.support;
 
 import com.openframe.client.publisher.EventLogsPublisher;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.config.MongoIndexConfig;
 import com.openframe.client.listener.rmm.MachinePackageManagersListener;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
@@ -12,12 +15,9 @@ import com.openframe.client.service.rmm.PackageManagerDetailsTracker;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.packagesearch.PackageManagerType;
-import com.openframe.data.nats.delivery.route.DeliveryRouter;
-import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriter;
-import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
@@ -43,11 +43,6 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.data.mongodb.repository.config.EnableMongoRepositories;
-import org.springframework.test.context.DynamicPropertyRegistrar;
-
-import java.util.Collection;
-import java.util.Map;
-import java.util.stream.Stream;
 
 @SpringBootConfiguration
 @ImportAutoConfiguration({
@@ -85,8 +80,7 @@ import java.util.stream.Stream;
         NatsTopicMachineIdExtractor.class,
         MachinePackageManagersListener.class,
         MachinePackageManagersService.class,
-        PackageManagerDetailsTracker.class,
-        DeliveryProperties.class
+        PackageManagerDetailsTracker.class
 })
 public class OsReportIngestTestApplication {
 
@@ -131,16 +125,6 @@ public class OsReportIngestTestApplication {
     }
 
     @Bean
-    public SoftwareProjectionTrigger softwareProjectionTrigger() {
-        return Mockito.mock(SoftwareProjectionTrigger.class);
-    }
-
-    @Bean
-    public FleetHostDeletionRequests fleetHostDeletionRequests() {
-        return Mockito.mock(FleetHostDeletionRequests.class);
-    }
-
-    @Bean
     public DeliveryRouter deliveryRouter() {
         return Mockito.mock(DeliveryRouter.class);
     }
@@ -156,26 +140,18 @@ public class OsReportIngestTestApplication {
     }
 
     @Bean
-    public DynamicPropertyRegistrar requiredDeliverySettings() {
-        Map<String, Object> settings = Map.of(
-                "sweep.interval", 60_000,
-                "sweep.batch-size", 100,
-                "defaults.ack-threshold-seconds", 60,
-                "defaults.max-attempts", 5,
-                "defaults.backoff.multiplier", 1.0,
-                "defaults.backoff.max-interval-seconds", 60,
-                "defaults.backoff.jitter", 0.0,
-                "defaults.offline-behavior", "RETRY_ON_RECONNECT",
-                "defaults.reconnect-window-seconds", 3_600);
-        Map<String, Object> runSettings = Map.of(
-                "defaults.result-timeout-seconds", 600,
-                "defaults.ttl-seconds", 86_400,
-                "defaults.max-runs", 1,
-                "defaults.rerun-after-seconds", 60);
-        return registry -> Stream.of(settings, runSettings)
-                .map(Map::entrySet)
-                .flatMap(Collection::stream)
-                .forEach(setting -> registry.add("openframe.delivery." + setting.getKey(), setting::getValue));
+    public DeliveryProperties deliveryProperties() {
+        return new DeliveryProperties();
+    }
+
+    @Bean
+    public FleetHostDeletionRequests fleetHostDeletionRequests() {
+        return Mockito.mock(FleetHostDeletionRequests.class);
+    }
+
+    @Bean
+    public SoftwareProjectionTrigger softwareProjectionTrigger() {
+        return Mockito.mock(SoftwareProjectionTrigger.class);
     }
 
     @Bean

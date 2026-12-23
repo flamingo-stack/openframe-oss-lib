@@ -64,6 +64,24 @@ describe('NavigationSidebar sectioned', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
+  it('draws the stamp of a row after its label, before its count, and none on a row without one', () => {
+    renderSidebar({
+      items: [
+        {
+          id: 'mingo',
+          label: 'Mingo',
+          icon,
+          children: [
+            { id: 'memory', label: 'Memory', icon, path: '/memory', badge: 'Beta', unreadCount: 3 },
+            { id: 'customization', label: 'Customization', icon, path: '/customization' },
+          ],
+        },
+      ],
+    });
+    expect(screen.getByRole('link', { name: 'Memory (Beta)' })).toHaveTextContent('MemoryBeta3');
+    expect(screen.getByRole('link', { name: 'Customization' })).toHaveTextContent(/^Customization$/);
+  });
+
   it('folds and unfolds a section on its own and keeps the folds', () => {
     const { unmount } = renderSidebar({ groupsStorageKey: 'test.sections' });
     fireEvent.click(section('Fleet'));

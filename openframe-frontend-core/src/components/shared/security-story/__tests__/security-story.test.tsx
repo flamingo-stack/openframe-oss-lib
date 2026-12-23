@@ -1,9 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordHref } from '../../../../chat-protocol/record-link';
+import { currentPageRecord } from '../../../../contexts/page-record';
+import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../../types/security-story';
 import { AgentIdentityProvider } from '../../../agent-identity';
+import { SecurityStoriesListPage } from '../../../help-center-pages/security-stories-list-page';
 import { LoadingScope } from '../../../ui/loading-scope';
 import { SecurityStoryCard } from '../security-story-card';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
+import type { SecurityStoryHostFacts } from '../security-story-host-facts';
 import { fillStoryLink, providerMailto, storyTryFreeUrl } from '../security-story-links';
 import { STORY } from './fixtures';
 
@@ -90,6 +96,93 @@ describe('SecurityStoryDetailPage', () => {
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
+  });
+
+  it('hands the command to a host with its own Mingo, with no window, download or trial', () => {
+    const runInMingo = vi.fn();
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={{ runInMingo }} shell={false} />
+      </AgentIdentityProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with Mingo AI' }));
+    expect(runInMingo).toHaveBeenCalledExactlyOnceWith(STORY.script?.command);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Try OpenFrame free')).not.toBeInTheDocument();
+  });
+
+  it('tells the chat beside it which story is open: on a site, and in a host with its own Mingo, not in a preview', () => {
+    const uri = recordHref(SECURITY_STORY_DOCUMENT_TYPE, STORY.id);
+    const statedBy = (page: ReactElement) => {
+      const { unmount } = render(page);
+      const record = currentPageRecord()?.uri ?? null;
+      unmount();
+      return record;
+    };
+    expect(statedBy(<SecurityStoryDetailPage initialData={STORY} host={HOST} />)).toBe(uri);
+    expect(
+      statedBy(<SecurityStoryDetailPage initialData={STORY} host={{ runInMingo: () => {} }} shell={false} />),
+    ).toBe(uri);
+    expect(statedBy(<SecurityStoryDetailPage initialData={STORY} host={HOST} shell={false} />)).toBeNull();
+  });
+
+  it('draws the list page with no <main> of its own inside a host page', () => {
+    const { rerender } = render(<SecurityStoriesListPage initialData={{ data: [], count: 0 }} />);
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    rerender(<SecurityStoriesListPage initialData={{ data: [], count: 0 }} shell={false} />);
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+
+  it('offers a retry when the request failed, and says "not found" only on the server\'s 404', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }));
+    const { unmount } = render(<SecurityStoryDetailPage slug={STORY.slug} host={HOST} />);
+    const retry = await screen.findByRole('button', { name: 'Try Again' });
+    expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(Response.json(STORY));
+    fireEvent.click(retry);
+    expect(await screen.findByRole('heading', { level: 1, name: STORY.title })).toBeInTheDocument();
+    unmount();
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    render(<SecurityStoryDetailPage slug="gone" host={HOST} />);
+    expect(await screen.findByText('Story not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+  });
+
+  it('speaks to an IT person in OpenFrame, and to a business owner on a site', () => {
+    const at = (host: SecurityStoryHostFacts) => (
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={host} />
+      </AgentIdentityProvider>
+    );
+    const { rerender } = render(at({ runInMingo: () => {} }));
+    // One, by any query: the phone's bar, which spans the window over the app's own message box, is a site's.
+    expect(screen.getAllByText('Email these steps')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Fix with Mingo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Technical details/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/acts on a threat at once/)).toHaveLength(1);
+    expect(screen.queryByText(/my IT person|For your IT person|is OpenFrame's assistant/)).not.toBeInTheDocument();
+    rerender(at(HOST));
+    expect(screen.getAllByText('Email these steps to my IT person')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^For your IT person/ })).toBeInTheDocument();
+  });
+
+  it('names the checkers without a link on a host that has no pages of theirs', () => {
+    render(<SecurityStoryDetailPage initialData={STORY} host={{ ...HOST, checkerPages: false }} />);
+    expect(screen.getAllByText(/Ada Lovelace/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).not.toBeInTheDocument();
+  });
+
+  it('opens the window on a site, whose reader may not have the app', () => {
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </AgentIdentityProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' }));
+    expect(within(screen.getByRole('dialog')).getByText('Try OpenFrame free')).toBeInTheDocument();
   });
 
   it('states who fact checked it in a byline under the title, and on its timeline', () => {

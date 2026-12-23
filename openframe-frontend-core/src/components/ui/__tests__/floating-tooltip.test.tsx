@@ -34,6 +34,22 @@ describe('FloatingTooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('puts nothing in <body> until it opens, and takes it away on close', () => {
+    render(
+      <FloatingTooltip content="Tip">
+        <button type="button">Target</button>
+      </FloatingTooltip>,
+    );
+    const portals = () => (document.body.innerHTML.match(/data-floating-ui-portal/g) ?? []).length;
+    const target = screen.getByRole('button', { name: 'Target' });
+    // A table draws one of these per truncated cell: a portal node each would restyle the page on every added row.
+    expect(portals()).toBe(0);
+    hover(target);
+    expect(portals()).toBe(1);
+    fireEvent.mouseLeave(triggerOf(target));
+    expect(portals()).toBe(0);
+  });
+
   it('opens on a finger’s compatibility mouseenter unless mouseOnly', () => {
     const { unmount } = render(
       <FloatingTooltip content="Tip">

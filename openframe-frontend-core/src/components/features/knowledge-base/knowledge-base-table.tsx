@@ -208,7 +208,7 @@ export function KnowledgeBaseTableBody({
       {/* The grid's results count sits above the table; the card header carries its own (`rightSlot`). */}
       {layout === 'grid' && <DataTable.Meta>{rowCount}</DataTable.Meta>}
       <DataTable.Header
-        stickyHeader={!!stickyHeaderOffset}
+        stickyHeader={stickyHeaderOffset ? true : undefined}
         stickyHeaderOffset={stickyHeaderOffset}
         rightSlot={rowCount}
         loading={loading}

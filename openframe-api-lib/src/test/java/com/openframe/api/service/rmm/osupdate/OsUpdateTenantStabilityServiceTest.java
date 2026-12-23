@@ -3,13 +3,16 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstalledTogether;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.config.OsUpdateStabilityProperties;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstalledTogetherCount;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityCounts;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.data.service.TenantIdProvider;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +34,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class OsUpdateTenantStabilityServiceTest {
 
+    private static final List<String> MACHINE_IDS = List.of("machine-1", "machine-gone");
+    private static final Set<String> GONE_MACHINE_IDS = Set.of("machine-gone");
     private static final String TENANT_ID = "tenant-1";
     private static final String CUMULATIVE = "cu-1:200";
     private static final String DOTNET = "net-1:100";
@@ -38,6 +43,7 @@ class OsUpdateTenantStabilityServiceTest {
 
     @Mock private OsUpdateStabilityRepository osUpdateStabilityRepository;
     @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private DeviceService deviceService;
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
@@ -46,7 +52,7 @@ class OsUpdateTenantStabilityServiceTest {
     @BeforeEach
     void setUp() {
         osUpdateTenantStabilityService = new OsUpdateTenantStabilityService(osUpdateStabilityRepository,
-                new OsUpdateResponseMapper(), tenantIdProvider, new OsUpdateTenantStabilityMetrics(meterRegistry),
+                new OsUpdateResponseMapper(), tenantIdProvider, deviceService, new OsUpdateTenantStabilityMetrics(meterRegistry),
                 new OsUpdateRatingStatistics(new OsUpdateStabilityProperties()));
     }
 
@@ -132,9 +138,13 @@ class OsUpdateTenantStabilityServiceTest {
     private void found(List<String> identifiers, List<OsUpdateStabilityCounts> counts,
                        List<OsUpdateInstalledTogetherCount> together) {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateStabilityRepository.countLatestInstalls(eq(TENANT_ID), eq(identifiers), any()))
+        when(osUpdateStabilityRepository.findMachineIds(TENANT_ID, identifiers)).thenReturn(MACHINE_IDS);
+        when(deviceService.findMachineIdsWithStatusIn(MACHINE_IDS, DeviceStatus.FROZEN)).thenReturn(GONE_MACHINE_IDS);
+        when(osUpdateStabilityRepository.countLatestInstalls(
+                eq(TENANT_ID), eq(identifiers), any(), eq(GONE_MACHINE_IDS)))
                 .thenReturn(counts);
-        when(osUpdateStabilityRepository.countInstalledTogether(TENANT_ID, identifiers)).thenReturn(together);
+        when(osUpdateStabilityRepository.countInstalledTogether(TENANT_ID, identifiers, GONE_MACHINE_IDS))
+                .thenReturn(together);
     }
 
     private static OsUpdateStabilityCounts counts(String identifier, int devices, int collecting, int blueScreens,

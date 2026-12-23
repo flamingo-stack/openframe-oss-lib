@@ -13,6 +13,4 @@ public class InstallerLinkProperties {
 
     private int perIpLimit = 30;
     private Duration window = Duration.ofMinutes(1);
-    private int emailDailyLimit = 50;
-    private String emailTemplateId;
 }

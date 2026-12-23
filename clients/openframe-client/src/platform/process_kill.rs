@@ -135,6 +135,56 @@ fn descendants(links: &[(u32, Option<u32>)], root: u32) -> Vec<u32> {
     found
 }
 
+/// Left by an agent whose service is gone, or stuck in a stop that never ends.
+#[cfg(windows)]
+pub(crate) async fn kill_processes_running_from(target: &std::path::Path) {
+    use sysinfo::UpdateKind;
+    use tracing::info;
+
+    let target = target.to_string_lossy().to_lowercase();
+    let own_pid = std::process::id();
+
+    let killed = tokio::task::spawn_blocking(move || {
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::Always));
+
+        let mut killed = 0usize;
+        for (pid, process) in sys.processes() {
+            if pid.as_u32() == own_pid {
+                continue;
+            }
+            let exe = process
+                .exe()
+                .map(|p| p.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if exe != target {
+                continue;
+            }
+            warn!(
+                "Killing leftover process {} running from target binary",
+                pid
+            );
+            match terminate(pid.as_u32()) {
+                Ok(()) => killed += 1,
+                Err(e) => warn!("Failed to kill leftover process {}: {}", pid, e),
+            }
+        }
+        killed
+    })
+    .await
+    .unwrap_or(0);
+
+    if killed > 0 {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        info!(
+            "Killed {} leftover process(es) holding the target binary",
+            killed
+        );
+    } else {
+        info!("No leftover processes found holding the target binary");
+    }
+}
+
 #[cfg(test)]
 #[path = "process_kill_tests.rs"]
 mod tests;
