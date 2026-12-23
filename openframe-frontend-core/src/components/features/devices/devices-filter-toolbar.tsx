@@ -49,6 +49,8 @@ export interface DevicesFilterToolbarProps {
    * headers keep the desktop toolbar's 96px.
    */
   toolbarRef?: Ref<HTMLDivElement>;
+  /** Classes for the row itself: a host that pins it in its own way (`sticky={false}`) states how here. */
+  className?: string;
 }
 
 /**
@@ -75,6 +77,7 @@ export function DevicesFilterToolbar({
   searchPlaceholder = 'Search for Devices',
   sticky = true,
   toolbarRef,
+  className,
 }: DevicesFilterToolbarProps) {
   return (
     <>
@@ -84,6 +87,7 @@ export function DevicesFilterToolbar({
           'flex items-center gap-[var(--spacing-system-m)]',
           sticky &&
             'sticky top-[var(--table-pin-top,0px)] z-20 -mx-[var(--spacing-system-l)] -mt-[var(--spacing-system-l)] bg-ods-bg p-[var(--spacing-system-l)]',
+          className,
         )}
       >
         <div className="min-w-0 flex-1">

@@ -1,13 +1,13 @@
 'use client';
 
-import { type CSSProperties, createContext, type ReactNode, useContext, useMemo } from 'react';
+import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import { useStickyToolbar } from '../../../hooks/ui/use-sticky-toolbar';
 import { cn } from '../../../utils/cn';
 
 /**
  * Where the page's own pinned chrome ends: a pinned toolbar and a pinned column header stick this far below the top
  * of their scroll area. `0px` until the page pins something of its own above its tables (a fixed page header or tab
- * bar sets it), and reset to `0px` inside a box that scrolls on its own (`TABLE_PIN_TOP_RESET_STYLE`).
+ * bar sets it), and reset to `0px` inside window chrome that scrolls on its own (`.ods-viewport-layer`: a modal).
  */
 export const TABLE_PIN_TOP_VAR = '--table-pin-top';
 
@@ -18,10 +18,15 @@ export const TABLE_PIN_TOP_CLASS = 'top-[var(--table-pin-top,0px)]';
 export const TABLE_PIN_UNDER_TOOLBAR_CLASS = 'top-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,0px))]';
 
 /**
- * For the root of a box that scrolls on its own (a modal, a drawer): the tables inside pin to the box's own top, not
- * a page header's height below it.
+ * On the rows under a pinned header: a control the keyboard focuses stops below the pinned strip (the page's chrome,
+ * the toolbar, the 48px header with its line, 3px for the focus ring), never under it (WCAG 2.2, 2.4.11). On the
+ * controls themselves, because a scroll margin is not inherited.
  */
-export const TABLE_PIN_TOP_RESET_STYLE = { [TABLE_PIN_TOP_VAR]: '0px' } as CSSProperties;
+export const TABLE_PINNED_FOCUS_CLASS =
+  '[&_:is(a,button,input,[tabindex])]:scroll-mt-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,0px)+3.25rem)]';
+
+/** The same in a grid table with a height of its own: only its header is pinned over the rows. */
+export const TABLE_FIXED_FOCUS_CLASS = '[&_:is(a,button,input,[tabindex])]:scroll-mt-[3.25rem]';
 
 interface DataTablePinningValue {
   /** Column headers pin when the table does not say otherwise. */
@@ -44,6 +49,11 @@ export interface DataTablePinningProps {
 export function DataTablePinning({ stickyHeader = true, children }: DataTablePinningProps) {
   const value = useMemo(() => ({ stickyHeader }), [stickyHeader]);
   return <DataTablePinningContext.Provider value={value}>{children}</DataTablePinningContext.Provider>;
+}
+
+/** Whether the app pins column headers by default: a view of the lib then pins its own toolbar with them. */
+export function useDataTablePinningDefault(): boolean {
+  return useContext(DataTablePinningContext).stickyHeader;
 }
 
 interface DataTableFrameValue {
@@ -98,6 +108,12 @@ function DataTableFrameToolbar({ className, children }: DataTableFrameToolbarPro
       {children}
     </div>
   );
+}
+
+/** Whether the headers around these rows pin (a frame, or the app's default): their focus then clears the strip. */
+export function useDataTableRowsPinned(): boolean {
+  const byDefault = useDataTablePinningDefault();
+  return useDataTableFrame() != null || byDefault;
 }
 
 export const DataTableFrame = Object.assign(DataTableFrameRoot, { Toolbar: DataTableFrameToolbar });

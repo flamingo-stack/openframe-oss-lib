@@ -9,6 +9,7 @@ import { LoadingItems, useLoadingScope } from '../loading-scope';
 import { useDataTableContext } from './data-table';
 import type { DataTableBodyProps } from './data-table-body';
 import { DataTableEmpty } from './data-table-empty';
+import { TABLE_FIXED_FOCUS_CLASS, TABLE_PINNED_FOCUS_CLASS, useDataTableRowsPinned } from './data-table-frame';
 import {
   GRID_PIN_LEFT_VAR,
   GRID_PIN_RIGHT_VAR,
@@ -39,6 +40,21 @@ const getNoHeader = () => false;
  * together would read as a 2px line.
  */
 const GRID_STACK_CLASS = '[&>*:last-child>*]:border-b-0';
+
+/** The rows of a long list drawn as they are; the rest come in groups (`GRID_ROW_GROUP_SIZE`). */
+const GRID_PLAIN_ROWS = 100;
+
+/**
+ * Past `GRID_PLAIN_ROWS` the rows are drawn in groups of this many, and the browser skips a group that is off screen
+ * (`content-visibility`). An infinite list keeps every row it has read, and each row is some ten layers (pinned and
+ * truncated cells) that WebKit walks on every scrolled frame: 3,000 log lines took 880ms a frame without the groups,
+ * 17ms with them. Skipped rows stay in the document: find in page, Tab and a screen reader still reach them.
+ * On the group and not on each row, because skipping a row lays its parent out again, all 3,000 children of it.
+ */
+const GRID_ROW_GROUP_SIZE = 50;
+
+/** As wide as its rows (`w-max`): a group clips what it holds, so one viewport wide it would cut the columns off. */
+const GRID_ROW_GROUP_CLASS = 'w-max min-w-full [content-visibility:auto]';
 
 /**
  * The empty state's message: as wide as the VISIBLE table and kept in view while the columns scroll sideways, like a
@@ -81,6 +97,7 @@ export function DataTableGridBody<T = unknown>({
     scroll.controller.header.get,
     getNoHeader,
   );
+  const rowsPinned = useDataTableRowsPinned();
   const visibleColumns = table.getVisibleFlatColumns();
   const layout = useGridStructure(visibleColumns);
   const reservedHeight = minRows && minRows > 0 ? minRows * GRID_ROW_HEIGHT : 0;
@@ -153,31 +170,49 @@ export function DataTableGridBody<T = unknown>({
       ? Math.max(0, minRows - rows.length - loadMorePageSize - pendingChildRowsTotal(table, rows))
       : 0;
     reserve = padCount * GRID_ROW_HEIGHT;
+    const renderRow = (row: (typeof rows)[number]) => {
+      const item = row.original;
+      // An opened row whose children are still read: loading rows under it (`rowTree`).
+      const pending = pendingChildRows(table, row);
+      return (
+        <Fragment key={row.id}>
+          <DataTableGridRow<T>
+            row={row}
+            layout={layout}
+            onClick={onRowClick}
+            href={rowHref?.(item) ?? undefined}
+            selected={row.getIsSelected()}
+            active={activeRowId != null && row.id === activeRowId}
+            expanded={row.getIsExpanded()}
+            subRow={renderSubRow?.(item)}
+            data-loading-item
+          />
+          {pending > 0 && (
+            <LoadingItems count={pending}>
+              {() => <DataTableGridRow row={null} layout={layout} data-loading-item />}
+            </LoadingItems>
+          )}
+        </Fragment>
+      );
+    };
+    const groupCount = Math.max(0, Math.ceil((rows.length - GRID_PLAIN_ROWS) / GRID_ROW_GROUP_SIZE));
     content = (
       <div className={GRID_STACK_CLASS}>
-        {rows.map(row => {
-          const item = row.original;
-          // An opened row whose children are still read: loading rows under it (`rowTree`).
-          const pending = pendingChildRows(table, row);
+        {rows.slice(0, GRID_PLAIN_ROWS).map(renderRow)}
+        {Array.from({ length: groupCount }, (_, index) => {
+          const start = GRID_PLAIN_ROWS + index * GRID_ROW_GROUP_SIZE;
+          const group = rows.slice(start, start + GRID_ROW_GROUP_SIZE);
+          const endsTable = index === groupCount - 1 && loadMorePageSize === 0;
           return (
-            <Fragment key={row.id}>
-              <DataTableGridRow<T>
-                row={row}
-                layout={layout}
-                onClick={onRowClick}
-                href={rowHref?.(item) ?? undefined}
-                selected={row.getIsSelected()}
-                active={activeRowId != null && row.id === activeRowId}
-                expanded={row.getIsExpanded()}
-                subRow={renderSubRow?.(item)}
-                data-loading-item
-              />
-              {pending > 0 && (
-                <LoadingItems count={pending}>
-                  {() => <DataTableGridRow row={null} layout={layout} data-loading-item />}
-                </LoadingItems>
-              )}
-            </Fragment>
+            <div
+              key={start}
+              data-grid-row-group
+              className={cn(GRID_ROW_GROUP_CLASS, endsTable && GRID_STACK_CLASS)}
+              // Its height until it is first drawn; `auto` keeps the drawn one after that.
+              style={{ containIntrinsicHeight: `auto ${group.length * GRID_ROW_HEIGHT}px` }}
+            >
+              {group.map(renderRow)}
+            </div>
           );
         })}
         {loadMorePageSize > 0 && (
@@ -192,7 +227,7 @@ export function DataTableGridBody<T = unknown>({
   if (scroll.mode === 'fixed') {
     // The table's one viewport (the root's) scrolls: the body is just its rows.
     return (
-      <div data-grid-body className={className}>
+      <div data-grid-body className={cn(TABLE_FIXED_FOCUS_CLASS, className)}>
         {content}
       </div>
     );
@@ -214,7 +249,7 @@ export function DataTableGridBody<T = unknown>({
       <div
         ref={viewportRef}
         data-grid-scroller
-        className={cn('overflow-x-auto', GRID_SCROLLER_CLASS)}
+        className={cn('overflow-x-auto', GRID_SCROLLER_CLASS, rowsPinned && TABLE_PINNED_FOCUS_CLASS)}
         onScroll={onViewportScroll}
         onFocus={scrollFocusedIntoView}
       >

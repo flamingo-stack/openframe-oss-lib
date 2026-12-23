@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cn } from '../../../../utils/cn';
 import { formatRelativeTime } from '../../../../utils/date-utils';
 import { CheckCircleIcon, MonitorIcon, PlusCircleIcon, TrashIcon } from '../../../icons-v2-generated';
 import {
@@ -19,6 +20,11 @@ import {
   TruncateText,
   useDataTable,
 } from '../../../ui';
+import {
+  TABLE_PIN_TOP_CLASS,
+  useDataTableFrame,
+  useDataTablePinningDefault,
+} from '../../../ui/data-table/data-table-frame';
 import { DATA_TABLE_SKELETON_ROWS } from '../../../ui/data-table/utils';
 import { InertWhileLoading, useLoadingScope } from '../../../ui/loading-scope';
 import { dataTableLayoutProps } from '../../feature-table-layout';
@@ -38,7 +44,7 @@ import {
   toUiDeviceStatus,
 } from '../device-statuses';
 import { DeviceTypeTile } from '../device-type-tile';
-import { DevicesFilterToolbar } from '../devices-filter-toolbar';
+import { DevicesFilterToolbar, type DevicesFilterToolbarProps } from '../devices-filter-toolbar';
 import { DeviceNameGridCell, OrganizationGridCell } from '../devices-table-columns';
 import { useDeviceImageUrl } from '../devices-view-config';
 import type { DeviceFilters, DeviceRow } from '../types';
@@ -143,6 +149,41 @@ const GRID_ACTION_ICON_SIZE = 20;
 /** A device still being read: a row the table keys, nothing a cell can show (every cell draws its loading form). */
 function loadingDevices<T extends DeviceRow>(count: number): T[] {
   return Array.from({ length: count }, (_, index) => ({ id: `loading-${index}`, machineId: '', status: '' }) as T);
+}
+
+/** The card's search row and table: a frame where the app pins its headers, so the two pin together; else a plain box. */
+function PickerTableFrame({ children }: { children: ReactNode }) {
+  const className = 'flex flex-col gap-[var(--spacing-system-m)] p-[var(--spacing-system-m)]';
+  if (!useDataTablePinningDefault()) return <div className={className}>{children}</div>;
+  return <DataTable.Frame className={className}>{children}</DataTable.Frame>;
+}
+
+/**
+ * The picker's search row. Pinned, it is drawn over the card's own padding and the gap to the table (the negative
+ * margins give both back), so it stands where the unpinned row does and no row shows around it.
+ */
+function PickerToolbar({
+  roundTop,
+  ...props
+}: Omit<DevicesFilterToolbarProps, 'sticky' | 'toolbarRef' | 'className'> & {
+  /** Nothing above it in the card: its ground follows the card's top corners. */
+  roundTop: boolean;
+}) {
+  const pinned = useDataTablePinningDefault();
+  const frame = useDataTableFrame();
+  if (!pinned) return <DevicesFilterToolbar {...props} sticky={false} />;
+  return (
+    <DevicesFilterToolbar
+      {...props}
+      sticky={false}
+      toolbarRef={frame?.toolbarRef}
+      className={cn(
+        'sticky z-20 -m-[var(--spacing-system-m)] bg-ods-bg p-[var(--spacing-system-m)]',
+        TABLE_PIN_TOP_CLASS,
+        roundTop && 'rounded-t-[5px]',
+      )}
+    />
+  );
 }
 
 /**
@@ -1029,10 +1070,10 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
             />
           )}
 
-          <div className="flex flex-col gap-[var(--spacing-system-m)] p-[var(--spacing-system-m)]">
+          <PickerTableFrame>
             {showToolbar && (
-              <DevicesFilterToolbar
-                sticky={false}
+              <PickerToolbar
+                roundTop={singleSelect}
                 searchValue={searchTerm}
                 onSearchChange={setSearchTerm}
                 tags={tagOptions}
@@ -1051,7 +1092,7 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
             )}
 
             {deviceTable}
-          </div>
+          </PickerTableFrame>
         </div>
       )}
     </div>

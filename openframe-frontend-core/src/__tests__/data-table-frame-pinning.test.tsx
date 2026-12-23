@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,6 +11,7 @@ import {
   type ColumnDef,
 } from '../components/ui/data-table';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
+import { ModalV2 } from '../components/ui/modal-v2';
 
 /**
  * Pinned toolbars and column headers by default (CU-17tkuw6fh7c): a header pins where its table says so, else inside a
@@ -135,6 +138,45 @@ describe.each(['grid', 'cards'] as const)('%s header pinning', layout => {
     const at = html.indexOf('aria-current="true"');
     expect(at).toBeGreaterThan(html.indexOf('Alpha'));
     expect(at).toBeLessThan(html.indexOf('Beta'));
+  });
+});
+
+describe('keyboard focus under the pinned strip', () => {
+  const MARGIN = 'scroll-mt-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,0px)+3.25rem)]';
+
+  it.each(['grid', 'cards'] as const)('%s rows stop below the strip where headers pin, and only there', layout => {
+    const { container: plain } = render(<Table layout={layout} />);
+    expect(plain.innerHTML).not.toContain(MARGIN);
+    const { container: byDefault } = render(
+      <DataTablePinning>
+        <Table layout={layout} />
+      </DataTablePinning>,
+    );
+    expect(byDefault.innerHTML).toContain(MARGIN);
+    const { container: framed } = render(
+      <DataTable.Frame>
+        <Table layout={layout} />
+      </DataTable.Frame>,
+    );
+    expect(framed.innerHTML).toContain(MARGIN);
+  });
+});
+
+describe('window chrome with a scroll of its own', () => {
+  it('drops the page chrome and the toolbar height around it, so a table in a modal pins to the modal', () => {
+    const css = readFileSync(resolve(__dirname, '../styles/ods-content-area.css'), 'utf8');
+    const layer = /\.ods-viewport-layer \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(layer).toContain('--table-pin-top: 0px');
+    expect(layer).toContain('--sticky-toolbar-h: 0px');
+    // The modal carries that layer around its table.
+    const { baseElement } = render(
+      <DataTable.Frame>
+        <ModalV2 isOpen onClose={() => undefined}>
+          <Table />
+        </ModalV2>
+      </DataTable.Frame>,
+    );
+    expect(baseElement.innerHTML).toMatch(/ods-viewport-layer.*data-grid-header/s);
   });
 });
 

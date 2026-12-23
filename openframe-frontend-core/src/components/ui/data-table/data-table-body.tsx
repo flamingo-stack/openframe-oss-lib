@@ -9,7 +9,8 @@ import { LoadingItems, useLoadingScope } from '../loading-scope';
 import type { NoDataProps } from '../no-data';
 import { useDataTableContext } from './data-table';
 import { DataTableEmpty } from './data-table-empty';
-import { useDataTableLayout } from './data-table-grid';
+import { TABLE_PINNED_FOCUS_CLASS, useDataTableRowsPinned } from './data-table-frame';
+import { scrollFocusedIntoView, useDataTableLayout } from './data-table-grid';
 import { DataTableGridBody } from './data-table-grid-body';
 import { useDataTableLoadMoreStore } from './data-table-load-more';
 import { PlaceholderRows, ReservedEmptyState } from './data-table-reserved-rows';
@@ -152,6 +153,7 @@ function DataTableCardsBody<T = unknown>({
   const table = useDataTableContext<T>();
   const skeletonRows =
     skeletonRowsProp ?? dataTablePageSize(table) ?? (minRows && minRows > 0 ? minRows : DATA_TABLE_SKELETON_ROWS);
+  const rowsPinned = useDataTableRowsPinned();
   // In a page's loading state the body is loading: its rows are the row skeletons.
   const inScope = useLoadingScope();
   const loading = inScope || loadingProp;
@@ -253,7 +255,10 @@ function DataTableCardsBody<T = unknown>({
     : 0;
 
   return (
-    <div className={cn(ROW_STACK_CLASSES, className)}>
+    <div
+      className={cn(ROW_STACK_CLASSES, rowsPinned && TABLE_PINNED_FOCUS_CLASS, className)}
+      onFocus={rowsPinned ? scrollFocusedIntoView : undefined}
+    >
       {rows.map((row, index) => {
         const item = row.original;
         const href = rowHref?.(item) ?? undefined;
