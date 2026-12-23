@@ -132,14 +132,25 @@ export interface ChatAppliedRule {
   scope: { kind: string; organizations: { id: string; name: string }[] };
 }
 
+export interface ChatAppliedSessionNote {
+  id: string;
+  revisionId: string;
+  text: string;
+}
+
 /**
- * Saved rule snapshots under the answer that cited them. With a legacy marker the host can read them by message ID.
+ * Memory used in an answer. With a stream marker the host can read the snapshots by message ID.
  * The saved row's last content sequence lets the live reducer apply a delayed chunk to the right answer.
  */
 export interface ChatAppliedRulesPart {
   type: 'data-applied-rules';
   id: string;
-  data: { messageId: string; lastChunkStreamSeq?: number; rules?: ChatAppliedRule[] };
+  data: {
+    messageId: string;
+    lastChunkStreamSeq?: number;
+    rules?: ChatAppliedRule[];
+    sessionNotes?: ChatAppliedSessionNote[];
+  };
 }
 
 export interface ChatAskPart {

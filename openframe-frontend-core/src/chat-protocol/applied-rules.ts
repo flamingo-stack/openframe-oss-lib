@@ -1,10 +1,16 @@
-import type { ChatAppliedRule } from './chat-message';
+import type { ChatAppliedRule, ChatAppliedSessionNote } from './chat-message';
 import { isRecord } from './wire-narrow';
 
 export const MINGO_APPLIED_RULES_SELECTION = `
           appliedMingoRules {
             entry { id }
             revision { id text scope { kind organizations { id name } } }
+          }`;
+
+export const MINGO_APPLIED_SESSION_NOTES_SELECTION = `
+          appliedMingoSessionNotes {
+            entry { id }
+            revision { id text }
           }`;
 
 /** Uses the cited revision's text even when the entry has been edited. */
@@ -16,6 +22,17 @@ export function appliedRulesOf(raw: unknown): ChatAppliedRule[] {
       return readRule(entry.id, revision.id, revision.text, revision.scope);
     }
     return readRule(rule.id, rule.revisionId, rule.text, rule.scope);
+  });
+}
+
+export function appliedSessionNotesOf(raw: unknown): ChatAppliedSessionNote[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isRecord).flatMap(({ entry, revision }) => {
+    if (!isRecord(entry) || !isRecord(revision)) return [];
+    const { id } = entry;
+    const { id: revisionId, text } = revision;
+    if (typeof id !== 'string' || typeof revisionId !== 'string' || typeof text !== 'string') return [];
+    return [{ id, revisionId, text }];
   });
 }
 

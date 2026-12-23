@@ -9,7 +9,12 @@ import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
-import { isToolPart, type ChatAppliedRule, type ChatMessage } from '../../../chat-protocol/chat-message';
+import {
+  type ChatAppliedRule,
+  type ChatAppliedSessionNote,
+  type ChatMessage,
+  isToolPart,
+} from '../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
 import { mingoMessagesQuery } from '../../../chat-protocol/mingo-graphql';
 import { AppliedRulesNote } from '../applied-rules-note';
@@ -30,6 +35,17 @@ const RULE: ChatAppliedRule = {
 const RULE_SNAPSHOT = {
   entry: { id: RULE.id, text: 'Patch Northwind servers only on Tuesdays.' },
   revision: { id: RULE.revisionId, text: RULE.text, scope: RULE.scope },
+};
+
+const SESSION_NOTE: ChatAppliedSessionNote = {
+  id: 'note-1',
+  revisionId: 'note-rev-1',
+  text: 'The Juniper handoff is waiting on a validation report.',
+};
+
+const SESSION_NOTE_SNAPSHOT = {
+  entry: { id: SESSION_NOTE.id },
+  revision: { id: SESSION_NOTE.revisionId, text: SESSION_NOTE.text },
 };
 
 function liveThread(chunks: unknown[]): ChatMessage[] {
@@ -64,6 +80,7 @@ describe('the rules an answer followed', () => {
       messageId: 'old',
       lastChunkStreamSeq: 20,
       appliedMingoRules: [RULE_SNAPSHOT],
+      appliedMingoSessionNotes: [SESSION_NOTE_SNAPSHOT, { entry: { id: 'malformed' } }],
       streamSeq: 52,
     }).chunks;
     if (!chunk) throw new Error('Expected applied rules chunk');
@@ -87,14 +104,14 @@ describe('the rules an answer followed', () => {
     expect(updated[0]?.parts[1]).toEqual({
       type: 'data-applied-rules',
       id: 'old',
-      data: { messageId: 'old', lastChunkStreamSeq: 20, rules: [RULE] },
+      data: { messageId: 'old', lastChunkStreamSeq: 20, rules: [RULE], sessionNotes: [SESSION_NOTE] },
     });
     expect(applyChunkToMessages(updated, chunk, wire)).toEqual(updated);
     expect(applyChunkToMessages(messages.slice(1), chunk, wire)).toEqual(messages.slice(1));
   });
 
   it('does not request snapshots again when the stream carried them', () => {
-    const load = vi.fn(async () => [RULE]);
+    const load = vi.fn(() => Promise.resolve([RULE]));
     render(
       <ChatHostExtensionsProvider value={{ appliedRules: { load } }}>
         <AppliedRulesNote messageId="m-1" rules={[RULE]} />
@@ -108,7 +125,7 @@ describe('the rules an answer followed', () => {
     const row: HistoricalMessage = {
       id: 'TWVzc2FnZTpt',
       createdAt: '2026-12-10T10:00:00Z',
-      owner: { type: 'ASSISTANT' } as HistoricalMessage['owner'],
+      owner: { type: 'ASSISTANT' },
       parts: [{ type: 'TEXT', text: 'Scheduled for Sunday.' }],
       appliedMingoRules: [RULE_SNAPSHOT, { id: 'broken' }],
     };
@@ -123,13 +140,70 @@ describe('the rules an answer followed', () => {
   it('is asked of the history only when the host says the backend has it', () => {
     expect(mingoMessagesQuery()).not.toContain('appliedMingoRules');
     expect(mingoMessagesQuery({ appliedRules: true })).toContain('appliedMingoRules');
+    expect(mingoMessagesQuery({ appliedRules: true })).not.toContain('appliedMingoSessionNotes');
+    expect(mingoMessagesQuery({ appliedRules: true, appliedSessionNotes: true })).toContain('appliedMingoSessionNotes');
     expect(mingoMessagesQuery()).not.toContain('allowedApprovalRuleScopes');
     expect(mingoMessagesQuery({ approvalRuleScopes: true })).toContain('allowedApprovalRuleScopes');
     expect(mingoMessagesQuery({ approvalRuleScopes: true })).not.toContain('approvalRuleCustomerId');
   });
 
+  it('restores a session note in the answer history even when no rule was applied', () => {
+    const row: HistoricalMessage = {
+      id: 'TWVzc2FnZTpt',
+      createdAt: '2026-12-10T10:00:00Z',
+      owner: { type: 'ASSISTANT' },
+      parts: [{ type: 'TEXT', text: 'Waiting on the validation report.' }],
+      appliedMingoSessionNotes: [SESSION_NOTE_SNAPSHOT],
+    };
+    const { messages } = processHistoricalMessages([row]);
+    const [message] = messages;
+    expect(message?.parts.find(part => part.type === 'data-applied-rules')).toEqual({
+      type: 'data-applied-rules',
+      id: row.id,
+      data: { messageId: row.id, rules: [], sessionNotes: [SESSION_NOTE] },
+    });
+  });
+
+  it('renders separate host actions for the rule and the temporary note under the answer', () => {
+    const onOpen = vi.fn();
+    const load = vi.fn(() => Promise.resolve([RULE]));
+    const onEdit = vi.fn<(rule: ChatAppliedRule) => void>();
+    const onKeep = vi.fn<(note: ChatAppliedSessionNote) => void>();
+    render(
+      <ChatHostExtensionsProvider
+        value={{
+          appliedRules: {
+            load,
+            onOpen,
+            renderRuleActions: rule => (
+              <button type="button" onClick={() => onEdit(rule)}>
+                Edit
+              </button>
+            ),
+            renderSessionNoteActions: note => (
+              <button type="button" onClick={() => onKeep(note)}>
+                Keep
+              </button>
+            ),
+          },
+        }}
+      >
+        <AppliedRulesNote messageId="m-1" rules={[RULE]} sessionNotes={[SESSION_NOTE]} />
+      </ChatHostExtensionsProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Memory used in this answer' }));
+    expect(screen.getByText('This chat only · Note')).toBeInTheDocument();
+    expect(screen.getByText(SESSION_NOTE.text)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(onEdit).toHaveBeenCalledWith(RULE);
+    expect(onKeep).toHaveBeenCalledWith(SESSION_NOTE);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it('draws a live answer from the host, and opens a rule on a click', async () => {
-    const load = vi.fn(async () => [RULE]);
+    const load = vi.fn(() => Promise.resolve([RULE]));
     const onOpen = vi.fn();
     render(
       <ChatHostExtensionsProvider
@@ -146,7 +220,7 @@ describe('the rules an answer followed', () => {
     expect(onOpen).toHaveBeenCalledWith(RULE);
   });
 
-  it("draws the host's layer as a node, and a short rule from the start of its line", async () => {
+  it("draws the host's layer as a node, and a short rule from the start of its line", () => {
     render(
       <ChatHostExtensionsProvider
         value={{ appliedRules: { onOpen: vi.fn(), scopeLabel: () => <span data-testid="layer">Northwind</span> } }}

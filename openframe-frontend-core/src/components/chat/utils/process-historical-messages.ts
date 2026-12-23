@@ -11,7 +11,7 @@
  * separates an offer from the resolution that message caused. The list rule finds the card wherever it is.
  */
 
-import { appliedRulesOf } from '../../../chat-protocol/applied-rules';
+import { appliedRulesOf, appliedSessionNotesOf } from '../../../chat-protocol/applied-rules';
 import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
 import {
   isSourcePart,
@@ -313,10 +313,11 @@ export function processHistoricalMessages(
       }
     }
 
-    // The saved rules this row's answer followed, after what it said (asked for only with applied rules on).
-    const appliedRules = appliedRulesOf(row.appliedMingoRules);
-    if (appliedRules.length > 0) {
-      applyChunks([{ type: 'data-applied-rules', id: row.id, data: { messageId: row.id, rules: appliedRules } }]);
+    const rules = appliedRulesOf(row.appliedMingoRules);
+    const sessionNotes = appliedSessionNotesOf(row.appliedMingoSessionNotes);
+    if (rules.length > 0 || sessionNotes.length > 0) {
+      const data = { messageId: row.id, rules, ...(sessionNotes.length > 0 ? { sessionNotes } : {}) };
+      applyChunks([{ type: 'data-applied-rules', id: row.id, data }]);
     }
 
     // The next row is the user's, or there is none: this turn is complete.

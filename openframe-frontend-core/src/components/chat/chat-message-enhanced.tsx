@@ -627,7 +627,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                     case 'data-suggestions':
                       return <SuggestionsDisplay key={index} data={part.data} onPick={actions?.pickSuggestion} />;
                     case 'data-applied-rules':
-                      return <AppliedRulesNote key={index} messageId={part.data.messageId} rules={part.data.rules} />;
+                      return <AppliedRulesNote key={index} {...part.data} />;
                     case 'data-playbook-inputs':
                       return <PlaybookInputsCard key={index} data={part.data} onStart={actions?.continuePlaybook} />;
                     case 'data-playbook-steps':
