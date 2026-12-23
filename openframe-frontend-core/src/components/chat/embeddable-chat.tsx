@@ -2313,6 +2313,8 @@ function EmbeddableChatInner({
             <RecordActionsProvider value={recordActions}>
               <ChatMessageList
                 messages={messages}
+                // A scripted demo asks the server nothing.
+                commandsUrl={previewMode ? undefined : commandsUrl}
                 isLoading={messagesInitialLoading}
                 fill={previewMode}
                 // The split layout's column: the thread fades out into the composer under it.

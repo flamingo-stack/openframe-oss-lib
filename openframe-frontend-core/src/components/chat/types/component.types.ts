@@ -242,6 +242,9 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   /** The command the message started (`metadata.playbookCommand`), typed or tapped: written beside its time, and never to
    *  the end user (`approvalVariant` `client`). */
   playbookCommand?: string;
+  /** Where this chat's commands are asked for (`endpoints.commandsUrl`): a typed command is written beside the time only
+   *  when the chat has one of that name. Absent (a transcript of another chat): the stored command is written as is. */
+  commandsUrl?: string;
 }
 
 // ========== Chat Message List Props ==========
@@ -249,6 +252,8 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
 export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
   messages: ChatMessage[];
   dialogId?: string;
+  /** Where the thread's own chat lists its commands; see `ChatMessageEnhancedProps.commandsUrl`. */
+  commandsUrl?: string;
   /** The thread is still loading: the list draws its own loading state. Inside a `LoadingScope` it does so whatever
    *  this says. */
   isLoading?: boolean;

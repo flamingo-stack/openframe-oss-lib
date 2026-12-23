@@ -52,15 +52,7 @@ export async function fetchSlashCommands(
   topic?: string,
 ): Promise<SlashCommandSummary[]> {
   try {
-    const url = new URL(commandsUrl, window.location.origin);
-    if (prefix) url.searchParams.set('q', prefix);
-    if (topic) url.searchParams.set('topic', topic);
-    // `headers: {}` opts out of the default `Content-Type: application/json`
-    // — this is a bare GET with no body, so no content-type is needed.
-    const res = await embedAuthedFetch(url.toString(), { signal, headers: {} });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { commands?: SlashCommandSummary[] };
-    return data.commands ?? [];
+    return await readSlashCommands(prefix, signal, commandsUrl, topic);
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats
     // it as cancelled, not as a successful empty result. Every OTHER failure
@@ -71,6 +63,39 @@ export async function fetchSlashCommands(
     console.warn('[chat] slash-commands fetch failed, showing none:', err);
     return [];
   }
+}
+
+/** The same read, for a caller that must tell "none" from "could not be read": a failure is thrown. */
+async function readSlashCommands(
+  prefix: string,
+  signal: AbortSignal | undefined,
+  commandsUrl: string,
+  topic?: string,
+): Promise<SlashCommandSummary[]> {
+  const url = new URL(commandsUrl, window.location.origin);
+  if (prefix) url.searchParams.set('q', prefix);
+  if (topic) url.searchParams.set('topic', topic);
+  // `headers: {}` opts out of the default `Content-Type: application/json`
+  // — this is a bare GET with no body, so no content-type is needed.
+  const res = await embedAuthedFetch(url.toString(), { signal, headers: {} });
+  if (!res.ok) throw new Error(`commands answered ${res.status}`);
+  const data = (await res.json()) as { commands?: SlashCommandSummary[] };
+  return data.commands ?? [];
+}
+
+/**
+ * Whether the chat has a command of this name, asked once per name: the server answers an exact name first. Undefined
+ * until it has answered; a read that failed says yes, because it proves nothing about the command.
+ */
+export function useIsChatCommand(name: string, commandsUrl: string): boolean | undefined {
+  const { data, isError } = useQuery({
+    queryKey: ['chat-slash-command', commandsUrl, name],
+    queryFn: async ({ signal }) =>
+      (await readSlashCommands(name, signal, commandsUrl)).some(command => command.id === name),
+    staleTime: Infinity,
+    retry: false,
+  });
+  return isError ? true : data;
 }
 
 /**

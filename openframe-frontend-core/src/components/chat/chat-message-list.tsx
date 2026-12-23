@@ -227,6 +227,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       renderAfterMessage,
       actions,
       displayApprovalTypes,
+      commandsUrl,
       NavLinkAnchor,
       onOpenAttachment,
       resolveAttachmentPreview,
@@ -1150,6 +1151,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                           assistantIcon={message.role !== 'user' ? assistantIcon : undefined}
                           contextItems={metadata?.contextItems}
                           playbookCommand={startedByMessage(messages, index)}
+                          commandsUrl={commandsUrl}
                           resolveContextIcon={resolveContextIcon}
                           renderContextItem={renderContextItem}
                           renderRecordChip={renderRecordChip}
