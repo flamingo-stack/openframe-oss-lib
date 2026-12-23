@@ -3,6 +3,7 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstalledTogether;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstalledTogetherCount;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityCounts;
@@ -19,6 +20,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -39,11 +41,12 @@ public class OsUpdateTenantStabilityService {
     private final OsUpdateStabilityRepository osUpdateStabilityRepository;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
+    private final DeviceService deviceService;
     private final OsUpdateTenantStabilityMetrics osUpdateTenantStabilityMetrics;
     private final OsUpdateRatingStatistics osUpdateRatingStatistics;
 
     // The stability of each update across the devices that installed it, each device by its latest install of it.
-    // An update no device installed has NONE.
+    // An update no device installed has NONE. A device that is gone is not counted.
     public Map<String, OsUpdateTenantStability> findTenantStabilities(Collection<String> identifiers) {
         if (identifiers.isEmpty()) {
             return Map.of();
@@ -51,9 +54,13 @@ public class OsUpdateTenantStabilityService {
         Timer.Sample started = osUpdateTenantStabilityMetrics.start();
         String tenantId = tenantIdProvider.getTenantId();
 
-        Map<String, OsUpdateStabilityCounts> countsByIdentifier = countLatestInstalls(tenantId, identifiers);
+        List<String> machineIds = osUpdateStabilityRepository.findMachineIds(tenantId, identifiers);
+        Set<String> goneMachineIds =
+                deviceService.findMachineIdsWithStatusIn(machineIds, OsUpdatePolicyDeviceChecker.GONE_STATUSES);
+        Map<String, OsUpdateStabilityCounts> countsByIdentifier =
+                countLatestInstalls(tenantId, identifiers, goneMachineIds);
         Map<String, List<OsUpdateInstalledTogetherCount>> mostTogetherByIdentifier =
-                findMostInstalledTogether(tenantId, identifiers);
+                findMostInstalledTogether(tenantId, identifiers, goneMachineIds);
         Map<String, String> titleByIdentifier = findTogetherTitles(tenantId, mostTogetherByIdentifier);
 
         Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier =
@@ -62,15 +69,17 @@ public class OsUpdateTenantStabilityService {
         return tenantStabilityByIdentifier;
     }
 
-    private Map<String, OsUpdateStabilityCounts> countLatestInstalls(String tenantId, Collection<String> identifiers) {
-        return osUpdateStabilityRepository.countLatestInstalls(tenantId, identifiers, Instant.now()).stream()
+    private Map<String, OsUpdateStabilityCounts> countLatestInstalls(String tenantId, Collection<String> identifiers,
+                                                                     Set<String> goneMachineIds) {
+        return osUpdateStabilityRepository.countLatestInstalls(
+                        tenantId, identifiers, Instant.now(), goneMachineIds).stream()
                 .collect(Collectors.toMap(OsUpdateStabilityCounts::getIdentifier, Function.identity()));
     }
 
     // By update, the updates most often installed together with it, most devices first.
     private Map<String, List<OsUpdateInstalledTogetherCount>> findMostInstalledTogether(
-            String tenantId, Collection<String> identifiers) {
-        return osUpdateStabilityRepository.countInstalledTogether(tenantId, identifiers).stream()
+            String tenantId, Collection<String> identifiers, Set<String> goneMachineIds) {
+        return osUpdateStabilityRepository.countInstalledTogether(tenantId, identifiers, goneMachineIds).stream()
                 .collect(Collectors.groupingBy(OsUpdateInstalledTogetherCount::getIdentifier,
                         Collectors.collectingAndThen(Collectors.toList(),
                                 OsUpdateTenantStabilityService::keepMostDevices)));

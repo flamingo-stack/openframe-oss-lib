@@ -243,6 +243,8 @@ public enum AuditAction {
     OS_UPDATE_POLICY_CREATE("os_update_policy.create", "OS update policy created", CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_POLICY_UPDATE("os_update_policy.update", "OS update policy edited", CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_POLICY_DELETE("os_update_policy.delete", "OS update policy deleted", CHANGE, OS_UPDATE_POLICY),
+    OS_UPDATE_POLICY_TURN_ON_ALL("os_update_policy.turn_on_all", "OS auto-update turned on for all devices",
+            CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_POLICY_DEVICES_ADD("os_update_policy.devices.add", "Devices added to OS update policy",
             CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_POLICY_DEVICES_REMOVE("os_update_policy.devices.remove", "Devices removed from OS update policy",

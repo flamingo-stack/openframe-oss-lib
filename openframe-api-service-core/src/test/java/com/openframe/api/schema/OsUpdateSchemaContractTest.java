@@ -44,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,16 +91,18 @@ class OsUpdateSchemaContractTest {
         assertThat(query).as("Query.deviceOsUpdates").isPresent();
         assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(Map.of("machineId", "String!"));
         assertThat(print(query.get().getType())).isEqualTo("[DeviceOsUpdate!]!");
-        assertThat(fields("DeviceOsUpdate")).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "identifier", "String!",
-                "osUpdate", "OsUpdate",
-                "title", "String",
-                "status", "OsUpdateOnDeviceStatus!",
-                "pendingSince", "Instant",
-                "installedAt", "Instant",
-                "lastInstallFailedAt", "Instant",
-                "lastInstallErrorCode", "String",
-                "stability", "OsUpdateStability"));
+        assertThat(fields("DeviceOsUpdate")).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                Map.entry("identifier", "String!"),
+                Map.entry("osUpdate", "OsUpdate"),
+                Map.entry("title", "String"),
+                Map.entry("status", "OsUpdateOnDeviceStatus!"),
+                Map.entry("pendingSince", "Instant"),
+                Map.entry("installedAt", "Instant"),
+                Map.entry("lastInstallFailedAt", "Instant"),
+                Map.entry("lastInstallErrorCode", "String"),
+                Map.entry("stability", "OsUpdateStability"),
+                Map.entry("kbArticleIds", "[String!]!"),
+                Map.entry("failedInstallCount", "Int!")));
     }
 
     @Test
@@ -266,17 +269,18 @@ class OsUpdateSchemaContractTest {
                 Map.of("edges", "[OsUpdateOnDeviceEdge!]!", "pageInfo", "PageInfo!"));
         assertThat(fields("OsUpdateOnDeviceEdge")).containsExactlyInAnyOrderEntriesOf(
                 Map.of("node", "OsUpdateOnDevice!", "cursor", "String!"));
-        assertThat(fields("OsUpdateOnDevice")).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "machineId", "String!",
-                "status", "OsUpdateOnDeviceStatus!",
-                "pendingSince", "Instant",
-                "installedAt", "Instant",
-                "lastInstallFailedAt", "Instant",
-                "lastInstallErrorCode", "String",
-                "lastScanAt", "Instant",
-                "scanState", "OsUpdateScanState",
-                "stability", "OsUpdateStability",
-                "machine", "Machine"));
+        assertThat(fields("OsUpdateOnDevice")).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                Map.entry("machineId", "String!"),
+                Map.entry("status", "OsUpdateOnDeviceStatus!"),
+                Map.entry("pendingSince", "Instant"),
+                Map.entry("installedAt", "Instant"),
+                Map.entry("lastInstallFailedAt", "Instant"),
+                Map.entry("lastInstallErrorCode", "String"),
+                Map.entry("lastScanAt", "Instant"),
+                Map.entry("scanState", "OsUpdateScanState"),
+                Map.entry("stability", "OsUpdateStability"),
+                Map.entry("machine", "Machine"),
+                Map.entry("failedInstallCount", "Int!")));
     }
 
     @Test
@@ -324,6 +328,7 @@ class OsUpdateSchemaContractTest {
         expected.put("enrichedAt", "Instant");
         expected.put("firstSeenAt", "Instant!");
         expected.put("skippedAt", "Instant");
+        expected.put("skippedByUser", "User");
         expected.put("pendingDeviceCount", "Int!");
         expected.put("installedDeviceCount", "Int!");
         expected.put("failedDeviceCount", "Int!");
@@ -624,6 +629,7 @@ class OsUpdateSchemaContractTest {
         expectedInput.put("daysAfterRelease", "Int!");
         expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
         expectedInput.put("machineIds", "[String!]");
+        expectedInput.put("moveDevices", "Boolean!");
         expectedInput.put("organizationIds", "[String!]");
         expectedInput.put("osProductType", "OsProductType");
         Map<String, String> expectedWindow = Map.of(
@@ -712,7 +718,8 @@ class OsUpdateSchemaContractTest {
     @Test
     void osUpdatePolicyAssignableDeviceFilters_optionsOfTheSameFilterAndSearchAsTheAssignableDevices() {
         // setup
-        Map<String, String> expectedArguments = Map.of("filter", "DeviceFilterInput", "search", "String");
+        Map<String, String> expectedArguments = Map.of("filter", "DeviceFilterInput", "search", "String",
+                "withDevicesOfOtherPolicies", "Boolean!", "policyId", "ID");
 
         // execution
         FieldDefinition query = queryField("osUpdatePolicyAssignableDeviceFilters").orElseThrow();
@@ -725,8 +732,11 @@ class OsUpdateSchemaContractTest {
     @Test
     void osUpdatePolicyAssignableDevices_filteredPagedSearchedAndSortedAsDevices() {
         // setup
-        Map<String, String> expectedArguments = Map.of("filter", "DeviceFilterInput", "first", "Int",
+        Map<String, String> expectedDevicesArguments = Map.of("filter", "DeviceFilterInput", "first", "Int",
                 "after", "String", "last", "Int", "before", "String", "search", "String", "sort", "SortInput");
+        Map<String, String> expectedArguments = new HashMap<>(expectedDevicesArguments);
+        expectedArguments.put("withDevicesOfOtherPolicies", "Boolean!");
+        expectedArguments.put("policyId", "ID");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdatePolicyAssignableDevices");
@@ -740,7 +750,7 @@ class OsUpdateSchemaContractTest {
         assertThat(print(devices.get().getType())).isEqualTo("DeviceConnection!");
         FieldDefinition devicesQuery = devices.orElseThrow();
         Map<String, String> devicesArguments = arguments(devicesQuery);
-        assertThat(expectedArguments).containsExactlyInAnyOrderEntriesOf(devicesArguments);
+        assertThat(devicesArguments).containsExactlyInAnyOrderEntriesOf(expectedDevicesArguments);
     }
 
     @Test
