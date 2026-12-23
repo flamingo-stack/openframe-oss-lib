@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static org.springframework.util.StringUtils.hasText;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -61,6 +63,37 @@ public class TicketRequesters {
             log.error("Person of directory account {} not read, the ticket is created without a requester", accountId,
                     failure);
         }
+    }
+
+    public void fillFromSignIn(Ticket ticket, String personId) {
+        if (!hasText(personId)) {
+            return;
+        }
+        try {
+            fillFromPerson(ticket, personId);
+        } catch (RuntimeException failure) {
+            log.error("Signed-in person not read ({}), the ticket is created without a requester",
+                    failure.getClass().getName());
+            log.debug("Signed-in person {} not read", personId, failure);
+        }
+    }
+
+    private void fillFromPerson(Ticket ticket, String personId) {
+        TicketPeople people = ticketPeople.getIfAvailable();
+        if (people == null) {
+            return;
+        }
+        String organizationId = ticket.getOrganizationId();
+        people.byId(personId)
+                .filter(TicketPerson::isListed)
+                .filter(person -> person.isAt(organizationId))
+                .map(TicketRequesters::signedInRequester)
+                .ifPresent(ticket::setRequesterPerson);
+    }
+
+    private static RequesterPerson signedInRequester(TicketPerson person) {
+        String profileId = person.getProfileId();
+        return RequesterPerson.of(profileId, RequesterSource.FAE_SIGN_IN);
     }
 
     private void fillFromAccount(Ticket ticket, TicketRequester matched) {
