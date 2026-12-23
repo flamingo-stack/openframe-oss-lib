@@ -377,8 +377,8 @@ impl ToolRunManager {
         }
     }
 
-    /// Under token-key-free: the chat's stored launch copies lose the token key its resolved args no longer carry.
-    pub async fn drop_chat_token_key(&self, chat_id: &str) -> Result<()> {
+    /// The chat's stored launch copies follow token-key-free: without the token key under it, with it otherwise.
+    pub async fn align_chat_token_key(&self, chat_id: &str) -> Result<()> {
         let chat = self
             .installed_tools_service
             .get_by_tool_agent_id(chat_id)
@@ -401,24 +401,31 @@ impl ToolRunManager {
                 &command_path.to_string_lossy(),
                 &args,
             )?;
-            crate::utils::windows_helpers::delete_app_config_value(
-                &chat.tool_agent_id,
-                "openframe-secret",
-            )?;
-        }
-        #[cfg(target_os = "macos")]
-        if let Installation::GuiApp {
-            bundle_id: Some(bundle_id),
-            ..
-        } = chat.installation
-        {
-            tokio::task::spawn_blocking(move || {
-                crate::platform::preferences_writer::delete_for_all_users(
-                    &bundle_id,
+            // As install and update write it: with the key back when the flag is off.
+            crate::utils::windows_helpers::write_app_config(&chat.tool_agent_id, &args)?;
+            if self.params_processor.token_key_free {
+                crate::utils::windows_helpers::delete_app_config_value(
+                    &chat.tool_agent_id,
                     "openframe-secret",
-                )
-            })
-            .await?;
+                )?;
+            }
+        }
+        // Each launch writes the preferences from the resolved args, the key included when the flag is off.
+        #[cfg(target_os = "macos")]
+        match chat.installation {
+            Installation::GuiApp {
+                bundle_id: Some(bundle_id),
+                ..
+            } if self.params_processor.token_key_free => {
+                tokio::task::spawn_blocking(move || {
+                    crate::platform::preferences_writer::delete_for_all_users(
+                        &bundle_id,
+                        "openframe-secret",
+                    )
+                })
+                .await?;
+            }
+            _ => {}
         }
         #[cfg(target_os = "linux")]
         let _ = chat;

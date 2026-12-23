@@ -17,7 +17,7 @@ pub struct ToolCommandParamsResolver {
     pub directory_manager: DirectoryManager,
     pub initial_configuration_service: InitialConfigurationService,
     pub agent_configuration_service: AgentConfigurationService,
-    token_key_free: bool,
+    pub(crate) token_key_free: bool,
 }
 
 impl ToolCommandParamsResolver {

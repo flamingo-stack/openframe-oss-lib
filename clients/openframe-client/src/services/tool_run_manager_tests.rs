@@ -152,7 +152,7 @@ fn chat_always_launches_in_background() {
 #[cfg(windows)]
 #[tokio::test]
 #[ignore = "needs admin: writes HKLM; run in a Windows VM as SYSTEM"]
-async fn under_token_key_free_the_chat_launch_copies_lose_the_token_key() {
+async fn the_chat_launch_copies_follow_token_key_free_both_ways() {
     use crate::utils::windows_helpers::{register_autorun, unregister_autorun, write_app_config};
 
     let chat_id = format!("openframe-test-chat-{}", std::process::id());
@@ -175,36 +175,46 @@ async fn under_token_key_free_the_chat_launch_copies_lose_the_token_key() {
         })
         .await
         .unwrap();
-    let manager = ToolRunManager::new(
-        installed,
-        ToolCommandParamsResolver::new(
-            directories.clone(),
-            InitialConfigurationService::new(directories.clone()).unwrap(),
-            AgentConfigurationService::new(directories).unwrap(),
-            true,
-        ),
-        ToolKillService::new(),
-        ToolOps::default(),
-    );
+    let manager = |token_key_free| {
+        ToolRunManager::new(
+            installed.clone(),
+            ToolCommandParamsResolver::new(
+                directories.clone(),
+                InitialConfigurationService::new(directories.clone()).unwrap(),
+                AgentConfigurationService::new(directories.clone()).unwrap(),
+                token_key_free,
+            ),
+            ToolKillService::new(),
+            ToolOps::default(),
+        )
+    };
+    let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+    let config = format!(r"SOFTWARE\OpenFrame\{chat_id}");
+    let copies = || {
+        let run: String = hklm
+            .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+            .and_then(|key| key.get_value(&chat_id))
+            .unwrap();
+        let secret = hklm
+            .open_subkey(&config)
+            .and_then(|key| key.get_value::<String, _>("openframe-secret"))
+            .ok();
+        (run, secret)
+    };
     register_autorun(&chat_id, "openframe-chat.exe", &with_key).unwrap();
     write_app_config(&chat_id, &with_key).unwrap();
 
-    manager.drop_chat_token_key(&chat_id).await.unwrap();
-
-    let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
-    let run: String = hklm
-        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
-        .and_then(|key| key.get_value(&chat_id))
-        .unwrap();
-    let config = format!(r"SOFTWARE\OpenFrame\{chat_id}");
-    let secret = hklm
-        .open_subkey(&config)
-        .and_then(|key| key.get_value::<String, _>("openframe-secret"));
+    manager(true).align_chat_token_key(&chat_id).await.unwrap();
+    let (run_on, secret_on) = copies();
+    manager(false).align_chat_token_key(&chat_id).await.unwrap();
+    let (run_off, secret_off) = copies();
     unregister_autorun(&chat_id);
     let _ = hklm.delete_subkey_all(&config);
 
-    assert!(run.ends_with("--serverUrl s"), "{run}");
-    assert!(secret.is_err(), "{secret:?}");
+    assert!(run_on.ends_with("--serverUrl s"), "{run_on}");
+    assert_eq!(secret_on, None);
+    assert!(run_off.ends_with("--openframe-secret K"), "{run_off}");
+    assert_eq!(secret_off.as_deref(), Some("K"));
 }
 
 const FLEET: &str = "fleetmdm-agent";

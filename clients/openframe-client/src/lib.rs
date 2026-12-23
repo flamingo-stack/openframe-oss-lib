@@ -1184,20 +1184,19 @@ impl Client {
         // Start mesh self-heal watcher (re-fetch .msh + bounce agent if held on a stale MeshID).
         self.mesh_self_heal_service.run().await?;
 
-        if self.feature_flags.is_enabled(Feature::TokenKeyFree) {
-            let tool_run_manager = self.tool_run_manager.clone();
-            tokio::spawn(async move {
-                if let Err(e) = tool_run_manager
-                    .drop_chat_token_key(crate::models::CHAT_TOOL_AGENT_ID)
-                    .await
-                {
-                    error!(
-                        "Failed to drop the token key from the chat's launch copies: {:#}",
-                        e
-                    );
-                }
-            });
-        }
+        // The flag may have changed either way since install or update wrote them.
+        let tool_run_manager = self.tool_run_manager.clone();
+        tokio::spawn(async move {
+            if let Err(e) = tool_run_manager
+                .align_chat_token_key(crate::models::CHAT_TOOL_AGENT_ID)
+                .await
+            {
+                error!(
+                    "Failed to align the chat's launch copies with token-key-free: {:#}",
+                    e
+                );
+            }
+        });
 
         // Replay installs that failed midway and left a tool without its agent
         self.tool_install_retry_service.start();
