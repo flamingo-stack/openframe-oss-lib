@@ -17,4 +17,18 @@ describe('buildDevicePanelActions', () => {
     expect(trash).toMatchObject({ label: 'Trash', disabled: true });
     expect(trash).not.toHaveProperty('href');
   });
+
+  it('carries what Add Device and Add Customer need, so an unmet one is drawn disabled with its reason', () => {
+    const addDevice = { met: false, reason: 'Needs Manage on Devices' };
+    const addCustomer = { met: false, reason: 'Needs Manage on Customers' };
+    const actions = buildDevicePanelActions({
+      noOrganizations: true,
+      addCustomerHref: '/customers/new/',
+      onAddDevice: () => {},
+      addDeviceRequires: addDevice,
+      addCustomerRequires: addCustomer,
+    });
+    expect(actions.find(action => action.label === 'Add Device')?.requires).toBe(addDevice);
+    expect(actions.find(action => action.label === 'Add Customer')?.requires).toBe(addCustomer);
+  });
 });
