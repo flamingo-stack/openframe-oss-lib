@@ -378,10 +378,10 @@ impl ToolRunManager {
     }
 
     /// Under token-key-free: the chat's stored launch copies lose the token key its resolved args no longer carry.
-    pub async fn drop_chat_token_key(&self) -> Result<()> {
+    pub async fn drop_chat_token_key(&self, chat_id: &str) -> Result<()> {
         let chat = self
             .installed_tools_service
-            .get_by_tool_agent_id(crate::models::CHAT_TOOL_AGENT_ID)
+            .get_by_tool_agent_id(chat_id)
             .await?;
         let Some(chat) = launchable_gui_app(chat) else {
             return Ok(());

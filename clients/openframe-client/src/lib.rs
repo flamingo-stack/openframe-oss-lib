@@ -1187,7 +1187,10 @@ impl Client {
         if self.feature_flags.is_enabled(Feature::TokenKeyFree) {
             let tool_run_manager = self.tool_run_manager.clone();
             tokio::spawn(async move {
-                if let Err(e) = tool_run_manager.drop_chat_token_key().await {
+                if let Err(e) = tool_run_manager
+                    .drop_chat_token_key(crate::models::CHAT_TOOL_AGENT_ID)
+                    .await
+                {
                     error!(
                         "Failed to drop the token key from the chat's launch copies: {:#}",
                         e

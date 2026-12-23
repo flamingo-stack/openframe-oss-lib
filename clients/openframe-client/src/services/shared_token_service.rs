@@ -27,3 +27,7 @@ impl SharedTokenService {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "shared_token_service_tests.rs"]
+mod tests;

@@ -149,6 +149,64 @@ fn chat_always_launches_in_background() {
     assert_eq!(gui_launch_flag("other-tool"), None);
 }
 
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "needs admin: writes HKLM; run in a Windows VM as SYSTEM"]
+async fn under_token_key_free_the_chat_launch_copies_lose_the_token_key() {
+    use crate::utils::windows_helpers::{register_autorun, unregister_autorun, write_app_config};
+
+    let chat_id = format!("openframe-test-chat-{}", std::process::id());
+    let dir = TempDir::new().unwrap();
+    let directories = crate::test_support::directories(&dir);
+    let installed = InstalledToolsService::new(directories.clone()).unwrap();
+    let with_key: Vec<String> = ["--serverUrl", "s", "--openframe-secret", "K"]
+        .map(String::from)
+        .into();
+    installed
+        .save(InstalledTool {
+            tool_agent_id: chat_id.clone(),
+            installation: Installation::GuiApp {
+                executable_path: "openframe-chat.exe".into(),
+                bundle_id: None,
+            },
+            state: ToolRecordState::Installed,
+            run_command_args: with_key.clone(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let manager = ToolRunManager::new(
+        installed,
+        ToolCommandParamsResolver::new(
+            directories.clone(),
+            InitialConfigurationService::new(directories.clone()).unwrap(),
+            AgentConfigurationService::new(directories).unwrap(),
+            true,
+        ),
+        ToolKillService::new(),
+        ToolOps::default(),
+    );
+    register_autorun(&chat_id, "openframe-chat.exe", &with_key).unwrap();
+    write_app_config(&chat_id, &with_key).unwrap();
+
+    manager.drop_chat_token_key(&chat_id).await.unwrap();
+
+    let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+    let run: String = hklm
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+        .and_then(|key| key.get_value(&chat_id))
+        .unwrap();
+    let config = format!(r"SOFTWARE\OpenFrame\{chat_id}");
+    let secret = hklm
+        .open_subkey(&config)
+        .and_then(|key| key.get_value::<String, _>("openframe-secret"));
+    unregister_autorun(&chat_id);
+    let _ = hklm.delete_subkey_all(&config);
+
+    assert!(run.ends_with("--serverUrl s"), "{run}");
+    assert!(secret.is_err(), "{secret:?}");
+}
+
 const FLEET: &str = "fleetmdm-agent";
 
 struct RepairFixture {
