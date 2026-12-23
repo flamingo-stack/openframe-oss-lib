@@ -97,6 +97,7 @@ export * from '../layout/page-section';
 export * from '../layout/page-layout';
 export * from '../layout/article-detail-layout';
 export { ToggleGroup, ToggleGroupItem } from '../toggle-group';
+export * from './action-requirement';
 export * from './actions-menu';
 export * from './actions-menu-on-demand';
 export * from './actions-menu-trigger';
