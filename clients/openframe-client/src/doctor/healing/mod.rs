@@ -111,6 +111,21 @@ pub(super) fn leftover_installers(_secured: &Path) -> Vec<PathBuf> {
     Vec::new()
 }
 
+/// A runtime installer staged in `secured`, or one of the .NET installer's logs: the install can outlive the agent that started it.
+#[cfg(windows)]
+pub(crate) fn is_runtime_install_file(secured: &Path, path: &Path) -> bool {
+    let log = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            name.to_ascii_lowercase()
+                .starts_with(dotnet48_installer::LOG_STEM)
+        });
+    log || [Remediation::InstallWebview2, Remediation::InstallDotnet48]
+        .into_iter()
+        .any(|remediation| download::is_staged(path, secured, installer_prefix(remediation)))
+}
+
 #[cfg(windows)]
 fn installer_prefix(remediation: Remediation) -> &'static str {
     match remediation {

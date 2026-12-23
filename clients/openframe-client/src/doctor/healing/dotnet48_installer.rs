@@ -14,6 +14,9 @@ const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60 
 const MAX_INSTALLER_BYTES: u64 = 256 * 1024 * 1024;
 
 #[cfg(windows)]
+pub(super) const LOG_STEM: &str = "dotnet48-install";
+
+#[cfg(windows)]
 const INSTALL_WAIT: std::time::Duration = std::time::Duration::from_secs(1200);
 
 #[cfg(windows)]
@@ -53,7 +56,7 @@ async fn try_install() -> anyhow::Result<HealOutcome> {
 
     let log_path = crate::platform::DirectoryManager::new()
         .secured_dir()
-        .join("dotnet48-install.txt");
+        .join(format!("{LOG_STEM}.txt"));
     info!(log = %log_path.display(), "Running silent .NET Framework 4.8 install");
     let mut child = match crate::platform::process_command::tokio_command(&installer_path)
         .args(["/q", "/norestart", "/log"])

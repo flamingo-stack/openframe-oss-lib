@@ -259,8 +259,11 @@ impl Service {
                         crate::services::ToolCommandParamsResolver::ENROLL_SECRET_EXTENSION
                             .as_ref(),
                     );
+            // A runtime install the doctor started before the install can still be running.
+            let runtime_install =
+                crate::doctor::healing::is_runtime_install_file(dir_manager.secured_dir(), &path);
             match removed {
-                Err(e) if file_type.is_file() && tool_input => {
+                Err(e) if file_type.is_file() && (tool_input || runtime_install) => {
                     warn!("Leaving {}, still in use: {:#}", path.display(), e)
                 }
                 removed => {

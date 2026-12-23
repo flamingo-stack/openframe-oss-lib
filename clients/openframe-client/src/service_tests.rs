@@ -52,7 +52,7 @@ async fn install_empties_secured_after_the_lock() {
 
 #[cfg(windows)]
 #[tokio::test]
-async fn install_empties_secured_around_tool_inputs_a_leftover_tool_holds() {
+async fn install_empties_secured_around_what_a_leftover_tool_or_runtime_install_holds() {
     use std::os::windows::fs::OpenOptionsExt;
     use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
 
@@ -76,6 +76,9 @@ async fn install_empties_secured_around_tool_inputs_a_leftover_tool_holds() {
     };
     let _token = hold(openframe_common::auth::shared_token::FILE_NAME);
     let _secret = hold("fleetmdm-agent.enroll_secret");
+    let _installer = hold("ndp48-x86-x64-allos-enu-1b4e28ba.exe");
+    let _log = hold("dotnet48-install.txt");
+    let _package_log = hold("dotnet48-install-MSI_netfx_Full_x64.msi.txt");
     std::fs::write(secured.join("agent_config.json"), "{}").unwrap();
 
     super::Service::prepare_data_folder(&directories)
@@ -87,7 +90,16 @@ async fn install_empties_secured_around_tool_inputs_a_leftover_tool_holds() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     left.sort();
-    assert_eq!(left, ["fleetmdm-agent.enroll_secret", "shared_token.enc"]);
+    assert_eq!(
+        left,
+        [
+            "dotnet48-install-MSI_netfx_Full_x64.msi.txt",
+            "dotnet48-install.txt",
+            "fleetmdm-agent.enroll_secret",
+            "ndp48-x86-x64-allos-enu-1b4e28ba.exe",
+            "shared_token.enc"
+        ]
+    );
 
     let _state = hold("installed_tools.json");
     assert!(super::Service::prepare_data_folder(&directories)
