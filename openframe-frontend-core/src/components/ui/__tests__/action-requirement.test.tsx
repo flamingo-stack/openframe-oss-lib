@@ -117,12 +117,41 @@ describe('PageActions requires', () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
+  it('names the tab stop around an unmet action after it, an icon-only one by its accessible name', () => {
+    render(
+      <PageActions
+        variant="primary-buttons"
+        actions={[
+          { label: 'Add Device', onClick: () => {}, requires: NEEDS_MANAGE },
+          { ariaLabel: 'Archive device', icon: <svg />, onClick: () => {}, requires: NEEDS_MANAGE },
+        ]}
+      />,
+    );
+    for (const name of ['Add Device', 'Archive device']) {
+      const [box] = screen.getAllByRole('group', { name });
+      expect(box).toHaveAttribute('tabindex', '0');
+      expect(within(box).getByRole('button', { name })).toBeDisabled();
+    }
+  });
+
   it('draws a met action as without it', () => {
     render(
       <PageActions variant="primary-buttons" actions={[{ label: 'Add Device', onClick: () => {}, requires: MET }]} />,
     );
     for (const button of screen.getAllByRole('button', { name: 'Add Device' })) expect(button).toBeEnabled();
+    expect(screen.queryByRole('group', { name: 'Add Device' })).not.toBeInTheDocument();
     expect(screen.queryByText('Needs Manage on Devices')).not.toBeInTheDocument();
+  });
+
+  it("keeps a met action's own tooltip on the button, with no tab stop around it", () => {
+    render(
+      <PageActions
+        variant="primary-buttons"
+        actions={[{ label: 'Add Device', tooltip: 'Install the agent', onClick: () => {}, requires: MET }]}
+      />,
+    );
+    expect(screen.getAllByRole('button', { name: 'Add Device' })[0]).toHaveAttribute('data-state');
+    expect(screen.queryByRole('group', { name: 'Add Device' })).not.toBeInTheDocument();
   });
 
   it('disables the unmet action in the mobile "..." menu, with the reason', () => {

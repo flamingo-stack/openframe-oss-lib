@@ -5,13 +5,14 @@ import { cn } from '../../utils/cn';
 import { Chevron02DownIcon } from '../icons-v2-generated';
 import { InteractiveSkeleton } from '../loading/unified-skeleton';
 import { useComposerDockHeight } from '../navigation/app-layout-context';
-import { type ActionRequirement, applyItemRequirement, unmetRequirement } from './action-requirement';
+import { type ActionRequirement, applyItemRequirement } from './action-requirement';
 import type { ActionsMenuGroup, ActionsMenuItem } from './actions-menu';
 import { ActionsMenuDropdownOnDemand as ActionsMenuDropdown } from './actions-menu-on-demand';
 import type { ButtonProps, SplitButtonIconAction } from './button';
 import { Button, SplitButton } from './button';
 import { InertWhileLoading, useLoadingScope } from './loading-scope';
 import { useMobileActionBarCovered, useReportMobileActionBar } from './mobile-action-bar';
+import { applyActionRequirement, pageActionTooltipTrigger } from './page-action-requirement';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
 
 export type PageActionButton = {
@@ -84,12 +85,6 @@ export type PageActionButton = {
    */
   requires?: ActionRequirement;
 };
-
-/** The action with its requirement applied: unmet, disabled, the reason its tooltip. Met or none: the action itself. */
-function applyActionRequirement(action: PageActionButton): PageActionButton {
-  const unmet = unmetRequirement(action.requires);
-  return unmet ? { ...action, disabled: true, tooltip: unmet.reason } : action;
-}
 
 function actionKey(action: PageActionButton, idx: number) {
   return `${action.label ?? action.ariaLabel ?? 'action'}-${idx}`;
@@ -177,19 +172,10 @@ function renderActionButton(action: PageActionButton, opts: RenderOptions = {}):
   }
   const button = renderRawActionButton(action, opts);
   if (!action.tooltip) return button;
-  // A disabled button takes no pointer and no focus, so its tooltip would never open: an unmet requirement's reason
-  // is read from a focusable box around it instead.
-  const trigger = unmetRequirement(action.requires) ? (
-    <span tabIndex={0} className={cn('inline-flex', opts.fullWidth && 'flex-1')}>
-      {button}
-    </span>
-  ) : (
-    button
-  );
   return (
     <TooltipProvider delayDuration={0}>
       <Tooltip>
-        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+        <TooltipTrigger asChild>{pageActionTooltipTrigger(action, button, opts.fullWidth)}</TooltipTrigger>
         <TooltipContent>{action.tooltip}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
