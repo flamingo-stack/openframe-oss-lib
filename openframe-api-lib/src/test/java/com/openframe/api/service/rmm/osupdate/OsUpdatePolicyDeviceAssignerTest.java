@@ -48,6 +48,7 @@ class OsUpdatePolicyDeviceAssignerTest {
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
     @Mock private OsUpdatePolicyValidator osUpdatePolicyValidator;
     @Mock private OsUpdateRestartPromptService osUpdateRestartPromptService;
+    @Mock private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
     @InjectMocks private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
 
     private OsUpdatePolicy laptopsPolicy;
@@ -97,6 +98,36 @@ class OsUpdatePolicyDeviceAssignerTest {
         // verifications
         verify(deviceOsStateRepository).saveAll(List.of(namedDeviceOsState));
         assertThat(namedDeviceOsState.getOsUpdatePolicyId()).isEqualTo("policy-kiosks");
+    }
+
+    @Test
+    void replaceAndMoveDevices_deviceOfAnotherPolicyAdded_joinsAndTheInstallsOfThatPolicyWithdrawn() {
+        // setup
+        DeviceOsState movedDeviceOsState = storedDeviceOsState("machine-2");
+        DeviceOsState newDeviceOsState = storedDeviceOsState("machine-3");
+
+        // execution
+        osUpdatePolicyDeviceAssigner.replaceAndMoveDevices(
+                "policy-kiosks", List.of("machine-2", "machine-3"), List.of());
+
+        // verifications
+        verify(deviceOsStateRepository).saveAll(List.of(movedDeviceOsState, newDeviceOsState));
+        assertThat(List.of(movedDeviceOsState, newDeviceOsState))
+                .extracting(DeviceOsState::getOsUpdatePolicyId)
+                .containsExactly("policy-kiosks", "policy-kiosks");
+        verify(osUpdateDeliveryRefresher)
+                .withdrawOfPolicy(List.of("machine-2"), "the device moved to another policy");
+        verifyNoInteractions(osUpdatePolicyValidator);
+    }
+
+    @Test
+    void releaseDevices_devicesOfThePolicyAndOfAnother_onlyTheInstallsOfTheReleasedOnesWithdrawn() {
+        // execution
+        osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of("machine-1", "machine-2"));
+
+        // verifications
+        verify(osUpdateDeliveryRefresher)
+                .withdrawOfPolicy(List.of("machine-1"), "the device left the policy");
     }
 
     @Test

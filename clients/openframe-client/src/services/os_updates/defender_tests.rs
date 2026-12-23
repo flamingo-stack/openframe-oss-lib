@@ -38,6 +38,18 @@ fn definitions_older_than_two_days_under_our_takeover_are_stale() {
 }
 
 #[test]
+fn a_value_that_manages_nothing_beside_our_takeover_does_not_hide_it() {
+    let mut inventory = stale();
+    inventory.management.wu_au_policy = values(&[
+        ("OpenFrameAutoUpdate", 1),
+        ("NoAutoUpdate", 0),
+        ("AUOptions", 3),
+        ("NoAutoRebootWithLoggedOnUsers", 1),
+    ]);
+    assert!(definitions_stale(&inventory));
+}
+
+#[test]
 fn definitions_are_stale_only_past_two_days() {
     let mut inventory = stale();
     defender(&mut inventory).signatures_published_at = Some(at("2026-12-01T12:00:00Z"));

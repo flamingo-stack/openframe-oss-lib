@@ -11,8 +11,4 @@ public class InstallerLinkEmailUnavailableException extends BaseException {
     public InstallerLinkEmailUnavailableException() {
         super(ErrorCode.INSTALLER_LINK_EMAIL_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE, MESSAGE);
     }
-
-    public InstallerLinkEmailUnavailableException(Throwable cause) {
-        super(ErrorCode.INSTALLER_LINK_EMAIL_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE, MESSAGE, cause);
-    }
 }

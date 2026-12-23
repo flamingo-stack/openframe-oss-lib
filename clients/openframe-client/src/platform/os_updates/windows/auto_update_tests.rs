@@ -136,6 +136,8 @@ fn automatic_updates_that_were_off_are_off_again_after_giving_back() {
         &[("NoAutoUpdate", 1)][..],
         &[("NoAutoUpdate", 1), ("AUOptions", 0)],
         &[("NoAutoUpdate", 1), ("AUOptions", 1)],
+        &[("NoAutoUpdate", 1), ("AUOptions", 2)],
+        &[("NoAutoUpdate", 1), ("AUOptions", 4)],
     ] {
         let policies = Policies::new();
         policies.set(AU, off);
@@ -294,6 +296,39 @@ fn next_to_a_foreign_value_ours_go_and_the_foreign_one_stays() {
     assert!(policies.give_back());
 
     assert_eq!(policies.read(AU), sorted(&[("ScheduledInstallDay", 0)]));
+}
+
+#[test]
+fn a_value_that_manages_nothing_stays_through_a_take_over() {
+    let kept = ("NoAutoRebootWithLoggedOnUsers", 1);
+    for (before, given_back) in [
+        (vec![kept], sorted(&[("NoAutoRebootWithLoggedOnUsers", 1)])),
+        (
+            vec![kept, ("NoAutoUpdate", 1), ("AUOptions", 2)],
+            sorted(&[("NoAutoRebootWithLoggedOnUsers", 1), ("NoAutoUpdate", 1)]),
+        ),
+        (
+            vec![kept, ("AUOptions", 3)],
+            sorted(&[("NoAutoRebootWithLoggedOnUsers", 1), ("AUOptions", 3)]),
+        ),
+        (
+            vec![kept, ("NoAutoUpdate", 1), ("AUOptions", 3)],
+            sorted(&[
+                ("NoAutoRebootWithLoggedOnUsers", 1),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ]),
+        ),
+    ] {
+        let policies = Policies::new();
+        policies.set(AU, &before);
+
+        policies.take_over();
+        assert!(policies.taken_over(), "{before:?}");
+
+        assert!(policies.give_back());
+        assert_eq!(policies.read(AU), given_back, "{before:?}");
+    }
 }
 
 #[test]

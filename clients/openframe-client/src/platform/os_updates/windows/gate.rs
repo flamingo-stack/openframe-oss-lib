@@ -1,11 +1,10 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    auto_update_off, ours_au, stock_server_au, stock_server_au_off, Manageability,
+    auto_update_off, domain_may_set, manages_nothing, ours_au, stock_server_au, Manageability,
     NotManageableReason, Reading, RegValue, RegValues, SystemFacts, WindowsInventory,
     DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
-use crate::platform::mdm_enrollment::{built_in, ours};
 
 const GENERAL_EDITIONS: [&str; 13] = [
     "Professional",
@@ -75,12 +74,12 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
 
     let wu_policy = known(&management.wu_policy, &mut reasons).and_then(Option::as_ref);
     let wu_au_policy = known(&management.wu_au_policy, &mut reasons).and_then(Option::as_ref);
-    let turned_off = wu_au_policy
-        .is_some_and(|values| auto_update_off(values) || server && stock_server_au_off(values));
-    // In a domain a live group policy may be what turned them off.
-    let left_off = turned_off && known(&management.domain_joined, &mut reasons) != Some(&true);
-    let wu_au_policy = wu_au_policy
-        .filter(|values| !(left_off || ours_au(values) || server && stock_server_au(values)));
+    let domain_policy = wu_au_policy.is_some_and(domain_may_set)
+        && known(&management.domain_sets_updates, &mut reasons) == Some(&true);
+    let wu_au_policy = wu_au_policy.filter(|values| {
+        domain_policy
+            || !(auto_update_off(values) || ours_au(values) || server && stock_server_au(values))
+    });
     if matches!(
         wu_au_policy.and_then(|values| values.get("UseWUServer")),
         Some(RegValue::Number(1))
@@ -96,21 +95,13 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
         .into_iter()
         .flatten()
         .flatten()
-        .any(|(name, value)| !(name == "AUOptions" && matches!(value, RegValue::Number(0))))
+        .any(|(name, value)| !manages_nothing(name, value))
     {
         reasons.insert(GroupPolicy);
     }
 
     if let Some(Some(values)) = known(&management.mdm_update_policies, &mut reasons) {
         if !windows_own_mdm_policies(values) {
-            reasons.insert(Mdm);
-        }
-    }
-    if let Some(enrollments) = known(&management.mdm_enrollments, &mut reasons) {
-        let managed = enrollments.iter().any(|enrollment| {
-            !built_in(enrollment) && !ours(enrollment, management.our_server.as_deref())
-        });
-        if managed {
             reasons.insert(Mdm);
         }
     }
@@ -160,16 +151,19 @@ fn known<'a, T>(
 
 /// Windows' own provider of MDM update policies, there without an MDM too.
 const WINDOWS_OWN_MDM_PROVIDER: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
-/// What it writes: 0 while no cloud update service manages the device.
-const WINDOWS_OWN_MDM_POLICIES: [&str; 5] = [
-    "AllowRebootlessUpdates",
+/// It only allows updates that need no restart: 1 also on a device in an Intune that does not
+/// manage its updates.
+const REBOOTLESS_UPDATES: &str = "AllowRebootlessUpdates";
+/// What else it writes: 0 while no cloud update service manages the device.
+const WINDOWS_OWN_MDM_POLICIES: [&str; 4] = [
     "DriverUpdateEnrolled",
     "FeatureUpdateEnrolled",
     "QualityUpdateEnrolled",
     "QuickMachineRecoveryEnrolled",
 ];
 
-/// The MDM update policies are only those Windows writes itself, each at 0.
+/// The MDM update policies are only those Windows writes itself, none of which says that a service
+/// manages the updates, and what stays of a policy an MDM removed: a value nobody provides.
 fn windows_own_mdm_policies(values: &RegValues) -> bool {
     values.keys().all(|name| {
         let policy = name
@@ -177,13 +171,21 @@ fn windows_own_mdm_policies(values: &RegValues) -> bool {
             .or_else(|| name.strip_suffix("_WinningProvider"))
             .unwrap_or(name);
         let holds = |name: &str, data: u64| matches!(values.get(name), Some(RegValue::Number(number)) if *number == data);
-        WINDOWS_OWN_MDM_POLICIES.contains(&policy)
-            && holds(policy, 0)
-            && holds(&format!("{policy}_ProviderSet"), 1)
-            && matches!(
-                values.get(&format!("{policy}_WinningProvider")),
-                Some(RegValue::Text(provider)) if provider.eq_ignore_ascii_case(WINDOWS_OWN_MDM_PROVIDER)
-            )
+        let nothing_managed = if policy == REBOOTLESS_UPDATES {
+            holds(policy, 0) || holds(policy, 1)
+        } else {
+            WINDOWS_OWN_MDM_POLICIES.contains(&policy) && holds(policy, 0)
+        };
+        let provider_set = format!("{policy}_ProviderSet");
+        let winning_provider = format!("{policy}_WinningProvider");
+        let removed = !values.contains_key(&provider_set) && !values.contains_key(&winning_provider);
+        removed
+            || nothing_managed
+                && holds(&provider_set, 1)
+                && matches!(
+                    values.get(&winning_provider),
+                    Some(RegValue::Text(provider)) if provider.eq_ignore_ascii_case(WINDOWS_OWN_MDM_PROVIDER)
+                )
     })
 }
 

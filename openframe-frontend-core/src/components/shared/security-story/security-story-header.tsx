@@ -24,9 +24,12 @@ import { SecurityStoryMetaRow } from './security-story-meta-row';
  * a phone in 18 of 35, 3 at `content-md` in 27, 2 at `content-lg` in 26; the lead 3, 2 and at most 2). The loaded text
  * keeps at least this room (`*_MIN_HEIGHT`), so the byline and the cover land at the same height on every story and
  * where the loading form put them; a longer title or lead still shows whole and only pushes them down.
+ *
+ * A narrow column in a wide window (the page beside OpenFrame's chat, about 450px) is wider than a phone: the title takes
+ * 4 lines there in 25 of 40 stories and 5 or more in 6 (2026-12-23), so a phone's room would leave an empty line.
  */
-const TITLE_LINES = { phone: 5, md: 3, lg: 2 } as const;
-const TITLE_MIN_HEIGHT = 'min-h-[5lh] content-md:min-h-[3lh] content-lg:min-h-[2lh]';
+const TITLE_LINES = { phoneWindow: 5, phone: 4, md: 3, lg: 2 } as const;
+const TITLE_MIN_HEIGHT = 'min-h-[5lh] md:content-max-md:min-h-[4lh] content-md:min-h-[3lh] content-lg:min-h-[2lh]';
 const LEAD_LINES = { phone: 3, md: 2, lg: 2 } as const;
 const LEAD_MIN_HEIGHT = 'min-h-[3lh] content-md:min-h-[2lh]';
 

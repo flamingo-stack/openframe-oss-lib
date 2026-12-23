@@ -5,6 +5,7 @@ import { DataTableBody } from './data-table-body';
 import { DataTableCell } from './data-table-cell';
 import { DataTableCursorFooter } from './data-table-cursor-footer';
 import { DataTableEmpty } from './data-table-empty';
+import { DataTableFrame } from './data-table-frame';
 import { DataTableHeader } from './data-table-header';
 import { DataTableInfiniteFooter } from './data-table-infinite-footer';
 import { DataTableMeta } from './data-table-meta';
@@ -23,7 +24,7 @@ import { DataTableRowCount } from './data-table-row-count';
  * @example
  * const table = useDataTable({ data, columns, ... })
  * <DataTable table={table} className={...}>
- *   <DataTable.Header stickyHeader stickyHeaderOffset="top-[56px]" />
+ *   <DataTable.Header />  // pins under a `DataTable.Frame`'s toolbar, or where `DataTablePinning` is on
  *   <DataTable.Body loading={isLoading} rowHref={d => `/devices/${d.id}`} />
  *   <DataTable.InfiniteFooter hasNextPage={hasNext} isFetchingNextPage={isLoadingNext} onLoadMore={() => loadNext(50)} />
  * </DataTable>
@@ -34,6 +35,7 @@ export const DataTable = Object.assign(DataTableRoot, {
   Row: DataTableRow,
   Cell: DataTableCell,
   Empty: DataTableEmpty,
+  Frame: DataTableFrame,
   InfiniteFooter: DataTableInfiniteFooter,
   CursorFooter: DataTableCursorFooter,
   RowCount: DataTableRowCount,
@@ -51,6 +53,7 @@ export {
   DataTableRow,
   DataTableCell,
   DataTableEmpty,
+  DataTableFrame,
   DataTableInfiniteFooter,
   DataTableCursorFooter,
   DataTableRowCount,
@@ -145,3 +148,8 @@ export type {
   TableOptions,
   VisibilityState,
 } from '@tanstack/react-table';
+export { useDataTableFrame, useDataTableHeaderPinning } from './data-table-frame';
+export type { DataTableFrameProps, DataTableFrameToolbarProps } from './data-table-frame';
+export { DataTablePinning } from './data-table-pinning';
+export type { DataTablePinningProps } from './data-table-pinning';
+export { TABLE_PIN_TOP_CLASS, TABLE_PIN_TOP_VAR, TABLE_PIN_UNDER_TOOLBAR_CLASS } from './pin-classes';
