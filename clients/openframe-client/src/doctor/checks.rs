@@ -4,22 +4,19 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{Code, Finding, Status};
+use crate::clients::build_agent_http_client;
 use crate::installation_initial_config_service::InstallConfigParams;
 #[cfg(any(target_os = "macos", test))]
 use crate::models::OsVersionNumber;
 use crate::platform::permissions::PermissionUtils;
 use crate::services::initial_configuration_service::server_host;
-use crate::services::MACHINE_ID_HEADER;
 
 const MIN_FREE_MB: u64 = 200;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(super) fn check_required_args(params: &InstallConfigParams, command: &str) -> Finding {
     let mut missing = Vec::new();
-    if params
-        .server_url
-        .as_ref()
-        .is_none_or(|url| server_host(url).is_empty())
-    {
+    if params.server_host().is_none() {
         missing.push("--serverUrl");
     }
     if params
@@ -106,7 +103,8 @@ fn language_mode_finding(answer: anyhow::Result<String>) -> Finding {
 #[cfg(any(target_os = "macos", test))]
 fn macos_version_finding(version: Option<&OsVersionNumber>) -> Finding {
     let code = Code::MacosVersion;
-    let advice = "Inventory (Fleet) is not supported on macOS 12 and older. Update to a newer macOS to use it.";
+    let advice =
+        "Inventory (Fleet) needs macOS 13 or newer. Update macOS if this Mac runs an older one.";
     match version {
         Some(version) if version.major() > 12 => Finding::pass(code, format!("macOS: {version}")),
         Some(version) => Finding::warn(code, format!("macOS: {version}"), advice),
@@ -157,6 +155,10 @@ pub(super) fn check_disk_space(path: &Path) -> Finding {
         disks.iter().map(|d| (d.mount_point(), d.available_space())),
     );
 
+    disk_space_finding(path, available)
+}
+
+fn disk_space_finding(path: &Path, available: Option<u64>) -> Finding {
     let Some(available) = available else {
         return Finding::warn(
             Code::DiskSpace,
@@ -230,18 +232,25 @@ pub(super) fn check_config(path: &Path) -> (Finding, Option<String>) {
     }
 }
 
-pub(super) async fn check_network(host: &str, machine_id: Option<&str>) -> Vec<Finding> {
+pub(super) async fn check_network(host: &str, machine_id: &str) -> Vec<Finding> {
     let dns = check_dns_resolve(host);
     if dns.status == Status::Fail {
         return vec![dns];
     }
 
-    let mut findings = vec![
-        dns,
-        check_tcp_connect(host),
-        check_tls_handshake(host, machine_id).await,
-        check_websocket_upgrade(host, machine_id).await,
-    ];
+    let mut findings = vec![dns, check_tcp_connect(host)];
+    // The agent's own client, so the probes go the way the agent goes: past any proxy, with the header the firewall wants.
+    match build_agent_http_client(machine_id, PROBE_TIMEOUT, false) {
+        Ok(client) => {
+            findings.push(check_tls_handshake(&client, host).await);
+            findings.push(check_websocket_upgrade(&client, host).await);
+        }
+        Err(e) => findings.push(Finding::warn(
+            Code::Tls,
+            "Network: TLS handshake",
+            format!("Failed to create the HTTP client for the TLS and WebSocket checks: {e:#}"),
+        )),
+    }
     findings.extend(check_proxy_env());
     findings
 }
@@ -296,35 +305,8 @@ fn check_tcp_connect(host: &str) -> Finding {
     }
 }
 
-/// The platform firewall drops client requests without it, so probes must carry it to reach the gateway.
-fn with_machine_id(
-    request: reqwest::RequestBuilder,
-    machine_id: Option<&str>,
-) -> reqwest::RequestBuilder {
-    match machine_id {
-        Some(id) => request.header(MACHINE_ID_HEADER, id),
-        None => request,
-    }
-}
-
-async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> Finding {
-    let url = format!("https://{}", host);
-
-    let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()
-    {
-        Ok(c) => c,
-        Err(_) => {
-            return Finding::warn(
-                Code::Tls,
-                "Network: TLS handshake",
-                "Failed to create HTTP client for TLS check.",
-            );
-        }
-    };
-
-    match with_machine_id(client.get(&url), machine_id).send().await {
+async fn check_tls_handshake(client: &reqwest::Client, host: &str) -> Finding {
+    match client.get(format!("https://{}", host)).send().await {
         Ok(_) => Finding::pass(Code::Tls, "Network: TLS handshake ok"),
         Err(e) if e.is_connect() => Finding::warn(
             Code::Tls,
@@ -348,24 +330,9 @@ async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> Finding {
 /// We send a WebSocket upgrade request to /ws/nats without auth.
 /// Any HTTP response (even 401/403) means the path is reachable.
 /// A connection error means a proxy or firewall is blocking WebSocket.
-async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> Finding {
-    let ws_url = format!("https://{}/ws/nats", host);
-
-    let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()
-    {
-        Ok(c) => c,
-        Err(_) => {
-            return Finding::warn(
-                Code::Websocket,
-                "Network: WebSocket upgrade",
-                "Failed to create HTTP client for WebSocket check.",
-            );
-        }
-    };
-
-    match with_machine_id(client.get(&ws_url), machine_id)
+async fn check_websocket_upgrade(client: &reqwest::Client, host: &str) -> Finding {
+    match client
+        .get(format!("https://{}/ws/nats", host))
         .header("Upgrade", "websocket")
         .header("Connection", "Upgrade")
         .header("Sec-WebSocket-Version", "13")

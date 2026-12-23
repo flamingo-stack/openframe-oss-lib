@@ -12,5 +12,5 @@ pub(super) fn run(json: bool, rt: &Runtime) -> ! {
         println!("{report}");
     }
     report.record();
-    process::exit(i32::from(report.failed()));
+    process::exit(report.exit_code());
 }

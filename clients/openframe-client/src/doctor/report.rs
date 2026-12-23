@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tracing::{error, info, warn};
 
-use super::{Finding, Status};
+use super::{Code, Finding, Status};
 use crate::platform::permissions::PermissionUtils;
 use crate::platform::DirectoryManager;
 use crate::utils::fs::atomic_write;
@@ -26,11 +26,7 @@ impl DoctorReport {
     pub(super) fn new(command: &'static str, findings: Vec<Finding>) -> Self {
         Self {
             command,
-            status: findings
-                .iter()
-                .map(|finding| finding.status)
-                .max()
-                .unwrap_or(Status::Pass),
+            status: worst(&findings),
             client_version: env!("OPENFRAME_VERSION"),
             created_at: Utc::now(),
             findings,
@@ -41,9 +37,27 @@ impl DoctorReport {
         &self.findings
     }
 
-    /// The agent cannot work. Every command takes its exit code from this.
+    /// Puts what a check found after an automatic fix in place of what it found before.
+    pub(crate) fn update(&mut self, fresh: Vec<Finding>) {
+        for finding in fresh {
+            if let Some(old) = self
+                .findings
+                .iter_mut()
+                .find(|old| old.code == finding.code)
+            {
+                *old = finding;
+            }
+        }
+        self.status = worst(&self.findings);
+    }
+
+    /// The agent cannot work.
     pub(crate) fn failed(&self) -> bool {
         self.status == Status::Fail
+    }
+
+    pub(crate) fn exit_code(&self) -> i32 {
+        i32::from(self.failed())
     }
 
     pub(crate) fn to_json(&self) -> String {
@@ -52,16 +66,16 @@ impl DoctorReport {
 
     /// Saves the report on the device and writes what it found to the agent log. Best effort.
     pub(crate) fn record(&self) {
-        // Without admin rights this would create the client's folders with the wrong owner.
-        if !PermissionUtils::is_admin() {
-            return;
-        }
-        if let Err(e) = self.record_in(&DirectoryManager::new()) {
+        if let Err(e) = self.record_in(&DirectoryManager::new(), PermissionUtils::is_admin()) {
             eprintln!("Could not record the doctor report: {e:#}");
         }
     }
 
-    fn record_in(&self, directories: &DirectoryManager) -> Result<()> {
+    fn record_in(&self, directories: &DirectoryManager, is_admin: bool) -> Result<()> {
+        // Without admin rights this would create the client's folders with the wrong owner.
+        if !is_admin {
+            return Ok(());
+        }
         directories.ensure_directories()?;
         let saved = atomic_write(&directories.secured_dir().join(REPORT_FILE), self.to_json());
         crate::logging::write_now(directories, || self.log_findings())
@@ -89,6 +103,14 @@ impl DoctorReport {
             .count()
     }
 
+    /// What connects a device that has no configuration yet.
+    fn awaiting_authentication(&self) -> Option<&str> {
+        self.findings
+            .iter()
+            .find(|finding| finding.code == Code::Config && finding.status == Status::Info)
+            .and_then(|finding| finding.advice.as_deref())
+    }
+
     fn next_step(&self) -> String {
         match (self.command, self.status) {
             ("auth", Status::Fail) => {
@@ -97,21 +119,27 @@ impl DoctorReport {
             (command, Status::Fail) => {
                 format!("Fix the failed checks above, then run 'openframe-client {command}' again.")
             }
-            ("doctor", Status::Warn) => {
-                "The agent can work, but the warnings above may limit it. Follow their advice.".to_string()
-            }
-            ("doctor", _) => self
-                .findings
-                .iter()
-                .find(|finding| finding.status == Status::Info)
-                .and_then(|finding| finding.advice.clone())
-                .unwrap_or_else(|| "None, all checks passed.".to_string()),
+            ("doctor", status) => match self.awaiting_authentication() {
+                Some(advice) => advice.to_string(),
+                None if status == Status::Warn => {
+                    "The agent can work, but the warnings above may limit it. Follow their advice.".to_string()
+                }
+                None => "None, all checks passed.".to_string(),
+            },
             (command, Status::Warn) => format!(
                 "None, {command} continues, but the warnings above may limit the agent. Follow their advice afterwards."
             ),
             (command, _) => format!("None, {command} continues."),
         }
     }
+}
+
+fn worst(findings: &[Finding]) -> Status {
+    findings
+        .iter()
+        .map(|finding| finding.status)
+        .max()
+        .unwrap_or(Status::Pass)
 }
 
 impl fmt::Display for DoctorReport {

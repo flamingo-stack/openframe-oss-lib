@@ -4,7 +4,7 @@ use tokio::runtime::Runtime;
 use tracing::error;
 
 use super::InstallArgs;
-use crate::doctor::{DoctorReport, Mode};
+use crate::doctor::Mode;
 use crate::installation_initial_config_service::{
     InstallConfigParams, InstallationInitialConfigService,
 };
@@ -15,23 +15,13 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
     crate::banner::print();
     let params = args.to_params();
 
-    let report = preflight(&params, rt);
+    let mut report = super::preflight(Mode::Auth(&params), rt);
     super::init_file_logging();
-    super::heal_if_needed(report.findings(), rt);
+    super::heal_if_needed(&mut report, rt);
+    report.record();
 
     save_authentication(params);
     restart_service(rt);
-}
-
-fn preflight(params: &InstallConfigParams, rt: &Runtime) -> DoctorReport {
-    let report = rt.block_on(crate::doctor::run(Mode::Auth(params)));
-    println!("{report}");
-    report.record();
-
-    if report.failed() {
-        process::exit(1);
-    }
-    report
 }
 
 fn save_authentication(params: InstallConfigParams) {

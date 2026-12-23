@@ -34,6 +34,7 @@ pub(crate) async fn language_mode() -> Result<String> {
                 "-Command",
                 "$ExecutionContext.SessionState.LanguageMode",
             ])
+            .stdin(std::process::Stdio::null())
             .kill_on_drop(true)
             .output(),
     )

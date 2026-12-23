@@ -16,16 +16,31 @@ fn report(command: &'static str, statuses: &[Status]) -> DoctorReport {
 }
 
 #[test]
-fn only_a_failed_check_fails_the_report() {
-    let cases: [(&[Status], bool); 4] = [
-        (&[], false),
-        (&[Status::Pass, Status::Info], false),
-        (&[Status::Warn, Status::Pass], false),
-        (&[Status::Fail, Status::Warn, Status::Pass], true),
+fn only_a_failed_check_makes_the_command_exit_1() {
+    let cases: [(&[Status], i32); 4] = [
+        (&[], 0),
+        (&[Status::Pass, Status::Info], 0),
+        (&[Status::Warn, Status::Pass], 0),
+        (&[Status::Fail, Status::Warn, Status::Pass], 1),
     ];
-    for (statuses, failed) in cases {
-        assert_eq!(report("doctor", statuses).failed(), failed, "{statuses:?}");
+    for (statuses, code) in cases {
+        assert_eq!(report("doctor", statuses).exit_code(), code, "{statuses:?}");
     }
+}
+
+#[test]
+fn a_repaired_finding_is_replaced_and_a_check_that_did_not_run_is_not_added() {
+    let mut report = report("auth", &[Status::Pass, Status::Warn]);
+    report.update(vec![
+        Finding::pass(Code::Tcp, "TCP acme:443"),
+        Finding::warn(Code::DotnetFramework, "Not checked by auth", "x"),
+    ]);
+    let codes: Vec<_> = report.findings.iter().map(|f| (f.code, f.status)).collect();
+    assert_eq!(
+        codes,
+        [(Code::Admin, Status::Pass), (Code::Tcp, Status::Pass)]
+    );
+    assert_eq!(report.status, Status::Pass);
 }
 
 #[test]
@@ -55,24 +70,30 @@ Next step: Fix the failed checks above, then run 'openframe-client install' agai
 
 #[test]
 fn the_next_step_fits_the_command_and_the_worst_status() {
-    let cases = [
-        ("auth", Status::Fail, "Nothing was saved."),
+    let cases: [(&str, &[Status], &str); 9] = [
+        ("auth", &[Status::Fail], "Nothing was saved."),
         (
             "doctor",
-            Status::Fail,
+            &[Status::Fail],
             "Fix the failed checks above, then run 'openframe-client doctor' again.",
         ),
-        ("doctor", Status::Warn, "The agent can work"),
-        ("doctor", Status::Info, "Run auth."),
-        ("doctor", Status::Pass, "None, all checks passed."),
-        ("install", Status::Warn, "None, install continues, but"),
-        ("auth", Status::Info, "None, auth continues."),
+        ("doctor", &[Status::Warn], "The agent can work"),
+        ("doctor", &[Status::Info], "Run auth."),
+        ("doctor", &[Status::Warn, Status::Info], "Run auth."),
+        ("doctor", &[Status::Pass], "None, all checks passed."),
+        ("install", &[Status::Warn], "None, install continues, but"),
+        (
+            "install",
+            &[Status::Warn, Status::Info],
+            "None, install continues, but",
+        ),
+        ("auth", &[Status::Info], "None, auth continues."),
     ];
-    for (command, worst, start) in cases {
-        let next_step = report(command, &[Status::Pass, worst]).next_step();
+    for (command, statuses, start) in cases {
+        let next_step = report(command, statuses).next_step();
         assert!(
             next_step.starts_with(start),
-            "{command} {worst:?}: {next_step}"
+            "{command} {statuses:?}: {next_step}"
         );
     }
 }
@@ -108,19 +129,22 @@ fn the_json_holds_the_run_and_each_finding() {
 fn recording_saves_the_report_and_logs_every_problem() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let directories = DirectoryManager::with_custom_dirs(
-        root.join("logs"),
-        root.join("app_support"),
-        root.join("secured"),
-    );
+    let directories = crate::test_support::directories(&dir);
     let report = report(
         "auth",
         &[Status::Pass, Status::Info, Status::Warn, Status::Fail],
     );
-    report.record_in(&directories).unwrap();
+    report.record_in(&directories, false).unwrap();
+    assert_eq!(
+        std::fs::read_dir(root).unwrap().count(),
+        0,
+        "nothing without admin rights"
+    );
+
+    report.record_in(&directories, true).unwrap();
     // A reinstall deletes the folders between two runs.
     std::fs::remove_dir_all(root.join("logs")).unwrap();
-    report.record_in(&directories).unwrap();
+    report.record_in(&directories, true).unwrap();
 
     let saved = std::fs::read_to_string(root.join("secured").join(REPORT_FILE)).unwrap();
     assert_eq!(saved, report.to_json());

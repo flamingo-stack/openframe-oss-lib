@@ -13,30 +13,19 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
     let params = args.to_params();
     let parameterless = params.is_parameterless();
 
-    let report = preflight(&params, parameterless, rt);
-    super::init_file_logging();
-
-    if !Service::is_installed() {
-        super::heal_if_needed(report.findings(), rt);
-    }
-
-    install(params, parameterless, &report, rt);
-}
-
-fn preflight(params: &InstallConfigParams, parameterless: bool, rt: &Runtime) -> DoctorReport {
     let mode = if parameterless {
         Mode::PackageInstall
     } else {
-        Mode::Install(params)
+        Mode::Install(&params)
     };
-    let report = rt.block_on(crate::doctor::run(mode));
-    println!("{report}");
+    let mut report = super::preflight(mode, rt);
+    super::init_file_logging();
 
-    if report.failed() {
-        report.record();
-        process::exit(1);
+    if !Service::is_installed() {
+        super::heal_if_needed(&mut report, rt);
     }
-    report
+
+    install(params, parameterless, &report, rt);
 }
 
 fn install(

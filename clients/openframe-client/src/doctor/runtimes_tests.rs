@@ -195,7 +195,8 @@ fn a_second_holder_cannot_take_the_lock_until_the_first_lets_go() {
     assert!(first.is_some());
     assert!(lock(&path).unwrap().is_none());
 
-    drop(first);
+    // Not only dropped: a child process another test starts right now would keep the lock for a moment.
+    first.unwrap().unlock().unwrap();
     assert!(lock(&path).unwrap().is_some());
 }
 

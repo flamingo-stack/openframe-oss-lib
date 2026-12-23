@@ -10,7 +10,6 @@ use serde::Serialize;
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::DirectoryManager;
 use crate::service::Service;
-use crate::services::initial_configuration_service::server_host;
 use crate::services::MachineIdService;
 
 pub use report::DoctorReport;
@@ -176,8 +175,8 @@ pub(crate) async fn run(mode: Mode<'_>) -> DoctorReport {
     let directories = DirectoryManager::new();
     let mut host = mode
         .params()
-        .and_then(|params| params.server_url.as_deref())
-        .map(|url| server_host(url).to_string());
+        .and_then(InstallConfigParams::server_host)
+        .map(str::to_string);
 
     let findings = run_steps(mode.steps(), async |step| match step {
         Step::Arguments => mode
@@ -212,9 +211,7 @@ pub(crate) async fn run(mode: Mode<'_>) -> DoctorReport {
             vec![finding]
         }
         Step::Network => match &host {
-            Some(host) => {
-                checks::check_network(host, local_machine_id(&directories).as_deref()).await
-            }
+            Some(host) => checks::check_network(host, &local_machine_id(&directories)).await,
             None => Vec::new(),
         },
     })
@@ -240,11 +237,12 @@ async fn run_steps(
 }
 
 /// Same id the agent will send; created here if missing so the install reuses it. Best effort.
-fn local_machine_id(directories: &DirectoryManager) -> Option<String> {
+fn local_machine_id(directories: &DirectoryManager) -> String {
     MachineIdService::new(directories)
         .get_or_create()
         .ok()
         .filter(|id| reqwest::header::HeaderValue::from_str(id).is_ok())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ mod restart;
 mod uninstall;
 
 use crate::doctor::healing::{HealOutcome, HealResult};
-use crate::doctor::{Finding, Remediation};
+use crate::doctor::{DoctorReport, Mode, Remediation};
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::models::RemoteAccessMode;
 use anyhow::Result;
@@ -133,8 +133,20 @@ fn init_file_logging() {
     }
 }
 
-fn heal_if_needed(findings: &[Finding], rt: &Runtime) {
-    if crate::doctor::healing::pending(findings).is_empty() {
+/// Prints what the checks found; a failed one ends the command.
+fn preflight(mode: Mode<'_>, rt: &Runtime) -> DoctorReport {
+    let report = rt.block_on(crate::doctor::run(mode));
+    println!("{report}");
+
+    if report.failed() {
+        report.record();
+        process::exit(report.exit_code());
+    }
+    report
+}
+
+fn heal_if_needed(report: &mut DoctorReport, rt: &Runtime) {
+    if crate::doctor::healing::pending(report.findings()).is_empty() {
         return;
     }
 
@@ -142,8 +154,9 @@ fn heal_if_needed(findings: &[Finding], rt: &Runtime) {
         "
 Attempting automatic fixes (this may take a few minutes)..."
     );
-    let heals = rt.block_on(crate::doctor::runtimes::heal(findings));
+    let heals = rt.block_on(crate::doctor::runtimes::heal(report.findings()));
     print_heal_outcomes(&heals);
+    report.update(crate::doctor::runtimes::checks());
 }
 
 fn print_heal_outcomes(heals: &[HealResult]) {

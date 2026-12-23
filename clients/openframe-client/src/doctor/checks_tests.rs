@@ -30,16 +30,26 @@ fn free_space_is_read_from_the_disk_that_holds_the_path() {
     }
 }
 
+#[test]
+fn only_too_little_known_free_space_fails() {
+    const MB: u64 = 1024 * 1024;
+    let cases = [
+        (None, Status::Warn),
+        (Some(MIN_FREE_MB * MB - 1), Status::Fail),
+        (Some(MIN_FREE_MB * MB), Status::Pass),
+    ];
+    for (available, status) in cases {
+        let finding = disk_space_finding(Path::new("/openframe"), available);
+        assert_eq!(finding.status, status, "{available:?}");
+    }
+}
+
 fn params(server_url: Option<&str>) -> InstallConfigParams {
     InstallConfigParams {
         server_url: server_url.map(str::to_string),
         initial_key: Some("key".to_string()),
-        log_key: None,
         org_id: Some("org".to_string()),
-        user_id: None,
-        local_mode: false,
-        tags: Vec::new(),
-        remote_access_mode: None,
+        ..Default::default()
     }
 }
 
