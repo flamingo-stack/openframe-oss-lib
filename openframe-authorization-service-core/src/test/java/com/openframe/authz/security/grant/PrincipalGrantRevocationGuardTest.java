@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2TokenRevocationAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
@@ -58,7 +59,7 @@ class PrincipalGrantRevocationGuardTest {
     void authenticate_tokenOfASessionBegunWithAPrincipalGrant_nothingRevoked() {
         // setup
         OAuth2Authorization personSession = session(PERSON_GRANT);
-        when(authorizationService.findByToken(REFRESH_TOKEN, null)).thenReturn(personSession);
+        when(authorizationService.findByToken(REFRESH_TOKEN, OAuth2TokenType.REFRESH_TOKEN)).thenReturn(personSession);
         when(personGrant.owns(PERSON_GRANT)).thenReturn(true);
 
         // execution
@@ -73,7 +74,7 @@ class PrincipalGrantRevocationGuardTest {
     void authenticate_tokenOfAStaffSession_revokedByTheDelegate() {
         // setup
         OAuth2Authorization staffSession = session(AuthorizationGrantType.AUTHORIZATION_CODE);
-        when(authorizationService.findByToken(REFRESH_TOKEN, null)).thenReturn(staffSession);
+        when(authorizationService.findByToken(REFRESH_TOKEN, OAuth2TokenType.REFRESH_TOKEN)).thenReturn(staffSession);
         when(personGrant.owns(AuthorizationGrantType.AUTHORIZATION_CODE)).thenReturn(false);
         when(delegate.authenticate(request)).thenReturn(revoked);
 
@@ -87,6 +88,7 @@ class PrincipalGrantRevocationGuardTest {
     @Test
     void authenticate_unknownToken_leftToTheDelegate() {
         // setup
+        when(authorizationService.findByToken(REFRESH_TOKEN, OAuth2TokenType.REFRESH_TOKEN)).thenReturn(null);
         when(authorizationService.findByToken(REFRESH_TOKEN, null)).thenReturn(null);
         when(delegate.authenticate(request)).thenReturn(request);
 
