@@ -1,9 +1,16 @@
 use std::fmt;
 
+use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use tracing::{error, info, warn};
 
 use super::{Finding, Status};
+use crate::platform::permissions::PermissionUtils;
+use crate::platform::DirectoryManager;
+use crate::utils::fs::atomic_write;
+
+const REPORT_FILE: &str = "doctor_report.json";
 
 /// A finished run: what each check found and what the admin does next.
 #[derive(Debug, Serialize)]
@@ -41,6 +48,38 @@ impl DoctorReport {
 
     pub(crate) fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("a report holds only text, names and a date")
+    }
+
+    /// Saves the report on the device and writes what it found to the agent log. Best effort.
+    pub(crate) fn record(&self) {
+        // Without admin rights this would create the client's folders with the wrong owner.
+        if !PermissionUtils::is_admin() {
+            return;
+        }
+        if let Err(e) = self.record_in(&DirectoryManager::new()) {
+            eprintln!("Could not record the doctor report: {e:#}");
+        }
+    }
+
+    fn record_in(&self, directories: &DirectoryManager) -> Result<()> {
+        directories.ensure_directories()?;
+        let saved = atomic_write(&directories.secured_dir().join(REPORT_FILE), self.to_json());
+        crate::logging::write_now(directories, || self.log_findings())
+            .context("cannot write to the agent log")?;
+        saved.context("cannot save the report")
+    }
+
+    fn log_findings(&self) {
+        for finding in &self.findings {
+            let (command, code) = (self.command, finding.code);
+            let (title, advice) = (&finding.title, finding.advice.as_deref());
+            match finding.status {
+                Status::Pass => {}
+                Status::Info => info!(command, %code, advice, "Doctor: {title}"),
+                Status::Warn => warn!(command, %code, advice, "Doctor: {title}"),
+                Status::Fail => error!(command, %code, advice, "Doctor: {title}"),
+            }
+        }
     }
 
     fn count(&self, status: Status) -> usize {

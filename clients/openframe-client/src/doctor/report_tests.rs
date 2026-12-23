@@ -1,5 +1,6 @@
 use super::*;
 use crate::doctor::Code;
+use crate::logging::log_parser::parse_log_line;
 
 fn finding(status: Status) -> Finding {
     match status {
@@ -100,5 +101,57 @@ fn the_json_holds_the_run_and_each_finding() {
                 }
             ]
         })
+    );
+}
+
+#[test]
+fn recording_saves_the_report_and_logs_every_problem() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let directories = DirectoryManager::with_custom_dirs(
+        root.join("logs"),
+        root.join("app_support"),
+        root.join("secured"),
+    );
+    let report = report(
+        "auth",
+        &[Status::Pass, Status::Info, Status::Warn, Status::Fail],
+    );
+    report.record_in(&directories).unwrap();
+    // A reinstall deletes the folders between two runs.
+    std::fs::remove_dir_all(root.join("logs")).unwrap();
+    report.record_in(&directories).unwrap();
+
+    let saved = std::fs::read_to_string(root.join("secured").join(REPORT_FILE)).unwrap();
+    assert_eq!(saved, report.to_json());
+
+    let log = std::fs::read_to_string(root.join("logs/openframe.log")).unwrap();
+    let logged: Vec<_> = log
+        .lines()
+        .map(|line| parse_log_line(line).expect("a line the log shipping can parse"))
+        .map(|entry| (entry.level, entry.msg))
+        .collect();
+    let line = |level: &str, rest: &str| {
+        (
+            level.to_string(),
+            format!("openframe::doctor::report: Doctor: {rest}"),
+        )
+    };
+    assert_eq!(
+        logged,
+        [
+            line(
+                "INFO",
+                r#"Awaiting authentication command="auth" code=config advice="Run auth.""#
+            ),
+            line(
+                "WARN",
+                r#"TCP acme:443 command="auth" code=tcp advice="Check the firewall.""#
+            ),
+            line(
+                "ERROR",
+                r#"Disk: 12 MB free command="auth" code=disk_space advice="Free some space.""#
+            ),
+        ]
     );
 }

@@ -20,7 +20,7 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
         super::heal_if_needed(report.findings(), rt);
     }
 
-    install(params, parameterless, rt);
+    install(params, parameterless, &report, rt);
 }
 
 fn preflight(params: &InstallConfigParams, parameterless: bool, rt: &Runtime) -> DoctorReport {
@@ -33,15 +33,24 @@ fn preflight(params: &InstallConfigParams, parameterless: bool, rt: &Runtime) ->
     println!("{report}");
 
     if report.failed() {
+        report.record();
         process::exit(1);
     }
     report
 }
 
-fn install(params: InstallConfigParams, parameterless: bool, rt: &Runtime) -> ! {
+fn install(
+    params: InstallConfigParams,
+    parameterless: bool,
+    report: &DoctorReport,
+    rt: &Runtime,
+) -> ! {
     println!("\nStarting installation...\n");
 
-    match rt.block_on(Service::install(params)) {
+    let installed = rt.block_on(Service::install(params));
+    // Not earlier: on a reinstall the old client's uninstall deletes the log and the saved report.
+    report.record();
+    match installed {
         Ok(_) => {
             println!("OpenFrame agent installed successfully.");
             if parameterless {

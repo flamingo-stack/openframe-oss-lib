@@ -26,6 +26,7 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
 fn preflight(params: &InstallConfigParams, rt: &Runtime) -> DoctorReport {
     let report = rt.block_on(crate::doctor::run(Mode::Auth(params)));
     println!("{report}");
+    report.record();
 
     if report.failed() {
         process::exit(1);
