@@ -16,7 +16,6 @@ import java.util.regex.Pattern;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
-/** Turns a title Fleet reports for a host into the {@code device_software} row of that device. */
 final class DeviceSoftwareRowMapper {
 
     private static final Pattern APP_PATH = Pattern.compile("(?:.*/)?([^/]+)\\.app", Pattern.CASE_INSENSITIVE);
@@ -75,10 +74,7 @@ final class DeviceSoftwareRowMapper {
     }
 
     private static List<String> versionsOf(HostSoftwareTitle title) {
-        if (title.getInstalledVersions() == null) {
-            return List.of();
-        }
-        List<String> versions = title.getInstalledVersions().stream()
+        List<String> versions = installedVersionsOf(title).stream()
                 .map(HostSoftwareInstalledVersion::getVersion)
                 .filter(Objects::nonNull)
                 .distinct()
@@ -88,7 +84,6 @@ final class DeviceSoftwareRowMapper {
         return homebrew ? newestOf(versions) : versions;
     }
 
-    // Homebrew keeps the versions it upgraded from in the Cellar: only the newest one is installed
     private static List<String> newestOf(List<String> versions) {
         return versions.stream()
                 .max(SoftwareVersions::compare)
@@ -104,7 +99,6 @@ final class DeviceSoftwareRowMapper {
         return installedVersionsOf(title).stream().map(value).filter(v -> !isBlank(v)).distinct().toList();
     }
 
-    // null until a version reports the flag; true only when every reporting version has it set
     private static Boolean systemComponentOf(HostSoftwareTitle title) {
         List<Boolean> flags = installedVersionsOf(title).stream()
                 .map(HostSoftwareInstalledVersion::getSystemComponent).filter(Objects::nonNull).toList();
@@ -130,7 +124,6 @@ final class DeviceSoftwareRowMapper {
                 .toList();
     }
 
-    // null when Fleet sent no path: unknown, which is not the same as nested
     private static Boolean topLevelAppOf(List<String> installedPaths) {
         if (installedPaths.isEmpty()) {
             return null;
@@ -154,10 +147,7 @@ final class DeviceSoftwareRowMapper {
     }
 
     private static List<String> vulnerabilitiesOf(HostSoftwareTitle title) {
-        if (title.getInstalledVersions() == null) {
-            return List.of();
-        }
-        return title.getInstalledVersions().stream()
+        return installedVersionsOf(title).stream()
                 .map(HostSoftwareInstalledVersion::getVulnerabilities)
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
