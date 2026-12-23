@@ -68,3 +68,7 @@ impl InitialAuthenticationProcessor {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "initial_authentication_processor_tests.rs"]
+mod tests;
