@@ -331,6 +331,7 @@ class TicketRepositoryOperationsFilterTest {
         TicketQueryFilter filter = TicketQueryFilter.builder().createdAtTo(CUT_OFF.plusSeconds(60)).build();
         Document expected = new Document(OWNER_MACHINE_ID, "machine-1")
                 .append(OWNER_ORGANIZATION_ID, new Document("$in", Arrays.asList("org-b", null)))
+                .append("owner.personId", null)
                 .append(CREATED_AT, new Document("$gte", CUT_OFF).append("$lt", CUT_OFF.plusSeconds(60)));
 
         // execution
