@@ -39,7 +39,7 @@ The lib requires React 18 or 19, `@tanstack/react-query`, and a stylesheet. In y
 ```json
 {
   "dependencies": {
-    "@flamingo-stack/openframe-frontend-core": "^0.0.105",
+    "@flamingo-stack/openframe-frontend-core": "https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@<x.y.z>",
     "@tanstack/react-query": "^5.0.0",
     "react": "^18 || ^19",
     "react-dom": "^18 || ^19"
@@ -143,9 +143,8 @@ replaces any of them. Image attachments are the hub chat's; an agent's files are
 The OpenFrame AI agents (Fae, Mingo) are GLOBAL and served on every platform by
 the public `/api/ai-agents` web service. To render a specific agent, pass
 `activeAgentSlug` — the chat fetches that agent's display config (greeting +
-suggested prompts + source chips) and works in BOTH host and embed modes. The
-host owns the picker UI via the `onAgentChange` callback; the component stays
-headless about it.
+suggested prompts + source chips) and works in BOTH host and embed modes. The host
+owns the picker UI and sets the slug; the component stays headless about it.
 
 `activeAgentSlug` is fully optional and needs ZERO endpoint wiring — the
 component defaults the route to `/api/ai-agents/<slug>` (override via
@@ -189,7 +188,7 @@ function ChatWithChooser() {
       <EmbeddableChat
         // Unset for 'platform' → today's empty-state; a slug → that agent.
         activeAgentSlug={choice === 'platform' ? undefined : choice}
-        onAgentChange={(slug) => setChoice(slug as ChatChoice)}
+
       />
     </>
   )
@@ -219,7 +218,7 @@ This means:
 
 ### Dev-mode Vite proxy (validation pattern)
 
-If you want to mirror the validation app at `/tmp/openframe-chat-embed-test/`, use a Vite dev-server proxy to forward `/api/*` to the hub and inject the headers from env vars:
+For local work, use a Vite dev-server proxy to forward `/api/*` to the hub and inject the headers from env vars:
 
 ```ts
 // vite.config.ts
@@ -279,10 +278,10 @@ ACT_AS_AVATAR_URL=https://example.com/avatar.png
 
 ### Verify identity end-to-end
 
-The hub exposes `/api/chat/identity` for a quick capability probe:
+The hub exposes `/api/auth/identity` for a quick capability probe:
 
 ```ts
-fetch('/api/chat/identity')
+fetch('/api/auth/identity')
   .then((r) => r.json())
   .then(console.log)
 // {
@@ -448,11 +447,11 @@ The `name: ChatIdentityHeaders` reference in `application.yml` matches the facto
 
 ```bash
 # Anonymous — should pass through and the hub rejects.
-curl -i https://your-gateway/api/chat/identity
+curl -i https://your-gateway/api/auth/identity
 # HTTP/1.1 400 — CHAT_PROXY_ACT_AS_REQUIRED
 
 # With a valid OIDC session cookie:
-curl -i --cookie "session=..." https://your-gateway/api/chat/identity
+curl -i --cookie "session=..." https://your-gateway/api/auth/identity
 # HTTP/1.1 200
 # {"authTier":"bearer-act-as","user":{"email":"you@example.com","firstName":"...","lastName":"...","avatarUrl":"..."}}
 ```
@@ -462,6 +461,5 @@ curl -i --cookie "session=..." https://your-gateway/api/chat/identity
 ## References
 
 - Hub auth chain: `lib/api/route-base.ts` → `resolveChatProxyIdentity()`
-- Identity endpoint: `app/api/chat/identity/route.ts`
-- Validation app: `/tmp/openframe-chat-embed-test/` in the trunk dev environment
+- Identity endpoint: `app/api/auth/identity/route.ts`
 - Header contract is defined ONCE in `lib/api/route-base.ts` — changes there propagate to all embedders automatically (no version bump needed for additive headers)

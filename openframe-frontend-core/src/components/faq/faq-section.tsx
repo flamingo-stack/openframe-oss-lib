@@ -10,7 +10,6 @@ import { useScrollToHash } from '../../hooks/use-scroll-to-hash';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
 import type { Faq } from '../../types/faq';
 import { cn } from '../../utils/cn';
-import { serializeJsonLd } from '../../utils/common';
 import { faqSectionSlug, parseFaqHash, type FaqHashTarget } from '../../utils/faq-anchor';
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../utils/same-page-hash-nav';
 import { buildSuggestionUrl } from '../../utils/suggestion-url';
@@ -21,7 +20,6 @@ import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { PageTopicLabel } from '../page-topic-label';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import { FaqAskCard, faqAskCardShown, type FaqAskOptions } from './faq-ask-card';
-import { buildFaqJsonLdFromFaqs, type FaqSchemaOptions } from './json-ld';
 
 export interface FaqSectionProps {
   /**
@@ -43,11 +41,6 @@ export interface FaqSectionProps {
    * otherwise categories render `<h3>` beneath this heading.
    */
   heading?: React.ReactNode | null;
-  /** Inject FAQPage schema.org JSON-LD as a <script>. Off by default so embeds
-   *  don't emit duplicate schema. */
-  emitJsonLd?: boolean;
-  /** Overrides for the JSON-LD's name/description/url. */
-  jsonLd?: FaqSchemaOptions;
   className?: string;
   /** The `id` of the rendered section: what an in-page link to the FAQ points at (`PAGE_FAQ_SECTION_ID` for a page's own block). */
   id?: string;
@@ -539,7 +532,9 @@ interface FaqsResponse {
  * render through this single path, so they cannot drift.
  *
  * - Standalone /faqs page: pass `initialFaqs` (SSR) + `heading={null}` (the
- *   page owns the <h1>) + `emitJsonLd` with `jsonLd` overrides for SEO.
+ *   page owns the <h1>). Its FAQPage schema is the host's, built on its server
+ *   (`buildFaqJsonLdFromFaqs`, `./components/faq/json-ld`): the builder reads
+ *   markdown, which a browser would have to load for a script no crawler runs.
  * - Per-entity embed: pass `entityType` + `entityId` (no `initialFaqs`); the
  *   hook self-fetches `GET /api/faqs`, and `heading` is this block's own <h2>.
  * - A page's own FAQ: the page's topic is read from its address
@@ -556,8 +551,6 @@ export function FaqSection({
   entityType,
   entityId,
   heading,
-  emitJsonLd = false,
-  jsonLd,
   className,
   id,
   showTopic: showTopicProp,
@@ -625,29 +618,17 @@ export function FaqSection({
   }
   if (faqs.length === 0) return null;
 
-  const schema = emitJsonLd ? buildFaqJsonLdFromFaqs(faqs, jsonLd) : null;
-
   return (
-    <>
-      <section id={id} data-faq-topic={topic} className={className ?? SECTION_DEFAULT_CLASS}>
-        {!aside && headingNode}
-        <GroupedFaqList
-          groups={groups}
-          categoryHeadingAs={heading === null ? 'h2' : 'h3'}
-          heading={aside ? headingNode : undefined}
-          aside={aside}
-          navDeclared={skeletonNav}
-        />
-      </section>
-      {schema && (
-        <script
-          type="application/ld+json"
-          // serializeJsonLd, NOT raw JSON.stringify — FAQ answers are
-          // admin-entered; an embedded "</script>" must not break the tag.
-          dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
-        />
-      )}
-    </>
+    <section id={id} data-faq-topic={topic} className={className ?? SECTION_DEFAULT_CLASS}>
+      {!aside && headingNode}
+      <GroupedFaqList
+        groups={groups}
+        categoryHeadingAs={heading === null ? 'h2' : 'h3'}
+        heading={aside ? headingNode : undefined}
+        aside={aside}
+        navDeclared={skeletonNav}
+      />
+    </section>
   );
 }
 

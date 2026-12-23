@@ -18,6 +18,7 @@ import { slugifyHeadingText } from '../../../utils/markdown-heading-id';
 import { renderedLinkRel } from '../../../utils/markdown-link';
 import { getHashTargetElement, navigateSamePageHash, HUB_HEADER_OFFSET_PX } from '../../../utils/same-page-hash-nav';
 import { useLoadingScope } from '../loading-scope';
+import { ScrollShadow } from '../scroll-fade';
 import { ExternalMediaNotice } from './external-media-notice';
 import { extractText, resolveFallbackHeadingId, useAssignedHeadingIds, useHeadingId } from './heading-ids';
 import { MermaidDiagram } from './mermaid-diagram';
@@ -390,14 +391,13 @@ export function buildBaseComponents({
     li: ({ children }: MdRenderProps<'li'>) => <li className={cn('pl-2 leading-relaxed', textSizes.li)}>{children}</li>,
 
     // --- tables ---
-    // The frame and the scroll container are ONE element, matching the sibling
-    // block embed (`mermaid-diagram.tsx`). It used to
-    // be two — `overflow-x-auto` outside, `rounded-lg border` on an inner
-    // `min-w-full` div — so nothing clipped: the cells' own `border-r`/`border-b`
-    // ran straight through the rounded corners and out past the frame's edge.
-    // `overflow-x-auto` establishes clipping on both axes, which is what rounds
-    // the cell borders off with the frame; the inner div's `min-w-full` is
-    // redundant on a block-level scroll container.
+    // The frame (border, radius, background) is the outer box and `ScrollShadow` scrolls inside it, fading an edge
+    // only while more columns are hidden behind it. `overflow-hidden` on the frame is what rounds the cells' own
+    // borders and the header's fill off with it: without it they run through the rounded corners.
+    //
+    // Columns size to their content at every width. On a phone each cell keeps a minimum width (`th` / `td` below),
+    // so a table of three or more columns grows past its box and scrolls, as the shared `DataTable` does, instead of
+    // squeezing its columns until words break.
     //
     // `[&_tr:last-child_td]:border-b-0` is on the table rather than in the `td`
     // renderer because Tailwind's `last:` there means "last CELL in its row"
@@ -405,15 +405,15 @@ export function buildBaseComponents({
     // bottom row's `border-b` used to sit against the frame's own border as a
     // doubled line.
     table: ({ children }: MdRenderProps<'table'>) => (
-      <div className="my-6 overflow-x-auto rounded-lg border border-ods-border bg-ods-card">
-        <table className="w-full table-fixed md:table-auto [&_tr:last-child_td]:border-b-0">{children}</table>
-      </div>
+      <ScrollShadow axis="horizontal" className="my-6 overflow-hidden rounded-lg border border-ods-border bg-ods-card">
+        <table className="w-full table-auto [&_tr:last-child_td]:border-b-0">{children}</table>
+      </ScrollShadow>
     ),
     thead: ({ children }: MdRenderProps<'thead'>) => <thead className="bg-ods-bg-surface">{children}</thead>,
     th: ({ children }: MdRenderProps<'th'>) => (
       <th
         className={cn(
-          'break-words border-r border-ods-border px-2 py-3 text-left font-semibold text-ods-accent last:border-r-0 md:px-4',
+          'min-w-[140px] break-words border-r border-ods-border px-2 py-3 text-left font-semibold text-ods-accent last:border-r-0 md:min-w-0 md:px-4',
           textSizes.th,
         )}
       >
@@ -423,7 +423,7 @@ export function buildBaseComponents({
     td: ({ children }: MdRenderProps<'td'>) => (
       <td
         className={cn(
-          'whitespace-normal break-words border-b border-r border-ods-border px-2 py-3 text-ods-text-primary last:border-r-0 md:px-4',
+          'min-w-[140px] whitespace-normal break-words border-b border-r border-ods-border px-2 py-3 text-ods-text-primary last:border-r-0 md:min-w-0 md:px-4',
           textSizes.td,
         )}
       >

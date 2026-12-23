@@ -41,11 +41,12 @@
         <spring-retry.version>2.0.13</spring-retry.version>
         <!-- DGS 12 needs Jackson3JsonProvider (json-path 3); the Spring Boot 4.1 BOM still manages 2.10 -->
         <json-path.version>3.0.0</json-path.version>
+        <archunit.version>1.5.1</archunit.version>
         <!-- Security overrides on top of the Spring Boot BOM: versions with fixes for HIGH/CRITICAL CVEs flagged by Trivy.
              Jackson stays on the BOM's minor line: 3.2 rejects the chat MessageData type id / type property overlap. -->
         <jackson-bom.version>3.1.7</jackson-bom.version>
         <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
-        <tomcat.version>11.0.26</tomcat.version>
+        <tomcat.version>11.0.30</tomcat.version>
         <freemarker.version>2.3.35</freemarker.version>
         <bcprov-lts8on.version>2.73.13</bcprov-lts8on.version>
         <tink.version>1.24.0</tink.version>
@@ -258,6 +259,12 @@
                 <artifactId>openframe-security-core</artifactId>
                 <version>${revision}</version>
             </dependency>
+            <!-- ArchUnit for the access architecture rules (AccessArchitectureRules) in each service's own test -->
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit-junit5</artifactId>
+                <version>${archunit.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.openframe.oss</groupId>
                 <artifactId>openframe-audit</artifactId>
@@ -267,6 +274,13 @@
                 <groupId>com.openframe.oss</groupId>
                 <artifactId>openframe-access</artifactId>
                 <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.openframe.oss</groupId>
+                <artifactId>openframe-security-core</artifactId>
+                <version>${revision}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>com.github.f4b6a3</groupId>

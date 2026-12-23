@@ -1,6 +1,8 @@
 package com.openframe.client.listener.rmm;
 
 import com.openframe.client.exception.MalformedOsUpdateInstallResultException;
+import com.openframe.client.metrics.OsUpdateDeviceMessage;
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
 import com.openframe.client.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.data.nats.listener.AbstractJetStreamPushListener;
@@ -25,17 +27,20 @@ public class OsUpdateInstallResultListener extends AbstractJetStreamPushListener
     private final ObjectMapper objectMapper;
     private final NatsTopicMachineIdExtractor natsTopicMachineIdExtractor;
     private final OsUpdateOnDeviceService osUpdateOnDeviceService;
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics;
 
     public OsUpdateInstallResultListener(
             Connection natsConnection,
             ObjectMapper objectMapper,
             NatsTopicMachineIdExtractor natsTopicMachineIdExtractor,
-            OsUpdateOnDeviceService osUpdateOnDeviceService
+            OsUpdateOnDeviceService osUpdateOnDeviceService,
+            OsUpdateInstallMetrics osUpdateInstallMetrics
     ) {
         super(natsConnection);
         this.objectMapper = objectMapper;
         this.natsTopicMachineIdExtractor = natsTopicMachineIdExtractor;
         this.osUpdateOnDeviceService = osUpdateOnDeviceService;
+        this.osUpdateInstallMetrics = osUpdateInstallMetrics;
     }
 
     @Override
@@ -71,8 +76,10 @@ public class OsUpdateInstallResultListener extends AbstractJetStreamPushListener
             applyResult(message);
             message.ack();
         } catch (MalformedOsUpdateInstallResultException permanentlyBad) {
+            osUpdateInstallMetrics.recordMessageFailed(OsUpdateDeviceMessage.INSTALL_RESULT, permanentlyBad);
             dropMalformed(message, permanentlyBad);
         } catch (Exception e) {
+            osUpdateInstallMetrics.recordMessageFailed(OsUpdateDeviceMessage.INSTALL_RESULT, e);
             log.error("Unexpected error processing OS update install result subject={}", subject, e);
         }
     }

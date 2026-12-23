@@ -14,6 +14,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.util.List;
 
 @Data
 @Builder
@@ -50,6 +51,13 @@ public class ScheduleScriptExecution implements TenantScoped {
     private ExecutionStatus status;
 
     private int totalMachineCount;
+
+    /**
+     * The distinct customers of the devices this fire targeted, sorted; kept when a device later moves. A scoped person
+     * sees the run only when all of them are in their scope (RBAC decisions 4 and 5). Null on rows written before the
+     * stamp until the backfill.
+     */
+    private List<String> organizationIds;
 
     private Instant dispatchedAt;
     private Instant finishedAt;

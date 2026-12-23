@@ -144,13 +144,13 @@ public class InvitationRegistrationService {
     private AuthUser createUserForInvitation(String targetTenantId,
                                              AuthInvitation invitation,
                                              InvitationRegistrationRequest request) {
-        return userService.registerUserFromInvitation(
+        return userService.registerMemberFromInvitation(
                 targetTenantId,
                 invitation.getEmail(),
                 request.getFirstName(),
                 request.getLastName(),
                 request.getPassword(),
-                invitation.getRoles()
+                MemberAccess.of(invitation)
         );
     }
 

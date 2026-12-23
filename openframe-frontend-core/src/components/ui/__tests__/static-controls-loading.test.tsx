@@ -38,6 +38,17 @@ describe('static controls are real and inert while loading', () => {
     expect(container.querySelector(SURFACE)).toBeNull();
   });
 
+  it('ActionsMenuDropdown gives its loading trigger no box of its own, so a row sizes it as it does the live one', () => {
+    const { container } = render(
+      <ActionsMenuDropdown
+        groups={[{ items: [] }]}
+        loading
+        customTrigger={<button className="flex-1">Download</button>}
+      />,
+    );
+    expect(container.querySelector('[inert]')?.className).toBe('contents');
+  });
+
   it('PageActions draws each passed action as its real button, inert, with its label', () => {
     const { container } = render(
       <PageActions

@@ -234,6 +234,7 @@ pub struct Client {
     os_update_activity: OsUpdateActivity,
     uninstall_wanted: Latch,
     windows_restart: WindowsRestart,
+    runtime_gates: crate::doctor::runtimes::AgentGates,
     hostname_report_publisher: HostnameReportPublisher,
     os_info_report_publisher: OsInfoReportPublisher,
     machine_timezone_run_manager: MachineTimezoneRunManager,
@@ -453,10 +454,7 @@ impl Client {
         let os_update_activity = OsUpdateActivity::default();
         let windows_restart = WindowsRestart::default();
 
-        let feature_flags_service = Arc::new(FeatureFlagsService::load(
-            directory_manager.secured_dir().join("feature_flags.json"),
-            env!("OPENFRAME_VERSION").to_string(),
-        ));
+        let feature_flags_service = Arc::new(FeatureFlagsService::load_saved(&directory_manager));
         let package_auto_update_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::PackageAutoUpdate);
@@ -636,6 +634,18 @@ impl Client {
             package_upgrades.clone(),
             brew_lock.clone(),
         ));
+        let runtime_deactivation = deactivation_service.clone();
+        let runtime_gates = crate::doctor::runtimes::AgentGates {
+            signals: RestartSignals {
+                client_update: tool_run_manager.client_update_pending(),
+                agent_restart: agent_restart.view(),
+                windows_restart: windows_restart.clone(),
+                uninstall: uninstall_wanted.view(),
+            },
+            package_upgrades: package_upgrades.clone(),
+            installs: InProgress::default(),
+            suspended: Arc::new(move || runtime_deactivation.is_suspended()),
+        };
         let package_adopt = PackageAdopt {
             listener: CommandListener::new(
                 PackageAdoptHandler::new(package_adopt_runner.clone()),
@@ -927,6 +937,7 @@ impl Client {
             os_update_activity,
             uninstall_wanted,
             windows_restart,
+            runtime_gates,
             hostname_report_publisher,
             os_info_report_publisher,
             machine_timezone_run_manager,
@@ -955,6 +966,7 @@ impl Client {
         self.deactivation_service.start(
             self.tool_run_manager.clone(),
             self.os_update_activity.installs.view(),
+            self.runtime_gates.installs.view(),
             self.uninstall_wanted.clone(),
             self.windows_restart.clone(),
             crate::platform::uninstall::spawn_detached_uninstall,
@@ -1150,6 +1162,11 @@ impl Client {
             os_update_install.worker.start();
         }
         self.package_adopt.runner.start();
+        tokio::spawn(crate::doctor::runtimes::heal_on_start(
+            self.directory_manager.secured_dir().to_path_buf(),
+            self.feature_flags.is_enabled(Feature::Chocolatey),
+            self.runtime_gates.clone(),
+        ));
 
         if let Err(e) = self.tool_run_manager.run().await {
             error!("Failed to start tool run manager: {:#}", e);

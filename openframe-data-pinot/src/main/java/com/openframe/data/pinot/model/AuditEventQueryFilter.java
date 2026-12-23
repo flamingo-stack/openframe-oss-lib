@@ -24,6 +24,7 @@ public class AuditEventQueryFilter {
     String correlationId;
     String parentEventId;
     String rootEventId;
+    List<String> remoteSessionIds;
     boolean topLevelOnly;
     AuditEventSearch search;
     boolean withDetails;

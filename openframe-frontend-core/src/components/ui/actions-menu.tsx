@@ -1069,8 +1069,9 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
 
   if (loading) {
     // A custom trigger is the host's control (it switches itself in the scope, e.g. a field trigger). Either trigger is
-    // drawn as it is, inert: it cannot open while the subject is read.
-    return <InertWhileLoading>{triggerNode}</InertWhileLoading>;
+    // drawn as it is, inert: it cannot open while the subject is read. `contents`: the live trigger has no wrapper, so
+    // a trigger sized by its row (`flex-1`, `w-full`) keeps its width when the menu comes alive.
+    return <InertWhileLoading className="contents">{triggerNode}</InertWhileLoading>;
   }
 
   return (

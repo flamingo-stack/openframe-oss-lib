@@ -1,5 +1,7 @@
 package com.openframe.client.scheduler;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
+import com.openframe.client.metrics.OsUpdateJob;
 import com.openframe.client.service.rmm.osupdate.OsUpdateOnDeviceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Component;
 public class OsUpdateInstallScheduler {
 
     private final OsUpdateOnDeviceService osUpdateOnDeviceService;
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics;
 
     @Scheduled(fixedDelayString = "${openframe.rmm.os-update.install.sweep.interval:PT1M}",
             initialDelayString = "${openframe.rmm.os-update.install.sweep.initial-delay:PT1M}")
@@ -28,7 +31,8 @@ public class OsUpdateInstallScheduler {
 
     private void closeSentInstallCommands() {
         try {
-            int closedCount = osUpdateOnDeviceService.closeSentInstallCommands();
+            int closedCount = osUpdateInstallMetrics.timeJob(
+                    OsUpdateJob.CLOSE_SENT_COMMANDS, osUpdateOnDeviceService::closeSentInstallCommands);
             if (closedCount > 0) {
                 log.info("Closed {} OS update install commands by their delivery", closedCount);
             }
@@ -39,7 +43,8 @@ public class OsUpdateInstallScheduler {
 
     private void closeUnansweredInstalls() {
         try {
-            int closedCount = osUpdateOnDeviceService.closeUnansweredInstalls();
+            int closedCount = osUpdateInstallMetrics.timeJob(
+                    OsUpdateJob.CLOSE_UNANSWERED, osUpdateOnDeviceService::closeUnansweredInstalls);
             if (closedCount > 0) {
                 log.info("Closed {} OS update installs with no answer of the device", closedCount);
             }

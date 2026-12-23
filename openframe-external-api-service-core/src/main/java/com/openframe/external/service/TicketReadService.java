@@ -17,6 +17,7 @@ import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.repository.ticket.TicketAttachmentRepository;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
 import com.openframe.external.dto.ticket.TicketResponse;
+import com.openframe.external.exception.TicketAttachmentNotFoundException;
 import com.openframe.external.exception.TicketNoteNotFoundException;
 import com.openframe.external.mapper.TicketMapper;
 import com.openframe.external.mapper.TicketMapper.TicketRelations;
@@ -60,6 +61,13 @@ public class TicketReadService {
         return ticketNoteRepository.findById(noteId)
                 .filter(note -> ticketId.equals(note.getTicketId()))
                 .orElseThrow(() -> new TicketNoteNotFoundException(noteId));
+    }
+
+    /** 404 for an unknown attachment id, and also for a file that belongs to another ticket. */
+    public TicketAttachment requireAttachment(String ticketId, String attachmentId) {
+        return ticketAttachmentRepository.findById(attachmentId)
+                .filter(attachment -> ticketId.equals(attachment.getTicketId()))
+                .orElseThrow(() -> new TicketAttachmentNotFoundException(attachmentId));
     }
 
     public TicketResponse toResponse(AuthPrincipal principal, Ticket ticket) {

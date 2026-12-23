@@ -1,5 +1,16 @@
 package com.openframe.api.config;
 
+import com.openframe.api.service.user.InvitationService;
+import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.BeforeEach;
+import com.openframe.api.service.access.UserAccessService;
+import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.user.User;
+import com.openframe.api.service.access.RolesFeature;
+import com.openframe.api.service.access.RoleService;
+import com.openframe.api.service.access.AccessSettingsService;
+import com.openframe.api.security.GrantRules;
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import org.mockito.Answers;
 import com.openframe.audit.AuditedMethodRunner;
 import com.nimbusds.jose.EncryptionMethod;
@@ -16,8 +27,10 @@ import com.nimbusds.jwt.EncryptedJWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.openframe.api.controller.UserController;
+import com.openframe.api.security.UserAccess;
 import com.openframe.api.service.user.UserService;
 import com.openframe.core.exception.BaseGlobalExceptionHandler;
+import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +68,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = UserController.class)
 @ContextConfiguration(classes = {
         UserController.class,
+        UserAccess.class,
+        RelayIdCodec.class,
+        GrantRules.class,
         SecurityConfig.class,
         AuthenticationConfig.class,
         BaseGlobalExceptionHandler.class
@@ -69,6 +85,20 @@ class SecurityConfigTest {
 
     @MockitoBean(answers = Answers.CALLS_REAL_METHODS)
     private AuditedMethodRunner auditedMethodRunner;
+
+    @MockitoBean private RoleService roleService;
+    @MockitoBean private RolesFeature rolesFeature;
+    @MockitoBean private AccessSettingsService accessSettingsService;
+    @MockitoBean private UserAccessService userAccessService;
+    @MockitoBean private InvitationService invitationService;
+    @MockitoBean private GraphQLAccessMapper accessMapper;
+
+    @BeforeEach
+    void anotherAdmin() {
+        User other = User.builder().id("user-2").tenantId("tenant-1").email("b@acme.example")
+                .roles(List.of(UserRole.ADMIN)).build();
+        when(userAccessService.requirePerson("user-2")).thenReturn(other);
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -122,6 +152,14 @@ class SecurityConfigTest {
     }
 
     @Test
+    void deleteUser_tokenWithoutARole_refusedByTheGrantRules() throws Exception {
+        mockMvc.perform(delete("/users/user-2").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
     void deleteUser_idOfTheUserInTheToken_deletesTheOwnAccount() throws Exception {
         mockMvc.perform(delete("/users/user-1").header(HttpHeaders.AUTHORIZATION, bearer("ADMIN")))
                 .andExpect(status().isNoContent());
@@ -130,12 +168,12 @@ class SecurityConfigTest {
     }
 
     @Test
-    void listUsers_noToken_isServedAnonymously() throws Exception {
+    void listUsers_noToken_isRefusedBeforeTheService() throws Exception {
         mockMvc.perform(get("/users"))
-                .andExpect(status().isOk())
+                .andExpect(status().isUnauthorized())
                 .andExpect(unauthenticated());
 
-        verify(userService).listUsers(0, 20);
+        verifyNoInteractions(userService);
     }
 
     @ParameterizedTest

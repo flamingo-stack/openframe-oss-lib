@@ -53,6 +53,7 @@ import { formatDateShort } from '../../../utils/date-formatters';
 import { designDocStatusDisplay, formatCompletionLabel } from '../../../utils/design-doc-readiness';
 import { DISRUPTION_LABEL, DISRUPTION_LEVEL_LABELS } from '../../../utils/fix-disruption-copy';
 import { formatDateUTC as formatDate } from '../../../utils/format';
+import { markdownToPlainText } from '../../../utils/markdown-to-plain';
 import { programMetaFormatters, programMetaLine } from '../../../utils/program-instant';
 import { PROGRAM_META_RENDERERS } from '../../../utils/program-meta-renderers';
 import { SECURITY_STORY_URGENCY_LABELS } from '../../../utils/security-story-copy';
@@ -552,7 +553,7 @@ function fetchedItemDisplayRef(item: unknown, chatRef: ChatRef): ChatRef {
  *  display data comes from the API row only. */
 function fetchedFaqDisplayRef(item: unknown, chatRef: ChatRef): ChatRef {
   const it = item as { question?: unknown; answer?: unknown; section?: unknown };
-  const answer = typeof it?.answer === 'string' && it.answer.trim().length > 0 ? it.answer.trim() : null;
+  const answer = typeof it?.answer === 'string' ? markdownToPlainText(it.answer, { mode: 'preview' }) : null;
   return {
     type: 'faq',
     id: chatRef.id,
