@@ -320,7 +320,7 @@ async fn check_tls_handshake(client: &reqwest::Client, host: &str) -> Finding {
             Code::Tls,
             "Network: TLS handshake",
             format!(
-                "Could not connect to {}. Please verify the server is running.",
+                "Could not connect to {}. The agent does not use a proxy: allow direct HTTPS to this host, and verify the server is running.",
                 host
             ),
         ),

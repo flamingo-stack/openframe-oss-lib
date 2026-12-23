@@ -46,12 +46,14 @@ fn doctor_probes_the_saved_host_and_goes_past_a_proxy() {
                 "doctor::tests::doctor_probes_the_saved_host_and_goes_past_a_proxy",
             ])
             .envs([(CHILD, "1"), ("HTTPS_PROXY", "http://127.0.0.1:9")])
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
             .output()
             .unwrap();
+        let output = String::from_utf8_lossy(&child.stdout);
         assert!(
-            child.status.success(),
-            "{}",
-            String::from_utf8_lossy(&child.stdout)
+            child.status.success() && output.contains("1 passed"),
+            "{output}"
         );
         return;
     }
