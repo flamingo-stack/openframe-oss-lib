@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -48,6 +49,7 @@ class OsUpdatePolicyDeviceAssignerTest {
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
     @Mock private OsUpdatePolicyValidator osUpdatePolicyValidator;
     @Mock private OsUpdateRestartPromptService osUpdateRestartPromptService;
+    @Mock private OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
     @InjectMocks private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
 
     private OsUpdatePolicy laptopsPolicy;
@@ -77,7 +79,7 @@ class OsUpdatePolicyDeviceAssignerTest {
                 List.of(storedDeviceOsState("machine-3"), storedDeviceOsState("machine-4"));
 
         // execution
-        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-3", "machine-4"));
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-3", "machine-4"), false);
 
         // verifications
         verify(deviceOsStateRepository).saveAll(assignedDeviceOsStates);
@@ -92,7 +94,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         DeviceOsState namedDeviceOsState = storedDeviceOsState("machine-1");
 
         // execution
-        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-1"));
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-1"), false);
 
         // verifications
         verify(deviceOsStateRepository).saveAll(List.of(namedDeviceOsState));
@@ -100,9 +102,38 @@ class OsUpdatePolicyDeviceAssignerTest {
     }
 
     @Test
+    void assignDevices_moveDevices_deviceOfAnotherPolicyJoinsAndTheInstallsOfThatPolicyWithdrawn() {
+        // setup
+        DeviceOsState movedDeviceOsState = storedDeviceOsState("machine-2");
+        DeviceOsState newDeviceOsState = storedDeviceOsState("machine-3");
+
+        // execution
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-2", "machine-3"), true);
+
+        // verifications
+        verify(deviceOsStateRepository).saveAll(List.of(movedDeviceOsState, newDeviceOsState));
+        assertThat(List.of(movedDeviceOsState, newDeviceOsState))
+                .extracting(DeviceOsState::getOsUpdatePolicyId)
+                .containsExactly("policy-kiosks", "policy-kiosks");
+        verify(osUpdateInstallWithdrawalService)
+                .withdrawOfPolicy(List.of("machine-2"), "the device moved to another policy");
+        verifyNoInteractions(osUpdatePolicyValidator);
+    }
+
+    @Test
+    void releaseDevices_devicesOfThePolicyAndOfAnother_onlyTheInstallsOfTheReleasedOnesWithdrawn() {
+        // execution
+        osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of("machine-1", "machine-2"));
+
+        // verifications
+        verify(osUpdateInstallWithdrawalService)
+                .withdrawOfPolicy(List.of("machine-1"), "the device left the policy");
+    }
+
+    @Test
     void assignDevices_noDevice_nothingReadOrSaved() {
         // execution
-        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of());
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of(), false);
 
         // verifications
         verifyNoInteractions(deviceOsStateRepository);
@@ -119,7 +150,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         List<String> machineIds = List.of("machine-3", "machine-4");
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds, false))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessage(LAPTOPS_NAME_THE_DEVICE);
         verify(deviceOsStateRepository, never()).saveAll(any());
@@ -134,7 +165,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         List<String> machineIds = List.of("machine-3");
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds, false))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessage("Another policy already names one of the devices");
         verify(osUpdatePolicyValidator)
@@ -150,7 +181,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         List<String> machineIds = List.of("machine-3");
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds, false))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessage(DEVICE_CHANGED_MEANWHILE);
     }
@@ -213,7 +244,7 @@ class OsUpdatePolicyDeviceAssignerTest {
 
         // execution
         osUpdatePolicyDeviceAssigner.replaceDevices(
-                "policy-kiosks", List.of("machine-3", "machine-4"), List.of("machine-1"));
+                "policy-kiosks", List.of("machine-3", "machine-4"), List.of("machine-1"), false);
 
         // verifications
         verify(deviceOsStateRepository).saveAll(addedDeviceOsStates);
@@ -231,7 +262,7 @@ class OsUpdatePolicyDeviceAssignerTest {
 
         // execution
         osUpdatePolicyDeviceAssigner.replaceDevices(
-                "policy-kiosks", List.of("machine-1", "machine-3"), List.of("machine-1"));
+                "policy-kiosks", List.of("machine-1", "machine-3"), List.of("machine-1"), false);
 
         // verifications
         verify(deviceOsStateRepository).findByTenantIdAndMachineIdIn(TENANT_ID, List.of("machine-3"));
@@ -242,7 +273,7 @@ class OsUpdatePolicyDeviceAssignerTest {
     @Test
     void replaceDevices_theDevicesThePolicyNamesAlready_nothingReadOrSaved() {
         // execution
-        osUpdatePolicyDeviceAssigner.replaceDevices("policy-kiosks", List.of("machine-1"), List.of("machine-1"));
+        osUpdatePolicyDeviceAssigner.replaceDevices("policy-kiosks", List.of("machine-1"), List.of("machine-1"), false);
 
         // verifications
         verifyNoInteractions(deviceOsStateRepository);
@@ -256,7 +287,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         doAnswerAssertingThePolicy(promptedDeviceOsState, "policy-kiosks");
 
         // execution
-        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-3"));
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-3"), false);
 
         // verifications
         InOrder inOrder = inOrder(osUpdateRestartPromptService, deviceOsStateRepository);
@@ -275,7 +306,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         List<String> machineIds = List.of("machine-3");
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds, false))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessage(DEVICE_CHANGED_MEANWHILE);
         verifyNoInteractions(osUpdateRestartPromptService);

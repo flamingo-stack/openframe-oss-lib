@@ -27,14 +27,27 @@ public class OsUpdatePolicyDeviceChecker {
 
     public List<String> selectAssignableMachineIds(Collection<DeviceOsState> deviceOsStates) {
         return deviceOsStates.stream()
-                .filter(deviceOsState -> isAssignable(true, deviceOsState))
+                .filter(deviceOsState -> isAssignable(true, deviceOsState, false))
+                .map(DeviceOsState::getMachineId)
+                .toList();
+    }
+
+    // The assignable devices and those of other policies. osUpdatePolicyId: the policy they are chosen for, its own
+    // devices are left out; null = a new policy.
+    public List<String> selectAssignableOrMovableMachineIds(Collection<DeviceOsState> deviceOsStates,
+                                                            String osUpdatePolicyId) {
+        return deviceOsStates.stream()
+                .filter(deviceOsState -> isAssignable(true, deviceOsState, true))
+                .filter(deviceOsState -> deviceOsState.getOsUpdatePolicyId() == null
+                        || !deviceOsState.getOsUpdatePolicyId().equals(osUpdatePolicyId))
                 .map(DeviceOsState::getMachineId)
                 .toList();
     }
 
     public List<String> selectAssignableMachineIdsAmong(Collection<String> machineIds,
                                                         Collection<Machine> machines,
-                                                        Collection<DeviceOsState> deviceOsStates) {
+                                                        Collection<DeviceOsState> deviceOsStates,
+                                                        boolean moveDevices) {
         Set<String> existingMachineIds = machines.stream()
                 .filter(machine -> !GONE_STATUSES.contains(machine.getStatus()))
                 .map(Machine::getMachineId)
@@ -45,7 +58,7 @@ public class OsUpdatePolicyDeviceChecker {
         for (String machineId : machineIds) {
             boolean deviceExists = existingMachineIds.contains(machineId);
             DeviceOsState deviceOsState = deviceOsStateByMachineId.get(machineId);
-            if (isAssignable(deviceExists, deviceOsState)) {
+            if (isAssignable(deviceExists, deviceOsState, moveDevices)) {
                 assignableMachineIds.add(machineId);
             }
         }
@@ -55,13 +68,14 @@ public class OsUpdatePolicyDeviceChecker {
     // WARNING: the one rule of which device a policy can take; the assignable devices query and the save of a
     // policy both go through it, so a change of the rule goes here and nowhere else. The query passes
     // deviceExists = true: OsUpdatePolicyService drops the OS states of gone machines before.
-    private boolean isAssignable(boolean deviceExists, DeviceOsState deviceOsState) {
+    // moveDevices: a device of another policy can be taken from it.
+    private boolean isAssignable(boolean deviceExists, DeviceOsState deviceOsState, boolean moveDevices) {
         return deviceExists
                 && deviceOsState != null
                 && deviceOsState.getPlatform() == OsPlatform.WINDOWS
                 && isManageable(deviceOsState)
                 && deviceOsState.isOsUpdateInstallable()
-                && deviceOsState.getOsUpdatePolicyId() == null;
+                && (moveDevices || deviceOsState.getOsUpdatePolicyId() == null);
     }
 
     private boolean isManageable(DeviceOsState deviceOsState) {

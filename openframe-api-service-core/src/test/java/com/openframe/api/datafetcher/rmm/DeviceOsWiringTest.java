@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher.rmm;
 
 import com.openframe.api.dataloader.DeviceOsProductTypeDataLoader;
+import com.openframe.api.dataloader.DeviceOsUpdatePolicyDataLoader;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsDataLoader;
 import com.openframe.api.dataloader.OsUpdateOsProductNamesDataLoader;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
@@ -13,6 +14,7 @@ import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.rmm.osupdate.OsVersionService;
 import com.openframe.api.service.rmm.osupdate.release.WindowsEditionGroupResolver;
 import com.openframe.api.service.rmm.osupdate.release.WindowsReleaseMatcher;
+import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.repository.rmm.osupdate.OsVersionBuildRepository;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
@@ -72,6 +74,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateSettingsRepository.class, () -> mock(OsUpdateSettingsRepository.class))
             .withBean(GraphQLDeviceMapper.class, () -> mock(GraphQLDeviceMapper.class))
             .withBean(OsUpdateRestartPromptService.class, () -> mock(OsUpdateRestartPromptService.class))
+            .withBean(OsUpdateInstallWithdrawalService.class, () -> mock(OsUpdateInstallWithdrawalService.class))
             .withBean(WindowsProfileTicketRuleValidator.class, () -> mock(WindowsProfileTicketRuleValidator.class))
             .withBean(OrganizationRepository.class, () -> mock(OrganizationRepository.class))
             .withUserConfiguration(DeviceOsDataFetcher.class, DeviceOsStateService.class,
@@ -80,7 +83,7 @@ class DeviceOsWiringTest {
                     OsUpdateDataFetcher.class, OsUpdateService.class, OsUpdateOnDeviceService.class, OsUpdateResponseMapper.class,
                     OsUpdateGraphQLMapper.class, OsUpdateDeviceCountsDataLoader.class,
                     OsUpdateOsProductNamesDataLoader.class,
-                    DeviceOsProductTypeDataLoader.class,
+                    DeviceOsProductTypeDataLoader.class, DeviceOsUpdatePolicyDataLoader.class,
                     OsUpdatePolicyDataFetcher.class, OsUpdatePolicyService.class,
                     OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class,
                     OsUpdateSettingsDataFetcher.class, OsUpdateSettingsService.class,
@@ -109,6 +112,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
                 .doesNotHaveBean(OsUpdateOsProductNamesDataLoader.class)
                 .doesNotHaveBean(DeviceOsProductTypeDataLoader.class)
+                .doesNotHaveBean(DeviceOsUpdatePolicyDataLoader.class)
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
@@ -143,6 +147,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
                 .doesNotHaveBean(OsUpdateOsProductNamesDataLoader.class)
                 .doesNotHaveBean(DeviceOsProductTypeDataLoader.class)
+                .doesNotHaveBean(DeviceOsUpdatePolicyDataLoader.class)
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
@@ -177,6 +182,7 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdateDeviceCountsDataLoader.class)
                 .hasSingleBean(OsUpdateOsProductNamesDataLoader.class)
                 .hasSingleBean(DeviceOsProductTypeDataLoader.class)
+                .hasSingleBean(DeviceOsUpdatePolicyDataLoader.class)
                 .hasSingleBean(OsUpdatePolicyDataFetcher.class)
                 .hasSingleBean(OsUpdatePolicyService.class)
                 .hasSingleBean(OsUpdatePolicyValidator.class)

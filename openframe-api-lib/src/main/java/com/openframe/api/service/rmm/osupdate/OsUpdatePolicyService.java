@@ -4,6 +4,7 @@ import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAssignableDevicesScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceChange;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
@@ -31,6 +32,7 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -60,8 +62,12 @@ import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_CRE
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DELETE;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_ADD;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_DEVICES_REMOVE;
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_TURN_ON_ALL;
 import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_POLICY_UPDATE;
 import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TARGET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TARGET_NAMES;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
 @Slf4j
@@ -85,6 +91,7 @@ public class OsUpdatePolicyService {
     private final OsUpdateSettingsService osUpdateSettingsService;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final OrganizationRepository organizationRepository;
+    private final OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
 
     public List<OsUpdatePolicyResponse> listPolicies() {
         return listPolicies(null, null);
@@ -163,16 +170,44 @@ public class OsUpdatePolicyService {
                 .orElse(null);
     }
 
-    public CountedGenericQueryResult<Machine> queryAssignableDevices(DeviceFilterCriteria deviceFilterCriteria,
-                                                                     CursorPaginationCriteria cursorPaginationCriteria,
-                                                                     String search, SortInput sortInput) {
-        List<String> assignableMachineIds = findAssignableMachineIds();
+    // By device; a device no policy names is absent.
+    public Map<String, OsUpdatePolicyResponse> findPoliciesOfDevices(Collection<String> machineIds) {
+        String tenantId = tenantIdProvider.getTenantId();
+        Map<String, String> osUpdatePolicyIdByMachineId =
+                deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds).stream()
+                        .filter(deviceOsState -> deviceOsState.getOsUpdatePolicyId() != null)
+                        .collect(Collectors.toMap(DeviceOsState::getMachineId, DeviceOsState::getOsUpdatePolicyId));
+        if (osUpdatePolicyIdByMachineId.isEmpty()) {
+            return Map.of();
+        }
+        List<OsUpdatePolicy> namedOsUpdatePolicies = findPolicies().stream()
+                .filter(osUpdatePolicy -> osUpdatePolicyIdByMachineId.containsValue(osUpdatePolicy.getId()))
+                .toList();
+        Map<String, OsUpdatePolicyResponse> osUpdatePolicyById = toResponses(namedOsUpdatePolicies).stream()
+                .collect(Collectors.toMap(OsUpdatePolicyResponse::getId, Function.identity()));
+        Map<String, OsUpdatePolicyResponse> osUpdatePolicyByMachineId = new HashMap<>();
+        osUpdatePolicyIdByMachineId.forEach((machineId, osUpdatePolicyId) -> {
+            OsUpdatePolicyResponse osUpdatePolicyResponse = osUpdatePolicyById.get(osUpdatePolicyId);
+            if (osUpdatePolicyResponse != null) {
+                osUpdatePolicyByMachineId.put(machineId, osUpdatePolicyResponse);
+            }
+        });
+        return osUpdatePolicyByMachineId;
+    }
+
+    public CountedGenericQueryResult<Machine> queryAssignableDevices(
+            OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope,
+            DeviceFilterCriteria deviceFilterCriteria, CursorPaginationCriteria cursorPaginationCriteria,
+            String search, SortInput sortInput) {
+        List<String> assignableMachineIds = findAssignableMachineIds(osUpdatePolicyAssignableDevicesScope);
         return deviceService.queryDevicesAmong(
                 assignableMachineIds, deviceFilterCriteria, cursorPaginationCriteria, search, sortInput);
     }
 
-    public DeviceFilters getAssignableDeviceFilters(DeviceFilterCriteria deviceFilterCriteria, String search) {
-        List<String> assignableMachineIds = findAssignableMachineIds();
+    public DeviceFilters getAssignableDeviceFilters(
+            OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope,
+            DeviceFilterCriteria deviceFilterCriteria, String search) {
+        List<String> assignableMachineIds = findAssignableMachineIds(osUpdatePolicyAssignableDevicesScope);
         return deviceService.getDeviceFiltersAmong(assignableMachineIds, deviceFilterCriteria, search);
     }
 
@@ -219,7 +254,13 @@ public class OsUpdatePolicyService {
     public OsUpdatePolicyResponse createPolicy(
             OsUpdatePolicyInput osUpdatePolicyInput,
             OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria) {
-        List<String> allAssignableMachineIds = findAllAssignableMachineIds(osUpdatePolicyAllAssignableDevicesCriteria);
+        boolean moveDevices = osUpdatePolicyInput.isMoveDevices();
+        OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope =
+                OsUpdatePolicyAssignableDevicesScope.builder()
+                        .withDevicesOfOtherPolicies(moveDevices)
+                        .build();
+        List<String> allAssignableMachineIds = findAllAssignableMachineIds(
+                osUpdatePolicyAllAssignableDevicesCriteria, osUpdatePolicyAssignableDevicesScope);
         boolean allAssignableDevicesAsked = osUpdatePolicyAllAssignableDevicesCriteria != null;
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
@@ -227,6 +268,7 @@ public class OsUpdatePolicyService {
                 .allAssignableDevicesAsked(allAssignableDevicesAsked)
                 .allAssignableMachineIds(allAssignableMachineIds)
                 .otherOsUpdatePolicies(osUpdatePolicies)
+                .moveDevices(moveDevices)
                 .build();
         validate(osUpdatePolicyValidationContext, List.of());
         Instant now = Instant.now();
@@ -271,20 +313,22 @@ public class OsUpdatePolicyService {
         return update(osUpdatePolicy, withTheDevices, storedMachineIds, osUpdatePolicyAllAssignableDevicesCriteria);
     }
 
+    // moveDevices: a device of another policy leaves that policy; false = it is refused.
     // WARNING: the policy itself is not saved: saving it would put back the settings read here over a concurrent
     // updatePolicy.
     @Audited(action = OS_UPDATE_POLICY_DEVICES_ADD, targetId = "#id", compare = false,
             details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
-    public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds) {
+    public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds, boolean moveDevices) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         List<String> storedMachineIds = findMachineIds(id);
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
                 .otherOsUpdatePolicies(findOtherPolicies(id))
+                .moveDevices(moveDevices)
                 .build();
         OsUpdatePolicyValidationContext withTheAddedDevices =
                 withAddedDevices(osUpdatePolicyValidationContext, machineIds, storedMachineIds);
         osUpdatePolicyValidator.verifyAddedDevices(withTheAddedDevices);
-        osUpdatePolicyDeviceAssigner.assignDevices(id, withTheAddedDevices.getAddedMachineIds());
+        osUpdatePolicyDeviceAssigner.assignDevices(id, withTheAddedDevices.getAddedMachineIds(), moveDevices);
         return toResponse(osUpdatePolicy);
     }
 
@@ -322,6 +366,11 @@ public class OsUpdatePolicyService {
     // "Turn On for All": the policies the devices joined, the new ones too. Empty = no device to place.
     // WARNING: the devices are saved policy by policy and one by one. When a device changed since the plan was
     // made, the save fails: the devices saved before it keep their policies, asking again places the rest.
+    @Audited(action = OS_UPDATE_POLICY_TURN_ON_ALL, compare = false, storeIf = "!#result.isEmpty()",
+            details = {
+                    @AuditDetail(key = ORGANIZATION_IDS, value = "#organizationIds"),
+                    @AuditDetail(key = TARGET_IDS, value = "#result.![id]"),
+                    @AuditDetail(key = TARGET_NAMES, value = "#result.![name]")})
     public List<OsUpdatePolicyResponse> turnOnForAll(List<String> organizationIds) {
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = planTurnOnForAll(organizationIds);
         Instant now = Instant.now();
@@ -346,7 +395,7 @@ public class OsUpdatePolicyService {
         boolean stored = osUpdatePolicy.getId() != null;
         OsUpdatePolicy storedOsUpdatePolicy = stored ? enable(osUpdatePolicy, now) : saveNewPolicy(osUpdatePolicy, now);
         String id = storedOsUpdatePolicy.getId();
-        osUpdatePolicyDeviceAssigner.assignDevices(id, addedMachineIds);
+        osUpdatePolicyDeviceAssigner.assignDevices(id, addedMachineIds, false);
         return storedOsUpdatePolicy;
     }
 
@@ -371,13 +420,21 @@ public class OsUpdatePolicyService {
             OsUpdatePolicy osUpdatePolicy, OsUpdatePolicyInput osUpdatePolicyInput, List<String> storedMachineIds,
             OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria) {
         List<OsUpdatePolicy> otherOsUpdatePolicies = findOtherPolicies(osUpdatePolicy.getId());
-        List<String> allAssignableMachineIds = findAllAssignableMachineIds(osUpdatePolicyAllAssignableDevicesCriteria);
+        boolean moveDevices = osUpdatePolicyInput.isMoveDevices();
+        OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope =
+                OsUpdatePolicyAssignableDevicesScope.builder()
+                        .withDevicesOfOtherPolicies(moveDevices)
+                        .osUpdatePolicyId(osUpdatePolicy.getId())
+                        .build();
+        List<String> allAssignableMachineIds = findAllAssignableMachineIds(
+                osUpdatePolicyAllAssignableDevicesCriteria, osUpdatePolicyAssignableDevicesScope);
         boolean allAssignableDevicesAsked = osUpdatePolicyAllAssignableDevicesCriteria != null;
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
                 .osUpdatePolicyInput(osUpdatePolicyInput)
                 .allAssignableDevicesAsked(allAssignableDevicesAsked)
                 .allAssignableMachineIds(allAssignableMachineIds)
                 .otherOsUpdatePolicies(otherOsUpdatePolicies)
+                .moveDevices(moveDevices)
                 .build();
         validate(osUpdatePolicyValidationContext, storedMachineIds);
         Instant now = Instant.now();
@@ -420,8 +477,12 @@ public class OsUpdatePolicyService {
         List<String> givenMachineIds = osUpdatePolicyInput.getMachineIds();
         List<String> machineIds = mergeMachineIds(givenMachineIds, allAssignableMachineIds);
         String id = savedOsUpdatePolicy.getId();
-        osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds);
+        boolean moveDevices = osUpdatePolicyInput.isMoveDevices();
+        osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds, moveDevices);
         osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(savedOsUpdatePolicy, storedMachineIds);
+        if (!savedOsUpdatePolicy.isEnabled()) {
+            osUpdateInstallWithdrawalService.withdrawOfPolicy(machineIds, "the policy is turned off");
+        }
         return osUpdatePolicyResponseMapper.toResponse(savedOsUpdatePolicy, machineIds);
     }
 
@@ -429,21 +490,27 @@ public class OsUpdatePolicyService {
     // WARNING: read before the save, not with it: a device another policy takes in between fails the save, and
     // a device that becomes assignable in between is left out.
     private List<String> findAllAssignableMachineIds(
-            OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria) {
+            OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria,
+            OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope) {
         if (osUpdatePolicyAllAssignableDevicesCriteria == null) {
             return List.of();
         }
-        List<String> assignableMachineIds = findAssignableMachineIds();
+        List<String> assignableMachineIds = findAssignableMachineIds(osUpdatePolicyAssignableDevicesScope);
         DeviceFilterCriteria deviceFilterCriteria = osUpdatePolicyAllAssignableDevicesCriteria.getDeviceFilterCriteria();
         String search = osUpdatePolicyAllAssignableDevicesCriteria.getSearch();
         return deviceService.findDeviceIdsAmong(assignableMachineIds, deviceFilterCriteria, search);
     }
 
-    private List<String> findAssignableMachineIds() {
+    private List<String> findAssignableMachineIds(
+            OsUpdatePolicyAssignableDevicesScope osUpdatePolicyAssignableDevicesScope) {
         String tenantId = tenantIdProvider.getTenantId();
         List<DeviceOsState> deviceOsStates =
                 deviceOsStateRepository.findByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
         List<DeviceOsState> deviceOsStatesOfExistingDevices = keepOfExistingDevices(deviceOsStates);
+        if (osUpdatePolicyAssignableDevicesScope.isWithDevicesOfOtherPolicies()) {
+            return osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIds(
+                    deviceOsStatesOfExistingDevices, osUpdatePolicyAssignableDevicesScope.getOsUpdatePolicyId());
+        }
         return osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStatesOfExistingDevices);
     }
 

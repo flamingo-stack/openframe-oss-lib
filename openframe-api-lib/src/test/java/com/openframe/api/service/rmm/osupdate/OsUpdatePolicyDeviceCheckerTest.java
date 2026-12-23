@@ -43,10 +43,49 @@ class OsUpdatePolicyDeviceCheckerTest {
 
         // execution
         List<String> assignableMachineIds =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(machineIds, machines, deviceOsStates);
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(machineIds, machines, deviceOsStates, false);
 
         // verifications
         assertThat(assignableMachineIds).containsExactly("machine-9", "machine-1");
+    }
+
+    @Test
+    void selectAssignableMachineIdsAmong_moveDevices_deviceOfAPolicyAssignable_notManageableOneNot() {
+        // setup
+        List<Machine> machines =
+                List.of(machine("machine-1", DeviceStatus.ONLINE), machine("machine-2", DeviceStatus.ONLINE));
+        List<DeviceOsState> deviceOsStates = List.of(
+                deviceOsStateOfAPolicy("machine-1"),
+                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE));
+
+        // execution
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
+                List.of("machine-1", "machine-2"), machines, deviceOsStates, true);
+
+        // verifications
+        assertThat(assignableMachineIds).containsExactly("machine-1");
+    }
+
+    @Test
+    void selectAssignableOrMovableMachineIds_policyGiven_devicesOfNoPolicyAndOfOthersWithoutItsOwn() {
+        // setup
+        DeviceOsState ownDeviceOsState = deviceOsStateOfAPolicy("machine-1");
+        ownDeviceOsState.setOsUpdatePolicyId("policy-own");
+        DeviceOsState otherDeviceOsState = deviceOsStateOfAPolicy("machine-2");
+        otherDeviceOsState.setOsUpdatePolicyId("policy-other");
+        List<DeviceOsState> deviceOsStates = List.of(ownDeviceOsState, otherDeviceOsState,
+                deviceOsState("machine-3", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsState("machine-4", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE));
+
+        // execution
+        List<String> ofTheStoredPolicy =
+                osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIds(deviceOsStates, "policy-own");
+        List<String> ofANewPolicy =
+                osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIds(deviceOsStates, null);
+
+        // verifications
+        assertThat(ofTheStoredPolicy).containsExactly("machine-2", "machine-3");
+        assertThat(ofANewPolicy).containsExactly("machine-1", "machine-2", "machine-3");
     }
 
     @ParameterizedTest
@@ -59,7 +98,7 @@ class OsUpdatePolicyDeviceCheckerTest {
 
         // execution
         List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                List.of("machine-1"), machines, deviceOsStates);
+                List.of("machine-1"), machines, deviceOsStates, false);
 
         // verifications
         assertThat(assignableMachineIds).isEmpty();
@@ -69,7 +108,7 @@ class OsUpdatePolicyDeviceCheckerTest {
     void selectAssignableMachineIdsAmong_noDevice_noDevice() {
         // execution
         List<String> assignableMachineIds =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(List.of(), List.of(), List.of());
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(List.of(), List.of(), List.of(), false);
 
         // verifications
         assertThat(assignableMachineIds).isEmpty();

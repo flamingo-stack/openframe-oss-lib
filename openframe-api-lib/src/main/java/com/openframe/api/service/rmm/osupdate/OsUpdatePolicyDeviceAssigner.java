@@ -4,6 +4,7 @@ import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -30,9 +31,12 @@ public class OsUpdatePolicyDeviceAssigner {
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
     private final OsUpdatePolicyValidator osUpdatePolicyValidator;
     private final OsUpdateRestartPromptService osUpdateRestartPromptService;
+    private final OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
 
     // machineIds: the devices the policy names from now on. storedMachineIds: the devices it names now.
-    public void replaceDevices(String osUpdatePolicyId, List<String> machineIds, List<String> storedMachineIds) {
+    // moveDevices: as in assignDevices.
+    public void replaceDevices(String osUpdatePolicyId, List<String> machineIds, List<String> storedMachineIds,
+                               boolean moveDevices) {
         Set<String> wantedMachineIds = new HashSet<>(machineIds);
         Set<String> namedMachineIds = new HashSet<>(storedMachineIds);
         List<String> addedMachineIds = machineIds.stream()
@@ -41,19 +45,26 @@ public class OsUpdatePolicyDeviceAssigner {
         List<String> removedMachineIds = storedMachineIds.stream()
                 .filter(machineId -> !wantedMachineIds.contains(machineId))
                 .toList();
-        assignDevices(osUpdatePolicyId, addedMachineIds);
+        assignDevices(osUpdatePolicyId, addedMachineIds, moveDevices);
         releaseDevices(osUpdatePolicyId, removedMachineIds);
     }
 
-    public void assignDevices(String osUpdatePolicyId, Collection<String> machineIds) {
+    // moveDevices: a device of another policy leaves that policy; false = it is refused.
+    public void assignDevices(String osUpdatePolicyId, Collection<String> machineIds, boolean moveDevices) {
         if (machineIds.isEmpty()) {
             return;
         }
         List<DeviceOsState> deviceOsStates = findDeviceOsStates(machineIds);
-        verifyNoDeviceOfAnotherPolicy(osUpdatePolicyId, deviceOsStates);
+        List<DeviceOsState> deviceOsStatesOfAnotherPolicy = deviceOsStates.stream()
+                .filter(deviceOsState -> isOfAnotherPolicy(deviceOsState, osUpdatePolicyId))
+                .toList();
+        if (!moveDevices) {
+            verifyNoDeviceOfAnotherPolicy(osUpdatePolicyId, deviceOsStatesOfAnotherPolicy);
+        }
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(osUpdatePolicyId));
         saveDeviceOsStates(deviceOsStates);
         holdDeadlineRestartsAgain(deviceOsStates);
+        withdrawInstalls(deviceOsStatesOfAnotherPolicy, "the device moved to another policy");
     }
 
     // Only the devices the policy still names: a device another policy took meanwhile keeps that policy.
@@ -67,6 +78,15 @@ public class OsUpdatePolicyDeviceAssigner {
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(null));
         saveDeviceOsStates(deviceOsStates);
         holdDeadlineRestartsAgain(deviceOsStates);
+        withdrawInstalls(deviceOsStates, "the device left the policy");
+    }
+
+    // The installs the policy ordered, not the ones a technician asked for.
+    private void withdrawInstalls(List<DeviceOsState> deviceOsStates, String reason) {
+        List<String> machineIds = deviceOsStates.stream()
+                .map(DeviceOsState::getMachineId)
+                .toList();
+        osUpdateInstallWithdrawalService.withdrawOfPolicy(machineIds, reason);
     }
 
     // The devices the policy still names whose restart is held for another deadline or countdown than the policy's
@@ -110,10 +130,8 @@ public class OsUpdatePolicyDeviceAssigner {
 
     // The validator and the planner read the devices before the save: a device another policy took in between
     // is caught here, a device that changes after this read fails the save on its version.
-    private void verifyNoDeviceOfAnotherPolicy(String osUpdatePolicyId, List<DeviceOsState> deviceOsStates) {
-        List<DeviceOsState> deviceOsStatesOfAnotherPolicy = deviceOsStates.stream()
-                .filter(deviceOsState -> isOfAnotherPolicy(deviceOsState, osUpdatePolicyId))
-                .toList();
+    private void verifyNoDeviceOfAnotherPolicy(String osUpdatePolicyId,
+                                               List<DeviceOsState> deviceOsStatesOfAnotherPolicy) {
         if (deviceOsStatesOfAnotherPolicy.isEmpty()) {
             return;
         }

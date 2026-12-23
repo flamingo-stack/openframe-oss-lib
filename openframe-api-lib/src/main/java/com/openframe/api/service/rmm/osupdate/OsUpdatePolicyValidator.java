@@ -86,8 +86,11 @@ public class OsUpdatePolicyValidator {
         Collection<String> addedMachineIds = osUpdatePolicyValidationContext.getAddedMachineIds();
         Collection<Machine> addedMachines = osUpdatePolicyValidationContext.getAddedMachines();
         Collection<DeviceOsState> addedDeviceOsStates = osUpdatePolicyValidationContext.getAddedDeviceOsStates();
-        verifyNoDeviceOfAnotherPolicy(addedDeviceOsStates, otherOsUpdatePolicies);
-        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates);
+        boolean moveDevices = osUpdatePolicyValidationContext.isMoveDevices();
+        if (!moveDevices) {
+            verifyNoDeviceOfAnotherPolicy(addedDeviceOsStates, otherOsUpdatePolicies);
+        }
+        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, moveDevices);
     }
 
     // A policy is refused when a device would be named by it and by another policy: nobody could say which of
@@ -135,9 +138,9 @@ public class OsUpdatePolicyValidator {
     }
 
     private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
-                                      Collection<DeviceOsState> addedDeviceOsStates) {
+                                      Collection<DeviceOsState> addedDeviceOsStates, boolean moveDevices) {
         List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                addedMachineIds, addedMachines, addedDeviceOsStates);
+                addedMachineIds, addedMachines, addedDeviceOsStates, moveDevices);
         List<String> refusedMachineIds = addedMachineIds.stream()
                 .filter(machineId -> !assignableMachineIds.contains(machineId))
                 .toList();

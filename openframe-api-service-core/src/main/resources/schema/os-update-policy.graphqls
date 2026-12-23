@@ -15,7 +15,10 @@ extend type Query {
     deviceOsUpdatePolicy(machineId: String!): OsUpdatePolicy
 
     """The devices a policy can still take: the device reported its OS, the OS is Windows, it is manageable and no
-    policy names it. Filtered, paged, searched and sorted as devices."""
+    policy names it. Filtered, paged, searched and sorted as devices.
+    `withDevicesOfOtherPolicies` true: the devices other policies name too, `Machine.osUpdatePolicy` is the policy
+    each has now. `policyId`: the policy the devices are chosen for, its own devices are left out; omitted = a new
+    policy."""
     osUpdatePolicyAssignableDevices(
         filter: DeviceFilterInput
         first: Int
@@ -24,10 +27,17 @@ extend type Query {
         before: String
         search: String
         sort: SortInput
+        withDevicesOfOtherPolicies: Boolean! = false
+        policyId: ID
     ): DeviceConnection!
 
     """The filter options of osUpdatePolicyAssignableDevices, each with the number of those devices it leaves."""
-    osUpdatePolicyAssignableDeviceFilters(filter: DeviceFilterInput, search: String): DeviceFilters!
+    osUpdatePolicyAssignableDeviceFilters(
+        filter: DeviceFilterInput
+        search: String
+        withDevicesOfOtherPolicies: Boolean! = false
+        policyId: ID
+    ): DeviceFilters!
 
     """How the Windows devices that reported their OS stand with the policies. `organizationIds`: only devices of
     these organizations; omitted or empty = every organization."""
@@ -78,14 +88,16 @@ type OsUpdatePolicyDeviceCounts {
 }
 
 extend type Mutation {
-    """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
-    names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
-    range, a device of `machineIds` is not one of osUpdatePolicyAssignableDevices (the message names up to 10 of
-    those devices) or `allAssignableDevices` matches no device while `machineIds` is empty.
-    Fails with OS_UPDATE_POLICY_CONFLICT as well when a device changed while its policy was being saved: the policy
-    is saved with a part of its devices, saving it again with updateOsUpdatePolicy finishes it.
-    `allAssignableDevices`: Add All Devices. Every device of osUpdatePolicyAssignableDevices that matches its filter
-    and search joins the policy at save, together with `machineIds`. Not stored. Null = only `machineIds`."""
+    """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices and
+    `input.moveDevices` is false; the message names the other policy and up to 10 of the devices. Refused with
+    VALIDATION_ERROR when a setting is out of range, a device of `machineIds` is not one of
+    osUpdatePolicyAssignableDevices (the message names up to 10 of those devices) or `allAssignableDevices` matches
+    no device while `machineIds` is empty. Fails with OS_UPDATE_POLICY_CONFLICT as well when a device changed while
+    its policy was being saved: the policy is saved with a part of its devices, saving it again with
+    updateOsUpdatePolicy finishes it. `allAssignableDevices`: Add All Devices. Every device of
+    osUpdatePolicyAssignableDevices that matches its filter and search joins the policy at save, together with
+    `machineIds`; with `input.moveDevices` true the devices of other policies too. Not stored. Null = only
+    `machineIds`."""
     createOsUpdatePolicy(
         input: OsUpdatePolicyInput!
         allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
@@ -102,8 +114,8 @@ extend type Mutation {
 
     """Adds the devices to the policy; its settings and other devices are left as they are, a device it names
     already too. Refused like updateOsUpdatePolicy when another policy names a device or a device is not one of
-    osUpdatePolicyAssignableDevices."""
-    addDevicesToOsUpdatePolicy(id: ID!, machineIds: [String!]!): OsUpdatePolicy!
+    osUpdatePolicyAssignableDevices. `moveDevices`: as in OsUpdatePolicyInput."""
+    addDevicesToOsUpdatePolicy(id: ID!, machineIds: [String!]!, moveDevices: Boolean! = false): OsUpdatePolicy!
 
     """Removes the devices from the policy; its settings and other devices are left as they are. A device it does
     not name is left as it is."""
@@ -227,6 +239,8 @@ input OsUpdatePolicyInput {
     organizationIds: [String!]
     """Null = no device joins the policy by itself."""
     osProductType: OsProductType
+    """true: a device another policy names leaves that policy for this one. false: it is refused."""
+    moveDevices: Boolean! = false
 }
 
 input OsUpdateInstallWindowInput {
@@ -304,4 +318,9 @@ type OsUpdateNewPolicy {
     incidentSettings: OsUpdateIncidentSettings!
     organizationIds: [String!]!
     osProductType: OsProductType
+}
+
+extend type Machine {
+    """The OS update policy that names the device. Null = none."""
+    osUpdatePolicy: OsUpdatePolicy
 }

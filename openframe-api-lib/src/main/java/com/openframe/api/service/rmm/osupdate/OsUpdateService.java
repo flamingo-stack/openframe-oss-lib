@@ -16,6 +16,7 @@ import com.openframe.audit.Audited;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
@@ -57,6 +58,7 @@ public class OsUpdateService {
     private final CursorPageAssembler cursorPageAssembler;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
+    private final OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
 
     // A scope of some organizations: only the updates pending on or installed by their devices.
     public GenericQueryResult<OsUpdateResponse> listOsUpdates(OsUpdateFilter osUpdateFilter,
@@ -140,14 +142,20 @@ public class OsUpdateService {
         List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
         Instant skippedAt = Instant.now();
         // An update skipped already keeps when and by whom it was skipped first.
-        for (OsUpdate skippedOsUpdate : withOthers(osUpdate, otherOsUpdatesOfTheKb)) {
+        List<OsUpdate> skippedOsUpdates = withOthers(osUpdate, otherOsUpdatesOfTheKb);
+        for (OsUpdate skippedOsUpdate : skippedOsUpdates) {
             if (skippedOsUpdate.getSkippedAt() == null) {
                 skippedOsUpdate.setSkippedAt(skippedAt);
                 skippedOsUpdate.setSkippedBy(skippedBy);
             }
         }
         osUpdateRepository.saveAll(otherOsUpdatesOfTheKb);
-        return saveAndRespond(osUpdate);
+        OsUpdateResponse osUpdateResponse = saveAndRespond(osUpdate);
+        List<String> skippedIdentifiers = skippedOsUpdates.stream()
+                .map(OsUpdate::getIdentifier)
+                .toList();
+        osUpdateInstallWithdrawalService.withdrawSkipped(skippedIdentifiers);
+        return osUpdateResponse;
     }
 
     @Audited(action = OS_UPDATE_UNSKIP, targetId = "#osUpdateId")

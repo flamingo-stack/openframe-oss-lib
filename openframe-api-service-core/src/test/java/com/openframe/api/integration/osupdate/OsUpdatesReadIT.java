@@ -598,7 +598,8 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(list(filters.get("statuses")))
                 .extracting(option -> option.get("value"), option -> option.get("count"))
                 .containsExactly(
-                        tuple("NOT_INSTALLED", 0), tuple("FAILED", 1), tuple("RESTART_PENDING", 1),
+                        tuple("NOT_INSTALLED", 0), tuple("INSTALLING", 0), tuple("FAILED", 1),
+                        tuple("RESTART_PENDING", 1),
                         tuple("INSTALLED", 2));
         assertThat(filters).containsEntry("filteredCount", 4).containsEntry("notManageableDeviceCount", 1);
     }
@@ -614,7 +615,8 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(list(filtersOfOrgB.get("statuses")))
                 .extracting(option -> option.get("value"), option -> option.get("count"))
                 .containsExactly(
-                        tuple("NOT_INSTALLED", 0), tuple("FAILED", 1), tuple("RESTART_PENDING", 0),
+                        tuple("NOT_INSTALLED", 0), tuple("INSTALLING", 0), tuple("FAILED", 1),
+                        tuple("RESTART_PENDING", 0),
                         tuple("INSTALLED", 1));
         assertThat(filtersOfOrgB).containsEntry("filteredCount", 1).containsEntry("notManageableDeviceCount", 0);
     }
