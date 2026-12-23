@@ -86,6 +86,14 @@ class TicketStatusServiceWriteInterceptorTest {
         verify(ticketRepository).reassignTicketsToStatus("st-hold", "st-tech", TicketStatusKind.TECH_REQUIRED);
     }
 
+    @Test
+    void delete_noInterceptor_oneUpdateForAll() {
+        service.delete(ADMIN, DeleteTicketStatusInput.builder().id("st-hold").replacementStatusId("st-tech").build());
+
+        verify(ticketRepository, never()).moveFromStatus(any(), any(), any(), any());
+        verify(ticketRepository).reassignTicketsToStatus("st-hold", "st-tech", TicketStatusKind.TECH_REQUIRED);
+    }
+
     private TicketWriteInterceptor interceptor(boolean needsEach) {
         return new TicketWriteInterceptor() {
             @Override
