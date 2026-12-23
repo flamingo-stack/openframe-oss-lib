@@ -87,3 +87,41 @@ fn the_saved_config_gives_the_host_to_probe() {
         assert_eq!(host.as_deref(), expected, "{name}");
     }
 }
+
+#[test]
+fn only_full_language_mode_passes() {
+    let cases = [
+        (Ok("FullLanguage"), Status::Pass, "FullLanguage"),
+        (
+            Ok("ConstrainedLanguage"),
+            Status::Warn,
+            "ConstrainedLanguage",
+        ),
+        (Ok("NoLanguage"), Status::Warn, "NoLanguage"),
+        (Err(anyhow::anyhow!("timed out")), Status::Warn, "unknown"),
+    ];
+    for (answer, status, title_part) in cases {
+        let finding = language_mode_finding(answer.map(str::to_string));
+        assert_eq!(finding.status, status, "{title_part}");
+        assert!(finding.title.contains(title_part), "{}", finding.title);
+    }
+}
+
+#[test]
+fn macos_12_and_older_get_a_warning_about_inventory() {
+    let cases = [
+        (Some("11.7.10"), Status::Warn),
+        (Some("12.7.6"), Status::Warn),
+        (Some("13.0"), Status::Pass),
+        (Some("26.1"), Status::Pass),
+        (None, Status::Warn),
+    ];
+    for (version, status) in cases {
+        let parsed = version.map(|text| text.parse().unwrap());
+        assert_eq!(
+            macos_version_finding(parsed.as_ref()).status,
+            status,
+            "{version:?}"
+        );
+    }
+}

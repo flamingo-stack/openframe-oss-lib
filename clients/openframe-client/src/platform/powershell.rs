@@ -1,4 +1,15 @@
 use std::path::PathBuf;
+#[cfg(windows)]
+use std::time::Duration;
+
+#[cfg(windows)]
+use anyhow::{ensure, Context, Result};
+
+#[cfg(windows)]
+use super::process_command::tokio_command;
+
+#[cfg(windows)]
+const LANGUAGE_MODE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Get the Windows PowerShell path the same way RMM scripts run it: the absolute
 /// System32 binary, so a PATH entry can't shadow it and security tools that allow
@@ -9,6 +20,30 @@ pub fn get_powershell_path() -> String {
         r"System32\WindowsPowerShell\v1.0\powershell.exe",
         "powershell.exe",
     )
+}
+
+/// Language mode a new PowerShell gets under the current user, for example `FullLanguage` or `ConstrainedLanguage`.
+#[cfg(windows)]
+pub(crate) async fn language_mode() -> Result<String> {
+    let output = tokio::time::timeout(
+        LANGUAGE_MODE_TIMEOUT,
+        tokio_command(get_powershell_path())
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "$ExecutionContext.SessionState.LanguageMode",
+            ])
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .context("PowerShell timed out")?
+    .context("PowerShell did not start")?;
+
+    let mode = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    ensure!(!mode.is_empty(), "PowerShell printed nothing");
+    Ok(mode)
 }
 
 #[cfg(windows)]

@@ -25,6 +25,8 @@ pub enum Code {
     DotnetFramework,
     DirectoryWritable,
     DiskSpace,
+    PowershellLanguageMode,
+    MacosVersion,
     Config,
     Dns,
     Tcp,
@@ -122,6 +124,7 @@ enum Step {
     Admin,
     Runtimes,
     Webview2,
+    Platform,
     BinDirectory,
     DiskSpace,
     DataDirectories,
@@ -152,6 +155,7 @@ impl<'a> Mode<'a> {
                 Arguments,
                 Admin,
                 Runtimes,
+                Platform,
                 BinDirectory,
                 DiskSpace,
                 DataDirectories,
@@ -159,8 +163,8 @@ impl<'a> Mode<'a> {
             ],
             Mode::PackageInstall => &[Admin, BinDirectory, DiskSpace, DataDirectories],
             // The chat arrives right after registration, so its runtime is needed now; .NET is left to the agent.
-            Mode::Auth(_) => &[Arguments, Admin, Webview2, DiskSpace, Network],
-            Mode::Doctor => &[Admin, Runtimes, Config, Network],
+            Mode::Auth(_) => &[Arguments, Admin, Webview2, Platform, DiskSpace, Network],
+            Mode::Doctor => &[Admin, Runtimes, Platform, Config, Network],
         }
     }
 }
@@ -181,6 +185,7 @@ pub(crate) async fn run(mode: Mode<'_>) -> DoctorReport {
         Step::Admin => vec![checks::check_admin_privileges(mode.command())],
         Step::Runtimes => runtimes::checks(),
         Step::Webview2 => runtimes::check_webview2_runtime().into_iter().collect(),
+        Step::Platform => checks::check_platform().await,
         Step::BinDirectory => {
             let install_path = Service::get_install_location();
             vec![checks::check_dir_writable(

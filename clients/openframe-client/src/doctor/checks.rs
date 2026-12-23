@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use super::{Code, Finding, Status};
 use crate::installation_initial_config_service::InstallConfigParams;
+#[cfg(any(target_os = "macos", test))]
+use crate::models::OsVersionNumber;
 use crate::platform::permissions::PermissionUtils;
 use crate::services::initial_configuration_service::server_host;
 use crate::services::MACHINE_ID_HEADER;
@@ -60,6 +62,56 @@ pub(super) fn check_admin_privileges(command: &str) -> Finding {
         format!("Please run 'openframe-client {command}' again with sudo.")
     };
     Finding::fail(Code::Admin, title, advice)
+}
+
+/// What only one OS has: the PowerShell language mode on Windows, the version on macOS.
+pub(super) async fn check_platform() -> Vec<Finding> {
+    #[cfg(target_os = "windows")]
+    {
+        vec![language_mode_finding(
+            crate::platform::powershell::language_mode().await,
+        )]
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let version = crate::platform::os_version::current().version.as_ref();
+        vec![macos_version_finding(version)]
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        Vec::new()
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn language_mode_finding(answer: anyhow::Result<String>) -> Finding {
+    let code = Code::PowershellLanguageMode;
+    match answer {
+        Ok(mode) if mode == "FullLanguage" => {
+            Finding::pass(code, "PowerShell: FullLanguage mode")
+        }
+        Ok(mode) => Finding::warn(
+            code,
+            format!("PowerShell: {mode} mode"),
+            "Scripts that use .NET types or COM objects fail in this mode. The AppLocker or App Control policy has to allow OpenFrame's scripts.",
+        ),
+        Err(e) => Finding::warn(
+            code,
+            "PowerShell: language mode unknown",
+            format!("PowerShell gave no answer ({e:#}). If an AppLocker or App Control policy restricts it, the policy has to allow OpenFrame's scripts."),
+        ),
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn macos_version_finding(version: Option<&OsVersionNumber>) -> Finding {
+    let code = Code::MacosVersion;
+    let advice = "Inventory (Fleet) is not supported on macOS 12 and older. Update to a newer macOS to use it.";
+    match version {
+        Some(version) if version.major() > 12 => Finding::pass(code, format!("macOS: {version}")),
+        Some(version) => Finding::warn(code, format!("macOS: {version}"), advice),
+        None => Finding::warn(code, "macOS: version unknown", advice),
+    }
 }
 
 pub(super) fn check_dir_writable(path: &Path) -> Finding {
