@@ -16,7 +16,6 @@ import com.openframe.audit.Audited;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
@@ -58,7 +57,7 @@ public class OsUpdateService {
     private final CursorPageAssembler cursorPageAssembler;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
-    private final OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
+    private final OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
 
     // A scope of some organizations: only the updates pending on or installed by their devices.
     public GenericQueryResult<OsUpdateResponse> listOsUpdates(OsUpdateFilter osUpdateFilter,
@@ -154,7 +153,7 @@ public class OsUpdateService {
         List<String> skippedIdentifiers = skippedOsUpdates.stream()
                 .map(OsUpdate::getIdentifier)
                 .toList();
-        osUpdateInstallWithdrawalService.withdrawSkipped(skippedIdentifiers);
+        osUpdateDeliveryRefresher.withdrawSkipped(skippedIdentifiers);
         return osUpdateResponse;
     }
 

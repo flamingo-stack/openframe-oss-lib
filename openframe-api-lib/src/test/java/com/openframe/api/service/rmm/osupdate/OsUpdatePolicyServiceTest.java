@@ -24,7 +24,6 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
-import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.api.dto.CountedGenericQueryResult;
@@ -108,7 +107,7 @@ class OsUpdatePolicyServiceTest {
     @Mock private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
     @Mock private OsUpdateSettingsService osUpdateSettingsService;
     @Mock private OrganizationRepository organizationRepository;
-    @Mock private OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
+    @Mock private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
     @Captor private ArgumentCaptor<OsUpdatePolicy> savedOsUpdatePolicy;
 
     private OsUpdatePolicyService osUpdatePolicyService;
@@ -128,7 +127,7 @@ class OsUpdatePolicyServiceTest {
                 osUpdatePolicyValidator, osUpdatePolicyDeviceChecker, new OsUpdatePolicyResponseMapper(), deviceService,
                 deviceOsStateRepository, osUpdatePolicyTurnOnPlanner, osUpdatePolicyTurnOnResponseMapper,
                 osUpdatePolicyDeviceAssigner, osUpdateSettingsService, new OsUpdateResponseMapper(),
-                organizationRepository, osUpdateInstallWithdrawalService);
+                organizationRepository, osUpdateDeliveryRefresher);
         laptopsPolicy = policy("policy-laptops", "Laptops");
         kiosksPolicy = policy("policy-kiosks", "Kiosks");
         storedDeviceOsStates = new ArrayList<>(List.of(
@@ -451,7 +450,7 @@ class OsUpdatePolicyServiceTest {
         osUpdatePolicyService.updatePolicy("policy-kiosks", turnedOff, null);
 
         // verifications
-        verify(osUpdateInstallWithdrawalService)
+        verify(osUpdateDeliveryRefresher)
                 .withdrawOfPolicy(List.of("machine-3", "machine-4"), "the policy is turned off");
     }
 
@@ -464,7 +463,7 @@ class OsUpdatePolicyServiceTest {
         osUpdatePolicyService.updatePolicy("policy-kiosks", turnedOn, null);
 
         // verifications
-        verifyNoInteractions(osUpdateInstallWithdrawalService);
+        verifyNoInteractions(osUpdateDeliveryRefresher);
     }
 
     @Test

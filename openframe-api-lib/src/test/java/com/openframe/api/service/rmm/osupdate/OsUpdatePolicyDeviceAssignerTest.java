@@ -5,7 +5,6 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
-import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -49,7 +48,7 @@ class OsUpdatePolicyDeviceAssignerTest {
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
     @Mock private OsUpdatePolicyValidator osUpdatePolicyValidator;
     @Mock private OsUpdateRestartPromptService osUpdateRestartPromptService;
-    @Mock private OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
+    @Mock private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
     @InjectMocks private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
 
     private OsUpdatePolicy laptopsPolicy;
@@ -116,7 +115,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         assertThat(List.of(movedDeviceOsState, newDeviceOsState))
                 .extracting(DeviceOsState::getOsUpdatePolicyId)
                 .containsExactly("policy-kiosks", "policy-kiosks");
-        verify(osUpdateInstallWithdrawalService)
+        verify(osUpdateDeliveryRefresher)
                 .withdrawOfPolicy(List.of("machine-2"), "the device moved to another policy");
         verifyNoInteractions(osUpdatePolicyValidator);
     }
@@ -127,7 +126,7 @@ class OsUpdatePolicyDeviceAssignerTest {
         osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of("machine-1", "machine-2"));
 
         // verifications
-        verify(osUpdateInstallWithdrawalService)
+        verify(osUpdateDeliveryRefresher)
                 .withdrawOfPolicy(List.of("machine-1"), "the device left the policy");
     }
 

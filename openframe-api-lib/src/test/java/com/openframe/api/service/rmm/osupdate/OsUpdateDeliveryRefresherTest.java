@@ -1,4 +1,4 @@
-package com.openframe.data.nats.osupdate;
+package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class OsUpdateInstallWithdrawalServiceTest {
+class OsUpdateDeliveryRefresherTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
@@ -48,7 +48,7 @@ class OsUpdateInstallWithdrawalServiceTest {
     @Mock private DeliveryTracker deliveryTracker;
     @Mock private DeliveryRefresher deliveryRefresher;
     @Mock private TenantIdProvider tenantIdProvider;
-    @InjectMocks private OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
+    @InjectMocks private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
 
     @Test
     void withdrawOfPolicy_commandsOfThePolicyAndOfATechnician_onlyThoseOfThePolicyCancelled() {
@@ -62,7 +62,7 @@ class OsUpdateInstallWithdrawalServiceTest {
                 .thenReturn(List.of(policyCommand, technicianCommand));
 
         // execution
-        osUpdateInstallWithdrawalService.withdrawOfPolicy(machineIds, REASON);
+        osUpdateDeliveryRefresher.withdrawOfPolicy(machineIds, REASON);
 
         // verifications
         verify(deliveryTracker)
@@ -73,7 +73,7 @@ class OsUpdateInstallWithdrawalServiceTest {
     @Test
     void withdrawOfPolicy_noDevice_nothingRead() {
         // execution
-        osUpdateInstallWithdrawalService.withdrawOfPolicy(List.of(), REASON);
+        osUpdateDeliveryRefresher.withdrawOfPolicy(List.of(), REASON);
 
         // verifications
         verifyNoInteractions(osUpdateInstallRequestDeviceRepository, deliveryTracker);
@@ -85,7 +85,7 @@ class OsUpdateInstallWithdrawalServiceTest {
         sent(command("request-1", List.of(SKIPPED)));
 
         // execution
-        osUpdateInstallWithdrawalService.withdrawSkipped(List.of(SKIPPED));
+        osUpdateDeliveryRefresher.withdrawSkipped(List.of(SKIPPED));
 
         // verifications
         verify(deliveryTracker).cancelUndelivered(
@@ -115,7 +115,7 @@ class OsUpdateInstallWithdrawalServiceTest {
                 .thenReturn(true);
 
         // execution
-        osUpdateInstallWithdrawalService.withdrawSkipped(List.of(SKIPPED));
+        osUpdateDeliveryRefresher.withdrawSkipped(List.of(SKIPPED));
 
         // verifications
         assertThat(sentCommand.getIdentifiers()).containsExactly(KEPT);
@@ -134,7 +134,7 @@ class OsUpdateInstallWithdrawalServiceTest {
                 .thenReturn(false);
 
         // execution
-        osUpdateInstallWithdrawalService.withdrawSkipped(List.of(SKIPPED));
+        osUpdateDeliveryRefresher.withdrawSkipped(List.of(SKIPPED));
 
         // verifications
         assertThat(takenCommand.getIdentifiers()).containsExactly(SKIPPED, KEPT);

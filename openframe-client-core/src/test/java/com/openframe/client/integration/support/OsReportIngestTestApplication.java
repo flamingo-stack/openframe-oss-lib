@@ -21,7 +21,6 @@ import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
-import com.openframe.delivery.dispatch.DeliveryRefresher;
 import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.notification.NotificationEmitter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -131,11 +130,6 @@ public class OsReportIngestTestApplication {
     @Bean
     public DeliveryDispatcher deliveryDispatcher() {
         return Mockito.mock(DeliveryDispatcher.class);
-    }
-
-    @Bean
-    public DeliveryRefresher deliveryRefresher() {
-        return Mockito.mock(DeliveryRefresher.class);
     }
 
     @Bean

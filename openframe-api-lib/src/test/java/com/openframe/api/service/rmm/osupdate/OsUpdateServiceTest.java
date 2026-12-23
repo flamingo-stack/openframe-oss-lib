@@ -16,7 +16,6 @@ import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
-import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
@@ -80,7 +79,7 @@ class OsUpdateServiceTest {
     @Mock private OsUpdateResponseMapper osUpdateResponseMapper;
     @Mock private TenantIdProvider tenantIdProvider;
 
-    @Mock private OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
+    @Mock private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
     @InjectMocks private OsUpdateService osUpdateService;
 
     private OsUpdate windowsUpdate;
@@ -336,7 +335,7 @@ class OsUpdateServiceTest {
         verify(osUpdateRepository).save(windowsUpdate);
         assertThat(sameKbOtherEdition.getSkippedBy()).isEqualTo(USER_ID);
         assertThat(sameKbOtherEdition.getSkippedAt()).isNotNull().isEqualTo(windowsUpdate.getSkippedAt());
-        verify(osUpdateInstallWithdrawalService)
+        verify(osUpdateDeliveryRefresher)
                 .withdrawSkipped(List.of(OTHER_WINDOWS_IDENTIFIER, windowsUpdate.getIdentifier()));
     }
 

@@ -1,4 +1,4 @@
-package com.openframe.data.nats.osupdate;
+package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -27,7 +27,7 @@ import java.util.Optional;
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class OsUpdateInstallWithdrawalService {
+public class OsUpdateDeliveryRefresher {
 
     public static final String POLICY_TURNED_OFF = "the policy is turned off";
     public static final String MOVED_TO_ANOTHER_POLICY = "the device moved to another policy";

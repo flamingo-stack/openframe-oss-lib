@@ -32,7 +32,6 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
-import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -91,7 +90,7 @@ public class OsUpdatePolicyService {
     private final OsUpdateSettingsService osUpdateSettingsService;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final OrganizationRepository organizationRepository;
-    private final OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
+    private final OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
 
     public List<OsUpdatePolicyResponse> listPolicies() {
         return listPolicies(null, null);
@@ -477,8 +476,8 @@ public class OsUpdatePolicyService {
         }
         osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(savedOsUpdatePolicy, storedMachineIds);
         if (!savedOsUpdatePolicy.isEnabled()) {
-            osUpdateInstallWithdrawalService.withdrawOfPolicy(
-                    machineIds, OsUpdateInstallWithdrawalService.POLICY_TURNED_OFF);
+            osUpdateDeliveryRefresher.withdrawOfPolicy(
+                    machineIds, OsUpdateDeliveryRefresher.POLICY_TURNED_OFF);
         }
         return osUpdatePolicyResponseMapper.toResponse(savedOsUpdatePolicy, machineIds);
     }

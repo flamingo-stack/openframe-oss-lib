@@ -4,7 +4,6 @@ import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
-import com.openframe.data.nats.osupdate.OsUpdateInstallWithdrawalService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -31,7 +30,7 @@ public class OsUpdatePolicyDeviceAssigner {
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
     private final OsUpdatePolicyValidator osUpdatePolicyValidator;
     private final OsUpdateRestartPromptService osUpdateRestartPromptService;
-    private final OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
+    private final OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
 
     // machineIds: the devices the policy names from now on. storedMachineIds: the devices it names now.
     public void replaceDevices(String osUpdatePolicyId, List<String> machineIds, List<String> storedMachineIds) {
@@ -75,7 +74,7 @@ public class OsUpdatePolicyDeviceAssigner {
         List<DeviceOsState> deviceOsStates = findDeviceOsStates(machineIds);
         List<DeviceOsState> deviceOsStatesOfAnotherPolicy = selectOfAnotherPolicy(deviceOsStates, osUpdatePolicyId);
         savePolicyOfDevices(osUpdatePolicyId, deviceOsStates);
-        withdrawInstalls(deviceOsStatesOfAnotherPolicy, OsUpdateInstallWithdrawalService.MOVED_TO_ANOTHER_POLICY);
+        withdrawInstalls(deviceOsStatesOfAnotherPolicy, OsUpdateDeliveryRefresher.MOVED_TO_ANOTHER_POLICY);
     }
 
     private static List<DeviceOsState> selectOfAnotherPolicy(List<DeviceOsState> deviceOsStates,
@@ -102,7 +101,7 @@ public class OsUpdatePolicyDeviceAssigner {
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(null));
         saveDeviceOsStates(deviceOsStates);
         holdDeadlineRestartsAgain(deviceOsStates);
-        withdrawInstalls(deviceOsStates, OsUpdateInstallWithdrawalService.LEFT_THE_POLICY);
+        withdrawInstalls(deviceOsStates, OsUpdateDeliveryRefresher.LEFT_THE_POLICY);
     }
 
     // The installs the policy ordered, not the ones a technician asked for.
@@ -110,7 +109,7 @@ public class OsUpdatePolicyDeviceAssigner {
         List<String> machineIds = deviceOsStates.stream()
                 .map(DeviceOsState::getMachineId)
                 .toList();
-        osUpdateInstallWithdrawalService.withdrawOfPolicy(machineIds, reason);
+        osUpdateDeliveryRefresher.withdrawOfPolicy(machineIds, reason);
     }
 
     // The devices the policy still names whose restart is held for another deadline or countdown than the policy's
