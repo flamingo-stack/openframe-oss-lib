@@ -46,9 +46,10 @@ describe('the command a message started', () => {
     expect(messages[0]?.metadata?.playbookCommand).toBe(COMMAND);
   });
 
-  it('lands on the row the operator already sees when their own send comes back', () => {
+  it('is on the row the moment it is sent, and once when the send comes back', () => {
     const reducer = createChatStreamReducer({ ownEchoIncludesAdmin: true });
-    reducer.pushOptimisticSend(WORDS);
+    reducer.pushOptimisticSend(WORDS, false, undefined, COMMAND);
+    expect(reducer.state.messages[0]?.metadata?.playbookCommand).toBe(COMMAND);
     reducer.apply(
       createMingoDecoder().decode({
         type: 'MESSAGE_REQUEST',
@@ -81,6 +82,8 @@ describe('the command a message started', () => {
     ['a playbook', '/slow-laptop', '/slow-laptop'],
     ['a playbook of a command', '/devices disk-scan', '/devices disk-scan'],
     ['a record named after it', '/opensec sharepoint-toolshell', '/opensec sharepoint-toolshell'],
+    ['a record addressed after it', '/disk-cleanup record://device/d-1', '/disk-cleanup'],
+    ['a record addressed after a group', '/devices disk-scan record://device/d-1', '/devices disk-scan'],
     ['a record linked after it', '/devices disk-scan [ACME-LT-042](record://device/d-1)', '/devices disk-scan'],
   ])('is written beside the time for an operator: %s', (_what, playbookCommand, written) => {
     render(row({ playbookCommand }));

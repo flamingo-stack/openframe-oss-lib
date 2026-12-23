@@ -41,7 +41,7 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
-import { type PlaybookRequest, playbookStartedByChip, sentByChip } from '../../chat-protocol/playbook';
+import { type PlaybookRequest, sentByChip } from '../../chat-protocol/playbook';
 import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
 import { sentByWhatToAsk } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
@@ -50,6 +50,7 @@ import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { EntityIcon } from '../icon-display';
+import type { AskAiOpenDetail } from '../navigation/mingo-ai-button';
 import type { ActionsMenuItem } from '../ui/actions-menu';
 import { Button } from '../ui/button';
 import { Drawer, DrawerContent } from '../ui/drawer';
@@ -1686,14 +1687,12 @@ function EmbeddableChatInner({
   }, [isDraft, sendAsk]);
   useEffect(() => {
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ source?: string; prompt?: unknown; playbook?: unknown }>).detail;
+      const detail = (e as CustomEvent<Partial<AskAiOpenDetail> | null>).detail;
       if (!detail || detail.source !== source) return;
       setIsOpen(true);
-      const prompt = typeof detail.prompt === 'string' ? detail.prompt.trim() : '';
-      // The question is sent as the person's words; the playbook it names starts beside it, as a chip's does.
-      const playbook =
-        typeof detail.playbook === 'string' ? playbookStartedByChip({ playbook: detail.playbook }) : undefined;
-      if (prompt) setTimeout(() => sendAskPrompt({ prompt, ...(playbook ? { playbook } : {}) }), 0);
+      const { playbook } = detail;
+      const prompt = detail.prompt?.trim();
+      if (prompt) setTimeout(() => sendAskPrompt({ prompt, playbook }), 0);
     };
     window.addEventListener(ASK_AI_OPEN_EVENT, handler);
     return () => window.removeEventListener(ASK_AI_OPEN_EVENT, handler);
@@ -2009,7 +2008,7 @@ function EmbeddableChatInner({
     sendWhatToAsk();
   });
 
-  // A suggestion chip: its prompt goes out on its own, like a quick action (whatever is staged in the composer stays
+  // A suggestion chip: what it sends goes out on its own, like a quick action (whatever is staged in the composer stays
   // staged), into the chat the chip sits in - not while that chat is blocked.
   useEffect(() => {
     sendPromptRef.current = (text, options) => {

@@ -280,12 +280,14 @@ export interface ChatStreamReducer {
   setMessages(messages: ChatMessage[]): void;
   prependMessages(messages: ChatMessage[]): void;
   /** Optimistic local send: user bubble (+ echo record) + assistant placeholder. `attachments`: the OpenFrame files the
-   *  message carries, drawn under the bubble; a send of files alone draws its bubble too. Returns the bubble's id
-   *  (undefined for a send that draws none), for `retractOptimisticSend`. */
+   *  message carries, drawn under the bubble; a send of files alone draws its bubble too. `playbookCommand`: the
+   *  playbook it starts, written beside its time. Returns the bubble's id (undefined for a send that draws none), for
+   *  `retractOptimisticSend`. */
   pushOptimisticSend(
     text: string,
     hidden?: boolean,
     attachments?: readonly OpenFrameMessageAttachment[],
+    playbookCommand?: string,
   ): string | undefined;
   /**
    * Take back a send the server refused before storing it: its bubble (`userRowId`, from `pushOptimisticSend`), its
@@ -879,13 +881,6 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     return true;
   }
 
-  /** The server's word on which playbook a send started, put on the row the send drew: its echo draws none of its own. */
-  function keepPlaybookCommand(key: string, playbookCommand: string): void {
-    const sent = [...messages].reverse().find(m => m.role === 'user' && openFrameRowContentKey(m) === key);
-    if (!sent) return;
-    setMessagesInternal(messages.map(m => (m === sent ? { ...m, metadata: { ...m.metadata, playbookCommand } } : m)));
-  }
-
   function applyUserMessage(data: ChatParticipantChunk['data'], seq: number | undefined, at: number | undefined): void {
     const { text, attachments } = data;
     const key = openFrameMessageContentKey(text, attachments);
@@ -917,10 +912,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     // send's own echo, so the entry goes first, as before.
     const dated = typeof seq === 'number' && at !== undefined;
     if (dated && isReplayOfTrailingPrompt(key, authorType, seq, at)) return;
-    if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) {
-      if (data.playbookCommand) keepPlaybookCommand(key, data.playbookCommand);
-      return;
-    }
+    if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) return;
     if (typeof seq === 'number' && !dated && isReplayOfTrailingPrompt(key, authorType, seq, undefined)) return;
     if (
       typeof seq !== 'number' &&
@@ -1333,7 +1325,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       messages = [...older, ...messages];
       invalidate();
     },
-    pushOptimisticSend(text, hidden, attachments) {
+    pushOptimisticSend(text, hidden, attachments, playbookCommand) {
       // Record the text so the backend's MESSAGE_REQUEST echo consumes this
       // send instead of rendering a duplicate row (cap keeps the list from
       // growing if a backend never echoes).
@@ -1352,7 +1344,12 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
               {
                 id: userRowId,
                 role: 'user',
-                metadata: { createdAt, ...(hidden ? { hidden: true } : {}), ...optimistic.files },
+                metadata: {
+                  createdAt,
+                  ...(hidden ? { hidden: true } : {}),
+                  ...(playbookCommand ? { playbookCommand } : {}),
+                  ...optimistic.files,
+                },
                 parts: optimistic.parts,
               },
             ] satisfies ChatMessage[])

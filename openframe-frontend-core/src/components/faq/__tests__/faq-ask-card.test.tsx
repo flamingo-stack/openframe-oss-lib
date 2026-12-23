@@ -217,7 +217,7 @@ describe('FaqSection ask card', () => {
     expect((siteChat.mock.calls[0][0] as CustomEvent).detail).toEqual({
       source: 'flamingo',
       prompt: 'Is it open source?',
-      playbook: '/is-openframe-open-source',
+      playbook: { ref: '/is-openframe-open-source', start: 'chip' },
     });
     window.removeEventListener(ASK_AI_OPEN_EVENT, siteChat);
   });

@@ -1530,6 +1530,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       const optimistic = {
         hidden,
         openframeAttachments: sendOptions?.openframeAttachments,
+        playbookCommand: playbook?.ref,
         email: portsRef.current.emailOfSend?.(),
       };
       // A send made while a dialog is being created goes into that one (a launcher's click, then a message sent before
@@ -1637,7 +1638,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (prompt) {
         const playbook = playbookOfMessage(prompt, start.playbook);
         const newKey = keyOfDialogRef.current(newId);
-        const userRowId = store.pushOptimisticSend(newKey, prompt);
+        const userRowId = store.pushOptimisticSend(newKey, prompt, { playbookCommand: playbook?.ref });
         await publishInto(newKey, newId, prompt, { hidden: false, ...(playbook ? { playbook } : {}) }, userRowId);
       }
       return newId;

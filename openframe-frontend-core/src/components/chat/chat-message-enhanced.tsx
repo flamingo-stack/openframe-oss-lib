@@ -16,13 +16,7 @@ import {
 } from '../../chat-protocol/chat-message';
 import { parseCitationHref, textWithCitationChips } from '../../chat-protocol/citations';
 import { openFrameTicketFilesText } from '../../chat-protocol/openframe-ticket-files';
-import {
-  normalizeRecordUri,
-  parseRecordHref,
-  recordHref,
-  recordLinksInParts,
-  replaceRecordLinks,
-} from '../../chat-protocol/record-link';
+import { normalizeRecordUri, parseRecordHref, recordHref, recordLinksInParts } from '../../chat-protocol/record-link';
 import {
   CHAT_INTERRUPTED_AFTER_RUN_NOTICE,
   CHAT_INTERRUPTED_NOTICE,
@@ -77,6 +71,7 @@ import type { ChatMessageEnhancedProps } from './types';
 import type { ChatApprovalOptions, ChatMessageActions } from './types/message.types';
 import { chatFilePartMarkdown } from './utils/chat-attachment-markdown';
 import { sourceRowInputOf, sourceTitleOf } from './utils/cited-sources';
+import { commandWithoutRecord } from './utils/command-record';
 import {
   approvalBatchViewOf,
   failedBeforeRunning,
@@ -463,12 +458,9 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // The command the message started, for an operator. The record linked in it is the message's or the page's own, and
-    // is not written again.
+    // The command the message started, for an operator.
     const startedPlaybook =
-      playbookCommand && approvalVariant !== 'client'
-        ? replaceRecordLinks(playbookCommand, () => '').trim()
-        : undefined;
+      playbookCommand && approvalVariant !== 'client' ? commandWithoutRecord(playbookCommand) : undefined;
     const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;
