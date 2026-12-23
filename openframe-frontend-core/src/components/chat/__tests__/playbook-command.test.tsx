@@ -119,10 +119,25 @@ describe('the playbook a quick action started with a message', () => {
     });
   });
 
-  it('is never written to the end user, nor where the message is the command itself', () => {
+  it.each([
+    ['as it was typed', '/faqs where-is-my-data-hosted', undefined, '/faqs where-is-my-data-hosted'],
+    [
+      'with the record as it was typed, not its id',
+      `${COMMAND} ACME-LT-042`,
+      `${COMMAND} 0a3d99bf`,
+      `${COMMAND} ACME-LT-042`,
+    ],
+    ['without the lines after it', `${COMMAND}\nWhich one? ACME`, undefined, COMMAND],
+  ])('is written beside the time of a typed command too: %s', (_what, text, playbookCommand, written) => {
+    render(row({ playbookCommand, parts: [{ type: 'text', text }] }));
+    expect(screen.getByText(label => label.endsWith(` · ${written}`))).toBeTruthy();
+  });
+
+  it('is never written to the end user, nor on words that start nothing, nor on an answer', () => {
     render(row({ playbookCommand: COMMAND, approvalVariant: 'client' }));
-    render(row({ playbookCommand: COMMAND, parts: [{ type: 'text', text: `${COMMAND} ACME-LT-042` }] }));
-    render(row({ playbookCommand: `${COMMAND} 0a3d99bf`, parts: [{ type: 'text', text: `${COMMAND} ACME-LT-042` }] }));
-    expect(screen.queryByText(/· \/slow-laptop/)).toBeNull();
+    render(row({ approvalVariant: 'client', parts: [{ type: 'text', text: COMMAND }] }));
+    render(row({}));
+    render(row({ role: 'assistant', parts: [{ type: 'text', text: COMMAND }] }));
+    expect(screen.queryByText(/ · \//)).toBeNull();
   });
 });

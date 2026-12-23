@@ -464,13 +464,12 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // The command behind the message, for an operator: the words tapped do not say it, a typed command is it already. The
-    // record linked in it is the message's or the page's own, and is not written again.
-    const wasTyped = readPlaybookCommand(textOfParts(parts).trim()) !== null;
+    // The command behind a person's message, for an operator: the one typed, as it was typed, else the one a tap started.
+    // The record linked in it is the message's or the page's own, and is not written again.
+    const firstLine = isHuman ? textOfParts(parts).trim().split('\n', 1)[0] : '';
+    const command = readPlaybookCommand(firstLine) ? firstLine : playbookCommand;
     const startedPlaybook =
-      playbookCommand && approvalVariant !== 'client' && !wasTyped
-        ? replaceRecordLinks(playbookCommand, () => '').trim()
-        : undefined;
+      command && approvalVariant !== 'client' ? replaceRecordLinks(command, () => '').trim() : undefined;
     const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;
@@ -552,7 +551,14 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                 {face}
                 {showName && nameLabel}
                 {showName && timestamp && (
-                  <span className="ml-auto shrink-0 whitespace-nowrap text-ods-text-secondary text-h6">{sentAt}</span>
+                  <span
+                    className={cn(
+                      'ml-auto text-ods-text-secondary text-h6',
+                      startedPlaybook ? 'min-w-0 truncate' : 'shrink-0 whitespace-nowrap',
+                    )}
+                  >
+                    {sentAt}
+                  </span>
                 )}
               </div>
             )}
@@ -734,7 +740,14 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
             )}
 
             {timestamp && !showName && (
-              <span className={cn('text-ods-text-secondary text-h6', isUser && 'justify-self-end')}>{sentAt}</span>
+              <span
+                className={cn(
+                  'min-w-0 max-w-full truncate text-ods-text-secondary text-h6',
+                  isUser && 'justify-self-end',
+                )}
+              >
+                {sentAt}
+              </span>
             )}
 
             {/* Attached entity-context chips (user bubbles). Read-only: no
