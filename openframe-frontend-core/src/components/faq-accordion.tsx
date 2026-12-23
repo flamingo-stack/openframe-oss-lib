@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { cn } from '../utils/cn';
 import { faqItemAnchor } from '../utils/faq-anchor';
-import { CommentMarkdown } from './comment-markdown';
+import { BodyMarkdown } from './body-markdown';
 import { Chevron02DownIcon } from './icons-v2-generated/arrows/chevron-02-down-icon';
 import { TextLineSkeleton } from './loading/unified-skeleton';
 import { LoadingItems, useLoadingScope } from './ui/loading-scope';
@@ -135,7 +135,7 @@ export function FaqAccordion({
                   overflow-hidden, which would CLIP it past the viewport on mobile. */}
               <div className="overflow-hidden" inert={!isOpen}>
                 <div className="break-words px-6 pb-4 text-ods-text-primary text-h4">
-                  <CommentMarkdown content={item.answer} />
+                  <BodyMarkdown content={item.answer} />
                 </div>
               </div>
             </div>
