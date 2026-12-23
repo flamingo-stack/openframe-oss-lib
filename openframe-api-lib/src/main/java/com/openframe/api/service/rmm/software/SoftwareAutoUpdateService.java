@@ -15,6 +15,9 @@ import com.openframe.data.nats.packageupdate.PackageAutoUpdateWithdrawal;
 import com.openframe.data.repository.rmm.PackageAutoUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.software.PackageAutoUpdatePolicyService;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,8 +36,14 @@ import static java.util.stream.Collectors.partitioningBy;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
 
-// AUTO-UPDATE of a Software, from the policies linked to it: ON while any of them keeps the package updated,
-// OFF once all are turned off, null when it has none.
+/**
+ * AUTO-UPDATE of a Software, from the policies linked to it: ON while any of them keeps the package updated, OFF once
+ * all are turned off, null when it has none.
+ * <p>
+ * A policy carries no customer, and the policies of a Software span every device of the tenant. For a person limited
+ * to some customers every read and change here keeps to the policies of the devices they can see, so turning
+ * auto-update on or off never reaches another customer's devices. Nothing changes for a caller who is not limited.
+ */
 @Slf4j
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
@@ -45,11 +54,12 @@ public class SoftwareAutoUpdateService {
     private final TenantIdProvider tenantIdProvider;
     private final PackageAutoUpdateWithdrawal withdrawal;
     private final PackageAutoUpdatePolicyService packageAutoUpdatePolicyService;
+    private final MachineRepository machineRepository;
 
     public SoftwareAutoUpdatePolicyResponse getPolicy(String softwareId) {
         String tenantId = tenantIdProvider.getTenantId();
         List<String> softwareIds = List.of(softwareId);
-        List<PackageAutoUpdatePolicy> enabled = policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds)
+        List<PackageAutoUpdatePolicy> enabled = visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds))
                 .stream()
                 .filter(PackageAutoUpdatePolicy::isEnabled)
                 .toList();
@@ -73,7 +83,7 @@ public class SoftwareAutoUpdateService {
         String packageName = managingPackage.getPackageId();
         BrewPackageType brewPackageType = managingPackage.getBrewType();
         List<String> softwareIds = List.of(softwareId);
-        List<PackageAutoUpdatePolicy> policies = policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds);
+        List<PackageAutoUpdatePolicy> policies = visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds));
         Set<String> alreadyOn = policies.stream()
                 .filter(policy -> isOnFor(policy, managingPackage))
                 .map(PackageAutoUpdatePolicy::getMachineId)
@@ -99,9 +109,11 @@ public class SoftwareAutoUpdateService {
         // a kept device keeps its lastVersion: it may not have been ordered the current version yet
         policyRepository.updateSettings(template, kept);
         addPolicies(template, added);
-        long turnedOff = policyRepository.disableOthersOfSoftware(template, machineIds);
+        long turnedOff = CallerCustomers.restriction().isEmpty()
+                ? policyRepository.disableOthersOfSoftware(template, machineIds)
+                : policyRepository.disableOthersOfSoftwareAmong(template, machineIds, machineIdsOf(policies));
         // read after the update, as in turnOff
-        policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds).stream()
+        visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds)).stream()
                 .filter(policy -> !policy.isEnabled())
                 .forEach(this::withdrawTurnedOff);
         log.info("Auto-update turned on softwareId={} package={}/{} kept={} added={} turnedOff={} actor={}",
@@ -117,29 +129,36 @@ public class SoftwareAutoUpdateService {
      */
     public List<String> turnOff(String softwareId, String actor) {
         String tenantId = tenantIdProvider.getTenantId();
-        List<String> machineIdsToTurnOff =
-                policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, List.of(softwareId)).stream()
-                        .filter(PackageAutoUpdatePolicy::isEnabled)
-                        .map(PackageAutoUpdatePolicy::getMachineId)
-                        .distinct()
-                        .toList();
-        long turnedOff = policyRepository.disableBySoftwareId(tenantId, softwareId, actor);
+        List<PackageAutoUpdatePolicy> policies =
+                visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, List.of(softwareId)));
+        List<String> machineIdsToTurnOff = policies.stream()
+                .filter(PackageAutoUpdatePolicy::isEnabled)
+                .map(PackageAutoUpdatePolicy::getMachineId)
+                .distinct()
+                .toList();
+        long turnedOff = CallerCustomers.restriction().isEmpty()
+                ? policyRepository.disableBySoftwareId(tenantId, softwareId, actor)
+                : policyRepository.disableBySoftwareIdAmong(tenantId, softwareId, actor, machineIdsOf(policies));
         // read after the update: from here on a failed device schedules no retry, so none can slip past this
-        policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, List.of(softwareId))
+        visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, List.of(softwareId)))
                 .forEach(this::withdrawTurnedOff);
         log.info("Auto-update turned off softwareId={} policies={} actor={}", softwareId, turnedOff, actor);
         return machineIdsToTurnOff;
     }
 
     public boolean hasPolicy(String softwareId) {
-        return policyRepository.existsByTenantIdAndSoftwareId(tenantIdProvider.getTenantId(), softwareId);
+        String tenantId = tenantIdProvider.getTenantId();
+        if (CallerCustomers.restriction().isEmpty()) {
+            return policyRepository.existsByTenantIdAndSoftwareId(tenantId, softwareId);
+        }
+        return !visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, List.of(softwareId))).isEmpty();
     }
 
     // A title Fleet does not list yet, named after the package its policies update.
     public SoftwareResponse titleFromPolicies(String softwareId) {
         String tenantId = tenantIdProvider.getTenantId();
         List<String> softwareIds = List.of(softwareId);
-        String name = policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds).stream()
+        String name = visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantId, softwareIds)).stream()
                 .map(PackageAutoUpdatePolicy::getPackageName)
                 .filter(Objects::nonNull)
                 .findFirst()
@@ -153,7 +172,7 @@ public class SoftwareAutoUpdateService {
             return;
         }
         Map<String, SoftwareAutoUpdateStatus> statuses = statusBy(
-                policyRepository.findByTenantIdAndSoftwareIdIn(tenantIdProvider.getTenantId(), softwareIds),
+                visible(policyRepository.findByTenantIdAndSoftwareIdIn(tenantIdProvider.getTenantId(), softwareIds)),
                 PackageAutoUpdatePolicy::getSoftwareId);
         rows.forEach(row -> row.setAutoUpdate(statuses.get(row.getId())));
     }
@@ -180,6 +199,24 @@ public class SoftwareAutoUpdateService {
                         machineIds),
                 PackageAutoUpdatePolicy::getMachineId);
         rows.forEach(row -> row.setAutoUpdate(statuses.get(machineId(row))));
+    }
+
+    /**
+     * {@code policies} as the caller may see them: all of them for a caller who is not limited, else only the policies
+     * of the devices the customer filter lets them read.
+     */
+    private List<PackageAutoUpdatePolicy> visible(List<PackageAutoUpdatePolicy> policies) {
+        if (CallerCustomers.restriction().isEmpty() || policies.isEmpty()) {
+            return policies;
+        }
+        Set<String> visibleMachines = machineRepository.findByMachineIdIn(machineIdsOf(policies)).stream()
+                .map(Machine::getMachineId)
+                .collect(toSet());
+        return policies.stream().filter(policy -> visibleMachines.contains(policy.getMachineId())).toList();
+    }
+
+    private static Set<String> machineIdsOf(List<PackageAutoUpdatePolicy> policies) {
+        return policies.stream().map(PackageAutoUpdatePolicy::getMachineId).filter(Objects::nonNull).collect(toSet());
     }
 
     private static boolean isOnFor(PackageAutoUpdatePolicy policy, PackageCatalogEntry managingPackage) {

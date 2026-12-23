@@ -195,6 +195,7 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
   singleSelect = false,
   isDeviceDisabled,
   hideColumns,
+  extraColumns,
   showToolbar = true,
   totalCount,
   server,
@@ -833,9 +834,11 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
     // Nothing on a criteria row is actionable, membership follows the rule, so
     // an add/remove button there would promise an edit the mode cannot make.
     const hidden = new Set([...(hideColumns ?? []), ...(isCriteria ? ['actions'] : [])]);
-    if (hidden.size === 0) return columns;
-    return columns.filter(c => !c.id || !hidden.has(c.id));
-  }, [columns, hideColumns, isCriteria]);
+    const own = hidden.size === 0 ? columns : columns.filter(c => !c.id || !hidden.has(c.id));
+    if (!extraColumns?.length) return own;
+    const control = own.filter(c => c.id === 'actions');
+    return [...own.filter(c => c.id !== 'actions'), ...extraColumns, ...control];
+  }, [columns, hideColumns, isCriteria, extraColumns]);
 
   // While loading the table holds one page of placeholder rows, drawn with the real cells (`loadingCells`).
   const loadingRows = useMemo(

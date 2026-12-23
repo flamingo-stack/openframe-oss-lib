@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.service.InstalledAgentService;
 import com.openframe.data.document.installedagents.InstalledAgent;
@@ -18,7 +19,7 @@ public class InstalledAgentDataLoader implements BatchLoader<String, List<Instal
 
     @Override
     public CompletionStage<List<List<InstalledAgent>>> load(List<String> machineIds) {
-        return CompletableFuture.supplyAsync(() -> installedAgentService.getInstalledAgentsForMachines(machineIds));
+        return CompletableFuture.supplyAsync(() -> installedAgentService.getInstalledAgentsForMachines(machineIds), SecurityContextExecutors.commonPool());
     }
 }
 

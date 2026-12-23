@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.schedule;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.rmm.software.PackageUpdateSettings;
 import com.openframe.data.document.rmm.software.SoftwareAction;
@@ -23,6 +24,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped(field = "deviceCriteria.organizationIds", many = true, fillEmptyWithScope = true)
 @Document(collection = "software_schedules")
 @CompoundIndex(def = "{'tenantId': 1, 'name': 1}")
 @CompoundIndex(name = "status_nextRunAt", def = "{'status': 1, 'nextRunAt': 1}")

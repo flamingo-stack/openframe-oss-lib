@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.nats.delivery.route.NatsAudit;
@@ -30,6 +31,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -54,7 +56,7 @@ class ForceClientFeatureFlagsServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceClientFeatureFlagsService(clientConfigurationService, deliveryProperties,
+        service = new ForceClientFeatureFlagsService(new MachineScopeGuard(mock(MachineRepository.class)), clientConfigurationService, deliveryProperties,
                 new DeviceCommandSender(deliveryRouter, natsAudit));
         request = new ForceClientFeatureFlagsRequest();
         request.setMachineIds(List.of(MACHINE_ID, OTHER_MACHINE_ID));

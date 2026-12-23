@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.osupdate;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,6 +20,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "os_update_stabilities")
 @CompoundIndex(
         name = "tenant_machine_identifier_installed",

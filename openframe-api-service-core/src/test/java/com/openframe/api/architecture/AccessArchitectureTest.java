@@ -79,4 +79,9 @@ class AccessArchitectureTest {
     void theRulesSeeTheOperations() {
         assertThat(classes.stream().filter(javaClass -> javaClass.getSimpleName().endsWith("DataFetcher"))).hasSizeGreaterThan(40);
     }
+
+    @Test
+    void rawMongoPathsNeedANamedExemption() {
+        AccessArchitectureRules.RAW_MONGO_NEEDS_A_NAMED_EXEMPTION.check(classes);
+    }
 }

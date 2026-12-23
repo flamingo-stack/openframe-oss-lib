@@ -1,5 +1,6 @@
 package com.openframe.data.document.device.mdm;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,6 +18,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped(field = "organizationIds", many = true)
 @Document("windows_mdm_profiles")
 @CompoundIndex(name = "windows_profiles_tenant_name_unique", def = "{'tenantId':1, 'nameKey':1}", unique = true)
 public class WindowsMdmProfile implements TenantScoped {

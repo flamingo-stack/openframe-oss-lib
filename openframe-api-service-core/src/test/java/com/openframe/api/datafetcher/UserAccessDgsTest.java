@@ -1,5 +1,9 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.api.dataloader.OrganizationDataLoader;
+import com.openframe.data.document.access.ScopeType;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.security.access.AccessSecurityConfiguration;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.netflix.graphql.dgs.springgraphql.autoconfig.DgsSpringGraphQLAutoConfiguration;
@@ -28,6 +32,7 @@ import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import com.openframe.security.access.BuiltInRole;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,14 +50,18 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.IntStream;
 
 import static com.openframe.api.security.AccessAuthentications.enforce;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -79,6 +88,7 @@ class UserAccessDgsTest {
     @MockitoBean private RoleService roleService;
     @MockitoBean private RolesFeature rolesFeature;
     @MockitoBean private CustomerScopeService customerScopeService;
+    @MockitoBean private OrganizationRepository organizationRepository;
     @MockitoBean(answers = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
 
     @BeforeEach
@@ -129,6 +139,30 @@ class UserAccessDgsTest {
     }
 
     @Test
+    void customerScopedPeople_aPageReadsTheOrganizationsOnce() {
+        List<UserResponse> scoped = IntStream.range(0, 5).mapToObj(index -> UserResponse.builder()
+                .id("s" + index).email("s" + index + "@acme.io").status("ACTIVE").roles(List.of())
+                .access(AccessAssignment.builder().roleId("TECHNICIAN")
+                        .scope(ScopeAssignment.builder().type(ScopeType.ORGANIZATIONS)
+                                .organizationIds(List.of("org-" + index, "org-shared")).build()).build())
+                .build()).toList();
+        when(userService.queryUsers(isNull(), isNull(), any())).thenReturn(CountedGenericQueryResult.<UserResponse>builder()
+                .items(scoped).pageInfo(PageInfo.builder().build()).filteredCount(scoped.size()).build());
+        when(organizationRepository.findByOrganizationIdIn(anySet())).thenAnswer(invocation ->
+                invocation.<Set<String>>getArgument(0).stream()
+                        .map(id -> Organization.builder().organizationId(id).name(id).build()).toList());
+
+        List<Map<String, Object>> rows = queryExecutor.executeAndExtractJsonPath(
+                "{ users { edges { node { customers { all items { id } } } } } }", "data.users.edges[*].node");
+
+        assertThat(rows).hasSize(5);
+        assertThat(rows).allSatisfy(row -> assertThat(row).extracting("customers").extracting("items")
+                .asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(2));
+        verify(organizationRepository, times(1)).findByOrganizationIdIn(anySet());
+        verifyNoInteractions(customerScopeService);
+    }
+
+    @Test
     void invitations_roleAndCustomers() {
         Map<String, Object> invitation = queryExecutor.executeAndExtractJsonPath(
                 "{ invitations { edges { node { email role { id } customers { all } } } } }",
@@ -142,7 +176,7 @@ class UserAccessDgsTest {
     @ImportAutoConfiguration({GraphQlAutoConfiguration.class, DgsSpringGraphQLAutoConfiguration.class,
             RelayAutoConfiguration.class})
     @Import({UserDataFetcher.class, InvitationDataFetcher.class, UserAccessDataFetcher.class, RoleDataLoader.class,
-            GraphQLUserMapper.class, GraphQLAccessMapper.class, GrantRules.class, AccessSecurityConfiguration.class,
+            OrganizationDataLoader.class, GraphQLUserMapper.class, GraphQLAccessMapper.class, GrantRules.class, AccessSecurityConfiguration.class,
             InstantScalarConfig.class,
             DateScalarConfig.class, LongScalarConfig.class, JsonScalarConfig.class})
     static class App {

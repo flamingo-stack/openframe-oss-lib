@@ -27,6 +27,13 @@ public interface UserRepository extends MongoRepository<User, String>, BaseUserR
 
     List<User> findByRolesInAndStatus(Collection<UserRole> roles, UserStatus status);
 
+    /**
+     * People in this status who hold one of these legacy roles or any role assignment: since roles (design doc #55,
+     * section 3) a Technician, Read-only or custom-role person keeps no legacy role, only {@code access.roleId}.
+     */
+    @Query("{ 'status': ?1, '$or': [ { 'roles': { '$in': ?0 } }, { 'access.roleId': { '$exists': true, '$ne': null } } ] }")
+    List<User> findStaffByLegacyRolesInOrAssignedAndStatus(Collection<UserRole> legacyRoles, UserStatus status);
+
     // Only the names of a reconcile batch's users, across tenants; only the shared stream calls it.
     @Query(fields = "{ 'tenantId': 1, 'firstName': 1, 'lastName': 1 }")
     List<User> findByTenantIdInAndIdIn(Collection<String> tenantIds, Collection<String> ids);

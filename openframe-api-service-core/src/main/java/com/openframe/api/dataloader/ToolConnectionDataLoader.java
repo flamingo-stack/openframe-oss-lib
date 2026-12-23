@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.service.ToolConnectionService;
 import com.openframe.data.document.tool.ToolConnection;
@@ -18,6 +19,6 @@ public class ToolConnectionDataLoader implements BatchLoader<String, List<ToolCo
 
     @Override
     public CompletionStage<List<List<ToolConnection>>> load(List<String> machineIds) {
-        return CompletableFuture.supplyAsync(() -> toolConnectionService.getToolConnectionsForMachines(machineIds));
+        return CompletableFuture.supplyAsync(() -> toolConnectionService.getToolConnectionsForMachines(machineIds), SecurityContextExecutors.commonPool());
     }
 }
