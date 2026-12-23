@@ -7,6 +7,7 @@ import com.openframe.security.access.LegacyRoles;
 import com.openframe.security.access.PrincipalType;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
+import com.openframe.security.jwt.PersonTokenClaims;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.util.StringUtils;
@@ -42,6 +43,9 @@ public final class TokenShape {
      *                                 or no person
      */
     public static TokenShape of(Jwt jwt) {
+        if (PersonTokenClaims.isPersonToken(jwt)) {
+            throw new BadCredentialsException(PersonTokenClaims.NOT_AN_ACCESS_TOKEN);
+        }
         List<String> roles = rolesOf(jwt);
         String tenantId = jwt.getClaimAsString(TENANT_ID_CLAIM);
         String userId = jwt.getClaimAsString(USER_ID_CLAIM);

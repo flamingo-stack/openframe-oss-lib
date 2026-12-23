@@ -1,7 +1,9 @@
 package com.openframe.security.authentication;
 
+import com.openframe.security.jwt.PersonTokenClaims;
 import lombok.Builder;
 import lombok.Data;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.io.Serial;
@@ -75,6 +77,10 @@ public class AuthPrincipal implements Serializable {
      * Creates AuthPrincipal from JWT token
      */
     public static AuthPrincipal fromJwt(Jwt jwt) {
+        if (PersonTokenClaims.isPersonToken(jwt)) {
+            throw new BadCredentialsException(PersonTokenClaims.NOT_AN_ACCESS_TOKEN);
+        }
+
         // Prefer userId; fallback to sub
         String userIdClaim = jwt.getClaimAsString("userId");
         String sub = jwt.getSubject();

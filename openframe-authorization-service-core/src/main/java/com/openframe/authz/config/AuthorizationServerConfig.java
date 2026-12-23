@@ -10,6 +10,9 @@ import com.openframe.authz.security.LogoutAuditProvider;
 import com.openframe.authz.security.ProviderAwareAuthenticationEntryPoint;
 import com.openframe.authz.security.grant.AppleNativeGrantAuthenticationConverter;
 import com.openframe.authz.security.grant.AppleNativeGrantAuthenticationProvider;
+import com.openframe.authz.security.grant.PrincipalGrant;
+import com.openframe.authz.security.grant.PrincipalGrantRevocationGuard;
+import com.openframe.authz.security.grant.PrincipalGrants;
 import com.openframe.authz.security.grant.SignupTicketGrantAuthenticationConverter;
 import com.openframe.authz.security.grant.SignupTicketGrantAuthenticationProvider;
 import com.openframe.authz.service.sso.SignupTicketService;
@@ -33,6 +36,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
@@ -65,6 +69,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -102,7 +107,8 @@ public class AuthorizationServerConfig {
             OAuth2AuthorizationService authorizationService,
             OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator,
             AuthAudit authAudit,
-            ObjectProvider<AuthorizationServerChainCustomizer> chainCustomizers) {
+            ObjectProvider<AuthorizationServerChainCustomizer> chainCustomizers,
+            ObjectProvider<PrincipalGrant> principalGrants) {
 
         // Constructed inline ON PURPOSE — never expose an AuthenticationProvider as a bean: Spring
         // Boot then makes it the global AuthenticationManager's ONLY provider and skips wiring the
@@ -113,6 +119,8 @@ public class AuthorizationServerConfig {
                 ssoIdentityService, ssoOidcUserService, userService, authorizationService, tokenGenerator, authAudit);
         var signupTicketGrantAuthenticationProvider = new SignupTicketGrantAuthenticationProvider(
                 signupTicketService, userService, authorizationService, tokenGenerator, authAudit);
+
+        PrincipalGrants ownSessionGrants = principalGrantsOf(principalGrants);
 
         var as = new OAuth2AuthorizationServerConfigurer();
         AuthorizationServerSettings settings = AuthorizationServerSettings
@@ -132,7 +140,8 @@ public class AuthorizationServerConfig {
                     .accessTokenRequestConverter(new SignupTicketGrantAuthenticationConverter())
                     .authenticationProvider(signupTicketGrantAuthenticationProvider));
             config.tokenRevocationEndpoint(revocation -> revocation.authenticationProviders(providers ->
-                    providers.replaceAll(provider -> new LogoutAuditProvider(provider, authAudit))));
+                    providers.replaceAll(provider ->
+                            auditedRevocation(provider, authorizationService, ownSessionGrants, authAudit))));
         });
         var endpoints = as.getEndpointsMatcher();
         var signInRedirect = new ProviderAwareAuthenticationEntryPoint(ssoProviderRegistry);
@@ -149,6 +158,20 @@ public class AuthorizationServerConfig {
             customizer.customize(http);
         }
         return http.build();
+    }
+
+    private static PrincipalGrants principalGrantsOf(ObjectProvider<PrincipalGrant> principalGrants) {
+        List<PrincipalGrant> grants = principalGrants.orderedStream().toList();
+        return new PrincipalGrants(grants);
+    }
+
+    private static AuthenticationProvider auditedRevocation(AuthenticationProvider revocation,
+                                                            OAuth2AuthorizationService authorizationService,
+                                                            PrincipalGrants ownSessionGrants,
+                                                            AuthAudit authAudit) {
+        AuthenticationProvider guarded =
+                new PrincipalGrantRevocationGuard(revocation, authorizationService, ownSessionGrants);
+        return new LogoutAuditProvider(guarded, authAudit);
     }
 
     /**
@@ -204,11 +227,16 @@ public class AuthorizationServerConfig {
      * JWT token customizer to add custom claims
      */
     @Bean
-    public OAuth2TokenCustomizer<JwtEncodingContext> tokenCustomizer(UserService userService) {
+    public OAuth2TokenCustomizer<JwtEncodingContext> tokenCustomizer(UserService userService,
+                                                                    ObjectProvider<PrincipalGrant> principalGrants) {
+        PrincipalGrants ownClaimsGrants = principalGrantsOf(principalGrants);
         return context -> {
             String tenantId = getTenantId();
             if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(context.getAuthorizationGrantType())) {
                 serviceTokenClaims(context, tenantId);
+                return;
+            }
+            if (ownClaimsGrants.customizeIfOwned(context, tenantId)) {
                 return;
             }
             Authentication authentication = context.getPrincipal();

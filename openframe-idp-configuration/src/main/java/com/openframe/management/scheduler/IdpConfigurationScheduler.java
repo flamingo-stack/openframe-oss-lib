@@ -29,8 +29,14 @@ public class IdpConfigurationScheduler {
     /** Grant that redeems a bound mobile signup ticket (see SignupTicketGrantAuthenticationToken). */
     private static final String SIGNUP_TICKET_GRANT = "urn:openframe:params:oauth:grant-type:signup-ticket";
 
-    private static final Set<String> CUSTOM_GRANTS = Set.of(APPLE_NATIVE_GRANT, SIGNUP_TICKET_GRANT);
-    private static final Set<String> GRANTS = Set.of("authorization_code", "refresh_token", APPLE_NATIVE_GRANT, SIGNUP_TICKET_GRANT);
+    private static final String CLIENT_ACCOUNT_GRANT = "urn:openframe:params:oauth:grant-type:client-account";
+    private static final String CLIENT_ACCOUNT_REFRESH_GRANT =
+            "urn:openframe:params:oauth:grant-type:client-account-refresh";
+
+    private static final Set<String> CUSTOM_GRANTS = Set.of(APPLE_NATIVE_GRANT, SIGNUP_TICKET_GRANT,
+            CLIENT_ACCOUNT_GRANT, CLIENT_ACCOUNT_REFRESH_GRANT);
+    private static final Set<String> GRANTS = Set.of("authorization_code", "refresh_token", APPLE_NATIVE_GRANT,
+            SIGNUP_TICKET_GRANT, CLIENT_ACCOUNT_GRANT, CLIENT_ACCOUNT_REFRESH_GRANT);
     /**
      * The gateway is a confidential client and always sends Basic auth. {@code none} is deliberately
      * absent: it would let anyone redeem an authorization code for this client with PKCE alone.
