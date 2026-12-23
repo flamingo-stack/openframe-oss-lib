@@ -378,10 +378,15 @@ mod windows {
             let root = dir.path().join("root");
             let secured = root.join("secured");
             let tool = root.join("tool");
-            let state = secured.join("agent_config.json");
+            let state = [
+                secured.join("agent_config.json"),
+                secured.join("installed_tools.json"),
+            ];
             std::fs::create_dir_all(&tool).unwrap();
             std::fs::create_dir_all(&secured).unwrap();
-            std::fs::write(&state, "{}").unwrap();
+            for file in &state {
+                std::fs::write(file, "{}").unwrap();
+            }
             icacls(&root, &["/grant", &format!("{USERS}:(OI)(CI)F")]);
             let held_path = if held == "root" {
                 root.clone()
@@ -400,7 +405,9 @@ mod windows {
             if held != "root" {
                 assert_eq!(acl(&tool), ROOT_DIR, "{held}");
             }
-            assert_eq!(acl(&state), SECURED_FILE, "{held}");
+            for file in &state {
+                assert_eq!(acl(file), SECURED_FILE, "{held}: {}", file.display());
+            }
         }
     }
 

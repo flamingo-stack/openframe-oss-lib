@@ -12,10 +12,11 @@ const LOGGED_ENTRIES: usize = 20;
 
 /// The agent's files in `secured` that hold its secrets, locked by name when another handle keeps the folder from being listed.
 #[cfg(windows)]
-const STATE_FILES: [&str; 3] = [
+const STATE_FILES: [&str; 4] = [
     openframe_common::auth::shared_token::FILE_NAME,
     crate::services::AgentConfigurationService::FILE_NAME,
     crate::services::InitialConfigurationService::FILE_NAME,
+    crate::services::InstalledToolsService::FILE_NAME,
 ];
 
 /// Leaves `secured` to root, SYSTEM and Administrators; on Windows also stops users writing anywhere in the data folder.
