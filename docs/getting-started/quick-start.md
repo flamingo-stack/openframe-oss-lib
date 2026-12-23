@@ -110,20 +110,20 @@ mvn -pl openframe-core,openframe-exception -am clean install -DskipTests
 
 Expected output ends with Maven's reactor summary showing `BUILD SUCCESS` for each listed module, and the modules' `7.3.41` jars present under `~/.m2/repository/com/openframe/oss/`.
 
-### Rust: Run the Agent's Healthcheck Command
+### Rust: Run the Agent's Doctor Command
 
 The CLI entry points live under `clients/openframe-client/src/cli/`, including `healthcheck.rs`, `install.rs`, `permissions.rs`, `restart.rs`, and `uninstall.rs`. After building with the `bin` feature:
 
 ```bash
 cd clients/openframe-client
 cargo build --release --features bin --bin openframe-client
-./target/release/openframe-client healthcheck
+sudo ./target/release/openframe-client doctor
 ```
 
-`healthcheck.rs` runs `crate::doctor::run_healthcheck()`, prints the report, and exits non-zero if any check failed or warned — so a clean environment should print:
+`healthcheck.rs` runs `crate::doctor::run(Mode::Doctor)`, prints the report, and exits `1` if a check failed; warnings do not change the exit code. `doctor --json` prints the same report as JSON. When every check passes, the report ends with:
 
 ```text
-All checks passed.
+Next step: None, all checks passed.
 ```
 
 You can also check local permission state without installing anything:
@@ -149,7 +149,7 @@ WriteSystemLogs: false
 | Maven build | `mvn clean install -DskipTests` | Reactor summary lists every module in `pom.xml` as `SUCCESS`; artifacts installed under `com.openframe.oss` at version `7.3.41` in your local `~/.m2` repository |
 | Cargo build | `cargo build --release --locked` (in `clients/openframe-client`) | `target/release/` contains the compiled `openframe` library (and `openframe-client` binary if `--features bin` was used) |
 | Cargo tests | `make test` (in `clients/openframe-client`) | All unit and integration tests (the many `*_tests.rs` files alongside each module) pass |
-| Agent healthcheck | `openframe-client healthcheck` | Prints `All checks passed.` and exits `0`, or lists failing/warning checks and exits non-zero |
+| Agent doctor | `openframe-client doctor` | Lists every check with advice for what it found; exits `1` if a check failed, else `0` |
 | Frontend example | `npm run dev` (in `react-embedding-example`) | Vite dev server starts; browser shows the embedded chat/content surfaces proxied through `/content` to `HUB_ORIGIN` |
 | Mongo-dependent tests | `docker compose -f openframe-data-mongo-sync/src/test/docker/docker-compose.yml up` | A `mongo:7` container becomes healthy on port `27027`, used by `openframe-data-mongo-sync` integration tests |
 
