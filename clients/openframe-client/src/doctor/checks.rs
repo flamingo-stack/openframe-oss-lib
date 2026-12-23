@@ -1,14 +1,17 @@
+use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::Duration;
 
-use super::{CheckCategory, CheckResult};
+use super::{Code, Finding, Status};
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::permissions::PermissionUtils;
 use crate::services::initial_configuration_service::server_host;
 use crate::services::MACHINE_ID_HEADER;
 
-pub fn check_required_args(params: &InstallConfigParams) -> CheckResult {
+const MIN_FREE_MB: u64 = 200;
+
+pub(super) fn check_required_args(params: &InstallConfigParams, command: &str) -> Finding {
     let mut missing = Vec::new();
     if params
         .server_url
@@ -29,46 +32,45 @@ pub fn check_required_args(params: &InstallConfigParams) -> CheckResult {
     }
 
     if missing.is_empty() {
-        CheckResult::pass(
-            CheckCategory::Command,
-            "Install command: all required arguments provided",
+        Finding::pass(
+            Code::Arguments,
+            "Arguments: all required arguments provided",
         )
     } else {
-        CheckResult::fail(
-            CheckCategory::Command,
-            "Install command: missing required arguments",
+        Finding::fail(
+            Code::Arguments,
+            "Arguments: required arguments missing",
             format!(
-                "Missing: {}. Usage: openframe-client install --serverUrl <url> --initialKey <key> --orgId <id>",
-                missing.join(", ")
+                "Missing: {}. Usage: openframe-client {} --serverUrl <url> --initialKey <key> --orgId <id>",
+                missing.join(", "),
+                command
             ),
         )
     }
 }
 
-pub fn check_admin_privileges() -> CheckResult {
+pub(super) fn check_admin_privileges(command: &str) -> Finding {
+    let title = "Admin privileges";
     if PermissionUtils::is_admin() {
-        CheckResult::pass(CheckCategory::Admin, "Admin privileges")
-    } else {
-        let hint = if cfg!(windows) {
-            "Please run the installer as Administrator (right-click \u{2192} Run as administrator)."
-        } else {
-            "Please run with sudo: sudo openframe-client install ..."
-        };
-        CheckResult::fail(CheckCategory::Admin, "Admin privileges", hint)
+        return Finding::pass(Code::Admin, title);
     }
+    let advice = if cfg!(windows) {
+        format!("Please run 'openframe-client {command}' again as Administrator (right-click \u{2192} Run as administrator).")
+    } else {
+        format!("Please run 'openframe-client {command}' again with sudo.")
+    };
+    Finding::fail(Code::Admin, title, advice)
 }
 
-pub fn check_dir_writable(path: &Path, label: &str) -> CheckResult {
-    let name = format!("Disk: {} \u{2014} writable", label);
-
+pub(super) fn check_dir_writable(path: &Path) -> Finding {
     let test_dir = if path.exists() {
         path
     } else if let Some(parent) = path.ancestors().find(|p| p.exists()) {
         parent
     } else {
-        return CheckResult::fail(
-            CheckCategory::Disk,
-            &name,
+        return Finding::fail(
+            Code::DirectoryWritable,
+            format!("Disk: {} \u{2014} not writable", path.display()),
             format!(
                 "Path {} does not exist and has no accessible parent.",
                 path.display()
@@ -80,11 +82,14 @@ pub fn check_dir_writable(path: &Path, label: &str) -> CheckResult {
     match std::fs::write(&probe, b"ok") {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe);
-            CheckResult::pass(CheckCategory::Disk, &name)
+            Finding::pass(
+                Code::DirectoryWritable,
+                format!("Disk: {} \u{2014} writable", path.display()),
+            )
         }
-        Err(_) => CheckResult::fail(
-            CheckCategory::Disk,
-            &name,
+        Err(_) => Finding::fail(
+            Code::DirectoryWritable,
+            format!("Disk: {} \u{2014} not writable", path.display()),
             format!(
                 "Cannot write to {}. Please check directory permissions.",
                 path.display()
@@ -93,7 +98,7 @@ pub fn check_dir_writable(path: &Path, label: &str) -> CheckResult {
     }
 }
 
-pub fn check_disk_space(path: &Path, min_mb: u64) -> CheckResult {
+pub(super) fn check_disk_space(path: &Path) -> Finding {
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let available = available_at(
         path,
@@ -101,29 +106,29 @@ pub fn check_disk_space(path: &Path, min_mb: u64) -> CheckResult {
     );
 
     let Some(available) = available else {
-        return CheckResult::warn(
-            CheckCategory::Disk,
+        return Finding::warn(
+            Code::DiskSpace,
             "Disk: free space unknown",
             format!(
                 "Could not determine the free space for {}. At least {}MB is recommended.",
                 path.display(),
-                min_mb
+                MIN_FREE_MB
             ),
         );
     };
     let available_mb = available / (1024 * 1024);
-    if available_mb >= min_mb {
-        CheckResult::pass(
-            CheckCategory::Disk,
-            &format!("Disk: {} GB free", available_mb / 1024),
+    if available_mb >= MIN_FREE_MB {
+        Finding::pass(
+            Code::DiskSpace,
+            format!("Disk: {} GB free", available_mb / 1024),
         )
     } else {
-        CheckResult::fail(
-            CheckCategory::Disk,
-            &format!("Disk: {} MB free", available_mb),
+        Finding::fail(
+            Code::DiskSpace,
+            format!("Disk: {} MB free", available_mb),
             format!(
                 "Low disk space: {}MB available, at least {}MB recommended.",
-                available_mb, min_mb
+                available_mb, MIN_FREE_MB
             ),
         )
     }
@@ -138,26 +143,69 @@ fn available_at<'a>(path: &Path, disks: impl Iterator<Item = (&'a Path, u64)>) -
         .map(|(_, available)| available)
 }
 
-pub fn check_service_config_writable() -> CheckResult {
-    let path = service_config_dir();
-    check_dir_writable(&path, &path.display().to_string())
+/// The finding and, when the saved configuration names a server, its host.
+pub(super) fn check_config(path: &Path) -> (Finding, Option<String>) {
+    let title = "Config: initial_config.json";
+    let json = match std::fs::read_to_string(path) {
+        Ok(json) => json,
+        // Not an error: an install without parameters waits for `auth` to write the file.
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            let finding = Finding::info(
+                Code::Config,
+                "Awaiting authentication",
+                "Run 'openframe-client auth' with your tenant parameters to connect this device.",
+            );
+            return (finding, None);
+        }
+        Err(e) => {
+            let advice = format!("Cannot read {}: {}", path.display(), e);
+            return (Finding::fail(Code::Config, title, advice), None);
+        }
+    };
+    let Ok(config) = serde_json::from_str::<serde_json::Value>(&json) else {
+        let advice = format!("Config file is corrupted: {}", path.display());
+        return (Finding::fail(Code::Config, title, advice), None);
+    };
+    match config["server_host"].as_str().map(server_host) {
+        Some(host) if !host.is_empty() => (
+            Finding::pass(Code::Config, "Config: initial_config.json loaded"),
+            Some(host.to_string()),
+        ),
+        _ => {
+            let advice = format!("'server_host' missing or empty in {}", path.display());
+            (Finding::fail(Code::Config, title, advice), None)
+        }
+    }
 }
 
-pub fn check_dns_resolve(host: &str) -> CheckResult {
+pub(super) async fn check_network(host: &str, machine_id: Option<&str>) -> Vec<Finding> {
+    let dns = check_dns_resolve(host);
+    if dns.status == Status::Fail {
+        return vec![dns];
+    }
+
+    let mut findings = vec![
+        dns,
+        check_tcp_connect(host),
+        check_tls_handshake(host, machine_id).await,
+        check_websocket_upgrade(host, machine_id).await,
+    ];
+    findings.extend(check_proxy_env());
+    findings
+}
+
+fn check_dns_resolve(host: &str) -> Finding {
     let resolved = address(host)
         .to_socket_addrs()
         .map(|mut a| a.next().is_some())
         .unwrap_or(false);
 
     if resolved {
-        CheckResult::pass(
-            CheckCategory::Network,
-            &format!("Network: DNS resolves {}", host),
-        )
+        Finding::pass(Code::Dns, format!("Network: DNS resolves {}", host))
     } else {
-        CheckResult::fail(
-            CheckCategory::Network,
-            &format!("Network: DNS resolve {}", host),
+        Finding::fail(
+            Code::Dns,
+            format!("Network: DNS resolve {}", host),
             format!(
                 "Cannot resolve '{}'. Please check your DNS settings or verify the server URL is correct.",
                 host
@@ -166,7 +214,7 @@ pub fn check_dns_resolve(host: &str) -> CheckResult {
     }
 }
 
-pub fn check_tcp_connect(host: &str) -> CheckResult {
+fn check_tcp_connect(host: &str) -> Finding {
     let addr = address(host);
 
     match addr.to_socket_addrs() {
@@ -176,14 +224,11 @@ pub fn check_tcp_connect(host: &str) -> CheckResult {
                 .any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(5)).is_ok());
 
             if connected {
-                CheckResult::pass(
-                    CheckCategory::Network,
-                    &format!("Network: TCP {} reachable", addr),
-                )
+                Finding::pass(Code::Tcp, format!("Network: TCP {} reachable", addr))
             } else {
-                CheckResult::warn(
-                    CheckCategory::Network,
-                    &format!("Network: TCP {}", addr),
+                Finding::warn(
+                    Code::Tcp,
+                    format!("Network: TCP {}", addr),
                     format!(
                         "Cannot reach {}. Please check that your firewall allows outbound connections on this port.",
                         addr
@@ -191,9 +236,9 @@ pub fn check_tcp_connect(host: &str) -> CheckResult {
                 )
             }
         }
-        Err(_) => CheckResult::warn(
-            CheckCategory::Network,
-            &format!("Network: TCP {}", addr),
+        Err(_) => Finding::warn(
+            Code::Tcp,
+            format!("Network: TCP {}", addr),
             format!("Cannot resolve '{}' for TCP connection.", host),
         ),
     }
@@ -210,7 +255,7 @@ fn with_machine_id(
     }
 }
 
-pub async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> CheckResult {
+async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> Finding {
     let url = format!("https://{}", host);
 
     let client = match reqwest::Client::builder()
@@ -219,8 +264,8 @@ pub async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> CheckR
     {
         Ok(c) => c,
         Err(_) => {
-            return CheckResult::warn(
-                CheckCategory::Network,
+            return Finding::warn(
+                Code::Tls,
                 "Network: TLS handshake",
                 "Failed to create HTTP client for TLS check.",
             );
@@ -228,17 +273,17 @@ pub async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> CheckR
     };
 
     match with_machine_id(client.get(&url), machine_id).send().await {
-        Ok(_) => CheckResult::pass(CheckCategory::Network, "Network: TLS handshake ok"),
-        Err(e) if e.is_connect() => CheckResult::warn(
-            CheckCategory::Network,
+        Ok(_) => Finding::pass(Code::Tls, "Network: TLS handshake ok"),
+        Err(e) if e.is_connect() => Finding::warn(
+            Code::Tls,
             "Network: TLS handshake",
             format!(
                 "TLS handshake failed with {}. If behind a corporate proxy, you may need to add a CA certificate.",
                 host
             ),
         ),
-        Err(_) => CheckResult::warn(
-            CheckCategory::Network,
+        Err(_) => Finding::warn(
+            Code::Tls,
             "Network: TLS handshake",
             format!(
                 "Could not connect to {}. Please verify the server is running.",
@@ -251,7 +296,7 @@ pub async fn check_tls_handshake(host: &str, machine_id: Option<&str>) -> CheckR
 /// We send a WebSocket upgrade request to /ws/nats without auth.
 /// Any HTTP response (even 401/403) means the path is reachable.
 /// A connection error means a proxy or firewall is blocking WebSocket.
-pub async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> CheckResult {
+async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> Finding {
     let ws_url = format!("https://{}/ws/nats", host);
 
     let client = match reqwest::Client::builder()
@@ -260,8 +305,8 @@ pub async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> Ch
     {
         Ok(c) => c,
         Err(_) => {
-            return CheckResult::warn(
-                CheckCategory::Network,
+            return Finding::warn(
+                Code::Websocket,
                 "Network: WebSocket upgrade",
                 "Failed to create HTTP client for WebSocket check.",
             );
@@ -279,10 +324,10 @@ pub async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> Ch
         Ok(resp) => {
             let status = resp.status().as_u16();
             if matches!(status, 101 | 400 | 401 | 403 | 426) {
-                CheckResult::pass(CheckCategory::Network, "Network: WebSocket upgrade supported")
+                Finding::pass(Code::Websocket, "Network: WebSocket upgrade supported")
             } else {
-                CheckResult::warn(
-                    CheckCategory::Network,
+                Finding::warn(
+                    Code::Websocket,
                     "Network: WebSocket upgrade",
                     format!(
                         "WebSocket endpoint returned unexpected status {}. If behind a proxy, ensure it supports WebSocket upgrade (HTTP 101).",
@@ -291,8 +336,8 @@ pub async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> Ch
                 )
             }
         }
-        Err(_) => CheckResult::fail(
-            CheckCategory::Network,
+        Err(_) => Finding::fail(
+            Code::Websocket,
             "Network: WebSocket upgrade",
             format!(
                 "WebSocket connection to {} was blocked. If behind a proxy, ensure it supports WebSocket upgrade (HTTP 101).",
@@ -302,7 +347,7 @@ pub async fn check_websocket_upgrade(host: &str, machine_id: Option<&str>) -> Ch
     }
 }
 
-pub fn check_proxy_env() -> Option<CheckResult> {
+fn check_proxy_env() -> Option<Finding> {
     let mut detected = Vec::new();
     for var in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"] {
         if std::env::var(var).is_ok() {
@@ -313,9 +358,10 @@ pub fn check_proxy_env() -> Option<CheckResult> {
     if detected.is_empty() {
         None
     } else {
-        Some(CheckResult::info(
-            CheckCategory::Network,
-            &format!("Proxy: {} is set", detected.join(", ")),
+        Some(Finding::info(
+            Code::Proxy,
+            format!("Proxy: {} is set", detected.join(", ")),
+            "The agent connects directly and does not use the proxy, so the network has to let it reach the server without one.",
         ))
     }
 }
@@ -329,7 +375,7 @@ fn address(host: &str) -> String {
     }
 }
 
-fn service_config_dir() -> std::path::PathBuf {
+pub(super) fn service_config_dir() -> std::path::PathBuf {
     #[cfg(target_os = "macos")]
     {
         std::path::PathBuf::from("/Library/LaunchDaemons")

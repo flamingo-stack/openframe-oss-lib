@@ -7,7 +7,7 @@ mod restart;
 mod uninstall;
 
 use crate::doctor::healing::{HealOutcome, HealResult};
-use crate::doctor::{CheckResult, Remediation};
+use crate::doctor::{Finding, Remediation};
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::models::RemoteAccessMode;
 use anyhow::Result;
@@ -129,8 +129,8 @@ fn init_file_logging() {
     }
 }
 
-fn heal_if_needed(results: &[CheckResult], rt: &Runtime) {
-    if crate::doctor::healing::pending(results).is_empty() {
+fn heal_if_needed(findings: &[Finding], rt: &Runtime) {
+    if crate::doctor::healing::pending(findings).is_empty() {
         return;
     }
 
@@ -138,7 +138,7 @@ fn heal_if_needed(results: &[CheckResult], rt: &Runtime) {
         "
 Attempting automatic fixes (this may take a few minutes)..."
     );
-    let heals = rt.block_on(crate::doctor::runtimes::heal(results));
+    let heals = rt.block_on(crate::doctor::runtimes::heal(findings));
     print_heal_outcomes(&heals);
 }
 

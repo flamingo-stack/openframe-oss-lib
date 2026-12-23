@@ -4,7 +4,7 @@ use tokio::runtime::Runtime;
 use tracing::error;
 
 use super::InstallArgs;
-use crate::doctor::DoctorReport;
+use crate::doctor::{DoctorReport, Mode};
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::service::Service;
 
@@ -17,36 +17,24 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
     super::init_file_logging();
 
     if !Service::is_installed() {
-        super::heal_if_needed(&report.results, rt);
+        super::heal_if_needed(report.findings(), rt);
     }
 
     install(params, parameterless, rt);
 }
 
 fn preflight(params: &InstallConfigParams, parameterless: bool, rt: &Runtime) -> DoctorReport {
-    // A parameterless (package-manager) install validates only what this step
-    // does — admin and the environment. Argument, network and WebView2 checks
-    // move to `auth`, where the tenant parameters finally exist.
-    let report = if parameterless {
-        crate::doctor::run_preinstall_parameterless()
+    let mode = if parameterless {
+        Mode::PackageInstall
     } else {
-        rt.block_on(crate::doctor::run_preinstall(params))
+        Mode::Install(params)
     };
-    report.print();
+    let report = rt.block_on(crate::doctor::run(mode));
+    println!("{report}");
 
-    if report.has_failures() {
-        println!(
-            "\n{} check(s) failed. Please fix the issues above and try again.",
-            report.failure_count()
-        );
+    if report.failed() {
         process::exit(1);
     }
-
-    let warns = report.warn_count();
-    if warns > 0 {
-        println!("\n{} warning(s). Installation will proceed, but the agent may have connectivity issues.", warns);
-    }
-
     report
 }
 

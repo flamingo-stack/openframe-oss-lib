@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
-use crate::doctor::CheckStatus;
+use crate::doctor::Status;
 use crate::platform::dotnet_framework::DOTNET_4_8_RELEASE;
 use crate::services::agent_work::WindowsRestart;
 use crate::services::tool_run_manager::ClientUpdatePendingFlag;
@@ -331,7 +331,7 @@ async fn an_agent_install_holds_back_restarts_and_the_uninstall_while_it_runs() 
 fn without_the_chocolatey_flag_dotnet_is_never_checked() {
     assert!(!checks_for(false)
         .iter()
-        .any(|result| result.name.contains(".NET")));
+        .any(|finding| finding.code == Code::DotnetFramework));
 }
 
 #[tokio::test(start_paused = true)]
@@ -389,10 +389,10 @@ async fn a_missing_runtime_is_tried_every_hour_until_it_is_there() {
 #[test]
 fn dotnet_framework_below_4_8_is_offered_the_install() {
     let older = dotnet_framework_result(DOTNET_4_8_RELEASE - 1);
-    assert_eq!(older.status, CheckStatus::Warn);
+    assert_eq!(older.status, Status::Warn);
     assert_eq!(older.remediation, Some(DOTNET));
 
     let current = dotnet_framework_result(DOTNET_4_8_RELEASE);
-    assert_eq!(current.status, CheckStatus::Pass);
+    assert_eq!(current.status, Status::Pass);
     assert_eq!(current.remediation, None);
 }

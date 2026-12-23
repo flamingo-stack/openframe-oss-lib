@@ -1,29 +1,51 @@
-pub mod checks;
+mod checks;
 pub mod healing;
+mod report;
 pub mod runtimes;
+
+use std::fmt;
+
+use serde::Serialize;
 
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::DirectoryManager;
 use crate::service::Service;
 use crate::services::initial_configuration_service::server_host;
 use crate::services::MachineIdService;
-use checks::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckCategory {
-    Command,
+pub use report::DoctorReport;
+
+/// What a finding is about, one per check. Scripts and support search for these names: don't rename them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    Arguments,
     Admin,
-    Runtime,
-    Disk,
-    Network,
+    Webview2,
+    DotnetFramework,
+    DirectoryWritable,
+    DiskSpace,
+    Config,
+    Dns,
+    Tcp,
+    Tls,
+    Websocket,
+    Proxy,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckStatus {
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.serialize(f)
+    }
+}
+
+/// From best to worst, so the worst of several is their `max`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Status {
     Pass,
-    Fail,
-    Warn,
     Info,
+    Warn,
+    Fail,
 }
 
 /// Automatic fix the healing submodule can run when a check flags it.
@@ -34,52 +56,47 @@ pub enum Remediation {
 }
 
 #[derive(Debug)]
-pub struct CheckResult {
-    pub category: CheckCategory,
-    pub status: CheckStatus,
-    pub name: String,
-    pub hint: Option<String>,
+pub struct Finding {
+    pub code: Code,
+    pub status: Status,
+    pub title: String,
+    pub advice: Option<String>,
     pub remediation: Option<Remediation>,
 }
 
-impl CheckResult {
-    pub fn pass(category: CheckCategory, name: &str) -> Self {
+impl Finding {
+    pub fn pass(code: Code, title: impl Into<String>) -> Self {
         Self {
-            category,
-            status: CheckStatus::Pass,
-            name: name.to_string(),
-            hint: None,
+            code,
+            status: Status::Pass,
+            title: title.into(),
+            advice: None,
             remediation: None,
         }
     }
 
-    pub fn fail(category: CheckCategory, name: &str, hint: impl Into<String>) -> Self {
-        Self {
-            category,
-            status: CheckStatus::Fail,
-            name: name.to_string(),
-            hint: Some(hint.into()),
-            remediation: None,
-        }
+    pub fn info(code: Code, title: impl Into<String>, advice: impl Into<String>) -> Self {
+        Self::advised(Status::Info, code, title, advice)
     }
 
-    pub fn warn(category: CheckCategory, name: &str, hint: impl Into<String>) -> Self {
-        Self {
-            category,
-            status: CheckStatus::Warn,
-            name: name.to_string(),
-            hint: Some(hint.into()),
-            remediation: None,
-        }
+    pub fn warn(code: Code, title: impl Into<String>, advice: impl Into<String>) -> Self {
+        Self::advised(Status::Warn, code, title, advice)
     }
 
-    pub fn info(category: CheckCategory, name: &str) -> Self {
+    pub fn fail(code: Code, title: impl Into<String>, advice: impl Into<String>) -> Self {
+        Self::advised(Status::Fail, code, title, advice)
+    }
+
+    fn advised(
+        status: Status,
+        code: Code,
+        title: impl Into<String>,
+        advice: impl Into<String>,
+    ) -> Self {
         Self {
-            category,
-            status: CheckStatus::Info,
-            name: name.to_string(),
-            hint: None,
-            remediation: None,
+            status,
+            advice: Some(advice.into()),
+            ..Self::pass(code, title)
         }
     }
 
@@ -89,311 +106,139 @@ impl CheckResult {
     }
 }
 
-pub struct DoctorReport {
-    pub results: Vec<CheckResult>,
-    title: &'static str,
+/// The command that runs the checks.
+#[derive(Clone, Copy)]
+pub(crate) enum Mode<'a> {
+    Install(&'a InstallConfigParams),
+    /// A package manager's install, which has no tenant parameters: what needs them is checked by `auth`.
+    PackageInstall,
+    Auth(&'a InstallConfigParams),
+    Doctor,
 }
 
-impl DoctorReport {
-    pub fn has_failures(&self) -> bool {
-        self.results.iter().any(|r| r.status == CheckStatus::Fail)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Arguments,
+    Admin,
+    Runtimes,
+    Webview2,
+    BinDirectory,
+    DiskSpace,
+    DataDirectories,
+    Config,
+    Network,
+}
+
+impl<'a> Mode<'a> {
+    fn command(self) -> &'static str {
+        match self {
+            Mode::Install(_) | Mode::PackageInstall => "install",
+            Mode::Auth(_) => "auth",
+            Mode::Doctor => "doctor",
+        }
     }
 
-    pub fn failure_count(&self) -> usize {
-        self.results
-            .iter()
-            .filter(|r| r.status == CheckStatus::Fail)
-            .count()
+    fn params(self) -> Option<&'a InstallConfigParams> {
+        match self {
+            Mode::Install(params) | Mode::Auth(params) => Some(params),
+            Mode::PackageInstall | Mode::Doctor => None,
+        }
     }
 
-    pub fn warn_count(&self) -> usize {
-        self.results
-            .iter()
-            .filter(|r| r.status == CheckStatus::Warn)
-            .count()
-    }
-
-    pub fn print(&self) {
-        println!("\nOpenFrame Doctor \u{2014} {}\n", self.title);
-        for r in &self.results {
-            let icon = match r.status {
-                CheckStatus::Pass => "+",
-                CheckStatus::Fail => "x",
-                CheckStatus::Warn => "!",
-                CheckStatus::Info => "i",
-            };
-            println!("  [{}] {}", icon, r.name);
-            if let Some(hint) = &r.hint {
-                println!("      {}", hint);
-            }
+    fn steps(self) -> &'static [Step] {
+        use Step::*;
+        match self {
+            Mode::Install(_) => &[
+                Arguments,
+                Admin,
+                Runtimes,
+                BinDirectory,
+                DiskSpace,
+                DataDirectories,
+                Network,
+            ],
+            Mode::PackageInstall => &[Admin, BinDirectory, DiskSpace, DataDirectories],
+            // The chat arrives right after registration, so its runtime is needed now; .NET is left to the agent.
+            Mode::Auth(_) => &[Arguments, Admin, Webview2, DiskSpace, Network],
+            Mode::Doctor => &[Admin, Runtimes, Config, Network],
         }
     }
 }
 
-/// Pre-install diagnostics. Validates CLI args, admin, disk, network.
-pub async fn run_preinstall(params: &InstallConfigParams) -> DoctorReport {
-    let mut results = Vec::new();
+pub(crate) async fn run(mode: Mode<'_>) -> DoctorReport {
+    let directories = DirectoryManager::new();
+    let mut host = mode
+        .params()
+        .and_then(|params| params.server_url.as_deref())
+        .map(|url| server_host(url).to_string());
 
-    results.push(check_required_args(params));
-    if results.last().unwrap().status == CheckStatus::Fail {
-        return DoctorReport {
-            results,
-            title: "pre-install diagnostics",
-        };
-    }
-
-    results.push(check_admin_privileges());
-    if results.last().unwrap().status == CheckStatus::Fail {
-        return DoctorReport {
-            results,
-            title: "pre-install diagnostics",
-        };
-    }
-
-    results.extend(runtimes::checks());
-
-    let dir_manager = DirectoryManager::new();
-    let disk_targets: Vec<(&std::path::Path, &str)> = vec![
-        (
-            dir_manager.app_support_dir(),
-            dir_manager
-                .app_support_dir()
-                .to_str()
-                .unwrap_or("app support"),
+    let findings = run_steps(mode.steps(), async |step| match step {
+        Step::Arguments => mode
+            .params()
+            .map(|params| checks::check_required_args(params, mode.command()))
+            .into_iter()
+            .collect(),
+        Step::Admin => vec![checks::check_admin_privileges(mode.command())],
+        Step::Runtimes => runtimes::checks(),
+        Step::Webview2 => runtimes::check_webview2_runtime().into_iter().collect(),
+        Step::BinDirectory => {
+            let install_path = Service::get_install_location();
+            vec![checks::check_dir_writable(
+                install_path.parent().unwrap_or(&install_path),
+            )]
+        }
+        Step::DiskSpace => vec![checks::check_disk_space(directories.app_support_dir())],
+        Step::DataDirectories => Vec::from(
+            [
+                directories.app_support_dir(),
+                directories.secured_dir(),
+                directories.logs_dir(),
+                &checks::service_config_dir(),
+            ]
+            .map(checks::check_dir_writable),
         ),
-        (
-            dir_manager.secured_dir(),
-            dir_manager.secured_dir().to_str().unwrap_or("secured"),
-        ),
-        (
-            dir_manager.logs_dir(),
-            dir_manager.logs_dir().to_str().unwrap_or("logs"),
-        ),
-    ];
-
-    let install_path = Service::get_install_location();
-    let bin_dir = install_path.parent().unwrap_or(&install_path);
-    results.push(check_dir_writable(bin_dir, &bin_dir.display().to_string()));
-    results.push(check_disk_space(dir_manager.app_support_dir(), 200));
-
-    for (path, label) in &disk_targets {
-        results.push(check_dir_writable(path, label));
-    }
-
-    results.push(check_service_config_writable());
-
-    let host = server_host(params.server_url.as_deref().unwrap_or_default());
-    let machine_id = local_machine_id(&dir_manager);
-    run_network_checks(&mut results, host, machine_id.as_deref()).await;
-
-    DoctorReport {
-        results,
-        title: "pre-install diagnostics",
-    }
-}
-
-/// Pre-install diagnostics for a parameterless (package-manager) install: only what
-/// this step is about to do. No argument or network checks — there are no tenant
-/// parameters yet — and no WebView2, which moves to `auth` along with them.
-pub fn run_preinstall_parameterless() -> DoctorReport {
-    let mut results = Vec::new();
-
-    results.push(check_admin_privileges());
-    if results.last().unwrap().status == CheckStatus::Fail {
-        return DoctorReport {
-            results,
-            title: "pre-install diagnostics",
-        };
-    }
-
-    let dir_manager = DirectoryManager::new();
-    let install_path = Service::get_install_location();
-    let bin_dir = install_path.parent().unwrap_or(&install_path);
-    results.push(check_dir_writable(bin_dir, &bin_dir.display().to_string()));
-    results.push(check_disk_space(dir_manager.app_support_dir(), 200));
-
-    for (path, label) in [
-        (
-            dir_manager.app_support_dir(),
-            dir_manager
-                .app_support_dir()
-                .to_str()
-                .unwrap_or("app support"),
-        ),
-        (
-            dir_manager.secured_dir(),
-            dir_manager.secured_dir().to_str().unwrap_or("secured"),
-        ),
-        (
-            dir_manager.logs_dir(),
-            dir_manager.logs_dir().to_str().unwrap_or("logs"),
-        ),
-    ] {
-        results.push(check_dir_writable(path, label));
-    }
-
-    results.push(check_service_config_writable());
-
-    DoctorReport {
-        results,
-        title: "pre-install diagnostics",
-    }
-}
-
-/// Pre-auth validation: the params and the network they point at, checked while
-/// the user is at the keyboard — nothing tenant-specific is written unless this passes.
-pub async fn run_auth(params: &InstallConfigParams) -> DoctorReport {
-    let mut results = Vec::new();
-
-    results.push(check_required_args(params));
-    if results.last().unwrap().status == CheckStatus::Fail {
-        return DoctorReport {
-            results,
-            title: "authentication diagnostics",
-        };
-    }
-
-    results.push(check_admin_privileges());
-    if results.last().unwrap().status == CheckStatus::Fail {
-        return DoctorReport {
-            results,
-            title: "authentication diagnostics",
-        };
-    }
-
-    // The chat tool arrives right after registration, so its runtime is checked (and
-    // healed) here rather than at install time, where no tools are provisioned yet.
-    // .NET is left to the agent this command restarts, so the authentication is saved first.
-    results.extend(runtimes::check_webview2_runtime());
-
-    // Install may lie far in the past (golden image, pre-provisioned package), and tool
-    // provisioning starts as soon as this succeeds.
-    let dir_manager = DirectoryManager::new();
-    results.push(check_disk_space(dir_manager.app_support_dir(), 200));
-
-    let host = server_host(params.server_url.as_deref().unwrap_or_default());
-    let machine_id = local_machine_id(&dir_manager);
-    run_network_checks(&mut results, host, machine_id.as_deref()).await;
-
-    DoctorReport {
-        results,
-        title: "authentication diagnostics",
-    }
-}
-
-/// Post-install health check. Reads config from disk, checks admin + network.
-pub async fn run_healthcheck() -> DoctorReport {
-    let mut results = Vec::new();
-
-    results.push(check_admin_privileges());
-    if results.last().unwrap().status == CheckStatus::Fail {
-        return DoctorReport {
-            results,
-            title: "health check",
-        };
-    }
-
-    results.extend(runtimes::checks());
-
-    let dir_manager = DirectoryManager::new();
-    let config_path = dir_manager.secured_dir().join("initial_config.json");
-
-    let host = match std::fs::read_to_string(&config_path) {
-        Ok(json) => match serde_json::from_str::<serde_json::Value>(&json) {
-            Ok(val) => {
-                results.push(CheckResult::pass(
-                    CheckCategory::Command,
-                    "Config: initial_config.json loaded",
-                ));
-                match val["server_host"]
-                    .as_str()
-                    .map(server_host)
-                    .filter(|host| !host.is_empty())
-                {
-                    Some(host) => host.to_string(),
-                    None => {
-                        results.push(CheckResult::fail(
-                            CheckCategory::Command,
-                            "Config: server_host",
-                            format!(
-                                "'server_host' missing or empty in {}",
-                                config_path.display()
-                            ),
-                        ));
-                        return DoctorReport {
-                            results,
-                            title: "health check",
-                        };
-                    }
-                }
+        Step::Config => {
+            let (finding, saved_host) =
+                checks::check_config(&directories.secured_dir().join("initial_config.json"));
+            host = saved_host;
+            vec![finding]
+        }
+        Step::Network => match &host {
+            Some(host) => {
+                checks::check_network(host, local_machine_id(&directories).as_deref()).await
             }
-            Err(_) => {
-                results.push(CheckResult::fail(
-                    CheckCategory::Command,
-                    "Config: initial_config.json",
-                    format!("Config file is corrupted: {}", config_path.display()),
-                ));
-                return DoctorReport {
-                    results,
-                    title: "health check",
-                };
-            }
+            None => Vec::new(),
         },
-        // Not an error: a parameterless install runs unauthenticated until
-        // `openframe-client auth` writes the config.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            results.push(CheckResult::info(
-                CheckCategory::Command,
-                "Awaiting authentication — run 'openframe-client auth' with your tenant parameters to connect this device",
-            ));
-            return DoctorReport {
-                results,
-                title: "health check",
-            };
-        }
-        // Anything else (permission denied, locked file, I/O error) is a real failure:
-        // the config exists but the agent cannot read it.
-        Err(e) => {
-            results.push(CheckResult::fail(
-                CheckCategory::Command,
-                "Config: initial_config.json",
-                format!("Cannot read {}: {}", config_path.display(), e),
-            ));
-            return DoctorReport {
-                results,
-                title: "health check",
-            };
-        }
-    };
+    })
+    .await;
+    DoctorReport::new(mode.command(), findings)
+}
 
-    let machine_id = local_machine_id(&dir_manager);
-    run_network_checks(&mut results, &host, machine_id.as_deref()).await;
-
-    DoctorReport {
-        results,
-        title: "health check",
+/// Runs the steps in order. Without the arguments or admin rights the rest would only fail for that reason.
+async fn run_steps(
+    steps: &[Step],
+    mut run_step: impl AsyncFnMut(Step) -> Vec<Finding>,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for &step in steps {
+        let found = run_step(step).await;
+        let failed = found.iter().any(|finding| finding.status == Status::Fail);
+        findings.extend(found);
+        if failed && matches!(step, Step::Arguments | Step::Admin) {
+            break;
+        }
     }
+    findings
 }
 
 /// Same id the agent will send; created here if missing so the install reuses it. Best effort.
-fn local_machine_id(dir_manager: &DirectoryManager) -> Option<String> {
-    MachineIdService::new(dir_manager)
+fn local_machine_id(directories: &DirectoryManager) -> Option<String> {
+    MachineIdService::new(directories)
         .get_or_create()
         .ok()
         .filter(|id| reqwest::header::HeaderValue::from_str(id).is_ok())
 }
 
-async fn run_network_checks(results: &mut Vec<CheckResult>, host: &str, machine_id: Option<&str>) {
-    results.push(check_dns_resolve(host));
-    if results.last().unwrap().status == CheckStatus::Fail {
-        return;
-    }
-
-    results.push(check_tcp_connect(host));
-    results.push(check_tls_handshake(host, machine_id).await);
-    results.push(check_websocket_upgrade(host, machine_id).await);
-
-    if let Some(proxy) = check_proxy_env() {
-        results.push(proxy);
-    }
-}
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;
