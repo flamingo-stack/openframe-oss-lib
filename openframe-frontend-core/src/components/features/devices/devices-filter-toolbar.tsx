@@ -83,7 +83,7 @@ export function DevicesFilterToolbar({
         className={cn(
           'flex items-center gap-[var(--spacing-system-m)]',
           sticky &&
-            'sticky top-0 z-20 -mx-[var(--spacing-system-l)] -mt-[var(--spacing-system-l)] bg-ods-bg p-[var(--spacing-system-l)]',
+            'sticky top-[var(--table-pin-top,0px)] z-20 -mx-[var(--spacing-system-l)] -mt-[var(--spacing-system-l)] bg-ods-bg p-[var(--spacing-system-l)]',
         )}
       >
         <div className="min-w-0 flex-1">

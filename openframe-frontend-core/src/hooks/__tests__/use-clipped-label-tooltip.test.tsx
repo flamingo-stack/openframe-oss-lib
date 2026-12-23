@@ -7,6 +7,18 @@ import { useMediaQuery } from '../ui/use-media-query';
 function layout(scrollWidth: number, clientWidth: number) {
   Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => scrollWidth });
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => clientWidth });
+  // The browser's observer reports once by itself as it starts; the setup's stub never does.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: (entries: { target: Element }[]) => void) {}
+      observe(target: Element) {
+        this.report([{ target }]);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 }
 
 /** The device's pointer: one that can hover (a mouse), or none (a touch screen). */

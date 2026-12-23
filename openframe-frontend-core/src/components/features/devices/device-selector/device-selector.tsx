@@ -38,7 +38,6 @@ import {
   toUiDeviceStatus,
 } from '../device-statuses';
 import { DeviceTypeTile } from '../device-type-tile';
-import { DevicesFilterToolbar } from '../devices-filter-toolbar';
 import { DeviceNameGridCell, OrganizationGridCell } from '../devices-table-columns';
 import { useDeviceImageUrl } from '../devices-view-config';
 import type { DeviceFilters, DeviceRow } from '../types';
@@ -47,6 +46,7 @@ import { DeviceSelectionModeRadio } from './device-selection-mode-radio';
 import type { DeviceSelectionMode, DeviceSelectorProps, SubTab } from './device-selector.types';
 import { type ArmedGridAction, type GridActionArming, GridActionArmingContext } from './grid-action-arming';
 import { GridRowAction } from './grid-row-action';
+import { PickerTableFrame, PickerToolbar } from './picker-toolbar';
 import { useDeviceSelector } from './use-device-selector';
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -1029,10 +1029,10 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
             />
           )}
 
-          <div className="flex flex-col gap-[var(--spacing-system-m)] p-[var(--spacing-system-m)]">
+          <PickerTableFrame>
             {showToolbar && (
-              <DevicesFilterToolbar
-                sticky={false}
+              <PickerToolbar
+                roundTop={singleSelect}
                 searchValue={searchTerm}
                 onSearchChange={setSearchTerm}
                 tags={tagOptions}
@@ -1051,7 +1051,7 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
             )}
 
             {deviceTable}
-          </div>
+          </PickerTableFrame>
         </div>
       )}
     </div>

@@ -48,19 +48,19 @@ the reset hides loses its filter, as one hidden from its row does.
 Through the web app's `LiveTable`:
 
 ```tsx
-<LiveTable table={table} pageSize={PAGE_SIZE} layout="grid" maxHeight="fill" settings={{ storageKey: 'employees-users' }} />
+<LiveTable table={table} pageSize={PAGE_SIZE} layout="grid" settings={{ storageKey: 'employees-users' }} />
 ```
 
 Through a feature table of this library (`FeatureTableLayoutProps`):
 
 ```tsx
-<PoliciesTable rows={rows} layout="grid" tableMaxHeight="fill" tableSettings={{ storageKey: 'policies' }} />
+<PoliciesTable rows={rows} layout="grid" tableSettings={{ storageKey: 'policies' }} />
 ```
 
 With `DataTable` directly, the results count goes in `<DataTable.Meta>`, a direct child of `<DataTable>`:
 
 ```tsx
-<DataTable table={table} layout="grid" maxHeight="fill" settings={{ storageKey: 'my-table' }}>
+<DataTable table={table} layout="grid" settings={{ storageKey: 'my-table' }}>
   <DataTable.Meta>
     <DataTable.RowCount itemName="device" totalCount={totalCount} />
   </DataTable.Meta>
@@ -76,7 +76,7 @@ the pager takes its own line under the range.
 
 ```tsx
 const footer = pager.footerProps(data.list.pageInfo); // useCursorPager
-<DataTable table={table} layout="grid" maxHeight="fill">
+<DataTable table={table} layout="grid">
   <DataTable.Meta
     pagination={<DataTable.Pagination pager={footer} loading={isPending} />}
     actions={<AutoRefreshControl {...refresh} />}
@@ -108,8 +108,12 @@ is cut at the table's edge.
 
 ## Height
 
-- No `maxHeight`: the page scrolls, the header sticks at `stickyHeaderOffset`, only the body scrolls sideways.
-- A length (`360`, `'60vh'`): the table is its own scroll viewport, both ways.
+A list table states no height: it is as tall as the rows of its page plus the header, and the page scrolls. This is what
+every table of the OpenFrame web app does.
+
+- No `maxHeight` (the default): the page scrolls, the header sticks at `stickyHeaderOffset`, only the body scrolls
+  sideways. The sideways scrollbar is at the table's bottom edge, so on a long page it is in view only at the end.
+- A length, for a table in a box of a fixed size (`360`, `'60vh'`): the table is its own scroll viewport, both ways.
 - `'fill'`: the table takes the height the page leaves under its top, so the table scrolls and the page does not. It
   measures to the end of the nearest scrolling ancestor, less the bottom paddings in between. So: nothing below the
   table, one `fill` table per scrolling container, and not inside an embedded section that is itself part of a longer
