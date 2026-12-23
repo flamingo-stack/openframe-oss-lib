@@ -45,6 +45,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static org.springframework.util.CollectionUtils.isEmpty;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -166,7 +168,7 @@ public class ScheduleFireDispatcher {
 
     // rule: what the batch does on its route for a machine that is not online, skip or wait for the reconnect
     private void dispatch(ScheduleScript schedule, List<String> machineIds, Instant now, ScheduleOfflineRule rule) {
-        if (machineIds == null || machineIds.isEmpty()) {
+        if (isEmpty(machineIds)) {
             log.info("Schedule scheduleId={} has no target devices — nothing dispatched", schedule.getId());
             return;
         }
@@ -175,7 +177,7 @@ public class ScheduleFireDispatcher {
 
     private SentRuns dispatchScripts(ScheduleScript schedule, List<String> machineIds, Instant now, ScheduleOfflineRule rule) {
         List<String> scriptIds = schedule.getScriptIds();
-        if (scriptIds == null || scriptIds.isEmpty()) {
+        if (isEmpty(scriptIds)) {
             log.info("Schedule scheduleId={} has no scripts — nothing dispatched", schedule.getId());
             return SentRuns.none();
         }
