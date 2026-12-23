@@ -308,22 +308,20 @@ public class OsUpdatePolicyService {
         return update(osUpdatePolicy, withTheDevices, storedMachineIds, osUpdatePolicyAllAssignableDevicesCriteria);
     }
 
-    // moveDevices: a device of another policy leaves that policy; false = it is refused.
     // WARNING: the policy itself is not saved: saving it would put back the settings read here over a concurrent
     // updatePolicy.
     @Audited(action = OS_UPDATE_POLICY_DEVICES_ADD, targetId = "#id", compare = false,
             details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
-    public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds, boolean moveDevices) {
+    public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         List<String> storedMachineIds = findMachineIds(id);
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
                 .otherOsUpdatePolicies(findOtherPolicies(id))
-                .moveDevices(moveDevices)
                 .build();
         OsUpdatePolicyValidationContext withTheAddedDevices =
                 withAddedDevices(osUpdatePolicyValidationContext, machineIds, storedMachineIds);
         osUpdatePolicyValidator.verifyAddedDevices(withTheAddedDevices);
-        osUpdatePolicyDeviceAssigner.assignDevices(id, withTheAddedDevices.getAddedMachineIds(), moveDevices);
+        osUpdatePolicyDeviceAssigner.assignDevices(id, withTheAddedDevices.getAddedMachineIds());
         return toResponse(osUpdatePolicy);
     }
 
@@ -390,7 +388,7 @@ public class OsUpdatePolicyService {
         boolean stored = osUpdatePolicy.getId() != null;
         OsUpdatePolicy storedOsUpdatePolicy = stored ? enable(osUpdatePolicy, now) : saveNewPolicy(osUpdatePolicy, now);
         String id = storedOsUpdatePolicy.getId();
-        osUpdatePolicyDeviceAssigner.assignDevices(id, addedMachineIds, false);
+        osUpdatePolicyDeviceAssigner.assignDevices(id, addedMachineIds);
         return storedOsUpdatePolicy;
     }
 
@@ -472,8 +470,11 @@ public class OsUpdatePolicyService {
         List<String> givenMachineIds = osUpdatePolicyInput.getMachineIds();
         List<String> machineIds = mergeMachineIds(givenMachineIds, allAssignableMachineIds);
         String id = savedOsUpdatePolicy.getId();
-        boolean moveDevices = osUpdatePolicyInput.isMoveDevices();
-        osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds, moveDevices);
+        if (osUpdatePolicyInput.isMoveDevices()) {
+            osUpdatePolicyDeviceAssigner.replaceAndMoveDevices(id, machineIds, storedMachineIds);
+        } else {
+            osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds);
+        }
         osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(savedOsUpdatePolicy, storedMachineIds);
         if (!savedOsUpdatePolicy.isEnabled()) {
             osUpdateInstallWithdrawalService.withdrawOfPolicy(

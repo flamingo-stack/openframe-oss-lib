@@ -113,9 +113,9 @@ extend type Mutation {
     ): OsUpdatePolicy!
 
     """Adds the devices to the policy; its settings and other devices are left as they are, a device it names
-    already too. Refused like updateOsUpdatePolicy when another policy names a device or a device is not one of
-    osUpdatePolicyAssignableDevices. `moveDevices`: as in OsUpdatePolicyInput."""
-    addDevicesToOsUpdatePolicy(id: ID!, machineIds: [String!]!, moveDevices: Boolean! = false): OsUpdatePolicy!
+    already too. Refused with OS_UPDATE_POLICY_CONFLICT when another policy names a device and with VALIDATION_ERROR
+    when a device is not one of osUpdatePolicyAssignableDevices."""
+    addDevicesToOsUpdatePolicy(id: ID!, machineIds: [String!]!): OsUpdatePolicy!
 
     """Removes the devices from the policy; its settings and other devices are left as they are. A device it does
     not name is left as it is."""

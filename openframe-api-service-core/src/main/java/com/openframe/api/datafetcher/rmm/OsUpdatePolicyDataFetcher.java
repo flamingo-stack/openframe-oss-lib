@@ -168,9 +168,8 @@ public class OsUpdatePolicyDataFetcher {
     @DgsMutation
     @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public OsUpdatePolicyResponse addDevicesToOsUpdatePolicy(@InputArgument String id,
-                                                             @InputArgument List<String> machineIds,
-                                                             @InputArgument boolean moveDevices) {
-        return osUpdatePolicyService.addDevices(id, machineIds, moveDevices);
+                                                             @InputArgument List<String> machineIds) {
+        return osUpdatePolicyService.addDevices(id, machineIds);
     }
 
     @DgsMutation

@@ -85,11 +85,6 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
               addDevicesToOsUpdatePolicy(id: $id, machineIds: $machineIds) { %s }
             }
             """.formatted(POLICY_FIELDS);
-    private static final String MOVE_DEVICES = """
-            mutation($id: ID!, $machineIds: [String!]!) {
-              addDevicesToOsUpdatePolicy(id: $id, machineIds: $machineIds, moveDevices: true) { %s }
-            }
-            """.formatted(POLICY_FIELDS);
     private static final String REMOVE_DEVICES = """
             mutation($id: ID!, $machineIds: [String!]!) {
               removeDevicesFromOsUpdatePolicy(id: $id, machineIds: $machineIds) { %s }
@@ -713,21 +708,22 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
                 .withDevicesOfOtherPolicies(true)
                 .osUpdatePolicyId((String) laptopsId)
                 .build();
+        Map<String, Object> input = input("Laptops", FIRST_MACHINE_ID, THIRD_MACHINE_ID);
+        Map<String, Object> inputWithMove = new HashMap<>(input);
+        inputWithMove.put("moveDevices", true);
 
         // execution
         CountedGenericQueryResult<Machine> offered = osUpdatePolicyService.queryAssignableDevices(
                 laptopsScope, null, cursorPaginationCriteria, OWN_MACHINES, null);
-        ExecutionResult refused = queryExecutor.execute(
-                ADD_DEVICES, Map.of("id", laptopsId, "machineIds", List.of(FIRST_MACHINE_ID)));
-        ExecutionResult moved = queryExecutor.execute(
-                MOVE_DEVICES, Map.of("id", laptopsId, "machineIds", List.of(FIRST_MACHINE_ID)));
+        ExecutionResult refused = queryExecutor.execute(UPDATE, Map.of("id", laptopsId, "input", input));
+        ExecutionResult moved = queryExecutor.execute(UPDATE, Map.of("id", laptopsId, "input", inputWithMove));
 
         // verifications
         assertThat(offered.getItems()).extracting(Machine::getMachineId)
                 .containsExactlyInAnyOrder(FIRST_MACHINE_ID, SECOND_MACHINE_ID);
         assertThat(refused.getErrors()).hasSize(1);
         assertThat(moved.getErrors()).isEmpty();
-        assertThat(policy(moved, "addDevicesToOsUpdatePolicy"))
+        assertThat(policy(moved, "updateOsUpdatePolicy"))
                 .containsEntry("machineIds", List.of(FIRST_MACHINE_ID, THIRD_MACHINE_ID));
         ExecutionResult servers = queryExecutor.execute(READ, Map.of("id", serversId));
         assertThat(policy(servers, "osUpdatePolicy")).containsEntry("machineIds", List.of(SECOND_MACHINE_ID));

@@ -34,37 +34,61 @@ public class OsUpdatePolicyDeviceAssigner {
     private final OsUpdateInstallWithdrawalService osUpdateInstallWithdrawalService;
 
     // machineIds: the devices the policy names from now on. storedMachineIds: the devices it names now.
-    // moveDevices: as in assignDevices.
-    public void replaceDevices(String osUpdatePolicyId, List<String> machineIds, List<String> storedMachineIds,
-                               boolean moveDevices) {
-        Set<String> wantedMachineIds = new HashSet<>(machineIds);
-        Set<String> namedMachineIds = new HashSet<>(storedMachineIds);
-        List<String> addedMachineIds = machineIds.stream()
-                .filter(machineId -> !namedMachineIds.contains(machineId))
-                .toList();
-        List<String> removedMachineIds = storedMachineIds.stream()
-                .filter(machineId -> !wantedMachineIds.contains(machineId))
-                .toList();
-        assignDevices(osUpdatePolicyId, addedMachineIds, moveDevices);
+    public void replaceDevices(String osUpdatePolicyId, List<String> machineIds, List<String> storedMachineIds) {
+        List<String> addedMachineIds = selectMissing(machineIds, storedMachineIds);
+        List<String> removedMachineIds = selectMissing(storedMachineIds, machineIds);
+        assignDevices(osUpdatePolicyId, addedMachineIds);
         releaseDevices(osUpdatePolicyId, removedMachineIds);
     }
 
-    // moveDevices: a device of another policy leaves that policy; false = it is refused.
-    public void assignDevices(String osUpdatePolicyId, Collection<String> machineIds, boolean moveDevices) {
+    // As replaceDevices, but an added device of another policy leaves that policy instead of being refused.
+    public void replaceAndMoveDevices(String osUpdatePolicyId, List<String> machineIds, List<String> storedMachineIds) {
+        List<String> addedMachineIds = selectMissing(machineIds, storedMachineIds);
+        List<String> removedMachineIds = selectMissing(storedMachineIds, machineIds);
+        moveDevices(osUpdatePolicyId, addedMachineIds);
+        releaseDevices(osUpdatePolicyId, removedMachineIds);
+    }
+
+    private static List<String> selectMissing(List<String> machineIds, List<String> presentMachineIds) {
+        Set<String> presentIds = new HashSet<>(presentMachineIds);
+        return machineIds.stream()
+                .filter(machineId -> !presentIds.contains(machineId))
+                .toList();
+    }
+
+    // A device of another policy is refused.
+    public void assignDevices(String osUpdatePolicyId, Collection<String> machineIds) {
         if (machineIds.isEmpty()) {
             return;
         }
         List<DeviceOsState> deviceOsStates = findDeviceOsStates(machineIds);
-        List<DeviceOsState> deviceOsStatesOfAnotherPolicy = deviceOsStates.stream()
+        List<DeviceOsState> deviceOsStatesOfAnotherPolicy = selectOfAnotherPolicy(deviceOsStates, osUpdatePolicyId);
+        verifyNoDeviceOfAnotherPolicy(osUpdatePolicyId, deviceOsStatesOfAnotherPolicy);
+        savePolicyOfDevices(osUpdatePolicyId, deviceOsStates);
+    }
+
+    // A device of another policy leaves that policy.
+    private void moveDevices(String osUpdatePolicyId, Collection<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return;
+        }
+        List<DeviceOsState> deviceOsStates = findDeviceOsStates(machineIds);
+        List<DeviceOsState> deviceOsStatesOfAnotherPolicy = selectOfAnotherPolicy(deviceOsStates, osUpdatePolicyId);
+        savePolicyOfDevices(osUpdatePolicyId, deviceOsStates);
+        withdrawInstalls(deviceOsStatesOfAnotherPolicy, OsUpdateInstallWithdrawalService.MOVED_TO_ANOTHER_POLICY);
+    }
+
+    private static List<DeviceOsState> selectOfAnotherPolicy(List<DeviceOsState> deviceOsStates,
+                                                             String osUpdatePolicyId) {
+        return deviceOsStates.stream()
                 .filter(deviceOsState -> isOfAnotherPolicy(deviceOsState, osUpdatePolicyId))
                 .toList();
-        if (!moveDevices) {
-            verifyNoDeviceOfAnotherPolicy(osUpdatePolicyId, deviceOsStatesOfAnotherPolicy);
-        }
+    }
+
+    private void savePolicyOfDevices(String osUpdatePolicyId, List<DeviceOsState> deviceOsStates) {
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(osUpdatePolicyId));
         saveDeviceOsStates(deviceOsStates);
         holdDeadlineRestartsAgain(deviceOsStates);
-        withdrawInstalls(deviceOsStatesOfAnotherPolicy, OsUpdateInstallWithdrawalService.MOVED_TO_ANOTHER_POLICY);
     }
 
     // Only the devices the policy still names: a device another policy took meanwhile keeps that policy.

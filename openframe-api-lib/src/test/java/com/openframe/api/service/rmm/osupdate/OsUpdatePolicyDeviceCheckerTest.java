@@ -43,14 +43,14 @@ class OsUpdatePolicyDeviceCheckerTest {
 
         // execution
         List<String> assignableMachineIds =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(machineIds, machines, deviceOsStates, false);
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(machineIds, machines, deviceOsStates);
 
         // verifications
         assertThat(assignableMachineIds).containsExactly("machine-9", "machine-1");
     }
 
     @Test
-    void selectAssignableMachineIdsAmong_moveDevices_deviceOfAPolicyAssignable_notManageableOneNot() {
+    void selectAssignableOrMovableMachineIdsAmong_deviceOfAPolicySelected_notManageableOneNot() {
         // setup
         List<Machine> machines =
                 List.of(machine("machine-1", DeviceStatus.ONLINE), machine("machine-2", DeviceStatus.ONLINE));
@@ -59,8 +59,8 @@ class OsUpdatePolicyDeviceCheckerTest {
                 deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE));
 
         // execution
-        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                List.of("machine-1", "machine-2"), machines, deviceOsStates, true);
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIdsAmong(
+                List.of("machine-1", "machine-2"), machines, deviceOsStates);
 
         // verifications
         assertThat(assignableMachineIds).containsExactly("machine-1");
@@ -98,7 +98,7 @@ class OsUpdatePolicyDeviceCheckerTest {
 
         // execution
         List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                List.of("machine-1"), machines, deviceOsStates, false);
+                List.of("machine-1"), machines, deviceOsStates);
 
         // verifications
         assertThat(assignableMachineIds).isEmpty();
@@ -108,7 +108,7 @@ class OsUpdatePolicyDeviceCheckerTest {
     void selectAssignableMachineIdsAmong_noDevice_noDevice() {
         // execution
         List<String> assignableMachineIds =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(List.of(), List.of(), List.of(), false);
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(List.of(), List.of(), List.of());
 
         // verifications
         assertThat(assignableMachineIds).isEmpty();

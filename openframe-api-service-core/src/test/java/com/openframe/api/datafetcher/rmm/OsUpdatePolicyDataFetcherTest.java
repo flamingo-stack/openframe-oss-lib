@@ -350,11 +350,11 @@ class OsUpdatePolicyDataFetcherTest {
         // setup
         List<String> machineIds = List.of("machine-1");
         OsUpdatePolicyResponse osUpdatePolicyResponse = OsUpdatePolicyResponse.builder().id("policy-1").build();
-        when(osUpdatePolicyService.addDevices("policy-1", machineIds, true)).thenReturn(osUpdatePolicyResponse);
+        when(osUpdatePolicyService.addDevices("policy-1", machineIds)).thenReturn(osUpdatePolicyResponse);
 
         // execution
         OsUpdatePolicyResponse updated =
-                osUpdatePolicyDataFetcher.addDevicesToOsUpdatePolicy("policy-1", machineIds, true);
+                osUpdatePolicyDataFetcher.addDevicesToOsUpdatePolicy("policy-1", machineIds);
 
         // verifications
         assertThat(updated).isSameAs(osUpdatePolicyResponse);
