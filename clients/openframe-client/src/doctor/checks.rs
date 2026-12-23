@@ -198,10 +198,18 @@ fn available_at<'a>(path: &Path, disks: impl Iterator<Item = (&'a Path, u64)>) -
 }
 
 /// The finding and, when the saved configuration names a server, its host.
-pub(super) fn check_config(path: &Path) -> (Finding, Option<String>) {
+pub(super) fn check_config(path: &Path, installed: bool) -> (Finding, Option<String>) {
+    let not_installed = || {
+        Finding::info(
+            Code::Config,
+            "The client is not installed",
+            "Install it with the command from your OpenFrame dashboard (Devices, Add Device).",
+        )
+    };
     let title = "Config: initial_config.json";
     let json = match std::fs::read_to_string(path) {
         Ok(json) => json,
+        Err(e) if e.kind() == ErrorKind::NotFound && !installed => return (not_installed(), None),
         // Not an error: an install without parameters waits for `auth` to write the file.
         Err(e) if e.kind() == ErrorKind::NotFound => {
             let finding = Finding::info(
@@ -221,10 +229,15 @@ pub(super) fn check_config(path: &Path) -> (Finding, Option<String>) {
         return (Finding::fail(Code::Config, title, advice), None);
     };
     match config["server_host"].as_str().map(server_host) {
-        Some(host) if !host.is_empty() => (
-            Finding::pass(Code::Config, "Config: initial_config.json loaded"),
-            Some(host.to_string()),
-        ),
+        Some(host) if !host.is_empty() => {
+            // `auth` saves the file on a device without the client too.
+            let finding = if installed {
+                Finding::pass(Code::Config, "Config: initial_config.json loaded")
+            } else {
+                not_installed()
+            };
+            (finding, Some(host.to_string()))
+        }
         _ => {
             let advice = format!("'server_host' missing or empty in {}", path.display());
             (Finding::fail(Code::Config, title, advice), None)

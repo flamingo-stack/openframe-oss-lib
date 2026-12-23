@@ -213,8 +213,10 @@ async fn run_checks(
             .map(checks::check_dir_writable),
         ),
         Step::Config => {
-            let (finding, saved_host) =
-                checks::check_config(&directories.secured_dir().join("initial_config.json"));
+            let (finding, saved_host) = checks::check_config(
+                &directories.secured_dir().join("initial_config.json"),
+                Service::is_installed(),
+            );
             host = saved_host;
             vec![finding]
         }

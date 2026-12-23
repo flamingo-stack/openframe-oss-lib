@@ -77,15 +77,23 @@ fn the_next_step_fits_the_command_and_the_worst_status() {
             &[Status::Fail],
             "Fix the failed checks above, then run 'openframe-client doctor' again.",
         ),
-        ("doctor", &[Status::Warn], "The agent can work"),
+        (
+            "doctor",
+            &[Status::Warn],
+            "Follow the advice above. No check",
+        ),
         ("doctor", &[Status::Info], "Run auth."),
         ("doctor", &[Status::Warn, Status::Info], "Run auth."),
         ("doctor", &[Status::Pass], "None, all checks passed."),
-        ("install", &[Status::Warn], "None, install continues, but"),
+        (
+            "install",
+            &[Status::Warn],
+            "Follow the advice above: the warnings",
+        ),
         (
             "install",
             &[Status::Warn, Status::Info],
-            "None, install continues, but",
+            "Follow the advice above: the warnings",
         ),
         ("auth", &[Status::Info], "None, auth continues."),
     ];

@@ -94,10 +94,33 @@ fn doctor_probes_the_saved_host_and_goes_past_a_proxy() {
         ]
     );
     assert_eq!(
+        findings[4].status,
+        Status::Fail,
+        "a blocked WebSocket ends install and auth"
+    );
+    assert_eq!(
         connections.try_iter().count(),
         3,
         "TCP, TLS and WebSocket reach the host itself"
     );
+}
+
+#[tokio::test]
+async fn a_host_that_does_not_resolve_ends_the_network_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    // The port is out of range, so this fails without a DNS query.
+    let params = InstallConfigParams {
+        server_url: Some("127.0.0.1:99999".to_string()),
+        ..Default::default()
+    };
+    let findings = run_checks(
+        Mode::Auth(&params),
+        &[Step::Network],
+        &crate::test_support::directories(&dir),
+    )
+    .await;
+    let found: Vec<_> = findings.iter().map(|f| (f.code, f.status)).collect();
+    assert_eq!(found, [(Code::Dns, Status::Fail)]);
 }
 
 #[test]

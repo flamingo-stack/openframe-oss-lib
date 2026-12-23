@@ -69,33 +69,60 @@ fn a_server_url_without_a_host_is_a_missing_argument_of_the_command_that_ran() {
 }
 
 #[test]
-fn the_saved_config_gives_the_host_to_probe() {
+fn the_config_check_gives_the_host_to_probe_and_what_the_device_needs_first() {
+    const SAVED: Option<&str> = Some(r#"{"server_host":"https://acme.openframe.ai/"}"#);
+    let host = Some("acme.openframe.ai");
+    let auth = "Run 'openframe-client auth'";
+    let install = "Install it with the command";
     let cases = [
-        ("missing file", None, Status::Info, None),
-        ("corrupt file", Some("{ nope"), Status::Fail, None),
+        ("no file", None, true, Status::Info, auth, None),
+        ("no client", None, false, Status::Info, install, None),
+        ("a URL", SAVED, true, Status::Pass, "", host),
         (
-            "no host",
-            Some(r#"{"server_host":" "}"#),
+            "auth ran without the client",
+            SAVED,
+            false,
+            Status::Info,
+            install,
+            host,
+        ),
+        (
+            "corrupt file",
+            Some("{ nope"),
+            true,
             Status::Fail,
+            "Config file is corrupted",
             None,
         ),
         (
-            "a URL",
-            Some(r#"{"server_host":"https://acme.openframe.ai/"}"#),
-            Status::Pass,
-            Some("acme.openframe.ai"),
+            "no host",
+            Some(r#"{"server_host":" "}"#),
+            true,
+            Status::Fail,
+            "'server_host' missing",
+            None,
         ),
     ];
-    for (name, contents, status, expected) in cases {
+    for (name, contents, installed, status, advice, expected) in cases {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("initial_config.json");
         if let Some(contents) = contents {
             std::fs::write(&path, contents).unwrap();
         }
-        let (finding, host) = check_config(&path);
+        let (finding, host) = check_config(&path, installed);
         assert_eq!(finding.status, status, "{name}");
         assert_eq!(host.as_deref(), expected, "{name}");
+        let given = finding.advice.unwrap_or_default();
+        assert!(given.starts_with(advice), "{name}: {given}");
     }
+
+    let folder = tempfile::tempdir().unwrap();
+    let (unreadable, _) = check_config(folder.path(), true);
+    assert_eq!(
+        unreadable.status,
+        Status::Fail,
+        "a file that cannot be read"
+    );
 }
 
 #[test]

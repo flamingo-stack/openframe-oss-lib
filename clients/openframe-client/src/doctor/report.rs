@@ -103,8 +103,8 @@ impl DoctorReport {
             .count()
     }
 
-    /// What connects a device that has no configuration yet.
-    fn awaiting_authentication(&self) -> Option<&str> {
+    /// What a device needs first: the client, or its configuration.
+    fn setup_step(&self) -> Option<&str> {
         self.findings
             .iter()
             .find(|finding| finding.code == Code::Config && finding.status == Status::Info)
@@ -119,15 +119,15 @@ impl DoctorReport {
             (command, Status::Fail) => {
                 format!("Fix the failed checks above, then run 'openframe-client {command}' again.")
             }
-            ("doctor", status) => match self.awaiting_authentication() {
+            ("doctor", status) => match self.setup_step() {
                 Some(advice) => advice.to_string(),
                 None if status == Status::Warn => {
-                    "The agent can work, but the warnings above may limit it. Follow their advice.".to_string()
+                    "Follow the advice above. No check failed, but the warnings can limit the agent or keep it from connecting.".to_string()
                 }
                 None => "None, all checks passed.".to_string(),
             },
             (command, Status::Warn) => format!(
-                "None, {command} continues, but the warnings above may limit the agent. Follow their advice afterwards."
+                "Follow the advice above: the warnings can limit the agent or keep it from connecting. The {command} continues."
             ),
             (command, _) => format!("None, {command} continues."),
         }
