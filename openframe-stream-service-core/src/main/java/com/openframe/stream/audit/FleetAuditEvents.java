@@ -22,7 +22,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.IntStream;
 
 import static com.openframe.data.document.audit.AuditAction.*;
@@ -40,7 +39,6 @@ import static org.apache.commons.lang3.ObjectUtils.firstNonNull;
 public class FleetAuditEvents {
 
     private static final String FLEET = "Fleet";
-    private static final String DETAILS = "details";
     private static final String USER_ID = "user_id";
     private static final String USER_NAME = "user_name";
     private static final String USER_EMAIL = "user_email";
@@ -52,8 +50,6 @@ public class FleetAuditEvents {
     private static final String QUERY_IDS = "query_ids";
     private static final String FAILED_PREFIX = "failed";
     private static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
-    private static final Set<String> TENANT_TARGET_TYPES = Set.of(Fleet.RAN_SCRIPT_BATCH, Fleet.SCHEDULED_SCRIPT_BATCH,
-            Fleet.CANCELED_SCRIPT_BATCH, Fleet.RESENT_CONFIGURATION_PROFILE_BATCH, Fleet.LIVE_QUERY);
     private static final List<String> SETTING_TYPES = List.of(Fleet.EDITED_AGENT_OPTIONS, Fleet.EDITED_ENROLL_SECRETS,
             Fleet.ENABLED_MACOS_DISK_ENCRYPTION, Fleet.DISABLED_MACOS_DISK_ENCRYPTION, Fleet.EDITED_MACOS_MIN_VERSION,
             Fleet.EDITED_IOS_MIN_VERSION, Fleet.EDITED_IPADOS_MIN_VERSION, Fleet.EDITED_WINDOWS_UPDATES,
@@ -127,7 +123,7 @@ public class FleetAuditEvents {
     }
 
     private JsonNode fleetDetailsOf(JsonNode row) {
-        String json = text(row, DETAILS);
+        String json = text(row, "details");
         return json == null ? objectMapper.createObjectNode() : ToolRows.parse(objectMapper, json);
     }
 
@@ -137,17 +133,21 @@ public class FleetAuditEvents {
                 ? enrichedMachineId
                 : machineIdOf(row.tenantId(), hostId);
         AuditTargetType targetType = targetTypeOf(row, machineId != null || hostId != null);
-        AuditEntry.AuditEntryBuilder entry = entryOf(row, row.message().getToolEventId(), detailsOf(row, row.details()))
+        Map<String, Object> details = detailsOf(row, row.details());
+        AuditEntry.AuditEntryBuilder entry = entryOf(row, row.message().getToolEventId(), details)
                 .targetType(targetType)
                 .deviceId(machineId);
-        withTarget(entry, row, targetType, machineId);
+        withTarget(entry, row, targetType, machineId, details);
         withOutcome(entry, row);
         return new ToolAuditEvent(entry.build(), actorOf(row, machineId));
     }
 
     private static AuditTargetType targetTypeOf(FleetRow row, boolean hasHost) {
-        if (TENANT_TARGET_TYPES.contains(row.type())) {
+        if (Fleet.LIVE_QUERY.equals(row.type())) {
             return TENANT;
+        }
+        if (Fleet.INSTALLED_ALL_SELF_SERVICE_SOFTWARE.equals(row.type())) {
+            return DEVICE;
         }
         AuditTargetType targetType = row.action().getTargetType();
         if (targetType != null) {
@@ -157,21 +157,31 @@ public class FleetAuditEvents {
     }
 
     private static void withTarget(AuditEntry.AuditEntryBuilder entry, FleetRow row, AuditTargetType targetType,
-                                   String machineId) {
+                                   String machineId, Map<String, Object> details) {
         JsonNode fields = row.details();
         switch (targetType) {
-            case FLEET_POLICY -> entry.targetId(text(fields, "policy_id")).targetName(text(fields, "policy_name"));
-            case FLEET_QUERY -> entry.targetId(text(fields, "query_id")).targetName(text(fields, "query_name"));
-            case FLEET_LABEL -> entry.targetId(text(fields, "label_id")).targetName(text(fields, "label_name"));
-            case FLEET_PROFILE -> entry.targetName(text(fields, "profile_name"));
-            case FLEET_SCRIPT -> entry.targetName(text(fields, "script_name"));
+            case FLEET_POLICY -> entry.targetId(text(fields, "policy_id"))
+                    .targetName(takeNameOutOfDetails(fields, details, "policy_name"));
+            case FLEET_QUERY -> entry.targetId(text(fields, "query_id"))
+                    .targetName(takeNameOutOfDetails(fields, details, "query_name"));
+            case FLEET_LABEL -> entry.targetId(text(fields, "label_id"))
+                    .targetName(takeNameOutOfDetails(fields, details, "label_name"));
+            case FLEET_PROFILE -> entry.targetName(takeNameOutOfDetails(fields, details, "profile_name"));
+            case FLEET_SCRIPT -> entry.targetName(takeNameOutOfDetails(fields, details, "script_name"));
             case FLEET_SOFTWARE -> entry.targetId(text(fields, "software_title_id"))
-                    .targetName(text(fields, "software_title"));
+                    .targetName(takeNameOutOfDetails(fields, details, "software_title"));
             case TOOL_ACCOUNT -> entry.targetId(firstNonNull(text(fields, USER_ID), text(row.row(), USER_ID)))
-                    .targetName(firstNonNull(text(fields, USER_NAME), text(fields, EMAIL), text(row.row(), USER_NAME)));
+                    .targetName(firstNonNull(takeNameOutOfDetails(fields, details, USER_NAME),
+                            takeNameOutOfDetails(fields, details, EMAIL),
+                            text(row.row(), USER_NAME)));
             case TENANT -> entry.targetId(row.tenantId());
             case DEVICE -> withDevice(entry, machineId, text(fields, HOST_DISPLAY_NAME));
         }
+    }
+
+    private static String takeNameOutOfDetails(JsonNode fields, Map<String, Object> details, String nameField) {
+        details.remove(nameField);
+        return text(fields, nameField);
     }
 
     private static void withDevice(AuditEntry.AuditEntryBuilder entry, String machineId, String hostName) {
@@ -226,8 +236,10 @@ public class FleetAuditEvents {
     }
 
     private static ToolAuditEvent specEvent(FleetRow row, JsonNode item, int index, AuditActor actor) {
-        AuditEntry entry = entryOf(row, itemIdOf(row, index), detailsOf(row, item))
-                .targetName(text(item, "name"))
+        Map<String, Object> details = detailsOf(row, item);
+        String name = takeNameOutOfDetails(item, details, "name");
+        AuditEntry entry = entryOf(row, itemIdOf(row, index), details)
+                .targetName(name)
                 .build();
         return new ToolAuditEvent(entry, actor);
     }

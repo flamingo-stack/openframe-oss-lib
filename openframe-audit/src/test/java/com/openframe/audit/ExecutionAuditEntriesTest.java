@@ -62,10 +62,11 @@ class ExecutionAuditEntriesTest {
     }
 
     @Test
-    void endOf_packageRun_storesThePackageNotTheScriptBehindIt() {
+    void endOf_packageRun_storesItsRunNotTheScriptBehindIt() {
         // setup
         ScriptExecution run = ScriptExecution.builder()
                 .status(ExecutionStatus.SUCCESS)
+                .executionId("execution-1")
                 .scriptId("install-script")
                 .packageName("firefox")
                 .build();
@@ -76,6 +77,6 @@ class ExecutionAuditEntriesTest {
         // verifications
         assertThat(entry)
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::plainDetails)
-                .containsExactly(AuditOutcome.SUCCESS, null, Map.of("packages", List.of("firefox")));
+                .containsExactly(AuditOutcome.SUCCESS, null, Map.of("executionIds", List.of("execution-1")));
     }
 }

@@ -44,7 +44,6 @@ import static com.openframe.data.document.audit.AuditDetailKey.FLAGS;
 import static com.openframe.data.document.audit.AuditDetailKey.OS_UPDATE_POLICY_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.REQUEST_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.START_AT;
-import static com.openframe.data.document.audit.AuditDetailKey.TOOL_AGENT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.VERSION;
 import static com.openframe.data.document.audit.AuditSystemActor.CLIENT_FEATURE_FLAGS_ROLLOUT;
 import static com.openframe.data.document.audit.AuditSystemActor.CLIENT_UPDATE_ROLLOUT;
@@ -78,38 +77,60 @@ public class NatsAudit {
     public boolean installToolAgent(String machineId, IntegratedToolAgent toolAgent, boolean reinstall,
                                     BooleanSupplier work) {
         AuditAction action = reinstall ? DEVICE_TOOL_AGENT_REINSTALL : DEVICE_TOOL_AGENT_INSTALL;
-        Map<String, Object> details = Map.of(TOOL_AGENT_IDS.getKey(), List.of(toolAgent.getKey()));
-        return sendCommand(action, machineId, details, work);
+        return sendToolAgentCommand(action, machineId, toolAgent, Map.of(), work);
     }
 
-    private boolean sendCommand(AuditAction action, String machineId, Map<String, Object> details,
-                                BooleanSupplier work) {
-        boolean sent = auditedMethodRunner.runWhenChanged(action, DEVICE, machineId, details, work);
+    private boolean sendToolAgentCommand(AuditAction action, String machineId, IntegratedToolAgent toolAgent,
+                                         Map<String, Object> details, BooleanSupplier work) {
+        String toolAgentKey = toolAgent.getKey();
+        AuditCall auditCall = AuditCall.of(action, toolAgentKey, details)
+                .withCompare(false)
+                .withStoreIf(Boolean.TRUE::equals)
+                .withTargetNameOf(_ -> toolAgentKey)
+                .withDeviceIdOf(_ -> machineId);
+        boolean sent = auditedMethodRunner.run(auditCall, work::getAsBoolean);
         if (!sent) {
-            boolean everyMachine = machineId == null;
-            AuditEntry entry = AuditEntry.builder()
-                    .action(action)
-                    .outcome(everyMachine ? AuditOutcome.FAILURE : AuditOutcome.REFUSED)
-                    .reason(everyMachine ? NOT_AVAILABLE_FOR_EVERY_MACHINE : UNREACHABLE)
-                    .targetId(machineId)
-                    .details(details)
+            AuditEntry entry = notSentEntryOf(action, machineId, details)
+                    .targetId(toolAgentKey)
+                    .targetName(toolAgentKey)
+                    .deviceId(machineId)
                     .build();
             auditRecorder.record(entry);
         }
         return sent;
     }
 
+    private static AuditEntry.AuditEntryBuilder notSentEntryOf(AuditAction action, String machineId,
+                                                               Map<String, Object> details) {
+        boolean everyMachine = machineId == null;
+        return AuditEntry.builder()
+                .action(action)
+                .outcome(everyMachine ? AuditOutcome.FAILURE : AuditOutcome.REFUSED)
+                .reason(everyMachine ? NOT_AVAILABLE_FOR_EVERY_MACHINE : UNREACHABLE)
+                .details(details);
+    }
+
     public boolean updateToolAgent(String machineId, IntegratedToolAgent toolAgent, BooleanSupplier work) {
-        Map<String, Object> details = new HashMap<>();
-        details.put(TOOL_AGENT_IDS.getKey(), List.of(toolAgent.getKey()));
-        details.put(VERSION.getKey(), toolAgent.getVersion());
-        return sendCommand(DEVICE_TOOL_AGENT_UPDATE, machineId, details, work);
+        Map<String, Object> details = Collections.singletonMap(VERSION.getKey(), toolAgent.getVersion());
+        return sendToolAgentCommand(DEVICE_TOOL_AGENT_UPDATE, machineId, toolAgent, details, work);
     }
 
     public boolean updateClient(String machineId, OpenFrameClientConfiguration configuration,
                                 BooleanSupplier work) {
         Map<String, Object> details = Collections.singletonMap(VERSION.getKey(), configuration.getVersion());
         return sendCommand(DEVICE_CLIENT_UPDATE, machineId, details, work);
+    }
+
+    private boolean sendCommand(AuditAction action, String machineId, Map<String, Object> details,
+                                BooleanSupplier work) {
+        boolean sent = auditedMethodRunner.runWhenChanged(action, DEVICE, machineId, details, work);
+        if (!sent) {
+            AuditEntry entry = notSentEntryOf(action, machineId, details)
+                    .targetId(machineId)
+                    .build();
+            auditRecorder.record(entry);
+        }
+        return sent;
     }
 
     public boolean setFeatureFlags(String machineId, Map<String, ClientFeatureFlag> flags, BooleanSupplier work) {
@@ -151,7 +172,7 @@ public class NatsAudit {
     public OsUpdateInstallDispatch installOsUpdatesOfPolicy(OsUpdatePolicy policy, Set<String> machineIds,
                                                             Supplier<OsUpdateInstallDispatch> work) {
         String machineId = machineIds.size() == 1 ? machineIds.iterator().next() : null;
-        AuditCall auditCall = AuditCall.of(OS_UPDATE_INSTALL, machineId)
+        AuditCall auditCall = AuditCall.of(OS_UPDATE_INSTALL, DEVICE, machineId, Map.of())
                 .withCompare(false)
                 .withStoreIf(result -> ((OsUpdateInstallDispatch) result).getDeviceCount() > 0)
                 .withDetailsOf(result -> installDetailsOf(policy, machineId, (OsUpdateInstallDispatch) result));

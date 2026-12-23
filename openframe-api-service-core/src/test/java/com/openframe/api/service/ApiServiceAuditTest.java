@@ -252,10 +252,9 @@ class ApiServiceAuditTest {
         verify(auditRecorder).record(entryCaptor.capture());
         assertThat(entryCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
-                        AuditEntry::getTargetId, AuditEntry::getDetails)
+                        AuditEntry::getTargetName, AuditEntry::getDeviceId)
                 .containsExactly(action, AuditOutcome.REFUSED,
-                        "the device's OS version is below the agent's minimum", "mach-42",
-                        Map.of("toolAgentIds", List.of("fleetmdm-agent")));
+                        "the device's OS version is below the agent's minimum", "fleetmdm-agent", "mach-42");
     }
 
     @Test
@@ -272,9 +271,9 @@ class ApiServiceAuditTest {
         verify(auditRecorder).record(entryCaptor.capture());
         assertThat(entryCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId,
-                        AuditEntry::getDetails)
-                .containsExactly(AuditAction.DEVICE_TOOL_AGENT_UPDATE, AuditOutcome.REFUSED, "mach-42",
-                        Map.of("toolAgentIds", List.of("fleetmdm-agent"), "version", "1.2.3"));
+                        AuditEntry::getDeviceId, AuditEntry::getDetails)
+                .containsExactly(AuditAction.DEVICE_TOOL_AGENT_UPDATE, AuditOutcome.REFUSED, "fleetmdm-agent",
+                        "mach-42", Map.of("version", "1.2.3"));
     }
 
     @Test

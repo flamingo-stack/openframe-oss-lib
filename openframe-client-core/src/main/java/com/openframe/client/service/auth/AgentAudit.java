@@ -32,6 +32,7 @@ import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.rmm.software.PackageAutoUpdatePolicy;
 import com.openframe.data.document.rmm.software.PackageUpdateRequest;
 import com.openframe.data.document.rmm.software.SoftwareBundle;
+import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.model.audit.AuditActor;
@@ -85,7 +86,6 @@ import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.OS_UPDATE_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.PACKAGES;
-import static com.openframe.data.document.audit.AuditDetailKey.PACKAGE_MANAGER;
 import static com.openframe.data.document.audit.AuditDetailKey.PLATFORM;
 import static com.openframe.data.document.audit.AuditDetailKey.REGISTRATION_TICKET_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
@@ -317,12 +317,12 @@ public class AgentAudit {
     public String installPackageManager(Machine machine, PackageManagerType packageManager, String scriptId,
                                         Supplier<String> work) {
         String machineId = machine.getMachineId();
-        AuditCall auditCall = AuditCall.of(DEVICE_PACKAGE_MANAGER_INSTALL, machineId)
+        AuditCall auditCall = AuditCall.of(DEVICE_PACKAGE_MANAGER_INSTALL, null)
                 .withCompare(false)
                 .withTenantIdOf(_ -> machine.getTenantId())
-                .withDetailsOf(executionId -> Map.of(
-                        PACKAGE_MANAGER.getKey(), packageManager,
-                        EXECUTION_IDS.getKey(), Collections.singletonList(executionId)));
+                .withTargetNameOf(_ -> packageManager.name())
+                .withDeviceIdOf(_ -> machineId)
+                .withDetailsOf(executionId -> Map.of(EXECUTION_IDS.getKey(), Collections.singletonList(executionId)));
         AuditContext bootstrapContext = auditRecorder.context(AuditActor.system(PACKAGE_MANAGER_BOOTSTRAP));
         return runAsJob(bootstrapContext, machineId + ":" + scriptId, auditCall, work);
     }
@@ -451,10 +451,12 @@ public class AgentAudit {
             case ADOPT -> SOFTWARE_ADOPT;
         };
         String bundleId = bundle.getId();
-        AuditCall auditCall = AuditCall.of(action, machineId)
+        AuditCall auditCall = AuditCall.of(action, null)
                 .withCompare(false)
                 .withStoreIf(result -> !((SentRuns) result).isEmpty())
                 .withTenantIdOf(_ -> bundle.getTenantId())
+                .withTargetNameOf(result -> packageNamesOf(bundle, result))
+                .withDeviceIdOf(_ -> machineId)
                 .withDetailsOf(result -> bundleDetailsOf(bundleId, result));
         AuditContext bundleContext = auditRecorder
                 .context(AuditActor.system(SOFTWARE_BUNDLE_DISPATCH, bundle.getCreatedBy()))
@@ -466,18 +468,24 @@ public class AgentAudit {
                     .outcome(AuditOutcome.REFUSED)
                     .reason(NO_PACKAGE_FOR_DEVICE)
                     .tenantId(bundle.getTenantId())
-                    .targetId(machineId)
+                    .targetName(packageNamesOf(bundle, null))
+                    .deviceId(machineId)
                     .details(bundleDetailsOf(bundleId, null))
                     .build();
             auditRecorder.record(entry, bundleContext);
         }
     }
 
+    private static String packageNamesOf(SoftwareBundle bundle, Object result) {
+        List<String> names = result instanceof SentRuns sent
+                ? sent.scriptsOrPackages() : SoftwareBundlePackage.namesOf(bundle.getPackages());
+        return String.join(", ", names);
+    }
+
     private static Map<String, Object> bundleDetailsOf(String bundleId, Object result) {
         Map<String, Object> details = new HashMap<>();
         details.put(BUNDLE_IDS.getKey(), List.of(bundleId));
         if (result instanceof SentRuns sent) {
-            details.put(PACKAGES.getKey(), sent.scriptsOrPackages());
             details.put(EXECUTION_IDS.getKey(), sent.executionIds());
         }
         return details;
@@ -492,11 +500,12 @@ public class AgentAudit {
         String machineId = onlyMachineOf(order.machineIds());
         Map<String, Object> details = new HashMap<>();
         details.put(MACHINE_IDS.getKey(), machineId == null ? order.machineIds() : null);
-        details.put(PACKAGES.getKey(), List.of(order.packageName()));
         details.put(VERSION.getKey(), order.version());
         details.put(EXECUTION_IDS.getKey(), List.of(executionId));
-        AuditCall auditCall = AuditCall.of(SOFTWARE_UPDATE, machineId, details)
+        AuditCall auditCall = AuditCall.of(SOFTWARE_UPDATE, null, details)
                 .withCompare(false)
+                .withTargetNameOf(_ -> order.packageName())
+                .withDeviceIdOf(_ -> machineId)
                 .withTenantIdOf(_ -> order.tenantId());
         AuditContext orderContext = auditRecorder.context(AuditActor.system(PACKAGE_AUTO_UPDATE));
         auditRecorder.runInContext(orderContext, () -> auditRecorder.runAsSystemJob(executionId,

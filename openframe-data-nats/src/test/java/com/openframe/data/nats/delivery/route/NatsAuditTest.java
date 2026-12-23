@@ -40,6 +40,7 @@ import java.util.function.BooleanSupplier;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_CLIENT_UPDATE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_FEATURE_FLAGS_SET;
 import static com.openframe.data.document.audit.AuditTargetType.DEVICE;
+import static com.openframe.data.document.audit.AuditTargetType.TOOL_AGENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
@@ -117,14 +118,36 @@ class NatsAuditTest {
         // setup
         IntegratedToolAgent toolAgent = new IntegratedToolAgent();
         toolAgent.setKey("fleetmdm-agent");
-        Map<String, Object> details = Map.of("toolAgentIds", List.of("fleetmdm-agent"));
-        when(auditedMethodRunner.runWhenChanged(action, DEVICE, MACHINE_ID, details, DISPATCH)).thenReturn(true);
+        when(auditedMethodRunner.run(callCaptor.capture(), any())).thenReturn(true);
 
         // execution
         boolean sent = natsAudit.installToolAgent(MACHINE_ID, toolAgent, reinstall, DISPATCH);
 
         // verifications
         assertThat(sent).isTrue();
+        AuditCall call = callCaptor.getValue();
+        assertThat(call.action()).isEqualTo(action);
+        assertThat(call.targetNameOf().apply(true)).isEqualTo("fleetmdm-agent");
+        assertThat(call.deviceIdOf().apply(true)).isEqualTo(MACHINE_ID);
+        verifyNoInteractions(auditRecorder);
+    }
+
+    @Test
+    void installToolAgent_notDispatched_recordsTheRefusalOfTheAgentOnTheDevice() {
+        // setup
+        IntegratedToolAgent toolAgent = new IntegratedToolAgent();
+        toolAgent.setKey("fleetmdm-agent");
+        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(false);
+
+        // execution
+        boolean sent = natsAudit.installToolAgent(MACHINE_ID, toolAgent, false, DISPATCH);
+
+        // verifications
+        assertThat(sent).isFalse();
+        assertThat(recordedEntry())
+                .extracting(AuditEntry::getOutcome, AuditEntry::targetTypeOrDefault, AuditEntry::getTargetName,
+                        AuditEntry::getDeviceId)
+                .containsExactly(AuditOutcome.REFUSED, TOOL_AGENT, "fleetmdm-agent", MACHINE_ID);
     }
 
     @Test

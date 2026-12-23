@@ -23,6 +23,7 @@ import com.openframe.data.model.audit.AuditEntry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,7 +61,6 @@ import static com.openframe.data.document.audit.AuditDetailKey.ROLES;
 import static com.openframe.data.document.audit.AuditDetailKey.SCOPES;
 import static com.openframe.data.document.audit.AuditDetailKey.SECRET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
-import static com.openframe.data.document.audit.AuditDetailKey.TOOL_AGENT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TOOL_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.VERSION;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
@@ -215,25 +215,26 @@ public class ApiServiceAudit {
 
     public void recordToolAgentInstallNotSupported(String machineId, String toolAgentId, boolean reinstall) {
         AuditAction action = reinstall ? DEVICE_TOOL_AGENT_REINSTALL : DEVICE_TOOL_AGENT_INSTALL;
-        recordToolAgentNotSupported(action, machineId, Map.of(TOOL_AGENT_IDS.getKey(), List.of(toolAgentId)));
+        recordToolAgentNotSupported(action, machineId, toolAgentId, Map.of());
     }
 
-    private void recordToolAgentNotSupported(AuditAction action, String machineId, Map<String, Object> details) {
+    private void recordToolAgentNotSupported(AuditAction action, String machineId, String toolAgentId,
+                                             Map<String, Object> details) {
         AuditEntry entry = AuditEntry.builder()
                 .action(action)
                 .outcome(AuditOutcome.REFUSED)
                 .reason(OS_VERSION_TOO_LOW)
-                .targetId(machineId)
+                .targetId(toolAgentId)
+                .targetName(toolAgentId)
+                .deviceId(machineId)
                 .details(details)
                 .build();
         auditRecorder.record(entry);
     }
 
     public void recordToolAgentUpdateNotSupported(String machineId, IntegratedToolAgent toolAgent) {
-        Map<String, Object> details = new HashMap<>();
-        details.put(TOOL_AGENT_IDS.getKey(), List.of(toolAgent.getKey()));
-        details.put(VERSION.getKey(), toolAgent.getVersion());
-        recordToolAgentNotSupported(DEVICE_TOOL_AGENT_UPDATE, machineId, details);
+        Map<String, Object> details = Collections.singletonMap(VERSION.getKey(), toolAgent.getVersion());
+        recordToolAgentNotSupported(DEVICE_TOOL_AGENT_UPDATE, machineId, toolAgent.getKey(), details);
     }
 
     public InvitationResponse inviteUser(String email, Supplier<InvitationResponse> create) {

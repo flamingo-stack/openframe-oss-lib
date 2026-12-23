@@ -15,8 +15,8 @@ import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.EXECUTION_END;
 import static com.openframe.data.document.audit.AuditAction.EXECUTION_EXPIRE;
+import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.EXIT_CODE;
-import static com.openframe.data.document.audit.AuditDetailKey.PACKAGES;
 import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
 
 @UtilityClass
@@ -40,7 +40,7 @@ public class ExecutionAuditEntries {
         private static Map<String, Object> relatedIds(ScriptExecution run) {
             return run.getPackageName() == null
                     ? Map.of(SCRIPT_IDS.getKey(), List.of(run.getScriptId()))
-                    : Map.of(PACKAGES.getKey(), List.of(run.getPackageName()));
+                    : Map.of(EXECUTION_IDS.getKey(), List.of(run.getExecutionId()));
         }
 
         private Map<String, Object> details() {

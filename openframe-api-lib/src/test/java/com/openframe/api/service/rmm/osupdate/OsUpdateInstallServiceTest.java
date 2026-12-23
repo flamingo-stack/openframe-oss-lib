@@ -1134,11 +1134,11 @@ class OsUpdateInstallServiceTest {
         // verifications
         AuditCall auditCall = capturedAuditCall();
         assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_INSTALL);
-        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
-        assertThat(auditCall.targetIdBeforeCall().get()).isNull();
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.OS_UPDATE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(OS_UPDATE_ID);
+        assertThat(auditCall.deviceIdOf().apply(sent)).isNull();
         assertThat(auditCall.compare()).isFalse();
         assertThat(auditCall.detailsOf().apply(sent)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "osUpdateId", OS_UPDATE_ID,
                 "organizationIds", ORGANIZATION_IDS,
                 "requestId", LATER_REQUEST_ID,
                 "deviceCount", 2));
@@ -1152,8 +1152,9 @@ class OsUpdateInstallServiceTest {
         // verifications
         AuditCall auditCall = capturedAuditCall();
         assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_RETRY);
-        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
-        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.OS_UPDATE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isNull();
+        assertThat(auditCall.deviceIdOf().apply(null)).isEqualTo(MACHINE_ID);
         assertThat(auditCall.compare()).isFalse();
     }
 

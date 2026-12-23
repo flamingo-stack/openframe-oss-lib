@@ -22,8 +22,11 @@ import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.schedule.ScheduleScript;
 import com.openframe.data.document.rmm.script.ScriptExecution;
+import com.openframe.data.document.rmm.software.PackageAutoUpdatePolicy;
+import com.openframe.data.document.rmm.software.PackageUpdateRequest;
 import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.document.rmm.software.SoftwareBundle;
+import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditConstants;
 import com.openframe.data.model.audit.AuditEntry;
@@ -417,6 +420,7 @@ class AgentAuditTest {
                 .id("bundle-1")
                 .tenantId(TENANT_ID)
                 .action(SoftwareAction.INSTALL)
+                .packages(List.of(SoftwareBundlePackage.builder().packageName("firefox").build()))
                 .createdBy(CREATOR_ID)
                 .parentEventId(PARENT_EVENT_ID)
                 .rootEventId(ROOT_EVENT_ID)
@@ -429,9 +433,9 @@ class AgentAuditTest {
         assertThat(capturedCall().storeIf().test(SentRuns.none())).isFalse();
         assertThat(entryRecordedIn(childContextOf(bundleJob)))
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
-                        AuditEntry::getTargetId, AuditEntry::getDetails)
+                        AuditEntry::getTargetName, AuditEntry::getDeviceId, AuditEntry::getDetails)
                 .containsExactly(SOFTWARE_INSTALL, AuditOutcome.REFUSED,
-                        "no package of the bundle can be sent to the device", MACHINE_ID,
+                        "no package of the bundle can be sent to the device", "firefox", MACHINE_ID,
                         Map.of("bundleIds", List.of("bundle-1")));
     }
 
@@ -446,7 +450,7 @@ class AgentAuditTest {
 
         // verifications
         AuditCall call = autoUpdateCall();
-        assertThat(call.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(call.deviceIdOf().apply(null)).isEqualTo(MACHINE_ID);
         assertThat(call.detailsOf().apply(null)).containsEntry("machineIds", null);
     }
 
@@ -461,8 +465,32 @@ class AgentAuditTest {
 
         // verifications
         AuditCall call = autoUpdateCall();
-        assertThat(call.targetIdBeforeCall().get()).isNull();
+        assertThat(call.deviceIdOf().apply(null)).isNull();
         assertThat(call.detailsOf().apply(null)).containsEntry("machineIds", List.of(MACHINE_ID, "mach-8"));
+    }
+
+    @Test
+    void recordAutoUpdateTurnedOff_policyOfOnePackage_namesItAsTheTarget() {
+        // setup
+        AuditActor autoUpdate = AuditActor.system(AuditSystemActor.PACKAGE_AUTO_UPDATE);
+        contextOf(autoUpdate);
+        PackageAutoUpdatePolicy policy = PackageAutoUpdatePolicy.builder()
+                .softwareId("title-7")
+                .packageName("cmatrix")
+                .machineId(MACHINE_ID)
+                .build();
+        PackageUpdateRequest request = PackageUpdateRequest.builder()
+                .parentEventId(PARENT_EVENT_ID)
+                .rootEventId(ROOT_EVENT_ID)
+                .build();
+
+        // execution
+        audit.recordAutoUpdateTurnedOff(policy, request);
+
+        // verifications
+        assertThat(entryRecordedIn(childContextOf(autoUpdate)))
+                .extracting(AuditEntry::getTargetName, AuditEntry::getDeviceId)
+                .containsExactly("cmatrix", MACHINE_ID);
     }
 
     @Test
