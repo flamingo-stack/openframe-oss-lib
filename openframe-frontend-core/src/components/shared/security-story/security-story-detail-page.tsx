@@ -38,6 +38,7 @@ import {
   type SecurityStoryBackButton,
   type SecurityStoryHostFacts,
 } from './security-story-host-facts';
+import { SecurityStoryLoadError } from './security-story-load-error';
 
 const DEFAULT_ENDPOINT = '/api/stories';
 
@@ -74,10 +75,17 @@ export function SecurityStoryDetailPage({
     data: story,
     isLoading,
     error,
+    notFound,
+    reload,
   } = useSelfFetch<SecurityStory>(slug ? `${endpoint}/${encodeURIComponent(slug)}` : null, { initialData: seed });
   const scoped = useLoadingScope();
   const loading = scoped || (isLoading && !story);
 
+  if (!loading && error && !notFound) {
+    return renderShell(
+      <SecurityStoryLoadError message="Failed to load the story." onRetry={reload} backButton={backButton} />,
+    );
+  }
   if (!loading && (error || !story)) {
     return renderShell(
       <EmptyState
@@ -101,8 +109,9 @@ export function SecurityStoryDetailPage({
   if (loading) return renderShell(<LoadingFallback label="Loading the story">{page}</LoadingFallback>);
   return renderShell(
     <>
-      {/* The chat beside the page offers what can be run for this story. The desk's preview is about no page. */}
-      {shell && story && <PageRecord uri={recordHref(SECURITY_STORY_DOCUMENT_TYPE, story.id)} />}
+      {/* The chat beside the page offers what can be run for this story: on a site's own page, and in a host with its
+          own Mingo, whose layout is the shell. The desk's preview is about no page. */}
+      {(shell || host.runInMingo) && story && <PageRecord uri={recordHref(SECURITY_STORY_DOCUMENT_TYPE, story.id)} />}
       {page}
     </>,
   );
