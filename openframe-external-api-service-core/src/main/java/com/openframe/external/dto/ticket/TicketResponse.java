@@ -74,7 +74,7 @@ public class TicketResponse {
     @Schema(description = "Current name of the person who raised the ticket")
     private String requesterName;
 
-    @Schema(description = "How the requester is known (TECHNICIAN_PICK or EMAIL_SENDER)")
+    @Schema(description = "How the requester is known (TECHNICIAN_PICK, EMAIL_SENDER or FAE_SIGN_IN)")
     private RequesterSource requesterSource;
 
     @Schema(description = "Assignee user ID")
