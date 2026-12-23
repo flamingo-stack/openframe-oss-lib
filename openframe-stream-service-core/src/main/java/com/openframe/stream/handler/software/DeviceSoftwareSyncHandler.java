@@ -45,11 +45,8 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 @Slf4j
 public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDebeziumMessage, IntegratedToolEnrichedData> {
 
-    static final String NO_COMMIT = "0";
-
     // Fleet rewrites these on every check-in, the software itself is the same
     private static final Set<String> UNTRACKED_COLUMNS = Set.of("last_opened_at", "updated_at");
-    private static final long CAPACITY = 100_000;
 
     private final FleetHostResolver fleetHostResolver;
     private final MachineFleetMembership machineFleetMembership;
@@ -57,12 +54,11 @@ public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDeb
     private final DeviceSoftwareRepository deviceSoftwareRepository;
     private final MachineRepository machineRepository;
 
-    // one Fleet commit is an event per row: the host is synced on the first of them
-    private final Cache<HostCommit, Boolean> syncedCommits = recent(Duration.ofHours(1));
-    private final Cache<Long, Boolean> snapshotSyncedHosts = recent(Duration.ofHours(24));
-    // an event without a real change still syncs a host this old: new CVEs of unchanged software arrive only this way
-    private final Cache<Long, Boolean> syncedHosts = recent(Duration.ofHours(6));
-    private final Cache<Long, Boolean> unresolvedHosts = recent(Duration.ofMinutes(5));
+    // one Fleet commit is an event per changed row: the host is saved once, on the first of them
+    private final Cache<HostChange, Boolean> savedChanges = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofHours(24))
+            .maximumSize(100_000)
+            .build();
 
     @Override
     public EventHandlerType getType() {
@@ -78,57 +74,32 @@ public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDeb
     public void handle(DeserializedDebeziumMessage message, IntegratedToolEnrichedData extraParams) {
         DebeziumMessage.Payload<JsonNode> payload = message.getPayload();
         Long hostId = hostIdOf(payload);
-        if (hostId == null) {
+        if (hostId == null || onlyUntrackedColumnsChanged(payload)) {
             return;
         }
-        boolean snapshot = isSnapshotRead(payload.getOperation());
-        boolean noRealChange = onlyUntrackedColumnsChanged(payload);
-        HostCommit commit = new HostCommit(hostId, commitOf(payload));
-        if (isSynced(commit, snapshot, noRealChange)) {
+        HostChange change = new HostChange(hostId, changeOf(payload));
+        if (savedChanges.getIfPresent(change) != null) {
             return;
         }
         String fleetHostId = String.valueOf(hostId);
         if (!fleetHostResolver.isResolvable(fleetHostId)) {
-            if (snapshot || noRealChange) {
-                unresolvedHosts.put(hostId, Boolean.TRUE);
-            }
             log.debug("[software-cdc] Fleet host {} is not connected to a machine, skipping", hostId);
             return;
         }
         FleetHostRef host = fleetHostResolver.resolve(fleetHostId);
         if (machineFleetMembership.isInFleet(host)) {
-            save(host, commit);
+            save(host, change);
         } else {
             log.debug("[software-cdc] machine {} of Fleet host {} is out of the fleet, skipping", host.machineId(), hostId);
         }
-        markSynced(commit, snapshot);
+        // only after the save: a failed one is redelivered and must run again
+        savedChanges.put(change, Boolean.TRUE);
     }
 
-    private boolean isSynced(HostCommit commit, boolean snapshot, boolean noRealChange) {
-        Long hostId = commit.hostId();
-        if ((snapshot || noRealChange) && isKnown(unresolvedHosts, hostId)) {
-            return true;
-        }
-        if (snapshot) {
-            return isKnown(snapshotSyncedHosts, hostId);
-        }
-        return noRealChange && isKnown(syncedHosts, hostId) || isKnown(syncedCommits, commit);
-    }
-
-    // only after the save: a failed one is redelivered and must run again
-    private void markSynced(HostCommit commit, boolean snapshot) {
-        syncedHosts.put(commit.hostId(), Boolean.TRUE);
-        if (snapshot) {
-            snapshotSyncedHosts.put(commit.hostId(), Boolean.TRUE);
-        } else if (!NO_COMMIT.equals(commit.commit())) {
-            syncedCommits.put(commit, Boolean.TRUE);
-        }
-    }
-
-    private void save(FleetHostRef host, HostCommit commit) {
+    private void save(FleetHostRef host, HostChange change) {
         String tenantId = host.tenantId();
         String machineId = host.machineId();
-        FleetHostSoftware reported = fleetHostSoftwareCache.hostSoftware(tenantId, commit.hostId(), commit.commit());
+        FleetHostSoftware reported = fleetHostSoftwareCache.hostSoftware(tenantId, change.hostId(), change.id());
         Map<Long, DeviceSoftware> storedByTitle = new HashMap<>();
         deviceSoftwareRepository.findByTenantIdAndMachineId(tenantId, machineId)
                 .forEach(row -> storedByTitle.put(row.getSoftwareTitleId(), row));
@@ -184,26 +155,19 @@ public class DeviceSoftwareSyncHandler implements MessageHandler<DeserializedDeb
                 && differsOnlyIn(payload.getBefore(), payload.getAfter(), UNTRACKED_COLUMNS);
     }
 
-    private static String commitOf(DebeziumMessage.Payload<JsonNode> payload) {
+    // the Fleet commit the event belongs to; all rows of the connector's initial snapshot count as one change of the host
+    private static String changeOf(DebeziumMessage.Payload<JsonNode> payload) {
+        if (isSnapshotRead(payload.getOperation())) {
+            return "snapshot";
+        }
         DebeziumMessage.Payload.Source source = payload.getSource();
         if (source != null && !isBlank(source.getGtid())) {
             return source.getGtid();
         }
-        if (source != null && source.getTimestamp() != null) {
-            return String.valueOf(source.getTimestamp());
-        }
-        Long emitted = payload.getTimestamp();
-        return emitted == null ? NO_COMMIT : String.valueOf(emitted);
+        Long committedAt = source == null ? null : source.getTimestamp();
+        return String.valueOf(committedAt == null ? payload.getTimestamp() : committedAt);
     }
 
-    private static <K> Cache<K, Boolean> recent(Duration window) {
-        return Caffeine.newBuilder().expireAfterWrite(window).maximumSize(CAPACITY).build();
-    }
-
-    private static <K> boolean isKnown(Cache<K, Boolean> cache, K key) {
-        return cache.getIfPresent(key) != null;
-    }
-
-    private record HostCommit(long hostId, String commit) {
+    private record HostChange(long hostId, String id) {
     }
 }
